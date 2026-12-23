@@ -262,7 +262,7 @@ namespace RebarX.UI.Tests
         /// <summary>That notice as a summary line, under the To of the zone its run ends in.</summary>
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
 
-        private const string CountAdvice = "The piles in Piles are the ones counted. Correct the Pile count or leave it blank, or correct Piles";
+        private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct the Pile count or leave it blank, or correct Piles";
 
         // An issue with no words, on as many cells: every rule of the core has words (#1851), so one is made with a rule it lacks.
         private static string Unworded(int cells, string pile, string count)

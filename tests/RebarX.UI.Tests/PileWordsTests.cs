@@ -47,7 +47,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_pile_too_short_for_its_cage()
         {
-            Assert.Equal("Pile A1 is 17,500 mm long, too short for P1's cage: it needs 18,000 mm. | That is a cage of 18,000 mm. The cage is drawn as typed."
+            Assert.Equal("Pile A1 is 17,500 mm long, too short for P1's cage: it needs 18,000 mm. | The cage is drawn as typed."
                          + " Correct the pile's Cut-off or Toe, or P1's Cage length.", Of(PileRules.LevelsDoNotHoldCage, Piles(Pile("A1", -20))));
             Assert.Equal("Pile A1 is 18,000 mm long, too short for P1's cage: it needs 18,075 mm. | That is a cage of 18,000 mm and a bottom cover of 75 mm."
                          + " The cage is drawn as typed. Correct the pile's Cut-off or Toe, or P1's Cage length or Bottom cover.",
@@ -62,7 +62,7 @@ namespace RebarX.UI.Tests
 
         [Fact]
         public void A_typed_count_that_Piles_does_not_match()
-            => Assert.Equal("P1's Pile count is 24, but Piles has 1 pile of that type. | The piles in Piles are the ones counted."
+            => Assert.Equal("P1's Pile count is 24, but Piles has 1 pile of that type. | The bar schedule counts the ones in Piles."
                             + " Correct the Pile count or leave it blank, or correct Piles.", Of(PileRules.TypedCountDiffers, Piles(Pile("A1"))));
 
         [Fact]

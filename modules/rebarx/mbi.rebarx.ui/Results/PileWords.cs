@@ -52,7 +52,7 @@ namespace mbi.rebarx.ui.results
                 case PileRules.TypedCountDiffers:
                     title = data.Text("type") + "'s Pile count is " + Whole(data.Count("count")) + ", but Piles has "
                             + Of(data.Count("piles"), "pile") + " of that type.";
-                    detail = "The piles in Piles are the ones counted. Correct the Pile count or leave it blank, or correct Piles.";
+                    detail = "The bar schedule counts the ones in Piles. Correct the Pile count or leave it blank, or correct Piles.";
                     return true;
                 case PileRules.PileLengthsDiffer:
                     title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length") + ".";
@@ -108,8 +108,8 @@ namespace mbi.rebarx.ui.results
             double cage = data.Number("cage"), cover = data.Number("bottomCover"), length = data.Number("length");
             string[] texts = Texts(new[] { length, cage + cover });
             title = pile + " is " + texts[0] + " mm long, too short for " + type + "'s cage: it needs " + texts[1] + " mm.";
-            detail = "That is a cage of " + data.Mm("cage") + " mm" + (cover > 0 ? " and a bottom cover of " + data.Mm("bottomCover") + " mm" : "")
-                     + ". The cage is drawn as typed. Correct the pile's Cut-off or Toe, or " + type + "'s Cage length"
+            detail = (cover > 0 ? "That is a cage of " + data.Mm("cage") + " mm and a bottom cover of " + data.Mm("bottomCover") + " mm. " : "")
+                     + "The cage is drawn as typed. Correct the pile's Cut-off or Toe, or " + type + "'s Cage length"
                      + (cover > 0 ? " or Bottom cover" : "") + ".";
         }
 
