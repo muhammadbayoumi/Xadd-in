@@ -6,10 +6,10 @@ The owner's rule: a finding warns and does not stop the drawing. Today no sheet 
 - **B:** a large block in the drawing area. It cannot be missed, but takes the drawing's space.
 - **C:** one line beside the title with the count. The details stay in Excel.
 
-The two warnings shown are examples from this pile: 80.1 mm clear at the laps against 100, and a cage of 13,825 against the 12,000 limit. **The second holds only if the owner keeps whole stock bars on the pairs question** (#1222); if not, the page takes another example before it is asked.
+The two warnings shown are examples from this pile, by the owner's answer on #1222 that both bars of a pair lap at the same place: 48.1 mm clear at the lap against 100, and the pair's laps at one level where the code asks for 1,825 mm between them. The sheet behind them is today's print, so it still draws the pair's laps apart.
 
 - **The artifact:** https://claude.ai/artifact/BykMFhXCQyaj95f8V9vit7
-- **The record:** #1839. Not asked yet: it follows the pairs question.
+- **The record:** #1839. The owner has not answered yet.
 
 ## Rebuild
 

@@ -331,21 +331,20 @@ WORDS = {
 
 
 def measure(m: types.ModuleType) -> dict:
-    """Case 16's pile: its clear spacing at the laps against the 100 minimum, and its longest cage."""
-    source = m.d1000_count_drop()
-    pair = [(0.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 13, 32.0, 1)]
-    result = m.schedule(m.bundled(dict(source, preferences=dict(source["preferences"], roundAsCode=True)), pair))
-    laps = [i["data"] for i in result["issues"] if i["rule"] == "S-01" and "lap" in i["data"]]
-    tops, ends = sorted({i["from"] for i in laps}), sorted({i["to"] for i in laps})
-    assert len(laps) == 4 and max(i["clear"] for i in laps) - min(i["clear"] for i in laps) < 0.01
-    return {"clear": laps[0]["clear"], "minimum": laps[0]["minimum"], "laps": len(laps), "cage": ends[-1] - tops[0]}
+    """Case 16's pile by the owner's answer of 2026-12-23: both bars of a pair lap at the same place. The model's own
+    S-01 reads the clear spacing at the two laps, for 13 places of two H32 each."""
+    top, lap = -1700.0, 43.75
+    chains = [[(top, bottom, 32.0, place, None)] for bottom in (24900.0, 20900.0) for place in range(13)]
+    laps = [i["data"] for i in m.lap_spacing(chains, 768.0, 12000.0, lap, 100.0, "PairAsOneBar", "TP1")]
+    assert [(i["from"], i["to"]) for i in laps] == [(8900.0, 10300.0), (19500.0, 20900.0)]
+    return {"clear": min(i["clear"] for i in laps), "minimum": laps[0]["minimum"], "apart": math.ceil(1.3 * lap * 32 / 25) * 25}
 
 
 def question(model_path: pathlib.Path, v: Values) -> tuple[str, str, list[Option]]:
     got = computed(model_path, [], measure)
-    for name, value in (*got.items(), ("limit", 12000), ("one", 1), ("two", 2), ("count", 2)):
+    for name, value in (*got.items(), ("one", 1), ("two", 2), ("count", 2)):
         v.put(f"case.{name}", value)
-    for o, lines, marks in (("A", 2, 4), ("B", 2, 0), ("C", 1, 0)):
+    for o, lines, marks in (("A", 2, 2), ("B", 2, 0), ("C", 1, 0)):
         v.put(f"{o}.lines", lines)
         v.put(f"{o}.marks", marks)
     s = lambda k: v.show(k, 0)
@@ -390,7 +389,7 @@ def drawing(v: Values, o: str) -> str:
     mark = lambda x, y, s: f'<path d="M{x:.1f} {y - s:.1f}l{s:.1f} {1.75 * s:.1f}h{-2 * s:.1f}z" fill="var(--measure)"/>'
     if o == "A":
         box(681, 190, 831, 221)
-        for depth in (236, 270, 440, 474):          # the four laps on the elevation, mm down the sheet
+        for depth in (270, 474):          # the two laps on the elevation, mm down the sheet
             out.append(mark(257 * k, depth * k, 5))
     if o == "B":
         box(445, 20, 665, 200)
@@ -404,7 +403,7 @@ def drawing(v: Values, o: str) -> str:
         out.append(f'<rect x="6" y="{top}" width="428" height="160" {red} stroke-width="{1.5 if o == "A" else 3}"/>')
         out.append(text(18, top + 24, "WARNINGS"))
         rows = ((n("one"), "CLEAR SPACING AT LAPS: " + n("clear", 1) + " mm.", "MINIMUM: " + n("minimum") + " mm."),
-                (n("two"), "LONGEST CAGE: " + n("cage") + " mm.", "LIMIT: " + n("limit") + " mm."))
+                (n("two"), "BOTH BARS OF A PAIR LAP AT ONE LEVEL.", "CODE: " + n("apart") + " mm APART."))
         for i, (number, first, second) in enumerate(rows):
             y = top + 56 + 54 * i
             out.append(mark(28, y - 3, 7) if o == "A" else "")
