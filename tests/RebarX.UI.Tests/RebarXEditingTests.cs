@@ -766,7 +766,7 @@ namespace RebarX.UI.Tests
     /// The window's side of RebarX's content for these tests: its tables are the view's; its dispatcher keeps each post
     /// until the test runs them (<see cref="RunPosted"/>); it counts redraws and canvases, and keeps the tabs asked for.
     /// </summary>
-    internal sealed class EditingContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellDispatcher, IModuleLog, IShellValidation
+    internal sealed class EditingContext : IShellContext, IShellTabs, IShellDispatcher, IModuleLog, IShellValidation
     {
         private readonly WindowView _view;
         private readonly List<Action> _posted = new List<Action>();
@@ -812,20 +812,6 @@ namespace RebarX.UI.Tests
         }
 
         public void ShowTab(string tabId) => TabsShown.Add(tabId);
-
-        /// <summary>The pages asked for, each opened by <see cref="OpenPage"/> where a test sets it, as the window opens it.</summary>
-        public List<string> PagesShown { get; } = new List<string>();
-
-        public Action<string> OpenPage { get; set; }
-
-        public void ShowPage(string pageId)
-        {
-            PagesShown.Add(pageId);
-            OpenPage?.Invoke(pageId);
-        }
-
-        public FindingsList CreateFindingsList(mbi.platform.validation.IFindingsView findings, Func<mbi.platform.validation.Finding, string> place,
-                                               FindingsListOptions options) => _view.CreateFindingsList(findings, place, options);
 
         public bool IsUiThread => true;
         public void Post(Action action) => _posted.Add(action);

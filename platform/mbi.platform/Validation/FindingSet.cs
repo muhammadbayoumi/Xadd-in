@@ -31,11 +31,8 @@ namespace mbi.platform.validation
         /// <param name="inputFingerprint">The fingerprint of the snapshot the run checked; null when it checked none.</param>
         /// <exception cref="ArgumentNullException"><paramref name="findings"/> is null.</exception>
         /// <exception cref="ArgumentException">A finding is null, or two findings have one key.</exception>
-        /// <param name="checksFailed">
-        /// Whether the module's checks gave no findings, so the set holds only the tables' own (<see cref="ChecksFailed"/>).
-        /// </param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="passedCount"/> is below 0.</exception>
-        public FindingSet(IReadOnlyList<Finding> findings, int passedCount, string inputFingerprint, bool checksFailed = false)
+        public FindingSet(IReadOnlyList<Finding> findings, int passedCount, string inputFingerprint)
         {
             if (findings == null) throw new ArgumentNullException(nameof(findings));
             if (passedCount < 0) throw new ArgumentOutOfRangeException(nameof(passedCount), passedCount, "A count is never below 0.");
@@ -62,7 +59,6 @@ namespace mbi.platform.validation
             Findings = new ReadOnlyCollection<Finding>(list);
             PassedCount = passedCount;
             InputFingerprint = inputFingerprint;
-            ChecksFailed = checksFailed;
             _bySection = bySection.ToDictionary(pair => pair.Key, pair => new ReadOnlyCollection<Finding>(pair.Value), bySection.Comparer);
             _noSection = new ReadOnlyCollection<Finding>(noSection);
             _bySubject = bySubject.ToDictionary(pair => pair.Key, pair => new ReadOnlyCollection<Finding>(pair.Value), bySubject.Comparer);
@@ -76,12 +72,6 @@ namespace mbi.platform.validation
 
         /// <summary>The fingerprint of the snapshot the run checked, or null when it checked none.</summary>
         public string InputFingerprint { get; }
-
-        /// <summary>
-        /// Whether the module's checks gave no findings in the run (they failed, cancelled themselves or returned no set), so
-        /// the set holds only the tables' own findings; the validator records why in the module's log (#1438).
-        /// </summary>
-        public bool ChecksFailed { get; }
 
         /// <summary>How many findings have a severity.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="severity"/> is not one of the three.</exception>
