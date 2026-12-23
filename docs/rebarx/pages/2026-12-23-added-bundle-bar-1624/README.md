@@ -31,3 +31,5 @@ python -I -X utf8 revs.py --out . index.html "بالأمثلة" rev-1.html "أو
 - **Options A and B** are the model patched in memory by the builder (`A_EDITS`, `B_EDITS`). The model's file does not change.
 - **`revs.py`** puts the strip of revisions at the top of each page. It replaces a strip that is already there, so running it again changes nothing.
 - **The machinery** is the `mbi-ask` builder. Every number on the page is checked against the value the model returned, and `overlap.js` runs the layout check when the page loads. `page.html` is the page's template.
+
+The page patches the model in memory, so take the model from main at e0f7a3d4: #1624's build changed how it cuts a bundle.
