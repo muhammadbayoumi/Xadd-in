@@ -34,8 +34,10 @@ namespace mbi.rebarx.ui.drawing
         // How far apart the columns stand (#1772): no more than what is between them needs. The owner on the page's 38 mm:
         // «المسافة بين تفريد الاسياخ كبيرة جدا». Words reach 6 mm left of their bar at the sheet's text height, and a lap's
         // length 9.3 mm right of its column's line. A lap's length then stands 1.5 mm clear of the next column's words, and a bar
-        // without one 3.5 mm, further than those words stand from their own bar. This session's own.
-        private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, AfterBarMm = 3.5;
+        // without one 3.5 mm, further than those words stand from their own bar. A lap's length at the height of the next column's words reads as
+        // theirs at 1.5 mm, so it stands 6 mm clear, but where the columns would then be wider than the sheet has room for:
+        // 79.5 mm, past which the toe's detail runs into the blocks column (RebarXSheet2). This session's own.
+        private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5, WidestMm = 79.5;
 
         // How far right of its line a column reaches in the main bars' box, whose edge is 3 mm further: s2:460 and s2:459.
         private const double BarEdgeMm = 1.2, LapEdgeMm = 7.2;
@@ -129,15 +131,12 @@ namespace mbi.rebarx.ui.drawing
                                         SizeUnit.Paper, LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 
                 // s2:672-678: each lap from the lower bar's top to the upper's end, drawn 1.5 to 2.5 mm right of the line, and its
-                // words along it. Two laps nearer each other than their words are long have the lower's words moved down.
-                double last = double.NegativeInfinity;                         // mm of paper under the cut-off
-                foreach (BarLap lap in column.Laps)
+                // words along it.
+                foreach ((BarLap lap, double at) in PlacedLaps(column, up * 1000))
                 {
                     double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, high = Metres(-lap.From), low = Metres(-lap.To);
                     texts.Add(new Polyline(pile, new[] { new Point2(x1, high), new Point2(x2, high), new Point2(x2, low), new Point2(x1, low) },
                                            false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
-                    double half = DetailParts.Width(lap.Words) / 2, at = Math.Max(-(high + low) / 2 / up, last + half);
-                    last = at + half + ApartMm;
                     texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, -at * up), lap.Words,
                                         TextMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
                 }
@@ -242,15 +241,37 @@ namespace mbi.rebarx.ui.drawing
                 if (Short(1) < Short(0))
                     foreach (Piece piece in column.Pieces) piece.Left = !piece.Left;
 
-                if (columns.Count > 0)
-                {
-                    Column before = columns[columns.Count - 1];
-                    column.X = before.X + (before.Laps.Count > 0 ? LapReachMm + AfterLapMm : AfterBarMm) + WordsReachMm
-                               + (column.Pieces.Any(piece => piece.Left) ? BarGapMm : 0);
-                }
                 columns.Add(column);
             }
+            Space(columns, down, BesideWordsMm);
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > WidestMm) Space(columns, down, AfterLapMm);
             return columns;
+        }
+
+        // The columns' places, each as far right of the one before as what is between them needs; beside is the room after a lap's
+        // length that stands at the height of the next column's words.
+        private static void Space(List<Column> columns, double down, double beside)
+        {
+            for (int i = 1; i < columns.Count; i++)
+            {
+                Column before = columns[i - 1], column = columns[i];
+                var words = PlacedWords(column, double.NaN).Select(w => (w.At, Half: DetailParts.Width(w.Piece.Words) / 2)).ToList();
+                bool level = PlacedLaps(before, down).Any(lap => words.Any(w => Math.Abs(w.At - lap.At) < w.Half + DetailParts.Width(lap.Lap.Words) / 2 + ApartMm));
+                column.X = before.X + (before.Laps.Count == 0 ? AfterBarMm : LapReachMm + (level ? beside : AfterLapMm)) + WordsReachMm
+                           + (column.Pieces.Any(piece => piece.Left) ? BarGapMm : 0);
+            }
+        }
+
+        // Where a column's lap lengths stand: at the lap's middle, or lower where the one above it is nearer than they are long.
+        private static IEnumerable<(BarLap Lap, double At)> PlacedLaps(Column column, double down)
+        {
+            double last = double.NegativeInfinity;                         // mm of paper under the cut-off
+            foreach (BarLap lap in column.Laps)
+            {
+                double half = DetailParts.Width(lap.Words) / 2, at = Math.Max((lap.From + lap.To) / 2 / down, last + half);
+                last = at + half + ApartMm;
+                yield return (lap, at);
+            }
         }
 
         // Where a bar's words can stand beside it clear of the bars it laps, their middle, mm of paper under the cut-off.

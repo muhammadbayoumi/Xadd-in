@@ -143,7 +143,7 @@ namespace mbi.rebarx.ui.drawing
         private const double TypedCapThickness = 1500, TypedEmbedment = 75;
 
         // The room kept over main bars that stand out of the cap, mm (#1813): the pile head's box and its name go there. Two runs
-        // and more keep the main bars' heading there too, which only one run's can leave (MainBarsScene).
+        // and more keep the main bars' heading there too (MainBarsScene).
         private const double OverBarsMm = 8;
 
         /// <summary>
@@ -852,7 +852,7 @@ namespace mbi.rebarx.ui.drawing
                 {
                     string see = "SECTIONS " + cuts[0].Letter + " TO " + cuts[cuts.Count - 1].Letter + ": SEE SHEET "
                                  + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
-                    Layout alone = Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see);
+                    Layout alone = OffTheMark(type, inside, aside => Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see, aside: aside));
                     string conflict = alone.Refusal(inside);
                     if (conflict != null) throw NoFit(conflict);
                     return alone;
@@ -865,13 +865,13 @@ namespace mbi.rebarx.ui.drawing
                 // heading: so no pile that printed is refused for its heading.
                 foreach ((bool heading, double ratio) in new[] { true, false }.SelectMany(h => SectionUnits.Ratios.Select(r => (h, r))))
                 {
-                    Layout with = Place(type, cuts, details, ratio, inside, heading: heading);
+                    Layout with = OffTheMark(type, inside, aside => Place(type, cuts, details, ratio, inside, heading: heading, aside: aside));
                     if ((refusal = with.Refusal(inside)) == null) return with;
                     if (details.All(items => items.Count == 0)) continue;
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and
                     // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.
-                    Layout without = Place(type, cuts, none, ratio, inside, heading: heading);
+                    Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
                     if ((refusal = without.Refusal(inside)) != null) continue;
                     without.DetailsLeftOut = string.Format(CultureInfo.InvariantCulture,
                         "The spiral and ring details do not fit the middle column{0} ({1:0.##} of {2:0.##} mm); sheet 2 is drawn without them.",
@@ -881,12 +881,26 @@ namespace mbi.rebarx.ui.drawing
                 throw NoFit(refusal);
             }
 
+            // A step with its middle column moved right where the frame's top centring mark would run through the cap's top level in
+            // the pile head's detail, until the two are clear, if the column then still fits. The mark stands in the sheet's middle
+            // and reaches 10 mm into the drawing area (SheetFrame); 1.5 mm of clear paper is this session's own (#1772).
+            private static Layout OffTheMark(PileTypeSchedule type, Bounds inside, Func<double, Layout> place)
+            {
+                const double ClearMm = 1.5;
+                Layout step = place(0);
+                Bounds? text = HeadDetailScene.CapTopText(type, step.HeadDetail);
+                double mark = Size.Width / 2;
+                if (text == null || text.Value.MaxY <= inside.MaxY - SheetFrame.CentringMarkReachMm || text.Value.MaxX <= mark || text.Value.MinX >= mark + ClearMm) return step;
+                Layout moved = place(mark + ClearMm - text.Value.MinX);
+                return step.Refusal(inside) == null && moved.Refusal(inside) == null ? moved : step;
+            }
+
             // One step of the ladder: the head and toe row at the column's top and under it each cut's unit at 1:ratio, its
             // details beside it or their box empty, all SectionUnits.GapMm apart and centred in the frame's height (s2:582-584).
             // With see, the row has no unit under it but that line, the views' title size (TitleMm), as far under it. Without heading,
-            // the main bars' column keeps no room for one run's heading, which is then not drawn (#1707).
+            // the main bars' column keeps no room for the heading, which is then not drawn (#1707). The middle column stands aside mm further right.
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                        double ratio, Bounds inside, string see = null, bool heading = true)
+                                        double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0)
             {
                 double h = Size.Height;
                 double Up(double down) => h - down;                        // a builder's y, down from the top, as the sheet's
@@ -898,7 +912,7 @@ namespace mbi.rebarx.ui.drawing
                 double left = ElevationAxis - ElevationLeft + MainBarsGap / 2;       // mm: from the elevation's box to the pile's axis
                 double needed = Math.Min(left, ElevationScene.LeftMm(type, ElevationRatioOf(type)));
                 double elevationX = Math.Max(MainBarsRight(type, false), mainBarsRight + needed - left) + MainBarsGap - ElevationLeft;
-                double middleX = elevationX + ElevationWidth + MiddleGap;
+                double middleX = elevationX + ElevationWidth + MiddleGap + aside;
 
                 // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need
                 // more room (the owner's answer 2 on #1373).

@@ -26,9 +26,9 @@ namespace RebarX.UI.Tests.Drawing
         // A millimetre of paper, in metres at the elevation's 1:20 across: the scale of a type without a cap.
         private const double Across = RebarXSheet2.ElevationRatio / 1000;
 
-        // #1772: P1's two lapped runs 20.3 mm apart, 9.3 for the first's laps, 1.5 clear, 6 for the second's words and 3.5 for its lapped bar; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:674, a lap's bracket 1.5
+        // #1772: P1's two lapped runs 24.8 mm apart, 9.3 for the first's laps, 6 clear, 6 for the second's words and 3.5 for its lapped bar; s2:643, BAR_GAP = TH = 3.5; s2:669, the words 1.2 mm left of the bar; s2:674, a lap's bracket 1.5
         // to 2.5 mm right of the run's line; s2:678, its length 6.2 mm right of it.
-        private const double Column = 20.3 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
+        private const double Column = 24.8 * Across, BarGap = 3.5 * Across, WordsOff = 1.2 * Across;
         private const double BracketFrom = 1.5 * Across, BracketTo = 2.5 * Across, LapTextOff = 6.2 * Across;
 
         // s2:657-658: the title 14 mm left of the first run's line, 10.5 mm over the highest piece, and its note 2 mm over it.
@@ -110,7 +110,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.False(piece.Closed);
             }
 
-            // The runs stand 20.3 mm apart, the first on the scene's origin (s2:661), and a lapped bar 3.5 mm left of its run's
+            // The runs stand 24.8 mm apart, the first on the scene's origin (s2:661), and a lapped bar 3.5 mm left of its run's
             // line (s2:663).
             Near(0, Piece(pieces, "P1-01").Points[0].X);
             Near(-BarGap, Piece(pieces, "P1-02").Points[0].X);
@@ -238,7 +238,7 @@ namespace RebarX.UI.Tests.Drawing
 
             Assert.Equal(2, brackets.Count);
             // The first run's lap: from the lower bar's top, 9,500 down, to the upper one's end, 11,000 down, 1.5 to 2.5 mm right of
-            // the run's line; the second run's, 20.3 mm on.
+            // the run's line; the second run's, 24.8 mm on.
             Points(brackets[0], (BracketFrom, -9.5), (BracketTo, -9.5), (BracketTo, -11), (BracketFrom, -11));
             Points(brackets[1], (Column + BracketFrom, -9.5), (Column + BracketTo, -9.5), (Column + BracketTo, -11), (Column + BracketFrom, -11));
             foreach (Polyline bracket in brackets)
