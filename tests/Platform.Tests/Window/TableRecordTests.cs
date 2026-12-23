@@ -99,6 +99,10 @@ namespace Platform.Tests.Window
             table.Record.PerformLayout();
         }
 
+        // The choices as Unit lists them: each held whole, its dot held to it, so a line breaks only after a dot (#1504).
+        private static string Listed(params string[] choices) =>
+            string.Join((char)0xA0 + "· ", choices.Select(c => c.Replace(' ', (char)0xA0)));
+
         private static string Cell(TableView table, int section, int row, string column) =>
             table.Record.Grids[section].Rows[row].Cells[column].Value as string;
 
@@ -142,7 +146,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(DataGridViewContentAlignment.MiddleRight, table.Record.Grids[1].Rows[0].Cells[TableRecord.ValueName].Style.Alignment);
                 // A choice shows as the grid shows it, and its Unit cell lists the other choices, matched ignoring case.
                 Assert.Equal("ends first", Cell(table, 0, 1, TableRecord.ValueName));
-                Assert.Equal("Even · Middle first", Cell(table, 0, 1, TableRecord.UnitName));
+                Assert.Equal(Listed("Even", "Middle first"), Cell(table, 0, 1, TableRecord.UnitName));
                 // A blank number shows blank, with its unit.
                 Assert.Equal(string.Empty, Cell(table, 1, 1, TableRecord.ValueName));
                 Assert.Equal("mm", Cell(table, 1, 1, TableRecord.UnitName));
@@ -492,7 +496,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(table.Record.ContentHeight, table.GetPreferredSize(new Size(900, 0)).Height);
                 Assert.Equal(string.Empty, Cell(table, 1, 0, TableRecord.ValueName));
                 // The choices all show when none is chosen.
-                Assert.Equal("Even · Ends first · Middle first", Cell(table, 0, 1, TableRecord.UnitName));
+                Assert.Equal(Listed("Even", "Ends first", "Middle first"), Cell(table, 0, 1, TableRecord.UnitName));
                 table.Bind(OneRow());
                 Assert.False(table.ShowsEmpty);
                 Assert.Equal("ends first", Cell(table, 0, 1, TableRecord.ValueName));
@@ -544,11 +548,14 @@ namespace Platform.Tests.Window
                 table.Bind(OneRow());
                 foreach (DataGridView grid in table.Record.Grids)
                 {
-                    foreach (string name in new[] { TableRecord.ColumnName, TableRecord.ValueName, TableRecord.UnitName })
+                    foreach (string name in new[] { TableRecord.ColumnName, TableRecord.ValueName })
                     {
                         DataGridViewColumn column = grid.Columns[name];
                         Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name + " " + name);
                     }
+                    // A list of choices wraps in Unit, and its row holds every line of it (#1504).
+                    foreach (DataGridViewRow row in grid.Rows)
+                        Assert.True(row.Height >= row.GetPreferredHeight(row.Index, DataGridViewAutoSizeRowMode.AllCells, true), grid.Name + " " + row.Index);
                     // The sections' columns line up.
                     Assert.Equal(table.Record.Grids[0].Columns[TableRecord.ValueName].Width, grid.Columns[TableRecord.ValueName].Width);
                     Assert.Null(grid.CurrentCell);

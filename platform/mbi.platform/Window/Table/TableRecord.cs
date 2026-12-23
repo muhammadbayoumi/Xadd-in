@@ -618,6 +618,9 @@ namespace mbi.platform.window
             _editShown = grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty;
         }
 
+        /// <summary>Reads the clipboard's text, empty when it holds none. A test gives its own, so none touches the user's.</summary>
+        internal Func<string> ReadClipboard { get; set; } = Clipboard.GetText;
+
         // A paste reader for each section's editing box, made once.
         private readonly Dictionary<TextBox, PasteReader> _pastes = new Dictionary<TextBox, PasteReader>();
 
@@ -642,7 +645,7 @@ namespace mbi.platform.window
                 PasteReader reader;
                 if (!_pastes.TryGetValue(box, out reader))
                 {
-                    _pastes[box] = reader = new PasteReader(box, refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); });
+                    _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); });
                     box.Disposed += (s, args) => _pastes.Remove(box);
                 }
                 ColumnSpec spec = grid.CurrentCell == null ? null
@@ -1121,13 +1124,15 @@ namespace mbi.platform.window
             private const int WmKeyDown = 0x0100;
             private const int VkInsert = 0x2D;
             private readonly TextBox _box;
+            private readonly Func<string> _clipboard;
             private readonly Action<bool> _read;
             internal bool Lines;
 
             // read: told whether each read was refused (true) or worked (false).
-            internal PasteReader(TextBox box, Action<bool> read)
+            internal PasteReader(TextBox box, Func<string> clipboard, Action<bool> read)
             {
                 _box = box;
+                _clipboard = clipboard;
                 _read = read;
                 box.HandleCreated += (s, e) => AssignHandle(box.Handle);
                 box.HandleDestroyed += (s, e) => ReleaseHandle();
@@ -1146,7 +1151,7 @@ namespace mbi.platform.window
                     string text;
                     try
                     {
-                        text = Clipboard.GetText();
+                        text = _clipboard();
                     }
                     catch (ExternalException)
                     {
