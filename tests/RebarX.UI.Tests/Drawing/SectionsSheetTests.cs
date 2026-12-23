@@ -597,20 +597,37 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet2_TheElevationsDiameter_IsBacked_WhereABarPassesUnderItsFigure()
+        {
+            // Each bar zone starts bars of its own at the top, drawn further in than the zone before. The third's stand just
+            // clear of the figure, and a fourth's run up into the cap behind it. Sheet 2 refuses four zones today (#1655), so
+            // the elevation is drawn on its own, at the sheet's 1:20 for a 1200 mm pile.
+            Dimension Width(params double[] counts)
+            {
+                LongitudinalZoneRow[] zones = counts.Select((bars, i) => new LongitudinalZoneRow(i, "P1", 3600 * i, i == counts.Length - 1 ? 18000 : 3600 * (i + 1), bars, 25)).ToArray();
+                PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 18000, zones, new[] { Spiral(0, 0, 18000, 150) }, 1500);
+                return Assert.Single(ElevationScene.Draw(type, "v1", paperRatio: 20).Layers.SelectMany(l => l.Primitives).OfType<Dimension>());
+            }
+            Assert.False(Width(18, 12, 6).Halo);
+            Assert.True(Width(24, 18, 12, 6).Halo);
+        }
+
+        [Fact]
         public void Sheet2_TheElevationsCover_TakesAFreePlace_AndMovesNoOtherCallout()
         {
-            // #1412: a 3 m cage with short spiral zones and a ring zone, whose callouts fill the depth the cover would stand at.
-            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75), new[] { new PileTypeRow(0, "P1", 1200, null, 3000, 4) },
-                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 12, 25) },
-                                          new[] { new SpiralZoneRow(0, "P1", 0, 2000, 12, 100), new SpiralZoneRow(1, "P1", 2000, 2500, 12, 150), new SpiralZoneRow(2, "P1", 2500, 3000, 12, 200) },
-                                          new[] { new RingZoneRow(0, "P1", 0, 3000, 16, 1000) }, new PileRow[0]);
+            // #1412: a 1.5 m cage with two bar zones, three spiral zones and a ring zone, whose callouts leave the cover no room under them.
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75), new[] { new PileTypeRow(0, "P1", 600, null, 1500, 4) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 900, 12, 25), new LongitudinalZoneRow(1, "P1", 900, 1500, 6, 25) },
+                                          new[] { new SpiralZoneRow(0, "P1", 0, 200, 12, 100), new SpiralZoneRow(1, "P1", 200, 500, 12, 150), new SpiralZoneRow(2, "P1", 500, 1500, 12, 200) },
+                                          new[] { new RingZoneRow(0, "P1", 0, 1500, 20, 2000) }, new PileRow[0]);
             Viewport view = Sheet2(PileSchedule.Build(project).Types.Single(), 3).Find(RebarXSheet2.ElevationId);
             Label[] lines = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
                                 .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
             Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
             double at = view.Transform.ToPaper(cover.Anchor).Y;
-            Assert.InRange(cover.Anchor.Y, -3.0, 0);
-            Assert.True(Math.Abs(cover.Anchor.Y + 2.25) > 0.01, "The cover's own depth was free: the case tests nothing.");
+            Assert.InRange(cover.Anchor.Y, -1.5, 0);
+            // The others' depths, m, as they stand with no cover called out (main at 788f1878).
+            Assert.Equal(new[] { -0.1375, -0.27, -0.425, -0.75, -1.5, -1.5283 }, lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
 

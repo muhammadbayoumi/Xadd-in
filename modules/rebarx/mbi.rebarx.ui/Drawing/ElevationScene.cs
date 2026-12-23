@@ -202,7 +202,7 @@ namespace mbi.rebarx.ui.drawing
                 // Its figure stands on the cap's fill bare, as the cap's own texts do, unless a bar passes under it.
                 double half = type.Row.Diameter / 2;
                 string figure = "Ø" + DetailParts.Length(type.Row.Diameter);
-                double reach = Metres((figure.Length * FigureWidth * RebarXSheet2.TextMm / 2 + 1) * paperRatio.Value);
+                double reach = Metres((figure.Length * FigureWidth * RebarXSheet2.TextMm / 2) * paperRatio.Value);
                 bool crossed = bars.Values.SelectMany(b => b).OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach);
                 texts.Add(new Dimension(pile, Place(-half, 0), Place(half, 0), Metres(DiameterOverMm * paperRatio.Value / exaggeration),
                                         figure, RebarXSheet2.TextMm, SizeUnit.Paper, null, PileRoles.Annotation, DimensionTextSide.Above, crossed));
