@@ -1,0 +1,125 @@
+@@@ EDIT docstring: the two captures compared
+@@@ OLD
+  --row-merge 1299c-row-merge.txt: the row's own tests run again at the pictures' commit, as reported
+@@@ NEW
+  --row-merge 1299c-row-merge.txt: the row's own tests run again at the pictures' commit, as reported
+  --cap-compare 1299c-cap19-cap20.txt: the capture at the row's tests' commit against the capture at the pictures'
+              commit, picture by picture (cap_compare.py)
+@@@ END
+@@@ EDIT arguments: the two captures compared
+@@@ OLD
+ap.add_argument("--row-merge", required=True)
+@@@ NEW
+ap.add_argument("--row-merge", required=True)
+ap.add_argument("--cap-compare", required=True)
+@@@ END
+@@@ EDIT #1626's rounding: what the pictures show of it, measured, not supposed
+@@@ OLD
+BOX_HEADER = "Round as the code says"
+if '("%s", null)' % BOX_HEADER not in git("show", "%s:modules/rebarx/mbi.rebarx.ui/RebarXTables.cs" % a.sha):
+    fail("Settings has no column headed «%s» at the pictures' commit" % BOX_HEADER)
+@@@ NEW
+BOX_HEADER = "Round as the code says"
+if '("%s", null)' % BOX_HEADER not in git("show", "%s:modules/rebarx/mbi.rebarx.ui/RebarXTables.cs" % a.sha):
+    fail("Settings has no column headed «%s» at the pictures' commit" % BOX_HEADER)
+# What #1626 changes in the pictures: the capture taken at the row's tests' commit, before the merge, against the one the
+# page shows, picture by picture (cap_compare.py). The text says they are the same, so every picture must be.
+cap_cmp = pathlib.Path(a.cap_compare).read_text(encoding="utf-8")
+cmp_head = re.match(r"# cap_compare\.py: the capture at ([0-9a-f]{8}) \(cap\d+, before main's #1626 was merged in\) "
+                    r"against the capture at ([0-9a-f]{8}) \(cap\d+, the merge\), picture by picture, ", cap_cmp)
+cmp_count = re.search(r"^pictures: (\d+) and (\d+); only in A \[\]; only in B \[\]$", cap_cmp, re.M)
+cmp_same = re.search(r"^same (\d+), differ (\d+)$", cap_cmp, re.M)
+cmp_markers = re.search(r"^markers\.md: (\d+) lines differ$", cap_cmp, re.M)
+if not cmp_head or not TESTS_SHA.startswith(cmp_head.group(1)[:7]) or not cmp_head.group(2).startswith(a.sha[:7]):
+    fail("the captures compared are not those at the row's tests' commit and at the pictures' commit")
+if (not cmp_count or not cmp_same or not cmp_markers or cmp_count.group(1) != cmp_count.group(2)
+        or int(cmp_count.group(1)) != len(shots) or cmp_same.group(1) != cmp_count.group(1)
+        or cmp_same.group(2) != "0" or cmp_markers.group(1) != "0"):
+    fail("the pictures before and after #1626's merge are not the same, every one: %s" % (
+        cmp_same.group(0) if cmp_same else "no count"))
+@@@ END
+@@@ EDIT #1626's rounding: the text says what the pictures show
+@@@ OLD
+    "«%s», is ticked, as a new project and a blank cell have it, cut lengths go up to 25 mm and dimensions to 5 mm, so "
+    "Cage's tables and its line show the numbers as #1626 rounds them. It changes none of the row's files; of this "
+@@@ NEW
+    "«%s», is ticked, as a new project and a blank cell have it, cut lengths go up to 25 mm and dimensions to 5 mm. "
+    "Cage's pictures do not change with it: those taken at <code>%s</code>, before the merge, and those this page shows "
+    "are the same, all %s of them, pixel for pixel (<code>cap_compare.py</code>). It changes none of the row's files; "
+    "of this "
+@@@ END
+@@@ EDIT #1626's rounding: the text's arguments
+@@@ OLD
+        SECOND_MAIN, html.escape(TESTS_SHA), THIRD_MAIN, html.escape(a.sha), BOX_HEADER,
+@@@ NEW
+        SECOND_MAIN, html.escape(TESTS_SHA), THIRD_MAIN, html.escape(a.sha), BOX_HEADER, html.escape(TESTS_SHA),
+        cmp_same.group(1) if cmp_same else "?",
+@@@ END
+@@@ EDIT git's output read as UTF-8, as the repository's files are
+@@@ OLD
+    return subprocess.run(["git", "-C", str(root)] + list(args), capture_output=True, text=True, check=True).stdout
+@@@ NEW
+    return subprocess.run(["git", "-C", str(root)] + list(args), capture_output=True, text=True, encoding="utf-8",
+                          check=True).stdout
+@@@ END
+@@@ EDIT round 6's green run: at the fix's commit, which the row's tests' commit holds
+@@@ OLD
+if not red9_code or not green9_sha or not TESTS_SHA.startswith(green9_sha.group(1)[:7]):
+    fail("round 6's red run names no code, or its green run is not at the row's tests' commit (%s)" % TESTS_SHA)
+@@@ NEW
+if not red9_code or not green9_sha:
+    fail("round 6's red run names no code, or its green run no commit")
+@@@ END
+@@@ EDIT round 6's green run: its commit is in the row's tests' commit, checked once git is at hand
+@@@ OLD
+if not PENDING:
+    fail("TableEditorParts.cs holds no Pending placeholder at %s" % TESTS_SHA)
+@@@ NEW
+if not PENDING:
+    fail("TableEditorParts.cs holds no Pending placeholder at %s" % TESTS_SHA)
+if green9_sha and subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", green9_sha.group(1),
+                                  TESTS_SHA]).returncode != 0:
+    fail("round 6's green run's commit %s is not in the row's tests' commit %s" % (green9_sha.group(1), TESTS_SHA))
+@@@ END
+@@@ EDIT the line's words: since round 6's fix, each value nobody typed carries its cell's words
+@@@ OLD
+LINE = sorted(set(re.findall(r"The chosen type's line «([^»]+)»", (pathlib.Path(a.cap) / "markers.md").read_text(encoding="utf-8"))))
+if len(LINE) != 1 or not re.search(r" · mass per pile \d+\.\d kg$", LINE[0]):
+    fail("markers: the parts states' line is not one line ending with its mass per pile: %s" % LINE)
+@@@ NEW
+LINE = sorted(set(re.findall(r"The chosen type's line «([^»]+)»", (pathlib.Path(a.cap) / "markers.md").read_text(encoding="utf-8"))))
+# Since round 6's fix, the words a screen reader reads give, after each value nobody typed, the words its cell says of
+# it: the placeholder until #296, as the pictures' commit has it. P1 types its diameter and length, and leaves the
+# rest blank.
+LINE_PENDING = re.search(r'public const string Pending = "([^"]+)";',
+                         git("show", "%s:platform/mbi.platform/Window/Table/TableEditorParts.cs" % a.sha))
+LINE_SAID = ", " + re.escape(LINE_PENDING.group(1)) if LINE_PENDING else ", ?"
+if len(LINE) != 1 or not re.fullmatch(r"P1 · Ø\d+ mm · cover \d+ mm%s · cage length \d+ mm · \d+ piles%s · mass per "
+                                      r"pile \d+\.\d kg%s" % (LINE_SAID, LINE_SAID, LINE_SAID), LINE[0]):
+    fail("markers: the parts states' line is not one line, its cover, count and mass per pile each with its cell's "
+         "words: %s" % LINE)
+@@@ END
+@@@ EDIT the opening: what git checks of the merge, as the check reads the files
+@@@ OLD
+        "commit merges main's %s into it, which changes no file of the row's, of the window's or of the row's tests, "
+        "as git checks each time this page is built; there every RebarX window test and the row's own tests ran again, "
+@@@ NEW
+        "commit merges main's %s into it, which changes none of the files this branch changes in the platform or in "
+        "RebarX's module, none of the row's tests and none of the files this page reads, Cage's tests among them, as "
+        "git checks each time this page is built; there every RebarX window test and the row's own tests ran again, "
+@@@ END
+@@@ EDIT the docstring: what git checks of the merge
+@@@ OLD
+              changes no file of the row's, of the window's or of the row's tests, as the page checks
+@@@ NEW
+              changes none of this branch's files in the platform or RebarX's module, none of the row's tests and
+              none of the files the page reads, as the page checks
+@@@ END
+@@@ EDIT the line's words: what the quote's placeholders are
+@@@ OLD
+    "screen reader reads; drawn, the cover, which P1 leaves blank there, has its «↓» after it (below). Each unit has a "
+@@@ NEW
+    "screen reader reads, where each value nobody typed is followed by the words its cell says of it, #296's "
+    "placeholder today (section 5); drawn, the cover, which P1 leaves blank there, has its «↓» after it (below). Each "
+    "unit has a "
+@@@ END

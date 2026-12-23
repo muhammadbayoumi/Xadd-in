@@ -26,13 +26,17 @@ The plainest pile RebarX covers. Every other case is this one with something cha
 
 ## What the print shows
 
-Printed at main `1a54ad34`, 2026-12-23. RebarX gives this schedule exactly, with no finding, and the pile meets all 21 clauses checked.
+[before/](before/) was printed at main `1a54ad34` and [now/](now/) at `576b22c6`, both on 2026-12-23. In both, RebarX gives this schedule exactly, with no finding, and the pile meets all 21 clauses checked.
 
-The sheet still has these problems, all visible in [before/](before/):
+**Fixed since `before/`:**
+
+- The «MAIN BARS» heading and its note were cut off, and now print in full (#1707, found by this case, fixed by #1715). The note takes two lines, and the elevation, the section and the details stand a little further right to make room.
+- The bar mark stood in a circle beside the main bars and again in their label. The circle is gone, and every bar label now gives the mark in brackets: «(01) · 12 H25 · L = 10,000» (#1734, fixed by #1743). The elevation's callouts start 2.2 mm nearer the pile, so that the longer words fit.
+
+The sheet still has these problems, all visible in [now/](now/):
 
 | On the sheet | Issue |
 |---|---|
-| The «MAIN BARS» heading and its note are cut off | #1707, found by this case |
 | The section has no title, scale, diameter or bar names, and the elevation gives 0.00 and 9.00 as depths beside the cap's real levels | #1412 |
 | «SEE DETAIL 1» points to a pile head detail that is not drawn | #1359 |
 | The pile toe detail is not drawn | #1411 |

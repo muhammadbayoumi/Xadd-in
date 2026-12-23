@@ -1,0 +1,7 @@
+@@@ EDIT the typed count, in foreground
+@@@ OLD
+add("<p>The line follows the table: «4 piles», upright, as typed. Its mass per pile is the one Calculate prints for P2, "
+@@@ NEW
+add("<p>The line follows the table: «4 piles», upright in <code>foreground</code>, as typed. Its mass per pile is the "
+    "one Calculate prints for P2, "
+@@@ END

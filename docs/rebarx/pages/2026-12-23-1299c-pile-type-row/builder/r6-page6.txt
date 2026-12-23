@@ -1,0 +1,82 @@
+@@@ EDIT the mass: what Calculate prints for the tables as they stand (round 5, optional 1)
+@@@ OLD
+    "«cover 75 mm». The value is what the sheet prints for the type, read from <code>BbsMasses.KgPerPile</code> and "
+@@@ NEW
+    "«cover 75 mm». The value is what Calculate prints for the type, for the tables as they stand, read from "
+    "<code>BbsMasses.KgPerPile</code> and "
+@@@ END
+@@@ EDIT where Calculate prints none
+@@@ OLD
+    "Q1 A, below). Where the sheet prints none, the line shows a dash, «–», upright in the line's colour, as Q1 A gives "
+@@@ NEW
+    "Q1 A, below). Where Calculate prints none, the line shows a dash, «–», upright in the line's colour, as Q1 A gives "
+@@@ END
+@@@ EDIT the two cases where the mock shows the dash and Calculate prints a mass (round 5, optional 2)
+@@@ OLD
+    "shared read. The line wraps part by part: where the mass does not fit, it starts a second line under the first, "
+    "and nothing is cut.</li>")
+@@@ NEW
+    "shared read. The line wraps part by part: where the mass does not fit, it starts a second line under the first, "
+    "and nothing is cut.</li>")
+add("<li><strong>Two cases where this mock shows the dash and Calculate prints a mass.</strong> (a) RebarX_Parties, "
+    "RebarX_Revisions or RebarX_References refused, as Excel refuses a table while a cell in it is being edited: "
+    "Calculate reads the seven pile tables alone (<code>RebarXCalculate.CanRun</code>), while the mock reads all ten, "
+    "as the Drawing tab does. That is #1598, fixed on #1378's part 2 (#1607), whose read the build takes. (b) The "
+    "Drawing tab open while its drawing throws: the line takes the tab's schedule, and there is none. The build reads "
+    "#1607's read, which builds the schedule without drawing, so this case goes with it.</li>")
+@@@ END
+@@@ EDIT the kinds table: the mass is what Calculate prints
+@@@ OLD
+    "<tr><td>Mass per pile</td><td>derived</td><td>italic, <code>muted-foreground</code></td><td>what the sheet "
+    "prints for the type (<code>BbsMasses.KgPerPile</code>)</td></tr>"
+@@@ NEW
+    "<tr><td>Mass per pile</td><td>derived</td><td>italic, <code>muted-foreground</code></td><td>what Calculate "
+    "prints for the type, for the tables as they stand (<code>BbsMasses.KgPerPile</code>)</td></tr>"
+@@@ END
+@@@ EDIT the typed count's state: the mass Calculate prints
+@@@ OLD
+add("<p>The line follows the table: «4 piles», upright, as typed. Its mass per pile is the one the sheet prints for P2, "
+    "which the sheet works out from the 2 piles it counts; a test checks both (section 5). The line says nothing of P-06: "
+    "Q1 A gives that to the cell alone.</p>")
+@@@ NEW
+add("<p>The line follows the table: «4 piles», upright, as typed. Its mass per pile is the one Calculate prints for P2, "
+    "worked out from the 2 piles the core counts; a test checks both (section 5). The line says nothing of P-06: Q1 A "
+    "gives that to the cell alone.</p>")
+@@@ END
+@@@ EDIT the error state: Calculate prints no mass
+@@@ OLD
+     "ends «… · 1 pile · mass per pile – · Not drawn (Error)»: the core keeps no type under a mark typed twice, so the "
+     "sheet prints no mass for P3, and the line shows the dash. C cannot draw the mark on Windows' button: only the "
+@@@ NEW
+     "ends «… · 1 pile · mass per pile – · Not drawn (Error)»: the core keeps no type under a mark typed twice, so "
+     "Calculate prints no mass for P3, and the line shows the dash. C cannot draw the mark on Windows' button: only the "
+@@@ END
+@@@ EDIT Cage's line tests: the mass Calculate prints
+@@@ OLD
+     "P1 and P2: each type's line ends with the Mass per pile the sheet prints for it, in the column's format, with kg, "
+     "derived."),
+    ("Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile",
+     "P2's Pile count typed 0, with no pile standing for it: the sheet prints no Mass per pile, and the line shows the "
+     "dash after «0 piles», with no kind."),
+@@@ NEW
+     "P1 and P2: each type's line ends with the Mass per pile Calculate prints for it, in the column's format, with "
+     "kg, derived."),
+    ("Cage_line_shows_the_dash_for_the_mass_per_pile_of_a_type_of_no_pile",
+     "P2's Pile count typed 0, with no pile standing for it: Calculate prints no Mass per pile, and the line shows the "
+     "dash after «0 piles», with no kind."),
+@@@ END
+@@@ EDIT Cage's line tests: the typed count, the core's count and Calculate's mass
+@@@ OLD
+     "P2's count typed 4 while Piles names it twice: the sheet counts 2 piles and the core raises P-06; the line shows "
+     "«4 piles», typed, and the Mass per pile the sheet prints, derived."),
+@@@ NEW
+     "P2's count typed 4 while Piles names it twice: the core counts 2 piles and raises P-06; the line shows «4 piles», "
+     "typed, and the Mass per pile Calculate prints, derived."),
+@@@ END
+@@@ EDIT the other work: #1515's merge commit
+@@@ OLD
+    "and Pile count derived, <code>33c58b82</code>), after #1545, #1535, #1534, #1515, #1448, #1475 and #1484. Open "
+@@@ NEW
+    "and Pile count derived, <code>33c58b82</code>), after #1545, #1535, #1534, #1515 (<code>09ad5958</code>), #1448, "
+    "#1475 and #1484. Open "
+@@@ END

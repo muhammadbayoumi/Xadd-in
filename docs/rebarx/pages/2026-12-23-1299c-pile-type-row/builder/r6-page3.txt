@@ -1,0 +1,79 @@
+@@@ EDIT the cost's two new parts: a choice's tables alone, and its line alone
+@@@ OLD
+COST = re.compile(r"types=(\d+) piles=(\d+) drawn=(\d+) leftOut=(\d+): choice median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, Drawing tab shut \(LeftOutOf\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+@@@ NEW
+COST = re.compile(r"types=(\d+) piles=(\d+) drawn=(\d+) leftOut=(\d+): choice median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its three tables alone \(ShowOnly\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line alone \(SetLine\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"change, Drawing tab shut \(LeftOutOf\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+@@@ END
+@@@ EDIT the cost's intro and its table's two new columns
+@@@ FROM
+add('<section id="cost"><h2>7 · What a choice costs</h2><p>Timed in a Release build at <code>%s</code>: the middle of 9 '
+@@@ THROUGH
+        timed(mm, mlo, mhi)))
+@@@ NEW
+add('<section id="cost"><h2>7 · What a choice costs</h2><p>Timed in a Release build at <code>%s</code>: the middle of 9 '
+    "runs, and under it the fastest and the slowest. A press on a choice filters the three tables again and writes the "
+    "line; each part is also timed alone, ten times with the first left out: the three tables shown again with one "
+    "type's zones (<code>TableView.ShowOnly</code>, as the choice asks them), and the line laid out again "
+    "(<code>ChoiceRow.SetLine</code>, with a line of six parts, two of them derived). "
+    "When the tables change, the row asks only which types the drawings leave out "
+    "(<code>PileDrawings.LeftOutOf</code>, which the Drawing tab's own drawing uses too); before stage 5's first round "
+    "it had every drawing made to learn that. With the Drawing tab open, the row takes the list the tab has built. "
+    "The line's mass per pile adds, on a change, the sheet's split of the new schedule (<code>BbsSchedule.Of</code>), "
+    "made once for each schedule, and the type's mass (<code>BbsMasses.KgPerPile</code>); a choice's time includes "
+    "the type's mass, as the schedule and its split are already made.</p>"
+    "<div class=\"wide\"><table><thead><tr><th>Types</th>" % (cost_sha.group(1) if cost_sha else "?"))
+add("<th>Piles</th><th>A choice</th><th>Its three tables alone</th><th>Its line alone</th>"
+    "<th>A change, Drawing tab shut</th><th>A change, as before round 1</th><th>A change, the line's mass</th></tr>"
+    "</thead><tbody>")
+
+
+def timed(med, lo, hi):
+    return "%s<br><small>%s to %s</small>" % (ms(med), ms(lo), ms(hi))
+
+
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, lm, llo, lhi, dm, dlo, dhi, mm, mlo, mhi,
+     kg) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(cm, clo, chi), timed(tm, tlo, thi), timed(sm, slo, shi),
+        timed(lm, llo, lhi), timed(dm, dlo, dhi), timed(mm, mlo, mhi)))
+@@@ END
+@@@ EDIT the with-and-without runs: at round 5's commit, an ancestor of the cost's
+@@@ OLD
+if not cost_sha or cost_sha.group(1) not in ab_text:
+    fail("cost, with and without: the file does not name the cost's commit")
+@@@ NEW
+ab_sha = re.search(r"with = ([0-9a-f]{7,}) as it is", ab_text)
+if not ab_sha or not cost_sha:
+    fail("cost, with and without: the file does not name its commit, or the cost file names none")
+else:
+    try:
+        git("merge-base", "--is-ancestor", ab_sha.group(1), cost_sha.group(1))
+    except subprocess.CalledProcessError:
+        fail("cost, with and without: its commit %s is not before the cost's %s" % (ab_sha.group(1), cost_sha.group(1)))
+@@@ END
+@@@ EDIT the with-and-without paragraph names its own commit
+@@@ OLD
+add("<p>A run's times vary with this machine's load, which other work shares. So the same probe ran six times more, "
+    "alternately with the "
+    "line's mass and without it (<code>RebarXContent.cs</code> and <code>RebarXDrawingTab.cs</code> as at "
+    "<code>82757ba3</code>, the commit before it), so that both sides met the same load. A choice's middle time in "
+    "each run:</p><div class=\"wide\"><table><thead><tr><th>Types</th><th>Without the mass, three runs</th>"
+    "<th>With the mass, three runs</th></tr></thead><tbody>")
+@@@ NEW
+add("<p>A run's times vary with this machine's load, which other work shares. So in round 5, at <code>%s</code>, "
+    "before the line's looks, the same probe without its two new parts ran six times, alternately with the "
+    "line's mass and without it (<code>RebarXContent.cs</code> and <code>RebarXDrawingTab.cs</code> as at "
+    "<code>82757ba3</code>, the commit before it), so that both sides met the same load. A choice's middle time in "
+    "each run:</p><div class=\"wide\"><table><thead><tr><th>Types</th><th>Without the mass, three runs</th>"
+    "<th>With the mass, three runs</th></tr></thead><tbody>" % (ab_sha.group(1) if ab_sha else "?"))
+@@@ END
+@@@ EDIT the shut tab's time: its place in the longer line
+@@@ OLD
+shut = [c for c in cost if int(c[0]) == largest][0][7]
+@@@ NEW
+shut = [c for c in cost if int(c[0]) == largest][0][13]
+@@@ END
