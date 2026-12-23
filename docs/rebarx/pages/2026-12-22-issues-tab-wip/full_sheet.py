@@ -6,17 +6,18 @@ numbers in the four marked pictures; a later version of a row keeps it only wher
 
     python -I full_sheet.py <sheets folder> <out.md> [<later sheet.md> ...]
 
-The folder holds record/stage4.md and sheet-r2.md to sheet-r5.md, each as posted on #1438. A later sheet, such as a round
-6 draft, is applied after them. Prints which round each row comes from.
+The folder holds record/stage4.md and sheet-r2.md to sheet-r6.md, each as posted on #1438. A later sheet, such as a round
+7 draft, is applied after them. Prints which round each row comes from.
 """
 import pathlib
 import re
 import sys
 
 ROUNDS = [('record/stage4.md', 'round 1, -7957193458'), ('sheet-r2.md', 'round 2, -7960308231'),
-          ('sheet-r3.md', 'round 3, -7964060466'), ('sheet-r4.md', 'round 4, -7967021155'), ('sheet-r5.md', 'round 5, -7970158212')]
+          ('sheet-r3.md', 'round 3, -7964060466'), ('sheet-r4.md', 'round 4, -7967021155'), ('sheet-r5.md', 'round 5, -7970158212'),
+          ('sheet-r6.md', 'round 6, sheet-r6.md')]
 ORDER = ['1', '2', '3', '4', '4a', '4b', '4c', '5a', '5b', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16',
-         '17', '18', '19a', '19b', '20a', '20b', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30']
+         '17', '18', '19a', '19b', '20a', '20b', '21', '22', '23', '24', '25', '26', '27', '28', '29', '30', '31']
 REPLACED = {'5': ['5a', '5b'], '19': ['19a', '19b'], '20': ['20a', '20b']}
 ROW = re.compile(r'^\| (\d+[a-z]?) \| (.+) \|$')
 
