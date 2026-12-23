@@ -1138,7 +1138,7 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_TooManyReferences_AreRefused()
         {
-            // So many references that the blocks do not fit the column are refused by the stack (SheetBlocks.Stack), as too
+            // So many references that the blocks do not fit the column are refused by the sheet's paper space, as too
             // many notes are (Sheet2_NothingOverlaps_AndAllInsideTheFrame).
             IReadOnlyList<Reference> references = Enumerable.Range(0, 200).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
 
@@ -1239,6 +1239,50 @@ namespace RebarX.UI.Tests.Drawing
             }
             // No two piles of the grid share a place.
             Assert.Equal(24, markers.Select(m => m.Point).Distinct().Count());
+        }
+
+        [Theory]
+        [InlineData(1, 34, 5)]
+        [InlineData(2, 36, 6)]
+        [InlineData(3, 42, 7)]
+        [InlineData(4, 48, 8)]
+        public void Sheet2_KeyPlan_KeepsItsLeastRoom_HoweverLongTheLists(int rows, double least, int fewer)
+        {
+            // One reference more at a time, until the sheet refuses them: every sheet before has its key plan, at least as tall
+            // as its rows of piles need (6 mm apart, and its 30 mm of margins; one row, 34 mm). It was left empty just before
+            // the refusal (#1786). A plan of few rows keeps less room, so no sheet whose plan reads is refused for it.
+            PileSchedule schedule = Schedule(Grid().Take(6 * rows).ToArray());
+            PileTypeSchedule type = schedule.Types.Single(t => t.Mark == "P1");
+            int withPlan = References(type, schedule.KeyPlan(type), paper =>
+            {
+                Assert.Equal(6 * rows, Markers(paper).Length);
+                Assert.True(Frame(paper, KeyPlanLabel).Height >= least - 1e-9);
+            });
+
+            // A type with no pile to show keeps the room it had: its block is empty anyway, and it takes more references.
+            int without = References(type, new KeyPlanPile[0], paper => Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan"));
+            Assert.Equal(fewer, without - withPlan);
+        }
+
+        // How many references the type's sheet takes, each sheet on the way checked.
+        private static int References(PileTypeSchedule type, IReadOnlyList<KeyPlanPile> keyPlan, Action<Scene> check)
+        {
+            for (int count = 0; count < 200; count++)
+            {
+                Reference[] references = Enumerable.Range(0, count).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray();
+                Scene paper;
+                try
+                {
+                    paper = RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), references, keyPlan, 3, "v1").Viewports[0].Scene;
+                }
+                catch (ArgumentException refusal)
+                {
+                    Assert.NotNull(RebarXSheet2.ListsOver(refusal));
+                    return count - 1;
+                }
+                check(paper);
+            }
+            throw new InvalidOperationException("200 references were not refused.");
         }
 
         [Fact]
@@ -1437,29 +1481,6 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.DoesNotContain(paper.Layers, l => l.Id == "block.keyplan");
                 Near(height, Frame(paper, KeyPlanLabel).Height);
             }
-        }
-
-        [Fact]
-        public void Sheet2_KeyPlan_InABoxTooLow_DrawsNothing()
-        {
-            // References fill the column until the key plan's box is 30 mm high or less, too low for its room (16 mm at the
-            // foot and 14 at the top): it draws nothing. With one reference fewer it draws P1's piles.
-            PileSchedule schedule = Schedule();
-            PileTypeSchedule type = schedule.Types.Single();
-            IReadOnlyList<KeyPlanPile> plan = schedule.KeyPlan(type);
-            Scene Drawn(int references) => RebarXSheet2.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(),
-                                                           Enumerable.Range(0, references).Select(i => new Reference(i, "GENERAL ARRANGEMENT", "GA-" + i)).ToArray(),
-                                                           plan, 3, "v1").Viewports[0].Scene;
-            // Each reference takes its row from the key plan's box: the fewest that bring it to 30 mm or less.
-            double height = Frame(Drawn(0), KeyPlanLabel).Height;
-            int count = 1;
-            while (height - (SheetBlockContent.ReferencesHeightMm(count) - SheetBlockContent.ReferencesHeightMm(0)) > 30) count++;
-
-            Scene low = Drawn(count), enough = Drawn(count - 1);
-            Assert.InRange(Frame(low, KeyPlanLabel).Height, SheetBlocks.LabelBandMm, 30);
-            Assert.True(Frame(enough, KeyPlanLabel).Height > 30);
-            Assert.DoesNotContain(low.Layers, l => l.Id == "block.keyplan");
-            Assert.Equal(24, Markers(enough).Length);
         }
 
         [Fact]
