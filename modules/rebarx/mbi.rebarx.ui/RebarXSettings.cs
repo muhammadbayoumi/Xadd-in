@@ -71,6 +71,14 @@ namespace mbi.rebarx.ui
             "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
 
         /// <summary>
+        /// The Drawing sheet section's row for the title block's legal owner (#1557), to stand right after Project: the two are
+        /// the title block's own, and the names after them are the people who sign it. No section holds it until the sheets
+        /// print it (#1557 part c), when the table gets its column. Its Source is blank until #296 writes the window's words.
+        /// Declared above <see cref="Sections"/>, which will hold it: static properties are set in the order they are written.
+        /// </summary>
+        internal static RecordRow LegalOwnerRow { get; } = RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null);
+
+        /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
         /// and the supplier's, then the drawing sheet's. Every column of Settings is one section's row alone, and each row keeps
         /// the Source it had: the grouping moves no value. A Source that holds only while the value is the default says so

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using Xunit;
 
 namespace Platform.Tests.Drawing
@@ -694,6 +696,175 @@ namespace Platform.Tests.Drawing
                 Assert.Equal(SheetRoles.Text, Text(drawn, value).Role);
 
             Assert.Throws<ArgumentException>(() => SheetBlockContent.TitleBlock(Bottom(Box, 39.9), "T", "S", "A", "B", "C", "D", "N", "SC", "SH"));
+        }
+
+        // ---- the five-row title block (#1557) -------------------------------------------------------------------
+
+        // The blocks column is 150 mm wide (#1106 -7902054322); the values are CS-02's, as #1557's page draws them.
+        private static readonly Bounds IsoBox = new Bounds(600, 100, 750, 160);
+
+        private static IReadOnlyList<Primitive> Iso(Bounds box, string legalOwner = "[CONTRACTOR]")
+            => SheetBlockContent.IsoTitleBlock(box, legalOwner, "REINFORCEMENT SHOP DRAWING", "PILE TYPE P1",
+                                               "24 PILES · DIAMETER 1,200 · ELEVATION AND SECTIONS", "[AB]", "[CD]", "[EF]",
+                                               "AS SHOWN", "A1", "mm / m", "2 OF 3", "RX-CS-P1-02", "0", "2026-12-22");
+
+        // Each text of the block: its cell (left, right, top, foot), and its capitals' height by role (#1469, option A).
+        private static readonly (string Text, double Left, double Right, double Top, double Foot, double Cap)[] IsoTexts =
+        {
+            ("LEGAL OWNER", 600, 675, 160, 150, 1.8), ("[CONTRACTOR]", 600, 675, 160, 150, 2.5),
+            ("DOCUMENT TYPE", 675, 750, 160, 150, 1.8), ("REINFORCEMENT SHOP DRAWING", 675, 750, 160, 150, 2.5),
+            ("DRAWING TITLE", 600, 750, 150, 134, 1.8), ("PILE TYPE P1", 600, 750, 150, 134, 3.5),
+            ("24 PILES · DIAMETER 1,200 · ELEVATION AND SECTIONS", 600, 750, 150, 134, 1.8),
+            ("DRAWN", 600, 650, 134, 124, 1.8), ("[AB]", 600, 650, 134, 124, 2.5),
+            ("REVIEWED", 650, 700, 134, 124, 1.8), ("[CD]", 650, 700, 134, 124, 2.5),
+            ("APPROVED", 700, 750, 134, 124, 1.8), ("[EF]", 700, 750, 134, 124, 2.5),
+            ("SCALE", 600, 637.5, 124, 114, 1.8), ("AS SHOWN", 600, 637.5, 124, 114, 2.5),
+            ("SHEET SIZE", 637.5, 675, 124, 114, 1.8), ("A1", 637.5, 675, 124, 114, 2.5),
+            ("UNITS", 675, 712.5, 124, 114, 1.8), ("mm / m", 675, 712.5, 124, 114, 2.5),
+            ("SHEET", 712.5, 750, 124, 114, 1.8), ("2 OF 3", 712.5, 750, 124, 114, 2.5),
+            ("DRAWING NO.", 600, 675, 114, 100, 1.8), ("RX-CS-P1-02", 600, 675, 114, 100, 3.5),
+            ("REV.", 675, 693.75, 114, 100, 1.8), ("0", 675, 693.75, 114, 100, 3.5),
+            ("DATE", 693.75, 750, 114, 100, 1.8), ("2026-12-22", 693.75, 750, 114, 100, 2.5),
+        };
+
+        private static bool IsName(Label label) => label.Role == SheetRoles.BlockLabel;
+
+        private static TrueTypeFont SegoeUi()
+            => new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+        // Where a one-line label's ink lies as the PDF sets it: a box the font's ascent and descent tall, the capitals from
+        // the baseline up, and what hangs under the baseline within the descent.
+        private static (double Left, double Right, double Baseline, double CapTop, double BoxFoot) Ink(Label label, TrueTypeFont font)
+        {
+            double unit = label.Size / font.UnitsPerEm;
+            double width = label.Text.Sum(c => font.Advance(font.GlyphOf(c))) * unit, height = (font.Ascent - font.Descent) * unit;
+            (double across, double down) = Label.BoxOffset(label.Alignment);
+            double left = label.Anchor.X + across * width, foot = label.Anchor.Y - (1 + down) * height, baseline = foot - font.Descent * unit;
+            return (left, left + width, baseline, baseline + font.CapHeight * unit, foot);
+        }
+
+        [Fact]
+        public void IsoTitleBlock_FiveRows_AddUpTo60()
+        {
+            Assert.Equal(60, SheetBlockContent.IsoTitleBlockHeightMm());
+            IReadOnlyList<Primitive> drawn = Iso(IsoBox);
+
+            // The rows' rules, 10, 16, 10, 10 and 14 mm apart from the box's top.
+            Assert.Equal(new[] { (150.0, 600.0, 750.0), (134, 600, 750), (124, 600, 750), (114, 600, 750) },
+                         Lines(drawn).Where(p => p.Points[0].Y == p.Points[1].Y).Select(p => (p.Points[0].Y, p.Points[0].X, p.Points[1].X)));
+            // The cells' rules, each its own row tall: a half; thirds; quarters; a half and an eighth.
+            Assert.Equal(new[]
+                         {
+                             (675.0, 160.0, 150.0), (650, 134, 124), (700, 134, 124), (637.5, 124, 114), (675, 124, 114), (712.5, 124, 114),
+                             (675, 114, 100), (693.75, 114, 100),
+                         },
+                         Lines(drawn).Where(p => p.Points[0].Y != p.Points[1].Y)
+                                     .Select(p => (Math.Round(p.Points[0].X, 9), Math.Round(p.Points[0].Y, 9), Math.Round(p.Points[1].Y, 9))));
+            Assert.All(Lines(drawn), p =>
+            {
+                Assert.Equal(SheetRoles.TableRule, p.Stroke.Role);
+                Assert.Equal(0.25, p.Stroke.Width);
+                Assert.Equal(SizeUnit.Paper, p.Stroke.Unit);
+            });
+        }
+
+        [Fact]
+        public void IsoTitleBlock_EachTextInItsCell()
+        {
+            IReadOnlyList<Primitive> drawn = Iso(IsoBox);
+
+            Assert.Equal(IsoTexts.Select(e => e.Text).OrderBy(x => x, StringComparer.Ordinal),
+                         Labels(drawn).Select(l => l.Text).OrderBy(x => x, StringComparer.Ordinal));
+            foreach (var e in IsoTexts)
+            {
+                Label label = Text(drawn, e.Text);
+                Assert.InRange(label.Anchor.Y, e.Foot, e.Top);
+                Assert.Equal(SizeUnit.Paper, label.Unit);
+                // A name comes right before its value: gray at its cell's top left; a value is ink, centred in its cell.
+                if (e.Cap == 1.8 && e.Text != "24 PILES · DIAMETER 1,200 · ELEVATION AND SECTIONS")
+                {
+                    Assert.Equal((SheetRoles.BlockLabel, LabelAlignment.TopLeft), (label.Role, label.Alignment));
+                    Assert.Equal(e.Left + 1.5, label.Anchor.X, Digits);
+                    Assert.Equal(e.Top - 0.6, label.Anchor.Y, Digits);
+                }
+                else
+                {
+                    Assert.Equal((SheetRoles.Text, LabelAlignment.BottomCentre), (label.Role, label.Alignment));
+                    Assert.Equal((e.Left + e.Right) / 2, label.Anchor.X, Digits);
+                }
+            }
+        }
+
+        [Fact]
+        public void IsoTitleBlock_CapitalsAtTheOwnersSizes_NoneUnder18()
+        {
+            TrueTypeFont font = SegoeUi();
+            IReadOnlyList<Label> labels = Labels(Iso(IsoBox));
+
+            Assert.Equal(IsoTexts.Length, labels.Count);
+            foreach (var e in IsoTexts)
+            {
+                var ink = Ink(labels.Single(l => l.Text == e.Text), font);
+                Assert.Equal(e.Cap, ink.CapTop - ink.Baseline, Digits);
+                Assert.True(ink.CapTop - ink.Baseline >= 1.8 - 1e-9, e.Text);
+            }
+        }
+
+        [Fact]
+        public void IsoTitleBlock_ValuesOnTheirRowsBaselines()
+        {
+            TrueTypeFont font = SegoeUi();
+            IReadOnlyList<Primitive> drawn = Iso(IsoBox);
+
+            // 2 mm over a 10 mm row's foot, 3.5 over the last row's; the title 9.7 and the supplementary title 13.4 under their row's top.
+            var expected = new[]
+            {
+                ("[CONTRACTOR]", 152.0), ("REINFORCEMENT SHOP DRAWING", 152), ("PILE TYPE P1", 140.3),
+                ("24 PILES · DIAMETER 1,200 · ELEVATION AND SECTIONS", 136.6), ("[AB]", 126), ("[CD]", 126), ("[EF]", 126),
+                ("AS SHOWN", 116), ("A1", 116), ("mm / m", 116), ("2 OF 3", 116), ("RX-CS-P1-02", 103.5), ("0", 103.5), ("2026-12-22", 103.5),
+            };
+            foreach ((string text, double baseline) in expected)
+                Assert.Equal(baseline, Ink(Text(drawn, text), font).Baseline, Digits);
+        }
+
+        [Fact]
+        public void IsoTitleBlock_NoTextTouchesARuleOrAnother()
+        {
+            TrueTypeFont font = SegoeUi();
+            IReadOnlyList<Primitive> drawn = Iso(IsoBox);
+            Assert.NotEmpty(drawn);
+
+            foreach (var cell in IsoTexts.GroupBy(e => (e.Left, e.Top)))
+            {
+                var inks = cell.Select(e => (Cell: e, Ink: Ink(Text(drawn, e.Text), font))).ToList();
+                foreach (var (e, ink) in inks)
+                {
+                    Assert.True(ink.Left >= e.Left + 1 && ink.Right <= e.Right - 1, e.Text + " is wider than its cell");
+                    Assert.True(ink.CapTop <= e.Top - 1 && ink.BoxFoot >= e.Foot + 1, e.Text + " leaves its cell");
+                }
+                // Down the cell: a name, its value, and under the title the supplementary title, a millimetre apart at least.
+                for (int i = 1; i < inks.Count; i++)
+                    Assert.True(inks[i - 1].Ink.Baseline - inks[i].Ink.CapTop >= 1, inks[i].Cell.Text + " is on the text over it");
+            }
+        }
+
+        [Fact]
+        public void IsoTitleBlock_LongAndBlankValues_AsTodaysBlock_AndRefusals()
+        {
+            // A long value is drawn whole, at its size and in its place, as TitleBlock draws one.
+            string wide = new string('W', 80);
+            Label asked = Text(Iso(IsoBox), "[CONTRACTOR]"), drawn = Text(Iso(IsoBox, wide), wide);
+            Assert.Equal((asked.Anchor, asked.Size), (drawn.Anchor, drawn.Size));
+
+            // A blank value leaves its cell's name alone.
+            Assert.Equal(IsoTexts.Length - 1, Labels(Iso(IsoBox, " ")).Count);
+            Assert.Equal(IsoTexts.Length - 1, Labels(Iso(IsoBox, null)).Count);
+
+            // A taller box keeps the block at its top; a lower one is refused.
+            IReadOnlyList<Primitive> taller = Iso(new Bounds(600, 100, 750, 165));
+            Assert.All(Labels(Iso(IsoBox)), l => Assert.Equal(l.Anchor.Y + 5, Text(taller, l.Text).Anchor.Y, Digits));
+            Assert.Throws<ArgumentException>(() => Iso(new Bounds(600, 100, 750, 159.9)));
+            Assert.Throws<ArgumentException>(() => Iso(Bounds.Empty));
         }
     }
 }

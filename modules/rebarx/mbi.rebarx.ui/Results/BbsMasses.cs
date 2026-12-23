@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
@@ -75,20 +76,10 @@ namespace mbi.rebarx.ui.results
 
             string total = bbs.HasError ? "Total written" : "Total";
 
-            // One pass over the bars written, keyed by the size as printed; the sizes are few, so the sort is of a handful.
-            var bySize = new Dictionary<string, Size>(StringComparer.Ordinal);
-            foreach (ScheduleBar bar in bbs.Written.SelectMany(t => t.Bars))
-            {
-                string text = BbsSchedule.Size(bar.Bar, bar.ShapeReference);
-                Size size;
-                if (!bySize.TryGetValue(text, out size)) bySize.Add(text, size = new Size(text, bar.Bar));
-                size.Diameter = Math.Min(size.Diameter, bar.Bar);
-                size.Kg += BbsSchedule.Kg(bar.KgTotal);
-            }
-            var sizeRows = bySize.Values.OrderBy(s => s.Diameter)
-                                 .Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Text), CellValue.FromNumber(BbsSchedule.Kg(s.Kg)) })
-                                 .ToList();
-            var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(BbsSchedule.Kg(bySize.Values.Sum(s => s.Kg))) };
+            var sizes = SizesOf(bbs.Written.SelectMany(t => t.Bars));
+            var sizeRows = sizes.Select(s => (IReadOnlyList<CellValue>)new[] { CellValue.FromText(s.Key), CellValue.FromNumber(PrintedKg(s)) })
+                                .ToList();
+            var sizeTotal = new[] { CellValue.FromText(total), CellValue.FromNumber(PrintedKg(sizes.SelectMany(s => s))) };
 
             // One row per type in the schedule's order, then the marks typed twice: linear in the types.
             var leftOut = bbs.LeftOut.ToDictionary(l => l.Mark, PileMarks.Comparer);
@@ -135,7 +126,7 @@ namespace mbi.rebarx.ui.results
         public static double TypeKg(PileTypeSchedule type)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
-            return BbsSchedule.Kg(type.Bars.Sum(b => BbsSchedule.Kg(b.KgTotal)));
+            return PrintedKg(type.Bars);
         }
 
         /// <summary>
@@ -163,20 +154,92 @@ namespace mbi.rebarx.ui.results
             };
         }
 
-        /// <summary>One size as the sheet prints it, its smallest diameter for the order, and the mass of its bars.</summary>
-        private sealed class Size
+        /// <summary>
+        /// The mass of one bar of a mark as the A1 sheet's bar schedule prints it, in kg to 0.01 (#1648; the owner's answer on
+        /// #788, issuecomment-7969601119). It is the mark's mass over its total no., read as the core's mass of one bar, which
+        /// is the same number and stands for a mark of no pile too, whose total no. is 0.
+        /// </summary>
+        /// <param name="bar">A bar of the schedule.</param>
+        public static double BarKg(ScheduleBar bar)
         {
-            internal Size(string text, double diameter)
-            {
-                Text = text;
-                Diameter = diameter;
-            }
-
-            internal string Text { get; }
-
-            internal double Diameter { get; set; }
-
-            internal double Kg { get; set; }
+            if (bar == null) throw new ArgumentNullException(nameof(bar));
+            return BarKg(bar.KgEach);
         }
+
+        /// <summary>One bar's mass to 0.01 kg, half up through decimal as <see cref="BbsSchedule.Kg"/> rounds to 0.1.</summary>
+        internal static double BarKg(double kg) => (double)Math.Round((decimal)kg, 2, MidpointRounding.AwayFromZero);
+
+        /// <summary>
+        /// The mass of a mark's bars in each pile, as the A1 sheet's bar schedule prints it, in kg to 0.1: #1449's rule taken
+        /// per mark (#1648), from the mark's unrounded mass. Null, a dash, for a mark of no pile.
+        /// </summary>
+        /// <param name="bar">A bar of the schedule.</param>
+        public static double? BarsKgPerPile(ScheduleBar bar)
+        {
+            if (bar == null) throw new ArgumentNullException(nameof(bar));
+            return KgPerPile(bar.KgTotal, bar.Piles);
+        }
+
+        /// <summary>
+        /// The A1 sheet's summary of one type (#1648): a figure for each bar size, smallest first, then the total. Each figure
+        /// sums the rows as printed (#610 Q4, #659), so a checker who adds a column of the schedule gets it.
+        /// </summary>
+        /// <remarks>
+        /// The per-pile total sums the printed <see cref="BarsKgPerPile"/> of the marks, so it can differ in the last tenths from
+        /// the type's <see cref="KgPerPile(PileTypeSchedule)"/>, which divides the type's Mass.
+        /// </remarks>
+        /// <param name="type">A type of the schedule.</param>
+        public static BbsTypeSummary SummaryOf(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            return new BbsTypeSummary(SizesOf(type.Bars).Select(s => Figure(s.Key, s, type.Piles)).ToList(),
+                                      Figure(null, type.Bars, type.Piles));
+        }
+
+        private static BbsSummaryMass Figure(string size, IEnumerable<ScheduleBar> bars, int piles) =>
+            new BbsSummaryMass(size, piles > 0 ? BbsSchedule.Kg(bars.Sum(b => BarsKgPerPile(b).Value)) : (double?)null, PrintedKg(bars));
+
+        /// <summary>The sum of the bars' printed masses, put back to the value printed so no float noise is left in it.</summary>
+        private static double PrintedKg(IEnumerable<ScheduleBar> bars) => BbsSchedule.Kg(bars.Sum(b => BbsSchedule.Kg(b.KgTotal)));
+
+        /// <summary>The bars by size as printed (<see cref="BbsSchedule.Size"/>), smallest first: two diameters that print alike are one.</summary>
+        private static List<IGrouping<string, ScheduleBar>> SizesOf(IEnumerable<ScheduleBar> bars) =>
+            bars.GroupBy(b => BbsSchedule.Size(b.Bar, b.ShapeReference), StringComparer.Ordinal).OrderBy(s => s.Min(b => b.Bar)).ToList();
+    }
+
+    /// <summary>One pile type's masses as the A1 sheet's summary prints them (<see cref="BbsMasses.SummaryOf"/>, #1648).</summary>
+    public sealed class BbsTypeSummary
+    {
+        internal BbsTypeSummary(IList<BbsSummaryMass> sizes, BbsSummaryMass total)
+        {
+            Sizes = new ReadOnlyCollection<BbsSummaryMass>(sizes);
+            Total = total;
+        }
+
+        /// <summary>The masses of each bar size, smallest first.</summary>
+        public IReadOnlyList<BbsSummaryMass> Sizes { get; }
+
+        /// <summary>The masses of every size together.</summary>
+        public BbsSummaryMass Total { get; }
+    }
+
+    /// <summary>One column of the A1 sheet's summary: a bar size's masses, or the total's.</summary>
+    public sealed class BbsSummaryMass
+    {
+        internal BbsSummaryMass(string size, double? kgPerPile, double kg)
+        {
+            Size = size;
+            KgPerPile = kgPerPile;
+            Kg = kg;
+        }
+
+        /// <summary>The size as printed, such as "H25"; null for the total.</summary>
+        public string Size { get; }
+
+        /// <summary>The mass in one pile, kg: the sum of the printed per-pile masses. Null, a dash, for a type of no pile.</summary>
+        public double? KgPerPile { get; }
+
+        /// <summary>The mass in all the type's piles, kg: the sum of the printed masses.</summary>
+        public double Kg { get; }
     }
 }
