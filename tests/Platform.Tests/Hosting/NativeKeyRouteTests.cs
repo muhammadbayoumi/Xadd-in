@@ -693,6 +693,25 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
+        [Fact]
+        public void The_next_list_cell_opens_on_its_own_value_not_on_the_text_typed_before_it()
+        {
+            // Windows reuses one box for every list cell.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                Press(Keys.Enter);
+                Assert.Equal(1, grid.CurrentCell.RowIndex);
+                Press(Keys.F4);
+                Assert.Equal("14", grid.EditingControl.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(28), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(14), grid.Rows[1].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
         [Theory]
         [InlineData("")]
         [InlineData("1")]
