@@ -321,7 +321,29 @@ namespace mbi.platform.window
         public bool ShowsEmpty => _emptyShown;
 
         /// <summary>
-        /// Whether the table always ends in one blank row of the window's, whose row header shows «*» (#1285 rule 6): typing
+        /// Whether the table has a column at its left, with the current row's arrow and the new row's star; a click there selects
+        /// the whole row. Concept v26 has one on Piles alone (the owner's answer 1 on #1698). False by default, and in a table
+        /// without keys.
+        /// </summary>
+        public bool ShowRowMarks
+        {
+            get => _editor.ShowsRowMarks;
+            set
+            {
+                _editor.ShowsRowMarks = value;
+                Parent?.PerformLayout();
+            }
+        }
+
+        /// <summary>The words after the star on the new-row line (<see cref="ShowNewRowLine"/>), such as "New pile"; null for the star alone.</summary>
+        public string NewRowText
+        {
+            get => _editor.NewRowText;
+            set => _editor.NewRowText = value;
+        }
+
+        /// <summary>
+        /// Whether the table always ends in one blank row of the window's, which begins with a star (#1285 rule 6): typing
         /// in it adds a row (<see cref="TableEdits"/> sends nothing until it has a value, then <c>InsertRow</c>), and a fresh
         /// blank «*» row follows it. A read keeps exactly one at the end; a table being read, or one that cannot be changed,
         /// has none. It is Windows' new-row line in look only: the grid's own stays off (#147 item 9). The empty state shows

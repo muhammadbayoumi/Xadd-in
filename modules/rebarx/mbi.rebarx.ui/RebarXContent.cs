@@ -805,6 +805,8 @@ namespace mbi.rebarx.ui
             if (words != null)
             {
                 view.SetAdd(words.Add);
+                view.ShowRowMarks = schema.TableId == PileTables.Piles;
+                view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema));

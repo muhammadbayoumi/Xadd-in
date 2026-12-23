@@ -248,7 +248,7 @@ namespace Platform.Tests.Window
 
         // Where a column starts in the grid, added up: Windows measures no cell of a grid that is not on screen.
         private static int LeftOf(TableView table, DataGridViewColumn column) =>
-            table.Editor.RowHeadersWidth + table.Editor.Columns.Cast<DataGridViewColumn>().Where(c => c.DisplayIndex < column.DisplayIndex).Sum(c => c.Width);
+            (table.Editor.RowHeadersVisible ? table.Editor.RowHeadersWidth : 0) + table.Editor.Columns.Cast<DataGridViewColumn>().Where(c => c.DisplayIndex < column.DisplayIndex).Sum(c => c.Width);
 
         [Theory]
         [InlineData(false)]
@@ -292,10 +292,104 @@ namespace Platform.Tests.Window
                 TableEditorColours colours = TableEditorColours.For(Light);
                 using (Bitmap picture = Drawn(table))
                 {
-                    Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, 0, 1).ToArgb());
                     int first = LeftOf(table, table.Editor.Columns[0]);
                     Assert.Equal(colours.Warning.Value.ToArgb(), At(picture, table, 0, first).ToArgb());
+                    Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, 0, first + 4).ToArgb());
                 }
+            });
+        }
+
+        // The dark or light pixels of the words in a part of a row, whatever they say: those far from the row's own ground.
+        private static int Inked(Bitmap picture, TableView table, int row, int from, int to)
+        {
+            Color ground = At(picture, table, row, from);
+            int inked = 0;
+            Rectangle at = table.Editor.GetRowDisplayRectangle(row, false);
+            for (int y = 3; y < at.Height - 3; y++)
+                for (int x = from; x < to; x++)
+                {
+                    Color c = picture.GetPixel(table.Editor.Left + x, table.Editor.Top + at.Top + y);
+                    if (Math.Abs(c.R - ground.R) + Math.Abs(c.G - ground.G) + Math.Abs(c.B - ground.B) > 60) inked++;
+                }
+            return inked;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_new_row_says_its_grey_words_and_shows_no_delete(bool marks)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowRowMarks = marks;
+                table.NewRowText = "New pile with words that run on past its first cell";
+                table.ShowNewRowLine = true;
+                Form form = table.FindForm();
+                form.Show();
+                Application.DoEvents();
+                TableEditor editor = table.Editor;
+                int star = editor.RowCount - 1;
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                int second = LeftOf(table, editor.Columns["Length"]);
+                int delete = LeftOf(table, editor.DeleteColumn);
+                using (Bitmap picture = Drawn(table))
+                {
+                    int first = LeftOf(table, editor.Columns["Pile"]);
+                    Assert.True(Inked(picture, table, star, first + 2, first + editor.Columns["Pile"].Width - 2) > 0);
+                    Assert.Equal(0, Inked(picture, table, star, delete + 2, delete + editor.DeleteColumn.Width - 2));
+                    Assert.True(Inked(picture, table, 0, delete + 2, delete + editor.DeleteColumn.Width - 2) > 0);
+                }
+                Assert.Equal(string.Empty, editor.Rows[star].Cells[editor.DeleteColumn.Index].ToolTipText);
+                Assert.Equal(table.NewRowText, editor.RowName(star));
+
+                // The first value makes it a row like any other: its words go, its × comes, and a new line follows.
+                editor.CurrentCell = editor.Rows[star].Cells["Length"];
+                Assert.True(editor.BeginEdit(false));
+                editor.EditingControl.Text = "12";
+                Assert.True(editor.EndEdit());
+                Application.DoEvents();
+                Assert.Equal(star + 2, editor.RowCount);
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                using (Bitmap picture = Drawn(table))
+                {
+                    Assert.Equal(0, Inked(picture, table, star, second + 2, second + 20));
+                    Assert.True(Inked(picture, table, star, delete + 2, delete + editor.DeleteColumn.Width - 2) > 0);
+                }
+            });
+        }
+
+        [Fact]
+        public void Shift_and_Space_select_the_whole_row_where_no_column_at_the_left_does()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                Assert.False(editor.RowHeadersVisible);
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                MethodInfo process = typeof(TableEditor).GetMethod("ProcessDataGridViewKey", BindingFlags.Instance | BindingFlags.NonPublic);
+                process.Invoke(editor, new object[] { new KeyEventArgs(Keys.Shift | Keys.Space) });
+                Assert.Equal(new[] { 1 }, editor.SelectedRows.Cast<DataGridViewRow>().Select(r => r.Index));
+            });
+        }
+
+        [Fact]
+        public void A_press_on_the_new_rows_end_asks_for_no_delete()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowNewRowLine = true;
+                TableEditor editor = table.Editor;
+                int asked = 0;
+                editor.DeleteRequested += (s, e) => asked++;
+                MethodInfo click = typeof(TableEditor).GetMethod("OnCellContentClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                click.Invoke(editor, new object[] { new DataGridViewCellEventArgs(editor.DeleteColumn.Index, editor.RowCount - 1) });
+                Assert.Equal(0, asked);
+                click.Invoke(editor, new object[] { new DataGridViewCellEventArgs(editor.DeleteColumn.Index, 0) });
+                Assert.Equal(1, asked);
             });
         }
 

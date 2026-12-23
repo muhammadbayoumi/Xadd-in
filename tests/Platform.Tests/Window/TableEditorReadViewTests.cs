@@ -112,7 +112,28 @@ namespace Platform.Tests.Window
                 Assert.True(editor.Columns["mbi.delete"].Frozen);
                 Assert.True(editor.Columns["Pile"].Frozen);
                 Assert.False(editor.Columns["Type"].Frozen);
+            });
+        }
+
+        [Fact]
+        public void A_table_shows_a_column_at_its_left_only_where_the_page_asks_and_it_has_keys()
+        {
+            // Concept v26 has one on Piles alone, 34 px wide (#1698 -7980693728, answer 1).
+            With(Piles, editor =>
+            {
+                Assert.False(editor.RowHeadersVisible);
+                editor.ShowsRowMarks = true;
                 Assert.True(editor.RowHeadersVisible);
+                Assert.Equal(34, editor.RowHeadersWidth);
+                editor.ApplyDpi(144);
+                Assert.Equal(51, editor.RowHeadersWidth);
+                editor.ShowsRowMarks = false;
+                Assert.False(editor.RowHeadersVisible);
+            });
+            With(Settings, editor =>
+            {
+                editor.ShowsRowMarks = true;
+                Assert.False(editor.RowHeadersVisible);
             });
         }
 

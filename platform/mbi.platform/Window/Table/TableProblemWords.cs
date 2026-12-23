@@ -19,5 +19,9 @@ namespace mbi.platform.window
         /// <summary>The message after the prefix of <paramref name="severity"/>: an error's, or else a warning's.</summary>
         internal static string Prefixed(this TableEditorWords words, Severity severity, string message) =>
             (severity == Severity.Error ? words.ErrorPrefix : words.WarningPrefix) + " " + message;
+
+        /// <summary>What stands on a row as a whole, after its own prefix, as the row's first cell says it (#1698).</summary>
+        internal static string RowPrefixed(this TableEditorWords words, Severity severity, string message) =>
+            (severity == Severity.Error ? words.RowErrorPrefix : words.RowWarningPrefix) + " " + message;
     }
 }
