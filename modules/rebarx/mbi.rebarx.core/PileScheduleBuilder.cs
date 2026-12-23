@@ -965,7 +965,9 @@ namespace mbi.rebarx.core
             // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
             return new PileTypeSchedule(row, type.Mark, _preferences.BarShapeReference, type.Piles, type.Cover,
                                         _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
-                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
+                                        spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps,
+                                        type.IsBlocked(BarRole.Longitudinal) ? new PileCage[0] : arrangement.Cages.Select(c => new PileCage(c.From, c.To)),
+                                        cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs), collide || noRoom,
                                         !type.CageOk || _issues.Any(i => i.Severity == IssueSeverity.Error && i.Blocks.Any(k => IsBarsOf(k, type.Mark))));

@@ -483,6 +483,22 @@ namespace mbi.rebarx.core
         public double Bar { get; }
     }
 
+    /// <summary>One of the cages a pile is made in, lifted alone (#1222), with every main bar in it, mm down from the pile head.</summary>
+    public sealed class PileCage
+    {
+        internal PileCage(double from, double to)
+        {
+            From = from;
+            To = to;
+        }
+
+        /// <summary>Where its highest bar starts: above the pile head, a negative level, by the bars' projection in the first.</summary>
+        public double From { get; }
+
+        /// <summary>Where its bars end, its foot.</summary>
+        public double To { get; }
+    }
+
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
     public sealed class CageLap
     {
@@ -657,7 +673,7 @@ namespace mbi.rebarx.core
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
                                   double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
-                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
+                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps, IEnumerable<PileCage> cages,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
                                   IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
@@ -677,6 +693,7 @@ namespace mbi.rebarx.core
             SpiralInsideDiameter = spiralInsideDiameter;
             Lines = new ReadOnlyCollection<CageLine>(lines.ToList());
             Laps = new ReadOnlyCollection<CageLap>(laps.ToList());
+            Cages = new ReadOnlyCollection<PileCage>(cages.ToList());
             Rings = new ReadOnlyCollection<CageRing>(rings.ToList());
             LongitudinalZones = new ReadOnlyCollection<LongitudinalZoneRow>(longitudinalZones.ToList());
             SpiralZones = new ReadOnlyCollection<SpiralZoneRow>(spiralZones.ToList());
@@ -768,6 +785,13 @@ namespace mbi.rebarx.core
         /// that touch are one. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLap> Laps { get; }
+
+        /// <summary>
+        /// The cages the pile is made in, top down (#1222): one, or more where it is longer than the crane lifts. Two meet at the
+        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out, or where
+        /// they stand in pairs or bundles, whose cages the core does not make yet.
+        /// </summary>
+        public IReadOnlyList<PileCage> Cages { get; }
 
         /// <summary>
         /// Where each ring stands: every ring, top down, with the mark it is counted in and the diameter it is cut to.

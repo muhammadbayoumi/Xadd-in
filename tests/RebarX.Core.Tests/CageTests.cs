@@ -44,6 +44,7 @@ namespace RebarX.Core.Tests
                          Expect.Bars(schedule.Types[0], BarRole.Spiral).Select(b => (b.From, b.To)));
             Assert.Equal(5593.0, 4 * schedule.Types[0].KgPerPile, 1);
 
+            Assert.Equal(new[] { (-1000.0, 11000.0), (9500.0, 18000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
             Issue split = Expect.Single(schedule, PileRules.CageSplitByStock);
             Assert.Equal(IssueSeverity.Info, split.Severity);
             Assert.Empty(split.Blocks);
@@ -70,6 +71,30 @@ namespace RebarX.Core.Tests
             double turn = zone.SpiralLength.Value / zone.Turns.Value;
             Assert.Equal(17925.0 / 150 + 3 + closing + laps * 576 / turn, zone.Turns.Value, 6);
             Assert.Equal((int)joint == 3, Of(schedule, PileRules.ValueImpossible).Length == 1);
+        }
+
+        /// <summary>Sheet 2's note on the spiral's end turns says what happens at the joint, and nothing of one in a single cage.</summary>
+        [Theory]
+        [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.Lap,
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR A JOINT BETWEEN TWO CAGES IS NOT AN END."
+                    + "| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+        [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
+                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+        [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.ClosingTurns,
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP.")]
+        [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+        [InlineData(9000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.")]
+        public void The_note_on_end_turns_says_what_the_spirals_do_at_a_joint(double cage, SpiralEndTurns ends, SpiralAtCageJoint joint, string note)
+        {
+            Input input = Pile(cage);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, spiralEndTurns: ends, projection: 40, bottomCover: 75, spiralAtCageJoint: joint);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(note.Split('|'), SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0])
+                                                    .Where(line => line.Contains("TURNS") || line.Contains("JOINT")));
         }
 
         /// <summary>11.5 m: 500 over the limit. The notice gives the length that keeps one cage, and typing it does.</summary>
