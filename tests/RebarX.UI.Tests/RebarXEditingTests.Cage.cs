@@ -340,6 +340,115 @@ namespace RebarX.UI.Tests
             });
         }
 
+        // P1's three zones between P2's two, as a user leaves them in the sheet.
+        private static Store ThreeZones(params object[] numbers)
+        {
+            object[] no = numbers.Length == 3 ? numbers : new object[] { 1, 2, 3 };
+            return new Store(new Dictionary<string, object[][]>
+            {
+                [PileTables.Types] = new[] { Example.Rows()[PileTables.Types][0], Sheet.Row("P2", 900, 75, 12000, 4) },
+                [PileTables.Longitudinal] = new[]
+                {
+                    Sheet.Row("P1", no[0], 10200, 20, 25), Sheet.Row("P2", 1, 6000, 8, 20), Sheet.Row("P1", no[1], 10300, 10, 25),
+                    Sheet.Row("P1", no[2], 11500, 10, 25), Sheet.Row("P2", 3, 6000, 8, 20),
+                },
+            });
+        }
+
+        private static void DeleteZone(TableView view, int row)
+        {
+            TableEditor grid = Grid(view);
+            typeof(DataGridView).GetMethod("OnCellContentClick", BindingFlags.Instance | BindingFlags.NonPublic)
+                                .Invoke(grid, new object[] { new DataGridViewCellEventArgs(grid.DeleteColumn.Index, row) });
+        }
+
+        [Fact]
+        public void Cage_DeleteZone_NumbersTheTypesOtherZonesInOrder_InOneStep()
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                DeleteZone(view, 0);
+                Application.DoEvents();
+
+                // P2's zones, whose numbers hold a gap of their own, are not touched.
+                Assert.Equal(new[] { "P2|1|6000", "P1|1|10300", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(view));
+                Assert.Empty(Marked(Grid(view)));
+
+                Service(rig).Undo();
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|10200", "P2|1|6000", "P1|2|10300", "P1|3|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteZone_ClosesAGapAnOlderDeleteLeft()
+        {
+            // Numbers 1, 3 and 7, as deletes before #1769 left them.
+            Store store = ThreeZones(1, 3, 7);
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                DeleteZone(view, 0);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P2|1|6000", "P1|1|10300", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteTheLastZone_SetsNothing()
+        {
+            Store store = ThreeZones();
+            Recorded(store, (rig, written) =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 2);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|10200", "P2|1|6000", "P1|2|10300", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Empty(written.Sets);
+            });
+        }
+
+        [Theory]
+        [InlineData(1, 2, 2)]
+        [InlineData(1, null, 3)]
+        public void Cage_DeleteZone_WhereTheNumbersGiveNoOrder_LeavesThem(object first, object second, object third)
+        {
+            // Numbered again, two zones of one No. would be put in an order the user never gave.
+            Store store = ThreeZones(first, second, third);
+            Recorded(store, (rig, written) =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 0);
+                Application.DoEvents();
+                Assert.Equal(4, Stored(store, PileTables.Longitudinal).Length);
+                Assert.Empty(written.Sets);
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteZones_WhileExcelIsBusy_DeletesBoth_AndTheNextDeleteClosesTheGap()
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                store.Tables.FailNext(WriteOutcome.Busy);
+                DeleteZone(view, 0);
+                store.Tables.FailNext(WriteOutcome.Busy);
+                DeleteZone(view, 1);
+                Application.DoEvents();
+                Assert.Equal(5, Stored(store, PileTables.Longitudinal).Length);
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Application.DoEvents();
+
+                // The second goes alone, so nothing refuses it: its gap in the numbers stays until the next delete.
+                Assert.Equal(new[] { "P2|1|6000", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Equal(new[] { "P1|2" }, Shown(view));
+                Assert.Empty(Marked(Grid(view)));
+            });
+        }
+
         [Fact]
         public void Cage_PasteTwoRows_NumbersBothFromPlaced()
         {

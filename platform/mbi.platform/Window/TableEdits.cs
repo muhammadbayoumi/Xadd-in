@@ -31,6 +31,8 @@ namespace mbi.platform.window
         private readonly string _tableId;
         // What a page gives a row the window adds (Attach): its values and its place; null for none.
         private readonly Func<NewRowRead, NewRowFill> _fill;
+        // What a page sets on the rows left as rows are deleted (Attach); null for nothing.
+        private readonly Func<RowsDeleted, IReadOnlyList<RowSet>> _afterDelete;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
@@ -49,8 +51,10 @@ namespace mbi.platform.window
         private bool _setReadOnly;
         private bool _detached;
 
-        private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill)
+        private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill,
+                           Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete)
         {
+            _afterDelete = afterDelete;
             _view = view;
             _editor = view.Editor;
             _edits = edits;
@@ -89,16 +93,21 @@ namespace mbi.platform.window
         /// second row of a paste, and a row added while an earlier insert waits, see the ones before them.
         /// <c>null</c>, or a <c>null</c> it gives, adds nothing: the row goes to the end with its typed values.
         /// </param>
+        /// <param name="afterDelete">
+        /// Gives the cells the page sets on the rows left as the user deletes rows (<see cref="RowsDeleted"/>), such as a zone's
+        /// number: sent with the delete as one step, so one undo brings both back (#1769). <c>null</c> sets nothing.
+        /// </param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The view shows another table.</exception>
-        public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null)
+        public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null,
+                                         Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId, fill);
+            return new TableEdits(view, edits, tableId, fill, afterDelete);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>
@@ -161,7 +170,30 @@ namespace mbi.platform.window
                 batch.DeleteRow(_tableId, RefOf(row));
                 gesture.Deletes.Add(row);
             }
+            SetAfterDelete(batch, gesture);
             Send(batch, gesture);
+        }
+
+        /// <summary>
+        /// Adds what the page sets on the rows left once this batch's rows are gone. The cells are no part of the gesture: the read
+        /// after the write shows them, and a refusal shows on the deleted row. While another batch of the table waits for Excel
+        /// the delete goes alone: the service checks a batch's keys against the sheet without the waiting ones, so a number that
+        /// batch frees would refuse the delete.
+        /// </summary>
+        private void SetAfterDelete(EditBatch batch, Gesture gesture)
+        {
+            TableSnapshot table;
+            if (_afterDelete == null || gesture.Deletes.Count == 0 || !_edits.Current.Tables.TryGetValue(_tableId, out table)) return;
+            if (_edits.Pending.Any(waiting => waiting.Batch.Sets.Any(s => s.TableId == _tableId) || waiting.Batch.Inserts.Any(i => i.TableId == _tableId)
+                                              || waiting.Batch.Deletes.Any(d => d.TableId == _tableId))) return;
+            var deleted = new HashSet<int>(gesture.Deletes.Select(row => RefOf(row).SheetRow));
+            IReadOnlyList<RowSet> sets = _afterDelete(new RowsDeleted(table, table.Rows.Where(r => deleted.Contains(r.SheetRow)).ToList(),
+                                                                      table.Rows.Where(r => !deleted.Contains(r.SheetRow)).ToList()));
+            if (sets == null) return;
+            foreach (RowSet set in sets)
+            {
+                if (set.Row[set.Header] != set.Value) batch.Set(_tableId, new RowRef(set.Row.Key, set.Row.SheetRow), set.Header, set.Value);
+            }
         }
 
         /// <summary>One cell's edit into the batch: a <c>Set</c> on a row Excel holds, else the added row's <c>InsertRow</c>.</summary>
@@ -483,6 +515,7 @@ namespace mbi.platform.window
                     batch.DeleteRow(_tableId, RefOf(row));
                     sent.Deletes.Add(row);
                 }
+                SetAfterDelete(batch, sent);
                 Send(batch, sent);
             }
         }
@@ -682,6 +715,48 @@ namespace mbi.platform.window
         /// row was sent against.
         /// </summary>
         public int Position { get; }
+    }
+
+    /// <summary>What a page is asked with as the user deletes rows (<see cref="TableEdits.Attach"/>).</summary>
+    public sealed class RowsDeleted
+    {
+        internal RowsDeleted(TableSnapshot table, IReadOnlyList<RowSnapshot> deleted, IReadOnlyList<RowSnapshot> left)
+        {
+            Table = table;
+            Deleted = deleted;
+            Left = left;
+        }
+
+        /// <summary>The table as the service last read it, the deleted rows included.</summary>
+        public TableSnapshot Table { get; }
+
+        /// <summary>The rows this gesture deletes.</summary>
+        public IReadOnlyList<RowSnapshot> Deleted { get; }
+
+        /// <summary>The rows left, in sheet order.</summary>
+        public IReadOnlyList<RowSnapshot> Left { get; }
+    }
+
+    /// <summary>One cell a page sets on a row left by a delete (<see cref="TableEdits.Attach"/>).</summary>
+    public sealed class RowSet
+    {
+        /// <summary>Creates the set of <paramref name="header"/> on <paramref name="row"/>.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="row"/> or <paramref name="header"/> is null.</exception>
+        public RowSet(RowSnapshot row, string header, CellValue value)
+        {
+            Row = row ?? throw new ArgumentNullException(nameof(row));
+            Header = header ?? throw new ArgumentNullException(nameof(header));
+            Value = value;
+        }
+
+        /// <summary>The row, one of <see cref="RowsDeleted.Left"/>.</summary>
+        public RowSnapshot Row { get; }
+
+        /// <summary>The column's header.</summary>
+        public string Header { get; }
+
+        /// <summary>The value the cell takes.</summary>
+        public CellValue Value { get; }
     }
 
     /// <summary>
