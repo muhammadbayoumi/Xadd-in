@@ -146,7 +146,8 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyList<TableEditorRow> rows = Rows(RebarXTables.PileTypes, Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200)));
             IReadOnlyList<BlankFallback> none = RebarXDerived.TypeFallbacks(null, null);
-            Assert.All(none, f => Assert.Equal(CellValue.Empty, f.Value(rows[0])));
+            // A CSL tube count needs neither: it follows the row's own Diameter.
+            Assert.All(none.Where(f => f.Header != "CSL tube count"), f => Assert.Equal(CellValue.Empty, f.Value(rows[0])));
 
             // A Settings row with a blank Cover gives no cover to show.
             object[] blankCover = Example.SettingsRow().ToArray();

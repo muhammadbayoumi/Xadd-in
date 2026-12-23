@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using mbi.platform.editing;
 
 namespace mbi.platform.window
 {
@@ -48,8 +49,10 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class RecordRow
     {
-        private RecordRow(string header, string label, string value, string unit, string source)
+        private RecordRow(string header, string label, string value, string unit, string source,
+                          Func<Func<string, CellValue>, string> sourceOf = null)
         {
+            SourceOf = sourceOf;
             Header = header;
             Label = label;
             FixedValue = value;
@@ -60,11 +63,16 @@ namespace mbi.platform.window
         /// <summary>A row for one of the table's columns, by its header; its value is the table's one row's.</summary>
         /// <param name="header">The column's header, as the table's schema names it.</param>
         /// <param name="source">Where the value comes from, in words, or null for none.</param>
+        /// <param name="sourceOf">
+        /// The words where they follow the record's other values (RebarX's laps name the lap its two grades give): called with
+        /// the values the record shows, by header, each time one is shown. Null for words that never change, and
+        /// <paramref name="source"/> alone is shown while the table has no row.
+        /// </param>
         /// <exception cref="ArgumentException">The header is blank.</exception>
-        public static RecordRow Column(string header, string source)
+        public static RecordRow Column(string header, string source, Func<Func<string, CellValue>, string> sourceOf = null)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A row needs its column's header.", nameof(header));
-            return new RecordRow(header.Trim(), null, null, null, source);
+            return new RecordRow(header.Trim(), null, null, null, source, sourceOf);
         }
 
         /// <summary>A row the module gives whole, which no column holds and the user does not change.</summary>
@@ -94,6 +102,9 @@ namespace mbi.platform.window
 
         /// <summary>Where the value comes from, or null.</summary>
         public string Source { get; }
+
+        /// <summary>The Source worked out from the values the record shows, or null where it never changes.</summary>
+        public Func<Func<string, CellValue>, string> SourceOf { get; }
 
         /// <summary>Whether the module gives the row whole.</summary>
         public bool IsFixed => Header == null;
