@@ -371,7 +371,6 @@ namespace mbi.platform.window
         protected override void OnCellBeginEdit(DataGridViewCellCancelEventArgs e)
         {
             base.OnCellBeginEdit(e);
-            if (IsNewRowLineAt(e.RowIndex)) InvalidateRow(e.RowIndex);
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
             if (_refusal != null && _refusal != cell) ClearRefusal();
             _editBefore = cell.Value is CellValue ? (CellValue)cell.Value : CellValue.Empty;
@@ -455,7 +454,6 @@ namespace mbi.platform.window
         {
             base.OnCellEndEdit(e);
             if (_rebinding || e.RowIndex < 0) return;
-            if (IsNewRowLineAt(e.RowIndex)) InvalidateRow(e.RowIndex);
             ColumnSpec spec = _schema.FindColumn(Columns[e.ColumnIndex].Name);
             TableEditorRow row = TableRowAt(e.RowIndex);
             if (spec == null || row == null) return;

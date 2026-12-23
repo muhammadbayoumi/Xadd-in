@@ -419,6 +419,27 @@ namespace Platform.Tests.Window
             });
         }
 
+        // Windows moves the scrolled columns' pixels and draws only the strip that comes into view, while the words start in the
+        // key, which does not scroll: without the row drawn again, "* New pile type" became "* New type" (#1869's gate).
+        [Fact]
+        public void The_new_row_is_drawn_whole_again_as_the_table_scrolls_sideways()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.NewRowText = "New pile type";
+                table.ShowNewRowLine = true;
+                TableEditor editor = table.Editor;
+                DataGridViewColumn wide = editor.Columns["Length"];
+                wide.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                wide.MinimumWidth = 1200;
+                table.FindForm().Show();
+                Application.DoEvents();
+                Assert.Contains(editor.RowCount - 1, RowsDrawn(editor, () => editor.HorizontalScrollingOffset = 25));
+                Assert.Equal(25, editor.HorizontalScrollingOffset);
+            });
+        }
+
         [Fact]
         public void The_new_rows_words_are_the_inherited_grey_and_the_current_rows_own_on_the_current_row()
         {

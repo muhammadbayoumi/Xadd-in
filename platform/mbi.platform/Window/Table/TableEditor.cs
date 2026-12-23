@@ -743,6 +743,15 @@ namespace mbi.platform.window
         }
 
         /// <inheritdoc />
+        protected override void OnScroll(ScrollEventArgs e)
+        {
+            base.OnScroll(e);
+            // Windows moves the pixels of the columns that scroll, and the new row's words, which start in the key, with them (#1698).
+            TableEditorRow star = NewRowLine;
+            if (e.ScrollOrientation == ScrollOrientation.HorizontalScroll && star != null) InvalidateRow(GridRowOf(star).Index);
+        }
+
+        /// <inheritdoc />
         protected override void OnRowEnter(DataGridViewCellEventArgs e)
         {
             base.OnRowEnter(e);
