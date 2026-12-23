@@ -873,10 +873,30 @@ namespace Platform.Tests.Window
             return shown.Height > 0 && shown.Height >= list.Grid.GivenHeight(row);
         }
 
+        // Runs a test that needs the list to keep the focus while messages are pumped. Another test's window may take it, and
+        // the list then rightly follows no ring (RingShows), the likely cause of main's red run 51273484444. A failed run is made
+        // again only where the focus had gone by then, five runs at most; one that fails with the focus kept fails the test.
+        // The filter is asked before the form's using closes it, which takes the focus too.
+        private static void WithItsFocus(Action<Action<FindingsList>> run)
+        {
+            for (int tries = 1; ; tries++)
+            {
+                bool taken = false;
+                try
+                {
+                    run(list => list.Grid.LostFocus += (s, e) => taken = true);
+                    return;
+                }
+                catch (Exception) when (taken && tries < 5)
+                {
+                }
+            }
+        }
+
         [Theory]
         [InlineData(20)]   // more than FewRows: the rows are made again
         [InlineData(12)]   // few: they are put in one by one
-        public void A_set_that_adds_rows_above_the_focused_row_keeps_its_ring_on_screen(int added)
+        public void A_set_that_adds_rows_above_the_focused_row_keeps_its_ring_on_screen(int added) => WithItsFocus(watch =>
         {
             // The view at B 040 and the focus on B 045: B 040 goes, and rows come after B 039. The first row shown kept its place
             // and left the ring rows below the screen (#1599's shell read at round 9, new finding 2).
@@ -889,6 +909,7 @@ namespace Platform.Tests.Window
                 findings.Raise(Set(false, Titled(old)));
                 Assert.True(Until(() => list.Grid.Settled));
                 Assert.True(list.Grid.Focus());
+                watch(list);
                 list.Grid.CurrentCell = list.Grid.Rows[45].Cells[0];
                 list.Grid.FirstDisplayedScrollingRowIndex = 40;
                 Application.DoEvents();
@@ -899,10 +920,10 @@ namespace Platform.Tests.Window
                 Assert.True(Until(() => list.Grid.Settled));
                 Assert.True(RingInView(list), "the ring is on screen once every row is measured");
             }
-        }
+        });
 
         [Fact]
-        public void Rows_that_grow_above_the_focused_row_as_they_are_measured_keep_its_ring_on_screen()
+        public void Rows_that_grow_above_the_focused_row_as_they_are_measured_keep_its_ring_on_screen() => WithItsFocus(watch =>
         {
             // A new width measures the rows again, on ticks: the rows above the focused row grow, and would push it off the
             // screen with the first row shown kept.
@@ -913,6 +934,7 @@ namespace Platform.Tests.Window
                 findings.Raise(Set(false, Titled(Enumerable.Range(0, 100).Select(Name))));
                 Assert.True(Until(() => list.Grid.Settled));
                 Assert.True(list.Grid.Focus());
+                watch(list);
                 list.Grid.FirstDisplayedScrollingRowIndex = 40;
                 int last = 40 + list.Grid.DisplayedRowCount(false) - 1;
                 list.Grid.CurrentCell = list.Grid.Rows[last].Cells[0];
@@ -924,7 +946,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(last, list.Grid.CurrentCellAddress.Y);
                 Assert.True(RingInView(list), "the ring is on screen after");
             }
-        }
+        });
 
         [Fact]
         public void A_set_that_clears_rows_while_the_list_stands_at_its_end_takes_every_row_away_with_nothing_thrown()
@@ -1013,7 +1035,7 @@ namespace Platform.Tests.Window
         [InlineData(true, 600)]
         [InlineData(false, 340)]
         [InlineData(true, 340)]
-        public void A_banner_that_comes_over_the_rows_keeps_the_focused_row_s_ring_on_screen(bool failed, int width)
+        public void A_banner_that_comes_over_the_rows_keeps_the_focused_row_s_ring_on_screen(bool failed, int width) => WithItsFocus(watch =>
         {
             // The focus on the last row shown whole, then a banner: a press that couldn't go, or checks that failed. The banner
             // takes the grid's height from its foot, where the ring is (#1438 round 9, the tests' review, blocker 1).
@@ -1027,6 +1049,7 @@ namespace Platform.Tests.Window
                 findings.Raise(Set(false, rows));
                 Assert.True(Until(() => list.Grid.Settled));
                 Assert.True(list.Grid.Focus());
+                watch(list);
                 list.Grid.FirstDisplayedScrollingRowIndex = 40;
                 int last = 40 + list.Grid.DisplayedRowCount(false) - 1;
                 list.Grid.CurrentCell = list.Grid.Rows[last].Cells[0];
@@ -1048,7 +1071,7 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.Equal(last, list.Grid.CurrentCellAddress.Y);
             }
-        }
+        });
 
         [Fact]
         public void The_rows_stand_Errors_first_then_Warnings_then_Info_each_by_its_title()
