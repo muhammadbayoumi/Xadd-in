@@ -61,7 +61,9 @@ namespace mbi.rebarx.ui.drawing
             };
 
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
-            ScheduleBar spiral = cut.Spiral == null ? null : PileSections.SpiralBars(type, cut.Spiral).FirstOrDefault();
+            // A zone's spiral has marks of its own in each cage: the one at the cut (#1222).
+            List<ScheduleBar> spirals = cut.Spiral == null ? new List<ScheduleBar>() : PileSections.SpiralBars(type, cut.Spiral).ToList();
+            ScheduleBar spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 

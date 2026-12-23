@@ -1448,7 +1448,7 @@ def schedule(case, suggest=True, rise=None):
 
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
-        # What stops the main bars stops the spiral too where the pile may be made in more than one cage (#1222).
+        # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
         reach = cage + (s.get("projection") or 0.0) * max([z["bar"] for z in zones["longitudinal"]], default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
@@ -1472,7 +1472,7 @@ def schedule(case, suggest=True, rise=None):
 
         for role in ("longitudinal", "spiral"):         # K-01 and K-03: only a lap no bar can be cut with stops its bars
             if lap_findings(s, zones[role], role, mark, issues):
-                blocked |= arrangement if role == "longitudinal" else {role}
+                blocked |= {role, "ring"} if role == "longitudinal" and sizes_vary else {role}
         level = unstaggered(s, zones["longitudinal"], mark, issues)
         issues += bundle_lap_issues(s, zones["longitudinal"], mark)
         main = MainLaps(s, zones["longitudinal"])

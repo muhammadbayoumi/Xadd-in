@@ -227,7 +227,7 @@ namespace RebarX.UI.Tests
     /// </summary>
     internal static class Cutting
     {
-        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock };
+        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock, PileRules.CageSplitByStock };
 
         public static bool Notice(Issue issue) => Rules.Contains(issue.RuleId);
 

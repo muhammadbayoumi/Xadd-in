@@ -28,7 +28,7 @@ namespace RebarX.UI.Tests
                     new SpiralZoneRow(1, "P2", 0, 4800, 10, 150), new SpiralZoneRow(2, "P2", 4800, 12000, 10, 100),
                 },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
-            Assert.Empty(schedule.Issues);
+            Assert.Empty(Cutting.ButNotices(schedule.Issues));
 
             PileDrawings drawings = PileDrawings.Draw(schedule, "v1");
 

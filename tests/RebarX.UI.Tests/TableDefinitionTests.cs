@@ -267,6 +267,7 @@ namespace RebarX.UI.Tests
             PileTables.Slump, PileTables.ConcreteMethod, PileTables.ConcreteTests, PileTables.SteelGrade,
             PileTables.TestPileTitle, PileTables.SettingOutPiles, PileTables.CoordinateGrid, PileTables.CslTubes,
             PileTables.TestPile, PileTables.Platform,
+            PileTables.MaxLiftedCageLength,     // #1222: its Settings row comes in a PR of its own, after the core's
         };
 
         [Fact]

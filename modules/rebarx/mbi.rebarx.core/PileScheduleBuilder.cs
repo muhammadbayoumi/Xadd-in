@@ -344,7 +344,7 @@ namespace mbi.rebarx.core
                 BarRole role = zone.Role;
                 bool longitudinal = role == BarRole.Longitudinal;
                 OutputKey[] own = Keys(type.Mark, role);
-                bool rings = type.SizesVary || type.Sizes.Count == 0;
+                OutputKey[] withRings = Keys(type.Mark, role, BarRole.Ring);
                 // A longitudinal zone's place and count are part of the bars' arrangement.
                 OutputKey[] placed = longitudinal ? ArrangementKeys(type) : own;
 
@@ -365,7 +365,7 @@ namespace mbi.rebarx.core
                     zone = zone.EndingAt(cage);
                 }
                 // Rings sit inside the main bars, so only a cage with no main bar size at all has none (#1839).
-                bool barOk = CheckBar(zone, type.Mark, longitudinal ? ArrangementKeys(type, rings) : own);
+                bool barOk = CheckBar(zone, type.Mark, longitudinal && (type.SizesVary || type.Sizes.Count == 0) ? withRings : own);
                 if (longitudinal) zone = UsableCount((LongitudinalZoneRow)zone, type.Mark);
                 bool ownOk;
                 var longitudinalZone = zone as LongitudinalZoneRow;
@@ -793,7 +793,7 @@ namespace mbi.rebarx.core
                 if (type.HasUnplacedZone(role)) continue;
                 TooShallow(type, role, zones);
                 if (Covers(type, role, zones)) continue;
-                if (role == BarRole.Longitudinal) StopArrangement(type);
+                if (role == BarRole.Longitudinal) StopByError(type);
                 else type.Blocked.Add(role);
             }
 
@@ -1029,12 +1029,12 @@ namespace mbi.rebarx.core
                     cells.Add(Cell(zone.Table, zone.Row, size ? PileTables.Bar : PileTables.Count));
                     cells.Add(Cell(zone.Table, zone.Row, PileTables.BarsPerBundle));
                 }
-                Add(PileRules.BundleChange, IssueSeverity.Error, cells, ArrangementKeys(type),
+                Add(PileRules.BundleChange, IssueSeverity.Error, cells, ErrorKeys(type),
                     new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", size ? "size" : "places"),
                             IssueText.Pair("from", below.From), IssueText.Pair("above", (long)aboveCount),
                             IssueText.Pair("aboveBundle", (long)aboveBundle), IssueText.Pair("below", (long)belowCount),
                             IssueText.Pair("belowBundle", (long)belowBundle) });
-                StopArrangement(type);
+                StopByError(type);
             }
         }
 
@@ -1080,7 +1080,7 @@ namespace mbi.rebarx.core
         private void Coverage(TypeState type, BarRole role, string problem, double from, double to, IEnumerable<SourceRef> cells)
         {
             Add(PileRules.ZonesDoNotCover, IssueSeverity.Error, cells,
-                role == BarRole.Longitudinal ? ArrangementKeys(type) : Keys(type.Mark, role),
+                role == BarRole.Longitudinal ? ErrorKeys(type) : Keys(type.Mark, role),
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
                         IssueText.Pair("problem", problem), IssueText.Pair("from", from), IssueText.Pair("to", to) });
         }
@@ -2550,24 +2550,33 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// What stops the longitudinal bars' arrangement stops the bars, and the rings when the bar size changes: they sit
-        /// inside the largest bar present where they sit. Where the pile may be made in more than one cage it stops the spiral too:
-        /// each cage has its own, and the main bars say where the cages meet (#1222, the owner's «يتوقف الحلزون أيضاً»).
+        /// inside the largest bar present where they sit.
         /// </summary>
-        private static OutputKey[] ArrangementKeys(TypeState type) => ArrangementKeys(type, type.SizesVary);
-
-        private static OutputKey[] ArrangementKeys(TypeState type, bool rings)
+        private static OutputKey[] ArrangementKeys(TypeState type)
         {
-            var roles = new List<BarRole> { BarRole.Longitudinal };
-            if (type.MayBeCut) roles.Add(BarRole.Spiral);
-            if (rings) roles.Add(BarRole.Ring);
-            return Keys(type.Mark, roles.ToArray());
+            return type.SizesVary ? Keys(type.Mark, BarRole.Longitudinal, BarRole.Ring) : Keys(type.Mark, BarRole.Longitudinal);
+        }
+
+        /// <summary>
+        /// What an Error on the main bars' zones stops: their arrangement, and the spiral of a pile that may be made in more than
+        /// one cage, for each cage has its own and the main bars say where the cages meet (#1222, the owner's «يتوقف الحلزون
+        /// أيضاً»). A Warning that leaves the main bars out leaves the spiral there is (#1839).
+        /// </summary>
+        private static OutputKey[] ErrorKeys(TypeState type)
+        {
+            return ArrangementKeys(type).Concat(type.MayBeCut ? Keys(type.Mark, BarRole.Spiral) : new OutputKey[0]).ToArray();
+        }
+
+        private static void StopByError(TypeState type)
+        {
+            StopArrangement(type);
+            if (type.MayBeCut) type.Blocked.Add(BarRole.Spiral);
         }
 
         private static void StopArrangement(TypeState type)
         {
             type.ArrangementStopped = true;
             type.Blocked.Add(BarRole.Longitudinal);
-            if (type.MayBeCut) type.Blocked.Add(BarRole.Spiral);
             if (type.SizesVary) type.Blocked.Add(BarRole.Ring);
         }
 

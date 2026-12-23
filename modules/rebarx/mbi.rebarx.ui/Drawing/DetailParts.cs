@@ -99,9 +99,8 @@ namespace mbi.rebarx.ui.drawing
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
-            foreach (CageZone zone in type.Zones.Where(z => z.Table == PileTables.Spiral && z.Marks != null && z.Marks.Count > 0))
+            foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                ScheduleBar bar = type.Bars.First(b => b.Mark == zone.Marks[0]);
                 double radius = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value, end = Math.Min(bar.To, to) + BarCutting.Tolerance;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
@@ -119,7 +118,7 @@ namespace mbi.rebarx.ui.drawing
                     if (isFront) places.Add((-ends / paper.Ratio, -ends / paper.Ratio));
                 }
                 if (places.Count > 0)
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(zone.Marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
             }
             return (lines, callouts);
         }
