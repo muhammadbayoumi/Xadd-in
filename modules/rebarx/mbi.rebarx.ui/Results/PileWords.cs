@@ -17,7 +17,7 @@ namespace mbi.rebarx.ui.results
         private const int MostKinds = 4;
 
         /// <summary>The issue's title and line; false for a rule with no words here.</summary>
-        internal static bool TryWord(Issue issue, IssueWords.Reader data, PileProject project, out string title, out string detail)
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, PileProject project, Func<string, bool> drawn, out string title, out string detail)
         {
             title = null;
             detail = null;
@@ -25,7 +25,7 @@ namespace mbi.rebarx.ui.results
             {
                 case PileRules.PileMarkRepeated:
                     title = "Pile " + data.Text("pile") + " is on " + data.Text("count") + " rows of Piles.";
-                    detail = "Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows.";
+                    detail = (OfTypesHeld(project, issue) ? "Each row is counted as a pile of its own. " : "") + "Correct Pile in Piles, or delete the extra rows.";
                     return true;
                 case PileRules.PileWithoutMark:
                 {
@@ -47,7 +47,7 @@ namespace mbi.rebarx.ui.results
                     return true;
                 }
                 case PileRules.LevelsDoNotHoldCage:
-                    Levels(issue, data, project, out title, out detail);
+                    Levels(issue, data, project, drawn, out title, out detail);
                     return true;
                 case PileRules.TypedCountDiffers:
                     title = data.Text("type") + "'s Pile count is " + Whole(data.Count("count")) + ", but Piles has "
@@ -64,14 +64,16 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.CapNameRepeated:
                     title = "Cap " + data.Text("cap") + " is on " + data.Text("count") + " rows of Pile caps.";
-                    detail = "The first row's Thickness is used. Correct Cap in Pile caps, or delete the extra rows.";
+                    detail = (FirstThicknessHolds(project, data.Text("cap")) ? "The first row's Thickness is used. "
+                                                                             : "Only the first row counts, and its Thickness can't be used. ")
+                             + "Correct Cap in Pile caps, or delete the extra rows.";
                     return true;
                 case PileRules.UnknownCap:
                 {
                     string pile = data.Text("pile");
                     title = (pile.Length == 0 ? "A pile with no name" : "Pile " + pile) + " names cap " + data.Text("cap")
                             + ", which Pile caps does not hold.";
-                    detail = "It is taken as a pile with no cap. Correct Cap in Piles, or add the cap to Pile caps.";
+                    detail = (OfTypesHeld(project, issue) ? "It is taken as a pile with no cap. " : "") + "Correct Cap in Piles, or add the cap to Pile caps.";
                     return true;
                 }
                 case PileRules.CapThicknessesDiffer:
@@ -80,10 +82,10 @@ namespace mbi.rebarx.ui.results
                     // Of two as common, the core draws the one whose first pile comes first, which the issue does not name.
                     List<KeyValuePair<double, int>> kinds = Read(data, "thicknesses", "thickness");
                     int most = kinds.Count == 0 ? 0 : kinds.Max(k => k.Value);
-                    List<KeyValuePair<double, int>> drawn = kinds.Where(k => k.Value == most).ToList();
-                    detail = (drawn.Count == 1 ? "The drawings show " + Texts(kinds)[kinds.IndexOf(drawn[0])] + " mm, the thickness most of them have."
-                                               : "The drawings show one of them, the one that comes first in Piles.")
-                             + " Correct Cap in Piles, or give each thickness a pile type of its own.";
+                    List<KeyValuePair<double, int>> common = kinds.Where(k => k.Value == most).ToList();
+                    detail = (!drawn(data.Text("type")) ? "" : common.Count == 1 ? "The drawings show " + Texts(kinds)[kinds.IndexOf(common[0])] + " mm, the thickness most of them have. "
+                                               : "The drawings show one of them, the one that comes first in Piles. ")
+                             + "Correct Cap in Piles, or give each thickness a pile type of its own.";
                     return true;
                 }
                 case PileRules.BundleChange:
@@ -95,13 +97,13 @@ namespace mbi.rebarx.ui.results
         }
 
         // P-05: a pile's toe is above its cut-off, or its cage and bottom cover are longer than the pile.
-        private static void Levels(Issue issue, IssueWords.Reader data, PileProject project, out string title, out string detail)
+        private static void Levels(Issue issue, IssueWords.Reader data, PileProject project, Func<string, bool> drawn, out string title, out string detail)
         {
             string name = data.Text("pile"), pile = name.Length == 0 ? "A pile with no name" : "Pile " + name;
             if (data.Text("problem") == "toe")
             {
                 title = pile + " has its Toe, " + Level(data.Number("toe")) + " m, above its Cut-off, " + Level(data.Number("cutOff")) + " m.";
-                detail = (Holds(project, data.Text("type")) ? "Its cage is drawn as typed, but not checked against the pile, whose length is not known. " : "")
+                detail = (Holds(project, data.Text("type")) && drawn(data.Text("type")) ? "Its cage is drawn as typed, but not checked against the pile, whose length is not known. " : "")
                          + "Correct Cut-off or Toe in Piles.";
                 return;
             }
@@ -112,13 +114,28 @@ namespace mbi.rebarx.ui.results
             string[] texts = Texts(new[] { length, cage + cover });
             title = pile + " is " + texts[0] + " mm long, too short for " + type + "'s cage: it needs " + texts[1] + " mm.";
             detail = (cover > 0 ? "That is a cage of " + data.Mm("cage") + " mm and a bottom cover of " + data.Mm("bottomCover") + " mm. " : "")
-                     + "The cage is drawn as typed. Correct Cut-off or Toe in Piles, or Cage length " + (cover > 0 && !settings ? "or Bottom cover " : "")
+                     + (drawn(type) ? "The cage is drawn as typed. " : "") + "Correct Cut-off or Toe in Piles, or Cage length " + (cover > 0 && !settings ? "or Bottom cover " : "")
                      + "in Pile types" + (cover > 0 && settings ? ", or Bottom cover in Settings" : "") + ".";
         }
 
         // Whether the project has a pile type of that mark; a pile of any other is left out, which its own finding says (V-04).
         private static bool Holds(PileProject project, string type)
             => type.Length > 0 && (project == null || project.Types.Any(t => PileMarks.Comparer.Equals(PileMarks.Normalize(t.Mark), PileMarks.Normalize(type))));
+
+        // Whether every pile the issue is on is of a type the project has, so that it is counted.
+        private static bool OfTypesHeld(PileProject project, Issue issue)
+        {
+            if (project == null) return true;
+            var rows = new HashSet<int>(issue.Cells.Where(c => c.Table == PileTables.Piles).Select(c => c.Row));
+            return project.Piles.Where(p => rows.Contains(p.Row)).All(p => Holds(project, p.Type ?? ""));
+        }
+
+        // Whether the first row of a cap's name, the one that counts, has a thickness a cap can have (V-01 says where it has none).
+        private static bool FirstThicknessHolds(PileProject project, string cap)
+        {
+            PileCapRow first = project?.Caps.FirstOrDefault(c => PileMarks.Comparer.Equals(PileMarks.Normalize(c.Cap ?? ""), PileMarks.Normalize(cap)));
+            return first == null || (first.Thickness > 0 && first.Thickness <= PileTables.MaxCapThickness);
+        }
 
         // Z-03: bars that go on past a zone's end cannot stay in their bundles, or change size there.
         private static void Bundles(IssueWords.Reader data, Issue issue, out string title, out string detail)

@@ -73,6 +73,35 @@ namespace RebarX.UI.Tests
             Assert.Contains(RebarXFindings.Of(error, CancellationToken.None).Findings, f => f.RuleId == PileRules.PileWithoutMark && f.Severity == Severity.Warning);
         }
 
+        // Piles pasted before their names: rows of two types in turn, which share the one blank name.
+        [Theory]
+        [InlineData(6)]
+        [InlineData(3000)]
+        public void Many_piles_with_no_name_say_it_once(int count)
+        {
+            object[][] rows = Enumerable.Range(0, count).Select(i => Sheet.Row(null, i % 2 == 0 ? "P1" : "P2", 1000, 2000, -2.5, -20.5)).ToArray();
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(
+                new KeyValuePair<string, object[][]>(PileTables.Types, new[] { Type, new object[] { "P2", 1200, 75, 18000, null } }),
+                new KeyValuePair<string, object[][]>(PileTables.Piles, rows));
+
+            Finding one = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.MissingKey);
+            Assert.StartsWith("Rows 5, 6, 7, 8, 9 and " + (count - 5) + " more of Piles have no Pile name.", one.Title);
+            Assert.Equal(2, one.Detail.Split(new[] { "Correct" }, System.StringSplitOptions.None).Length);
+            Assert.DoesNotContain("of type P", one.Detail);
+        }
+
+        [Fact]
+        public void Many_piles_with_no_name_each_wrong_in_its_own_way_are_counted_after_the_fifth()
+        {
+            // Each is shorter than its cage, by a length of its own.
+            object[][] rows = Enumerable.Range(0, 40).Select(i => Sheet.Row(null, "P1", 1000, 2000, -2.5, -5 - i * 0.1)).ToArray();
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles, rows));
+
+            Finding one = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == "P-05");
+            Assert.EndsWith("The same is wrong on 35 more.", one.Detail);
+            Assert.True(one.Detail.Length < 1200, one.Detail);
+        }
+
         private static bool TellsAName(string rule) => new[]
         {
             PileRules.TypeMarkRepeated, PileRules.TypeWithoutMark, PileRules.PileMarkRepeated, PileRules.PileWithoutMark,

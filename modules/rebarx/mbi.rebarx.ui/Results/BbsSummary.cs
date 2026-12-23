@@ -49,11 +49,12 @@ namespace mbi.rebarx.ui.results
                 lines.Add(type.Mark + " has bundled main bars: "
                           + string.Join(", then ", type.LongitudinalZones.Select(z => BarLabels.Zone(z, reference))) + ".");
             // A fault the table's own check and the core both find is told once, in the core's words (#1851).
+            Func<string, bool> drawn = PileScenes.DrawnOf(bbs.Schedule);
             ISet<TableProblem> told = KeyFaults.Told(input, issues);
             foreach (CellFindings group in BbsFindings.Group(input, issues))
             {
                 List<string> said = group.Problems.Where(p => !told.Contains(p)).Select(p => p.Message.TrimEnd('.'))
-                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input)))).ToList();
+                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn))).ToList();
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
             return lines.AsReadOnly();
@@ -103,10 +104,11 @@ namespace mbi.rebarx.ui.results
         /// <param name="reference">The bar-shapes reference, for the bars' letter.</param>
         /// <param name="project">The project the issue is of, for Z-01's words.</param>
         /// <param name="named">The title that names the issue's rows (<see cref="KeyFaults.TitleOfRepeated"/>); null for the words' own.</param>
-        internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null)
+        /// <param name="drawn">Whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.</param>
+        internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null, Func<string, bool> drawn = null)
         {
             string title, detail, type;
-            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project);
+            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn);
             if (worded && named != null) title = named;
             if (worded)
                 // A type left out is told by its rules' ids ("P1 is not written: Z-01."), so an Error's words name the type and

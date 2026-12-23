@@ -7,6 +7,7 @@ using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 
 namespace mbi.rebarx.ui.results
 {
@@ -44,23 +45,31 @@ namespace mbi.rebarx.ui.results
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
+            // What each finding made of several issues tells, and which sentences it holds, so that a table of many unnamed rows, which share one
+            // key, is read once.
+            var told = new Dictionary<int, Told>();
+            Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
             foreach (Issue issue in schedule.Issues)
             {
-                Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, out bool worded);
+                Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
-                    findings[at] = (Merged(findings[at].Finding, finding, worded), findings[at].Issue);
+                    Told all;
+                    if (!told.TryGetValue(at, out all)) told.Add(at, all = new Told(findings[at].Finding));
+                    all.Add(finding, worded);
                     continue;
                 }
                 byKey.Add(finding.Key, findings.Count);
                 findings.Add((finding, issue));
             }
-            KeyFaults.Join(findings, input);
+            foreach (KeyValuePair<int, Told> merged in told)
+                findings[merged.Key] = (merged.Value.Merged(IsOnPiles(findings[merged.Key].Issue) ? MostOfPiles : int.MaxValue), findings[merged.Key].Issue);
+            KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
             return findings;
         }
 
         // The issue as a finding; worded when IssueWords words its rule.
-        private static Finding Of(Issue issue, PileInput input, BarShapeReference reference, out bool worded)
+        private static Finding Of(Issue issue, PileInput input, BarShapeReference reference, Func<string, bool> drawn, out bool worded)
         {
             Severity severity = SeverityOf(issue.Severity);
             // A cell cited twice is one subject: a finding names each subject once. A cite of no table has none.
@@ -75,24 +84,66 @@ namespace mbi.rebarx.ui.results
                 if (Collisions.Contains(issue.RuleId) && issue.Data.TryGetValue("type", out type)) blocks.Add(DrawingOf(type));
             }
             string title, detail;
-            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project);
+            worded = IssueWords.TryWord(issue, reference, out title, out detail, input.Project, drawn);
             if (!worded) title = BbsSummary.Item(issue, reference);
             return new Finding(issue.RuleId, severity, title, detail, null, subjects, null, blocks);
         }
 
-        // One finding of the two that share a key: the graver's words, or the first's of two as grave, and what either blocks. Where the rule is worded, the
-        // second's title and line follow the first's line, so each run keeps its notice (#1447); a rule worded only by its id
-        // and data keeps the first one's words.
-        private static Finding Merged(Finding first, Finding second, bool worded)
+        // The most sentences a finding on Piles tells of the piles that share its key, those with no name; the rest are counted.
+        private const int MostOfPiles = 5;
+
+        private static bool IsOnPiles(Issue issue) => issue.Cells.Count > 0 && issue.Cells[0].Table == PileTables.Piles;
+
+        // One finding of those that share a key: the gravest's words, or the first's of those as grave, and what any blocks.
+        // Where the rule is worded, the title and line of each other follow, so each run keeps its notice (#1447), and each
+        // sentence is said once; a rule worded only by its id and data keeps the first one's words.
+        private sealed class Told
         {
-            if (second.Severity > first.Severity) (first, second) = (second, first);
-            List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
-            // Two of Z-01 say one sentence, which is said once.
-            if (worded && second.Title == first.Title && (second.Detail == null || second.Detail == first.Detail)) worded = false;
-            string detail = worded
-                ? string.Join(" ", new[] { first.Detail, second.Title, second.Detail }.Where(words => !string.IsNullOrEmpty(words)))
-                : first.Detail;
-            return new Finding(first.RuleId, first.Severity, first.Title, detail, first.SectionId, first.Subjects, first.Fixes, blocks);
+            private readonly List<(string Title, string Detail)> _words = new List<(string, string)>();
+            private readonly HashSet<(string, string)> _said = new HashSet<(string, string)>();
+            private readonly List<string> _blocks = new List<string>();
+            private readonly HashSet<string> _blocked = new HashSet<string>(StringComparer.Ordinal);
+            private Finding _first;
+
+            internal Told(Finding first)
+            {
+                _first = first;
+                _words.Add((first.Title, first.Detail));
+                _said.Add(_words[0]);
+                Block(first);
+            }
+
+            internal void Add(Finding next, bool worded)
+            {
+                Block(next);
+                bool graver = next.Severity > _first.Severity;
+                if (graver) _first = next;
+                if (graver && !worded) _words.Clear();
+                if (!worded && !graver) return;
+                var words = (next.Title, next.Detail);
+                if (!_said.Add(words))
+                {
+                    if (!graver) return;
+                    _words.Remove(words);
+                }
+                if (graver) _words.Insert(0, words);
+                else _words.Add(words);
+            }
+
+            // The lines said, without the titles, each once.
+            internal IEnumerable<string> Details => _words.Select(w => w.Detail).Where(d => !string.IsNullOrEmpty(d)).Distinct();
+
+            internal Finding Merged(int most)
+            {
+                IEnumerable<string> said = new[] { _words[0].Detail }.Concat(_words.Skip(1).Take(most - 1)
+                    .SelectMany(w => new[] { w.Title, w.Detail }));
+                int more = _words.Count - most;
+                if (more > 0) said = said.Concat(new[] { "The same is wrong on " + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more." });
+                string detail = string.Join(" ", said.Where(w => !string.IsNullOrEmpty(w)));
+                return new Finding(_first.RuleId, _first.Severity, _first.Title, detail.Length == 0 ? null : detail, _first.SectionId, _first.Subjects, _first.Fixes, _blocks);
+            }
+
+            private void Block(Finding finding) => _blocks.AddRange(finding.Blocks.Where(_blocked.Add));
         }
 
         private static Severity SeverityOf(IssueSeverity severity)

@@ -97,6 +97,32 @@ namespace RebarX.UI.Tests
                          + " Correct Cap in Piles, or add the cap to Pile caps.", Of(PileRules.UnknownCap, Piles(Pile("A1", cap: "PC9"))));
         }
 
+        // None says a pile is counted, a cap used or a cage drawn where it is not (#1882's gate).
+        [Fact]
+        public void What_is_left_out_is_not_said_to_be_used()
+        {
+            object[] unknown = Sheet.Row("B", "P9", 1000, 2000, -2.5, -20.5);
+            Assert.Equal("Pile B is on rows 6, 7 of Piles. | Correct Pile in Piles, or delete the extra rows.",
+                         Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), unknown, unknown)));
+            Assert.EndsWith(" | Correct Cap in Piles, or add the cap to Pile caps.",
+                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, "PC9"))));
+            Assert.EndsWith(" | Only the first row counts, and its Thickness can't be used. Correct Cap in Pile caps, or delete the extra rows.",
+                            Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", null), Sheet.Row("PC1", 1800))));
+        }
+
+        // Main bars that run into each other, or no Diameter: the type has no drawings.
+        [Theory]
+        [InlineData(PileTables.Longitudinal, PileTables.Count, 200)]
+        [InlineData(PileTables.Types, PileTables.Diameter, null)]
+        public void A_type_with_no_drawings_is_not_said_to_be_drawn(string table, string column, object value)
+        {
+            KeyValuePair<string, object[][]> stops = Put(table, 0, column, value), caps = Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800));
+            Assert.EndsWith(" mm. | Correct Cut-off or Toe in Piles, or Cage length in Pile types.", Of(PileRules.LevelsDoNotHoldCage, stops, Piles(Pile("A1", -20))));
+            Assert.EndsWith(" m. | Correct Cut-off or Toe in Piles.", Of(PileRules.LevelsDoNotHoldCage, stops, Piles(Pile("A1", -2))));
+            Assert.EndsWith(" mm. | Correct Cap in Piles, or give each thickness a pile type of its own.",
+                            Of(PileRules.CapThicknessesDiffer, stops, caps, Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"))));
+        }
+
         [Fact]
         public void Piles_under_caps_of_two_thicknesses()
         {
