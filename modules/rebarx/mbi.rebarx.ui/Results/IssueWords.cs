@@ -76,7 +76,7 @@ namespace mbi.rebarx.ui.results
                     title = Covered(data, project);
                     if (title == null) goto default;
                     // Zones past the cage's end are cut there (#1839).
-                    if (data.Text("problem") == "beyond") detail = "What is past the cage is left out.";
+                    if (data.Text("problem") == "beyond") detail = FindingWords.PastTheCage(data.Text("role"));
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";

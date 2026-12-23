@@ -42,7 +42,7 @@ namespace RebarX.UI.Tests
             // What a Warning leaves out is in its words: only an Error blocks in the platform (ruling R4).
             Assert.NotEmpty(issue.Blocks);
             Assert.Empty(finding.Blocks);
-            Assert.Equal(("P1 has no spiral zones.", "P1's spiral is left out."), (finding.Title, finding.Detail));
+            Assert.Equal(("P1 has no spiral zones.", "P1's spiral is left out. No row says which bars to use. Add a row for P1 to Spiral zones."), (finding.Title, finding.Detail));
             Assert.Null(finding.SectionId);
             Assert.Empty(finding.Fixes);
         }
@@ -128,7 +128,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
             Assert.Empty(finding.Blocks);
             Assert.Equal("P1 has no main bar zones.", finding.Title);
-            Assert.Equal("P1's main bars and rings are left out. P1 has no spiral zones. P1's spiral is left out.", finding.Detail);
+            Assert.Equal("P1's main bars and rings are left out. No row says which bars to use. Add a row for P1 to Longitudinal zones. P1 has no spiral zones. P1's spiral is left out. No row says which bars to use. Add a row for P1 to Spiral zones.", finding.Detail);
             Assert.Equal(issues.Count - 1, set.Findings.Count);
         }
 

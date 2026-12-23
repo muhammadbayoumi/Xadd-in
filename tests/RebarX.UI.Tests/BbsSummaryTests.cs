@@ -62,7 +62,7 @@ namespace RebarX.UI.Tests
             {
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 0",
                 "P1 is not written: V-01.",
-                "RebarX_PileTypes row 5, Diameter: Diameter is 0 mm; it must be more than 0 and at most 10,000 mm. P1's bars are left out",
+                "RebarX_PileTypes row 5, Diameter: Diameter is 0 mm; it must be more than 0 and at most 10,000 mm. P1's bars are left out. Correct Diameter in Pile types",
             }, Lines(types));
         }
 
@@ -77,7 +77,7 @@ namespace RebarX.UI.Tests
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
                 "P1 is written without its rings: V-01.",
                 ExampleLap,
-                "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out",
+                "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out. Correct Bar in Ring zones",
             }, Lines(rings));
         }
 
@@ -197,7 +197,7 @@ namespace RebarX.UI.Tests
             {
                 "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
                 "Every pile type is complete.",
-                "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm",
+                "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm. Correct Stock length in Settings",
                 ExampleLap,
             }, Lines(settings));
         }

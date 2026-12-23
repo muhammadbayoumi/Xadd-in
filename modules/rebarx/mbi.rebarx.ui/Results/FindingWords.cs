@@ -9,12 +9,27 @@ namespace mbi.rebarx.ui.results
     /// The words of the findings the owner's rule on #1839 turned from Errors into Warnings, and of those left that stop a
     /// drawing. A finding warns and the drawing goes on: a value that cannot be used is named beside the one used in its
     /// place, and where nothing can take its place the words say what is left out. Only bars that run into each other stop a
-    /// type's drawings. The title says what is wrong and what is used; the line under it, what it leads to. The words are the
-    /// session's own.
+    /// type's drawings. The title says what is wrong, with the value typed and the one used; the line under it says what RebarX
+    /// did, why, and which cell to correct (the owner's answer, #1839 issuecomment-7995607848). The words are the session's
+    /// own.
     /// </summary>
     internal static class FindingWords
     {
         private const string StillListed = " has no drawings. The bar schedule still lists its bars.";
+
+        /// <summary>A cell as these words name it: "Count in Longitudinal zones".</summary>
+        internal static string Cell(string table, string column) => RebarXTables.HeaderOf(table, column) + " in " + RebarXTables.Words(table);
+
+        // The cell to correct, the last sentence of a finding's line.
+        private static string Correct(string table, string column) => " Correct " + Cell(table, column) + ".";
+
+        private static readonly string LongerStock = Cell(PileTables.Settings, PileTables.StockLength);
+
+        // The table of a bar type's zones, and the Settings column of its lap, by the core's name of the bar type.
+        private static string ZonesOf(string role) => role == "longitudinal" ? PileTables.Longitudinal : role == "spiral" ? PileTables.Spiral : PileTables.Rings;
+
+        private static string LapOf(string role) => Cell(PileTables.Settings, role == "longitudinal" ? PileTables.LapLongitudinal
+                                                                              : role == "spiral" ? PileTables.LapSpiral : PileTables.LapRing);
 
         // V-01's data: the value used in place of the one typed, and that value where the cell is read as blank (Issues.cs).
         private const string Used = "used", Blank = "blank";
@@ -44,23 +59,24 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.TypeWithoutMark:
                     title = "A row of Pile types has no Type.";
-                    detail = "The row is left out.";
+                    detail = "The row is left out, as no zone can name it. Type its mark: " + Cell(PileTables.Types, PileTables.Type) + ".";
                     return true;
                 case PileRules.TypeMarkRepeated:
                     title = "Type " + data.Text("type") + " is on " + data.Text("count") + " rows of Pile types.";
-                    detail = "Its first row is used, and the others are left out.";
+                    detail = "Its first row is used and the others are left out, as a mark names one type. Change the mark on the other rows.";
                     return true;
                 case PileRules.UnknownType:
                 {
                     string type = data.Text("type"), row = data.Has("pile") ? "pile" : "zone";
                     title = type.Length == 0 ? "A " + row + " has no Type."
                                              : "A " + row + " names type " + type + ", which Pile types does not hold.";
-                    detail = "The " + row + " is left out.";
+                    detail = "The " + row + " is left out, as there is no such type to put it in. Correct its Type"
+                             + (type.Length == 0 ? "." : ", or add " + type + " to Pile types.");
                     return true;
                 }
                 case PileRules.TypeMarkTooLong:
                     title = "A pile type's mark is " + data.Text("length") + " characters long; the most is " + data.Text("max") + ".";
-                    detail = "Its bar marks are cut short to fit.";
+                    detail = "Its bar marks are cut short, to fit in an Excel cell. Type a shorter mark: " + Cell(PileTables.Types, PileTables.Type) + ".";
                     return true;
                 case PileRules.ZonesDoNotCover:
                     // A gap and an overlap still stop their bars (#1839, the owner's answer awaited), and keep their data.
@@ -68,21 +84,25 @@ namespace mbi.rebarx.ui.results
                     // From is the cage's end, or where a zone that lies wholly past it starts.
                     title = data.Text("type") + "'s " + Zones(data.Text("role")) + " run to " + data.Mm("to") + " mm, but its cage ends by "
                             + data.Mm("from") + " mm.";
-                    detail = "What is past the cage is left out.";
+                    detail = PastTheCage(data.Text("role"));
                     return true;
                 case PileRules.CageShorterThanDiameter:
                     title = data.Text("type") + "'s cage is " + Number(data.Number("cage")) + " mm long, shorter than the pile is wide, "
                             + Number(data.Number("diameter")) + " mm.";
-                    detail = "Lengths are in mm.";
+                    detail = "Lengths are in mm, and this one may be in metres. Its bars are made for the length typed."
+                             + Correct(PileTables.Types, PileTables.CageLength);
                     return true;
                 case PileRules.NoZones:
                     if (data.Has("cage"))
                     {
                         title = NoneFits(data);
+                        detail = data.Number("cage") > data.Number("first") ? "They are too short to hold one." + Correct(ZonesOf(data.Text("role")), RebarXTables.Length)
+                                                                            : "The cage is too short to hold one." + Correct(PileTables.Types, PileTables.CageLength);
                         return true;
                     }
                     title = data.Text("type") + " has no " + Zones(data.Text("role")) + ".";
-                    detail = LeftOut(issue);
+                    detail = Sentences(LeftOut(issue), "No row says which bars to use. Add a row for " + data.Text("type") + " to "
+                                                       + RebarXTables.Words(ZonesOf(data.Text("role"))) + ".");
                     return true;
                 case PileRules.LapTooLong:
                     LapTooLong(issue, data, out title, out detail);
@@ -90,22 +110,24 @@ namespace mbi.rebarx.ui.results
                 case PileRules.LapTooShort:
                     title = data.Text("type") + "'s " + Lap(data.Text("role")) + " is " + data.Mm("lap") + " mm, shorter than the least, "
                             + data.Mm("minimum") + " mm.";
-                    detail = "It is used as typed.";
+                    detail = "It is used as typed, but too short a lap may not carry the bar's force. Correct " + LapOf(data.Text("role")) + ".";
                     return true;
                 case PileRules.RingLongerThanStock:
                     title = data.Text("type") + "'s ring is " + data.Mm("length") + " mm long, longer than the " + data.Mm("stock") + " mm stock bar.";
-                    detail = "It is drawn and listed at that length.";
+                    detail = "It is drawn and listed at that length, but can't be cut in one piece. Correct " + LongerStock + ", or make the ring by other means.";
                     return true;
                 case PileRules.NoRoom:
                     if (data.Text("part") == "ring")
                     {
                         title = data.Text("type") + "'s rings have no room inside the main bars.";
-                        detail = "This zone's rings are left out.";
+                        detail = "This zone's rings are left out, as they would run into those bars. Type a smaller bar: "
+                                 + Cell(PileTables.Rings, PileTables.Bar) + ".";
                         return true;
                     }
                     title = data.Text("type") + " has no room for its cage: its bars run into each other.";
                     detail = data.Text("type") + " has no drawings, and its bars are left out. Its Diameter, Cover and bars leave "
-                             + Number(data.Number("room")) + " mm across.";
+                             + Number(data.Number("room")) + " mm across. Correct " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter)
+                             + " or " + Cell(PileTables.Types, PileTables.Cover) + ", or use smaller bars.";
                     return true;
                 case PileRules.ClearSpacing:
                     ClearSpacing(issue, data, out title, out detail);
@@ -133,11 +155,11 @@ namespace mbi.rebarx.ui.results
             if (issue.Severity == IssueSeverity.Error)
             {
                 title = type + "'s " + bars + " run into each other" + where + ".";
-                detail = type + StillListed;
+                detail = type + StillListed + " Type fewer or smaller bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
                 return;
             }
             title = type + "'s " + bars + " are " + data.Mm("clear") + " mm apart" + where + ", under the least, " + data.Mm("minimum") + " mm.";
-            detail = "They are drawn as typed.";
+            detail = "They are drawn as typed, but concrete may not flow between them. Type fewer bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
         }
 
         // K-01: a lap of half a stock bar or more. It is used as typed while it can be cut, and else a blank lap's is.
@@ -147,24 +169,24 @@ namespace mbi.rebarx.ui.results
             if (data.Has("bundle"))
             {
                 title = type + "'s bundles of " + data.Text("bundle") + " can't stagger their " + lap + " laps in a " + stock + ".";
-                detail = "They lap at one level.";
+                detail = "They lap at one level, as the bar is too short for more. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
                 return;
             }
             title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
             if (data.Has(Used))
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
-                detail = "It is the lap a blank one takes.";
+                detail = "No bar could be cut with it, so the lap of a blank cell is used. Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {
                 title += ", too long for a " + stock + ".";
-                detail = LeftOut(issue);
+                detail = Sentences(LeftOut(issue), "No bar could be cut with it. Correct " + LongerStock + ".");
             }
             else
             {
                 title += ", half a " + stock + " or more.";
-                detail = "It is used as typed.";
+                detail = "It is used as typed, but the laps take much of the steel. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
         }
 
@@ -185,14 +207,14 @@ namespace mbi.rebarx.ui.results
                 data.Fail();
                 return;
             }
-            string header = RebarXTables.HeaderOf(table, field), unit = RebarXTables.Spec(table, field).Unit;
+            string header = RebarXTables.HeaderOf(table, field), unit = RebarXTables.Spec(table, field).Unit, correct = Correct(table, field);
 
             if (RebarXTables.IsOption(table, field))
             {
                 string taken = data.Has(Used) ? RebarXTables.ChoiceText(table, field, data.Number(Used)) : null;
                 title = header + (field == PileTables.RoundAsCode ? " is neither TRUE nor FALSE" : " holds none of its choices")
                         + (taken == null ? "." : "; " + taken + " is used.");
-                detail = issue.Blocks.Count > 0 ? LeftOut(issue) : taken == null ? "The value is not used." : "It is what a blank cell takes.";
+                detail = (issue.Blocks.Count > 0 ? LeftOut(issue) : taken == null ? "The value is not used." : "It is what a blank cell takes.") + correct;
                 return;
             }
 
@@ -200,13 +222,13 @@ namespace mbi.rebarx.ui.results
             if (data.Has("step"))
             {
                 title = header + typed + "; " + With(data.Number(Used), unit) + " is used.";
-                detail = "It goes in steps of " + With(data.Number("step"), unit) + ".";
+                detail = "It goes in steps of " + With(data.Number("step"), unit) + "." + correct;
                 return;
             }
             if (data.Has("bundle"))
             {
                 title = header + typed + ", which bundles of " + data.Text("bundle") + " do not divide; single bars are used.";
-                detail = "Type a multiple of " + data.Text("bundle") + " to bundle them.";
+                detail = "To bundle them, type a multiple of " + data.Text("bundle") + ": " + Cell(table, field) + ".";
                 return;
             }
             if (issue.Severity == IssueSeverity.Error)
@@ -214,19 +236,19 @@ namespace mbi.rebarx.ui.results
                 // A pitch or a spacing not more than its bar, which is the range's least.
                 string type = data.Text("type");
                 title = header + typed + ", not more than its " + With(data.Number("min"), unit) + " bar: the bars run into each other.";
-                detail = issue.Blocks.Count > 0 ? type + " has no drawings. " + LeftOut(issue) : type + StillListed;
+                detail = (issue.Blocks.Count > 0 ? type + " has no drawings. " + LeftOut(issue) : type + StillListed) + correct;
                 return;
             }
             string range = Range(data, unit);
             if (!data.Has(Used))
             {
                 title = header + typed + "; it must be " + range + ".";
-                detail = issue.Blocks.Count > 0 ? LeftOut(issue)
+                detail = (issue.Blocks.Count > 0 ? LeftOut(issue)
                        : field == PileTables.PileCount ? data.Text("type") + " takes its number of piles from Piles, and none if no pile names it."
-                       : "The value is not used.";
+                       : "The value is not used.") + correct;
                 return;
             }
-            detail = "It must be " + range + ".";
+            detail = "It must be " + range + "." + correct;
             if (data.Text(Used) == Blank)
             {
                 bool lap = field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing;
@@ -243,7 +265,7 @@ namespace mbi.rebarx.ui.results
             string length = RebarXTables.HeaderOf(issue.Cells[0].Table, RebarXTables.Length);
             double least = data.Number("min");
             bool starts = field == PileTables.From;
-            detail = LeftOut(issue);
+            detail = Sentences(LeftOut(issue), "Correct " + Cell(issue.Cells[0].Table, RebarXTables.Length) + ".");
             if (double.IsNaN(value) || double.IsInfinity(value))
                 title = "Where the zone " + (starts ? "starts" : "ends") + " is not known: its " + length + ", or one above it, is blank or not a number.";
             else if (value <= least)
@@ -274,6 +296,13 @@ namespace mbi.rebarx.ui.results
             }
             return said.Count == 0 ? null : string.Join(" ", said);
         }
+
+        /// <summary>Z-01's line where zones run past the cage's end: what RebarX did, why, and the cells to correct (#1839).</summary>
+        internal static string PastTheCage(string role) =>
+            "What is past the cage is left out, as the bars end where it does. Correct " + Cell(ZonesOf(role), RebarXTables.Length) + ", or "
+            + Cell(PileTables.Types, PileTables.CageLength) + ".";
+
+        private static string Sentences(params string[] said) => string.Join(" ", said.Where(one => !string.IsNullOrEmpty(one)));
 
         // The core's name of a bar type, "longitudinal", "spiral" or "ring", in these words.
         private static string Zones(string role) => (role == "longitudinal" ? "main bar" : role) + " zones";
