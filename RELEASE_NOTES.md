@@ -16,6 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, a warning no longer stops a pile type. The drawings and the bar schedule are made with what can be used, and the Issues tab says which value was replaced or which bars were left out, why, and which cell to correct. Drawings stop where bars run into each other, or where the pile's Diameter, Cover or Cage length can't be used or drawn. A cage shorter than its pile is wide now gets a warning, as its length was likely typed in metres. A pile type with no zones yet is no longer an error.
+- In RebarX's Settings, a long project title or long notes now wrap on more lines. Before, one long text pushed the numbers of every section out of view. You can also paste notes from Excel or a letter into Project notes, and each line stays on its own line.
 - In RebarX, each section on sheets 2 and 3 now shows the pile's diameter over it and the cover to the spiral on its left.
 - In RebarX, the centring mark at the foot of sheet 3 no longer stands in the words under a ring, where it could be read as a 1.
 - In RebarX, each section on sheets 2 and 3 now has its title and scale under it, such as SECTION A–A and 1:10, so you can tell which cut in the elevation it shows. The PDF, DWG and DXF all have them.

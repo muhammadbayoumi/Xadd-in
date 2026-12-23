@@ -11,7 +11,7 @@ namespace RebarX.Core.Tests
     /// <summary>
     /// #1132's inputs held by the model (#1488): Settings' CSL tubes, spacers, over-casting, tolerances, concrete and steel
     /// text and three options; a type's CSL tube count and test pile; a pile's working platform. Each blank number takes
-    /// its owner-given default (#1132 -7888654155); a typed one out of its range is refused (V-01) and stops nothing, since
+    /// its owner-given default (#1132 -7888654155); a typed one out of its range is refused (V-01, a Warning) and stops nothing, since
     /// nothing reads them yet. The project is <see cref="Input"/>'s.
     /// </summary>
     public class ModelFieldsTests
@@ -54,7 +54,7 @@ namespace RebarX.Core.Tests
         private static Issue RefusedAlone(PileSchedule schedule, string table, int row, string column, double min, double max)
         {
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Assert.Equal(IssueSeverity.Error, issue.Severity);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Single(issue.Cells);
             Expect.Cell(issue.Cells[0], table, row, column);
             Assert.Equal(column, issue.Data["field"]);

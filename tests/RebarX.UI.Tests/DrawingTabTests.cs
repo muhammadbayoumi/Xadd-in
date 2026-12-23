@@ -109,18 +109,18 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_left_out_is_listed_with_its_reason_and_not_offered()
         {
-            // P2's ring zone has no size: an Error stops its rings, so the core leaves it out.
-            TableSnapshot[] tables = TwoTypes(p2RingSize: 0).ToArray();
+            // P2's rings stand no further apart than their bar's size: they run into each other, the one stop (#1839).
+            TableSnapshot[] tables = TwoTypes(p2RingSpacing: 16).ToArray();
             PileDrawings expected = Expected(Sheet.Workbook(tables));
             PileLeftOut left = Assert.Single(expected.LeftOut);
-            Assert.Equal(("P2", PileLeftOutReason.Error), (left.Mark, left.Reason));
+            Assert.Equal(("P2", PileLeftOutReason.BarsCollide), (left.Mark, left.Reason));
 
             using (var content = Content(new Context(), Reader.Of(tables)))
             using (Panel body = Body(content))
             {
                 Assert.Equal(new[] { "P1" }, Picker(body).Items.Cast<string>());
                 Label label = Assert.Single(body.Controls.OfType<Label>());
-                Assert.Equal("Not drawn: P2 (Error)", label.Text);
+                Assert.Equal("Not drawn: P2 (bars run into each other)", label.Text);
                 // Under the list, above the canvases.
                 Assert.Equal(1, Array.IndexOf(Shown(body), label));
                 AssertDraws(expected.Types.Single(), Canvases(body));
@@ -182,19 +182,18 @@ namespace RebarX.UI.Tests
         [Fact]
         public void When_no_type_is_drawn_the_types_left_out_are_still_listed()
         {
-            // The coordinator's input of #1357 (-7913350717): P1 with no spiral zone (Z-02) is left out for an Error, and
-            // nothing is drawn: the list still says why.
-            TableSnapshot changed = Sheet.Read(RebarXTables.SpiralZones);
+            // P1's spiral turns run into each other, so nothing is drawn: the list still says why (#1357 -7913350717).
+            TableSnapshot changed = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12));
             TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == changed.TableId ? changed : Example.Table(t.TableId)).ToArray();
             PileDrawings expected = Expected(Sheet.Workbook(tables));
             Assert.Empty(expected.Types);
-            Assert.Equal(("P1", PileLeftOutReason.Error), (Assert.Single(expected.LeftOut).Mark, expected.LeftOut[0].Reason));
+            Assert.Equal(("P1", PileLeftOutReason.BarsCollide), (Assert.Single(expected.LeftOut).Mark, expected.LeftOut[0].Reason));
 
             using (var content = Content(new Context(), Reader.Of(tables)))
             using (Panel body = Body(content))
             {
                 Label[] shown = Shown(body).Cast<Label>().ToArray();
-                Assert.Equal(new[] { "Not drawn: P1 (Error)", DrawingCanvas.EmptyText }, shown.Select(l => l.Text));
+                Assert.Equal(new[] { "Not drawn: P1 (bars run into each other)", DrawingCanvas.EmptyText }, shown.Select(l => l.Text));
                 // The list above, the empty state filling the rest.
                 Assert.Equal((DockStyle.Top, DockStyle.Fill), (shown[0].Dock, shown[1].Dock));
                 Assert.Empty(body.Controls.OfType<ComboBox>());
@@ -222,8 +221,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Two_types_left_out_and_none_drawn_are_listed_one_to_a_line_in_full()
         {
-            // No spiral zone for either type (Z-02): P1 and P2 are both left out, the usual case when Settings stops them all.
-            TableSnapshot[] tables = TwoTypes().Select(t => t.TableId == PileTables.Spiral ? Sheet.Read(RebarXTables.SpiralZones) : t).ToArray();
+            // Neither type has a Diameter: P1 and P2 are both left out, with the longest reason.
+            TableSnapshot[] tables = TwoTypes().Select(t => t.TableId != PileTables.Types ? t
+                : Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 0, 75, 18000, 24), Sheet.Row("P2", null, 75, 12000, null))).ToArray();
             PileDrawings expected = Expected(Sheet.Workbook(tables));
             Assert.Empty(expected.Types);
             Assert.Equal(new[] { "P1", "P2" }, expected.LeftOut.Select(t => t.Mark));
@@ -233,9 +233,25 @@ namespace RebarX.UI.Tests
             {
                 // One line for each type (#1439), in the types' order, each tall enough for its words.
                 Label[] lines = Shown(body).Take(2).Cast<Label>().ToArray();
-                Assert.Equal(new[] { "Not drawn: P1 (Error)", "Not drawn: P2 (Error)" }, lines.Select(l => l.Text));
+                Assert.Equal(new[] { "Not drawn: P1 (needs a valid Diameter, Cover and Cage length)", "Not drawn: P2 (needs a valid Diameter, Cover and Cage length)" }, lines.Select(l => l.Text));
                 Assert.All(lines, line => Assert.True(line.Height >= line.PreferredHeight, "height " + line.Height + " < preferred " + line.PreferredHeight));
                 Assert.True(lines[1].Top >= lines[0].Bottom);
+            }
+        }
+
+        // The coordinator's input of #1357 with the owner's rule of #1839: P1 without its spiral zones is drawn with the rest.
+        [Fact]
+        public void A_type_with_no_spiral_zone_is_drawn()
+        {
+            TableSnapshot changed = Sheet.Read(RebarXTables.SpiralZones);
+            TableSnapshot[] tables = RebarXTables.All.Select(t => t.TableId == changed.TableId ? changed : Example.Table(t.TableId)).ToArray();
+            PileDrawings expected = Expected(Sheet.Workbook(tables));
+
+            using (var content = Content(new Context(), Reader.Of(tables)))
+            using (Panel body = Body(content))
+            {
+                Assert.DoesNotContain(Shown(body).OfType<Label>(), l => l.Text.StartsWith("Not drawn", StringComparison.Ordinal));
+                AssertDraws(expected.Types.Single(), Canvases(body));
             }
         }
 
@@ -280,10 +296,10 @@ namespace RebarX.UI.Tests
                 Assert.Equal(1, context.Redraws);
 
                 // A chosen type no longer drawn gives the first.
-                reader.Add(TwoTypes(p2RingSize: 0));
+                reader.Add(TwoTypes(p2RingSpacing: 16));
                 RecognizeAgain(content);
                 Assert.Equal("P1", Picker(body).SelectedItem);
-                AssertDraws(Expected(Sheet.Workbook(TwoTypes(p2RingSize: 0).ToArray())).Types[0], Canvases(body));
+                AssertDraws(Expected(Sheet.Workbook(TwoTypes(p2RingSpacing: 16).ToArray())).Types[0], Canvases(body));
             }
         }
 
@@ -318,12 +334,12 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new Control[] { picker, views[0].Parent }, Shown(body).Take(2));
 
                 // The list takes the reads' marks: P2 is left out, so it holds P1 alone, and the reason shows between it and the views.
-                reader.Add(TwoTypes(p2RingSize: 0));
+                reader.Add(TwoTypes(p2RingSpacing: 16));
                 RecognizeAgain(content);
                 Assert.Same(picker, Picker(body));
                 Assert.Equal(new[] { "P1" }, picker.Items.Cast<string>());
                 Assert.Equal("P1", picker.SelectedItem);
-                Assert.Equal("Not drawn: P2 (Error)", Assert.IsType<Label>(Shown(body)[1]).Text);
+                Assert.Equal("Not drawn: P2 (bars run into each other)", Assert.IsType<Label>(Shown(body)[1]).Text);
                 Assert.Same(views[0].Parent, Shown(body)[2]);
                 Assert.True(views[1].Checked);
             }
@@ -382,7 +398,7 @@ namespace RebarX.UI.Tests
                 {
                     LeftButton(down: true);
                     Assert.True(sheet.Focus());
-                    reader.Add(TwoTypes(p2RingSize: 0));
+                    reader.Add(TwoTypes(p2RingSpacing: 16));
                     RecognizeAgain(content);
                     sheet.Capture = true;
                     Assert.Equal(("P2", mbi.window.core.ButtonState.Active),
@@ -427,7 +443,7 @@ namespace RebarX.UI.Tests
                 {
                     LeftButton(down: true);
                     Assert.True(sections.Focus());
-                    reader.Add(TwoTypes(p2RingSize: 0, fourCuts: true));
+                    reader.Add(TwoTypes(p2RingSpacing: 16, fourCuts: true));
                     RecognizeAgain(content);
                     sections.Capture = true;
                     Assert.Equal(new[] { "P1", "P2" }, picker.Items.Cast<string>());
@@ -545,7 +561,7 @@ namespace RebarX.UI.Tests
                 {
                     LeftButton(down: true);
                     Assert.True(sheet.Focus());
-                    reader.Add(TwoTypes(p2RingSize: 0));
+                    reader.Add(TwoTypes(p2RingSpacing: 16));
                     RecognizeAgain(content);
                     sheet.Capture = true;
                     made = context.Captions.Count;
@@ -649,7 +665,7 @@ namespace RebarX.UI.Tests
                 {
                     LeftButton(down: true);
                     Assert.True(sheet.Focus());
-                    reader.Add(TwoTypes(p2RingSize: 0));
+                    reader.Add(TwoTypes(p2RingSpacing: 16));
                     RecognizeAgain(content);
                     sheet.Capture = true;
                     Assert.Equal(new[] { "P1", "P2" }, Picker(body).Items.Cast<string>());
@@ -833,7 +849,7 @@ namespace RebarX.UI.Tests
         // With twoSpirals, P2's cage is shaped as P1's, so it has as many sections: a closer spiral pitch over its top 3000 mm,
         // then a wider one, and fewer longitudinal bars below 6000 mm. With fourCuts the spiral closes up again over its last
         // 3000 mm as well: four cuts, A to D, so P2's sections are on its sections sheet (#1521).
-        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSize = 16, bool twoSpirals = false,
+        private static IEnumerable<TableSnapshot> TwoTypes(int p2CageLength = 12000, int p2RingSpacing = 2500, bool twoSpirals = false,
                                                            bool fourCuts = false)
         {
             Dictionary<string, object[][]> rows = Example.Rows();
@@ -848,7 +864,7 @@ namespace RebarX.UI.Tests
                 : new[] { Sheet.Row("P2", 1, p2CageLength, 16, 20) };
             yield return Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(p2Longitudinal).ToArray());
             yield return Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(p2Spiral).ToArray());
-            yield return Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, p2RingSize, 2500) }).ToArray());
+            yield return Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 16, p2RingSpacing) }).ToArray());
             yield return Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
             {
                 Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, "PC1"),

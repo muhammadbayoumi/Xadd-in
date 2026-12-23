@@ -270,11 +270,11 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_with_blocked_bars_is_not_drawn()
+        public void A_type_whose_bars_run_into_each_other_is_not_drawn()
         {
-            PileSchedule schedule = Schedule(Pile, SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+            PileSchedule schedule = Schedule(Pile, SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 16) });
             PileTypeSchedule type = Assert.Single(schedule.Types);
-            Assert.Equal(new[] { BarRole.Ring }, type.Blocked);
+            Assert.True(type.BarsCollide);
             Issue v01 = Assert.Single(schedule.Issues);
             Assert.Equal((PileRules.ValueImpossible, IssueSeverity.Error), (v01.RuleId, v01.Severity));
             SectionCut cut = Assert.Single(Cuts(type));

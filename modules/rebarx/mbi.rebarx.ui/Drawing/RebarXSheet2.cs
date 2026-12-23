@@ -290,7 +290,7 @@ namespace mbi.rebarx.ui.drawing
         public static string DetailsSlotId(SectionCut cut)
         {
             if (cut == null) throw new ArgumentNullException(nameof(cut));
-            return "details-" + cut.Letter;
+            return Details + cut.Letter;
         }
 
         /// <summary>
@@ -310,7 +310,7 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -345,7 +345,7 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
         /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, one of the three lists holds a null item, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -382,7 +382,7 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
         /// or so is <paramref name="parties"/>, <paramref name="revisions"/> or <paramref name="references"/>.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
+        /// The type's drawing stops, its elevation's exaggeration on the sheet (<see cref="ElevationExaggeration"/>) is not
         /// one a scene takes, the version is blank, one of the lists holds a null item, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">
@@ -408,8 +408,7 @@ namespace mbi.rebarx.ui.drawing
             if (keyPlan != null) NoNullItem(keyPlan, nameof(keyPlan));
             if (sheets < 2) throw new ArgumentOutOfRangeException(nameof(sheets), sheets, "Sheet 2 is one of 2 sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
-            if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
-                throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
+            if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
             if (RebarXSheet3.Needed(type) && sheets < RebarXSheet3.Number)
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
                     "A type whose sections are on its sheet " + RebarXSheet3.Number + " has " + RebarXSheet3.Number + " sheets or more.");
@@ -551,9 +550,15 @@ namespace mbi.rebarx.ui.drawing
                 viewport.Transform.ToPaper(new Point2(drawn.MaxX, drawn.MaxY)),
             });
             if (!viewport.Paper.Inflate(1e-6, 1e-6).Contains(paper))
-                throw NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
+            {
+                InvalidOperationException refusal = NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
                             + Show(paper) + ": the pile type does not fit sheet "
                             + sheet.ToString(CultureInfo.InvariantCulture) + ".");
+                // The details' box is as wide as the pile makes it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
+                if (viewport.Id.StartsWith(Details, StringComparison.Ordinal)
+                    && (paper.MinX < viewport.Paper.MinX - 1e-6 || paper.MaxX > viewport.Paper.MaxX + 1e-6)) refusal.Data[DetailsKey] = true;
+                throw refusal;
+            }
             return viewport;
         }
 
@@ -597,7 +602,10 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Whether a refusal says that the drawings do not fit the sheet (<see cref="NoFit"/>).</summary>
         internal static bool IsNoFit(Exception refusal) => refusal != null && refusal.Data.Contains(NoFitKey);
 
-        private const string NoFitKey = "rebarx.no-fit";
+        /// <summary>Whether it says that the ring and spiral details are too wide for a pile of this diameter.</summary>
+        internal static bool IsDetailsTooWide(Exception refusal) => refusal != null && refusal.Data.Contains(DetailsKey);
+
+        private const string Details = "details-", NoFitKey = "rebarx.no-fit", DetailsKey = "rebarx.details-too-wide";
 
         // What Check refuses, said as it says it, or null where the boxes keep to the drawing area and apart. The sections sheet
         // checks its boxes so too.
@@ -727,8 +735,8 @@ namespace mbi.rebarx.ui.drawing
             switch (id)
             {
                 case "title":
-                    // blk:223-224: the title and the line under it.
-                    string subtitle = PileCount(type.Piles) + " · DIA. " + Thousands(type.Row.Diameter)
+                    // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
+                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Thousands(type.Row.Diameter)
                                       + " · CAGE " + Thousands(type.Row.CageLength) + " · " + heading.Shows;
                     return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
                                                         titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
