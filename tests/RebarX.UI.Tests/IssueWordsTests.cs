@@ -568,6 +568,59 @@ namespace RebarX.UI.Tests
             Assert.Equal("P-03 Info (type P1)", Single(workbook, PileRules.TypeWithoutPiles).Title);
         }
 
+        // The window reads neither grade until #1132, so the findings are taken from the core and worded here (#1527, #1800).
+        [Theory]
+        [InlineData("S400", null, "RebarX has no laps for steel grade S400.",
+                    "The blank laps are those of fy 420. Type the laps, or a grade such as B500B.")]
+        [InlineData(null, "C250", "RebarX cannot read concrete grade C250.",
+                    "The blank laps are those of f'c 30 MPa. Type the laps, or a grade such as C30/37.")]
+        [InlineData(null, "C20", "Concrete grade C20 is f'c 16 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it. One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's.")]
+        [InlineData(null, "C21.2", "Concrete grade C21.2 is f'c 16.96 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it. One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's.")]
+        [InlineData(null, "C16/20", "Concrete grade C16/20 is f'c 16 MPa, under ACI 318-25's least, 17.",
+                    "The blank laps are worked out for it.")]
+        [InlineData(null, "C40", "Concrete grade C40 is read as a cube's strength.",
+                    "The blank laps are those of f'c 32 MPa. Type a pair, such as C30/37, to give the cylinder's.")]
+        public void A_grade_the_blank_laps_could_not_take_as_typed_has_words(string steel, string concrete, string title, string detail)
+        {
+            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
+                                          new PileTypeRow[0], new LongitudinalZoneRow[0], new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues);
+
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string said, out string under));
+            Assert.Equal(title, said);
+            Assert.Equal(detail, under);
+        }
+
+        [Theory]
+        [InlineData(null, "H32 laps 1,280 mm; ACI asks for 2,304 mm. Type 72 bar diameters as the Longitudinal lap, or leave it blank.")]
+        [InlineData("B500B", "H32 laps 1,280 mm; ACI asks for 3,110.4 mm, too long to stagger in 12,000 mm stock bars. "
+                             + "Use longer stock, smaller bars or pairs.")]
+        public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
+        {
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
+                                          new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
+                                          new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.BundleLapShort);
+
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string said, out string under));
+            Assert.Equal("The lap in P1's bundles of three is shorter than ACI 318-25 asks.", said);
+            Assert.Equal(expected, under);
+        }
+
+        [Theory]
+        [InlineData(BarRole.Longitudinal, "ACI 318-25 §25.4.2.3, §25.5.2.1 Class B (f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm")]
+        [InlineData(BarRole.Spiral, "ACI 318-25 §13.4.4.1.1(e) Class B, min. 48d §25.7.3.6 (f'c 25, fy 500): blank = 72d to 19 mm, 88d from 20 mm")]
+        [InlineData(BarRole.Ring, "Not from the code: blank = 72d, as a spiral under 20 mm; a welded ring takes its weld")]
+        public void A_lap_s_Source_says_the_blank_of_the_project_s_own_grades(BarRole role, string source)
+        {
+            // One number where both sizes take it.
+            Assert.EndsWith("(f'c 60, fy 420): blank = 48d", RebarXSettings.LapSource(BarRole.Spiral, new LapGrades("420", "C60/75")));
+            Assert.Equal(source, RebarXSettings.LapSource(role, new LapGrades("B500B", "C25/30")));
+        }
+
         private static Finding Single(WorkbookSnapshot workbook, string rule, string titleStart = "")
         {
             return Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings,
