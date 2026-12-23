@@ -212,7 +212,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(settings);
 
-            Assert.Contains(lines, l => l.Contains("Stock length is blank or not a number; 12,000 mm is used."));
+            Assert.Contains(lines, l => l.EndsWith(": Stock length is empty; 12,000 mm is used. Type it in Settings", StringComparison.Ordinal));
         }
 
         [Fact]

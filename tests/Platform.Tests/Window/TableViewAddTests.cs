@@ -60,6 +60,75 @@ namespace Platform.Tests.Window
             }, attach: false);
         }
 
+        // #1916: the row added in the window goes on as the row typed once Excel holds it, until the cursor leaves it.
+        [Fact]
+        public void TypedRow_IsTheRowAddedHere_UntilTheCursorLeavesIt_AndNotAgain()
+        {
+            With((store, edits, view) =>
+            {
+                var told = new List<int>();
+                view.TypedRowChanged += (s, e) => told.Add(view.TypedRow);
+                view.AddRow();
+                Assert.Equal(0, view.TypedRow);              // Excel does not hold it yet
+                Type(view, 2, "Pile", "P9");
+                Application.DoEvents();
+                TableEditorRow added = view.Editor.EditorRows[2];
+                Assert.False(added.IsNew);
+                Assert.Equal(added.SheetRow, view.TypedRow);
+
+                view.Editor.CurrentCell = view.Editor.Rows[0].Cells[0];
+                Assert.Equal(0, view.TypedRow);
+                // Come back to, it is a row like any other.
+                view.Editor.CurrentCell = view.Editor.Rows[2].Cells[1];
+                Assert.Equal(0, view.TypedRow);
+                Assert.Equal(new[] { added.SheetRow, 0 }, told);
+            });
+        }
+
+        [Fact]
+        public void EndTypedRow_EndsIt_ThoughTheCursorStays()
+        {
+            With((store, edits, view) =>
+            {
+                view.AddRow();
+                Type(view, 2, "Pile", "P9");
+                Application.DoEvents();
+                Assert.NotEqual(0, view.TypedRow);
+
+                view.EndTypedRow();
+                Assert.Equal(0, view.TypedRow);
+                view.Editor.CurrentCell = view.Editor.Rows[2].Cells[1];
+                Type(view, 2, "Length", "12");
+                Application.DoEvents();
+                Assert.Equal(0, view.TypedRow);
+            });
+        }
+
+        // A view with no findings to leave them to still shows a read's own problems.
+        [Theory]
+        [InlineData(false, false, true)]
+        [InlineData(true, false, true)]
+        [InlineData(false, true, true)]
+        [InlineData(true, true, false)]
+        public void LeavesRowsToFindings_OnlyWhereItFollowsThem(bool leaves, bool follows, bool marked)
+        {
+            With((store, edits, view) =>
+            {
+                view.LeavesRowsToFindings = leaves;
+                if (follows) view.Follow(new NoFindings());
+                view.Bind(edits.Current.Tables["piles"]);
+
+                Assert.Equal(marked, view.Editor.Rows[0].Cells["Length"].ErrorText.Length > 0);
+            }, attach: false, rows: new[] { new[] { T("P1"), T("abc") } });
+        }
+
+        private sealed class NoFindings : mbi.platform.validation.IFindingsView
+        {
+            public mbi.platform.validation.FindingSet Current => mbi.platform.validation.FindingSet.Empty;
+
+            public event EventHandler<mbi.platform.validation.FindingsChanged> Changed { add { } remove { } }
+        }
+
         [Fact]
         public void SetAdd_Null_RemovesIt()
         {
