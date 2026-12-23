@@ -102,6 +102,7 @@ namespace mbi.platform.drawing
         private object[] bufferKey;
         private string failedVersion;
         private string message;
+        private string noSceneText;
         private Rectangle linkBounds;
         private Point? pressAt;
         private Point lastDrag;
@@ -132,7 +133,8 @@ namespace mbi.platform.drawing
         public event EventHandler OpenLog;
 
         /// <summary>
-        /// The scene drawn, or null for none (the window's loading and empty states wrap the canvas then). A scene keeps the
+        /// The scene drawn, or null for none (the window's loading and empty states wrap the canvas then, or it says
+        /// <see cref="NoSceneText"/>). A scene keeps the
         /// selection if it still holds the entity; a fitted view fits the new scene, a zoomed one keeps its place.
         /// </summary>
         public Scene Scene
@@ -153,6 +155,24 @@ namespace mbi.platform.drawing
                 if (!selected.IsEmpty && (entities == null || entities.ShapesOf(selected).Count == 0))
                     SetSelected(default(EntityRef), was);
                 NotifyAccessible(AccessibleEvents.Reorder, -1);
+                Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// What the canvas says while it has no scene (<see cref="Scene"/> null): why there is no drawing, in the module's words.
+        /// Null or blank, the default, leaves it blank, for a window whose own loading or empty state stands over it (#1748).
+        /// </summary>
+        public string NoSceneText
+        {
+            get => noSceneText;
+            set
+            {
+                string words = string.IsNullOrWhiteSpace(value) ? null : value;
+                if (words == noSceneText) return;
+                noSceneText = words;
+                if (scene != null) return;
+                NotifyAccessible(AccessibleEvents.DescriptionChange, -1);
                 Invalidate();
             }
         }
@@ -213,7 +233,7 @@ namespace mbi.platform.drawing
         /// <summary>The DPI the canvas draws at, as the window gave it.</summary>
         public int Dpi => dpi;
 
-        /// <summary>The words the canvas shows in place of a drawing (<see cref="EmptyText"/> or <see cref="FailureText"/>), or null.</summary>
+        /// <summary>The words the canvas shows in place of a drawing (<see cref="NoSceneText"/>, <see cref="EmptyText"/> or <see cref="FailureText"/>), or null.</summary>
         public string Message => message;
 
         /// <summary>Whether the message carries the link to the log.</summary>
@@ -312,16 +332,16 @@ namespace mbi.platform.drawing
             message = null;
             linkBounds = Rectangle.Empty;
             Shown shown = What();
-            if (shown == Shown.Nothing || size.Width <= 0 || size.Height <= 0)
+            if ((shown == Shown.Nothing && noSceneText == null) || size.Width <= 0 || size.Height <= 0)
             {
                 g.Clear(palette.Background);
                 FocusRing(g, size);
                 return;
             }
 
-            if (shown == Shown.Empty)
+            if (shown == Shown.Nothing || shown == Shown.Empty)
             {
-                Say(g, size, EmptyText, null);
+                Say(g, size, shown == Shown.Nothing ? noSceneText : EmptyText, null);
                 FocusRing(g, size);
                 return;
             }

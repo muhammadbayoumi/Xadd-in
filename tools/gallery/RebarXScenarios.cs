@@ -105,7 +105,13 @@ namespace mbi.gallery
                 // The Issues tab (#1438): the samples' findings, RebarX's checks run as the host runs them; before their first
                 // run; and when they fail, so only the tables' own findings are shown.
                 foreach (Scenario issues in Issues(pack.Item1, theme)) yield return issues;
+                yield return NoSheet2(pack.Item1, theme);
+                yield return ListsTooLong(pack.Item1, theme);
             }
+            yield return NoSheet2("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
+            yield return NoSheet2("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
+            yield return ListsTooLong("mint-light", WindowTheme.From(PackRegistry.SupabaseLight));
+            yield return ListsTooLong("mint-dark", WindowTheme.From(PackRegistry.SupabaseDark));
             foreach (Scenario scenario in TypeRowStates()) yield return scenario;
         }
 
@@ -380,6 +386,30 @@ namespace mbi.gallery
         // The Drawing tab open beside the page, as Calculate opens it (#1287): a page that opens with the tab names the tab
         // the pane shows, and leaves the pane closed. The view is the window's (Open keeps it in the window's Tag).
         private static void OpenDrawing(Form form) => ((WindowView)form.Tag).OpenTab(RebarXDrawingTab.TabId);
+
+        // Sheet 2 of a type that has none (#1748): P1 at 700 mm across, whose ring detail passes its box (#1608). The view says
+        // so and why, at the window's working size and at its smallest.
+        private static Scenario NoSheet2(string pack, WindowTheme theme) =>
+            Make(pack + "-no-sheet-2", () =>
+            {
+                List<CellValue[]> types = TableEditorSamples.PileTypesRows().Select(r => r.ToArray()).ToList();
+                types[0][1] = CellValue.FromNumber(700);
+                return OpenTakingData(theme, Tables(types));
+            }, RebarXContent.PileTypesPage, BoxSizes, after: ShowSheet);
+
+        // Sheet 2 stopped by 100 references and 100 lines of project notes (#1776 item 1): its longest sentence, which names both.
+        private static Scenario ListsTooLong(string pack, WindowTheme theme) =>
+            Make(pack + "-lists-too-long", () =>
+            {
+                InMemoryTableStore tables = Tables(newWorkbook: false);
+                TableSchema references = RebarXTables.References;
+                tables.Remove(references.TableId);
+                tables.Add(references.TableId, references.DefaultName, TableSheetLayout.HeaderRow, references.Columns.Select(c => c.Header).ToArray(),
+                           Enumerable.Range(1, 100).Select(i => Row("GENERAL ARRANGEMENT", "GA-" + i)).ToList());
+                tables.SetCell(RebarXTables.Settings.TableId, TableSheetLayout.HeaderRow + 1, RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes),
+                               CellValue.FromText(string.Join("\n", Enumerable.Range(1, 100).Select(i => "Note " + i))));
+                return OpenTakingData(theme, tables);
+            }, RebarXContent.PileTypesPage, BoxSizes, after: ShowSheet);
 
         // The Drawing tab on Sheet 2 (#1315), as a click on its view picker chooses it (#1357 fault e: the sheet opened
         // zoomed in on its top-left in Excel).
