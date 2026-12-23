@@ -57,7 +57,7 @@ namespace mbi.rebarx.ui
             + " mm: CRSI pile caps guide, 4 in. for concrete piles";
 
         // The bundle stagger's Source (#1501): each choice's clause, the default first.
-        internal const string BundleLapStaggerSource = "1.3 laps: EN 1992-1-1 §8.9.3(3). One lap: ACI 318-19 §25.6.1.7";
+        internal const string BundleLapStaggerSource = "EN 1992-1-1 §8.9.3(3): 1.3 laps. ACI 318-19 §25.6.1.7: one lap";
 
         // v26's bar-mass line (review-v26.html:209-212, moved into From the code by the v22 layer, :606-609), as two fixed rows:
         // the density, then the formula. The density's value is the core's own (BarCutting.SteelDensity), and the formula's

@@ -34,7 +34,7 @@ namespace RebarX.UI.Tests
         {
             PileInput input = PileInput.Read(Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones,
                                                                          Sheet.Row("P1", 1, 18000, 26, 32, typed))));
-            Assert.Equal(read, Assert.Single(input.Project.LongitudinalZones).BarsPerBundle);
+            Assert.Equal(read, Assert.Single(input.Project.Longitudinal).BarsPerBundle);
         }
 
         [Theory]
@@ -54,13 +54,13 @@ namespace RebarX.UI.Tests
         {
             PileTypeSchedule type = P1();
             // A cut clear of every lap: 13 places, 2 dots each.
-            SectionCut cut = PileSections.Cuts(type).First();
+            SectionCut cut = PileSections.CutsOf(type).First();
             List<CageBar> held = type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= cut.At && cut.At <= b.To).ToList();
             Marker[] dots = SectionScene.Draw(type, cut, "v1").Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal))
                                         .SelectMany(l => l.Primitives).Cast<Marker>().ToArray();
             Assert.Equal(held.Count, dots.Length);
 
-            double Apart(Marker a, Marker b) => Math.Sqrt(Math.Pow(a.At.X - b.At.X, 2) + Math.Pow(a.At.Y - b.At.Y, 2)) * 1000;
+            double Apart(Marker a, Marker b) => Math.Sqrt(Math.Pow(a.Point.X - b.Point.X, 2) + Math.Pow(a.Point.Y - b.Point.Y, 2)) * 1000;
             int each = held.Count / 13;
             Assert.True(each >= 2 && held.Count % 13 == 0, held.Count + " bars at the cut.");
             for (int place = 0; place < 13; place++)
@@ -68,7 +68,7 @@ namespace RebarX.UI.Tests
                 Marker[] bundle = dots.Skip(place * each).Take(each).ToArray();
                 for (int i = 1; i < each; i++) Assert.Equal(32, Apart(bundle[i - 1], bundle[i]), 6);
                 // the middle of each bundle stands at its place, 1/13 of a turn after the last, the first at the top
-                double angle = Math.Atan2(bundle.Average(d => d.At.X), bundle.Average(d => d.At.Y));
+                double angle = Math.Atan2(bundle.Average(d => d.Point.X), bundle.Average(d => d.Point.Y));
                 double at = 2 * Math.PI * place / 13;
                 Assert.Equal(0, Math.Sin((angle - at) / 2), 9);
             }
@@ -104,12 +104,13 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(9000, "Bars P1-03 and P1-04 lap from 3,304 to 5,224 mm, and bars P1-04 and P1-05 from 10,384 to 12,304 mm.")]
-        [InlineData(8000, "Bars P1-03 and P1-04 lap from 2,304 to 4,224 mm, bars P1-04 lap each other from 8,384 to 10,304 mm, "
-                          + "and bars P1-04 and P1-05 from 14,464 to 16,384 mm.")]
+        [InlineData(9000, "Bars P1-03 and P1-04 lap from 4,580 to 6,500 mm, and bars P1-04 and P1-05 from 11,660 to 13,580 mm.")]
+        [InlineData(7000, "Bars P1-03 and P1-04 lap from 2,580 to 4,500 mm, bars P1-04 lap each other from 7,660 to 9,580 mm, "
+                          + "and bars P1-04 and P1-05 from 12,740 to 14,660 mm.")]
         public void A_bundles_staggered_run_names_the_bars_each_lap_joins(double stock, string title)
         {
-            Assert.Contains(title, RebarXFindings.Of(Bundled(stock), CancellationToken.None).Findings.Select(f => f.Title));
+            // Both runs of the bundle end in one zone, so the second's words follow the first's in one finding (#1447).
+            Assert.Contains(RebarXFindings.Of(Bundled(stock), CancellationToken.None).Findings, f => (f.Title + " " + f.Detail).Contains(title));
         }
     }
 }
