@@ -16,7 +16,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             return PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false, barShapeReference: BarShapeReference.Bs8666Of2005,
-                                    cover: 75, projection: 40),
+                                    cover: 75, projection: 40, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", 1200, 75, 18000, 2) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 100), new SpiralZoneRow(1, "P1", end, 18000, 12, 150) },

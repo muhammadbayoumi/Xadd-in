@@ -266,12 +266,14 @@ namespace mbi.rebarx.ui
         }
 
         // A spiral zone's bars, "10 (last 1250)": how many one pile takes, and the last one's cut length, mm (the study's Bars
-        // cell). The core lists the zone's full bars first and its last after them; "0" where the zone made none.
+        // cell). The core lists the zone's full bars first and its last after them; "0" where the zone made none. A zone in two
+        // cages has a last bar in each, "35 (last 3100, 1175)" (#1222).
         private static CellValue SpiralBars(List<ScheduleBar> bars)
         {
             if (bars == null) return Dash;
             string count = Whole(bars.Sum(b => b.PerPile));
-            return CellValue.FromText(bars.Count == 0 ? count : count + " (last " + Whole(bars[bars.Count - 1].Length) + ")");
+            return CellValue.FromText(bars.Count == 0 ? count
+                : count + " (last " + string.Join(", ", bars.GroupBy(b => b.From).Select(cage => Whole(cage.Last().Length))) + ")");
         }
 
         private static CellValue RingCount(List<ScheduleBar> bars) => bars == null ? Dash : CellValue.FromNumber(bars.Sum(b => b.PerPile));

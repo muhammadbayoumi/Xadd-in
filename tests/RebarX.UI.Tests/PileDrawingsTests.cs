@@ -28,7 +28,7 @@ namespace RebarX.UI.Tests
                     new SpiralZoneRow(1, "P2", 0, 4800, 10, 150), new SpiralZoneRow(2, "P2", 4800, 12000, 10, 100),
                 },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
-            Assert.Empty(schedule.Issues);
+            Assert.Empty(Cutting.ButNotices(schedule.Issues));
 
             PileDrawings drawings = PileDrawings.Draw(schedule, "v1");
 
@@ -270,7 +270,7 @@ namespace RebarX.UI.Tests
             var piles = new List<PileRow>();
             for (int i = 0; i < types.Length; i++)
                 piles.Add(new PileRow(i, "A" + (i + 1), types[i].Mark, 1000.0 + 3.6 * i, 2000.0, -2.5, -14.5));
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100), types, longitudinal, spiral, rings, piles);
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage), types, longitudinal, spiral, rings, piles);
             return PileSchedule.Build(project);
         }
     }

@@ -483,6 +483,22 @@ namespace mbi.rebarx.core
         public double Bar { get; }
     }
 
+    /// <summary>One of the cages a pile is made in, lifted alone (#1222), with every main bar in it, mm down from the pile head.</summary>
+    public sealed class PileCage
+    {
+        internal PileCage(double from, double to)
+        {
+            From = from;
+            To = to;
+        }
+
+        /// <summary>Where its highest bar starts: above the pile head, a negative level, by the bars' projection in the first.</summary>
+        public double From { get; }
+
+        /// <summary>Where its bars end, its foot.</summary>
+        public double To { get; }
+    }
+
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
     public sealed class CageLap
     {
@@ -530,7 +546,7 @@ namespace mbi.rebarx.core
     /// <summary>
     /// The extra turns that anchor a spiral at one of its ends, as <see cref="PilePreferences.SpiralEndTurns"/> sets them, and
     /// where they stand (#1841). They touch each other, so they are as deep as their number times the spiral's bar, from the
-    /// spiral's end inward. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
+    /// spiral's end inward, and no deeper than the zone, or its part in the cage, that they are in. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
     /// and the steel does not depend on it, as each is counted as long as a turn of the zone.
     /// </summary>
     public sealed class SpiralExtraTurns
@@ -634,7 +650,10 @@ namespace mbi.rebarx.core
         /// </summary>
         public double? SpiralLap { get; }
 
-        /// <summary><see cref="SpiralLap"/> in diameters of the zone's bar; null where it is.</summary>
+        /// <summary>
+        /// <see cref="SpiralLap"/> in diameters of the zone's bar; null where it is. A blank lap raised to its least length gives
+        /// more than Settings asks for: 50 for H6's 300 mm, which sheet 2's note writes as 48d, MIN. 300 mm.
+        /// </summary>
         public double? SpiralLapInBars { get; }
 
         /// <summary>
@@ -654,7 +673,7 @@ namespace mbi.rebarx.core
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
                                   double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
-                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
+                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps, IEnumerable<PileCage> cages,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
                                   IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
@@ -674,6 +693,7 @@ namespace mbi.rebarx.core
             SpiralInsideDiameter = spiralInsideDiameter;
             Lines = new ReadOnlyCollection<CageLine>(lines.ToList());
             Laps = new ReadOnlyCollection<CageLap>(laps.ToList());
+            Cages = new ReadOnlyCollection<PileCage>(cages.ToList());
             Rings = new ReadOnlyCollection<CageRing>(rings.ToList());
             LongitudinalZones = new ReadOnlyCollection<LongitudinalZoneRow>(longitudinalZones.ToList());
             SpiralZones = new ReadOnlyCollection<SpiralZoneRow>(spiralZones.ToList());
@@ -765,6 +785,13 @@ namespace mbi.rebarx.core
         /// that touch are one. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLap> Laps { get; }
+
+        /// <summary>
+        /// The cages the pile is made in, top down (#1222): one, or more where it is longer than the crane lifts. Two meet at the
+        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out, or where
+        /// they stand in pairs or bundles, whose cages the core does not make yet.
+        /// </summary>
+        public IReadOnlyList<PileCage> Cages { get; }
 
         /// <summary>
         /// Where each ring stands: every ring, top down, with the mark it is counted in and the diameter it is cut to.

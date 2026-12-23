@@ -33,8 +33,9 @@ namespace RebarX.UI.Tests
             // under the To of the zone the run ends in.
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
                 "Every pile type is complete.",
+                ExampleCage,
                 ExampleLap,
             }, Lines());
         }
@@ -47,8 +48,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
+                ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1's Pile count is 3, but Piles has 24 piles of that type. " + CountAdvice,
                 ExampleLap,
             }, Lines(types));
@@ -76,8 +78,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "P1 is written without its rings: V-01.",
+                ExampleCage,
                 ExampleLap,
                 "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out. Correct Bar in Ring zones",
             }, Lines(rings));
@@ -105,8 +108,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 3",
                 "Every pile type is complete.",
+                ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles",
                 ExampleLap,
             }, Lines(types, piles));
@@ -136,7 +140,8 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 2",
+                ExampleCage,
                 "RebarX_PileTypes row 5, Pile count: P1's Pile count is 24, but Piles has 2 piles of that type. " + CountAdvice,
                 ExampleLap,
                 "RebarX_Piles row 5, Pile: Pile A1 is on rows 5, 6 of Piles."
@@ -153,7 +158,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(types);
 
-            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 1", lines[0]);
+            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 2", lines[0]);
         }
 
         [Fact]
@@ -165,9 +170,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty",
+                ExampleCage,
                 ExampleLap,
             }, Lines(types));
         }
@@ -187,9 +193,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm. Correct Stock length in Settings",
+                ExampleCage,
                 ExampleLap,
             }, Lines(settings));
         }
@@ -216,7 +223,8 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 2",
+                ExampleCage,
                 "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
                 "RebarX_LongitudinalZones row 5, Length: " + ExampleLapWords,
                 "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
@@ -231,8 +239,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 2",
                 "RebarX_Settings: The table holds 2 rows; it must hold exactly one",
+                ExampleCage,
                 ExampleLap,
             }, Lines(settings));
         }
@@ -261,6 +270,10 @@ namespace RebarX.UI.Tests
 
         /// <summary>That notice as a summary line, under the To of the zone its run ends in.</summary>
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
+
+        /// <summary>The example's cage split in two (K-11, #1222), under the cage's length.</summary>
+        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1's cage is made in 2, 12,000 and 7,500 mm long."
+                                           + " One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral";
 
         private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles";
 
