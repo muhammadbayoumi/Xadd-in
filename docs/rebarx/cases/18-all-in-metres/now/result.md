@@ -1,4 +1,4 @@
-# 18-all-in-metres: printed by RebarX at `bc5e4cb1 + changes`
+# 18-all-in-metres: printed by RebarX at `6febfa19`
 
 **Against expected.json: matches**
 
@@ -9,7 +9,7 @@
 ## RebarX's findings
 
 - Warning V-06: P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types.
-- Warning Z-02: P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. The cage is too short to hold one. Correct Cage length in Pile types. P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down. The cage is too short to hold one. Correct Cage length in Pile types.
+- Warning Z-02: P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down. Correct Cage length in Pile types.
 
 ## Bar bending schedule
 
