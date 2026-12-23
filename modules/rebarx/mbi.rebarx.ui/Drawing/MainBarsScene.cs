@@ -244,8 +244,8 @@ namespace mbi.rebarx.ui.drawing
 
     /// <summary>
     /// A lap of a pile type's main bars (<see cref="MainBarsScene.Laps"/>): a bar of a bar line and the bar above it on that
-    /// line, of one size, where the two overlap. Its words are the one place a lap's length and Ø are written, for the bars
-    /// beside the pile and the elevation alike.
+    /// line, of one size, where the two overlap. Its words are the one place a lap's length and its multiple are written, for the
+    /// bars beside the pile and the elevation alike.
     /// </summary>
     internal sealed class BarLap
     {

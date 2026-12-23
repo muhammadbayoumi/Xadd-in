@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 
@@ -11,8 +12,8 @@ namespace mbi.rebarx.ui.results
     /// The core issues that have words: the cutting notices K-04, K-05 and K-06, in the words #1447's proposal gave them
     /// (the owner's «Build as proposed (Rec.)», issuecomment-7950120655), taken out of the paused messages plan (#296) as
     /// #706 took its parts. Each has a title and a line under it. Lengths read in mm with a thousands separator, and a bar
-    /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). The suggestion that K-04's proposal adds waits for
-    /// #1447's question 2. Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
+    /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
+    /// core gives one (<see cref="Suggestion"/>). Every other issue keeps its rule id and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
@@ -31,7 +32,7 @@ namespace mbi.rebarx.ui.results
                 case PileRules.LastBarHalfLap:
                     title = "Bar " + data.Text(CuttingKeys.Mark) + " adds only " + data.Mm(CuttingKeys.Excess) + " mm: "
                             + data.Mm(CuttingKeys.Lap) + " of its " + data.Mm(CuttingKeys.Length) + " mm is lap.";
-                    detail = Run(data, reference);
+                    detail = Run(data, reference) + Suggestion(data, reference);
                     break;
                 case PileRules.LapOnLap:
                     title = "Bar " + data.Text(CuttingKeys.Mark) + " laps " + data.Text(CuttingKeys.Lapped) + " and "
@@ -77,6 +78,72 @@ namespace mbi.rebarx.ui.results
                    + data.Mm(CuttingKeys.Stock) + " mm stock bars.";
         }
 
+        /// <summary>
+        /// K-04's suggestion, where the core gives one (#1447): how far to raise the run's lap with the bars below the size
+        /// change, and where it then runs, the zones' Lengths left as typed (the owner, -7965792946, as a suggestion,
+        /// -7965930660), with the change in the type's kg a pile, and each run the rise cuts from more stock bars (question 3,
+        /// -7958877657). The owner confirmed the words for #1447's two runs (-7965998991), then those for a run cut as more
+        /// than one bar, "To cut them as two bars", and for a run two stock bars or more held, "cut from three stock bars
+        /// instead of two" (#1595's review, -7979059092); the words for one line, and for lines that change size or reach the
+        /// bottom, are the session's own. None without the core's.
+        /// </summary>
+        private static string Suggestion(Reader data, BarShapeReference reference)
+        {
+            if (!data.Has(CuttingKeys.Rise)) return "";
+            int bars = data.Count(CuttingKeys.RaisedBars);
+            if (bars < 1) data.Fail();
+            var words = new StringBuilder(" To cut them as " + (bars == 1 ? "one bar" : Spelled(bars) + " bars")
+                                          + ", raise their lap with the " + data.Bar(CuttingKeys.NextBar, reference)
+                                          + " bars by " + data.Mm(CuttingKeys.Rise) + " mm, so that it runs from "
+                                          + data.Mm(CuttingKeys.RaisedFrom) + " to " + data.Mm(CuttingKeys.RaisedTo) + " mm ("
+                                          + data.Kg(CuttingKeys.Kg) + " kg a pile).");
+            int longer = data.Count(CuttingKeys.Longer);
+            for (int j = 1; j <= longer && !data.Failed; j++)
+            {
+                int lines = data.Count(CuttingKeys.LongerLines(j)), held = data.Count(CuttingKeys.LongerHeld(j));
+                string end = data.Text(CuttingKeys.LongerEnd(j));
+                string at = " at zone " + Whole(data.Count(CuttingKeys.LongerZone(j))) + "'s end";
+                bool one = lines == 1;
+                string how;
+                if (end == CuttingKeys.Stops) how = (one ? "stops" : "stop") + at;
+                else if (end == CuttingKeys.ChangesSize) how = (one ? "changes size" : "change size") + at;
+                else if (end == CuttingKeys.ReachesBottom) how = one ? "reaches the bottom of the cage" : "reach the bottom of the cage";
+                else
+                {
+                    data.Fail();
+                    break;
+                }
+                int cut = data.Count(CuttingKeys.LongerBars(j));
+                if (held < 1 || cut <= held)
+                {
+                    data.Fail();
+                    break;
+                }
+                // A run one stock bar held is now longer than one. A run that more held can need one more without being longer
+                // than they cover, where the rise moves a bundle's staggered first bar, so it is told by the stock bars it
+                // takes (#1595's review; the owner's words, -7979059092).
+                words.Append(" Then the " + data.Bar(CuttingKeys.LongerBar(j), reference)
+                             + (one ? " bar on the one line that " + how + " runs "
+                                    : " bars on the " + Whole(lines) + " lines that " + how + " run ")
+                             + data.Mm(CuttingKeys.LongerRun(j)) + " mm, "
+                             + (held == 1 ? "longer than one stock bar"
+                                          : "cut from " + Spelled(cut) + " stock bars instead of " + Spelled(held)) + ".");
+            }
+            return words.ToString();
+        }
+
+        private static string Whole(int value)
+        {
+            return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>A count of bars, one to nine in words, as the sentence reads them, and more in figures.</summary>
+        private static string Spelled(int value)
+        {
+            string[] words = { "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" };
+            return value >= 1 && value <= 9 ? words[value - 1] : Whole(value);
+        }
+
         /// <summary>Parts joined as a sentence lists them: "a", "a and b", "a, b and c".</summary>
         private static string And(IList<string> parts)
         {
@@ -101,6 +168,12 @@ namespace mbi.rebarx.ui.results
                 Failed = true;
             }
 
+            /// <summary>Whether the issue holds the value; a value an issue may lack, as K-04's suggestion, is asked first.</summary>
+            internal bool Has(string key)
+            {
+                return _issue.Data.ContainsKey(key);
+            }
+
             internal string Text(string key)
             {
                 string value;
@@ -114,6 +187,19 @@ namespace mbi.rebarx.ui.results
             {
                 double value = Number(key);
                 return Failed ? "" : value.ToString("#,0.#", CultureInfo.InvariantCulture);
+            }
+
+            /// <summary>
+            /// A change in kg to a tenth, with its sign: a minus sign (U+2212) where it is negative, as ElevationScene writes
+            /// a level, and a plus where it is positive. One that rounds to nought is 0.0.
+            /// </summary>
+            internal string Kg(string key)
+            {
+                double value = Number(key);
+                if (Failed) return "";
+                string text = Math.Round(value, 1, MidpointRounding.AwayFromZero).ToString("#,0.0", CultureInfo.InvariantCulture);
+                if (text == "0.0" || text == "-0.0") return "0.0";
+                return text[0] == '-' ? "−" + text.Substring(1) : "+" + text;
             }
 
             internal string Bar(string key, BarShapeReference reference)

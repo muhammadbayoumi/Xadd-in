@@ -89,7 +89,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
-        /// diameters that is, with "Ø": «LAP 1500 mm (60Ø)». The main bars beside the pile write a lap so (s2:672-678), and
+        /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
         /// the elevation's lap callout writes it «as on the bars beside the pile» (s2:603-605); this is the one place both
         /// read it from.
         /// </summary>
@@ -104,8 +104,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// A ring's lap in its detail (s2:755-766): "LAP", the ring's B, the lap it is bent with, rounded to a whole millimetre
         /// as a lap's overlap is, "mm", and in brackets the lap Settings asks for, in bar diameters, which B meets: «LAP 770 mm
-        /// (48Ø)» (the owner's answer on #1556, 2026-12-23). Rounded as the code says, B goes up to 5 mm, so B over the bar is
-        /// no longer the lap asked for: 770 mm is 48.125 H16s.
+        /// (48Ø)» (the owner's answer on #1556, 2026-12-23; written with d since #1560). Rounded as the code says, B goes
+        /// up to 5 mm, so B over the bar is no longer the lap asked for: 770 mm is 48.125 H16s.
         /// </summary>
         /// <param name="b">The ring's B, mm.</param>
         /// <param name="lapInBars">The rings' lap as Settings asks for it, in bar diameters (PileTypeSchedule.RingLapInBars).</param>
@@ -114,11 +114,11 @@ namespace mbi.rebarx.ui.drawing
             return LapWords(Math.Round(b), lapInBars);
         }
 
-        // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60Ø)».
+        // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60d)».
         private static string LapWords(double length, double diameters)
         {
             return "LAP " + length.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                   + diameters.ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
+                   + diameters.ToString("g", CultureInfo.InvariantCulture) + "d)";
         }
 
         /// <summary>

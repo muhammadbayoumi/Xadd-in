@@ -253,7 +253,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // s2:647-648: the lap's length in millimetres, and how many bar diameters it is, 6.2 mm right of the run's line at
             // the lap's middle depth, 10,250 down.
-            Assert.Equal(new[] { "LAP 1500 mm (60\u00D8)", "LAP 1500 mm (60\u00D8)" }, lengths.Select(l => l.Text));
+            Assert.Equal(new[] { "LAP 1500 mm (60d)", "LAP 1500 mm (60d)" }, lengths.Select(l => l.Text));
             double[,] at = { { LapTextOff, -10.25 }, { Column + LapTextOff, -10.25 } };
             for (int i = 0; i < lengths.Count; i++)
             {
@@ -330,7 +330,7 @@ namespace RebarX.UI.Tests.Drawing
             CageBar lower = type.Lines.SelectMany(line => line.Bars).First(b => b.Mark == below);
             double length = Math.Round(upper.To - lower.From);
             return "LAP " + length.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                   + (length / lower.Bar).ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
+                   + (length / lower.Bar).ToString("g", CultureInfo.InvariantCulture) + "d)";
         }
 
         private static List<Polyline> Pieces(Scene scene)

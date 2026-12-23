@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/15): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/16): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/15";
+        private const string Schema = "rebarx-pile-vectors/16";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -115,6 +115,24 @@ namespace RebarX.Core.Tests
                 { "model-fields-high", 142 },
                 { "model-fields-low", 142 },
                 { "model-fields-refused", 151 },
+                { "lap-rise", 193 },      // #1447: K-04 suggests raising the lap where the bar size changes; one run made longer
+                { "lap-rise-lines-that-stop", 191 },      // the run's lines stop: no lap ends them, nothing suggested
+                { "lap-rise-size", 160 },     // the run made longer changes size at its zone's end
+                { "lap-rise-bottom", 128 },       // the run made longer reaches the cage's bottom
+                { "lap-rise-adds-steel", 146 },       // the rise saves the upper bars' last bar but adds more to the lower
+                { "lap-rise-whole-lap", 143 },        // the lap rises all its length, the owner's limit
+                { "lap-rise-lower-bars-run-up", 160 },    // the lap already lies in the upper zone: nothing suggested
+                { "zone-end-past-the-bottom", 94 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
+                { "lap-rise-three-bars", 128 },     // #1595's review: a run of three stock bars, cut as two
+                { "lap-rise-two-to-three", 210 },       // a run two stock bars held, then three
+                { "lap-rise-two-ends", 160 },       // one run made longer, its lines named by how they end
+                { "lap-rise-two-runs", 176 },       // two runs made longer, in mark order
+                { "lap-rise-merged-run", 160 },     // one run made longer, its lines named by the zone they end in
+                { "lap-rise-cut-off", 144 },        // the lap would start above the cut-off: nothing suggested
+                { "lap-rise-bundle-stagger", 177 }, // a bundle's second bars, their stagger raised, take a stock bar more
+                { "lap-rise-other-run-whole", 162 },    // a rise that cuts another run's whole stock bar short: not suggested
+                { "lap-rise-bundle-evens-out", 193 },     // a bundle lower down cut from fewer, evened out: still suggested
+                { "lap-rise-runs-apart", 176 },     // two runs alike but where they start, named apart in mark order
                 { "round-as-code", 109 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 109 },
             };
