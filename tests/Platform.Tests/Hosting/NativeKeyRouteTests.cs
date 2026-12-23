@@ -665,6 +665,75 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
+        [Theory]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Enter }, 1)]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.F4, Keys.Enter }, 1)]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Tab }, 1)]
+        [InlineData(new[] { Keys.D1, Keys.F4 }, 1)] // another cell clicked
+        [InlineData(new[] { Keys.F4, Keys.D2, Keys.Enter }, 2)] // typed over the open list
+        [InlineData(new[] { Keys.F4, Keys.D1, Keys.D6, Keys.Enter }, 16)]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Enter }, 10)] // picked: the list's first
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Down, Keys.Enter }, 12)]
+        [InlineData(new[] { Keys.D2, Keys.D8, Keys.Down, Keys.Enter }, 10)]
+        [InlineData(new[] { Keys.F4, Keys.Down, Keys.D2, Keys.D5, Keys.Enter }, 25)] // picked, then typed over
+        public void The_open_list_never_puts_its_nearest_item_over_the_text_typed(Keys[] keys, int stored)
+        {
+            // Windows selects the first item that starts with the text as the list opens and as it closes: 1 became 10.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                foreach (Keys key in keys)
+                {
+                    Press(key);
+                    if (key == Keys.F4) Assert.Equal(keys[0] == Keys.F4 ? "12" : "1", grid.EditingControl.Text);
+                }
+                if (grid.IsCurrentCellInEditMode) ClickCell(grid, 1, "Pile");
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("1")]
+        public void An_item_clicked_in_the_open_list_is_taken_whatever_was_typed(string typed)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type(typed);
+                Press(Keys.F4);
+                var box = (ComboBox)grid.EditingControl;
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+                Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                IntPtr at = (IntPtr)(((box.ItemHeight * 3 + box.ItemHeight / 2) << 16) | 10); // the fourth: 20
+                Assert.True(PostMessage(info.List, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+                Assert.True(PostMessage(info.List, WM_LBUTTONUP, IntPtr.Zero, at));
+                PumpLikeExcel();
+                Assert.False(box.DroppedDown);
+                Assert.Equal("20", box.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(20), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ComboInfo
+        {
+            public int Size;
+            public int ItemLeft, ItemTop, ItemRight, ItemBottom;
+            public int ButtonLeft, ButtonTop, ButtonRight, ButtonBottom;
+            public int ButtonState;
+            public IntPtr Combo;
+            public IntPtr Item;
+            public IntPtr List;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetComboBoxInfo(IntPtr combo, ref ComboInfo info);
+
         private static readonly string[] Bars = { "10", "12", "16", "20", "25" };
 
         // A column the window works out from Length, read-only as every derived column is.

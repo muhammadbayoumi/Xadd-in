@@ -384,7 +384,7 @@ namespace mbi.platform.window
             // keeps the blank.
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
-            if (e.Control is ComboBox choice) TakeText(choice);
+            if (e.Control is TableChoiceBox choice) TakeText(choice);
             // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
             // event, so each cell sets it here.
@@ -400,7 +400,7 @@ namespace mbi.platform.window
         /// the user leaves it: a schema's choice column refuses a value it lacks, and a list column marks it (<see cref="SetList"/>).
         /// The list still opens with F4, Alt+Down and the arrow.
         /// </summary>
-        private void TakeText(ComboBox choice)
+        private void TakeText(TableChoiceBox choice)
         {
             choice.DropDownStyle = ComboBoxStyle.DropDown;
             // Nor is it completed to the first item that starts with it: "2" became 20.
@@ -408,7 +408,7 @@ namespace mbi.platform.window
             AskForNativeField(choice);
             // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
             string header = Columns[CurrentCell.ColumnIndex].Name;
-            choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
+            choice.Open(_editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header)));
         }
 
         /// <summary>

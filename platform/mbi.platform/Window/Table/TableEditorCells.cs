@@ -340,9 +340,59 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
     {
+        private const int WM_REFLECT_COMMAND = 0x2000 + 0x0111;
+        private const int CBN_SELCHANGE = 1;
+
+        // The text typed since the box opened or an item was picked; null when the box's own text is the value. Windows
+        // selects the first item that starts with the text as the list opens and as it closes, and 1 became 10.
+        private string _typed;
+
+        /// <summary>Opens the box on <paramref name="text"/>, the cell's own value.</summary>
+        public void Open(string text)
+        {
+            Text = text;
+            _typed = null;
+        }
+
+        public override object GetEditingControlFormattedValue(DataGridViewDataErrorContexts context) =>
+            _typed ?? base.GetEditingControlFormattedValue(context);
+
+        protected override void WndProc(ref Message m)
+        {
+            // Sent when the user picks, by an arrow key or a click, never for Windows' own selecting; and with no item selected
+            // as the list closes over text that is none, which is no pick.
+            if (m.Msg == WM_REFLECT_COMMAND && ((int)(long)m.WParam >> 16 & 0xFFFF) == CBN_SELCHANGE && SelectedIndex >= 0) _typed = null;
+            base.WndProc(ref m);
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            base.OnDropDown(e);
+            // Windows selects once this returns.
+            BeginInvoke((Action)ShowTyped);
+        }
+
+        protected override void OnDropDownClosed(EventArgs e)
+        {
+            base.OnDropDownClosed(e);
+            // A click's pick is told of after the list has closed.
+            BeginInvoke((Action)ShowTyped);
+        }
+
+        private void ShowTyped()
+        {
+            if (_typed == null || Text == _typed) return;
+            string typed = _typed;
+            SelectedIndex = -1;
+            Text = typed;
+            _typed = typed;
+            SelectionStart = typed.Length;
+        }
+
         protected override void OnTextUpdate(EventArgs e)
         {
             base.OnTextUpdate(e);
+            _typed = Text;
             EditingControlValueChanged = true;
             EditingControlDataGridView?.NotifyCurrentCellDirty(true);
         }
