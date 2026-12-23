@@ -149,33 +149,22 @@ namespace Platform.Tests.Window
                 EmptyState.KeyOf(Heading, Sentence, Choice(ButtonEmphasis.Primary), recognize));
         }
 
-        [Fact]
-        public void A_primary_choice_is_drawn_as_a_plain_one_until_the_window_has_a_primary_role()
+        [Theory]
+        [InlineData(ButtonEmphasis.Primary)]
+        [InlineData(ButtonEmphasis.Secondary)]
+        public void A_choice_is_drawn_as_the_window_s_button_of_its_emphasis(ButtonEmphasis emphasis)
         {
-            using (EmptyState primary = New(Heading, Sentence, 96, Choice(ButtonEmphasis.Primary)))
-            using (EmptyState secondary = New(Heading, Sentence, 96, Choice(ButtonEmphasis.Secondary)))
-            {
-                var one = (Button)Named(primary, "C1.choice");
-                var other = (Button)Named(secondary, "C1.choice");
-
-                Assert.Equal(FlatStyle.System, one.FlatStyle);
-                Assert.False(one.UseVisualStyleBackColor);
-                Assert.Equal(other.FlatStyle, one.FlatStyle);
-                Assert.Equal(other.UseVisualStyleBackColor, one.UseVisualStyleBackColor);
-            }
+            using (EmptyState state = New(Heading, Sentence, 96, Choice(emphasis)))
+                Assert.Equal(emphasis, Assert.IsType<PageButton>(Named(state, "C1.choice")).Kind);
         }
 
         [Fact]
-        public void A_secondary_choice_is_drawn_as_before()
+        public void A_choice_is_a_drop_down_named_by_its_label()
         {
             using (EmptyState state = New(Heading, null, 96))
             {
                 var button = (Button)Named(state, "C1.choice");
 
-                Assert.Equal(FlatStyle.System, button.FlatStyle);
-                // The button sets no back colour of its own and inherits the row's, the theme's background, which is not
-                // SystemColors.Control: WinForms then reports UseVisualStyleBackColor false, as it did before #1224.
-                Assert.False(button.UseVisualStyleBackColor);
                 Assert.Equal("Choose element  ▾", button.Text);
                 Assert.Equal("Choose element", button.AccessibleName);
                 Assert.Equal(AccessibleRole.ButtonDropDown, button.AccessibleRole);

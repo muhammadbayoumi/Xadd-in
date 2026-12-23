@@ -395,7 +395,7 @@ namespace mbi.platform.window
             if (!string.IsNullOrEmpty(text))
             {
                 MakeCaptionLine();
-                _add = new ActionButton(new PageAction(AddActionId, text, null, new ButtonAction(PressAdd))) { Name = AddActionId };
+                _add = new ActionButton(new PageAction(AddActionId, text, null, new ButtonAction(PressAdd)), _theme, _dpi, small: true, glyph: "plus") { Name = AddActionId };
                 _caption.Controls.Add(_add);
             }
             if (_caption != null)
@@ -1168,6 +1168,7 @@ namespace mbi.platform.window
             if (_add != null)
             {
                 // The button in the table's own font, not the heading's bold; the line as high as it needs.
+                _add.Look(_theme, _dpi);
                 _add.Font = _font;
                 line = Math.Max(line, _add.PreferredSize.Height);
             }
