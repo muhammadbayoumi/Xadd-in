@@ -95,6 +95,9 @@ namespace mbi.gallery
                 yield return Make(pack.Item1 + "-settings-blank-options", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: true))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-problems", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: false))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-long-text", () => Open(theme, Samples(all: true, settingsRows: SettingsLong())), RebarXContent.SettingsPage, after: ToEnd);
+                // A new project's row: its blank laps' Sources name B500B's lap; then #1132's rows of Design and code.
+                yield return Make(pack.Item1 + "-settings-new-project", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-grades", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToGrades);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
@@ -518,6 +521,27 @@ namespace mbi.gallery
                 if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.StockLength)) row[i] = CellValue.Empty;
             }
             return new[] { row };
+        }
+
+        // Settings' row as creation writes it.
+        private static IReadOnlyList<CellValue[]> SettingsNew()
+        {
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            return new[] { RebarXTables.Settings.Columns.Select(c => start[c.Header]).ToArray() };
+        }
+
+        // Scrolls Settings' record until Concrete grade, the first of #1132's rows, is its top row.
+        private static void ToGrades(Form form)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            ScrollableControl record = Descendants(view).OfType<ScrollableControl>().Single(c => c.AutoScroll);
+            DataGridView design = Descendants(view).OfType<DataGridView>().Single(g => g.AccessibleName == "Design and code");
+            string grade = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade);
+            int row = design.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Cells["Column"].Value == grade).Index;
+            // Summed, as Windows gives no rectangle for a row out of sight.
+            int above = design.ColumnHeadersHeight + design.Rows.Cast<DataGridViewRow>().Take(row).Sum(r => r.Height);
+            int top = record.PointToClient(design.PointToScreen(new System.Drawing.Point(0, above))).Y;
+            record.AutoScrollPosition = new System.Drawing.Point(0, top - record.AutoScrollPosition.Y);
         }
 
         // Settings with a long project title and notes on three lines (#1504): both wrap, and no column moves.

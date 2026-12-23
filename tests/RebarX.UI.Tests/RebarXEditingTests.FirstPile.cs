@@ -43,8 +43,8 @@ namespace RebarX.UI.Tests
                     TableEditor types = AddFirstType(rig);
                     Assert.Equal(PileTables.Types, types.Schema.TableId);
 
-                    // Digits alone, as a letter key types what the keyboard layout gives. Each value goes in the cell Tab came to; Pile count and Bottom cover are left blank.
-                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    // Digits alone, as a letter key types what the keyboard layout gives. Each value goes in the cell Tab came to; every column after them is left blank.
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null, null, null);
 
                     // The type is finished, so Cage shows its zones, with the cursor where the first is typed.
                     Assert.Equal(PileTables.Longitudinal, FocusedGrid(rig)?.Schema.TableId);
@@ -56,7 +56,7 @@ namespace RebarX.UI.Tests
                     TabInto(rig, PileTables.Rings);
                     TypeRow(rig, "12000", "16", "2000");
 
-                    Assert.Equal(new[] { "101|1200|75|12000||" }, Rows(store, RebarXTables.PileTypes));
+                    Assert.Equal(new[] { "101|1200|75|12000||||" }, Rows(store, RebarXTables.PileTypes));
                     Assert.Equal(new[] { "101|1|12000|20|25|" }, Rows(store, RebarXTables.LongitudinalZones));
                     Assert.Equal(new[] { "101|1|12000|10|150" }, Rows(store, RebarXTables.SpiralZones));
                     Assert.Equal(new[] { "101|1|12000|16|2000" }, Rows(store, RebarXTables.RingZones));
@@ -135,7 +135,7 @@ namespace RebarX.UI.Tests
                     Pump(rig);
                     Assert.Same(types, FocusedGrid(rig));
                     TypeRow(rig, "102", "900", "75", "9000");
-                    Assert.Equal(new[] { "101|1200|75|12000||", "102|900|75|9000||" }, Rows(store, RebarXTables.PileTypes));
+                    Assert.Equal(new[] { "101|1200|75|12000||||", "102|900|75|9000||||" }, Rows(store, RebarXTables.PileTypes));
                 });
             }
 
