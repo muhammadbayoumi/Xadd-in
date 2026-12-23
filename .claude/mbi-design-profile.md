@@ -85,7 +85,8 @@ owner's choice for Xadd-in, and the same pin mbi-lab uses.
     data entry (mock A, #1291 Q1 A, issuecomment-7904100550) and #1626's check box, approved
     for now. Colour still comes from the packs' tokens: where a pack holds the role a colour
     of v26's plays (its grey note is the pack's muted), that role's token is used, not v26's
-    hex. A tone no pack holds, such as v26's green, stays the owner's choice, shown side by
+    hex. v26's green is the role `success` (Oxygen decision 0038): Claude's in Clay, Supabase's
+    in Mint. A tone no pack holds stays the owner's choice, shown side by
     side, and gets an Oxygen gap row if he takes it. The typeface is shell, Segoe UI, not
     v26's (#1644 issuecomment-7982497083); its sizes, weights and hierarchy are floor
     values. WCAG 2.2 AA is not set aside. The shell
