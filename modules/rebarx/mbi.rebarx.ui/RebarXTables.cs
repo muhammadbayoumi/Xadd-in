@@ -208,7 +208,7 @@ namespace mbi.rebarx.ui
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
                 // on #660 issuecomment-7834487602); the engineer types the project's own, or clears it.
                 Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
-                // A new project starts with 75 mm, the example the owner approved (#788 item 3; #344 issuecomment-7759859077).
+                // A new project starts with 100 mm, the owner's answer after the CRSI pile caps guide (#1635 -7967481323).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
                 // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
