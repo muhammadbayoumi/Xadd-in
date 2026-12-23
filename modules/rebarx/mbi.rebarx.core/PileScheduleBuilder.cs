@@ -623,12 +623,12 @@ namespace mbi.rebarx.core
 
             if (!_embedment.HasValue) return null;
             List<PileValue> drawn = kinds.OrderByDescending(k => k.Count).ThenBy(k => k.Min(p => p.Row)).First();
-            return new PileTypeCap(drawn[0].Value, _embedment.Value, SharedCutOff(type.CutOffs));
+            return new PileTypeCap(drawn[0].Value, _embedment.Value);
         }
 
         /// <summary>
-        /// The cut-off level all of a type's piles share, m: null when one is blank or refused, or two differ at all (the
-        /// owner's «Real levels», #788 issuecomment-7864135860: a type whose piles differ is drawn with depths).
+        /// The cut-off level all of a type's piles share, m: null when it has none, one is blank or refused, or two differ at
+        /// all (the owner's «Real levels», #788 issuecomment-7864135860: a type whose piles differ is drawn with depths).
         /// </summary>
         private static double? SharedCutOff(List<double?> cutOffs)
         {
@@ -911,7 +911,7 @@ namespace mbi.rebarx.core
                                         _preferences.LapInBars(BarRole.Ring, double.NaN), schedule, type.Blocked,
                                         spiralKnown && !noRoom ? inner : (double?)null, cageLines, cageLaps, cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
-                                        ringZones.Cast<RingZoneRow>(), zoneResults, cap);
+                                        ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs));
         }
 
         /// <summary>

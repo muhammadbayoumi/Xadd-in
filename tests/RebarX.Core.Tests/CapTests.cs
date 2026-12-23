@@ -48,27 +48,62 @@ namespace RebarX.Core.Tests
             Assert.NotNull(cap);
             Assert.Equal(1500.0, cap.Thickness);
             Assert.Equal(75.0, cap.Embedment);
-            Assert.Equal(-2.5, cap.CutOff);          // both piles' cut-off: the cap's levels are known
         }
 
         [Theory]
-        [InlineData(-3.0, false)]          // the piles' cut-offs differ
-        [InlineData(-2.5000001, false)]    // by a hair: no tolerance
-        [InlineData(null, false)]          // a blank cut-off
-        [InlineData(-1500.0, true)]        // refused (V-01, below -1000 m)
-        [InlineData(double.NaN, true)]     // both piles refused at one level, -1500: a refused level is no shared cut-off
-        public void A_type_whose_piles_do_not_share_one_known_cut_off_has_none_on_its_cap(double? a2, bool refused)
+        [InlineData("PC1")]
+        [InlineData(null)]                 // no cap: the type carries its piles' cut-off all the same (#1544)
+        public void A_type_carries_the_cut_off_its_piles_share_with_a_cap_or_without(string cap)
+        {
+            PileSchedule schedule = Capped(cap, cap, 75, new PileCapRow(0, "PC1", 1500)).Build();
+
+            Assert.Empty(schedule.Issues);
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            Assert.Equal(cap == null, type.Cap == null);
+            Assert.Equal(-2.5, type.CutOff);
+        }
+
+        [Fact]
+        public void A_type_whose_embedment_is_refused_loses_its_cap_and_keeps_its_cut_off()
+        {
+            PileTypeSchedule type = Expect.Type(Capped("PC1", "PC1", -1, new PileCapRow(0, "PC1", 1500)).Build(), "P1");
+
+            Assert.Null(type.Cap);
+            Assert.Equal(-2.5, type.CutOff);
+        }
+
+        [Fact]
+        public void A_type_whose_piles_are_only_a_typed_number_has_no_cut_off()
+        {
+            var input = new Input();
+            input.Piles.Clear();
+
+            Assert.Null(Expect.Type(input.Build(), "P1").CutOff);
+        }
+
+        [Theory]
+        [InlineData(-3.0, false, "PC1")]          // the piles' cut-offs differ
+        [InlineData(-2.5000001, false, "PC1")]    // by a hair: no tolerance
+        [InlineData(null, false, "PC1")]          // a blank cut-off
+        [InlineData(-1500.0, true, "PC1")]        // refused (V-01, below -1000 m)
+        [InlineData(double.NaN, true, "PC1")]     // both piles refused at one level, -1500: a refused level is no shared cut-off
+        [InlineData(-3.0, false, null)]           // and the same without a cap (#1544)
+        [InlineData(-2.5000001, false, null)]
+        [InlineData(null, false, null)]
+        [InlineData(-1500.0, true, null)]
+        [InlineData(double.NaN, true, null)]
+        public void A_type_whose_piles_do_not_share_one_known_cut_off_has_none(double? a2, bool refused, string cap)
         {
             // The owner's «Real levels» (#788 issuecomment-7864135860): a type whose piles differ is drawn with depths.
-            Input input = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 1500));
-            if (double.IsNaN(a2 ?? 0)) input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -1500.0, -14.5, cap: "PC1");
-            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, double.IsNaN(a2 ?? 0) ? -1500.0 : a2, -14.5, cap: "PC1");
+            Input input = Capped(cap, cap, 75, new PileCapRow(0, "PC1", 1500));
+            if (double.IsNaN(a2 ?? 0)) input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -1500.0, -14.5, cap: cap);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, double.IsNaN(a2 ?? 0) ? -1500.0 : a2, -14.5, cap: cap);
             PileSchedule schedule = input.Build();
 
             Assert.Equal(refused, schedule.Issues.Any(issue => issue.RuleId == "V-01"));
-            PileTypeCap cap = Expect.Type(schedule, "P1").Cap;
-            Assert.Equal(1500.0, cap.Thickness);
-            Assert.Null(cap.CutOff);
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            Assert.Equal(cap == null ? (double?)null : 1500.0, type.Cap?.Thickness);
+            Assert.Null(type.CutOff);
         }
 
         [Fact]
