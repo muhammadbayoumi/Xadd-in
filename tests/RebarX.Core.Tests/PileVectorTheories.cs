@@ -95,6 +95,7 @@ namespace RebarX.Core.Tests
                 { "bundle-added-too-near", 146 },     // #1624: a plain cut would lap within a stagger: on the grid
                 { "bundle-of-three-added", 181 },     // #1624: the third's grid laps beside the second: the longest first bar
                 { "bundle-of-three-added-25-mm", 181 },
+                { "bundle-of-three-longest-first", 181 },     // #1624: two first bars clear, the longer is cut
                 { "bundle-of-three-nothing-clears", 198 },     // #1624: no first bar clears both: the place on the grid
                 { "bundle-refused", 122 },     // #1501: Z-03, places for D1000 and size for E1000
                 { "bundle-first-bar-whole", 149 },     // #1624: a plain cut just a stagger clear, all whole bars

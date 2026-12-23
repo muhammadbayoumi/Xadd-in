@@ -1838,6 +1838,12 @@ def bundle_cases():
              "1,825 above the second bars'.",
         input=bundled(dict(d1000_count_drop(), preferences=dict(d1000_count_drop()["preferences"],
                                                                  roundAsCode=True)), three))
+    yield dict(
+        id="bundle-of-three-longest-first",
+        note="bundle-of-three-added from 4,900: the third bars, from 3,500, would keep the stagger with a first bar of "
+             "4,980 too, but the longest that does is 10,180, so they are 10,180 + 8,620, with one lap and not two.",
+        input=bundled(d1000_count_drop(), [(0.0, 4900.0, 13, 32.0, 1), (4900.0, 20900.0, 39, 32.0, 3),
+                                           (20900.0, 24900.0, 13, 32.0, 1)]))
     long_laps = d1000_count_drop()
     yield dict(
         id="bundle-of-three-nothing-clears",
