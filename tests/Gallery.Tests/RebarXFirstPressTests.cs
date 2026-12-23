@@ -34,6 +34,7 @@ namespace Gallery.Tests
         private const int WM_LBUTTONUP = 0x0202;
         private const int WM_MOUSEMOVE = 0x0200;
         private const int WM_MOUSEWHEEL = 0x020A;
+        private const int WM_MOUSELEAVE = 0x02A3;
         private const int MK_LBUTTON = 0x0001;
         private const int MK_CONTROL = 0x0008;
 
@@ -243,6 +244,87 @@ namespace Gallery.Tests
             });
         }
 
+        // #1439: one press on a type's "Not drawn" line opens the Issues tab on its Error, with a value left open or none, even
+        // where that value moves the line: "0" leaves P1 out too, whose line comes above P4's.
+        [Theory]
+        [InlineData(null)]
+        [InlineData("19")]
+        [InlineData(LeavesP1Out)]
+        public void One_press_on_a_not_drawn_line_opens_its_issue_and_confirms_a_value_left_open(string typed)
+        {
+            With("clay-light-not-drawn", form =>
+            {
+                Open(form, "cage");
+                ((WindowView)form.Tag).OpenTab("rebarx.drawing");
+                Pump();
+                TableEditor zones = Grid(form, PileTables.Longitudinal);
+                string count = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count);
+                if (typed != null) TypeWithoutConfirming(zones, ZoneRow, count, typed);
+
+                List<Exception> thrown = Press(NotDrawn(form, "P4"), OnItsWords, hover: true);
+
+                Assert.Empty(thrown);
+                if (typed != null) Assert.Equal(CellValue.FromNumber(double.Parse(typed)), zones.Rows[ZoneRow].Cells[count].Value);
+                FindingsList list = Descendants(form).OfType<FindingsList>().Single(l => l.Visible);
+                DataGridView rows = Descendants(list).OfType<DataGridView>().Single();
+                Assert.True(rows.Focused, "the row has the focus");
+                Assert.Contains("SpiralBars/P4", list.Shown.ElementAt(rows.CurrentCellAddress.Y).Blocks);
+            });
+        }
+
+        // The value left open mends the type the line is about: the press still opens the tab, and the line goes after it.
+        [Fact]
+        public void A_press_on_a_not_drawn_line_that_the_value_takes_away_opens_the_tab_and_throws_nothing()
+        {
+            With("clay-light-not-drawn", form =>
+            {
+                Open(form, "cage");
+                ((WindowView)form.Tag).OpenTab("rebarx.drawing");
+                TableEditor zones = Grid(form, PileTables.Longitudinal);
+                string count = RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count);
+                TypeWithoutConfirming(zones, ZoneRow, count, LeavesP1Out);
+                Assert.True(zones.EndEdit());
+                Pump();
+                LinkLine line = NotDrawn(form, "P1");
+                TypeWithoutConfirming(zones, ZoneRow, count, SampleCount);
+
+                List<Exception> thrown = Press(line, OnItsWords, hover: true);
+
+                Assert.Empty(thrown);
+                Assert.Contains(Descendants(form).OfType<FindingsList>(), l => l.Visible);
+                Assert.True(line.IsDisposed, "P1 is drawn again, so its line went");
+            });
+        }
+
+        // An edit elsewhere leaves the line the control it was, so the keyboard's focus stays on it.
+        [Fact]
+        public void A_not_drawn_line_stays_the_same_control_and_keeps_the_focus_across_a_refill()
+        {
+            With("clay-light-not-drawn", form =>
+            {
+                Open(form, "cage");
+                ((WindowView)form.Tag).OpenTab("rebarx.drawing");
+                TableEditor zones = Grid(form, PileTables.Longitudinal);
+                LinkLine line = NotDrawn(form, "P4");
+                string version = Drawing(form, "Elevation, P1").Scene.Version;
+                TypeWithoutConfirming(zones, ZoneRow, RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count), "19");
+
+                // The focus moved by the keyboard confirms the value, which refills the tab at once.
+                line.Focus();
+                Pump();
+
+                Assert.NotEqual(version, Drawing(form, "Elevation, P1").Scene.Version);
+                Assert.Same(line, NotDrawn(form, "P4"));
+                Assert.True(line.Focused);
+            });
+        }
+
+        // The line spans the pane, and only its words are the link.
+        private static readonly Point OnItsWords = new Point(30, 8);
+
+        private static LinkLine NotDrawn(Form form, string mark) =>
+            Descendants(form).OfType<LinkLine>().Single(l => !l.IsDisposed && l.Text == "Not drawn: " + mark + " (Error)");
+
         // An edit with no press on a drawing leaves the pane as before #1603: the drawings fitted, nothing selected.
         [Fact]
         public void A_value_confirmed_in_its_table_fits_the_drawings_and_selects_nothing()
@@ -352,12 +434,16 @@ namespace Gallery.Tests
         // The button reads as down from the down to the up, as it does in a real press: WinForms reads it from the thread's
         // key state (Control.MouseButtons), which a posted message leaves up. Read up, a radio taking the focus checks itself
         // (RadioButton.OnEnter, as an arrow key moving onto it does), so the press would pass without its release.
-        private static List<Exception> Press(Control control, Point? at = null, int dragX = 0)
+        private static List<Exception> Press(Control control, Point? at = null, int dragX = 0, bool hover = false)
         {
             var thrown = new List<Exception>();
             Point screen = control.PointToScreen(at ?? new Point(control.Width / 2, control.Height / 2));
+            var stays = new PointerStays();
+            if (hover) Application.AddMessageFilter(stays);
             try
             {
+                // Windows' link takes a press only where the pointer moved onto it first, as a real one always has.
+                if (hover) Post(control.Handle, WM_MOUSEMOVE, 0, screen);
                 LeftButton(down: true);
                 Post(control.Handle, WM_LBUTTONDOWN, MK_LBUTTON, screen);
                 Pump(thrown);
@@ -377,8 +463,16 @@ namespace Gallery.Tests
             finally
             {
                 LeftButton(down: false);
+                Application.RemoveMessageFilter(stays);
             }
             return thrown;
+        }
+
+        // The machine's own pointer is elsewhere, so Windows says it left the control as soon as the posted move is handled, and
+        // a link lets its press go. A real press has the pointer on the link.
+        private sealed class PointerStays : IMessageFilter
+        {
+            public bool PreFilterMessage(ref Message m) => m.Msg == WM_MOUSELEAVE;
         }
 
         // The left button's state in this thread's key state, which Control.MouseButtons reads.

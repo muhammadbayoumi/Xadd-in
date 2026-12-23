@@ -71,6 +71,31 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void MoveTo_makes_the_first_row_taken_current_in_view_and_focused_and_chooses_nothing()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(400, 200) })
+            {
+                FindingsList list = ListOn(form, findings);
+                Assert.False(list.MoveTo(f => true));
+                findings.Raise(Set(false, Enumerable.Range(0, 60).Select(i => Found("Row " + i.ToString("00"), key: "A-" + i)).ToArray()));
+                int chosen = 0;
+                list.Chosen += (sender, e) => chosen++;
+
+                Assert.True(list.MoveTo(f => f.Title == "Row 50" || f.Title == "Row 55"));
+
+                Assert.Equal("Row 50", list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding.Title);
+                Assert.True(list.Grid.Rows[list.Grid.CurrentCellAddress.Y].Displayed);
+                Assert.True(list.Grid.Focused);
+                Assert.Equal(0, chosen);
+
+                // None taken: the list stays where it was.
+                Assert.False(list.MoveTo(f => false));
+                Assert.Equal("Row 50", list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding.Title);
+            }
+        }
+
+        [Fact]
         public void The_last_row_draws_no_line_under_it_and_a_set_that_moves_the_last_row_paints_both_rows_again()
         {
             var findings = new Findings();

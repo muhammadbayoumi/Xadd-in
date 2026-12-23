@@ -30,6 +30,9 @@ namespace mbi.rebarx.ui.drawing
         // drawn beside the pile, for the projection's dimension 10 mm out from the bars (s10:204).
         private const double LeftMm = 16, ThicknessOutMm = 8, ProjectionOutMm = 10, BesideMm = 17;
 
+        // What more of a cap is drawn beside the pile where PILE CAP stands over it on one line, 19.5 mm long, clear of the break.
+        private const double ThinBesideMm = 4;
+
         // The least of the pile drawn under the cut-off, mm of the model: rev 7's 300 (CAP_BELOW). More is drawn where the
         // slot has the room, until the callouts beside it end level with the pile's break.
         private const double LeastBelow = 300;
@@ -67,7 +70,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double pile = type.Row.Diameter / 2 / ratio, below = (heightMm - TopMm - FootMm) * ratio - over;
                 double half = type.Cap == null ? pile + BesideMm : Math.Min(type.Row.Diameter / ratio, room / 2);
-                half = Math.Max(half, pile + BesideMm);
+                half = Math.Max(half, pile + BesideMm + (Thin(type, ratio) ? ThinBesideMm : 0));
                 bool last = ratio == Ratios[Ratios.Length - 1];
                 if ((below < least || 2 * half > room) && !last) continue;
                 // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
@@ -155,9 +158,11 @@ namespace mbi.rebarx.ui.drawing
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
                 notes.Add(Dim(pile, paper, -half, top, soffit, ThicknessOutMm, type.Cap.Thickness));
-                // PILE CAP over the bars, or beside them where they leave it no room.
+                // PILE CAP over the bars, or beside them where they leave it no room, or over the cap where it is too thin for two lines.
                 double over = top - projection / sc;
-                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, (top + soffit) / 2), over >= 8 ? "PILE CAP" : "PILE\nCAP",
+                bool thin = Thin(type, sc);
+                notes.Add(new Label(pile, over >= 8 ? paper.P(0, top - 4.5) : paper.P((face + half) / 2, thin ? top + 3.5 : (top + soffit) / 2),
+                                    over >= 8 || thin ? "PILE CAP" : "PILE\nCAP",
                                     RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
             }
             if (projection > 0)
@@ -212,6 +217,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
         private static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+
+        // Whether the cap is drawn too thin at 1:ratio for PILE CAP on two lines, 11.4 mm of letters.
+        private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && type.Cap.Thickness / ratio < 12;
 
         // The cap's top over the cut-off, mm.
         private static double CapTop(PileTypeSchedule type) => type.Cap.Thickness - type.Cap.Embedment;
