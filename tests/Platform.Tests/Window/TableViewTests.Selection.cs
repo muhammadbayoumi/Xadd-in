@@ -93,6 +93,9 @@ namespace Platform.Tests.Window
                     Assert.Equal(ring, picture.GetPixel(x, above.Top).ToArgb());
                     Assert.Equal(ring, picture.GetPixel(x, below.Bottom - 2).ToArgb());
                     Assert.NotEqual(ring, picture.GetPixel(x, above.Bottom - 2).ToArgb());
+                    // Its sides run over the line between the rows.
+                    Assert.Equal(ring, picture.GetPixel(above.Left, above.Bottom - 1).ToArgb());
+                    Assert.Equal(ring, picture.GetPixel(above.Right - 1, above.Bottom - 1).ToArgb());
                     Assert.NotEqual(ring, picture.GetPixel(x, below.Top).ToArgb());
                     Assert.Equal(colours.CurrentRow.Value.ToArgb(), picture.GetPixel(x, above.Top + 4).ToArgb());
                     Assert.Equal(colours.SelectionFill.Value.ToArgb(), picture.GetPixel(x, below.Top + 4).ToArgb());
@@ -105,6 +108,61 @@ namespace Platform.Tests.Window
                     Rectangle at = PlaceOf(table, 1, "Length");
                     Assert.Equal(colours.SelectionRing.ToArgb(), picture.GetPixel(at.Left + 4, at.Top).ToArgb());
                 }
+            });
+        }
+
+        [Theory]
+        [InlineData("Length")]
+        [InlineData("Pile")]
+        public void The_ring_stays_whole_round_the_box_a_value_is_typed_in(string column)
+        {
+            int ring = TableEditorColours.For(Light).SelectionRing.ToArgb();
+            With(Light, (window, view, table) =>
+            {
+                Shown(table);
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells[column];
+                Padding padding = editor.CurrentCell.InheritedStyle.Padding;
+                Assert.True(editor.BeginEdit(true));
+                Application.DoEvents();
+                Rectangle at = PlaceOf(table, 0, column);
+                int mark = column == "Pile" ? 3 : 0;
+                using (Bitmap picture = Drawn(table))
+                {
+                    for (int x = at.Left + mark; x < at.Right; x++)
+                    {
+                        Assert.Equal(ring, picture.GetPixel(x, at.Top + 1).ToArgb());
+                        Assert.Equal(ring, picture.GetPixel(x, at.Bottom - 3).ToArgb());
+                    }
+                    for (int y = at.Top; y < at.Bottom - 1; y++)
+                    {
+                        Assert.Equal(ring, picture.GetPixel(at.Left + mark + 1, y).ToArgb());
+                        Assert.Equal(ring, picture.GetPixel(at.Right - 2, y).ToArgb());
+                    }
+                }
+                // The value stands where it stood with no ring: at the cell's padding and the 3 px Windows sets a text box in by.
+                Assert.Equal(at.Left + padding.Left + 3, table.Editor.Left + editor.EditingPanel.Left + editor.EditingControl.Left);
+                editor.CancelEdit();
+                editor.EndEdit();
+            });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Windows_dotted_box_is_drawn_in_a_contrast_theme_alone(bool contrast)
+        {
+            With(Light, (window, view, table) =>
+            {
+                Shown(table);
+                if (contrast) table.ApplyTheme(WindowTheme.Contrast());
+                // WM_UPDATEUISTATE, UIS_CLEAR with UISF_HIDEFOCUS: the keyboard is in use, so Windows shows its cues.
+                Message keys = Message.Create(table.FindForm().Handle, 0x0128, (System.IntPtr)((1 << 16) | 2), System.IntPtr.Zero);
+                table.FindForm().GetType().GetMethod("WndProc", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                     .Invoke(table.FindForm(), new object[] { keys });
+                bool cues = (bool)typeof(TableEditor).GetProperty("ShowFocusCues", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                                                     .GetValue(table.Editor);
+                Assert.Equal(contrast, cues);
             });
         }
 

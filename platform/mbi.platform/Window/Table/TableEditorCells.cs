@@ -26,6 +26,16 @@ namespace mbi.platform.window
             return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
         }
 
+        /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                    DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                    bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            RingRoom.Take((DataGridView as TableEditor)?.RingRoomOf(this) ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                        singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
+        }
+
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
 
         /// <summary>The cell to a screen reader: "Easting, A-02", what it says besides its value, and its value as shown.</summary>
@@ -46,6 +56,27 @@ namespace mbi.platform.window
                 get => TableCellWords.Value(Owner) ?? base.Value;
                 set { } // changes nothing: see TableCellWords.Value
             }
+        }
+    }
+
+    /// <summary>The room a selected cell's ring takes from the box a value is typed in (#1887).</summary>
+    internal static class RingRoom
+    {
+        /// <summary>
+        /// Takes <paramref name="room"/> off the cell the box is laid out in, and off the style's padding, so that the typed
+        /// value stands where the cell shows it.
+        /// </summary>
+        internal static void Take(Padding room, ref Rectangle cell, ref Rectangle clip, ref DataGridViewCellStyle style)
+        {
+            if (room == Padding.Empty) return;
+            cell = new Rectangle(cell.X + room.Left, cell.Y + room.Top, Math.Max(0, cell.Width - room.Horizontal), Math.Max(0, cell.Height - room.Vertical));
+            clip = Rectangle.Intersect(clip, cell);
+            Padding old = style.Padding;
+            style = new DataGridViewCellStyle(style)
+            {
+                Padding = new Padding(Math.Max(0, old.Left - room.Left), Math.Max(0, old.Top - room.Top),
+                                      Math.Max(0, old.Right - room.Right), Math.Max(0, old.Bottom - room.Bottom))
+            };
         }
     }
 
@@ -193,6 +224,16 @@ namespace mbi.platform.window
         {
             var editor = DataGridView as TableEditor;
             return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+        }
+
+        /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                    DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                    bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            RingRoom.Take((DataGridView as TableEditor)?.RingRoomOf(this) ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                        singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
         }
 
         /// <summary>Whether the cell shows Windows' drop-down arrow on the given row: always, or on the current cell only.</summary>

@@ -47,14 +47,28 @@ namespace mbi.platform.window
             DataGridViewColumn before = Columns.GetPreviousColumn(column, DataGridViewElementStates.Visible, DataGridViewElementStates.None);
             DataGridViewColumn after = Columns.GetNextColumn(column, DataGridViewElementStates.Visible, DataGridViewElementStates.None);
             int mark = before == null ? RowMarkWidth(e.RowIndex) : 0;
-            var at = new Rectangle(e.CellBounds.X + mark, e.CellBounds.Y, e.CellBounds.Width - mark, e.CellBounds.Height - 1);
+            bool below = SelectionDrawnAt(Rows.GetNextRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex);
+            // Over the rows' line too where the range goes on, so that its sides have no gap.
+            var at = new Rectangle(e.CellBounds.X + mark, e.CellBounds.Y, e.CellBounds.Width - mark, e.CellBounds.Height - (below ? 0 : 1));
             AnchorStyles sides = AnchorStyles.None;
             if (before == null || !SelectionDrawnAt(e.RowIndex, before.Index)) sides |= AnchorStyles.Left;
             if (after == null || !SelectionDrawnAt(e.RowIndex, after.Index)) sides |= AnchorStyles.Right;
             if (!SelectionDrawnAt(Rows.GetPreviousRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex)) sides |= AnchorStyles.Top;
-            if (!SelectionDrawnAt(Rows.GetNextRow(e.RowIndex, DataGridViewElementStates.Visible), e.ColumnIndex)) sides |= AnchorStyles.Bottom;
+            if (!below) sides |= AnchorStyles.Bottom;
             _colours.DrawRing(e.Graphics, at, _dpi, sides);
         }
+
+        /// <summary>The room the ring, and the row's bar or edge before it, take from a cell's typing box; none in a contrast theme.</summary>
+        internal Padding RingRoomOf(DataGridViewCell cell)
+        {
+            if (HighContrast) return Padding.Empty;
+            bool leading = cell.OwningColumn == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            int w = TableEditorColours.RingWidth(_dpi);
+            return new Padding(w + (leading ? RowMarkWidth(cell.RowIndex) : 0), w, w, w);
+        }
+
+        /// <summary>In a pack the ring shows the current cell, and Windows' dotted box inside it would be a second frame (#1887).</summary>
+        protected override bool ShowFocusCues => HighContrast && base.ShowFocusCues;
 
         // The width the bar or the role's edge takes at the start of the row's first cell.
         private int RowMarkWidth(int rowIndex)

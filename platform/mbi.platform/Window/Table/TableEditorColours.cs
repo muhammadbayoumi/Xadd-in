@@ -334,13 +334,16 @@ namespace mbi.platform.window
             return true;
         }
 
+        /// <summary>The ring's width at a DPI.</summary>
+        internal static int RingWidth(int dpi) => Math.Max(1, DpiScale.ToPixels(2, dpi));
+
         /// <summary>
         /// Draws the selection's ring on the sides of <paramref name="cell"/> that ask for it, inside its bounds: 2 DIP wide,
         /// as the window's keyboard focus ring (WindowRenderer.DrawFocus). The tables and the record call it (#1887).
         /// </summary>
         internal void DrawRing(Graphics g, Rectangle cell, int dpi, AnchorStyles sides)
         {
-            int w = Math.Max(1, DpiScale.ToPixels(2, dpi));
+            int w = RingWidth(dpi);
             using (var ring = new SolidBrush(SelectionRing))
             {
                 if ((sides & AnchorStyles.Left) != 0) g.FillRectangle(ring, cell.X, cell.Y, w, cell.Height);

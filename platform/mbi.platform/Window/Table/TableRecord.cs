@@ -1226,6 +1226,16 @@ namespace mbi.platform.window
         /// </summary>
         internal sealed class RecordValueCell : DataGridViewTextBoxCell
         {
+            /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+            public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                        DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                        bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+            {
+                window.RingRoom.Take((DataGridView as RecordGrid)?.RingRoom ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+                base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                            singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
+            }
+
             /// <inheritdoc />
             protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                         TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
@@ -1355,6 +1365,12 @@ namespace mbi.platform.window
             {
                 _record = record;
             }
+
+            /// <summary>The room the selected value's ring takes from its typing box; none in a contrast theme (#1887).</summary>
+            internal Padding RingRoom => _record._colours.IsContrast ? Padding.Empty : new Padding(TableEditorColours.RingWidth(_record._dpi));
+
+            /// <summary>In a pack the ring shows the current value, and Windows' dotted box would be a second frame (#1887).</summary>
+            protected override bool ShowFocusCues => _record._colours.IsContrast && base.ShowFocusCues;
 
             /// <summary>Turns the wheel over the grid, for tests: true when the grid left the turn to no one else.</summary>
             internal bool Turn(int delta)
