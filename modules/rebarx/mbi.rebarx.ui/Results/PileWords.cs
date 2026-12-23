@@ -16,6 +16,9 @@ namespace mbi.rebarx.ui.results
         // The most kinds of length or thickness a title lists; the rest are counted.
         private const int MostKinds = 4;
 
+        // The most piles named of each kind; the rest are counted, as KeyFaults counts rows.
+        private const int MostNames = 5;
+
         /// <summary>The issue's title and line; false for a rule with no words here.</summary>
         internal static bool TryWord(Issue issue, IssueWords.Reader data, PileProject project, Func<string, bool> drawn, out string title, out string detail)
         {
@@ -55,7 +58,7 @@ namespace mbi.rebarx.ui.results
                     detail = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles.";
                     return true;
                 case PileRules.PileLengthsDiffer:
-                    title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length") + ".";
+                    title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length", Names(project, issue, 2)) + ".";
                     detail = "They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
                     return true;
                 case PileRules.CapWithoutName:
@@ -78,7 +81,7 @@ namespace mbi.rebarx.ui.results
                 }
                 case PileRules.CapThicknessesDiffer:
                 {
-                    title = data.Text("type") + "'s piles stand under caps of different thickness: " + Kinds(data, "thicknesses", "thickness") + ".";
+                    title = data.Text("type") + "'s piles stand under caps of different thickness: " + Kinds(data, "thicknesses", "thickness", Names(project, issue, 1), "under ") + ".";
                     // Of two as common, the core draws the one whose first pile comes first, which the issue does not name.
                     List<KeyValuePair<double, int>> kinds = Read(data, "thicknesses", "thickness");
                     int most = kinds.Count == 0 ? 0 : kinds.Max(k => k.Value);
@@ -160,18 +163,39 @@ namespace mbi.rebarx.ui.results
             return bundle <= 1 ? Of(count, "single bar") : Of(count / bundle, "bundle") + " of " + Whole(bundle);
         }
 
-        // "3 are 9,100 mm and 2 are 12,000 mm": how many piles each length or thickness has, from the smallest.
-        private static string Kinds(IssueWords.Reader data, string count, string value)
+        // "A1 is 9,100 mm; A2 and A3 are 12,000 mm": the piles of each length or thickness, from the smallest.
+        private static string Kinds(IssueWords.Reader data, string count, string value, IReadOnlyList<string> names, string under = "")
         {
             List<KeyValuePair<double, int>> kinds = Read(data, count, value);
             string[] texts = Texts(kinds);
             var said = kinds.Take(kinds.Count > MostKinds ? MostKinds - 1 : MostKinds)
-                            .Select((k, i) => Whole(k.Value) + (k.Value == 1 ? " is " : " are ") + texts[i] + " mm").ToList();
+                            .Select((k, i) => Named(names, kinds.Take(i).Sum(b => b.Value), k.Value) + (k.Value == 1 ? " is " : " are ") + under + texts[i] + " mm").ToList();
             if (kinds.Count > said.Count)
             {
                 int rest = kinds.Skip(said.Count).Sum(k => k.Value);
-                said.Add(Whole(rest) + (rest == 1 ? " is" : " are") + " more, up to " + texts[kinds.Count - 1] + " mm");
+                said.Add(Whole(rest) + (rest == 1 ? " more is " : " more are up to ") + texts[kinds.Count - 1] + " mm");
             }
+            return string.Join("; ", said);
+        }
+
+        // The names of the piles an issue cites, in its order, each pile by as many cells as given; null where the project does
+        // not hold them all, and an empty one for a pile with no name.
+        private static IReadOnlyList<string> Names(PileProject project, Issue issue, int cells)
+        {
+            if (project == null) return null;
+            Dictionary<int, string> names = project.Piles.GroupBy(p => p.Row).ToDictionary(g => g.Key, g => PileMarks.Normalize(g.First().Mark ?? ""));
+            string name;
+            var cited = issue.Cells.Where((c, i) => i % cells == 0).Select(c => names.TryGetValue(c.Row, out name) ? name : null).ToList();
+            return cited.Contains(null) ? null : cited;
+        }
+
+        // "A1, A2 and 7 more": a kind's piles by name, as concept v26 lists them, those with no name counted; "9" with no names.
+        private static string Named(IReadOnlyList<string> names, int from, int count)
+        {
+            if (names == null || names.Count < from + count) return Whole(count);
+            List<string> own = names.Skip(from).Take(count).Where(n => n.Length > 0).ToList(), said = own.Take(MostNames).ToList();
+            if (own.Count > MostNames) said.Add(Whole(own.Count - MostNames) + " more");
+            if (own.Count < count) said.Add(Whole(count - own.Count) + " with no name");
             return IssueWords.And(said);
         }
 

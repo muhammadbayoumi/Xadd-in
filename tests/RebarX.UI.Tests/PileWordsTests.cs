@@ -77,13 +77,16 @@ namespace RebarX.UI.Tests
         public void Piles_of_more_than_one_length()
         {
             const string detail = " | They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
-            Assert.Equal("P1's piles are not all one length: 1 is 18,000 mm and 2 are 20,000 mm." + detail,
+            Assert.Equal("P1's piles are not all one length: A2 is 18,000 mm; A1 and A3 are 20,000 mm." + detail,
                          Of(PileRules.PileLengthsDiffer, Piles(Pile("A1", -22.5), Pile("A2"), Pile("A3", -22.5))));
             // More than four are counted, not listed; a hair apart, each is written with the places that tell them apart.
-            Assert.Equal("P1's piles are not all one length: 1 is 18,000 mm, 1 is 19,000 mm, 1 is 20,000 mm and 2 are more, up to 22,000 mm." + detail,
+            Assert.Equal("P1's piles are not all one length: A1 is 18,000 mm; A2 is 19,000 mm; A3 is 20,000 mm; 2 more are up to 22,000 mm." + detail,
                          Of(PileRules.PileLengthsDiffer, Piles(Pile("A1"), Pile("A2", -21.5), Pile("A3", -22.5), Pile("A4", -23.5), Pile("A5", -24.5))));
-            Assert.Equal("P1's piles are not all one length: 1 is 18,000 mm and 1 is 18,000.01 mm." + detail,
+            Assert.Equal("P1's piles are not all one length: A1 is 18,000 mm; A2 is 18,000.01 mm." + detail,
                          Of(PileRules.PileLengthsDiffer, Piles(Pile("A1"), Pile("A2", -20.50001))));
+            // More than five of a length are counted, and so are those with no name.
+            Assert.Equal("P1's piles are not all one length: A1, A2, A3, A4, A5 and 2 more are 18,000 mm; B and 1 with no name are 20,000 mm." + detail,
+                         Of(PileRules.PileLengthsDiffer, Piles(Enumerable.Range(1, 7).Select(i => Pile("A" + i)).Concat(new[] { Pile("B", -22.5), Pile(null, -22.5) }).ToArray())));
         }
 
         [Fact]
@@ -128,10 +131,10 @@ namespace RebarX.UI.Tests
         {
             KeyValuePair<string, object[][]> caps = Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800));
             const string advice = " Correct Cap in Piles, or give each thickness a pile type of its own.";
-            Assert.Equal("P1's piles stand under caps of different thickness: 1 is 1,500 mm and 2 are 1,800 mm."
+            Assert.Equal("P1's piles stand under caps of different thickness: A1 is under 1,500 mm; A2 and A3 are under 1,800 mm."
                          + " | The drawings show 1,800 mm, the thickness most of them have." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"), Pile("A3", cap: "PC2"))));
-            Assert.Equal("P1's piles stand under caps of different thickness: 1 is 1,500 mm and 1 is 1,800 mm."
+            Assert.Equal("P1's piles stand under caps of different thickness: A2 is under 1,500 mm; A1 is under 1,800 mm."
                          + " | The drawings show one of them, the one that comes first in Piles." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC2"), Pile("A2", cap: "PC1"))));
         }
