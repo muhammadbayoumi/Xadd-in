@@ -99,7 +99,8 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// Each option's choices read as the core's values of the same names, the words without their spaces; a reference
-        /// reads as the value whose name a person writes, such as "BS 8666:2005" (<see cref="BarShapes.Name"/>, #669).
+        /// reads as the value whose name a person writes, such as "BS 8666:2005" (<see cref="BarShapes.Name"/>, #669), and a
+        /// test pile's title by its own words.
         /// </summary>
         [Fact]
         public void Each_choice_reads_as_the_cores_value_of_its_name()
@@ -112,12 +113,16 @@ namespace RebarX.UI.Tests
                 {
                     PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(option.Key, choice))));
                     object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
-                    string name = value is BarShapeReference reference ? BarShapes.Name(reference) : value.ToString();
+                    string name = value is BarShapeReference reference ? BarShapes.Name(reference)
+                        : value is CoordinateGrid grid ? CoordinateGrids.Name(grid)
+                        // The titles' own words, the owner's answer to #1132's Q1 (-7983077358).
+                        : value is TestPileTitle title ? (title == TestPileTitle.TestPileType ? "TEST PILE TYPE <type>" : "PILE TYPE <type> (TEST PILE)")
+                        : value.ToString();
                     Assert.Equal(choice.Replace(" ", ""), name.Replace(" ", ""), ignoreCase: true);
                     read++;
                 }
             }
-            Assert.Equal(19, read);     // #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
+            Assert.Equal(25, read);     // #1132: the test pile title, the setting-out piles and the coordinate grid; #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
         }
 
         /// <summary>
@@ -217,8 +222,8 @@ namespace RebarX.UI.Tests
         public void A_piles_on_key_plan_reads_yes_no_or_blank_and_anything_else_is_refused_on_its_cell()
         {
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, " yes "), Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, "NO"),
-                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null), Sheet.Row("A4", "P1", 1010.8, 2000, -2.5, -20.5, "maybe"));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, " yes "), Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, null, "NO"),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null, null), Sheet.Row("A4", "P1", 1010.8, 2000, -2.5, -20.5, null, "maybe"));
             PileInput input = PileInput.Read(Example.Workbook(piles));
 
             Assert.Equal(new[] { OnKeyPlan.Yes, OnKeyPlan.No, OnKeyPlan.No }, input.Project.Piles.Take(3).Select(p => p.OnKeyPlan));
@@ -436,7 +441,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_column_the_table_lacks_reads_as_blank_cells()
         {
-            object[] headers = { "Type", "Diameter", "Cover", "Pile count", "Bottom cover" };
+            object[] headers = { "Type", "Diameter", "Cover", "Pile count", "Bottom cover", "CSL tube count", "Test pile" };
             TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, headers, Sheet.Row("P1", 1200, 75, 24));
             PileTypeRow type = PileInput.Read(Sheet.Workbook(types)).Project.Types.Single();
 
@@ -632,9 +637,9 @@ namespace RebarX.UI.Tests
         {
             TableSnapshot caps = Sheet.Read(RebarXTables.Find(PileTables.Caps), Sheet.Row("PC1", 1500), Sheet.Row("PC2", "1800"), Sheet.Row(3, 2000));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1"),
-                Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, null, 3),
-                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null, null));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"),
+                Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, null, null, 3),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null, null, null));
             PileInput input = PileInput.Read(Example.Workbook(caps, piles));
 
             Assert.Equal(new[] { "0 PC1 1500", "1 PC2 NaN", "2 3 2000" },
@@ -905,9 +910,24 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChangeLength),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BundleLapStagger) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.BundleLapStagger),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.CslTubeDiameter),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.CslAboveCutOff),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpacerFewest),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpacerSpacing),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.OverCasting),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.PositionTolerance),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.VerticalityTolerance),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.Slump),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteMethod),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteTests),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SteelGrade),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(10, settings.Problems.Count);
+            Assert.Equal(25, settings.Problems.Count);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 

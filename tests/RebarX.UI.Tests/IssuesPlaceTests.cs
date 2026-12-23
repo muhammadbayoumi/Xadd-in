@@ -39,7 +39,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Stops no output", Of(Example.Workbook(Example.Settings(Sheet.Row(12000, 60, 60, 60, -5))), PileRules.ValueImpossible));
             Assert.Equal("Stops the outputs it feeds", Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
             Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"))), PileRules.PileWithoutMark));
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"))), PileRules.PileWithoutMark));
             Assert.Equal("For information", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
                                                                 Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
         }

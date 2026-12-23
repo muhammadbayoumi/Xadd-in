@@ -787,10 +787,29 @@ namespace mbi.platform.window
             try
             {
                 Show(line, spec, own, row);
+                ShowSources(row);
             }
             finally
             {
                 _showing = false;
+            }
+        }
+
+        // The Sources that follow the record's other values (RecordRow.SourceOf), from the table's grid's row, or the ones
+        // given for a table with no row. Any value shown may be one they follow, so each showing brings them up to date.
+        private void ShowSources(int row)
+        {
+            foreach (Part part in _parts)
+            {
+                for (int i = 0; i < part.Grid.Rows.Count; i++)
+                {
+                    RecordRow record = part.Section.Rows[i];
+                    if (record.SourceOf == null) continue;
+                    string source = row < 0 ? record.Source
+                                            : record.SourceOf(header => _editor.ShownValueAt(_editor.Columns[header].Index, row));
+                    DataGridViewCell cell = part.Grid.Rows[i].Cells[SourceName];
+                    if (!string.Equals(cell.Value as string, source ?? string.Empty, StringComparison.Ordinal)) cell.Value = source ?? string.Empty;
+                }
             }
         }
 

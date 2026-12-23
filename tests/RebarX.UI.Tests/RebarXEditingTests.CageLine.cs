@@ -267,7 +267,7 @@ namespace RebarX.UI.Tests
             Dictionary<string, object[][]> rows = TwoTypesRows();
             rows[PileTables.Piles] = new[]
             {
-                Sheet.Row("K1", "P2", 1000, 2000, -2.5, -20.5, null, "PC1"), Sheet.Row("K2", "P2", 1003.6, 2000, -2.5, -20.5, null, "PC1"),
+                Sheet.Row("K1", "P2", 1000, 2000, -2.5, -20.5, null, null, "PC1"), Sheet.Row("K2", "P2", 1003.6, 2000, -2.5, -20.5, null, null, "PC1"),
             };
             rows[PileTables.Caps] = new[] { Sheet.Row("PC1", 1500) };
             var store = new Store(rows);
