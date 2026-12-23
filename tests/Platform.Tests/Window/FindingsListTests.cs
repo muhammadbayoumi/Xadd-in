@@ -150,7 +150,8 @@ namespace Platform.Tests.Window
             // (round 8, review A optional 1).
             var findings = new Findings();
             var options = new FindingsListOptions(f => true, "Failed, rows under it.", "Failed, no rows.", () => { });
-            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            // Off the screen, so that a pointer resting there hovers no row.
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400), StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
             using (FindingsList list = ListOn(form, findings, options))
             {
                 findings.Raise(Set(false, Found("Z-02 title", detail: "lllll IIIII dllb")));
@@ -173,7 +174,8 @@ namespace Platform.Tests.Window
         {
             var findings = new Findings();
             var options = new FindingsListOptions(f => true, "Failed, rows under it.", "Failed, no rows.", null, lastLines: f => new[] { "lllll IIIII last" });
-            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            // Off the screen, so that a pointer resting there hovers no row.
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400), StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
             using (FindingsList list = ListOn(form, findings, options, f => "lllll IIIII place"))
             {
                 findings.Raise(Set(false, Found("lllll IIIII title")));
