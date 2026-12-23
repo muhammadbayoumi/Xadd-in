@@ -154,7 +154,7 @@ namespace mbi.rebarx.ui.results
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;
                 else findings.Add(one);
             }
-            return findings;
+            return TypedRow.Quiet(findings, read.Snapshot, read.Typed);
         }
 
         // The types a finding is on: those its issues name, and where one names none, or it has none, those of the rows it is on.

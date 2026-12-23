@@ -81,7 +81,7 @@ namespace mbi.rebarx.ui
         internal RebarXRead ReadOf(IReadOnlyDictionary<TableSchema, ReadResult> reads)
         {
             if (reads == null) return null;
-            if (ReferenceEquals(reads, _readOf)) return _read;
+            if (ReferenceEquals(reads, _readOf)) return Told();
             _readOf = reads;
             _read = null;
             try
@@ -93,6 +93,16 @@ namespace mbi.rebarx.ui
                 // The type alone: a message may hold a cell's text or a path (as RebarXDrawingTab logs its own).
                 _log?.Warning("RebarX could not work out the results (" + ex.GetType().Name + ").");
             }
+            return Told();
+        }
+
+        /// <summary>The new row the user is typing (<see cref="RebarXRead.Typed"/>), asked for each read.</summary>
+        internal Func<TypedRow> Typed { get; set; }
+
+        // The read, told the row typed now.
+        private RebarXRead Told()
+        {
+            if (_read != null) _read.Typed = Typed?.Invoke();
             return _read;
         }
 
@@ -351,6 +361,21 @@ namespace mbi.rebarx.ui
 
         /// <summary>The found tables as one snapshot; its fingerprint is the inputs'.</summary>
         internal WorkbookSnapshot Snapshot { get; }
+
+        /// <summary>The new row the user is typing, whose blank cells no count holds; null for none. Set, it counts again.</summary>
+        internal TypedRow Typed
+        {
+            get => _typed;
+            set
+            {
+                if (Equals(_typed, value)) return;
+                _typed = value;
+                _told = null;
+                _findings.Clear();
+            }
+        }
+
+        private TypedRow _typed;
 
         /// <summary>The snapshot as the core's input.</summary>
         internal PileInput Input { get; }
