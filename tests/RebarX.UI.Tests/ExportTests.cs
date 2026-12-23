@@ -458,7 +458,7 @@ namespace RebarX.UI.Tests
         {
             // At 700 mm across the ring detail passes its box (#1608), so P1 has no sheet 2: the view was blank and the export
             // off, with no word of either (#1748).
-            const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+            const string why = "P1 has no Sheet 2: the ring and spiral details of a 700 mm pile don't fit on the sheet.";
             using (var content = Content(new Context(), NarrowP1()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {

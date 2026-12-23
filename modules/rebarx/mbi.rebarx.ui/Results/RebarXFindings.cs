@@ -43,8 +43,27 @@ namespace mbi.rebarx.ui.results
         {
             var findings = new List<(Finding Finding, Issue Issue)>();
             var byKey = new Dictionary<string, int>(StringComparer.Ordinal);
+            // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
+            var past = new Dictionary<(string Type, double Total), (int At, List<string> Roles)>();
             foreach (Issue issue in schedule.Issues)
             {
+                if (IssueWords.Past(issue, input.Project, out double total, out double cage))
+                {
+                    string type = issue.Data["type"], role = issue.Data["role"];
+                    Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, out _);
+                    if (!past.TryGetValue((type, total), out (int At, List<string> Roles) group))
+                    {
+                        past.Add((type, total), (findings.Count, new List<string> { role }));
+                        findings.Add((one, issue));
+                        continue;
+                    }
+                    if (!group.Roles.Contains(role)) group.Roles.Add(role);
+                    Finding first = findings[group.At].Finding;
+                    findings[group.At] = (new Finding(first.RuleId, first.Severity, FindingWords.PastTitle(type, group.Roles, total, cage),
+                                                      FindingWords.PastTheCage(group.Roles.ToArray()), first.SectionId,
+                                                      first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
+                    continue;
+                }
                 Finding finding = Of(issue, input, schedule.Preferences.BarShapeReference, out bool worded);
                 if (byKey.TryGetValue(finding.Key, out int at))
                 {
@@ -85,7 +104,7 @@ namespace mbi.rebarx.ui.results
         {
             if (second.Severity > first.Severity) (first, second) = (second, first);
             List<string> blocks = first.Blocks.Concat(second.Blocks).Distinct(StringComparer.Ordinal).ToList();
-            // Two of Z-01 say one sentence, which is said once.
+            // Two that say one sentence say it once.
             if (worded && second.Title == first.Title && (second.Detail == null || second.Detail == first.Detail)) worded = false;
             string detail = worded
                 ? string.Join(" ", new[] { first.Detail, second.Title, second.Detail }.Where(words => !string.IsNullOrEmpty(words)))

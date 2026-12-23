@@ -73,10 +73,15 @@ namespace mbi.rebarx.ui.results
                     detail = Run(data, reference);
                     break;
                 case PileRules.ZonesDoNotCover:
+                    if (Past(issue, project, out double total, out double whole))
+                    {
+                        // Zones past the cage's end are cut there (#1839).
+                        title = FindingWords.PastTitle(data.Text("type"), new[] { data.Text("role") }, total, whole);
+                        detail = FindingWords.PastTheCage(data.Text("role"));
+                        break;
+                    }
                     title = Covered(data, project);
                     if (title == null) goto default;
-                    // Zones past the cage's end are cut there (#1839).
-                    if (data.Text("problem") == "beyond") detail = FindingWords.PastTheCage(data.Text("role"));
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
@@ -134,20 +139,39 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         private static string Covered(Reader data, PileProject project)
         {
-            string role = data.Text("role"), problem = data.Text("problem"), mark = PileMarks.Normalize(data.Text("type"));
-            string kind = null;
-            IEnumerable<PileZoneRow> zones = null;
-            if (project != null && role == "longitudinal") { kind = "Longitudinal"; zones = project.Longitudinal; }
-            else if (project != null && role == "spiral") { kind = "Spiral"; zones = project.Spiral; }
-            else if (project != null && role == "ring") { kind = "Ring"; zones = project.Rings; }
+            string role = data.Text("role");
+            if (data.Text("problem") != "uncovered" || !Reach(data.Text("type"), role, project, out double reach, out double cage)) return null;
+            string covered = Metres(reach), whole = Metres(cage);
+            if (reach >= cage || !data.Same("to", cage) || covered == whole) return null;
+            return (role == "longitudinal" ? "Longitudinal" : role == "spiral" ? "Spiral" : "Ring") + " zones cover " + covered + " m of the " + whole + " m cage.";
+        }
+
+        /// <summary>
+        /// Whether a Z-01 says that a type's zones of one kind add up to more than its cage, and the two lengths, mm (#1839). It
+        /// is false where they read the same to the millimetre, and for a type the project does not hold once.
+        /// </summary>
+        internal static bool Past(Issue issue, PileProject project, out double total, out double cage)
+        {
+            total = cage = 0;
+            return issue.RuleId == PileRules.ZonesDoNotCover
+                   && issue.Data.TryGetValue("problem", out string problem) && problem == "beyond"
+                   && issue.Data.TryGetValue("type", out string type) && issue.Data.TryGetValue("role", out string role)
+                   && Reach(type, role, project, out total, out cage) && total > cage && Metres(total) != Metres(cage);
+        }
+
+        // How far down a type's zones of one kind reach, and its cage length, mm.
+        private static bool Reach(string type, string role, PileProject project, out double reach, out double cage)
+        {
+            reach = cage = 0;
+            string mark = PileMarks.Normalize(type);
+            IEnumerable<PileZoneRow> zones = project == null ? null : role == "longitudinal" ? project.Longitudinal
+                : role == "spiral" ? project.Spiral : role == "ring" ? (IEnumerable<PileZoneRow>)project.Rings : null;
             List<PileTypeRow> types = project?.Types.Where(t => PileMarks.Comparer.Equals(PileMarks.Normalize(t.Mark), mark)).ToList();
             List<double> reaches = zones?.Where(z => PileMarks.Comparer.Equals(PileMarks.Normalize(z.Type), mark)).Select(z => z.To).ToList();
-            if (kind == null || types.Count != 1 || reaches.Count == 0) return null;
-            double cage = types[0].CageLength, reach = reaches.Max();
-            string covered = Metres(reach), whole = Metres(cage);
-            bool told = problem == "beyond" ? reach > cage : problem == "uncovered" && reach < cage && data.Same("to", cage);
-            if (!told || covered == whole) return null;
-            return kind + " zones cover " + covered + " m of the " + whole + " m cage.";
+            if (reaches == null || types.Count != 1 || reaches.Count == 0) return false;
+            cage = types[0].CageLength;
+            reach = reaches.Max();
+            return true;
         }
 
         /// <summary>A length in mm as metres, to the millimetre: 21.7.</summary>

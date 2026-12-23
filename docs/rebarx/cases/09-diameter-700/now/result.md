@@ -1,4 +1,4 @@
-# 09-diameter-700: printed by RebarX at `4bcc6add`
+# 09-diameter-700: printed by RebarX at `bc5e4cb1 + changes`
 
 **Against expected.json: 1 differences**
 
@@ -10,7 +10,7 @@
 
 ## RebarX's findings
 
-- Warning S-01: S-01 Warning (type P1, from 0, to 9000, count 12, clear 91.727389341236858, minimum 100). 
+- Warning S-01: P1's main bars are 91.7 mm apart from 0 to 9,000 mm, under the least, 100 mm. They are drawn as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 
 ## Bar bending schedule
 

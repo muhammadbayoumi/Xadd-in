@@ -89,8 +89,10 @@ namespace mbi.rebarx.ui.results
                 case PileRules.CageShorterThanDiameter:
                     title = data.Text("type") + "'s cage is " + Number(data.Number("cage")) + " mm long, shorter than the pile is wide, "
                             + Number(data.Number("diameter")) + " mm.";
-                    detail = "Lengths are in mm, and this one may be in metres. Its bars are made for the length typed."
-                             + Correct(PileTables.Types, PileTables.CageLength);
+                    // No cage is longer in metres than the longest one RebarX takes.
+                    detail = (data.Number("cage") <= PileTables.MaxCageLength / 1000 ? "It looks typed in metres. Its bars are made for the length typed. Type it in mm: "
+                                                                                     : "Its bars are made for the length typed. Check ")
+                             + Cell(PileTables.Types, PileTables.CageLength) + ".";
                     return true;
                 case PileRules.NoZones:
                     if (data.Has("cage"))
@@ -159,7 +161,9 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + bars + " are " + data.Mm("clear") + " mm apart" + where + ", under the least, " + data.Mm("minimum") + " mm.";
-            detail = "They are drawn as typed, but concrete may not flow between them. Type fewer bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
+            detail = "They are drawn as typed, but concrete may not flow between them. Correct "
+                     + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
+                     + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";
         }
 
         // K-01: a lap of half a stock bar or more. It is used as typed while it can be cut, and else a blank lap's is.
@@ -298,9 +302,13 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>Z-01's line where zones run past the cage's end: what RebarX did, why, and the cells to correct (#1839).</summary>
-        internal static string PastTheCage(string role) =>
-            "What is past the cage is left out, as the bars end where it does. Correct " + Cell(ZonesOf(role), RebarXTables.Length) + ", or "
-            + Cell(PileTables.Types, PileTables.CageLength) + ".";
+        internal static string PastTheCage(params string[] roles) =>
+            "What is past the cage is left out, as the bars end where it does. Correct " + Cell(PileTables.Types, PileTables.CageLength) + ", or "
+            + RebarXTables.Length + " in " + IssueWords.And(roles.Select(role => RebarXTables.Words(ZonesOf(role))).ToArray()) + ".";
+
+        /// <summary>Its title, in mm as the tables are typed: the zones of each kind named reach the same total.</summary>
+        internal static string PastTitle(string type, IReadOnlyList<string> roles, double total, double cage) =>
+            type + "'s " + IssueWords.And(roles.ToArray()) + " zones add up to " + Number(total) + " mm, but its cage is " + Number(cage) + " mm long.";
 
         private static string Sentences(params string[] said) => string.Join(" ", said.Where(one => !string.IsNullOrEmpty(one)));
 

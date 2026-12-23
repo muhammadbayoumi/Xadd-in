@@ -21,7 +21,7 @@ The sheet is refused, because the pile type does not fit it.
 
 [now/](now/) has the same 12 bars and two Warnings:
 
-- V-06: "P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. Lengths are in mm, and this one may be in metres. Its bars are made for the length typed. Correct Cage length in Pile types."
+- V-06: "P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types."
 - Z-02: "P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. The cage is too short to hold one. Correct Cage length in Pile types." and the same for the rings. Both are on the Cage length cell, so the window shows them as one.
 
 The sheet is still refused, for the reason [case 13](../13-wrong-input/README.md) gives.

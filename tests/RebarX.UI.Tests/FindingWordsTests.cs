@@ -64,7 +64,7 @@ namespace RebarX.UI.Tests
             string[] close = Of(PileRules.ClearSpacing, Put(PileTables.Longitudinal, 0, PileTables.Count, 40));
             Assert.NotEmpty(close);
             Assert.All(close, words => Assert.StartsWith("Warning: P1's main bars are ", words));
-            Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are drawn as typed, but concrete may not flow between them. Type fewer bars: Count in Longitudinal zones.",
+            Assert.All(close, words => Assert.EndsWith(" mm apart from 0 to 10,000 mm, under the least, 100 mm. | They are drawn as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.",
                                                        words.Replace(" at the lap", "").Replace("from 8,500 to 10,000", "from 0 to 10,000")));
         }
 
@@ -90,12 +90,10 @@ namespace RebarX.UI.Tests
                         + " The cage is too short to hold one. Correct Cage length in Pile types."),
             }, Of(PileRules.NoZones, Put(PileTables.Types, 0, PileTables.CageLength, 9)));
 
-        [Theory]
-        [InlineData(9, "9")]
-        [InlineData(900, "900")]
-        public void A_cage_shorter_than_its_pile_is_wide_names_both_and_the_unit(double cage, string words)
-            => Assert.Equal(new[] { Warning("P1's cage is " + words + " mm long, shorter than the pile is wide, 1,200 mm.", "Lengths are in mm, and this one may be in metres. Its bars are made for the length typed. Correct Cage length in Pile types.") },
-                            Of(PileRules.CageShorterThanDiameter, Put(PileTables.Types, 0, PileTables.CageLength, cage)));
+        [Fact]
+        public void A_cage_shorter_than_its_pile_is_wide_names_both_and_the_unit()
+            => Assert.Equal(new[] { Warning("P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm.", "It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types.") },
+                            Of(PileRules.CageShorterThanDiameter, Put(PileTables.Types, 0, PileTables.CageLength, 9)));
 
         [Fact]
         public void Ring_zones_that_end_before_the_first_ring_of_a_long_cage_do_not_blame_the_cage()
@@ -103,8 +101,14 @@ namespace RebarX.UI.Tests
                             Of(PileRules.NoZones, Put(PileTables.Rings, 0, RebarXTables.Length, 50)));
 
         [Fact]
-        public void Zones_past_the_cage_say_the_owners_sentence_and_what_is_left_out()
-            => Assert.Equal(new[] { Warning("Spiral zones cover 19 m of the 18 m cage.", "What is past the cage is left out, as the bars end where it does. Correct Length in Spiral zones, or Cage length in Pile types.") },
+        public void A_short_cage_of_no_length_in_metres_is_not_said_to_be_in_metres()
+            => Assert.Equal(new[] { Warning("P1's cage is 900 mm long, shorter than the pile is wide, 1,200 mm.",
+                                            "Its bars are made for the length typed. Check Cage length in Pile types.") },
+                            Of(PileRules.CageShorterThanDiameter, Put(PileTables.Types, 0, PileTables.CageLength, 900)));
+
+        [Fact]
+        public void Zones_past_the_cage_give_both_lengths_and_what_is_left_out()
+            => Assert.Equal(new[] { Warning("P1's spiral zones add up to 19,000 mm, but its cage is 18,000 mm long.", "What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Spiral zones.") },
                             Of(PileRules.ZonesDoNotCover, Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)));
 
         [Fact]
