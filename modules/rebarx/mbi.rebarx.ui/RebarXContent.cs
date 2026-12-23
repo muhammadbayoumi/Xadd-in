@@ -1129,7 +1129,8 @@ namespace mbi.rebarx.ui
                 {
                     new PageGroup(GroupId, "RebarX", PageGroupKind.Module, new[] { new PageElement(ElementId, "Piles", pages) }, Glyph),
                 },
-                // Issues after Drawing, as concept v26 puts it (#1438), where RebarX's tables are checked.
+                // Issues after Drawing, in the side pane as the owner placed it («Issues tab, side pane», #870 -7918982260),
+                // where RebarX's tables are checked. The pane and its tabs are the shell's (IS-02, #1644).
                 tabs: new[] { new SideTab(RebarXDrawingTab.TabId, RebarXDrawingTab.TabTitle), _issues?.Tab }.Where(t => t != null).ToArray(),
                 statusItems: new[] { _calculateItem, _issues?.Item, _drawing.Saved }.Where(i => i != null).ToArray());
         }

@@ -742,12 +742,21 @@ namespace mbi.platform.window
             return Px(PadY) + h + Px(PadY) + 1;
         }
 
-        private void PaintRow(Graphics g, Rectangle bounds, FindingItem item, bool hot, bool focused)
+        /// <summary>
+        /// The colour of a row's lines under its title, the Detail and the place: concept v26's --fg3 (.ct small,
+        /// v26.html:141), which is the window's InactiveForeground, as the content takes v26 for its floor (#1438 round 8, from
+        /// the UI lane's read: FR-C21, #1599 -7975100398). On a hovered row the Ink rule keeps 4.5:1: in Clay light it measures
+        /// 4.16:1 on the hover fill, so a hovered row's lines take the hover foreground. In a contrast theme the lines keep
+        /// WindowText: Windows keeps GrayText for disabled text.
+        /// </summary>
+        internal Color LinesInk(bool hot) => Ink(_theme.IsContrast ? _theme.Foreground : _theme.InactiveForeground, hot, 4.5);
+
+        private void PaintRow(Graphics g, Rectangle bounds, FindingItem item, bool hot, bool focused, bool last)
         {
             WindowTheme theme = _theme;
-            // Supabase's text button: the hover takes accent and the foreground (hover:bg-accent, hover:text-foreground); the
-            // line under the title keeps its own text-foreground-light, and the chevron its text-foreground-lighter
-            // (AdvisorPanelBody.tsx@86c813ec:118, 133, 152; compat.css@86c813ec:16-17).
+            // Supabase's text button: the hover takes accent and the foreground (hover:bg-accent, hover:text-foreground), and
+            // the chevron its text-foreground-lighter (AdvisorPanelBody.tsx@86c813ec:118, 152; compat.css@86c813ec:17). The
+            // lines under the title take concept v26's --fg3 (LinesInk).
             using (var fill = new SolidBrush(hot ? theme.Hover : theme.Background)) g.FillRectangle(fill, bounds);
             int padY = Px(PadY), padX = Px(PadX), sign = Px(Sign);
             int left = bounds.Left + WordsLeft, words = WordsWidth(bounds.Width, item.CanGoTo);
@@ -765,12 +774,14 @@ namespace mbi.platform.window
             {
                 int h = Measure(line, _text, words);
                 y += Px(LineGap);
-                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), Ink(theme.MutedForeground, hot, 4.5), Words);
+                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), LinesInk(hot), Words);
                 y += h;
             }
             if (item.CanGoTo)
                 g.DrawImage(Icon("chevron-right", Ink(theme.InactiveForeground, hot, 3.0)), bounds.Right - padX - sign, bounds.Top + (bounds.Height - 1 - sign) / 2, sign, sign);
-            using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
+            // A line under each row but the last, as concept v26's table draws them (.ct td, v26.html:140; FR-B19).
+            if (!last)
+                using (var line = new SolidBrush(theme.Border)) g.FillRectangle(line, bounds.Left, bounds.Bottom - 1, bounds.Width, 1);
             // Keyboard focus: the window's 2 DIP ring in the pack's ring role (WindowRenderer.DrawFocus); on a hovered row it
             // keeps 3:1 on the hover fill as the row's marks do, and takes HighlightText over Highlight in a contrast theme
             // (#1438 round 2; the ring's forms: #1542).
@@ -859,6 +870,20 @@ namespace mbi.platform.window
 
             internal IReadOnlyList<FindingItem> Items => _items;
 
+            /// <summary>Whether a row is the last, which draws no line under it, as concept v26's table (FR-B19).</summary>
+            internal bool IsLast(int row) => row == _items.Count - 1;
+
+            /// <summary>The rows the last set painted again because it changed which row is last, for a test.</summary>
+            internal int[] LastRepainted { get; private set; } = new int[0];
+
+            // The row that was last and the row that is last now paint again, so the one gains its line and the other loses it:
+            // Update paints only the rows whose findings changed.
+            private void RepaintLast(int was, int now)
+            {
+                LastRepainted = was == now ? new int[0] : new[] { was, now }.Where(r => r >= 0 && r < Rows.Count).ToArray();
+                foreach (int row in LastRepainted) InvalidateRow(row);
+            }
+
             internal FindingsList List => _list;
 
             internal int HotRow => _hot;
@@ -910,6 +935,7 @@ namespace mbi.platform.window
                 {
                     if (!Update(before, after, width)) Remake(after, width);
                 });
+                RepaintLast(before.Count - 1, after.Count - 1);
                 // A set that brings the scroll bar, or takes it away, changes the rows' width after they were measured: the rows
                 // on screen are measured again at the width they have now and take those heights, so none paints at a height
                 // measured for another width (round 6, review B optional 4).
@@ -977,7 +1003,7 @@ namespace mbi.platform.window
             internal int FirstSlicesPosted { get; private set; }
 
             // The row the grid shows first once a set's rows are in: KeepPlace keeps the first row shown on its finding while the
-            // finding stays, else the grid keeps its index (round 6, review B optional 4).
+            // finding stays, else at its index (round 6, review B optional 4; round 7, review B optional 3).
             private int TopAfter(IReadOnlyList<FindingItem> after)
             {
                 string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
@@ -988,12 +1014,14 @@ namespace mbi.platform.window
             }
 
             // Runs a change of the rows, then puts the focused row back on its finding while the finding stays, else on the row
-            // in its place, and the first row shown back where it can.
+            // in its place, and the first row shown the same way, as TopAfter measured it: a grid whose rows are made again shows
+            // from its first row (round 7, review B optional 3).
             private void KeepPlace(Action change)
             {
                 string currentKey = ItemAt(CurrentCellAddress.Y)?.Finding.Key;
                 int currentAt = CurrentCellAddress.Y;
                 string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
+                int topAt = FirstDisplayedScrollingRowIndex;
                 change();
                 if (_items.Count == 0) return;
                 var at = new Dictionary<string, int>(_items.Count, StringComparer.Ordinal);
@@ -1002,8 +1030,8 @@ namespace mbi.platform.window
                 if (currentKey == null || !at.TryGetValue(currentKey, out current)) current = currentAt < 0 ? -1 : Math.Min(currentAt, _items.Count - 1);
                 if (current >= 0 && current != CurrentCellAddress.Y) CurrentCell = Rows[current].Cells[0];
                 int top;
-                if (topKey != null && at.TryGetValue(topKey, out top) && top < Rows.Count && top != FirstDisplayedScrollingRowIndex)
-                    FirstDisplayedScrollingRowIndex = top;
+                if (topKey == null || !at.TryGetValue(topKey, out top)) top = topAt < 0 ? -1 : Math.Min(topAt, _items.Count - 1);
+                if (top >= 0 && top < Rows.Count && top != FirstDisplayedScrollingRowIndex) FirstDisplayedScrollingRowIndex = top;
             }
 
             // Touches only the rows that came, went or changed their height, where the rows kept are in the same order and the
@@ -1443,7 +1471,7 @@ namespace mbi.platform.window
                                advancedBorderStyle, paintParts);
                     return;
                 }
-                grid.List.PaintRow(graphics, cellBounds, item, rowIndex == grid.HotRow, grid.RingOn(rowIndex));
+                grid.List.PaintRow(graphics, cellBounds, item, rowIndex == grid.HotRow, grid.RingOn(rowIndex), grid.IsLast(rowIndex));
             }
 
             protected override AccessibleObject CreateAccessibilityInstance() => new FindingAccessible(this);
@@ -1513,13 +1541,14 @@ namespace mbi.platform.window
         /// The list before the first run: Supabase's GenericSkeletonLoader, three bars of the window's skeleton. They pulse
         /// as the page's skeleton does, by its own curve and frame (PageArea.Skeleton: Supabase's animate-pulse, opacity 1,
         /// 0.5 at the half, then 1, over 2 seconds), and stand still while Windows' «Animation effects» is off: the
-        /// window's one loading look, in the Advisor panel's three bars where a page shows six (#1438 round 5, review A
-        /// should 1).
+        /// pages' loading look, in the Advisor panel's three bars where a page shows six (#1438 round 5, review A should 1;
+        /// round 7, review A optional 2).
         /// </summary>
         private sealed class SkeletonRows : Control
         {
-            // GenericSkeletonLoader (packages/ui-patterns/src/ShimmeringLoader/index.tsx@86c813ec): p-4, space-y-2, and three
-            // ShimmeringLoader bars of py-3, the second w-3/4 and the third w-1/2.
+            // GenericSkeletonLoader (packages/ui-patterns/src/ShimmeringLoader/index.tsx@86c813ec:32-38): space-y-2 and three
+            // ShimmeringLoader bars of py-3, the second w-3/4 and the third w-1/2, in the Advisor panel's p-4
+            // (AdvisorPanelBody.tsx@86c813ec:68).
             private const int Pad = 16;
             private const int Bar = 24;
             private const int Space = 8;
@@ -1532,8 +1561,9 @@ namespace mbi.platform.window
                 _list = list;
                 // Windows' «Animation effects» is asked as the bars are made, as a page asks for its skeleton, and the bars pulse
                 // by the page skeleton's frame and shade (Skeleton.FrameMs, Skeleton.Shade). While the tables were never read no
-                // check runs, so the bars stand still: a pulse means a check is under way (#1438 round 6, review A should 1 and
-                // should 2; WCAG 2.2.2).
+                // check runs, so the bars stand still: a pulse means a check is under way, the session's own choice (#1438 round
+                // 6, review A should 1 and should 2). WCAG 2.2.2's pause, stop or hide is met by another tab or the pane closed,
+                // and by Windows' setting, asked each time the bars are made (round 7, review A optional 1).
                 if (!unread && list._animates != null && list._animates())
                 {
                     _timer = new Timer { Interval = Skeleton.FrameMs };

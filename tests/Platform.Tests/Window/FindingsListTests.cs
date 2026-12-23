@@ -68,6 +68,61 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_last_row_draws_no_line_under_it_and_a_set_that_moves_the_last_row_paints_both_rows_again()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                FindingsList list = ListOn(form, findings);
+                findings.Raise(Set(false, Found("A one", key: "A-01"), Found("B two", key: "A-02")));
+                Assert.True(Until(() => list.Grid.Rows.Count == 2));
+                WindowTheme theme = WindowTheme.From(PackRegistry.ClayLight);
+                using (var bitmap = new Bitmap(list.Grid.Width, list.Grid.Height))
+                {
+                    list.Grid.DrawToBitmap(bitmap, new Rectangle(Point.Empty, list.Grid.Size));
+                    Rectangle first = list.Grid.GetRowDisplayRectangle(0, false), last = list.Grid.GetRowDisplayRectangle(1, false);
+                    // Concept v26 draws a line under each row but the last (.ct td, v26.html:140; FR-B19). The rows' middles,
+                    // clear of the focus ring's sides.
+                    Assert.Equal(theme.Border.ToArgb(), bitmap.GetPixel(first.Left + first.Width / 2, first.Bottom - 1).ToArgb());
+                    Assert.Equal(theme.Background.ToArgb(), bitmap.GetPixel(last.Left + last.Width / 2, last.Bottom - 1).ToArgb());
+                }
+                // A row added at the end: the row that was last paints again to gain its line, and the new last row too.
+                findings.Raise(Set(false, Found("A one", key: "A-01"), Found("B two", key: "A-02"), Found("C three", key: "A-03")));
+                Assert.True(Until(() => list.Grid.Rows.Count == 3));
+                Assert.Equal(new[] { 1, 2 }, list.Grid.LastRepainted);
+                // The last row taken away: the row that is last now paints again to lose its line.
+                findings.Raise(Set(false, Found("A one", key: "A-01"), Found("B two", key: "A-02")));
+                Assert.True(Until(() => list.Grid.Rows.Count == 2));
+                Assert.Equal(new[] { 1 }, list.Grid.LastRepainted);
+            }
+        }
+
+        [Fact]
+        public void The_lines_under_a_title_take_concept_v26_s_fg3_and_keep_4_5_to_1_on_a_hovered_row()
+        {
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            {
+                FindingsList list = ListOn(form, findings);
+                // v26's --fg3 is the window's InactiveForeground: 4.58:1 on Clay light's background. On the hover fill it is
+                // 4.16:1, under 4.5:1, so a hovered row's lines take the hover foreground.
+                WindowTheme light = WindowTheme.From(PackRegistry.ClayLight);
+                Assert.Equal(light.InactiveForeground.ToArgb(), list.LinesInk(false).ToArgb());
+                Assert.Equal(light.HoverForeground.ToArgb(), list.LinesInk(true).ToArgb());
+                // Clay dark's keeps 4.56:1 on its hover fill.
+                WindowTheme dark = WindowTheme.From(PackRegistry.ClayDark);
+                list.ApplyTheme(dark);
+                Assert.Equal(dark.InactiveForeground.ToArgb(), list.LinesInk(false).ToArgb());
+                Assert.Equal(dark.InactiveForeground.ToArgb(), list.LinesInk(true).ToArgb());
+                // In a contrast theme the lines keep WindowText: Windows keeps GrayText for disabled text.
+                WindowTheme contrast = WindowTheme.Contrast();
+                list.ApplyTheme(contrast);
+                Assert.Equal(contrast.Foreground.ToArgb(), list.LinesInk(false).ToArgb());
+                Assert.Equal(contrast.HoverForeground.ToArgb(), list.LinesInk(true).ToArgb());
+            }
+        }
+
+        [Fact]
         public void Checks_that_take_long_are_said_over_the_skeleton_with_nothing_to_press_and_the_answer_replaces_the_note()
         {
             var findings = new Findings();
@@ -592,6 +647,39 @@ namespace Platform.Tests.Window
                 Assert.Equal(60, list.Grid.FirstDisplayedScrollingRowIndex);
                 Assert.Contains("B 040 y0", measured);
                 Assert.Contains("B 040 y1", measured);
+            }
+        }
+
+        [Fact]
+        public void A_set_that_takes_away_the_first_row_shown_keeps_its_index_and_measures_the_rows_there()
+        {
+            // The finding at the top goes, and new rows come above where it was: the grid keeps the first row shown at its
+            // index, as the current row is kept, and the set's own task measures the rows there (#1438 round 7, review B
+            // optional 3).
+            Finding[] Rows(IEnumerable<string> titles) => titles.Select(title => Found(title, key: "A-" + title)).ToArray();
+            List<string> old = Enumerable.Range(0, 100).Select(i => "B " + i.ToString("000", System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Rows(old)));
+                Assert.True(Until(() => list.Grid.Settled));
+                list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                Application.DoEvents();
+                var measured = new List<string>();
+                list.Grid.HeightOf = (item, width) =>
+                {
+                    measured.Add(item.Finding.Title);
+                    return 40;
+                };
+                list.Grid.SliceBudgetMs = 10000;
+                IEnumerable<string> added = Enumerable.Range(0, 20)
+                    .Select(j => "B 039 x" + j.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
+                findings.Raise(Set(false, Rows(old.Where(title => title != "B 040").Concat(added))));
+                Assert.Equal(40, list.Grid.FirstDisplayedScrollingRowIndex);
+                Assert.Equal("B 039 x00", list.Grid.Items[40].Finding.Title);
+                Assert.Contains("B 039 x00", measured);
+                Assert.Contains("B 039 x05", measured);
             }
         }
 
