@@ -323,18 +323,20 @@ namespace mbi.rebarx.ui.drawing
             return LineMm + WordsMm + DetailParts.Width(words) + PileBottom.CapitalsMm <= plan.Room ? words : InTwo(words, " ");
         }
 
-        // The spiral's pitch, on two turns next to each other left of the axis, the second and third from the bottom where the cage has
+        // The spiral's pitch, on two turns next to each other left of the axis, the second from the last at the pitch where the cage has
         // them (s2:441-443), or null.
         private static (double High, double Low, string Words)? Pitch(PileTypeSchedule type, Plan plan)
         {
             ScheduleBar bar = type.Bars.Where(b => b.Role == BarRole.Spiral && b.B.HasValue).OrderBy(b => b.To).LastOrDefault();
             if (bar == null || !(bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
-            double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage);
-            int last = (int)Math.Floor((bar.To - bar.From + BarCutting.Tolerance) / pitch), first = (int)Math.Ceiling((from - bar.From - BarCutting.Tolerance) / pitch);
-            int low = Math.Max(first + 1, last - 1);
-            if (low > last) return null;
-            double at = bar.From + low * pitch;
-            return (-(at - pitch) / plan.Ratio, -at / plan.Ratio, DetailParts.Length(pitch));
+            double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, type.Zones.First(z => z.Marks != null && z.Marks.Contains(bar.Mark)));
+            // Whole turns at the pitch, over the flat ones at the cage's end.
+            double[] turns = halves.Zip(halves.Skip(1), (f, b) => (Front: f, Back: b)).Where(t => t.Front.Front && t.Front.AtPitch && t.Back.AtPitch && t.Front.From >= from)
+                                   .Select(t => t.Front.From).ToArray();
+            if (turns.Length == 0) return null;
+            double at = turns[Math.Max(0, turns.Length - 2)];
+            return (-at / plan.Ratio, -(at + pitch) / plan.Ratio, DetailParts.Length(pitch));
         }
 
         // The words of the shaft under the cage where it is drawn whole: its length, or its shortest to its longest, on two lines in a

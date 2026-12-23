@@ -129,6 +129,14 @@ namespace mbi.rebarx.ui.drawing
             return LapWords(Math.Round(b), lapInBars);
         }
 
+        /// <summary>
+        /// A spiral's splice in its detail (#1777), in the main bars' words: «LAP 600 mm (50d)». A lap at the least one,
+        /// <see cref="PilePreferences.MinimumLap"/>, goes without its diameters: the laps note gives the rule's own, «48d, MIN. 300 mm»,
+        /// and a second count beside it would read as another lap.
+        /// </summary>
+        internal static string SpiralLap(double lap, double inBars)
+            => lap > PilePreferences.MinimumLap ? LapWords(Math.Round(lap), Math.Round(inBars, 2)) : "LAP " + Math.Round(lap).ToString("0", CultureInfo.InvariantCulture) + " mm";
+
         // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60d)».
         private static string LapWords(double length, double diameters)
         {

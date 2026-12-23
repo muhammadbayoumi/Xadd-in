@@ -83,6 +83,10 @@ namespace mbi.rebarx.ui.drawing
         // s2:711: three turns of the spiral.
         private const int Turns = 3;
 
+        // The splice's row over the turns, and its words' line over the first turn, mm; the piece beside, in bars from middle to middle
+        // (a bar's width between them, so the two print as two). The session's own.
+        private const double SpliceRowMm = 5.5, SpliceWordsMm = 2.5, SpliceApart = 2;
+
         // s2:715: the faint lines at the helix's edges, 1 mm past its top and its foot, 0.18 mm.
         private const double FaintPastMm = 1, FaintMm = 0.18;
 
@@ -162,7 +166,7 @@ namespace mbi.rebarx.ui.drawing
             double height = 0;
             foreach (DetailItem item in items)
                 height += item.Kind == DetailKind.Spiral
-                    ? SpiralHeight(Spirals(type, (SpiralZoneRow)item.Zone), ratio)
+                    ? SpiralHeight(ZoneOf(type, (SpiralZoneRow)item.Zone), Spirals(type, (SpiralZoneRow)item.Zone), ratio)
                     : RingHeight(Ring(type, (RingZoneRow)item.Zone, item.At), ratio);
             return height + GapMm * (items.Count - 1);
         }
@@ -195,19 +199,26 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // s2:738: from the detail's top to 2 mm over the line after its last label, its turns at the scale.
-        private static double SpiralHeight(List<ScheduleBar> bars, double ratio)
+        private static double SpiralHeight(CageZone zone, List<ScheduleBar> bars, double ratio)
         {
             double p = bars[0].B.Value / ratio;
-            return BodyTopMm + Turns * p + ADownMm + LabelsUnderAMm + LabelStepMm * bars.Count - SpiralFootMm;
+            int rows = bars.Count + (SpiralWinding.Words(zone) == null ? 0 : 1);
+            return BodyTopMm + Splice(zone) + Turns * p + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
         }
+
+        private static CageZone ZoneOf(PileTypeSchedule type, SpiralZoneRow zone) => type.Zones.First(z => z.Table == PileTables.Spiral && z.Row == zone.Row);
+
+        // The row the splice's words take over the turns, mm: none for a zone made in one piece.
+        private static double Splice(CageZone zone) => zone.SpiralLap.HasValue ? SpliceRowMm : 0;
 
         private static double DrawSpiral(PileTypeSchedule type, SpiralZoneRow zone, Paper paper, double top, EntityRef pile,
                                          List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
         {
             List<ScheduleBar> bars = Spirals(type, zone);
+            CageZone scheduled = ZoneOf(type, zone);
             double a = bars[0].A.Value, b = bars[0].B.Value, d = bars[0].Bar;
             double w = a / paper.Ratio, p = b / paper.Ratio;                                // mm of paper
-            double bodyTop = top - BodyTopMm, foot = bodyTop - Turns * p;
+            double bodyTop = top - BodyTopMm - Splice(scheduled), foot = bodyTop - Turns * p;
             var entity = new EntityRef(PileEntities.Bar, bars[0].Mark);
 
             // s2:714: the title, the marks' numbers and the scale.
@@ -230,6 +241,22 @@ namespace mbi.rebarx.ui.drawing
                 lines.Add(new Polyline(entity, half.Select(q => paper.P(q.X, q.Y)).ToArray(), false,
                                        new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, width * Helix.BackShare, SizeUnit.Paper)));
 
+            if (scheduled.SpiralLap.HasValue)
+            {
+                // One splice, on the first front half (#1777): where the next piece runs beside this one, a bar over it, for the lap's
+                // length along the turn; its words over its middle, as the laps of the main bars are written.
+                double lap = scheduled.SpiralLap.Value / paper.Ratio, half = Math.Min(lap / w, Math.PI / 2 - 0.1);
+                Point2 On(double angle) => new Point2(w / 2 + w / 2 * Math.Sin(angle), bodyTop - p / 2 * (0.5 + angle / Math.PI));
+                Point2[] beside = Enumerable.Range(0, 13).Select(i => On(-half + 2 * half * i / 12)).ToArray();
+                double over = width * SpliceApart;
+                lines.Add(new Polyline(entity, beside.Select(q => paper.P(q.X, q.Y + over)).ToArray(), false,
+                                       new StrokeStyle(PileRoles.Spiral, LineKind.Solid, width, SizeUnit.Paper)));
+                double words = bodyTop + SpliceWordsMm;
+                dims.Add(new Polyline(pile, new[] { paper.P(w / 2, words - 0.6), paper.P(w / 2, On(0).Y + over) }, false, DetailParts.Leader));
+                texts.Add(new Label(entity, paper.P(w / 2, words), BarLabels.SpiralLap(scheduled.SpiralLap.Value, scheduled.SpiralLapInBars.Value), TextMm, SizeUnit.Paper,
+                                    LabelAlignment.BottomCentre, 0, PileRoles.Annotation));
+            }
+
             // s2:722-724, decision 5: A across the foot, its line 7 mm under it. A dimension's positive offset is to the left of
             // from -> to (DimensionLayout.Ends), up for a line drawn left to right, so the line under the foot is a negative one.
             dims.Add(new Dimension(entity, paper.P(0, foot), paper.P(w, foot), -ADownMm * paper.Mm, "A = " + Thousands(a), TextMm,
@@ -251,10 +278,10 @@ namespace mbi.rebarx.ui.drawing
                 y -= LabelStepMm;
             }
 
-            // Left for later: s2:733-738 adds "+1.5 TURNS AT TOP AND TOE" under the labels where the spiral's end turns are one
-            // and a half (PilePreferences.SpiralEndTurns). A PileTypeSchedule does not carry that preference, so the line is not
-            // drawn here; it is its own follow-up after #1373.
-            return SpiralHeight(bars, paper.Ratio);
+            // s2:733-738: the extra turns at the spiral's ends, where this zone has one (#1374).
+            string extra = SpiralWinding.Words(scheduled);
+            if (extra != null) texts.Add(new Label(pile, paper.P(0, y), extra, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+            return SpiralHeight(scheduled, bars, paper.Ratio);
         }
 
         // ---- the ring (s2:741-776) -----------------------------------------------------------------------------------------
