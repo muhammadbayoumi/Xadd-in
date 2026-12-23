@@ -110,8 +110,11 @@ namespace mbi.rebarx.core
         /// <summary>Column: the spiral's extra turns at its ends (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).</summary>
         public const string SpiralEndTurns = "SpiralEndTurns";
 
-        /// <summary>Column: the step cut lengths are rounded up to (<see cref="mbi.rebarx.core.CutLengthRounding"/>).</summary>
-        public const string CutLengthRounding = "CutLengthRounding";
+        /// <summary>
+        /// Column: whether the schedule rounds as its bar-shapes reference says, or rounds its cut lengths up to the whole mm
+        /// alone (<see cref="PilePreferences.RoundAsCode"/>; #1556, in the place of #670's step).
+        /// </summary>
+        public const string RoundAsCode = "RoundAsCode";
 
         /// <summary>Column: the standard the bar shapes are read from (<see cref="mbi.rebarx.core.BarShapeReference"/>).</summary>
         public const string BarShapeReference = "BarShapeReference";
@@ -489,21 +492,6 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// The step every bar's cut length is rounded up to, on the schedule; a bar's count does not change with it (#670
-    /// issuecomment-7800459860: a RebarX setting, under options on the Settings page).
-    /// </summary>
-    public enum CutLengthRounding
-    {
-        /// <summary>
-        /// Up to a multiple of 25 mm, as BS 8666:2000 clause 7.1 asks: the default, the owner's choice for a new project.
-        /// </summary>
-        TwentyFiveMm = 0,
-
-        /// <summary>Up to a whole mm, as RebarX did before #670.</summary>
-        OneMm = 1,
-    }
-
-    /// <summary>
     /// Which piles the drawing sheet's key plan shows, beside each type's cage (#736, the owner's answer «اجعله اختيار بحيث
     /// يمكن اختيار الخوازيق بعينها او النوع او المشروع او او» on #610 issuecomment-7809234872): the type's own piles are
     /// drawn filled, any other open. Other values may follow.
@@ -671,7 +659,11 @@ namespace mbi.rebarx.core
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
         /// <param name="spiralEndTurns">The spiral's extra turns at its ends.</param>
-        /// <param name="cutLengthRounding">The step every bar's cut length is rounded up to.</param>
+        /// <param name="roundAsCode">
+        /// Whether the schedule rounds as <paramref name="barShapeReference"/> says (#1556; <see cref="RoundAsCode"/>):
+        /// <see cref="DefaultRoundAsCode"/> when none is given. False rounds the cut lengths up to the whole mm and leaves the
+        /// dimensions as they are. Null is a box neither ticked nor cleared, which the schedule refuses (V-01).
+        /// </param>
         /// <param name="barShapeReference">The standard the bar shapes are read from.</param>
         /// <param name="keyPlanPiles">Which piles the drawing sheet's key plan shows.</param>
         /// <param name="cover">
@@ -722,7 +714,7 @@ namespace mbi.rebarx.core
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
-                               CutLengthRounding cutLengthRounding = CutLengthRounding.TwentyFiveMm,
+                               bool? roundAsCode = DefaultRoundAsCode,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
                                double projection = double.NaN, double embedment = double.NaN,
@@ -750,7 +742,7 @@ namespace mbi.rebarx.core
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
-            CutLengthRounding = cutLengthRounding;
+            RoundAsCode = roundAsCode;
             BarShapeReference = barShapeReference;
             KeyPlanPiles = keyPlanPiles;
             Cover = cover;
@@ -817,13 +809,46 @@ namespace mbi.rebarx.core
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
         public SpiralEndTurns SpiralEndTurns { get; }
 
-        /// <summary>The step every bar's cut length is rounded up to.</summary>
-        public CutLengthRounding CutLengthRounding { get; }
+        /// <summary>
+        /// Whether the schedule rounds as its bar-shapes reference says (#1556: the owner's check box beside the code,
+        /// -7964274316, ticked in a new project, -7964322326): every cut length up to the reference's
+        /// <see cref="BarShapes.LengthStep"/>, and every dimension in mm to its <see cref="BarShapes.DimensionStep"/>
+        /// (<see cref="DimensionStep"/>). False takes the place of #670's 1 mm step: the cut lengths go up to the whole mm,
+        /// so that no bar is short, and the dimensions stay as they are worked out. Null is a box neither ticked nor cleared:
+        /// V-01 refuses it, as it refused #670's step outside its choices, and stops every bar, so no length is rounded by it.
+        /// </summary>
+        public bool? RoundAsCode { get; }
 
-        /// <summary>That step, mm (<see cref="BarCutting.Step"/>).</summary>
+        /// <summary>
+        /// The box a new project is made with, and the box a blank cell reads as: ticked (#1556, the owner's
+        /// «مُعلَّمة (مُوصى به)», -7964322326). One decider: Settings writes it at creation, the reading gives it a blank cell,
+        /// and a project that gives no box takes it.
+        /// </summary>
+        public const bool DefaultRoundAsCode = true;
+
+        /// <summary>
+        /// The step every bar's cut length is rounded up to, mm: the reference's <see cref="BarShapes.LengthStep"/> while
+        /// <see cref="RoundAsCode"/> is true, else 1. A bar's count does not change with it (#670).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <see cref="RoundAsCode"/>, with a <see cref="BarShapeReference"/> RebarX does not have.
+        /// </exception>
         public int CutLengthStep
         {
-            get { return BarCutting.Step(CutLengthRounding); }
+            get { return RoundAsCode == true ? BarShapes.LengthStep(BarShapeReference) : 1; }
+        }
+
+        /// <summary>
+        /// The step the schedule's dimensions in mm go to: the reference's <see cref="BarShapes.DimensionStep"/> while
+        /// <see cref="RoundAsCode"/> is true, else 0, for dimensions left as they are worked out (#1556). Each goes to the multiple
+        /// on the side that keeps its bar in place: the schedule says which (<see cref="PileSchedule.Build"/>).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">
+        /// <see cref="RoundAsCode"/>, with a <see cref="BarShapeReference"/> RebarX does not have.
+        /// </exception>
+        public int DimensionStep
+        {
+            get { return RoundAsCode == true ? BarShapes.DimensionStep(BarShapeReference) : 0; }
         }
 
         /// <summary>The standard the bar shapes are read from; a value outside the enum is refused.</summary>

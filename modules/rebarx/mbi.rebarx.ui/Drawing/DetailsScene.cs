@@ -294,9 +294,9 @@ namespace mbi.rebarx.ui.drawing
             lines.Add(new Arc(entity, centre, (r - LapInsideMm) * paper.Mm, start, sweep, stroke));
 
             // s2:755-766, decision 5: the lap's arc dimension 9 mm outside the ring, its text outside the arc (the owner's QB1
-            // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it), written as MainBarsScene writes a lap.
-            string lap = "LAP " + b.ToString("0", CultureInfo.InvariantCulture) + " mm ("
-                         + (b / bar).ToString("g", CultureInfo.InvariantCulture) + "\u00D8)";
+            // on #1338, «Outside (Recommended)», which replaces s2:768's text inside it). Its words are B, then the lap Settings
+            // asks for, which B meets (BarLabels.RingLap; the owner's «LAP 770 mm (48Ø)» on #1556, 2026-12-23).
+            string lap = BarLabels.RingLap(b, type.RingLapInBars);
             dims.Add(new ArcDimension(entity, centre, r * paper.Mm, start, sweep, LapOutMm * paper.Mm, lap, TextMm, SizeUnit.Paper,
                                       PileRoles.Annotation));
 
