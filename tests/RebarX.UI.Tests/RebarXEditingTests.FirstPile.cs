@@ -96,18 +96,20 @@ namespace RebarX.UI.Tests
             }
 
             [Fact]
-            public void A_name_taken_out_again_keeps_the_table_and_the_cursor()
+            public void A_first_type_deleted_unfinished_keeps_the_table_for_the_next()
             {
                 WithEmptyProject((rig, store) =>
                 {
                     TableEditor types = AddFirstType(rig);
                     Keyed(rig, "101");
                     Press(rig, Keys.Tab);
-                    types.CurrentCell = types.Rows[0].Cells[types.CurrentCell.OwningRow.Cells.Cast<DataGridViewCell>().First(c => c.Visible && !c.ReadOnly).ColumnIndex];
-                    Press(rig, Keys.Delete);
+                    store.Tables.DeleteRows(RebarXTables.PileTypes, new[] { new RowRef("101", Sheet.HeaderRow + 1) });
+                    store.Changed(PileTables.Types);
+                    Pump(rig);
                     Assert.False(types.IsDisposed);
                     Assert.Same(types, FocusedGrid(rig));
                     Assert.Null(rig.Content.CageType);
+                    ((TableView)types.Parent).GoToNewRowLine();
                     Keyed(rig, "102");
                     Press(rig, Keys.Tab);
                     Assert.Same(types, FocusedGrid(rig));
