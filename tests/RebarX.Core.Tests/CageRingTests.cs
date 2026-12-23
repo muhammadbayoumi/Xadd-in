@@ -20,11 +20,11 @@ namespace RebarX.Core.Tests
             Assert.Empty(schedule.Issues);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             ExpectRings(p1.Rings,
-                        ("P1-04", 0, 16, 774),
-                        ("P1-04", 2500, 16, 774),
-                        ("P1-04", 5000, 16, 774),
-                        ("P1-04", 7500, 16, 774),
-                        ("P1-04", 10000, 16, 774),
+                        ("P1-04", 75, 16, 774),
+                        ("P1-04", 2575, 16, 774),
+                        ("P1-04", 5075, 16, 774),
+                        ("P1-04", 7575, 16, 774),
+                        ("P1-04", 10075, 16, 774),
                         ("P1-04", 12000, 16, 774));
             MatchesSchedule(p1);
         }
@@ -39,11 +39,11 @@ namespace RebarX.Core.Tests
             Assert.Empty(schedule.Issues);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             ExpectRings(p1.Rings,
-                        ("P1-05", 0, 16, 764),
-                        ("P1-05", 2500, 16, 764),
-                        ("P1-05", 5000, 16, 764),
-                        ("P1-06", 7500, 16, 774),
-                        ("P1-06", 10000, 16, 774),
+                        ("P1-05", 75, 16, 764),
+                        ("P1-05", 2575, 16, 764),
+                        ("P1-05", 5075, 16, 764),
+                        ("P1-06", 7575, 16, 774),
+                        ("P1-06", 10075, 16, 774),
                         ("P1-06", 12000, 16, 774));
             MatchesSchedule(p1);
         }
@@ -65,9 +65,9 @@ namespace RebarX.Core.Tests
             Assert.Empty(schedule.Issues);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             ExpectRings(p1.Rings,
-                        ("P1-04", 0, 16, 774),
-                        ("P1-04", 2500, 16, 774),
-                        ("P1-04", 5000, 16, 774),
+                        ("P1-04", 75, 16, 774),
+                        ("P1-04", 2575, 16, 774),
+                        ("P1-04", 5075, 16, 774),
                         ("P1-04", 6000, 16, 774),
                         ("P1-05", 8500, 16, 774),
                         ("P1-05", 11000, 16, 774),
@@ -82,7 +82,7 @@ namespace RebarX.Core.Tests
             {
                 Rings = new List<RingZoneRow>
                 {
-                    new RingZoneRow(0, "P1", 0, 6000, 16, 2500),        // 0, 2500, 5000, 6000
+                    new RingZoneRow(0, "P1", 0, 6000, 16, 2500),        // 75, 2575, 5075, 6000
                     new RingZoneRow(1, "P1", 6000, 12000, 12, 2000),    // 8000, 10000, 12000
                 },
             };
@@ -93,9 +93,9 @@ namespace RebarX.Core.Tests
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             // 830 - 2 x 20 - 16 = 774; 830 - 2 x 20 - 12 = 778.
             ExpectRings(p1.Rings,
-                        ("P1-04", 0, 16, 774),
-                        ("P1-04", 2500, 16, 774),
-                        ("P1-04", 5000, 16, 774),
+                        ("P1-04", 75, 16, 774),
+                        ("P1-04", 2575, 16, 774),
+                        ("P1-04", 5075, 16, 774),
                         ("P1-04", 6000, 16, 774),
                         ("P1-05", 8000, 12, 778),
                         ("P1-05", 10000, 12, 778),

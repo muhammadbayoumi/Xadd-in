@@ -1929,7 +1929,9 @@ namespace mbi.rebarx.core
         /// (<see cref="mbi.rebarx.core.SpiralEndTurns"/>). Each zone's turns and spiral length go into <paramref name="results"/>
         /// (#1422). Where the schedule rounds as the code says, the helix is the one its dimensions give (#1556): A, the outside
         /// diameter, up to the dimension step, so the spiral still goes round the longitudinal bars; B, the pitch, down to it, so
-        /// the turns are never further apart than the zone says; and the turns and lengths from those two.
+        /// the turns are never further apart than the zone says; and the turns and lengths from those two. The first turn starts
+        /// <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561): a zone that ends at that level or
+        /// above it makes no turn, and the spiral's top end is then the next zone's.
         /// </summary>
         private IEnumerable<Pending> SpiralBars(List<PileZoneRow> zones, double inner,
                                                 Dictionary<PileZoneRow, (double Turns, double Length)> results)
@@ -1937,9 +1939,12 @@ namespace mbi.rebarx.core
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
-            for (int i = 0; i < zones.Count; i++)
+            foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = (0, 0);
+            List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+            for (int i = 0; i < wound.Count; i++)
             {
-                PileZoneRow zone = zones[i];
+                PileZoneRow zone = wound[i];
+                double from = FirstTransverse(zone);
                 double ds = zone.Bar;
                 // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
                 // or to nothing: it stays as given there.
@@ -1948,7 +1953,7 @@ namespace mbi.rebarx.core
                 if (pitch <= ds) pitch = given;
                 double outside = DimensionUp(inner + 2 * ds);
                 double perTurn = BarCutting.HelixTurn(BarCutting.HelixCentreDiameter(outside - 2 * ds, ds), pitch);
-                double turns = (zone.To - zone.From) / pitch + (i == 0 ? extra : 0) + (i == zones.Count - 1 ? extra : 0);
+                double turns = (zone.To - from) / pitch + (i == 0 ? extra : 0) + (i == wound.Count - 1 ? extra : 0);
                 double total = turns * perTurn;
                 results[zone] = (turns, total);
                 BarRun cut = BarCutting.Cut(total, stock, LapLength(BarRole.Spiral, ds), _step);
@@ -1956,17 +1961,27 @@ namespace mbi.rebarx.core
                 {
                     int full = BarCutting.RoundUp(stock, _step);
                     bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, full, cut.FullBars,
-                                         outside, pitch, full / perTurn, zone.From, zone.To) { Zone = zone });
+                                         outside, pitch, full / perTurn, from, zone.To) { Zone = zone });
                 }
                 bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1,
-                                     outside, pitch, cut.LastLength / perTurn, zone.From, zone.To) { Zone = zone });
+                                     outside, pitch, cut.LastLength / perTurn, from, zone.To) { Zone = zone });
             }
             return bars;
         }
 
         /// <summary>
+        /// Where a spiral or ring zone's first bar sits, mm down from the pile head: the zone's start, and no less than
+        /// <see cref="PilePreferences.FirstTransverseBelowHead"/> (#1561, issuecomment-7965409129).
+        /// </summary>
+        private static double FirstTransverse(PileZoneRow zone)
+        {
+            return Math.Max(zone.From, PilePreferences.FirstTransverseBelowHead);
+        }
+
+        /// <summary>
         /// Each ring zone whose values are valid, with its rings, spread as <see cref="mbi.rebarx.core.RingDistribution"/>
-        /// says; a ring on a zone boundary belongs to the zone above. With that option refused, no ring has a place.
+        /// says; a ring on a zone boundary belongs to the zone above. The first ring is <see cref="FirstTransverse"/>'s, so a
+        /// zone that ends above that level has none (#1561). With that option refused, no ring has a place.
         /// </summary>
         private Dictionary<PileZoneRow, List<double>> RingPositions(List<PileZoneRow> zones, TypeState type)
         {
@@ -1981,8 +1996,13 @@ namespace mbi.rebarx.core
                     continue;
                 }
                 List<double> at = Spread(zone);
+                if (at.Count == 0)
+                {
+                    positions[zone] = at;
+                    continue;
+                }
                 double bottom = at[at.Count - 1];
-                if (last.HasValue && Math.Abs(zone.From - last.Value) < Tol) at.RemoveAt(0);
+                if (last.HasValue && Math.Abs(at[0] - last.Value) < Tol) at.RemoveAt(0);
                 last = bottom;
                 positions[zone] = at;
             }
@@ -1996,24 +2016,26 @@ namespace mbi.rebarx.core
         /// </summary>
         private List<double> Spread(PileZoneRow zone)
         {
-            double length = zone.To - zone.From;
+            double from = FirstTransverse(zone);
+            double length = zone.To - from;
             double spacing = ((RingZoneRow)zone).Spacing;
             var at = new List<double>();
+            if (length < -Tol) return at;       // the zone ends above the first ring's level
             if (_preferences.RingDistribution == RingDistribution.EvenWithBothEnds)
             {
                 int intervals = (int)Math.Ceiling((length - Tol) / spacing);
                 if (intervals < 1)
                 {
-                    at.Add(zone.From);
+                    at.Add(from);
                     return at;
                 }
                 for (int i = 0; i <= intervals; i++)
-                    at.Add(zone.From + length * i / intervals);
+                    at.Add(from + length * i / intervals);
                 return at;
             }
             int count = (int)Math.Floor((length + Tol) / spacing) + 1;
             for (int i = 0; i < count; i++)
-                at.Add(zone.From + i * spacing);
+                at.Add(from + i * spacing);
             if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < zone.To - Tol)
                 at.Add(zone.To);
             return at;
