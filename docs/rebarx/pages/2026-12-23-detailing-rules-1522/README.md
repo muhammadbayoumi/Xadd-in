@@ -82,3 +82,19 @@ Both are the recommended options: one detailing reference, chosen in Settings, a
 - **Against the reading above of 25.7.3.1(b):** 25.7.3.3 exempts deep foundations by name, and 25.7.3.1 does not. This was not on the
   page when the owner answered. The 75 mm cap would warn on all 19 types here, so it is not in the spec, and the question is with the
   coordinator.
+
+## Correction, 2026-12-23: a pile's wound bar can be a tie
+
+The reading above of 25.7.3.1(b) was weak, and the page did not say why the cap need not apply. The code does:
+
+- 13.4.4.1.1(e) allows a pile ties or spirals, and names continuously wound ties, with one extra turn at each end.
+- R25.7.2.3 calls a circular wound bar that does not meet 25.7.3 a tie. Its spacing is then 25.7.2.1(b)'s, which
+  13.4.4.1.1(f) asks for only where the main steel is needed for compression and passes 1 %.
+
+`python -P spec/ties1522.py <facts.json>` counts both readings. As ties, 0 of the study's 19 types and 0 of the printed cases' 16
+exceed the spacing. Under the 75 mm cap, all 19 and all 16 warn.
+
+Read as a tie, the spec's D-01, D-04, D-05 and D-06 take other limits, and a spacing rule joins them: the table is on #1522, comment
+-7986128139. The page's 5 ACI warnings would then be 3. The page itself is unchanged, and stands as the owner saw it.
+
+Waits on muhammadbayoumi/Xadd-in#1522: which reading the build takes.
