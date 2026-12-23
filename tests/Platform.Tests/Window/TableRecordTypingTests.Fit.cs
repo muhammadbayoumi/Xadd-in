@@ -172,6 +172,17 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_fit_leaves_out_the_room_kept_at_the_page_s_edge()
+        {
+            With(1000, (store, table) =>
+            {
+                table.Record.EdgeRoom = 40;
+                int[] widths = Widths(table);
+                Assert.Equal((table.Record.ClientSize.Width - 40 - widths[0] - widths[2]) / 2, widths[1]);
+            }, (Grade, Sentence));
+        }
+
+        [Fact]
         public void A_sentence_in_a_number_s_cell_leaves_every_column_in_view()
         {
             With(1000, (store, table) => Assert.True(Widths(table).Sum() < table.Record.ClientSize.Width, string.Join(" ", Widths(table))), (Stock, Sentence));

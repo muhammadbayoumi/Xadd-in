@@ -316,6 +316,7 @@ namespace mbi.platform.window
                 if (_edgeRoom == value) return;
                 _edgeRoom = value;
                 PerformLayout();
+                FitColumns();
             }
         }
 
@@ -989,7 +990,7 @@ namespace mbi.platform.window
                 }
             unit = Math.Max(unit, words);
             if (_loading) unit = Math.Max(unit, SkeletonBlock.MinimumWidth(_dpi));
-            int left = ClientSize.Width - widths[ColumnName];
+            int left = ClientSize.Width - _edgeRoom - widths[ColumnName];
             widths[ValueName] = Math.Max(whole, Math.Min(value, (left - unit) / 2));
             // In a narrow page Source gives way first, then Unit's lists, which wrap at their spaces down to their widest word.
             unit = Math.Max(words, Math.Min(unit, left - widths[ValueName]));
