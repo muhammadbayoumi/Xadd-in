@@ -235,7 +235,7 @@ namespace RebarX.Core.Tests
             PileTypeSchedule type = Expect.Type(input.Build(), "P1");
             CageZone top = type.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 0);
             CageZone bottom = type.Zones.Single(z => z.Table == PileTables.Spiral && z.To == 18000);
-            Assert.Equal(3000 / 100.0 + 1.5, top.Turns.Value, 9);
+            Assert.Equal((3000 - 75) / 100.0 + 1.5, top.Turns.Value, 9);
             Assert.Equal(15000 / 150.0 + 1.5, bottom.Turns.Value, 9);
             Assert.Contains("THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                             SheetNotes.Lines(type, input.Preferences, None));

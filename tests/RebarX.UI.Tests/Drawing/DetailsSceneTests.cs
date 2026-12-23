@@ -195,7 +195,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Label[] spiral = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 05, 06   1:10", "(05) \u00B7 9 H12 \u00B7 L = 12,000", "(06) \u00B7 1 H12 \u00B7 L = 1,249" },
+            Assert.Equal(new[] { "SPIRAL 05, 06   1:10", "(05) \u00B7 8 H12 \u00B7 L = 12,000", "(06) \u00B7 1 H12 \u00B7 L = 10,083" },
                          spiral.Select(l => l.Text));
             // s2:730-732: the first label 9.5 mm under A's line, the next 5.2 mm under it, each at x = 0.
             At(0, -4.5 * Mm, spiral[0].Anchor);
@@ -323,7 +323,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(dims, d => Near(3.5, d.Size));
 
             Label[] texts = LayerOf(spiral, "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 05, 06   1:20", "(05) \u00B7 9 H12 \u00B7 L = 12,000", "(06) \u00B7 1 H12 \u00B7 L = 1,249" },
+            Assert.Equal(new[] { "SPIRAL 05, 06   1:20", "(05) \u00B7 8 H12 \u00B7 L = 12,000", "(06) \u00B7 1 H12 \u00B7 L = 10,083" },
                          texts.Select(l => l.Text));
             At(0, -4.5 * Mm20, texts[0].Anchor);
             At(0, -(24 + 7 + 9.5) * Mm20, texts[1].Anchor);

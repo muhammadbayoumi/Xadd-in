@@ -103,6 +103,7 @@ namespace mbi.rebarx.ui
         private readonly Action _checkAgain;
         private readonly Func<bool> _cageShowsTypes;
         private readonly EditService _edits;
+        private readonly Func<IReadOnlyList<string>> _notRead;
         private FindingsList _list;
         private bool _disposed;
 
@@ -115,9 +116,11 @@ namespace mbi.rebarx.ui
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
         /// <param name="cageShowsTypes">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
         /// <param name="edits">The service that reads the tables, whose first read the checks wait for; null: they were read.</param>
+        /// <param name="notRead">The ids of the tables the checks ran without (#1805), asked at each count; null: none.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
                                  Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain,
-                                 Func<bool> cageShowsTypes = null, EditService edits = null)
+                                 Func<bool> cageShowsTypes = null, EditService edits = null,
+                                 Func<IReadOnlyList<string>> notRead = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -128,6 +131,7 @@ namespace mbi.rebarx.ui
             _checkAgain = checkAgain;
             _cageShowsTypes = cageShowsTypes ?? (() => false);
             _edits = edits;
+            _notRead = notRead ?? (() => new string[0]);
             if (Unread) _edits.ModelChanged += OnTablesRead;
             Tab = new SideTab(TabId, TabTitle);
             Item = new StatusItem(TabId, CheckingText, StatusTone.Neutral, opensTab: TabId);
@@ -322,13 +326,20 @@ namespace mbi.rebarx.ui
                     text = ChecksFailedText;
                     tone = StatusTone.Error;
                 }
+                else if (errors == 0 && warnings == 0 && _notRead() is IReadOnlyList<string> notRead && notRead.Count > 0)
+                {
+                    // Nothing was found, but the checks ran without a table, which its own page says (#1805): the words name it, with
+                    // no sign, as concept v26 gives a workbook with no RebarX tables its quiet dot (v26.html:406).
+                    text = NotChecked(notRead);
+                    tone = StatusTone.Neutral;
+                }
                 else
                 {
                     string words = Words(errors, warnings);
                     text = words.Length > 0 ? words : NoErrorsText;
                     // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-35, FR-X20).
-                    // The owner gave every green mark a check sign (D11, #1438 -7982205608); its colour is #1683's. The window
-                    // draws it for this tone (#1683); until then Success is drawn as Neutral, words alone (StatusLine.KindOf).
+                    // The owner gave every green mark a check sign (D11, #1438 -7982205608), which the window draws for this tone in
+                    // the pack's green (#1683).
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
                 }
             }
@@ -361,6 +372,10 @@ namespace mbi.rebarx.ui
             }
             if (words != null) list.Say(words);
         }
+
+        // The one table by its name, "Rings not checked", or how many there are.
+        private string NotChecked(IReadOnlyList<string> tableIds) =>
+            (tableIds.Count == 1 ? TableName(tableIds[0]) : tableIds.Count + " tables") + " not checked";
 
         // A table as the words name it: its caption on its page, else its page's title.
         private string TableName(string tableId)
