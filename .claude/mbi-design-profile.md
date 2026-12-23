@@ -185,15 +185,7 @@ short:
   - **the loading skeleton** in a page (C), in place of a progress bar: «هيكل رمادي
     (Supabase)», because it is Supabase's base (`ds/components/skeleton.mdx@86c813ec:3`). The
     same skeleton covers the editable grid (W-S7) while its table is read from Excel, with the
-    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806). A list in
-    the side pane (D), such as Issues, waits under it too (#1438's Q6 A, issuecomment-7981943020,
-    the coordinator's ruling);
-  - **the Issues tab's rows** (`FindingsList`, #1438, 2026-12-23): each issue in full, its words
-    wrapped, over its place and, where known, what happens if it stands, with its sign at the start and a
-    chevron at the end. The whole row is the press. No native list wraps rows of different
-    heights beside a sign. A `DataGridView` keeps the selection, scrolling, keyboard and UI
-    Automation; only the drawing is the window's. «موافق على الأربعة» (Q1 with Q5 A and D10 A,
-    issuecomment-7982205608). The tab itself shows its name alone, with no count (Q2 A);
+    column headers kept: «نعم، نفس الهيكل (مُوصى به)» (#147 issuecomment-7748702806);
   - **the switch** in Settings (F3), 36 × 20, Clay's #257DE0 when on: «مفتاح مرسوم أزرق
     (مُوصى به)», because Windows has no native switch. It keeps Space and UI Automation's
     Toggle pattern. In Mint it is Supabase's brand600 #097C4F when on, in both modes, since
