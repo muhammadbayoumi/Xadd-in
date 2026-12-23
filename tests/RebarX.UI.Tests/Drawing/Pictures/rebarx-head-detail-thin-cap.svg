@@ -69,6 +69,13 @@
 <polyline points="167.8,24 175.8,32" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-01"/>
 <polyline points="167.8,424 175.8,432" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-01"/>
 <text x="169.8" y="228" font-size="13.23" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" transform="rotate(-90 169.8 228)" data-role="drawing.annotation" data-entity="bar:P1-01"><tspan x="169.8" dy="0em">1000</tspan></text>
+<polyline points="257.2,428 165.8,428" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="257.2,458 165.8,458" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="171.8,428 171.8,458" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="167.8,424 175.8,432" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="167.8,454 175.8,462" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="171.8,443 171.8,510" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<text x="171.8" y="510" font-size="13.23" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="171.8" dy="0em">75</tspan></text>
 <text x="28" y="693.2" font-size="18.9" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   1:20</tspan></text>
 </g>
 <g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
@@ -111,6 +118,7 @@
 <rect x="412.2" y="601.2" width="89.4" height="0"/>
 <rect x="28" y="218" width="64" height="240"/>
 <rect x="171.8" y="28" width="80" height="400"/>
+<rect x="171.8" y="428" width="87.4" height="82"/>
 </g>
 <text x="28" y="727.2" font-size="12" fill="#2b2b2b">The pile head of a 600 mm pile under a 600 mm cap</text>
 <text x="28" y="743.2" font-size="11" fill="#6b6b6b">extents [-0.76, -0.663 .. 1.308, 1] m; local origin (0, 0); vertical exaggeration 1; bounds dashed</text>
