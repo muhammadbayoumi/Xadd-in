@@ -1,6 +1,6 @@
 **#1438, stage 4 again: the round 6 sheet** (data entry 8, 2026-12-23). It answers stage 5 round 5 (-7971398817).
 - The build is `claude/1438-issues-tab` at c57bc4af (PR #1599, draft).
-- The mock-up is `mock/1438-issues` at fbfa68c8, and this sheet with its scripts at in the commit that adds this file (`docs/rebarx/pages/2026-12-22-issues-tab-wip/`). It never merges. It merges the build and adds only:
+- The mock-up is `mock/1438-issues` at fbfa68c8, and this sheet with its scripts in the commit that adds this file (`docs/rebarx/pages/2026-12-22-issues-tab-wip/`). It never merges. It merges the build and adds only:
   - the options' looks;
   - the states;
   - the logs that time them.
