@@ -80,6 +80,20 @@ namespace mbi.rebarx.ui
 
         internal const string UndoNoticeCloseText = "Got it";
 
+        /// <summary>What Cage's page says under «No pile types yet.» (#1885).</summary>
+        internal const string CageEmptyDetail = "Cage holds the bars of a pile type, so a type comes first.";
+
+        internal const string CageEmptyActionId = "rebarx.cage.add-type";
+
+        /// <summary>Pile types' banner once its first type is whole, which leads on to that type's bars in Cage (#1885).</summary>
+        internal const string CageNextId = "rebarx.cage-next";
+
+        internal static string CageNext(string type) => type + " has no bars yet. Type its zones in Cage (Ctrl+Enter).";
+
+        internal const string CageNextActionId = "rebarx.cage-next.go";
+
+        internal const string CageNextAction = "Go to Cage";
+
         /// <summary>
         /// The Warning on Cage's page where Pile types was not read, which says why Cage draws no row of pile types (#1299 part
         /// c, ruling 6). Its words are those Pile types' own page says it with under its headers (RebarXContent.Unread).
