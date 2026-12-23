@@ -26,6 +26,24 @@ namespace RebarX.UI.Tests.Drawing
                 // On a 600 mm pile a ring of 20 mm bar is all lap (#1456): one of 12 mm there.
                 new[] { new RingZoneRow(0, "P1", 0, 18000, diameter < 1000 ? 12 : 20, 2000) });
 
+        // One pile type of one run of 26 main bars, for the inputs Type does not take: the head's embedment, mm, the bars' size,
+        // whose projection is 40 diameters, how many of them are bundled, and the spiral's first zone, mm.
+        private static PileTypeSchedule Other(double diameter, double cage, double? cap, double embedment, double bar, double perBundle = 1, double spiral = 0,
+                                              double first = 0)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
+                first > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, first, 26, bar), new LongitudinalZoneRow(1, "P1", first, cage, 13, bar) }
+                          : new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 26, bar, barsPerBundle: perBundle) },
+                spiral > 0 ? new[] { new SpiralZoneRow(0, "P1", 0, spiral, 12, 100), new SpiralZoneRow(1, "P1", spiral, cage, 16, 100) }
+                           : new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) },
+                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -2.6 - cage / 1000, cap: cap.HasValue ? "PC1" : null) },
+                cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
+            return PileSchedule.Build(project).Types.Single();
+        }
+
         private static PlatformSheet Sheet(PileTypeSchedule type)
             => RebarXSheet2.Of(type, new TitleBlock("[Legal owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null),
                                new[] { "ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE." }, 3, "v1");
@@ -49,6 +67,46 @@ namespace RebarX.UI.Tests.Drawing
         {
             Viewport detail = Detail(Pile(diameter, cap));
             Near(ratio, detail.Transform.Ratio);
+            AssertStandsInside(detail);
+        }
+
+        [Theory]
+        // Each of these printed a sheet 2 before it had this detail, and has to print one with it (#1794's review).
+        [InlineData(1000.0, 12000.0, 1900.0, 300.0, 25.0, 0.0, 0.0, 50.0)]      // the callouts under a deep soffit pass the slot at 1:20
+        [InlineData(1200.0, 12000.0, 1500.0, 300.0, 40.0, 0.0, 0.0, 50.0)]      // 1600 mm of projection over the same soffit
+        [InlineData(2000.0, 18000.0, 4550.0, 100.0, 25.0, 0.0, 0.0, 100.0)]     // the same at 1:50
+        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 100.0, 300.0, 50.0)]  // four callouts, beside a first run of 300 mm
+        [InlineData(1500.0, 12000.0, null, 0.0, 50.0, 0.0, 0.0, 50.0)]          // on the elevation, the name over 2000 mm of projection
+        public void A_sheet_that_printed_without_the_detail_prints_with_it(double diameter, double cage, double? cap, double embedment, double bar,
+                                                                           double spiral, double first, double ratio)
+        {
+            PlatformSheet sheet = Sheet(Other(diameter, cage, cap, embedment, bar, spiral: spiral, first: first));
+            Viewport detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            Near(ratio, detail.Transform.Ratio);
+            AssertStandsInside(detail);
+            AssertNamedInside(sheet.Find(RebarXSheet2.ElevationId));
+        }
+
+        [Fact]
+        public void A_bundle_s_bars_stand_side_by_side_at_its_place_as_the_section_draws_them()
+        {
+            // 13 bundles of two H25: 13 places round the cage, not 26, and all 26 bars counted in their name.
+            PileTypeSchedule type = Other(1200, 12000, 1500, 75, 25, perBundle: 2);
+            PlatformSheet sheet = Sheet(type);
+            Viewport detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            double[] round = SectionBars(sheet);
+            Assert.Equal(26, round.Length);
+            Assert.Equal(round, Drawn<Polyline>(detail, "head.bar.").Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
+            Assert.Contains(Texts(detail), t => t.EndsWith(" \u00B7 26 H25", StringComparison.Ordinal));
+        }
+
+        // The places across the pile of the bars section A draws, each once, from the left.
+        private static double[] SectionBars(PlatformSheet sheet)
+            => sheet.Find("section-A").Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
+                .Select(m => Math.Round(m.Point.X, 6)).Distinct().OrderBy(x => x).ToArray();
+
+        private static void AssertStandsInside(Viewport detail)
+        {
             Near(1, detail.Scene.VerticalExaggeration);
             Near(177.88, detail.Paper.Width);
             Near(114.25, detail.Paper.Height);
@@ -66,7 +124,7 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.False(Math.Min(words[i].Box.MaxX, words[j].Box.MaxX) - Math.Max(words[i].Box.MinX, words[j].Box.MinX) > 1e-6
                                  && Math.Min(words[i].Box.MaxY, words[j].Box.MaxY) - Math.Max(words[i].Box.MinY, words[j].Box.MinY) > 0.35,
                                  words[i].Text + " meets " + words[j].Text);
-            Assert.Contains("DETAIL: PILE HEAD   1:" + ratio, Texts(detail));
+            Assert.Contains("DETAIL: PILE HEAD   1:" + detail.Transform.Ratio.ToString("0"), Texts(detail));
         }
 
         [Fact]
@@ -110,10 +168,7 @@ namespace RebarX.UI.Tests.Drawing
             Polyline[] bars = Drawn<Polyline>(detail, "head.bar.").ToArray();
             Assert.All(bars, b => Near(1.0, b.Points.Max(p => p.Y)));
             Assert.All(bars, b => Near(1.25, b.Stroke.Width));
-            Scene section = Sheet(type).Find("section-A").Scene;
-            double[] round = section.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
-                .Select(m => Math.Round(m.Point.X, 6)).Distinct().OrderBy(x => x).ToArray();
-            Assert.Equal(round, bars.Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
+            Assert.Equal(SectionBars(Sheet(type)), bars.Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
 
             // The spiral's front solid and its back dashed at 0.7 of it, a 100 mm pitch from the cut-off down.
             Polyline[] spiral = Drawn<Polyline>(detail, "head.spiral").ToArray();
@@ -161,6 +216,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1200.0, 1500.0)]
         [InlineData(600.0, 600.0)]
         [InlineData(1200.0, null)]
+        [InlineData(1200.0, 600.0)]      // the bars pass through the cap: the box holds their tops too
         public void The_elevation_boxes_what_the_detail_shows_and_names_it(double diameter, double? cap)
         {
             PileTypeSchedule type = Pile(diameter, cap);
@@ -173,12 +229,19 @@ namespace RebarX.UI.Tests.Drawing
             Bounds pile = Drawn<Polygon>(detail, "head.concrete").First().Bounds;             // the pile the detail draws
             Assert.True(box.Bounds.MinX < pile.MinX && box.Bounds.MaxX > pile.MaxX);
             Assert.True(box.Bounds.MinY < pile.MinY && box.Bounds.MaxY > pile.MaxY);
+            if (!cap.HasValue || cap < 1000) Assert.True(box.Bounds.MaxY > 1.0 , "the bars' tops");
+            AssertNamedInside(elevation);
+            // The old words named a detail that no drawing had.
+            Assert.DoesNotContain(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("SEE DETAIL", StringComparison.Ordinal));
+        }
+
+        private static void AssertNamedInside(Viewport elevation)
+        {
+            Layer named = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head");
             Label name = Assert.Single(named.Primitives.OfType<Label>());
             Assert.Equal("DETAIL: PILE HEAD", name.Text);
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             Assert.True(elevation.Paper.Contains(RebarXSheet2Tests.OnPaper(elevation, name, font)));
-            // The old words named a detail that no drawing had.
-            Assert.DoesNotContain(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("SEE DETAIL", StringComparison.Ordinal));
         }
     }
 }

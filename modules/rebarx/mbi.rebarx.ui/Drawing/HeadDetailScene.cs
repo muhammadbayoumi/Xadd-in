@@ -37,9 +37,6 @@ namespace mbi.rebarx.ui.drawing
         // The callouts, mm: their texts right of the pile's face, the first this far under the soffit, clear of its hung text.
         private const double CalloutOutMm = 7, CalloutDownMm = 7.5;
 
-        // Under the soffit, mm: to the third callout's line, the ring's, the spiral's and the bars', and to its text's foot.
-        private const double CalloutsMm = CalloutDownMm + 2 * DetailParts.RowMm + 1, CalloutsFootMm = CalloutsMm + 2;
-
         /// <summary>The scale and the extents the detail is drawn with in its slot.</summary>
         internal sealed class Plan
         {
@@ -57,8 +54,8 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// How the detail is drawn in a slot of the size given: at the finest scale whose cap, levels and dimensions the slot
-        /// holds. The cap is drawn one pile diameter each side of the axis (s2, s10.CAP_HALF = D), or as far as the slot goes.
+        /// How the detail is drawn in a slot of the size given: at the finest scale whose cap, levels, dimensions and callouts the
+        /// slot holds. The cap is drawn one pile diameter each side of the axis (s2, s10.CAP_HALF = D), or as far as the slot goes.
         /// </summary>
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
         {
@@ -71,12 +68,31 @@ namespace mbi.rebarx.ui.drawing
                 double pile = type.Row.Diameter / 2 / ratio, below = (heightMm - TopMm - FootMm) * ratio - over;
                 double half = type.Cap == null ? pile + BesideMm : Math.Min(type.Row.Diameter / ratio, room / 2);
                 half = Math.Max(half, pile + BesideMm);
-                if ((below < least || 2 * half > room) && ratio != Ratios[Ratios.Length - 1]) continue;
-                double embedded = (type.Cap?.Embedment ?? 0) / ratio;
-                double drawn = Math.Min(Math.Min(below, Math.Max(LeastBelow, (embedded + CalloutsMm) * ratio)), deepest);
-                return new Plan { Ratio = ratio, Half = half, Below = drawn, Foot = Math.Max(drawn / ratio + FootMm, embedded + CalloutsFootMm) };
+                bool last = ratio == Ratios[Ratios.Length - 1];
+                if ((below < least || 2 * half > room) && !last) continue;
+                // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
+                double embedded = (type.Cap?.Embedment ?? 0) / ratio, drawn = least, callouts;
+                for (int count = 0; ; )
+                {
+                    int now = CalloutCount(type, ratio, drawn);
+                    callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
+                    if (now == count) break;
+                    count = now;
+                    drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
+                }
+                double foot = Math.Max(drawn / ratio, callouts) + FootMm;
+                if (foot + over / ratio + TopMm > heightMm + 1e-6 && !last) continue;
+                return new Plan { Ratio = ratio, Half = half, Below = drawn, Foot = foot };
             }
             throw new InvalidOperationException("The last scale is always taken.");
+        }
+
+        // How many callouts the detail has with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
+        private static int CalloutCount(PileTypeSchedule type, double ratio, double below)
+        {
+            var paper = new DetailParts.Paper(ratio);
+            return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below).Callouts.Count
+                   + DetailParts.BarsAt(type, 0).Select(b => b.Bar.Bar).Distinct().Count();
         }
 
         /// <summary>Where the scene's origin, the pile's axis at the cut-off, stands in the slot: the detail at its left, its name on its foot.</summary>
@@ -145,7 +161,10 @@ namespace mbi.rebarx.ui.drawing
                                     RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
             }
             if (projection > 0)
-                notes.Add(Dim(new EntityRef(PileEntities.Bar, bars[0].Bar.Mark), paper, bars.Min(b => b.X) / sc, projection / sc, 0, ProjectionOutMm, projection));
+            {
+                (CageBar highest, double x) = bars.Where(b => -b.Bar.From >= projection - BarCutting.Tolerance).OrderBy(b => b.X).First();
+                notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, projection / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
+            }
             notes.Add(new Label(pile, paper.P(-half - ThicknessOutMm, -plan.Foot + 0.5), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("head.texts", PileRoles.Annotation, notes, 1));
@@ -161,19 +180,22 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="ratio">The elevation's scale across, as 1:this.</param>
         /// <param name="exaggeration">Its vertical exaggeration.</param>
         /// <param name="reach">How far from the axis its box lets it draw, mm of the model.</param>
-        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, double ratio, double exaggeration, double reach)
+        /// <param name="room">How far over the cut-off its box lets it draw, mm of paper.</param>
+        internal static Layer OnElevation(PileTypeSchedule type, Plan plan, double ratio, double exaggeration, double reach, double room)
         {
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double mm = ratio / 1000, up = mm / exaggeration;                                  // a mm of paper, in metres
             Point2 P(double x, double y) => new Point2(x * mm, y * up);
             double Y(double over) => over * exaggeration / ratio;                              // the model's mm over the cut-off, on paper
             double face = type.Row.Diameter / 2 / ratio, pixel = 2 * face / 110;
-            double top = type.Cap == null ? Y(Projection(type)) + 3 : Y(CapTop(type));
+            double cap = type.Cap == null ? 0 : CapTop(type);
+            // Over the bars' tops, or just inside the cap's where they stop in it.
+            double top = Projection(type) > cap || type.Cap == null ? Y(Projection(type)) + 3 : Y(cap);
             // 6 mm out, or short of the cut-off's level text, which ends 17 of the elevation's pixels out, on a narrow pile.
             double right = face + Math.Min(6, 15 * pixel);
-            double high = top - 1.5, low = Y(-plan.Below) - 1;
-            // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, inside the box.
-            double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = top + 6 * pixel + 3;
+            double high = Math.Min(top - 1.5, room - 0.5), low = Y(-plan.Below) - 1;
+            // The name stands over the cap's break lines, which run 6 of the elevation's pixels past its top, as far as the view goes.
+            double x1 = Math.Min(right + 6, reach / ratio - 2.5 - DetailParts.Width(Name)), y1 = Math.Min(top + 6 * pixel + 3, room - RebarXSheet2.TextMm);
             return new Layer("detail-box.head", PileRoles.Annotation, new Primitive[]
             {
                 new Polyline(pile, new[] { P(-right, high), P(right, high), P(right, low), P(-right, low) }, true, DetailParts.DetailBox),

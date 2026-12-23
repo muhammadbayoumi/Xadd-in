@@ -151,12 +151,15 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The longitudinal bars that hold a depth, mm, seen from the side: each at its place round the cage, as the sections
-        /// place them (<see cref="SectionScene"/>), x from the axis. A bar and the one behind it share an x.
+        /// place them (<see cref="SectionScene.Around"/>), the bars of a bundle side by side at one place, x from the axis. A
+        /// bar and the one behind it share an x.
         /// </summary>
         internal static List<(CageBar Bar, double X)> BarsAt(PileTypeSchedule type, double at)
         {
-            List<CageBar> held = type.Lines.Select(line => line.Bars.FirstOrDefault(b => b.From <= at && at <= b.To)).Where(b => b != null).ToList();
-            return held.Select((bar, k) => (bar, (type.SpiralInsideDiameter.Value - bar.Bar) / 2 * Math.Sin(2 * Math.PI * k / held.Count))).ToList();
+            List<List<CageBar>> held = type.Lines.Select(line => line.Bars.FirstOrDefault(b => b.From <= at && at <= b.To)).Where(b => b != null)
+                                                 .GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
+            return held.SelectMany((here, k) => SectionScene.Around(type, here, Math.PI / 2 - 2 * Math.PI * k / held.Count))
+                       .Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
         }
 
         /// <summary>
