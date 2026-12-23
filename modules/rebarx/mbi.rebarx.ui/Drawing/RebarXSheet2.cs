@@ -114,11 +114,9 @@ namespace mbi.rebarx.ui.drawing
         // The blocks column's name in a box check's words.
         internal const string BlocksBoxId = "blocks";
 
-        // The main bars, per type (s2:431-462, main_bars(x0)): drawn from x0 = M + 16 (s2:567), one line COL_W = 38 apart for
-        // each longitudinal run (s2:424, s2:441), a run being the type's longitudinal bars of one from, to and size, in the
-        // schedule's order (s2:112-118, runs()). Each run reaches x + 1.2, its bar's line (s2:460), or x + 7.2 where it is
-        // lapped, its lap's text (s2:459); the right edge is the furthest (s2:439, right = x0). P1's two lapped runs: 71.2.
-        private const double MainBarsLeft = Margin + 16, BarColumn = 38, BarReach = 1.2, LapReach = 7.2;
+        // The main bars, per type (s2:431-462, main_bars(x0)): drawn from x0 = M + 16 (s2:567), a column for each run, or for the
+        // runs that lap each other end to end, as far apart as their words need (MainBarsScene, #1772).
+        private const double MainBarsLeft = Margin + 16;
 
         // The elevation stands 6 mm right of the main bars (s2:569); this session parts the gap in half between the slot and
         // the elevation's viewport.
@@ -863,7 +861,7 @@ namespace mbi.rebarx.ui.drawing
                 IReadOnlyList<IReadOnlyList<DetailItem>> details = Assign(cuts);
                 IReadOnlyList<IReadOnlyList<DetailItem>> none = cuts.Select(_ => (IReadOnlyList<DetailItem>)Array.Empty<DetailItem>()).ToList();
                 string refusal = null;
-                // The steps with the room one run's heading takes (#1707), and where no step fits with it, the same steps without the
+                // The steps with the room the heading takes (#1707), and where no step fits with it, the same steps without the
                 // heading: so no pile that printed is refused for its heading.
                 foreach ((bool heading, double ratio) in new[] { true, false }.SelectMany(h => SectionUnits.Ratios.Select(r => (h, r))))
                 {
@@ -895,7 +893,7 @@ namespace mbi.rebarx.ui.drawing
 
                 // The places across, from the type's main bars (s2:567-573).
                 double mainBarsRight = MainBarsRight(type, heading);
-                // One run's heading is wider than the run (#1707). It stands over the elevation's empty left first, and moves the
+                // The heading is often wider than the bars (#1707). It stands over the elevation's empty left first, and moves the
                 // elevation only by what that lacks, so that a wide pile's sections keep their scale at the sheet's text height (#1261).
                 double left = ElevationAxis - ElevationLeft + MainBarsGap / 2;       // mm: from the elevation's box to the pile's axis
                 double needed = Math.Min(left, ElevationScene.LeftMm(type, ElevationRatioOf(type)));
@@ -917,8 +915,7 @@ namespace mbi.rebarx.ui.drawing
                     // The cut-off TOP + CAP_BAND under the frame's top (s11:360, step 10's :94).
                     CutOff = new Point2(elevationX + ElevationAxis, Up(Margin + AboveCutOffMm(type))),
                     Sections = new SectionsLayout(ratio, 2),
-                    // Two runs and more hold the heading in their own width.
-                    Heading = heading || Runs(type) != 1,
+                    Heading = heading,
                     Units = units,
                     HeadDetail = new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight)),
                     Stack = stack,
@@ -972,25 +969,8 @@ namespace mbi.rebarx.ui.drawing
                 return units.Distinct().Count() <= 1 ? "each " + Show(units.FirstOrDefault()) : string.Join(", ", units.Select(Show));
             }
 
-            // The main bars' right edge (s2:431-462): x0 + i COL_W for the i-th run, and 1.2 past it, or 7.2 where the run is
-            // lapped. A run is lapped where it takes more than one stock bar. One run's
-            // heading reaches further than either, and the column holds it (#1707).
-            private static double MainBarsRight(PileTypeSchedule type, bool heading)
-            {
-                double right = MainBarsLeft;
-                int i = 0;
-                foreach (IReadOnlyList<CageBar> run in MainBarsScene.Runs(type))
-                {
-                    bool lapped = run.Count > 1;
-                    right = Math.Max(right, MainBarsLeft + i * BarColumn + (lapped ? LapReach : BarReach));
-                    i++;
-                }
-                return heading ? Math.Max(right, MainBarsLeft + MainBarsScene.HeadingReachMm(i)) : right;
-            }
-
-            // How many longitudinal runs the type has, as MainBarsRight and MainBarsScene count them.
-            private static int Runs(PileTypeSchedule type)
-                => MainBarsScene.Runs(type).Count;
+            // The main bars' right edge (s2:431-462): their last column, or the heading where it is wider and drawn (#1707).
+            private static double MainBarsRight(PileTypeSchedule type, bool heading) => MainBarsLeft + MainBarsScene.ReachMm(type, heading);
 
             // Every box the sheet prints in or keeps, the paper space aside: the main bars, the elevation, the sections, the details
             // drawn, the slots and the blocks column. The main bars' box and each drawn details box are named as their viewports

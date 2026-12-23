@@ -477,11 +477,11 @@ namespace mbi.rebarx.ui.drawing
         /// so sheet 2 gives every such zone's bar and spacing, a #1406 fallback sheet's included (the coordinator's ruling
         /// on #1328, -7958417386). A zone whose rings all stand in the zones beside it, as «From top» can leave one, has
         /// none (#1581).</item>
-        /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): on a bar line, a bar and the bar above it
-        /// where the two overlap and are one size, a line that stops at a zone change and is added again lower down included,
-        /// each such lap once. Its dot is on the right edge of its box, anywhere along the lap, nearest its middle. Its words
+        /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
+        /// overlap, a lap where the bar size changes included (#1583), and a line that stops at a zone change and is added again
+        /// lower down; each lap once. Its dot is on the right edge of its box, anywhere along the lap, nearest its middle. Its words
         /// are the bars beside the pile's (<see cref="BarLap.Words"/>), and its TOP is where it starts, as <see cref="Level"/>
-        /// writes it. A lap where a bar line changes size is not called out (#1583).</item>
+        /// writes it.</item>
         /// </list>
         /// A spiral's «+1.5 TURNS AT TOP» line is not written here: the schedule does not carry the spiral's end turns, and
         /// #1374 brings them to sheet 2.
@@ -545,10 +545,10 @@ namespace mbi.rebarx.ui.drawing
 
             // Each lap of the main bars (MainBarsScene.Laps), once for where it runs and its size: two runs can lap at one place.
             var pile = new EntityRef(PileEntities.Type, type.Mark);
-            var laps = new HashSet<(double From, double To, double Bar)>();
+            var laps = new HashSet<(double From, double To, string Words)>();
             foreach (BarLap lap in MainBarsScene.Laps(type))
             {
-                if (!laps.Add((lap.From, lap.To, lap.Below.Bar))) continue;
+                if (!laps.Add((lap.From, lap.To, lap.Words))) continue;
                 callouts.Add(new Callout(pile, new[] { lap.Words, "TOP " + Level(type, lap.From) },
                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
             }

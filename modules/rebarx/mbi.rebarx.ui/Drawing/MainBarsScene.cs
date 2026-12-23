@@ -11,7 +11,8 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>
     /// Sheet 2's main bars, the column left of the elevation (#1314 part a, #1106 T5b part 2), as the owner's reference page
     /// draws them: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2" (rev 7), main_bars() at s2:651-682.
-    /// Each longitudinal run of the type's one schedule is drawn as the stock bars the core cuts it into, one line each, at
+    /// Each longitudinal run of the type's one schedule is drawn as the stock bars the core cuts it into, one line each, a run
+    /// that laps the one above it in the same column (#1772), at
     /// the elevation's own vertical scale, so every bar stands level with the part of the pile it fills. A bar's words stand
     /// on its left in the owner's one label form (<see cref="BarLabels"/>), which gives its mark, and each lap has a bracket and its
     /// length. The page's ring of the mark over the words is not drawn: the owner took it off (#1734).
@@ -27,8 +28,20 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     internal static class MainBarsScene
     {
-        // s2:644, COL_W, and s2:643, BAR_GAP = TH: from one run's line to the next's, and how far left a lapped bar stands.
-        private const double ColumnMm = 38, BarGapMm = TextMm;
+        // s2:643, BAR_GAP = TH: how far left of its column's line a lapped bar stands.
+        private const double BarGapMm = TextMm;
+
+        // How far apart the columns stand (#1772): no more than what is between them needs. The owner on the page's 38 mm:
+        // «المسافة بين تفريد الاسياخ كبيرة جدا». Words reach 6 mm left of their bar at the sheet's text height, and a lap's
+        // length 9.3 mm right of its column's line. A lap's length then stands 1.5 mm clear of the next column's words, and a bar
+        // without one 3.5 mm, further than those words stand from their own bar. This session's own.
+        private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, AfterBarMm = 3.5;
+
+        // How far right of its line a column reaches in the main bars' box, whose edge is 3 mm further: s2:460 and s2:459.
+        private const double BarEdgeMm = 1.2, LapEdgeMm = 7.2;
+
+        // Between two texts along one line, mm.
+        private const double ApartMm = 2;
 
         // s2:664 and s2:674: a bar's line, and a lap's bracket.
         private const double BarWidthMm = 0.7, BracketWidthMm = 0.3;
@@ -42,21 +55,17 @@ namespace mbi.rebarx.ui.drawing
         // s2:674 and s2:678: a lap's bracket from 1.5 to 2.5 mm right of the run's line, and its length 6.2 mm right of it.
         private const double BracketFromMm = 1.5, BracketToMm = 2.5, LapTextOffMm = 6.2;
 
-        // s2:657-658: the title 6 mm left of the first run's line and over the highest piece, and its note between the two. The
-        // page's note is one line, 60 mm at the sheet's text heights (#1261), which passes the column of two runs: it takes two
-        // lines, whatever the runs. The note's foot stands 2 mm over the piece and the title's 10.5, which leaves 2 mm between
-        // the title and the capitals under it. This session's own places.
-        private const double TitleOffMm = 6, TitleAboveMm = 10.5, NoteAboveMm = 2;
-
-        // The heading of a type of one run (#1707). One run's column is its bar's own and a few millimetres, so its heading
-        // starts 14 mm left of the line, 2 mm inside the frame.
-        private const double OneRunTitleOffMm = 14;
+        // s2:657-658: the title over the highest piece, and its note between the two. The page's note is one line, 60 mm at the
+        // sheet's text heights (#1261), wider than most types' bars: it takes two. The note's foot stands 2 mm over the piece and
+        // the title's 10.5, which leaves 2 mm between the title and the capitals under it. Both start 14 mm left of the first
+        // column's line, 2 mm inside the frame, as the bars are often narrower than they are (#1707, #1772). This session's own places.
+        private const double TitleOffMm = 14, TitleAboveMm = 10.5, NoteAboveMm = 2;
 
         // The title's width, 36.98 mm: Segoe UI's advances of "MAIN BARS" at capitals of 5 mm, 5.18 em. The note's two lines are
         // narrower, 27.6 and 31.6 mm. The tests measure them in the font.
         private const double TitleWidthMm = 37;
 
-        // One run's heading needs 20 mm over the highest piece: the title's 10.5 and its line, 1.33 em of 7.14 mm. Bars that run
+        // The heading needs 20 mm over the highest piece: the title's 10.5 and its line, 1.33 em of 7.14 mm. Bars that run
         // far into a thin cap leave less under the frame (#1707's gate: H32 under a 1000 mm cap). It then stands under the lowest
         // piece, the title's foot 10.5 mm down and the note as far under it as above: 19 mm of the 20 that RebarXSheet2 leaves
         // between the cage's foot and the frame, at the level of the elevation's own name.
@@ -93,68 +102,53 @@ namespace mbi.rebarx.ui.drawing
             string linesRole = null;                       // the lines' layer takes the first run's role; each line keeps its own
             double top = double.NegativeInfinity;          // the highest piece's top
             double foot = double.PositiveInfinity;         // the lowest piece's end
-            IReadOnlyList<BarLap> laps = Laps(type);
-            int i = 0;
-            foreach (IReadOnlyList<CageBar> pieces in Runs(type))
+            double mark = RebarXSheet2.CentringMarkMm(type);
+            foreach (Column column in Columns(type, across / exaggeration * 1000))
             {
-                double x = i * ColumnMm * across;          // the run's line (s2:661)
-                string role = PileRoles.Bar(type, pieces[0].Bar);
-                linesRole = linesRole ?? role;
-
-                // A run's count is its bar lines (s2:667): a full stock bar's PerPile counts every full bar of its lines.
-                int count = type.Lines.Count(line => line.Bars.Any(bar => bar.Run == pieces[0].Run));
-                for (int j = 0; j < pieces.Count; j++)
+                double x = column.X * across;                                  // the column's line (s2:661)
+                foreach (Piece piece in column.Pieces)
                 {
-                    CageBar piece = pieces[j];
-                    ScheduleBar bar = type.Bars.First(b => b.Role == BarRole.Longitudinal && b.Mark == piece.Mark);
-                    var entity = new EntityRef(PileEntities.Bar, piece.Mark);
-                    // A lapped bar stands to the left of the bar it laps (s2:663).
-                    double xx = x - (j % 2 == 1 ? BarGapMm * across : 0);
-                    double from = Metres(-piece.From), to = Metres(-piece.To), middle = (from + to) / 2;
-                    string words = BarLabels.Of(new[] { piece.Mark }, count, piece.Bar, type.ShapeReference, null, bar.Length);
+                    CageBar bar = piece.Bar;
+                    string role = PileRoles.Bar(type, bar.Bar);
+                    linesRole = linesRole ?? role;
+                    var entity = new EntityRef(PileEntities.Bar, bar.Mark);
+                    double xx = x - (piece.Left ? BarGapMm * across : 0);      // a lapped bar stands to the left of the bar it laps (s2:663)
+                    double from = Metres(-bar.From), to = Metres(-bar.To);
 
                     // s2:664-665: the bar's line, its ends plain.
                     lines.Add(new Polyline(entity, new[] { new Point2(xx, from), new Point2(xx, to) }, false,
                                            new StrokeStyle(role, LineKind.Solid, BarWidthMm, SizeUnit.Paper)));
-
-                    // s2:667-669: its words, reading from below, their bottom 1.2 mm left of the line at the piece's middle depth. The
-                    // bars this one laps stand in the words' way, 3.5 mm left of it: where its length between the laps holds the
-                    // words, they stand there (#1261). The first run's also stand off the frame's centring mark, over or under it.
-                    double room = (DetailParts.Width(words) / 2 + 1) * up, highest = from - room, lowest = to + room;
-                    if (j % 2 == 0 && j > 0) highest = Math.Min(highest, Metres(-pieces[j - 1].To) - room);
-                    if (j % 2 == 0 && j + 1 < pieces.Count) lowest = Math.Max(lowest, Metres(-pieces[j + 1].From) + room);
-                    if (lowest <= highest) middle = Math.Min(Math.Max(middle, lowest), highest);
-                    double mark = RebarXSheet2.CentringMarkMm(type) * up;
-                    if (i == 0 && Math.Abs(middle - mark) < room)
-                        middle = new[] { mark + room, mark - room }.Where(at => at >= lowest && at <= highest)
-                                                                   .OrderBy(at => Math.Abs(at - middle)).DefaultIfEmpty(middle).First();
-                    texts.Add(new Label(entity, new Point2(xx - WordsOffMm * across, middle), words, TextMm, SizeUnit.Paper,
-                                        LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
-
                     top = Math.Max(top, from);
                     foot = Math.Min(foot, to);
-
-                    // s2:672-678: the lap this bar starts with the run's bar above it (Laps), from this bar's top to that bar's
-                    // end, drawn 1.5 to 2.5 mm right of the run's line, and its words along it.
-                    foreach (BarLap lap in laps.Where(started => Same(started.Below, piece) && started.Above.Run == piece.Run))
-                    {
-                        double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, low = Metres(-lap.To);
-                        texts.Add(new Polyline(pile, new[] { new Point2(x1, from), new Point2(x2, from), new Point2(x2, low), new Point2(x1, low) },
-                                               false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
-                        texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, (from + low) / 2), lap.Words,
-                                            TextMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
-                    }
                 }
-                i++;
+
+                // s2:667-669: the bars' words, reading from below, their bottom 1.2 mm left of the line.
+                foreach ((Piece piece, bool left, double at) in PlacedWords(column, column.X == 0 ? mark : double.NaN))
+                    texts.Add(new Label(new EntityRef(PileEntities.Bar, piece.Bar.Mark),
+                                        new Point2(x - (WordsOffMm + (left ? BarGapMm : 0)) * across, -at * up), piece.Words, TextMm,
+                                        SizeUnit.Paper, LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
+
+                // s2:672-678: each lap from the lower bar's top to the upper's end, drawn 1.5 to 2.5 mm right of the line, and its
+                // words along it. Two laps nearer each other than their words are long have the lower's words moved down.
+                double last = double.NegativeInfinity;                         // mm of paper under the cut-off
+                foreach (BarLap lap in column.Laps)
+                {
+                    double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, high = Metres(-lap.From), low = Metres(-lap.To);
+                    texts.Add(new Polyline(pile, new[] { new Point2(x1, high), new Point2(x2, high), new Point2(x2, low), new Point2(x1, low) },
+                                           false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
+                    double half = DetailParts.Width(lap.Words) / 2, at = Math.Max(-(high + low) / 2 / up, last + half);
+                    last = at + half + ApartMm;
+                    texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, -at * up), lap.Words,
+                                        TextMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
+                }
             }
 
             if (heading && lines.Count > 0)
             {
-                // s2:657-658: the title over the highest piece, and the note under it; one run's further left (#1707).
-                bool one = i == 1;
-                double left = -(one ? OneRunTitleOffMm : TitleOffMm) * across;
+                // s2:657-658: the title over the highest piece, and the note under it (#1707).
+                double left = -TitleOffMm * across;
                 double title = top + TitleAboveMm * up, note = top + NoteAboveMm * up;
-                if (one && RebarXSheet2.AboveCutOffMm(type) - top / up < HeadingRoomMm)
+                if (RebarXSheet2.AboveCutOffMm(type) - top / up < HeadingRoomMm)
                 {
                     note += foot - FootTitleMm * up - title;
                     title = foot - FootTitleMm * up;
@@ -173,15 +167,137 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// How far right of the first run's line the heading of a type of <paramref name="runs"/> runs reaches, mm of paper, where
-        /// it can pass the runs themselves: one run's title (#1707). Zero for any other type: two runs' column holds the heading.
+        /// How far right of the first column's line the main bars reach on sheet 2, mm of paper, the 3 mm to their box's edge
+        /// aside: their last column and its laps, and the heading where it is drawn and is wider (#1707).
         /// </summary>
-        internal static double HeadingReachMm(int runs) => runs == 1 ? TitleWidthMm - OneRunTitleOffMm : 0;
+        /// <param name="type">The pile type's schedule.</param>
+        /// <param name="heading">Whether the heading is drawn.</param>
+        internal static double ReachMm(PileTypeSchedule type, bool heading)
+        {
+            IReadOnlyList<Column> columns = Columns(type, type.Row.CageLength / RebarXSheet2.CageHeight(type));
+            if (columns.Count == 0) return 0;
+            double right = columns.Max(column => column.X + (column.Laps.Count > 0 ? LapEdgeMm : BarEdgeMm));
+            return heading ? Math.Max(right, TitleWidthMm - TitleOffMm) : right;
+        }
+
+        // A stock bar in its column: left of the column's line or on it, and its words. Its ends are mm of paper under the cut-off.
+        private sealed class Piece
+        {
+            internal CageBar Bar;
+            internal bool Left;
+            internal string Words;
+            internal double From, To;
+        }
+
+        // Bars drawn over one another: a run, and under it the run that laps it, and so on down. X is mm right of the first column's line.
+        private sealed class Column
+        {
+            internal double X;
+            internal List<Piece> Pieces;
+            internal List<BarLap> Laps;
+        }
+
+        // The type's columns, left to right (#1772). A run that laps the end of the run above it stands in that run's column, each bar
+        // left or right of the one it laps, as the bars of one run do; where two runs lap one, the run of more bars does. A run that
+        // only passes alongside has a column of its own. down is how many of the model's mm a mm of paper is, down.
+        private static IReadOnlyList<Column> Columns(PileTypeSchedule type, double down)
+        {
+            IReadOnlyList<IReadOnlyList<CageBar>> runs = Runs(type);
+            IReadOnlyList<BarLap> laps = Laps(type);
+            int Count(IReadOnlyList<CageBar> run) => type.Lines.Count(line => line.Bars.Any(bar => bar.Run == run[0].Run));
+
+            var next = new Dictionary<int, IReadOnlyList<CageBar>>();          // by the run above
+            var under = new HashSet<int>();
+            foreach (IReadOnlyList<CageBar> run in runs)
+            {
+                IReadOnlyList<CageBar> below = runs.Where(r => !under.Contains(r[0].Run) && r[0].Run != run[0].Run
+                                                               && laps.Any(lap => lap.Above.Run == run[0].Run && lap.Below.Run == r[0].Run)
+                                                               // Clear of the bar before the last, which stands on the same line as the new run's first.
+                                                               && r[0].From >= run[run.Count - 1].From
+                                                               && (run.Count < 2 || r[0].From > run[run.Count - 2].To))
+                                                   .OrderByDescending(Count).FirstOrDefault();
+                if (below == null) continue;
+                next[run[0].Run] = below;
+                under.Add(below[0].Run);
+            }
+
+            var columns = new List<Column>();
+            foreach (IReadOnlyList<CageBar> first in runs.Where(run => !under.Contains(run[0].Run)))
+            {
+                var column = new Column { Pieces = new List<Piece>() };
+                for (IReadOnlyList<CageBar> run = first; run != null; run = next.TryGetValue(run[0].Run, out IReadOnlyList<CageBar> then) ? then : null)
+                    foreach (CageBar bar in run)
+                        column.Pieces.Add(new Piece
+                        {
+                            Bar = bar, From = bar.From / down, To = bar.To / down, Left = column.Pieces.Count % 2 == 1,
+                            // A run's count is its bar lines (s2:667): a full stock bar's PerPile counts every full bar of its lines.
+                            Words = BarLabels.Of(new[] { bar.Mark }, Count(run), bar.Bar, type.ShapeReference, null,
+                                                 type.Bars.First(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark).Length),
+                        });
+                column.Laps = laps.Where(lap => column.Pieces.Any(piece => Same(piece.Bar, lap.Below))).ToList();
+
+                // The bars on the line have the bars they lap in their words' way, and the bars left of it do not. So the column
+                // starts on the side that leaves fewer bars too short for their words there (#1741).
+                int Short(int side) => column.Pieces.Where((piece, j) => j % 2 == side && !Fits(Clear(column.Pieces, j))).Count();
+                if (Short(1) < Short(0))
+                    foreach (Piece piece in column.Pieces) piece.Left = !piece.Left;
+
+                if (columns.Count > 0)
+                {
+                    Column before = columns[columns.Count - 1];
+                    column.X = before.X + (before.Laps.Count > 0 ? LapReachMm + AfterLapMm : AfterBarMm) + WordsReachMm
+                               + (column.Pieces.Any(piece => piece.Left) ? BarGapMm : 0);
+                }
+                columns.Add(column);
+            }
+            return columns;
+        }
+
+        // Where a bar's words can stand beside it clear of the bars it laps, their middle, mm of paper under the cut-off.
+        private static (double High, double Low) Clear(List<Piece> pieces, int j)
+        {
+            double room = DetailParts.Width(pieces[j].Words) / 2 + 1;
+            double high = j > 0 ? Math.Max(pieces[j].From, pieces[j - 1].To) : pieces[j].From;
+            double low = j + 1 < pieces.Count ? Math.Min(pieces[j].To, pieces[j + 1].From) : pieces[j].To;
+            return (high + room, low - room);
+        }
+
+        private static bool Fits((double High, double Low) clear) => clear.High <= clear.Low;
+
+        // Where the words of a column's bars stand: at the bar's middle, moved to stay between its laps where it is on the line
+        // (#1261), and off the frame's centring mark, over or under it, where mark is given. A bar on the line too short for that
+        // has its words left of the bars it laps, level with the part of it that laps none, clear of the others there (#1741).
+        private static IEnumerable<(Piece Piece, bool Left, double At)> PlacedWords(Column column, double mark)
+        {
+            var placed = new List<(Piece Piece, bool Left, double At)>();
+            List<Piece> pieces = column.Pieces;
+            foreach (int j in Enumerable.Range(0, pieces.Count).OrderBy(j => pieces[j].Left ? 0 : 1))
+            {
+                Piece piece = pieces[j];
+                double room = DetailParts.Width(piece.Words) / 2 + 1, at = (piece.From + piece.To) / 2;
+                (double High, double Low) clear = Clear(pieces, j);
+                bool left = piece.Left || !Fits(clear);
+                double high = piece.From + room, low = piece.To - room;
+                if (!left) (high, low) = clear;
+                else if (!piece.Left) at = (clear.High + clear.Low) / 2;
+                if (high <= low) at = Math.Min(Math.Max(at, high), low);
+
+                // The places nearest that depth: there, or just over or under what is in the way.
+                var taken = placed.Where(p => p.Left == left).Select(p => (p.At, Room: room + DetailParts.Width(p.Piece.Words) / 2 + 1)).ToList();
+                if (!double.IsNaN(mark)) taken.Add((-mark, room));
+                bool Free(double y) => taken.All(t => Math.Abs(y - t.At) >= t.Room - 1e-9);
+                double wanted = at;
+                List<double> free = new[] { at }.Concat(taken.SelectMany(t => new[] { t.At - t.Room, t.At + t.Room })).Where(Free)
+                                                .OrderBy(y => y >= high && y <= low ? 0 : 1).ThenBy(y => Math.Abs(y - wanted)).ToList();
+                placed.Add((piece, left, free.Count > 0 ? free[0] : at));
+            }
+            return placed.OrderBy(p => pieces.IndexOf(p.Piece));
+        }
 
         /// <summary>
         /// The type's longitudinal runs in the core's order (<see cref="CageBar.Run"/>), each its distinct stock bars, top first:
         /// a run's bar lines are cut alike, so they repeat its pieces. The bars of a bundle start, end and are sized together but
-        /// are cut apart, each a run and a column of its own (#1501). <see cref="RebarXSheet2"/> sizes the runs' place by these.
+        /// are cut apart, each a run and a column of its own (#1501).
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         internal static IReadOnlyList<IReadOnlyList<CageBar>> Runs(PileTypeSchedule type)
@@ -205,24 +321,18 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The type's laps (s2:672-678): on each of its bar lines (<see cref="PileTypeSchedule.Lines"/>, top down), a bar and the
-        /// bar above it, where the two overlap and are one size; each lap once, top first. A line that stops at a zone change and
-        /// is added again lower down laps itself there, between two runs, as the core makes it. A lap where a bar line changes
-        /// size is not among them: its Ø is the core's to give (#1583). <see cref="Draw"/> brackets those whose two bars are of
-        /// one run, beside the run, and the elevation calls out each (<see cref="ElevationScene"/>).
+        /// The type's laps (s2:672-678), as the core gives them on each of its bar lines (<see cref="CageLine.Laps"/>, #1583): two
+        /// bars of a run, or two runs, one size or two, where they overlap; each lap once, top first. <see cref="Draw"/> brackets
+        /// them beside the bars, and the elevation calls out each (<see cref="ElevationScene"/>).
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <returns>The laps, in order of where they start.</returns>
         internal static IReadOnlyList<BarLap> Laps(PileTypeSchedule type)
         {
             var laps = new List<BarLap>();
-            foreach (CageLine line in type.Lines)
-                for (int j = 1; j < line.Bars.Count; j++)
-                {
-                    CageBar above = line.Bars[j - 1], below = line.Bars[j];
-                    if (below.From < above.To && below.Bar == above.Bar && !laps.Any(lap => Same(lap.Above, above) && Same(lap.Below, below)))
-                        laps.Add(new BarLap(above, below));
-                }
+            foreach (CageLineLap lap in type.Lines.SelectMany(line => line.Laps))
+                if (!laps.Any(one => Same(one.Above, lap.Above) && Same(one.Below, lap.Below)))
+                    laps.Add(new BarLap(lap));
             return laps.OrderBy(lap => lap.From).ThenBy(lap => lap.Below.Mark, StringComparer.Ordinal).ToList();
         }
 
@@ -241,31 +351,28 @@ namespace mbi.rebarx.ui.drawing
     }
 
     /// <summary>
-    /// A lap of a pile type's main bars (<see cref="MainBarsScene.Laps"/>): a bar of a bar line and the bar above it on that
-    /// line, of one size, where the two overlap. Its words are the one place a lap's length and its multiple are written, for the
-    /// bars beside the pile and the elevation alike.
+    /// A lap of a pile type's main bars (<see cref="MainBarsScene.Laps"/>): two bars of a bar line, where they overlap. Its words
+    /// are the one place a lap's length and its multiple are written, for the bars beside the pile and the elevation alike.
     /// </summary>
     internal sealed class BarLap
     {
-        internal BarLap(CageBar above, CageBar below)
-        {
-            Above = above;
-            Below = below;
-        }
+        private readonly CageLineLap _lap;
+
+        internal BarLap(CageLineLap lap) => _lap = lap;
 
         /// <summary>The bar above: the lap ends where it ends.</summary>
-        internal CageBar Above { get; }
+        internal CageBar Above => _lap.Above;
 
         /// <summary>The bar below: the lap starts at its top.</summary>
-        internal CageBar Below { get; }
+        internal CageBar Below => _lap.Below;
 
-        /// <summary>Where the lap starts, mm down from the top of the cage: the bar below's top.</summary>
-        internal double From => Below.From;
+        /// <summary>Where the lap starts, mm down from the top of the cage.</summary>
+        internal double From => _lap.From;
 
-        /// <summary>Where the lap ends, mm down from the top of the cage: the bar above's end.</summary>
-        internal double To => Above.To;
+        /// <summary>Where the lap ends, mm down from the top of the cage.</summary>
+        internal double To => _lap.To;
 
-        /// <summary>The lap's words: the two bars' overlap in millimetres and how many of their diameters it is (<see cref="BarLabels.Lap"/>).</summary>
-        internal string Words => BarLabels.Lap(To - From, Below.Bar);
+        /// <summary>The lap's words: its length and how many diameters of the bar it is sized by that is (<see cref="BarLabels.Lap"/>).</summary>
+        internal string Words => BarLabels.Lap(_lap.Length, _lap.Bar);
     }
 }

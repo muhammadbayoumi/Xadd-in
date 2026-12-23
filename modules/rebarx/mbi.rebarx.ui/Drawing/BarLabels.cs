@@ -109,11 +109,14 @@ namespace mbi.rebarx.ui.drawing
         /// read it from.
         /// </summary>
         /// <param name="overlap">How far the two bars overlap, mm.</param>
-        /// <param name="bar">The diameter the lap is counted in, mm: the lower bar's, the one that starts at the lap's top.</param>
+        /// <param name="bar">
+        /// The diameter the lap is sized by, mm (<see cref="CageLineLap.Bar"/>), or NaN for an overlap no lap rule sizes, which has
+        /// its length alone: «LAP 1000 mm» (#1583).
+        /// </param>
         internal static string Lap(double overlap, double bar)
         {
             double lap = Math.Round(overlap);
-            return LapWords(lap, lap / bar);
+            return double.IsNaN(bar) ? "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm" : LapWords(lap, lap / bar);
         }
 
         /// <summary>
