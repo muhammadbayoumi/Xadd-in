@@ -38,6 +38,8 @@ namespace RebarX.Core.Tests
         [InlineData(1, Blank, BundleLapStagger.OneLap, 1920)]
         [InlineData(2, Blank, BundleLapStagger.OneLap, 1920)]
         [InlineData(3, Blank, BundleLapStagger.OneLap, 2304)]
+        [InlineData(1, 40, BundleLapStagger.OneLap, 1280)]
+        [InlineData(2, 40, BundleLapStagger.OneLap, 1280)]
         [InlineData(3, 40, BundleLapStagger.OnePointThreeLaps, 1280)]
         [InlineData(3, 40, BundleLapStagger.OneLap, 1280)]
         public void Only_a_blank_lap_of_three_bars_in_a_bundle_is_longer(int bundle, double typed, BundleLapStagger stagger, double lap)
@@ -119,6 +121,48 @@ namespace RebarX.Core.Tests
             Assert.Equal("2304", found[0].Data[BundleLapKeys.Asked]);
             Assert.Equal(new[] { PileTables.LapLongitudinal, PileTables.BundleLapStagger, PileTables.BarsPerBundle },
                          found[0].Cells.Select(c => c.Column));
+        }
+
+        /// <summary>
+        /// ACI's lap is the one for the project's own steel: 72d is enough for 420, and B500 asks for 1.2 × 81 = 97.2, 3,110.4. Of
+        /// two bars, the one that asks most in diameters is named: an H25 asks 97.2 too, an H16 1.2 × 65 = 78.
+        /// </summary>
+        [Fact]
+        public void K10_reads_the_project_s_grades_and_names_the_bar_that_asks_most()
+        {
+            Input input = Pile(72, BundleLapStagger.OneLap, 0, 20000, 24, 32, 3);
+            Assert.DoesNotContain(input.Build().Issues, i => i.RuleId == PileRules.BundleLapShort);
+            input.Preferences = Input.With(lapLong: 72, stagger: BundleLapStagger.OneLap, steel: "B500B");
+            Assert.Equal("3110.4", Expect.Single(input.Build(), PileRules.BundleLapShort).Data[BundleLapKeys.Asked]);
+
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 10000, 24, 16, 3),
+                                                                 new LongitudinalZoneRow(1, "P1", 10000, 20000, 24, 25, 3) };
+            Assert.Equal("25", input.Build().Issues.Single(i => i.RuleId == PileRules.BundleLapShort).Data[BundleLapKeys.Bar]);
+        }
+
+        /// <summary>The third bars run one 2,304 lap past 9,000, to 11,304, so the first bars' lap from 9,696 to 12,000 stands beside them.</summary>
+        [Fact]
+        public void A_lap_beside_the_bars_that_run_on_past_a_bundle_of_three_is_the_longer_one()
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 2000, 8, 32, 1, 2000, 9000, 24, 32, 3, 9000, 20000, 8, 32, 1);
+            input.Preferences = Input.With(lapLong: Blank, pastChange: BarsPastZoneChange.OneLap);
+
+            Assert.Contains(Laps(input.Build()), l => Math.Abs(l.From - 9696) < 0.01 && Math.Abs(l.To - 12000) < 0.01);
+        }
+
+        /// <summary>
+        /// An H40's lap is 2,400, and 2,880 beside a bundle of three. The change of size stands in single bars 1 or 2 m from the
+        /// bundles, whose stopping or added bars reach it: 2,880 below 10,000 where the H40 runs down, above it where it runs up.
+        /// </summary>
+        [Theory]
+        [InlineData(10000, 12880, new double[] { 0, 8000, 24, 40, 3, 8000, 10000, 8, 40, 1, 10000, 20000, 8, 32, 1 })]
+        [InlineData(7120, 10000, new double[] { 0, 10000, 8, 32, 1, 10000, 11000, 8, 40, 1, 11000, 20000, 24, 40, 3 })]
+        public void The_lap_at_a_size_change_beside_a_bundle_of_three_is_the_longer_one(double from, double to, double[] zones)
+        {
+            Input input = Pile(Blank, BundleLapStagger.OneLap, zones);
+            input.Preferences = Input.With(lapLong: Blank, stagger: BundleLapStagger.OneLap, pastChange: BarsPastZoneChange.OneLap);
+
+            Assert.Contains(Laps(input.Build()), l => Math.Abs(l.From - from) < 0.01 && Math.Abs(l.To - to) < 0.01 && l.Bar == 40);
         }
 
         /// <summary>B500's H32 asks for 97.2 bars, 3,110.4: three such laps, 9,331, do not fit a 12 m bar less a lap, 8,889.6.</summary>

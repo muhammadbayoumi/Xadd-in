@@ -1231,7 +1231,7 @@ namespace mbi.rebarx.core
             Add(PileRules.BundleLapShort, IssueSeverity.Warning, cells, null,
                 new[] { IssueText.Pair(BundleLapKeys.Type, type.Mark), IssueText.Pair(BundleLapKeys.Bar, worst),
                         IssueText.Pair(BundleLapKeys.Lap, LapLength(BarRole.Longitudinal, worst)),
-                        IssueText.Pair(BundleLapKeys.Asked, asked(worst)), IssueText.Pair(BundleLapKeys.Stock, _preferences.StockLength),
+                        IssueText.Computed(BundleLapKeys.Asked, asked(worst)), IssueText.Pair(BundleLapKeys.Stock, _preferences.StockLength),
                         IssueText.Pair(BundleLapKeys.Fits, !(asked(worst) >= _preferences.StockLength / 2) && StaggerFits(3, asked(worst))
                                                                ? "true" : "false") });
         }
