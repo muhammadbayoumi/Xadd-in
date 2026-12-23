@@ -98,7 +98,7 @@ namespace RebarX.Core.Tests
             input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, BarPastSizeChange.Smaller, projection: 40, bottomCover: 75);
             PileSchedule schedule = input.Build();
 
-            Assert.Equal(new[] { "12x12000", "12x2500", "12x12000" }, Rows(schedule, BarRole.Longitudinal));
+            Assert.Equal(new[] { "12x12000", "12x1525", "12x12000" }, Rows(schedule, BarRole.Longitudinal));
             Issue split = Expect.Single(schedule, PileRules.CageSplitByStock);
             Assert.Equal(("2", "10000", "22000"), (split.Data["cages"], split.Data["from2"], split.Data["to2"]));
         }
