@@ -1286,6 +1286,10 @@ ASK = [
       "لو نوع مش هيترسم، مفيش علامة على الزرار نفسه: السطر والتلميح بس بيقولوا."]),
 ]
 ASK_RECOMMENDED = "موصى به"
+# What the eye sees comes first in the question; the numbers follow.
+ASK_SEEN = {"a": "المختار ملوّن بالكامل: أسود في الفاتح، وأبيض في الغامق.",
+            "b": "المختار حواليه إطار، ومرفوع على شريط رمادي.",
+            "c": "تلات أزرار منفصلة: المختار أزرق فاتح في الفاتح، ورمادي في الغامق."}
 add('<header class="ask" lang="ar" dir="rtl"><h1>صفحة Cage: نوع الخازوق المختار يبان إزاي؟</h1>')
 add('<p class="lead">فوق الجداول التلاتة صف فيه أنواع الخوازيق. تختار نوع، فالجداول تعرض مناطقه هو بس، وتحت الصف سطر '
     "ببياناته. فاضل رأيك في نقطة واحدة: شكل الاختيار.</p>")
@@ -1316,7 +1320,7 @@ question = [{"question": QUESTION, "header": "Type row",
 @@@ NEW
 question = [{"question": "نوع الخازوق المختار في صف أنواع الخوازيق (صفحة Cage) يبان إزاي؟", "header": "نوع الخازوق",
              "options": [{"label": label + (" (%s)" % ASK_RECOMMENDED if look == "a" else ""),
-                          "description": " ".join(plain(point) for point in points)} for look, _, label, points in ASK]}]
+                          "description": " ".join([ASK_SEEN[look]] + [plain(point) for point in points])} for look, _, label, points in ASK]}]
 @@@ END
 @@@ EDIT round 9, the edge's word: in dark it is lighter than v26's, not darker
 @@@ OLD
