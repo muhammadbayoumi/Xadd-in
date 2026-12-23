@@ -41,7 +41,7 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal const string Millimetres = "mm";
 
-        private const string BarDiameters = "Ø";
+        private const string BarDiameters = "d";
         private const string Metres = "m";
 
         /// <summary>
@@ -158,7 +158,7 @@ namespace mbi.rebarx.ui
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Millimetres] = "millimetres",
-            [BarDiameters] = "laps and the projection in bar diameters (Ø)",
+            [BarDiameters] = "laps and the projection in bar diameters (d)",
             [Metres] = "metres",
         };
 
