@@ -192,6 +192,39 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        // The steps a column short of room takes: the helix, A's line under it and the height the layout keeps all follow the turns drawn.
+        [Theory]
+        [InlineData(6)]
+        [InlineData(4)]
+        [InlineData(3)]
+        public void ASpiralsDetail_InFewerTurns_EndsWithThem(int halves)
+        {
+            PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, 12, 150));
+            DetailItem[] items = { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 1000, halves) };
+            Scene scene = DetailsScene.Draw(type, items, 10, "v1");
+            Polyline[] lines = scene.Layers.Single(l => l.Id == "details").Primitives.Cast<Polyline>().ToArray();
+            Assert.Equal(halves + 1, lines.Length);                     // and the splice
+            double foot = lines.Min(l => l.Bounds.MinY);
+            Assert.Equal(halves * 0.075, lines[0].Points[0].Y - foot, 6);
+            Dimension a = scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Dimension>().Single(d => d.Text.StartsWith("A = ", StringComparison.Ordinal));
+            Assert.Equal((foot, foot), (a.From.Y, a.To.Y), new Close());
+            // The room under the last words is a line's step less 2 mm, 3.2 mm of paper, however many turns stand over them.
+            double last = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().Min(l => l.Anchor.Y);
+            Assert.Equal(DetailsScene.Height(type, items, 10), -last / 0.01 + 3.2, 6);
+        }
+
+        // The bottom's own words stand under the cage's foot whatever the callouts do, so they are not callouts pushed there.
+        [Theory]
+        [InlineData(100.0)]
+        [InlineData(499.0)]
+        [InlineData(4000.0)]
+        public void TheElevation_SaysTheTurns_OverAnyBottom(double shaft)
+        {
+            PileTypeSchedule type = PileBottomTests.Type(new double?[] { shaft });
+            Scene elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation").Scene;
+            Assert.Contains(elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("+1.5 TURNS", StringComparison.Ordinal));
+        }
+
         [Fact]
         public void ALapAtItsLeast_GoesWithoutDiameters_AndAZoneOfOnePieceHasNoSplice()
         {
