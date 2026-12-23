@@ -103,6 +103,12 @@ namespace RebarX.Core.Tests
                 { "bundle-first-bar-whole-25-mm", 149 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
                 { "bundle-first-bar-whole-then-last", 146 },     // with no whole bar after it, it keeps its own mark
                 { "bundle-first-bar-whole-run-over-stock", 150 },   // K-06 on a folded run: first with the whole bars, no full
+                { "bundle-beside-a-size-lap", 162 },     // #1709's review: the first bars' lap at a size change counts
+                { "bundle-from-the-top-beside-a-size-lap", 161 },
+                { "bundle-beside-a-bar-that-comes-back", 191 },     // and the third bars' lap where they come back
+                { "bundle-comes-back-beside-itself", 281 },     // a bar's own laps do not count against it
+                { "bundle-first-bar-all-lap", 198 },     // no first bar shorter than its lap
+                { "bundle-grid-first-bar-one-lap-long", 199 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 161 },
                 { "bundle-of-three-to-two", 180 },
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
@@ -138,6 +144,7 @@ namespace RebarX.Core.Tests
                 { "lap-rise-bundle-stagger", 177 }, // a bundle's second bars, their stagger raised, take a stock bar more
                 { "lap-rise-other-run-whole", 162 },    // a rise that cuts another run's whole stock bar short: not suggested
                 { "lap-rise-bundle-evens-out", 177 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
+                { "lap-rise-bundle-fewer-bars", 193 },     // a bundle lower down cut from two bars, not three: suggested
                 { "lap-rise-runs-apart", 177 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 109 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 109 },

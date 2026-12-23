@@ -1456,15 +1456,20 @@ namespace mbi.rebarx.core
         /// The first stock bar of each of <paramref name="runs"/>, the runs at one place, the bundle's first bar first, or NaN
         /// where the run is cut plainly, a whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and
         /// «A · نقصّر أول قطعة في التالت (موصى به)»). Each is cut in turn so that its laps start a stagger or more from every
-        /// lap of the bars before it in the bundle, as they are cut: plainly, else on its rank's grid
+        /// lap of the bars before it in the bundle, as they are cut, and from every lap between two runs of another of its bars,
+        /// where that bar changes size or comes back, which no cut moves (#1709's review): plainly, else on its rank's grid
         /// (<see cref="StaggeredFirst"/>), else with the longest first bar, on the step, that keeps the stagger. The grid can
-        /// fail only beside a bar cut plainly; where no first bar clears either, the whole place is cut on the grid, whose
-        /// ranks K-01 keeps a stagger apart.
+        /// fail only beside a bar cut plainly or a lap between runs; where no first bar clears either, the whole place is cut
+        /// on the grid, whose ranks K-01 keeps a stagger apart.
         /// </summary>
         private List<double> CutPlace(List<PlacedRun> runs)
         {
             var firsts = new List<double>(runs.Count);
-            var laid = new List<KeyValuePair<Line, double>>();      // the top of each lap laid here, and its bar line
+            // the top of each lap laid here, and its bar line: first the laps between a line's runs
+            List<KeyValuePair<Line, double>> laid = runs.Skip(1)
+                .Where((next, i) => runs[i].Line == next.Line
+                                    && next.Line.Runs[next.Run].From + Tol < runs[i].Line.Runs[runs[i].Run].To)
+                .Select(next => new KeyValuePair<Line, double>(next.Line, next.Line.Runs[next.Run].From)).ToList();
             foreach (PlacedRun placed in runs)
             {
                 Piece run = placed.Line.Runs[placed.Run];
