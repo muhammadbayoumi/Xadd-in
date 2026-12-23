@@ -719,7 +719,7 @@ namespace RebarX.UI.Tests
                 ("bar:P1-01", "bar.", "01 \u00B7 10 H25", 0.5005, -6.0),
                 ("bar:P1-08", "ring", "08 \u00B7 10 H16 @2000", 0.48, -8.0),
                 ("bar:P1-06", "spiral", "06, 07 \u00B7 H12 @150", 0.519, -10.425),
-                ("type:P1", "lap", "LAP 1000 mm (40\u00D8) / TOP 11.000", 0.513, -11.5),
+                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP 11.000", 0.513, -11.5),
                 ("bar:P1-02", "bar.", "02 \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
@@ -760,7 +760,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 "08 \u00B7 2 H16 @2000", "04, 05 \u00B7 H12 @100", "03 \u00B7 10 H25", "01 \u00B7 10 H25", "09 \u00B7 6 H16 @3000",
-                "06, 07 \u00B7 H12 @150", "LAP 1000 mm (40\u00D8) / TOP 11.000", "02 \u00B7 10 H25",
+                "06, 07 \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP 11.000", "02 \u00B7 10 H25",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
@@ -788,7 +788,7 @@ namespace RebarX.UI.Tests
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
             AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 4 * down), 0.6, ratio / 1000);
-            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40\u00D8)", "TOP \u221212.500" }));
+            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40d)", "TOP \u221212.500" }));
             AssertCalloutsClear(callouts, capped, 0.075, down);
         }
 
@@ -825,12 +825,12 @@ namespace RebarX.UI.Tests
             // - SizeChange's one lap, T25 over T20, changes size: no lap is called out.
             // - ThirtyMetres laps at 11 and at 22 m. Its 01 is counted in its 20 bar lines, though the pile takes 40 of it
             //   (architecture SHOULD-1; s2:615).
-            Assert.Equal(new[] { "LAP 1000 mm (40\u00D8) / TOP 11.000" }, LapCallouts(FourBars()));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000" }, LapCallouts(FourBars()));
             Assert.Empty(LapCallouts(SizeChange()));
 
             PileTypeSchedule thirty = ThirtyMetres();
             Assert.Equal(40, thirty.Bars.First(bar => bar.Role == BarRole.Longitudinal).PerPile);
-            Assert.Equal(new[] { "LAP 1000 mm (40\u00D8) / TOP 11.000", "LAP 1000 mm (40\u00D8) / TOP 22.000" }, LapCallouts(thirty));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000", "LAP 1000 mm (40d) / TOP 22.000" }, LapCallouts(thirty));
             // Its 01 is two pieces on each line, so the bars beside the pile bracket two laps: none beside the upper 01, which
             // starts no lap, though the lower 01, of its mark, does (my own read of fix round 2: MainBarsScene.Same).
             Assert.Equal(2, MainBarsScene.Draw(thirty, "v1", RebarXSheet2.ElevationExaggeration(thirty)).Layers
@@ -847,7 +847,7 @@ namespace RebarX.UI.Tests
             // itself between two runs, 03 over 04 from 8.00 to 9.00 m, and the elevation names that lap with the one inside a
             // run, 01 over 02 at 11 m. The bars beside the pile draw each run in its own column, so they bracket only the second.
             // Where 03 stops at the zone change, 6 m, it does not reach 04, and there is no lap.
-            string lap = "LAP 1000 mm (40\u00D8)";
+            string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
             Assert.Equal(new[] { lap + " / TOP 8.000", lap + " / TOP 11.000" }, LapCallouts(restart));
             Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));

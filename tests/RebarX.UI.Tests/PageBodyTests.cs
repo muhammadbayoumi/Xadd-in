@@ -624,9 +624,9 @@ namespace RebarX.UI.Tests
                     { RebarXSettings.MassLabel, "Steel density 7850 kg/m\u00B3 times the bar's nominal area; d in mm" },
                     { "Minimum lap", "ACI 318-19 Table 25.5.2.1 and §25.7.3.6" },
                     // The code's lap a blank cell takes (#1368); the ring's is not from the code, and says so.
-                    { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm" },
-                    { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48Ø" },
-                    { H(PileTables.LapRing), "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld" },
+                    { H(PileTables.LapLongitudinal), "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm" },
+                    { H(PileTables.LapSpiral), "ACI 318-19 §25.7.3.6: blank = 48d" },
+                    { H(PileTables.LapRing), "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld" },
                     { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },

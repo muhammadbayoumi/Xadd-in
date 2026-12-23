@@ -508,6 +508,16 @@ namespace mbi.platform.window
             : kind == CellKind.Boolean || kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
             : DataGridViewContentAlignment.MiddleLeft;
 
+        /// <summary>
+        /// Where a value of a table column sits in its cell and in its editor: on the side the column's table definition sets
+        /// (<see cref="ColumnSpec.Side"/>), else as its kind says (<see cref="AlignmentOf(CellKind)"/>). A column the table does
+        /// not hold, <paramref name="spec"/> <c>null</c>, goes by kind.
+        /// </summary>
+        private static DataGridViewContentAlignment AlignmentOf(ColumnSpec spec, CellKind kind) =>
+            spec?.Side == ColumnSide.Left ? DataGridViewContentAlignment.MiddleLeft
+            : spec?.Side == ColumnSide.Right ? DataGridViewContentAlignment.MiddleRight
+            : AlignmentOf(kind);
+
         /// <summary>The ×'s words: "Delete row" and the row's key (#147 item 3).</summary>
         internal string DeleteName(int rowIndex)
         {
@@ -541,7 +551,7 @@ namespace mbi.platform.window
 
             e.Value = Shown(value, FormatOf(column.Name));
             e.FormattingApplied = true;
-            e.CellStyle.Alignment = AlignmentOf(value.Kind);
+            e.CellStyle.Alignment = AlignmentOf(_schema.FindColumn(column.Name), value.Kind);
             // A value the table does not hold looks as its kind says (#1377 Q1 A, -7954919905): a derived one italic in
             // muted-foreground, on the right in a numeric derived column; an inherited one italic in tertiary-foreground,
             // with «↓» where it is drawn. The kind rides on the style to the cell, which adds the mark
@@ -1128,14 +1138,17 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// A table column's header (<see cref="ShowHeader(DataGridViewColumn, string, bool)"/>): a number column's, and a whole
-        /// number column's, on the right.
+        /// A table column's header (<see cref="ShowHeader(DataGridViewColumn, string, bool)"/>), on the side a value of its kind
+        /// takes (<see cref="AlignmentOf(ColumnSpec, CellKind)"/>): the side its table definition sets, else a number column's,
+        /// and a whole number column's, on the right.
         /// </summary>
-        private static void ShowHeader(DataGridViewColumn column, ColumnSpec spec) => ShowHeader(column, spec.Unit, HoldsNumbers(spec));
+        private static void ShowHeader(DataGridViewColumn column, ColumnSpec spec) =>
+            ShowHeader(column, spec.Unit,
+                       AlignmentOf(spec, HoldsNumbers(spec) ? CellKind.Number : CellKind.Text) == DataGridViewContentAlignment.MiddleRight);
 
         /// <summary>
         /// Whether a column holds numbers, whole or not: its header stands on the right (record row 9), and its blank cell's
-        /// editor lines its text up there (#147 O3).
+        /// editor lines its text up there (#147 O3), unless its table definition sets its side (<see cref="ColumnSpec.Side"/>).
         /// </summary>
         private static bool HoldsNumbers(ColumnSpec spec) => spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer;
 
@@ -1145,12 +1158,12 @@ namespace mbi.platform.window
         /// (apps/design-system/registry/default/example/table-demo.tsx@86c813ec:76). The unit is the schema's
         /// (<see cref="ColumnSpec.Unit"/>) or the derived column's, never read from the words (#310 answer 2). Only the window
         /// shows it: the column keeps its words as its name, and Excel's own headers stay words, so no workbook column is
-        /// renamed.
+        /// renamed. A header <paramref name="right"/> stands on the right; any other takes the headers' own side, the left.
         /// </summary>
-        private static void ShowHeader(DataGridViewColumn column, string unit, bool number)
+        private static void ShowHeader(DataGridViewColumn column, string unit, bool right)
         {
             column.HeaderText = string.IsNullOrWhiteSpace(unit) ? column.Name : column.Name + " (" + unit + ")";
-            column.HeaderCell.Style.Alignment = number ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.NotSet;
+            column.HeaderCell.Style.Alignment = right ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.NotSet;
         }
 
         /// <summary>Windows' drop-down column, its list empty: a choice column's, or a list column's (<see cref="SetList"/>).</summary>

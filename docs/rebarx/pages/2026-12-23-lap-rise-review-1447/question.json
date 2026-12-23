@@ -1,0 +1,39 @@
+{
+ "q1": [
+  {
+   "option": "A",
+   "text": "Bar <code>p-02</code> adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the 10 lines that change size at zone 2's end run 23,100 mm, <b>cut from three stock bars instead of two</b>."
+  },
+  {
+   "option": "B",
+   "text": "Bar <code>p-02</code> adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the 10 lines that change size at zone 2's end run 23,100 mm, <b>longer than two lapped stock bars</b>."
+  }
+ ],
+ "q2": {
+  "p02_rise": "1,200",
+  "p02_kg": "−148.8",
+  "p04_rise": "500",
+  "p04_kg": "−71.6",
+  "other": "11,300",
+  "offcut": "700",
+  "lines": "10",
+  "offcut_kg": "27.0"
+ },
+ "words": [
+  {
+   "id": "lap-rise-three-bars",
+   "today": "Bar p-02 adds only 1,000 mm: 1,500 of its 2,500 mm is lap. The H25 bars run 23,500 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H20 bars by 1,000 mm, so that it runs from 20,000 to 21,500 mm (−143.2 kg a pile).",
+   "proposed": "Bar p-02 adds only 1,000 mm: 1,500 of its 2,500 mm is lap. The H25 bars run 23,500 mm with 12,000 mm stock bars. To cut them as two bars, raise their lap with the H20 bars by 1,000 mm, so that it runs from 20,000 to 21,500 mm (−143.2 kg a pile)."
+  },
+  {
+   "id": "lap-rise-two-to-three",
+   "today": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the 10 lines that change size at zone 2's end run 23,100 mm, longer than two lapped stock bars.",
+   "proposed": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the 10 lines that change size at zone 2's end run 23,100 mm, cut from three stock bars instead of two."
+  },
+  {
+   "id": "lap-rise-bundle-stagger",
+   "today": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 16,200 mm, longer than two lapped stock bars.",
+   "proposed": "Bar p-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−35.0 kg a pile). Then the H20 bars on the 10 lines that reach the bottom of the cage run 16,200 mm, cut from three stock bars instead of two."
+  }
+ ]
+}

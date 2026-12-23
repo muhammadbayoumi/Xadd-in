@@ -385,12 +385,13 @@ namespace mbi.platform.window
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
             if (e.Control is ComboBox choice) AskForNativeField(choice);
-            // The editor lines its text up as the cell shows the value: a number column's to the right (#147 O3). Windows
-            // reuses one editor for every cell and applies this style to it after this event, so each cell sets it here.
+            // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
+            // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
+            // event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;
             ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
             bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
-            e.CellStyle.Alignment = AlignmentOf(blankNumber ? CellKind.Number : _editBefore.Kind);
+            e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
         }
 
         /// <summary>

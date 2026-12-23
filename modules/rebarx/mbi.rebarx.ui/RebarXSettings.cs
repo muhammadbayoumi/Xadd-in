@@ -41,9 +41,9 @@ namespace mbi.rebarx.ui
         // The laps' Sources: the code's lap a blank cell takes (#1368, the owner's ruling of 2026-12-21), with its clause. The
         // ring's is not from the code, and says so («وضح انها مش طبقاا للكود»).
         internal const string LapLongitudinalSource =
-            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48Ø to 19 mm, 60Ø from 20 mm";
-        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48Ø";
-        internal const string LapRingSource = "Not from the code: blank = 48Ø, as the spiral; a welded ring takes its weld";
+            "ACI 318-19 §25.4.2.3, §25.5.2.1 Class B (f'c 30, fy 420): blank = 48d to 19 mm, 60d from 20 mm";
+        internal const string LapSpiralSource = "ACI 318-19 §25.7.3.6: blank = 48d";
+        internal const string LapRingSource = "Not from the code: blank = 48d, as the spiral; a welded ring takes its weld";
         // The box's Source (#1556): what each state gives, as the code's clause and the owner's answer say
         // (-7964274316, -7964322326). It names no edition: the row above it does.
         internal const string RoundAsCodeSource =
@@ -62,6 +62,14 @@ namespace mbi.rebarx.ui
         internal const string MassUnit = "kg/m";
         internal static readonly string MassSource =
             "Steel density " + DensityValue + " " + DensityUnit + " times the bar's nominal area; d in mm";
+
+        /// <summary>
+        /// The Drawing sheet section's row for the title block's legal owner (#1557), to stand right after Project: the two are
+        /// the title block's own, and the names after them are the people who sign it. No section holds it until the sheets
+        /// print it (#1557 part c), when the table gets its column. Its Source is blank until #296 writes the window's words.
+        /// Declared above <see cref="Sections"/>, which will hold it: static properties are set in the order they are written.
+        /// </summary>
+        internal static RecordRow LegalOwnerRow { get; } = RecordRow.Column(RebarXTables.LegalOwnerSpec.Header, null);
 
         /// <summary>
         /// The three sections, by who decides, in ACI 315R-18's order (#1291 Q4, option A): the engineer's, then the detailer's
