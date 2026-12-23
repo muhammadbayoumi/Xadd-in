@@ -144,6 +144,30 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void A_saved_text_opened_again_shows_its_last_line_whatever_its_length()
+        {
+            var cut = new System.Collections.Generic.List<string>();
+            const string words = "A long project name that goes past the width of one line in Settings and on to a few more of them";
+            foreach (int length in new[] { 32, 48, 64, 80 })
+            {
+                string text = words.Substring(0, length).Trim();
+                With(1000, (store, table) =>
+                {
+                    table.FindForm().Show();
+                    TextBox box = Open(table, Notes);
+                    Assert.Equal(text, box.Text);
+                    int lines = box.GetLineFromCharIndex(box.TextLength - 1);
+                    if (lines == 0) return;
+                    int first = box.GetPositionFromCharIndex(0).Y, last = box.GetPositionFromCharIndex(box.TextLength - 1).Y;
+                    if (first < 0 || last + (last - first) / lines > box.ClientSize.Height) cut.Add(length + ": " + first + " to " + last + " in " + box.ClientSize.Height);
+                    Grid(table).CancelEdit();
+                    Grid(table).EndEdit();
+                }, (Notes, text));
+            }
+            Assert.True(cut.Count == 0, string.Join("; ", cut));
+        }
+
+        [Fact]
         public void The_page_follows_the_caret_when_lines_are_pasted_at_once_and_as_a_key_moves_it()
         {
             With(1000, (store, table) =>

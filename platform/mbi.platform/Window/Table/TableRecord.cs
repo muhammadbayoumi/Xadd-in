@@ -674,6 +674,13 @@ namespace mbi.platform.window
                         GrowTyped(box);
                         ShowCaret(box);
                     };
+                    // As it opens too, once it stands in its cell: the box is smaller than the cell, by the ring's room, so a
+                    // saved text can take a line more in it.
+                    box.GotFocus += (s, args) =>
+                    {
+                        GrowTyped(box);
+                        ShowCaret(box);
+                    };
                 }
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
