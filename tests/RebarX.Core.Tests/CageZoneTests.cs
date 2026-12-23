@@ -89,8 +89,8 @@ namespace RebarX.Core.Tests
 
             Assert.Empty(schedule.Issues);
             Assert.Equal(top, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 10);
-            Assert.Equal(middle + 0.2267140765, Zone(schedule, PileTables.Spiral, 2).Turns.Value, 9);
-            Assert.Equal(bottom + 0.2271295284, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 9);
+            Assert.Equal(middle + 0.2267140331, Zone(schedule, PileTables.Spiral, 2).Turns.Value, 9);
+            Assert.Equal(bottom + 0.2271294989, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 9);
         }
 
         [Fact]

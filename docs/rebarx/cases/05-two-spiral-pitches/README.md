@@ -10,8 +10,8 @@
 
 - **Main bars and rings:** case 01's.
 - **Spiral at 100:** one turn is √((π × 988)² + 100²) = 3,105.5. From 75 below the head, 2,925 / 100 + 1.5 end turns = 30.75 turns, 95,494 in all: **8 of 12,000 and one of 4,125**.
-- **Spiral at 150:** 6,000 / 150 + 1.5 = 41.5 turns of 3,107.5, 128,962 in all: **11 of 12,000 and one of 3,300**.
-- **Mass:** 2,913.5 kg for the four piles.
+- **Spiral at 150:** 6,000 / 150 + 1.5 = 41.5 turns of 3,107.5, 128,962, and its lap with the spiral above, 48 × 12 = 576 (#1214): 129,538 in all, **11 of 12,000 and one of 3,875**.
+- **Mass:** 2,915.6 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
@@ -23,7 +23,7 @@ RebarX gives this schedule exactly, with no finding. The sheet agrees with it: a
 
 | On the sheet | Issue |
 |---|---|
-| The two spirals meet at 3 m with no lap | #1214 |
+| The schedule holds the lap of the two spirals at 3 m, but the sheet does not show it | #1214 |
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 

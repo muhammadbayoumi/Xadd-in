@@ -11,10 +11,10 @@
 
 - **Main bars:** six of **10,000**, and six that stop at 4.5 m, **5,500**.
 - **Spiral at 100, the top:** from 75 below the head, 29.25 + 1.5 = 30.75 turns, 95,494: **8 of 12,000 and one of 4,125**.
-- **Spiral at 100, the bottom:** 30 + 1.5 = 31.5 turns, 97,823: **8 of 12,000 and one of 6,450**.
-- **Spiral at 150, the middle:** 20 turns, no end turns, 62,150: **5 of 12,000 and one of 5,050**.
+- **Spiral at 100, the bottom:** 30 + 1.5 = 31.5 turns, 97,823, and its lap with the spiral above, 48 × 12 = 576 (#1214): 98,399, **8 of 12,000 and one of 7,025**.
+- **Spiral at 150, the middle:** 20 turns, no end turns, 62,150, and its lap, 576: 62,726, **5 of 12,000 and one of 5,625**.
 - **Rings:** case 01's.
-- **Mass:** 2,611.6 kg for the four piles.
+- **Mass:** 2,615.7 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
@@ -29,7 +29,6 @@ RebarX gives this schedule exactly, with no finding. The sections move to sheet 
 | On the sheet | Issue |
 |---|---|
 | 03 and 07 are the same spiral bars, 8 of 12,000, under two marks; asked there | #1459 |
-| The spirals meet at 3 m and at 6 m with no lap | #1214 |
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 

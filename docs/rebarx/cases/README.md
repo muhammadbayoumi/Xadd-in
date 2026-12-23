@@ -8,7 +8,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [02-lapped-bars](02-lapped-bars/README.md) | A cage of 18 m: a lap in the main bars | Schedule and sheet right; case 01's open problems only |
 | [03-fewer-bars-below](03-fewer-bars-below/README.md) | Two longitudinal zones, fewer bars below | Schedule and sheet right; case 01's open problems only |
 | [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
-| [05-two-spiral-pitches](05-two-spiral-pitches/README.md) | Two spiral pitches | Schedule and sheet right; the two spirals meet with no lap (#1214) |
+| [05-two-spiral-pitches](05-two-spiral-pitches/README.md) | Two spiral pitches | Schedule right, the lap of the two spirals included; the sheet does not show that lap (#1214) |
 | [06-two-ring-zones](06-two-ring-zones/README.md) | Two ring zones | Schedule right; the second ring mark has no detail (#1744); one ring has two marks (#1459) |
 | [07-short-last-bar](07-short-last-bar/README.md) | A run 500 mm over the stock length | Schedule right, and RebarX warns of the short bar (K-04) |
 | [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |

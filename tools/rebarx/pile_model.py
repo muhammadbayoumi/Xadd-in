@@ -17,7 +17,9 @@ The rules of v0.1, as this model and the core both apply them:
   Table 3 length for B > A/5;
 - each spiral zone is its own run of bars (the owner's answer on #231); the spiral's top zone and its bottom zone each
   take 1.5 extra turns for that end, and a change of pitch is no end (the SpiralEndTurns option, #231
-  issuecomment-7550283817);
+  issuecomment-7550283817); where two spiral zones meet, one runs on by a spiral lap, measured along its bar (#1214
+  issuecomment-7890592237): with one bar the lower zone starts a lap up, and where the bar size changes the lap's bar and
+  side are the longitudinal bars' (SizeChangeLapBar, SizeChangeLapPosition);
 - longitudinal bars of size dl sit on the circle Di - dl; each zone has its own count and bar (#231
   issuecomment-7517656844). Bar line i runs wherever a zone has more than i bars: where it stops above the cage
   bottom it ends at the end of its last zone, as the design drawing gives it, or runs past it one lap of its own bar
