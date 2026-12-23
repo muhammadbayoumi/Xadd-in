@@ -155,12 +155,15 @@ namespace RebarX.UI.Tests
         [InlineData(9000, "Bars P1-03 and P1-04 lap from 4,580 to 6,500 mm, and bars P1-04 and P1-05 from 11,660 to 13,580 mm.")]
         [InlineData(7000, "Bars P1-03 and P1-04 lap from 2,580 to 4,500 mm, bars P1-04 lap each other from 7,660 to 9,580 mm, "
                           + "and bars P1-04 and P1-05 from 12,740 to 14,660 mm.")]
-        [InlineData(6000, "Bars P1-03 and P1-04 lap from 1,580 to 3,500 mm, bars P1-04 lap each other from 5,660 to 7,580 and from "
-                          + "9,740 to 11,660 mm, and bars P1-04 and P1-05 from 13,820 to 15,740 mm.")]
-        public void A_bundles_staggered_run_names_the_bars_each_lap_joins(double stock, string title)
+        [InlineData(9000, "Bars P1-03 and P1-04 lap from 4,580 to 6,500 mm, bars P1-04 lap each other from 11,660 to 13,580 and from "
+                          + "18,740 to 20,660 mm, and bars P1-04 and P1-05 from 25,820 to 27,740 mm.", 30000)]
+        public void A_bundles_staggered_run_names_the_bars_each_lap_joins(double stock, string title, double cage = 18000)
         {
+            WorkbookSnapshot workbook = Example.Workbook(Example.SettingsWithStock(stock),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, cage, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, cage, 26, 32, 2)));
             // Both runs of the bundle end in one zone, so the second's words follow the first's in one finding (#1447).
-            Assert.Contains(RebarXFindings.Of(Bundled(stock), CancellationToken.None).Findings, f => (f.Title + " " + f.Detail).Contains(title));
+            Assert.Contains(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => (f.Title + " " + f.Detail).Contains(title));
         }
     }
 }

@@ -525,9 +525,9 @@ namespace mbi.rebarx.ui.drawing
                 viewport.Transform.ToPaper(new Point2(drawn.MaxX, drawn.MaxY)),
             });
             if (!viewport.Paper.Inflate(1e-6, 1e-6).Contains(paper))
-                throw new InvalidOperationException("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
-                                                    + Show(paper) + ": the pile type does not fit sheet "
-                                                    + sheet.ToString(CultureInfo.InvariantCulture) + ".");
+                throw NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
+                            + Show(paper) + ": the pile type does not fit sheet "
+                            + sheet.ToString(CultureInfo.InvariantCulture) + ".");
             return viewport;
         }
 
@@ -554,8 +554,24 @@ namespace mbi.rebarx.ui.drawing
         internal static void Check(IReadOnlyList<(string Id, Bounds Paper)> boxes, Bounds inside)
         {
             string conflict = Conflict(boxes, inside);
-            if (conflict != null) throw new InvalidOperationException(conflict);
+            if (conflict != null) throw NoFit(conflict);
         }
+
+        /// <summary>
+        /// The refusal of a type whose drawings do not fit a sheet, marked as one (<see cref="IsNoFit"/>), so the window can say
+        /// that cause and claim it for no other refusal (#1748).
+        /// </summary>
+        internal static InvalidOperationException NoFit(string message)
+        {
+            var refusal = new InvalidOperationException(message);
+            refusal.Data[NoFitKey] = true;
+            return refusal;
+        }
+
+        /// <summary>Whether a refusal says that the drawings do not fit the sheet (<see cref="NoFit"/>).</summary>
+        internal static bool IsNoFit(Exception refusal) => refusal != null && refusal.Data.Contains(NoFitKey);
+
+        private const string NoFitKey = "rebarx.no-fit";
 
         // What Check refuses, said as it says it, or null where the boxes keep to the drawing area and apart. The sections sheet
         // checks its boxes so too.
@@ -782,7 +798,7 @@ namespace mbi.rebarx.ui.drawing
                                  + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture);
                     Layout alone = Place(type, Array.Empty<SectionCut>(), Array.Empty<IReadOnlyList<DetailItem>>(), SectionRatio, inside, see);
                     string conflict = alone.Refusal(inside);
-                    if (conflict != null) throw new InvalidOperationException(conflict);
+                    if (conflict != null) throw NoFit(conflict);
                     return alone;
                 }
 
@@ -806,7 +822,7 @@ namespace mbi.rebarx.ui.drawing
                         At(ratio), with.Stack, inside.Height);
                     return without;
                 }
-                throw new InvalidOperationException(refusal);
+                throw NoFit(refusal);
             }
 
             // One step of the ladder: the head and toe row at the column's top and under it each cut's unit at 1:ratio, its
