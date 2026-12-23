@@ -104,6 +104,13 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
+            _editor.CurrentCellChanged += (s, e) => CursorMoved?.Invoke(this, EventArgs.Empty);
+            _editor.Enter += (s, e) => _cursorLeft = false;
+            _editor.Leave += (s, e) =>
+            {
+                _cursorLeft = true;
+                CursorMoved?.Invoke(this, EventArgs.Empty);
+            };
             ApplyDpi(dpi);
         }
 
@@ -649,6 +656,40 @@ namespace mbi.platform.window
             ShowEmpty();
             Parent?.PerformLayout();
             ScrollPageTo(_editor);
+        }
+
+        // The cursor went from the table to another control of the window.
+        private bool _cursorLeft;
+
+        /// <summary>
+        /// The cursor went to another cell, or from the table to another control of the window (#1722). A read bound again raises
+        /// it too, and it comes inside the grid's own move, so a page acts on it from the next turn of the message loop.
+        /// </summary>
+        public event EventHandler CursorMoved;
+
+        /// <summary>
+        /// Whether the table keeps the window's cursor: it has not gone to another control of the window. The window losing the
+        /// keys, such as to Excel, leaves the cursor where it is.
+        /// </summary>
+        public bool HasCursor => !_cursorLeft;
+
+        /// <summary>Whether the cursor is on the «*» row, blank so far (<see cref="ShowNewRowLine"/>).</summary>
+        public bool CursorOnNewRowLine =>
+            _editor.CurrentCell != null && _editor.NewRowLine != null && ReferenceEquals(_editor.CurrentCell.OwningRow.Tag, _editor.NewRowLine);
+
+        /// <summary>
+        /// Puts the cursor in the «*» row's first cell that takes input, and makes the grid the control the keys go to, so what is
+        /// typed next adds a row (#1722). It takes no focus from Excel, as <see cref="AddRow"/> takes none. Nothing where the
+        /// table shows no «*» row.
+        /// </summary>
+        public void GoToNewRowLine()
+        {
+            TableEditorRow star = _editor.NewRowLine;
+            DataGridViewRow row = star == null ? null : _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ReferenceEquals(r.Tag, star));
+            DataGridViewCell cell = row?.Cells.Cast<DataGridViewCell>().Where(c => c.Visible && !c.ReadOnly).OrderBy(c => c.OwningColumn.DisplayIndex).FirstOrDefault();
+            if (cell == null) return;
+            _editor.CurrentCell = cell;
+            _editor.Select();
         }
 
         /// <summary>
