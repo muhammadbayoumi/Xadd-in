@@ -657,7 +657,7 @@ namespace RebarX.UI.Tests
                 }).ToArray()),
                 Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[] { Sheet.Row("P5", 1, 9, 12, 25) }).ToArray()),
                 Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[] { Sheet.Row("P5", 1, 9, 12, 150) }).ToArray()),
-                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[] { Sheet.Row("T1", "P5", 1300, 2100, -2.5, -11.6, null, "PC1") }).ToArray()),
+                Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[] { Sheet.Row("T1", "P5", 1300, 2100, -2.5, -11.6, null, null, "PC1") }).ToArray()),
             });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
