@@ -12,7 +12,15 @@ The pile is case 16's: Ø1000, 13 pairs of H32, a 24,900 cage, laps of 1,400, a 
 - **Why A:** it follows the owner's words of 2026-12-21 (#1222 -7906274309), that a bar is not cut short to suit a cage, and takes less steel in a deep pile. It is also the coordinator's provisional ruling (-7990419927).
 - **B's strength:** no cage passes the crane's limit. In case 16 it costs no steel.
 - **The artifact:** https://claude.ai/artifact/Xr8JGBpnbX5taDwbmYjAtJ
-- **The record:** #1222. The owner has not answered yet.
+- **The record:** #1222.
+
+## The owner's answer
+
+2026-12-23, word for word:
+
+> «الوصلات هتبقى فى نفس مكان مع تحذير»
+
+Neither A nor B as drawn: **both bars of a pair lap at the same place, at the cage joint, with a Warning.** On this pile the cages are then 12,000, 12,000 and 5,400, and the main steel is 4,382.7 kg, against 4,497.6. The clear spacing at the first joint is 48.1 mm, with four bars at each place, so S-01 warns as well.
 
 ## Rebuild
 
