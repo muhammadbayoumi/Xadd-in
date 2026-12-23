@@ -321,18 +321,13 @@ namespace mbi.platform.window
             Text = title;
             // Grouped in one culture, as the rows' numbers are (Counts, #1438 round 4); the name says the count's words, which
             // may stand without a count, as "checks failed" does (round 3).
-            Sign = count == null ? null : Counts.Number(count.Value);
+            Sign = count == null || MockLook.NoCount ? null : Counts.Number(count.Value);
+            // MOCK: Q2 A, no count on the tab (round 9): the name alone, said alone.
+            if (MockLook.NoCount) countWords = null;
             AccessibleName = !string.IsNullOrEmpty(countWords) ? title + ", " + countWords : Sign == null ? title : title + ", " + Sign;
             // A strip button centres its words across its padding too: the title keeps to the start, so the sign's box,
             // in the end padding, follows it, as B1b's words end where its sign's box starts.
             TextAlign = Sign != null ? ContentAlignment.MiddleLeft : ContentAlignment.MiddleCenter;
-            // MOCK: Q2 D, the count in the button's own text, which the strip draws as any title: no sign of ours.
-            if (MockLook.TabText && Sign != null)
-            {
-                Text = title + " " + Sign;
-                Sign = null;
-                TextAlign = ContentAlignment.MiddleCenter;
-            }
             Invalidate();
         }
 
@@ -379,21 +374,26 @@ namespace mbi.platform.window
             }
             if (MockLook.Pill)
             {
-                // MOCK: concept v26's pill: each look's --bad (v26.html:30-31), white words of 10.5 (#ptabs .n, color:#fff),
-                // padding 0 5, radius 8, 4 after the title.
+                // MOCK: Q2 C, Fluent's filled InfoBadge with its value, Critical (round 9): 16 high (InfoBadgeMaxHeight), the
+                // value in 11 px (InfoBadgeValueFontSize), 4 either side with 2 under (ValueInfoBadgeTextMargin 4,0,4,2), rounded
+                // to half its height and at least as wide as high (InfoBadge.cpp:32-34, 90); SystemFillColorCritical under
+                // TextOnAccentFillColorPrimary (Common_themeresources_any.xaml@1e1fac1a). 4 after the title, as v26's pill. In a
+                // contrast theme the Critical fill is WindowText (SystemFillColorCriticalBrush, :511), and the value takes the
+                // window's colour, the other half of the pair the theme sets.
                 WindowTheme look = _theme();
-                bool mint = look.Name != null && look.Name.StartsWith("supabase", StringComparison.Ordinal);
-                Color bad = mint ? (look.IsDark ? Color.FromArgb(0xfa, 0x88, 0x80) : Color.FromArgb(0xab, 0x41, 0x3e))
-                                 : (look.IsDark ? Color.FromArgb(0xf2, 0x8b, 0x82) : Color.FromArgb(0xb3, 0x26, 0x1e));
-                using (var small = new Font(font.FontFamily, DpiScale.ToPixels(10, dpi) + dpi / 192f, FontStyle.Regular, GraphicsUnit.Pixel))
+                Color fill = look.IsContrast ? look.Foreground : look.IsDark ? Color.FromArgb(0xFF, 0x99, 0xA4) : Color.FromArgb(0xC4, 0x2B, 0x1C);
+                Color words = look.IsContrast ? look.Background : look.IsDark ? Color.Black : Color.White;
+                using (var small = new Font(font.FontFamily, DpiScale.ToPixels(11, dpi), FontStyle.Regular, GraphicsUnit.Pixel))
                 {
-                    Size words = TextRenderer.MeasureText(Sign, small, Size.Empty, TextFormatFlags.NoPadding);
-                    int pw = words.Width + DpiScale.ToPixels(10, dpi), ph = Math.Max(words.Height, DpiScale.ToPixels(16, dpi));
-                    var pill = new Rectangle(Width - DpiScale.ToPixels(6, dpi) - DpiScale.ToPixels(PageTree.SignWidth, dpi) + DpiScale.ToPixels(4, dpi), (Height - ph) / 2, pw, ph);
+                    Size value = TextRenderer.MeasureText(Sign, small, Size.Empty, TextFormatFlags.NoPadding);
+                    int ph = DpiScale.ToPixels(16, dpi);
+                    int pw = Math.Max(ph, value.Width + DpiScale.ToPixels(8, dpi));
+                    var badge = new Rectangle(Width - DpiScale.ToPixels(6, dpi) - DpiScale.ToPixels(PageTree.SignWidth, dpi) + DpiScale.ToPixels(4, dpi), (Height - ph) / 2, pw, ph);
                     e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    using (var fill = new SolidBrush(bad))
-                    using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(pill, DpiScale.ToPixels(8, dpi))) e.Graphics.FillPath(fill, path);
-                    TextRenderer.DrawText(e.Graphics, Sign, small, pill, Color.White,
+                    using (var brush = new SolidBrush(fill))
+                    using (System.Drawing.Drawing2D.GraphicsPath path = SkeletonBlock.Rounded(badge, ph / 2)) e.Graphics.FillPath(brush, path);
+                    var text = new Rectangle(badge.X, badge.Y, badge.Width, badge.Height - DpiScale.ToPixels(2, dpi));
+                    TextRenderer.DrawText(e.Graphics, Sign, small, text, words,
                         TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                 }
                 return;

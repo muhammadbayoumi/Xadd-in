@@ -427,7 +427,7 @@ namespace mbi.platform.window
                 // A note is about the set its press was made on.
                 Note = null;
                 PutNote();
-                Control state = !checkedOnce ? (unread ? null : (Control)NewSkeleton())
+                Control state = !checkedOnce ? (unread ? null : MockLook.Marquee || MockLook.AdvisorBars ? new MockLoading(this) : (Control)NewSkeleton())
                     : items.Count == 0 && !failed ? (Control)Empty()
                     : null;
                 Replace(ref _state, state, remake || barsChange);
@@ -797,11 +797,15 @@ namespace mbi.platform.window
             TextRenderer.DrawText(g, item.Finding.Title, _text, new Rectangle(left, titleTop, words, titleHeight),
                                   hot ? theme.HoverForeground : theme.Foreground, Words);
             int y = Math.Max(top + box, titleTop + titleHeight);
-            foreach (string line in item.Lines)
+            for (int n = 0; n < item.Lines.Count; n++)
             {
+                string line = item.Lines[n];
                 int h = Measure(line, _text, words);
                 y += Px(LineGap);
-                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), LinesInk(hot), Words);
+                // MOCK: D8 A's phrase and D9 A's source are plain cells in v26's table, in its text colour (.win, v26.html:32,
+                // 695; round 8, review A optional 2).
+                Color ink = n >= item.MockOwnLines ? (hot ? theme.HoverForeground : theme.Foreground) : LinesInk(hot);
+                TextRenderer.DrawText(g, line, _text, new Rectangle(left, y, words, h), ink, Words);
                 y += h;
             }
             if (item.CanGoTo)
@@ -828,8 +832,10 @@ namespace mbi.platform.window
                 Finding = finding;
                 Place = place;
                 CanGoTo = canGoTo;
-                // MOCK: D8 B adds the kind's phrase as a last line (MockLook.EffectLine).
-                Lines = MockLook.WithEffect(finding, new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray());
+                // MOCK: D8 A adds the kind's phrase as a last line (MockLook.EffectLine), and D9 A the rule's source after it.
+                string[] own = new[] { finding.Detail, place }.Where(t => !string.IsNullOrWhiteSpace(t)).ToArray();
+                MockOwnLines = own.Length;
+                Lines = MockLook.WithEffect(finding, own);
             }
 
             internal Finding Finding { get; }
@@ -837,6 +843,9 @@ namespace mbi.platform.window
             internal string Place { get; }
 
             internal bool CanGoTo { get; }
+
+            // MOCK: how many of the lines are the row's own; the rest are D8 A's and D9 A's, in v26's text colour.
+            internal int MockOwnLines { get; }
 
             // The muted lines under the title: the finding's detail, then where it is.
             internal IReadOnlyList<string> Lines { get; }

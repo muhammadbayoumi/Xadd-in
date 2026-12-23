@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using mbi.platform.validation;
 
@@ -18,13 +19,21 @@ namespace mbi.platform.window
         /// <summary>The rows' drawing: the grid's own, one colour per cell, in place of the window's drawing (profile §3).</summary>
         public static bool Native;
 
-        /// <summary>Q2 B: concept v26's red pill (v26.html:118, #ptabs .n) in place of B1b's sign.</summary>
+        /// <summary>Q2 A: no count on the tab, as Claude's tabs carry an icon and a name (oxygen#5 -7492881276; round 9).</summary>
+        public static bool NoCount;
+
+        /// <summary>
+        /// Q2 C: Fluent's filled InfoBadge with its value, in its Critical style, the red concept v26's pill draws (v26.html:118):
+        /// 16 high, the value in 11 px, 4 either side, rounded to half its height, at least as wide as high
+        /// (InfoBadge_themeresources.xaml@1e1fac1a:9-15, 137-140; InfoBadge.cpp:32-34, 90), SystemFillColorCritical under
+        /// TextOnAccentFillColorPrimary (Common_themeresources_any.xaml@1e1fac1a:12, 81, 222, 291; round 9).
+        /// </summary>
         public static bool Pill;
 
-        /// <summary>Q2 C: the count as Supabase's linter tabs write it, muted words under the tab's name (LintPageTabs.tsx@86c813ec:42-49).</summary>
+        /// <summary>Q2 D: the count as Supabase's linter tabs write it, muted words under the tab's name (LintPageTabs.tsx@86c813ec:42-49).</summary>
         public static bool CountWords;
 
-        /// <summary>Q2 C: the count's words the module gives its tab, as the tab would carry them.</summary>
+        /// <summary>Q2 D: the count's words the module gives its tab, as the tab would carry them.</summary>
         public static string TabWords;
 
         /// <summary>Q3 B: the counts hold Info too.</summary>
@@ -35,9 +44,6 @@ namespace mbi.platform.window
         /// (AdvisorButton.tsx@86c813ec:33-37, 78-90); warnings are listed and counted in the status's words, and mark nothing.
         /// </summary>
         public static bool ErrorsOnly;
-
-        /// <summary>Q2 D: the count in the tab button's own text, drawn by the strip as any title (round 2, A8).</summary>
-        public static bool TabText;
 
         /// <summary>Q4 B: a few titles in words written for the user, as #296's plan would write them (round 2, B10).</summary>
         public static bool PlainTitles;
@@ -100,16 +106,51 @@ namespace mbi.platform.window
         public static bool Marquee;
 
         /// <summary>
-        /// D8 B in A's rows: the kind's phrase, as concept v26's "If it stands" words it, as a line of its own under the place
-        /// (the owner's note 6, IS-15/-20; round 8).
+        /// Q6 C: Supabase's Advisor panel's three bars (GenericSkeletonLoader in the panel's p-4), in the pages' colour and
+        /// pulse, in place of the window's skeleton (round 9; they were the list's own loading look until round 8).
+        /// </summary>
+        public static bool AdvisorBars;
+
+        /// <summary>A picture's clock for every skeleton's pulse: held at 0, full colour (#1438 round 6, review A optional 3).</summary>
+        public static Func<long> PulseClock;
+
+        /// <summary>D11's mark at none: 0 none (D, today), 1 Fluent's success colour (A), 2 v26's green (B), 3 Clay's info sign (C).</summary>
+        public static int SuccessMark;
+
+        /// <summary>
+        /// D11's green: Fluent's SystemFillColorSuccess, #0F7B0F light and #6CCB5F dark (Common_themeresources_any.xaml@1e1fac1a:289,
+        /// 79), or v26's --good, Clay #2f7d4f and #7fcf9b, Mint #0a844e and #00c573 (v26.html:30-31).
+        /// </summary>
+        public static System.Drawing.Color SuccessColour(WindowTheme theme)
+        {
+            // A contrast theme draws every sign in Windows' own colours, as the window's tones are there.
+            if (theme.IsContrast) return theme.Foreground;
+            bool mint = theme.Name != null && theme.Name.StartsWith("supabase", StringComparison.Ordinal);
+            if (SuccessMark == 1)
+                return theme.IsDark ? System.Drawing.Color.FromArgb(0x6C, 0xCB, 0x5F) : System.Drawing.Color.FromArgb(0x0F, 0x7B, 0x0F);
+            return mint ? (theme.IsDark ? System.Drawing.Color.FromArgb(0x00, 0xc5, 0x73) : System.Drawing.Color.FromArgb(0x0a, 0x84, 0x4e))
+                        : (theme.IsDark ? System.Drawing.Color.FromArgb(0x7f, 0xcf, 0x9b) : System.Drawing.Color.FromArgb(0x2f, 0x7d, 0x4f));
+        }
+
+        /// <summary>
+        /// D8 A in Q1 A's rows: the kind's phrase, as concept v26's "If it stands" words it, as a line of its own under the place
+        /// (the owner's note 6, IS-15/-20; round 8; D8 A from round 9).
         /// </summary>
         public static bool EffectLine;
 
-        /// <summary>A row's lines under its title, with D8 B's phrase last when the mock draws it.</summary>
+        /// <summary>
+        /// D9 A in Q1 A's rows: the rule's source as concept v26 writes it (v26.html:663, 695), as a line of its own after D8 A's
+        /// (round 8, review B should 5). A rule v26 does not hold, and the tables' own checks, show none.
+        /// </summary>
+        public static bool SourceLine;
+
+        /// <summary>A row's lines under its title, with D8 A's phrase, then D9 A's source, last when the mock draws them.</summary>
         public static string[] WithEffect(Finding finding, string[] lines)
         {
-            if (!EffectLine) return lines;
-            var all = new System.Collections.Generic.List<string>(lines) { Stands(finding) };
+            var all = new System.Collections.Generic.List<string>(lines);
+            if (EffectLine) all.Add(Stands(finding));
+            string source = SourceLine ? SourceOf(finding.RuleId) : string.Empty;
+            if (source.Length > 0) all.Add("Source: " + source);
             return all.ToArray();
         }
 
@@ -159,7 +200,10 @@ namespace mbi.platform.window
         /// <summary>Back to the recommended options.</summary>
         public static void Reset()
         {
-            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = TabText = PlainTitles = Marquee = EffectLine = false;
+            TableRows = Truncate = Detail = Native = Pill = CountWords = CountInfo = ErrorsOnly = NoFailedLine = PlainTitles = Marquee = EffectLine = false;
+            NoCount = AdvisorBars = SourceLine = false;
+            PulseClock = null;
+            SuccessMark = 0;
             Measured.Clear();
             _slices = _sliceRows = 0;
             _sliceLongest = _sliceAll = _waitLongest = 0;
@@ -169,11 +213,15 @@ namespace mbi.platform.window
             GoToResult = null;
         }
 
-        /// <summary>Q1 C's "If it stands": concept v26's words for the kind (v26.html SEV), and what an Error blocks (Finding.Blocks).</summary>
+        /// <summary>
+        /// D8 A's and Q1 C's "If it stands": concept v26's words for the kind alone (SEV, v26.html:663, 866). An Error that blocks
+        /// nothing says so, the session's own words from the core's rule: it "blocks nothing, and the check is not made"
+        /// (Issues.cs:122-125; round 8, review B should 4).
+        /// </summary>
         public static string Stands(Finding finding)
         {
             if (finding.Severity == Severity.Error)
-                return "Stops the outputs it feeds" + (finding.Blocks.Count == 0 ? string.Empty : ": " + string.Join(", ", finding.Blocks));
+                return finding.Blocks.Count == 0 ? "Stops no output" : "Stops the outputs it feeds";
             return finding.Severity == Severity.Warning ? "Reported; the outputs are still made" : "For information";
         }
 

@@ -243,21 +243,26 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q1c-wide", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TableRows = true), Checked, Markers, form => { OpenIssues(form); Expand(form); });
-            yield return new Scenario(Surface, pack + "-issues-q2b", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Pill = true), Checked, Markers, OpenIssues);
+            // Q2, round 9's order: A no count, B the sign (the list itself), C Fluent's InfoBadge, D Supabase's words.
+            yield return new Scenario(Surface, pack + "-issues-q2a", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.NoCount = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q2c", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountWords = true), Checked, Markers, OpenIssues);
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.Pill = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q2d", sizes, ShowMode.Modeless,
-                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.TabText = true), Checked, Markers, OpenIssues);
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountWords = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q4b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.PlainTitles = true), Checked, Markers, OpenIssues);
-            // D8 A: the kind's phrase in the sign's tooltip, open on the first row (round 8; the owner's note 6, IS-15/-20).
-            yield return new Scenario(Surface, pack + "-issues-d8a", sizes, ShowMode.Modeless,
+            // D8 B: the kind's phrase in the sign's tooltip, open on the first row (round 8; the owner's note 6, IS-15/-20;
+            // named by what it shows, round 9).
+            yield return new Scenario(Surface, pack + "-issues-d8-tip", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run),
                 AfterChecked(form => Descendants(form).OfType<FindingsList>().First().MockShowSignTip()), Markers, OpenIssues);
-            // D8 B in A's rows: the kind's phrase on every row (round 8; the owner's note 6, IS-15/-20).
-            yield return new Scenario(Surface, pack + "-issues-d8b", sizes, ShowMode.Modeless,
+            // D8 A in Q1 A's rows: concept v26's phrase on every row (round 8; the owner's note 6, IS-15/-20; round 9).
+            yield return new Scenario(Surface, pack + "-issues-d8-line", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.EffectLine = true), Checked, Markers, OpenIssues);
+            // D9 A in Q1 A's rows: D8 A's line, then the rule's source as v26 writes it (round 8, review B should 5).
+            yield return new Scenario(Surface, pack + "-issues-d9-source", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.EffectLine = MockLook.SourceLine = true), Checked, Markers, OpenIssues);
             yield return new Scenario(Surface, pack + "-issues-q3b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.CountInfo = true), Checked, Markers, OpenIssues);
             // Q3 B's longest status: two-digit counts with Info (round 2, A10).
@@ -274,6 +279,16 @@ namespace mbi.gallery
             // Q6 B: Windows' progress bar while the checks run (round 4, A M2).
             yield return new Scenario(Surface, pack + "-issues-q6b", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.Marquee = true), form => form.Visible, Markers, OpenIssues);
+            // Q6 C, round 9: the Advisor panel's three bars, the list's own loading look until round 8.
+            yield return new Scenario(Surface, pack + "-issues-q6c", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Never, () => MockLook.AdvisorBars = true), form => form.Visible, Markers, OpenIssues);
+            // D11, round 9: the status line's mark at none, Fluent's success colour (A), v26's green (B), Clay's info sign (C).
+            yield return new Scenario(Surface, pack + "-issues-d11a", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run, () => MockLook.SuccessMark = 1), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-d11b", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run, () => MockLook.SuccessMark = 2), Checked, Markers, OpenIssues);
+            yield return new Scenario(Surface, pack + "-issues-d11c", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, CheckedTables(issues: false, stock: 20000), Checks.Run, () => MockLook.SuccessMark = 3), Checked, Markers, OpenIssues);
             // Q3 C: errors alone mark the tab; the counts are logged, so the page can say which state holds warnings only (round 3).
             yield return new Scenario(Surface, pack + "-issues-q3c", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run, () => MockLook.ErrorsOnly = true), Checked, Counted, OpenIssues);

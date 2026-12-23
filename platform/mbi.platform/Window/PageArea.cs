@@ -1079,7 +1079,8 @@ namespace mbi.platform.window
             int pad = DpiScale.ToPixels(PageArea.Gap, _dpi), top = DpiScale.ToPixels(_top, _dpi), h = DpiScale.ToPixels(16, _dpi);
             int step = h + DpiScale.ToPixels(8, _dpi), r = DpiScale.ToPixels(6, _dpi), full = Width - 2 * pad;
             Color bars = _colours.Skeleton;
-            if (Pulses) bars = Shade(bars, back, _clock.ElapsedMilliseconds);
+            // MOCK: a picture holds the pulse at full colour (#1438 round 9).
+            if (Pulses) bars = Shade(bars, back, MockLook.PulseClock?.Invoke() ?? _clock.ElapsedMilliseconds);
             using (var brush = new SolidBrush(bars))
             {
                 for (int i = 0; i < Widths.Length; i++)

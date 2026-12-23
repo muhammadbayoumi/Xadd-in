@@ -184,6 +184,15 @@ namespace mbi.platform.window
             part.DisplayStyle = kind == null ? ToolStripItemDisplayStyle.Text : ToolStripItemDisplayStyle.ImageAndText;
             part.Image = kind == null ? null
                 : LucideIcons.Draw(BannerBar.IconOf(kind.Value), active ? _theme.Page.Icon(kind.Value) : _theme.IconDisabled, _dpi);
+            // MOCK: D11's marks at none (#1438 round 9): a check sign in Fluent's success colour (A) or v26's green (B), or
+            // Clay's info sign (C), before the words; D is today's words alone.
+            if (kind == null && item.Tone == StatusTone.Success && MockLook.SuccessMark != 0)
+            {
+                part.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+                part.Image = MockLook.SuccessMark == 3
+                    ? LucideIcons.Draw("info", _theme.Page.Icon(BannerKind.Info), _dpi)
+                    : LucideIcons.Draw("circle-check", MockLook.SuccessColour(_theme), _dpi);
+            }
             old?.Dispose();
         }
 

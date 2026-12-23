@@ -14,10 +14,10 @@ namespace mbi.platform.window
     public sealed partial class FindingsList
     {
         /// <summary>MOCK ONLY: holds the bars at full colour for a picture (#1438 round 6, review A optional 3).</summary>
-        public void MockHoldPulse() => PulseClock = () => 0;
+        public void MockHoldPulse() => MockLook.PulseClock = () => 0;
 
         /// <summary>
-        /// D8 A: the first row's sign with its tooltip open, where Windows shows one, under the pointer resting on the sign: the
+        /// D8 B: the first row's sign with its tooltip open, where Windows shows one, under the pointer resting on the sign: the
         /// kind's word, a new line, then concept v26's phrase for it (<see cref="MockLook.Stands"/>), as the window words a
         /// tooltip (its name, a new line, then the rest: ActionButton's InactiveTip, PageArea.cs). MOCK: a capture holds no
         /// tooltip window of Windows', so the mock paints one in Windows' tooltip look on the form (round 8; the owner's note 6,
@@ -35,7 +35,80 @@ namespace mbi.platform.window
             form.Controls.Add(tip);
             tip.Location = new Point(Math.Max(0, Math.Min(under.X, form.ClientSize.Width - tip.Width - Px(4))), under.Y);
             tip.BringToFront();
-            MockLook.Log("D8 A's tooltip: " + tip.Text.Replace("\n", " / "));
+            MockLook.Log("D8 B's tooltip: " + tip.Text.Replace("\n", " / "));
+        }
+
+        /// <summary>
+        /// MOCK ONLY: Q6's other looks while the checks run (#1438 round 9). B: Windows' progress bar in its marquee style, its
+        /// height the control's own. C: Supabase's GenericSkeletonLoader, three bars of py-3 (24), space-y-2 (8), the second
+        /// w-3/4 and the third w-1/2, in the Advisor panel's p-4 (16) (ShimmeringLoader/index.tsx@86c813ec:32-38;
+        /// AdvisorPanelBody.tsx@86c813ec:68), in the pages' colour and pulse (Skeleton.Shade, Skeleton.FrameMs). This was the
+        /// list's own loading look until round 8 (SkeletonRows).
+        /// </summary>
+        private sealed class MockLoading : Control
+        {
+            private const int Pad = 16;
+            private const int Bar = 24;
+            private const int Space = 8;
+            private readonly FindingsList _list;
+            private readonly Timer _timer;
+            private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
+
+            internal MockLoading(FindingsList list)
+            {
+                _list = list;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                         | ControlStyles.ResizeRedraw, true);
+                Name = "Issues.skeleton";
+                TabStop = false;
+                SetStyle(ControlStyles.Selectable, false);
+                AccessibleRole = AccessibleRole.ProgressBar;
+                AccessibleName = CheckingName;
+                if (MockLook.Marquee)
+                {
+                    var marquee = new ProgressBar { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30, Name = "Issues.marquee" };
+                    marquee.Height = list.Px(marquee.Height);
+                    Controls.Add(marquee);
+                }
+                else if (list._animates != null && list._animates())
+                {
+                    _timer = new Timer { Interval = Skeleton.FrameMs };
+                    _timer.Tick += (s, e) => Invalidate();
+                    _clock.Start();
+                    _timer.Start();
+                }
+            }
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                base.OnLayout(levent);
+                int pad = _list.Px(Pad);
+                foreach (Control marquee in Controls) marquee.Bounds = new Rectangle(pad, pad, Math.Max(0, Width - 2 * pad), marquee.Height);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                WindowTheme theme = _list._theme;
+                e.Graphics.Clear(theme.Background);
+                if (MockLook.Marquee) return;
+                int pad = _list.Px(Pad), bar = _list.Px(Bar), space = _list.Px(Space);
+                int full = Math.Max(0, Width - 2 * pad);
+                int[] widths = { full, full * 3 / 4, full / 2 };
+                Color fill = theme.Page.Skeleton;
+                if (_timer != null) fill = Skeleton.Shade(fill, theme.Background, MockLook.PulseClock?.Invoke() ?? _clock.ElapsedMilliseconds);
+                for (int i = 0; i < widths.Length; i++)
+                    SkeletonBlock.Fill(e.Graphics, fill, new Rectangle(pad, pad + i * (bar + space), widths[i], bar), _list._dpi);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing && _timer != null)
+                {
+                    _timer.Stop();
+                    _timer.Dispose();
+                }
+                base.Dispose(disposing);
+            }
         }
 
         // Windows' tooltip look (VisualStyleElement.ToolTip.Standard.Normal), in Segoe UI at 12 px, the size Windows gives a
@@ -105,7 +178,9 @@ namespace mbi.platform.window
             }
             if (_note != null) parts.Add(Part("The note a press left: why it could not go, with its close", _note, _note.ClientRectangle));
             if (_state != null)
-                parts.Add(Part(_state is SkeletonRows ? "The skeleton: Supabase's three bars" : "The empty state", _state, _state.ClientRectangle));
+                parts.Add(Part(_state is Skeleton ? "The skeleton: the pages' own six bars"
+                    : _state is MockLoading ? (MockLook.Marquee ? "Windows' progress bar" : "The Advisor panel's three bars")
+                    : "The empty state", _state, _state.ClientRectangle));
             return parts;
         }
 
@@ -366,7 +441,10 @@ namespace mbi.platform.window
                 Columns.Clear();
                 CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
                 AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
-                DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+                // v26's cells never wrap (th,td{white-space:nowrap}, v26.html:73), and its pane scrolls (.pbody{overflow:auto},
+                // :57): Q1 C's table keeps each cell on its lines and scrolls sideways (round 8, review A should 3).
+                DefaultCellStyle.WrapMode = MockLook.TableRows ? DataGridViewTriState.False : DataGridViewTriState.True;
+                ScrollBars = MockLook.TableRows ? ScrollBars.Both : ScrollBars.Vertical;
                 DefaultCellStyle.Font = _list._text;
                 DefaultCellStyle.Alignment = DataGridViewContentAlignment.TopLeft;
                 DefaultCellStyle.Padding = new Padding(_list.Px(8), _list.Px(8), _list.Px(8), _list.Px(8));
@@ -384,12 +462,15 @@ namespace mbi.platform.window
                     AdvancedColumnHeadersBorderStyle.All = DataGridViewAdvancedCellBorderStyle.None;
                     AdvancedColumnHeadersBorderStyle.Bottom = DataGridViewAdvancedCellBorderStyle.Single;
                     DataGridViewCellStyle head = ColumnHeadersDefaultCellStyle;
-                    head.WrapMode = DataGridViewTriState.True;
-                    head.Font = MockBold;
-                    // v26's --fg2 (#5e5d59 in Clay light) has no role of its own in the window: the nearest is MutedForeground.
-                    head.BackColor = theme.Background;
+                    head.WrapMode = DataGridViewTriState.False;
+                    // v26's headers: weight 600 (.ct th, v26.html:141), Segoe UI Semibold as the profile draws 600 (D9), on
+                    // v26's band (th{background:var(--side)}, :74). --side (#f3f1ea) has no role in the window: the nearest is
+                    // muted over the background, the skeleton's colour (#1644's G3). v26's --fg2 (#5e5d59 in Clay light) has no
+                    // role either: the nearest is MutedForeground, #3d3d3a (G1).
+                    head.Font = MockSemibold;
+                    head.BackColor = theme.Page.Skeleton;
                     head.ForeColor = theme.MutedForeground;
-                    head.SelectionBackColor = theme.Background;
+                    head.SelectionBackColor = theme.Page.Skeleton;
                     head.SelectionForeColor = theme.MutedForeground;
                     head.Padding = cell;
                     // The column that names a row keeps its words whole: as wide as its longest cell (round 2, A9).
@@ -402,6 +483,8 @@ namespace mbi.platform.window
                     Columns.Add(found);
                     Columns.Add(MockText("Stands", "If it stands", 22));
                     Columns.Add(MockText("Source", "Source", 18));
+                    // Each column as wide as its widest cell, as v26's table lays itself out with no cell wrapped.
+                    foreach (DataGridViewColumn column in Columns) column.AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells;
                     // The button's look is the shell's shared button, which Windows draws (ActionButton, FlatStyle.System;
                     // ruling 1, #1289 -7970104138); its place and words are v26's. The column is as wide as its widest button.
                     DataGridViewTextBoxColumn button = MockText("Go", string.Empty, 10);
@@ -443,6 +526,12 @@ namespace mbi.platform.window
             // v26's bold rule id (.ct b) and its small words (.ct small), which the checklist measures at 10 px (FR-T16).
             private Font MockBold => _mockBold ?? (_mockBold = new Font(_list._text, FontStyle.Bold));
 
+            private Font _mockSemibold;
+
+            // v26's headers' weight 600, as the profile draws it (D9): Segoe UI Semibold.
+            private Font MockSemibold => _mockSemibold ?? (_mockSemibold = new Font(mbi.platform.drawing.SceneRenderer.LabelTypeface + " Semibold",
+                                                                                  _list._text.Size, FontStyle.Regular, _list._text.Unit));
+
             private Font MockSmall => _mockSmall ?? (_mockSmall = new Font(_list._text.FontFamily, _list._text.Size * 10f / 12f,
                                                                            _list._text.Style, _list._text.Unit));
 
@@ -452,10 +541,18 @@ namespace mbi.platform.window
             {
                 if (!MockLook.TableRows || e.RowIndex < 0 || e.RowIndex >= _items.Count || e.ColumnIndex < 0) return;
                 string column = Columns[e.ColumnIndex].Name;
-                if (column != "Rule" && column != "Found" && column != "Go") return;
+                // v26 draws no line under the last row (tbody tr:last-child td{border-bottom:0}, v26.html:73; round 8, review A
+                // should 3), as the list's own rows don't (FR-B19).
+                DataGridViewPaintParts border = e.RowIndex == _items.Count - 1 ? DataGridViewPaintParts.None : DataGridViewPaintParts.Border;
+                if (column != "Rule" && column != "Found" && column != "Go")
+                {
+                    e.Paint(e.ClipBounds, (DataGridViewPaintParts.All & ~DataGridViewPaintParts.Border) | border);
+                    e.Handled = true;
+                    return;
+                }
                 WindowTheme theme = _list._theme;
                 FindingItem item = _items[e.RowIndex];
-                e.Paint(e.ClipBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.Border);
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.Background | border);
                 Padding pad = e.CellStyle.Padding;
                 if (column == "Go")
                 {
@@ -624,8 +721,9 @@ namespace mbi.platform.window
                         row.Cells["Found"].Value = MockMark(item) + item.Finding.Title
                                                    + (string.IsNullOrWhiteSpace(item.Finding.Detail) ? string.Empty : "\n" + item.Finding.Detail);
                         row.Cells["Stands"].Value = MockLook.Stands(item.Finding);
-                        // The checks carry no source: the column stands empty, as the product would fill it (round 2, B10).
-                        row.Cells["Source"].Value = null;
+                        // v26's source for the rule (MockLook.SourceOf); none for a rule v26 does not hold, or the tables' own
+                        // checks (round 8, review B should 5).
+                        row.Cells["Source"].Value = MockLook.SourceOf(item.Finding.RuleId);
                         row.Cells["Go"].Value = MockGoTo(item);
                     }
                     else
@@ -637,6 +735,12 @@ namespace mbi.platform.window
                     }
                 }
                 AutoResizeRows(DataGridViewAutoSizeRowsMode.AllCells);
+                if (MockLook.TableRows)
+                {
+                    int all = Columns.Cast<DataGridViewColumn>().Sum(c => c.Width);
+                    MockLook.Log((FindForm()?.Text ?? "?") + ": Q1 C's table is " + all + " px wide in a " + ClientSize.Width + " px list; columns "
+                                 + string.Join(", ", Columns.Cast<DataGridViewColumn>().Select(c => c.Name + " " + c.Width)));
+                }
                 return true;
             }
         }

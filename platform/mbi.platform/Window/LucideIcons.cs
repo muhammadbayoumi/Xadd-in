@@ -52,6 +52,8 @@ namespace mbi.platform.window
             { "terminal", new[] { "polyline 4 17 10 11 4 5", "line 12 19 20 19" } },
             { "chevrons-right", new[] { "path m6 17 5-5-5-5", "path m13 17 5-5-5-5" } },
             { "check", new[] { "path M20 6 9 17l-5-5" } },
+            // MOCK: Lucide's circle-check, for D11's marks (#1438 round 9).
+            { "circle-check", new[] { "circle 12 12 10", "path m9 12 2 2 4-4" } },
             { "messages-square", new[] { "path M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2Z", "path M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" } },
             { "unplug", new[] { "path m19 5 3-3", "path m2 22 3-3", "path M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z", "path M7.5 13.5 10 11", "path M10.5 16.5 13 14", "path m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z" } },
             // C's banners (W-S6 part 3, #903): a banner's kind, and its close.
