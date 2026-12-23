@@ -12,7 +12,13 @@ The pile is #1494's: 13 pairs of H32 above 20,900. Below it are 13 pairs of H25,
 A is what the model gives with Z-03 switched off in memory.
 
 - **The artifact:** https://claude.ai/artifact/2dEpxfpVKMbBFKBcpSXWyT
-- **The record:** #1579 and #1839. The owner has not answered yet.
+- **The record:** #1579 and #1839.
+
+## The owner's answer
+
+2026-12-23, word for word: «A»
+
+Both cases are drawn, with a Warning that gives the reason. It replaces the morning's «A · نفضل نرفض».
 
 ## Rebuild
 
