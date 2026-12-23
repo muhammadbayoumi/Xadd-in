@@ -674,11 +674,11 @@ namespace RebarX.UI.Tests
             IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
 
             // The screen's levels and the cuts' letters (14) come first on both, alike. On the screen the zones' four texts
-            // follow. On paper the callouts take their place (#1328 b3a, tested above): eight, each a dot, a leader and its
-            // lines, 25 primitives in all. Then the name stands in place of the title and the note on the cage's proportion,
+            // follow. On paper the callouts take their place (#1328 b3a, tested above): nine, each a dot, a leader and its
+            // lines, 29 primitives in all with the cover's line. Then the name stands in place of the title and the note on the cage's proportion,
             // and the cap's texts follow, alike.
             Assert.Equal(24, shown.Count);
-            Assert.Equal(44, named.Count);
+            Assert.Equal(49, named.Count);
             // Alike in what they say: on paper they are the sheet's text height, not 11 px (#1458).
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
             Assert.All(named.Take(14).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
@@ -686,16 +686,18 @@ namespace RebarX.UI.Tests
             AssertSamePrimitives(shown.Take(14).Where(p => !(p is Label)).ToList(), named.Take(14).Where(p => !(p is Label)).ToList());
             string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
             Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
-            Assert.Equal(8, named.Skip(14).Take(25).OfType<Marker>().Count());
+            Assert.Equal(9, named.Skip(14).Take(29).OfType<Marker>().Count());
             Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
-            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(40).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
-            Assert.All(named.Skip(40).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
+            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(44).Take(4).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
+            Assert.All(named.Skip(44).Take(4).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
             // The cap's level marks stand at the same depths, and the same way up; only the cap's edge they stand at moves out.
             (Type, EntityRef, double, double, double)[] Marks(IEnumerable<Primitive> all) => all.Where(p => !(p is Label))
                 .Select(p => (p.GetType(), p.Entity, Math.Round(p.Bounds.MinY, 9), Math.Round(p.Bounds.MaxY, 9), Math.Round(p.Bounds.MaxX - p.Bounds.MinX, 9))).ToArray();
             Assert.NotEmpty(Marks(shown.Skip(20)));
-            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(40)));
-            Label name = Assert.IsType<Label>(named[39]);
+            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(44).Take(4)));
+            // Last, the pile's diameter over its top (#1412).
+            Assert.IsType<Dimension>(named[48]);
+            Label name = Assert.IsType<Label>(named[43]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
             Assert.Equal(-(18000 + 13 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
@@ -741,6 +743,7 @@ namespace RebarX.UI.Tests
             //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
             //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
             // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands a line's pitch above it.
+            // - The cover stands 750 mm over the cage's foot, on the pile's face (#1412).
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
@@ -752,6 +755,7 @@ namespace RebarX.UI.Tests
                 ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150", 0.519, -10.425),
                 ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
                 ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 1.45 * 3.5 * down)),
+                ("type:P1", "concrete", "COVER 75", 0.6, -17.25),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
                          callouts.Select(c => (c.Dot.Entity.ToString(), string.Join(" / ", c.Lines.Select(l => l.Text)))));
@@ -791,7 +795,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 "(08) \u00B7 2 H16 @2000", "(04, 05) \u00B7 H12 @100", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000",
-                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25",
+                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25", "COVER 75",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
