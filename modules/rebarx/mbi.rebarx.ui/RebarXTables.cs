@@ -483,7 +483,9 @@ namespace mbi.rebarx.ui
         /// <summary>The header of the column the core names so, in every table that holds it (<see cref="Named"/>).</summary>
         private static string Header(string core) => Named[core].Header;
 
-        private static Column Mark(string core, bool required = true) => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required));
+        // A name, such as a pile's, which the sheet keeps as typed: Excel's General reads 1-01 as a date and 007 as 7 (#1768).
+        private static Column Mark(string core, bool required = true)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required, keepsTyped: true));
 
         private static Column Number(string core, CellValue start = default(CellValue), bool required = true, string format = null)
             => new Column(core, new ColumnSpec(Header(core), ColumnType.Number, required, Named[core].Unit, numberFormat: format), start);

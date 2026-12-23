@@ -157,6 +157,22 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// The columns that hold a name are Excel's Text, so 1-01, 007 and A1-01 stay as typed in the sheet (#1768). A
+        /// revision's Date is not one: it takes an Excel date.
+        /// </summary>
+        [Fact]
+        public void The_columns_that_hold_a_name_keep_what_is_typed()
+        {
+            Assert.Equal(new[]
+                         {
+                             "PileTypes Type", "LongitudinalZones Type", "SpiralZones Type", "RingZones Type", "Piles Pile", "Piles Type",
+                             "Piles Cap", "PileCaps Cap", "Parties Name", "Revisions Rev", "Revisions Description", "References Type",
+                             "References Document no.",
+                         },
+                         RebarXTables.All.SelectMany(t => t.Columns.Where(c => c.KeepsTyped).Select(c => t.TableId + " " + c.Header)));
+        }
+
+        /// <summary>
         /// Each description line: the page's lead, then its table's units. A lead names a column by the header the table
         /// gives it, so a header the design study renames cannot leave its old words in a line (#335's gate, S6); the
         /// words themselves are pinned by <see cref="Each_column_has_the_owners_header_kind_unit_and_choices"/>.
