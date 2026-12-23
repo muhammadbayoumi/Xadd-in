@@ -1343,6 +1343,7 @@ namespace mbi.rebarx.core
                             EndRun(ended, line, upperRunDown ? end + lap - rise : end, cage, zones, above, RunEnd.SizeChange, stockOk);
                             line.Start = upperRunDown ? start - rise : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
+                            line.LapBar = SizeChangeLapSize(above.Bar, zone.Bar);
                         }
                         foreach (Line line in lines)
                             StartRun(line, lines, places);
@@ -1356,6 +1357,7 @@ namespace mbi.rebarx.core
                         stopped.Remove(lines.Count);    // the bar added stands where one stopped, beside it where they overlap
                         again.Start = start;
                         again.Bar = zone.Bar;
+                        again.LapBar = double.NaN;      // no lap rule joins it to the bar that stopped (#1583)
                         lines.Add(again);
                     }
                     else
@@ -1379,8 +1381,14 @@ namespace mbi.rebarx.core
         /// </summary>
         private double SizeChangeLap(double above, double below)
         {
+            return LapLength(BarRole.Longitudinal, SizeChangeLapSize(above, below));
+        }
+
+        /// <summary>The bar diameter <see cref="SizeChangeLap"/> sizes its lap by.</summary>
+        private double SizeChangeLapSize(double above, double below)
+        {
             bool larger = _preferences.SizeChangeLapBar == SizeChangeLapBar.Larger;
-            return LapLength(BarRole.Longitudinal, larger ? Math.Max(above, below) : Math.Min(above, below));
+            return larger ? Math.Max(above, below) : Math.Min(above, below);
         }
 
         /// <summary>
@@ -1425,6 +1433,7 @@ namespace mbi.rebarx.core
             ended.Add(new PlacedRun(line, line.Runs.Count));
             line.Runs.Add(new Piece(start, end, line.Bar));
             line.Places.Add(line.Place);
+            line.LapBars.Add(line.LapBar);
             line.Ends.Add(how);
             line.Zones.Add(zone);
         }
@@ -1614,15 +1623,42 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Every longitudinal bar line, each with its stock bars top down, marked with the longitudinal
         /// <see cref="ScheduleBar"/> each is counted in, and numbered with the run it is cut for (<see cref="CageBar.Run"/>).
+        /// Each line has its laps too (<see cref="LineLaps"/>).
         /// </summary>
         private List<CageLine> CageLines(Arrangement arrangement, Dictionary<Group, List<ScheduleBar>> barsOf,
                                          Dictionary<Group, int> runs)
         {
             var lines = new List<CageLine>(arrangement.Lines.Count);
             foreach (Line line in arrangement.Lines)
-                lines.Add(new CageLine(StockBars(line, barsOf).Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar,
-                                                                                      runs[b.Group]))));
+            {
+                List<StockBar> cut = StockBars(line, barsOf).ToList();
+                List<CageBar> bars = cut.Select(b => new CageBar(b.Mark, b.Piece.From, b.Piece.To, b.Piece.Bar, runs[b.Group])).ToList();
+                lines.Add(new CageLine(bars, LineLaps(line, cut, bars)));
+            }
             return lines;
+        }
+
+        /// <summary>
+        /// A bar line's laps, in its bars' order (#1583), from the stock bars <paramref name="cut"/> and the cage's
+        /// <paramref name="bars"/> made of them: inside a run, where two of its bars overlap, sized by the run's bar; between two
+        /// runs, where the runs overlap, though a run's last bar can start inside that lap, sized by
+        /// <see cref="SizeChangeLapSize"/> where the bar size changes. An overlap that is not as long as that bar's lap, or
+        /// that no lap rule made, is sized by none (NaN).
+        /// </summary>
+        private IEnumerable<CageLineLap> LineLaps(Line line, List<StockBar> cut, List<CageBar> bars)
+        {
+            int run = 0;
+            for (int k = 1; k < bars.Count; k++)
+            {
+                bool starts = cut[k].Place == 0;        // the first bar of the line's next run
+                if (starts) run++;
+                Piece above = starts ? line.Runs[run - 1] : cut[k - 1].Piece, below = starts ? line.Runs[run] : cut[k].Piece;
+                double from = Math.Max(above.From, below.From), to = Math.Min(above.To, below.To);
+                if (to - from <= Tol) continue;
+                double bar = starts ? line.LapBars[run] : bars[k].Bar;
+                if (!double.IsNaN(bar) && Math.Abs(to - from - LapLength(BarRole.Longitudinal, bar)) > Tol) bar = double.NaN;
+                yield return new CageLineLap(bars[k - 1], bars[k], from, to, bar);
+            }
         }
 
         /// <summary>
@@ -2602,6 +2638,12 @@ namespace mbi.rebarx.core
             /// <summary>Where the run of its bundle's first bar starts, for a bar of rank 1 or more; NaN otherwise (#1501).</summary>
             internal double Anchor { get; set; }
 
+            /// <summary>
+            /// The bar diameter that sizes the lap of its run with the line's run above: set where the bar size changes, NaN for
+            /// a line's first run and for a line added again where it stopped (#1583).
+            /// </summary>
+            internal double LapBar { get; set; } = double.NaN;
+
             /// <summary>The runs the line has ended, top down.</summary>
             internal List<Piece> Runs { get; } = new List<Piece>();
 
@@ -2619,6 +2661,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The place each of <see cref="Runs"/> stood at, beside it (#1501).</summary>
             internal List<int> Places { get; } = new List<int>();
+
+            /// <summary>The <see cref="LapBar"/> each of <see cref="Runs"/> started with, beside it (#1583).</summary>
+            internal List<double> LapBars { get; } = new List<double>();
 
             /// <summary>The zone each of <see cref="Runs"/> ended in, beside it, whose To gives its end (#1595's review).</summary>
             internal List<PileZoneRow> Zones { get; } = new List<PileZoneRow>();

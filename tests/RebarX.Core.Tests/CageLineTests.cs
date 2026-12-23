@@ -393,6 +393,132 @@ namespace RebarX.Core.Tests
             Assert.Empty(p1.Laps);
         }
 
+        [Fact]
+        public void Case_04s_size_change_is_a_lap_of_1500_sized_by_the_larger_bar()
+        {
+            // The owner's question on docs/rebarx/cases/04-smaller-bars-below, sheet 2 (#1583): 12 H25 to 5,000, then 12 H20 to
+            // 9,000, at 60 bar diameters, the upper bars running down.
+            CageLineLap lap = SizeChangeLap(SizeChangeLapBar.Larger, SizeChangeLapPosition.UpperBarsRunDown);
+
+            Assert.Equal((5000, 6500, 1500, 25), (lap.From, lap.To, lap.Length, lap.Bar));
+            Assert.Equal(new[] { ("P1-01", 1, 25.0), ("P1-02", 2, 20.0) },
+                         new[] { lap.Above, lap.Below }.Select(b => (b.Mark, b.Run, b.Bar)));
+        }
+
+        [Theory]
+        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.UpperBarsRunDown, 5000, 6200, 20)]
+        [InlineData(SizeChangeLapBar.Larger, SizeChangeLapPosition.LowerBarsRunUp, 3500, 5000, 25)]
+        [InlineData(SizeChangeLapBar.Smaller, SizeChangeLapPosition.LowerBarsRunUp, 3800, 5000, 20)]
+        public void A_size_change_lap_follows_the_two_options(SizeChangeLapBar bar, SizeChangeLapPosition position,
+                                                             double from, double to, double sizedBy)
+        {
+            CageLineLap lap = SizeChangeLap(bar, position);
+
+            Assert.Equal((from, to, to - from, sizedBy), (lap.From, lap.To, lap.Length, lap.Bar));
+        }
+
+        [Fact]
+        public void A_line_with_a_lap_in_a_run_and_one_at_a_size_change_gives_both_top_down()
+        {
+            // 16 T25 to 15,000 at 40 bar diameters is 12,000 + 5,000, lapped 1,000, and laps the T20 below by 1,000.
+            PileTypeSchedule p1 = Expect.Type(Pile18000().WithLongitudinal(0, 15000, 16, 25, 15000, 18000, 16, 20).Build(), "P1");
+
+            Assert.Equal(16, p1.Lines.Count);
+            foreach (CageLine line in p1.Lines)
+            {
+                ExpectLineLaps(line, (11000, 12000, 25), (15000, 16000, 25));
+                Assert.Equal(new[] { true, false }, line.Laps.Select(l => l.Above.Run == l.Below.Run));
+                Assert.All(line.Laps, (l, i) => { Assert.Same(line.Bars[i], l.Above); Assert.Same(line.Bars[i + 1], l.Below); });
+            }
+        }
+
+        [Fact]
+        public void Each_bar_of_a_bundle_has_its_own_laps_at_its_own_level()
+        {
+            // A_bundles_staggered_run_of_three_stock_bars_gives_each_its_mark's bars over 18,000: the second bars lap 1,050 higher.
+            Input input = Pile18000();
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20, 2) };
+
+            PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
+
+            Assert.Equal(16, p1.Lines.Count);
+            for (int i = 0; i < 16; i++)
+                if (i < 8) ExpectLineLaps(p1.Lines[i], (11200, 12000, 20));
+                else ExpectLineLaps(p1.Lines[i], (10150, 10950, 20));
+        }
+
+        [Theory]
+        [InlineData(3000, 8000, 9000)]      // it runs on to 9,000, 1,000 beside the bar added at 8,000
+        [InlineData(2500, 8000, 8500)]
+        public void An_overlap_of_a_line_that_stops_and_comes_back_is_sized_by_no_bar(double pastLength, double from, double to)
+        {
+            // 1,000 is one lap of the T25 bars, but it is what a typed length leaves, not a lap: no bar sizes it (#1583).
+            Input input = Pile18000().WithLongitudinal(0, 6000, 20, 25, 6000, 9000, 10, 25, 9000, 18000, 20, 25);
+            input.Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: pastLength);
+
+            PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
+
+            List<CageLine> back = p1.Lines.Where(l => l.Bars[0].To < 12000).ToList();
+            Assert.Equal(10, back.Count);
+            foreach (CageLine line in back)
+                ExpectLineLaps(line, (from, to, double.NaN));
+            foreach (CageLine line in p1.Lines.Except(back))
+                ExpectLineLaps(line, (11000, 12000, 25));
+        }
+
+        [Fact]
+        public void A_size_change_lap_cut_short_by_the_cages_bottom_is_sized_by_no_bar()
+        {
+            // The T25 bars would run 1,000 past 11,400; the cage ends 600 below it. A change just a lap up is a whole lap.
+            PileTypeSchedule cut = Expect.Type(new Input().WithLongitudinal(0, 11400, 16, 25, 11400, 12000, 16, 20).Build(), "P1");
+            PileTypeSchedule whole = Expect.Type(new Input().WithLongitudinal(0, 11000, 16, 25, 11000, 12000, 16, 20).Build(), "P1");
+
+            Assert.All(cut.Lines, line => ExpectLineLaps(line, (11400, 12000, double.NaN)));
+            Assert.All(whole.Lines, line => ExpectLineLaps(line, (11000, 12000, 25)));
+        }
+
+        [Fact]
+        public void A_size_change_lap_is_whole_where_the_upper_runs_last_bar_starts_inside_it()
+        {
+            // The T16 bars run a T32 lap, 1,280, past 11,000, to 12,280: 12,000, then a last bar from 11,360, inside that lap.
+            PileTypeSchedule p1 = Expect.Type(Pile18000().WithLongitudinal(0, 11000, 16, 16, 11000, 18000, 16, 32).Build(), "P1");
+
+            Assert.All(p1.Lines, line => ExpectLineLaps(line, (11360, 12000, 16), (11000, 12280, 32)));
+        }
+
+        private static CageLineLap SizeChangeLap(SizeChangeLapBar bar, SizeChangeLapPosition position)
+        {
+            Input input = Pile18000().WithLongitudinal(0, 5000, 12, 25, 5000, 9000, 12, 20);
+            input.Preferences = Input.With(lapLong: 60, lapBar: bar, lapPosition: position);
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 9000, 1) };
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 9000, 10, 150) };
+            input.Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 9000, 16, 2500) };
+            input.Piles = new List<PileRow> { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -11.5) };
+            PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
+            Assert.Equal(12, p1.Lines.Count);
+            List<CageLineLap> laps = p1.Lines.Select(line => Assert.Single(line.Laps)).ToList();
+            Assert.Single(laps.Select(l => (l.From, l.To, l.Bar, l.Above.Mark, l.Below.Mark)).Distinct());
+            return laps[0];
+        }
+
+        /// <summary>P1, 1,000 mm across with a cage of 18,000, its spiral and rings over it all; the test gives its bars.</summary>
+        private static Input Pile18000()
+        {
+            return new Input
+            {
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 18000, 1) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) },
+                Piles = new List<PileRow> { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5) },
+            };
+        }
+
+        private static void ExpectLineLaps(CageLine line, params (double From, double To, double Bar)[] expected)
+        {
+            Assert.Equal(expected.Select(l => (l.From, l.To, l.To - l.From, l.Bar)),
+                         line.Laps.Select(l => (Math.Round(l.From, 6), Math.Round(l.To, 6), Math.Round(l.Length, 6), l.Bar)));
+        }
+
         private static void ExpectLine(CageLine line, params (string Mark, double From, double To, double Bar)[] expected)
         {
             Assert.Equal(expected.Length, line.Bars.Count);
