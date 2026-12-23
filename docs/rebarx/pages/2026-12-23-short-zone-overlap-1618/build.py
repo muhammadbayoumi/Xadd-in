@@ -330,78 +330,90 @@ WORDS = {
 
 
 def measure(m: types.ModuleType, how: str) -> dict:
-    """#1618's pile: an 18 m cage, 20H25 to 6,000, 10H25 to 6,500, 20H25 to the bottom, laps 40 diameters. `run` gives
-    the ten lines no stop, which is 20H25 in all three zones; `lap` runs each stopped bar on to a full lap; `today` is
-    the schedule as it is."""
-    zones = {"run": ((0.0, 18000.0, 20, 25.0),)}.get(
-        how, ((0.0, 6000.0, 20, 25.0), (6000.0, 6500.0, 10, 25.0), (6500.0, 18000.0, 20, 25.0)))
-    more = dict(stopping="TypedLength", stopping_length=500.0) if how == "lap" else {}
-    case = m.pile_1447(zones=zones, cage=18000.0, **more)
-    case["preferences"].update(lapLongitudinal=40.0, projection=0.0)
+    """#1618's pile with added bars starting at their zone's top (#1511). `run` gives the ten lines no stop, which is
+    20H25 in all three zones; `gap` is the schedule as typed."""
+    zones = {"run": ((0.0, 18000.0, 20, 25.0),),
+             "gap": ((0.0, 6000.0, 20, 25.0), (6000.0, 6500.0, 10, 25.0), (6500.0, 18000.0, 20, 25.0))}[how]
+    case = m.pile_1447(zones=zones, cage=18000.0)
+    case["preferences"].update(lapLongitudinal=40.0, projection=0.0, addedBarsStart="AtZoneTop")
     case["ring"] = []
     bars = [b for b in m.schedule(case)["types"][0]["bars"] if b["role"] == "longitudinal"]
-    stop = {"run": 0.0, "lap": 6500.0, "today": 6000.0}[how]
-    if stop:
-        assert any(b["length"] == stop for b in bars), bars
-    return {"kg": sum(b["length"] / 1000 * b["perPile"] * m.kg_per_m(b["bar"]) for b in bars),
-            "count": sum(b["perPile"] for b in bars), "marks": len(bars), "full": 1000.0, "stop": stop,
-            "overlap": max(0.0, stop - 5500.0), "z1": 6000.0, "z2": 6500.0, "many": 20, "few": 10, "bar": 25.0, "gap": 500.0}
+    lengths = sorted((b["length"], b["perPile"]) for b in bars)
+    if how == "run":        # the model's own bars already lap at the cage joint
+        assert lengths == [(7000, 20), (12000, 20)], lengths
+        pieces = [(12000.0, 20), (7000.0, 20)]
+    else:                   # #1222: no bar crosses the joint, so the model's 11,500 from 6,500 is cut at the running bars' lap
+        assert lengths == [(6000, 10), (7000, 10), (11500, 10), (12000, 10)], lengths
+        pieces = [(12000.0, 10), (7000.0, 10), (6000.0, 10), (12000.0 - 6500.0, 10), (18000.0 - 11000.0, 10)]
+    return {"kg": sum(l / 1000 * n * m.kg_per_m(25.0) for l, n in pieces),
+            "count": sum(n for _, n in pieces), "z1": 6000.0, "z2": 6500.0, "many": 20, "few": 10, "bar": 25.0,
+            "gap": 500.0, "cage": 18000.0, "first": 12000.0 if how == "run" else 6000.0,
+            "second": 7000.0 if how == "run" else 5500.0, "third": 7000.0, "lap": 1000.0, "zero": 0.0,
+            "j1": 11000.0, "j2": 12000.0}
 
 
 def question(model_path: pathlib.Path, v: Values) -> tuple[str, str, list[Option]]:
-    for o, how in (("A", "run"), ("B", "lap"), ("C", "today")):
+    for o, how in (("A", "run"), ("B", "gap")):
         for name, value in computed(model_path, [], measure, how).items():
             v.put(f"{o}.{name}", value)
-            if o == "C":
+            if o == "B":
                 v.put(f"case.{name}", value)
-    v.put("A.less", v.get("C.kg") - v.get("A.kg"))
-    v.put("B.more", v.get("B.kg") - v.get("C.kg"))
+    v.put("A.more", v.get("A.kg") - v.get("B.kg"))
     s = lambda k, d=0: v.show(k, d)
     options = [
-        Option("A", "السيخ يكمّل من غير ما يقف",
-               f"السيخ يعدّي المنطقة القصيرة، فمفيش وصلة هناك أصلًا. المنطقة القصيرة يبقى فيها {s('A.many')} سيخ بدل {s('A.few')}. "
-               f"الحديد الطولي {s('A.kg', 1)} كجم في {s('A.count')} قطعة، أقل من النهارده بـ {s('A.less', 1)} كجم. والبرنامج يكتبلك ملاحظة إنه عمل كده.",
+        Option("A", "السيخ يكمّل",
+               f"السيخ الأزرق يعدّي المنطقة القصيرة من غير ما يتقطع عندها. بيتعمل من قطعتين، {s('A.first')} و{s('A.second')} مم، "
+               f"ووصلتهم {s('A.lap')} مم عند وصلة القفصين، زي السيخ اللي جنبه. المنطقة القصيرة فيها {s('A.many')} سيخ. "
+               f"الحديد الطولي {s('A.kg', 1)} كجم في {s('A.count')} قطعة، أكتر من B بـ {s('A.more', 1)} كجم.",
                elevation(v, "A"), recommended=True,
-               reason="أقل حديد وأقل قطع، ومفيش وصلة ناقصة."),
-        Option("B", "السيخ يطول لحد وصلة كاملة",
-               f"السيخ يقف بعد ما يعمل وصلة {s('B.overlap')} مم. الحديد الطولي {s('B.kg', 1)} كجم في {s('B.count')} قطعة، "
-               f"أكتر من النهارده بـ {s('B.more', 1)} كجم.", elevation(v, "B")),
-        Option("C", "تحذير بس",
-               f"الحديد يفضل زي النهارده: التداخل {s('C.overlap')} مم والوصلة المطلوبة {s('C.full')}. {s('C.kg', 1)} كجم في {s('C.count')} قطعة. "
-               "ويظهرلك تحذير، والتعديل عليك.", elevation(v, "C")),
+               reason="كل سيخ بيتقطع مرة واحدة بس، عند وصلة القفصين، والقطع أقل."),
+        Option("B", "السيخ يقف ويرجع",
+               f"السيخ الأزرق يقف عند {s('B.z1')}، ويبدأ سيخ جديد عند {s('B.z2')}، وبينهم فاضي {s('B.gap')} مم. "
+               f"وعند وصلة القفصين لازم يتقطع تاني، فبقت القطع: {s('B.first')} و{s('B.second')} و{s('B.third')} مم. المنطقة القصيرة فيها {s('B.few')} أسياخ زي ما كتبت. "
+               f"الحديد الطولي {s('B.kg', 1)} كجم في {s('B.count')} قطعة.", elevation(v, "B")),
     ]
-    title = "السيخ وقف ورجع بعد مسافة أقصر من وصلة: نعمل إيه؟"
-    lead = (f"المثال: {s('case.many')} سيخ قطر {s('case.bar')} لحد {s('case.z1')} مم، وبعدهم {s('case.few')} لحد {s('case.z2')}، "
-            f"وبعدهم {s('case.many')} تاني. يعني العدد بيقل في {s('case.gap')} مم بس. الرسمة على سيخ واحد من اللي بيقفوا (الأزرق)، وجنبه سيخ مستمر.")
+    title = "السيخ في المنطقة القصيرة: يكمّل، ولا يقف ويرجع؟"
+    lead = (f"{s('case.many')} سيخ قطر {s('case.bar')} لحد {s('case.z1')} مم، وبعدهم {s('case.few')} لحد {s('case.z2')}، "
+            f"وبعدهم {s('case.many')} لآخر القفص عند {s('case.cage')}. الأزرق سيخ من العشرة اللي بيقفوا، والتاني سيخ مستمر. "
+            f"الخازوق على قفصين، ووصلتهم بين {s('case.j1')} و{s('case.j2')} مم، ومفيش سيخ يعدّيها من غير وصلة. الشمال القفص كله، واليمين المنطقة القصيرة مكبّرة.")
     return title, lead, options
 
 
 def elevation(v: Values, o: str) -> str:
-    """One bar line that stops, beside one that runs on, from 4,700 to 7,300, to scale down the pile."""
-    k, top, x0, x1 = 0.15, 4700.0, 60.0, 380.0
-    y = lambda at: 20 + (at - top) * k
+    """The whole cage on the left; the short zone, from 5,000 to 7,500, enlarged on the right. Each to its own scale."""
     lab = lambda key: v.show(f"{o}.{key}", tag="tspan")
-    foot = 7300.0
-    out = [f'<svg viewBox="0 0 440 {y(foot) + 16:.0f}" role="img" aria-label="option {o}">',
-           f'<rect class="concrete" x="{x0}" y="{y(top):.1f}" width="{x1 - x0}" height="{(foot - top) * k:.1f}"/>',
-           f'<rect x="{x0}" y="{y(6000):.1f}" width="{x1 - x0}" height="{500 * k:.1f}" fill="var(--line)" opacity=".5"/>']
+    k, y0 = 0.0225, 24.0
+    y = lambda at: y0 + at * k
+    kz, zt, zb = 0.15, 5000.0, 7500.0
+    yz = lambda at: 44 + (at - zt) * kz
+    run = o == "A"
+    out = [f'<svg viewBox="0 0 520 {y(18000) + 20:.0f}" role="img" aria-label="option {o}">',
+           f'<rect class="concrete" x="70" y="{y(0):.1f}" width="110" height="{18000 * k:.1f}"/>',
+           f'<rect x="70" y="{y(6000):.1f}" width="110" height="{500 * k:.1f}" fill="var(--measure)" opacity=".35"/>',
+           f'<rect class="concrete" x="300" y="{yz(zt):.1f}" width="200" height="{(zb - zt) * kz:.1f}"/>',
+           f'<rect x="300" y="{yz(6000):.1f}" width="200" height="{500 * kz:.1f}" fill="var(--measure)" opacity=".18"/>',
+           f'<path d="M180 {y(6000):.1f}L300 {yz(zt):.1f}M180 {y(6500):.1f}L300 {yz(zb):.1f}" stroke="var(--mute)" stroke-dasharray="4 4" fill="none"/>']
+    line = lambda x, a, b, c, f, w: f'<line x1="{x}" y1="{f(a):.1f}" x2="{x}" y2="{f(b):.1f}" stroke="var(--{c})" stroke-width="{w}"/>'
+    # the bar that runs on: 12,000, then 7,000 from 11,000
+    out += [line(100, 0, 12000, "ink", y, 4), line(106, 11000, 18000, "ink", y, 4)]
+    pieces = ((0, 12000), (11000, 18000)) if run else ((0, 6000), (6500, 12000), (11000, 18000))
+    out += [line(140, *piece, "steel", y, 4) for piece in pieces[:-1]] + [line(146, *pieces[-1], "steel", y, 4)]
+    out += [f'<line x1="70" y1="{y(at):.1f}" x2="186" y2="{y(at):.1f}" stroke="var(--measure)" stroke-width="1.5" stroke-dasharray="5 3"/>' for at in (11000, 12000)]
+    out.append(line(360, zt, zb, "ink", yz, 7))
+    if run:
+        out.append(line(420, zt, zb, "steel", yz, 7))
+    else:
+        out += [line(420, zt, 6000, "steel", yz, 7), line(420, 6500, zb, "steel", yz, 7),
+                f'<text x="434" y="{yz(6250) + 4:.1f}" style="fill:var(--measure)">{lab("gap")} mm</text>']
     for key in ("z1", "z2"):
         at = v.get(f"{o}.{key}")
-        out.append(f'<line x1="{x0 - 8}" y1="{y(at):.1f}" x2="{x1 + 6}" y2="{y(at):.1f}" stroke="var(--mute)" stroke-dasharray="6 4"/>'
-                   f'<text x="{x0 - 12}" y="{y(at) + 4:.1f}" text-anchor="end">{lab(key)}</text>')
-    for at, key in ((5000, "many"), (6250, "few"), (7100, "many")):
-        shown = "many" if o == "A" else key
-        out.append(f'<text x="{x0 + 10}" y="{y(at) + 4:.1f}">{lab(shown)} H{lab("bar")}</text>')
-    line = lambda x, a, b, c: f'<line x1="{x}" y1="{y(a):.1f}" x2="{x}" y2="{y(b):.1f}" stroke="var(--{c})" stroke-width="5"/>'
-    out.append(line(160, top, foot, "mute"))
-    stop = v.get(f"{o}.stop")
-    if not stop:
-        out.append(line(225, top, foot, "steel"))
-    else:
-        out += [line(225, top, stop, "steel"), line(233, 5500, foot, "steel")]
-        colour = "measure" if v.get(f"{o}.overlap") < v.get(f"{o}.full") else "ink"
-        out.append(f'<path d="M256 {y(5500):.1f}h12M256 {y(stop):.1f}h12M262 {y(5500):.1f}V{y(stop):.1f}" fill="none" stroke="var(--{colour})" stroke-width="1.5"/>'
-                   f'<text x="274" y="{y((5500 + stop) / 2) - 8:.1f}" style="fill:var(--{colour})">LAP {lab("overlap")} mm</text>')
+        out.append(f'<text x="292" y="{yz(at) + 4:.1f}" text-anchor="end">{lab(key)}</text>')
+    out.append(f'<text x="62" y="{y(0) + 4:.1f}" text-anchor="end">{lab("zero")}</text>')
+    out.append(f'<text x="62" y="{y(18000) + 4:.1f}" text-anchor="end">{lab("cage")}</text>')
+    out.append(f'<text x="310" y="{yz(5500):.1f}">{lab("many")}</text>'
+               f'<text x="310" y="{yz(6250) + 4:.1f}">{lab("many" if run else "few")}</text>'
+               f'<text x="310" y="{yz(7050):.1f}">{lab("many")}</text>')
+    out.append(f'<text x="192" y="{y(13300) + 4:.1f}">LAP {lab("lap")}</text>')
     out.append("</svg>")
     return "".join(out)
 
