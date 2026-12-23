@@ -568,24 +568,25 @@ namespace Platform.Tests.Window
                 // said after the wait that the checks are taking long (#1438 round 4). Nothing loads, so no skeleton stands
                 // under the note (#1599's shell read, -7976526504, part 2c).
                 Assert.True(list.WaitsForTables);
-                Assert.Equal(FindingsListWords.Default.Unread, list.ChecksFailedWords);
+                Assert.Equal(FindingsListWords.Default.Unread, list.StateWords);
                 Assert.False(list.ShowsSkeleton);
                 Assert.False(list.ShowsEmpty);
                 Thread.Sleep(150);
                 Application.DoEvents();
-                Assert.Equal(FindingsListWords.Default.Unread, list.ChecksFailedWords);
+                Assert.Equal(FindingsListWords.Default.Unread, list.StateWords);
                 Assert.False(list.ShowsNoAnswer);
 
-                // Its × closes it, as the wait's note; the status line still says the list waits (RebarXIssuesTab's WaitingText).
-                PressClose(list);
-                Assert.True(Until(() => !list.ShowsChecksFailed));
-                Assert.False(list.ShowsSkeleton);
+                // The words are the list's only part, so nothing closes them: no banner stands, and so no × that would leave the
+                // tab blank until the tables are read (#1599's shell read at round 9, new finding 1).
+                Assert.False(list.ShowsChecksFailed);
+                Assert.Empty(Descendants(list).OfType<BannerBar>());
 
                 // The tables are read at last: the list waits for the checks, as at a first showing, and says it once the wait
                 // is over.
                 read = true;
                 list.TablesWereRead();
                 Assert.False(list.WaitsForTables);
+                Assert.Null(list.StateWords);
                 Assert.Null(list.ChecksFailedWords);
                 Assert.True(Until(() => list.ShowsNoAnswer));
                 Assert.Equal(FindingsListWords.Default.NoAnswer, list.ChecksFailedWords);
@@ -810,6 +811,93 @@ namespace Platform.Tests.Window
                 // Nothing above it stays: the first row.
                 findings.Raise(Set(false, Titled(old.Where(title => !gone.Contains(title) && string.CompareOrdinal(title, "B 041") > 0))));
                 Assert.Equal(0, list.Grid.CurrentCellAddress.Y);
+            }
+        }
+
+        // Whether the whole of the focused row is on screen, as its ring is drawn inside it.
+        private static bool RingInView(FindingsList list)
+        {
+            int row = list.Grid.CurrentCellAddress.Y;
+            Rectangle shown = list.Grid.GetRowDisplayRectangle(row, true);
+            return shown.Height > 0 && shown.Height >= list.Grid.GivenHeight(row);
+        }
+
+        [Theory]
+        [InlineData(20)]   // more than FewRows: the rows are made again
+        [InlineData(12)]   // few: they are put in one by one
+        public void A_set_that_adds_rows_above_the_focused_row_keeps_its_ring_on_screen(int added)
+        {
+            // The view at B 040 and the focus on B 045: B 040 goes, and rows come after B 039. The first row shown kept its place
+            // and left the ring rows below the screen (#1599's shell read at round 9, new finding 2).
+            List<string> old = Enumerable.Range(0, 100).Select(Name).ToList();
+            IEnumerable<string> come = Enumerable.Range(0, added).Select(j => "B 039 n" + j.ToString("00", System.Globalization.CultureInfo.InvariantCulture));
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Titled(old)));
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.True(list.Grid.Focus());
+                list.Grid.CurrentCell = list.Grid.Rows[45].Cells[0];
+                list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                Application.DoEvents();
+                Assert.True(RingInView(list), "the ring is on screen before the set");
+                findings.Raise(Set(false, Titled(old.Where(title => title != "B 040").Concat(come))));
+                Assert.Equal("B 045", list.Grid.Items[list.Grid.CurrentCellAddress.Y].Finding.Title);
+                Assert.True(RingInView(list), "the ring is on screen after the set");
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.True(RingInView(list), "the ring is on screen once every row is measured");
+            }
+        }
+
+        [Fact]
+        public void Rows_that_grow_above_the_focused_row_as_they_are_measured_keep_its_ring_on_screen()
+        {
+            // A new width measures the rows again, on ticks: the rows above the focused row grow, and would push it off the
+            // screen with the first row shown kept.
+            var findings = new Findings();
+            using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+            using (FindingsList list = ListOn(form, findings))
+            {
+                findings.Raise(Set(false, Titled(Enumerable.Range(0, 100).Select(Name))));
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.True(list.Grid.Focus());
+                list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                int last = 40 + list.Grid.DisplayedRowCount(false) - 1;
+                list.Grid.CurrentCell = list.Grid.Rows[last].Cells[0];
+                Application.DoEvents();
+                Assert.True(RingInView(list), "the ring is on screen before");
+                list.Grid.HeightOf = (item, width) => 90;
+                form.Width -= 40;
+                Assert.True(Until(() => list.Grid.Settled));
+                Assert.Equal(last, list.Grid.CurrentCellAddress.Y);
+                Assert.True(RingInView(list), "the ring is on screen after");
+            }
+        }
+
+        [Fact]
+        public void A_set_moves_the_view_for_no_ring_the_reader_does_not_see()
+        {
+            // The list is not focused, or its focused row was scrolled away: the first row shown keeps its place, as before.
+            List<string> old = Enumerable.Range(0, 100).Select(Name).ToList();
+            var findings = new Findings();
+            foreach (bool focused in new[] { false, true })
+            {
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
+                using (var other = new TextBox { Dock = DockStyle.Top })
+                using (FindingsList list = ListOn(form, findings))
+                {
+                    form.Controls.Add(other);
+                    findings.Raise(Set(false, Titled(old)));
+                    Assert.True(Until(() => list.Grid.Settled));
+                    Assert.True(focused ? list.Grid.Focus() : other.Focus());
+                    list.Grid.CurrentCell = list.Grid.Rows[focused ? 80 : 45].Cells[0];
+                    list.Grid.FirstDisplayedScrollingRowIndex = 40;
+                    Application.DoEvents();
+                    findings.Raise(Set(false, Titled(old.Concat(Enumerable.Range(0, 20).Select(j => "B 041 n" + j.ToString("00", System.Globalization.CultureInfo.InvariantCulture))))));
+                    Assert.True(Until(() => list.Grid.Settled));
+                    Assert.Equal(40, list.Grid.FirstDisplayedScrollingRowIndex);
+                }
             }
         }
 
@@ -1109,7 +1197,7 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.False(list.ShowsSkeleton);
                 Assert.Null(list.SkeletonName);
-                Assert.Equal(FindingsListWords.Default.Unread, list.ChecksFailedWords);
+                Assert.Equal(FindingsListWords.Default.Unread, list.StateWords);
                 read = true;
                 list.TablesWereRead();
                 Application.DoEvents();
@@ -1160,7 +1248,7 @@ namespace Platform.Tests.Window
             using (var form = new Form { ShowInTaskbar = false, Size = new Size(600, 400) })
             using (FindingsList list = ListOn(form, findings, options))
             {
-                Assert.Equal("Not read yet.", list.ChecksFailedWords);
+                Assert.Equal("Not read yet.", list.StateWords);
                 read = true;
                 list.TablesWereRead();
                 list.WaitMs = 50;

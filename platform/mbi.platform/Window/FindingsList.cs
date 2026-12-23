@@ -202,7 +202,10 @@ namespace mbi.platform.window
         public bool ShowsSkeleton => _state is Skeleton;
 
         /// <summary>Whether the list shows its empty state.</summary>
-        public bool ShowsEmpty => _state is EmptyState;
+        public bool ShowsEmpty => _state is EmptyState && !_unread;
+
+        /// <summary>The words of the empty state shown: nothing found, or the tables never read; null while none stands.</summary>
+        public string StateWords => (_state as EmptyState)?.Controls["C1.words"]?.Text;
 
         /// <summary>The note a press left (<see cref="Say"/>), or null.</summary>
         public string Note { get; private set; }
@@ -350,7 +353,7 @@ namespace mbi.platform.window
         /// <summary>
         /// The skeleton's name while a check runs: the status item's words without their dots (RebarXIssuesTab's CheckingText).
         /// While the tables were never read no check runs and nothing loads, so the list shows no skeleton at all, only its
-        /// note (#1438 round 6, review A should 2; #1599's shell read, -7976526504, part 2c).
+        /// words (#1438 round 6, review A should 2; #1599's shell read, -7976526504, part 2c).
         /// </summary>
         internal const string CheckingName = "Checking for issues";
 
@@ -398,7 +401,7 @@ namespace mbi.platform.window
             // The note that the checks are taking long stays through a remake while they still have not answered (round 3).
             bool slow = _noAnswer && !checkedOnce && !unread;
             if (checkedOnce || unread != _unread) _waitNoteClosed = false;
-            // The skeleton comes when the tables are read at last: the note that waited had none under it, as nothing loaded
+            // The skeleton comes when the tables are read at last: the words that waited stood in its place, as nothing loaded
             // (#1438 round 6, review A should 2; #1599's shell read, part 2c).
             bool barsChange = unread != _unread;
             _unread = unread;
@@ -419,16 +422,19 @@ namespace mbi.platform.window
                 _grid.Show(items);
                 _grid.Visible = items.Count > 0;
                 string failedText = !failed ? null : items.Count > 0 ? _options.ChecksFailedText : _options.ChecksFailedNoneText;
-                // While the list waits: the note that the tables are not read, or that the checks are taking long, unless its ×
-                // closed it (round 4).
-                string waiting = _waitNoteClosed ? null : unread ? _options.Words.Unread : slow ? _options.Words.NoAnswer : null;
+                // While the list waits: the note that the checks are taking long, over the skeleton, unless its × closed it
+                // (round 4).
+                string waiting = slow && !_waitNoteClosed ? _options.Words.NoAnswer : null;
                 if (waiting != null) PutFailed(waiting, remake, BannerKind.Info);
                 else PutFailed(failedText, remake || answered);
                 // A note is about the set its press was made on.
                 Note = null;
                 PutNote();
-                Control state = !checkedOnce ? (unread ? null : MockLook.Marquee || MockLook.AdvisorBars ? new MockLoading(this) : (Control)NewSkeleton())
-                    : items.Count == 0 && !failed ? (Control)Empty()
+                // The tables never read: the module's words in the shared empty state, the list's only part, so nothing closes
+                // them and the tab is never blank (#1599's shell read at round 9, new finding 1).
+                Control state = unread ? Empty(_options.Words.Unread, "Issues.unread")
+                    : !checkedOnce ? MockLook.Marquee || MockLook.AdvisorBars ? new MockLoading(this) : (Control)NewSkeleton()
+                    : items.Count == 0 && !failed ? Empty(_options.Words.Empty, "Issues.empty")
                     : null;
                 Replace(ref _state, state, remake || barsChange);
                 MockDetail();
@@ -445,7 +451,7 @@ namespace mbi.platform.window
             bool lost = hadFocus && (!ContainsFocus || (!_grid.Visible && _grid.ContainsFocus));
             if (lost && (_failed == null || !_failed.SelectNextControl(_failed, true, true, true, false))) HandTheFocusOn();
             // The last row went: the empty state is said, as a banner is (round 3).
-            if (hadRows && items.Count == 0 && _state is EmptyState && Visible) Announce(_options.Words.Empty);
+            if (hadRows && ShowsEmpty && Visible) Announce(_options.Words.Empty);
             // Before the first set the list waits for the checks' answer, once, from when the tables are read; a set ends the
             // wait (round 4). Check again starts none: its button waits, unpressable, for the set that answers it (round 3).
             if (!checkedOnce && !unread && !slow && !_wait.Enabled) _wait.Start();
@@ -492,7 +498,7 @@ namespace mbi.platform.window
         }
 
         // The banner at the top: the module's checks gave nothing (StopsWork, with Check again), or the list waits for the
-        // tables or the checks (Info, with only its ×, which closes it: round 4). Made again when its words change, at a
+        // checks (Info, with only its ×, which closes it: round 4). Made again when its words change, at a
         // remake, and when it answers a press of Check again; said only by a list a tab shows (round 3).
         private void PutFailed(string text, bool again, BannerKind kind = BannerKind.StopsWork)
         {
@@ -535,7 +541,7 @@ namespace mbi.platform.window
             if (Visible) Announce(_options.Words.CheckingAgain);
         }
 
-        // The × of the note that the list waits for the tables or the checks: the note goes, and stays gone until the list's
+        // The × of the note that the list waits for the checks: the note goes, and stays gone until the list's
         // state changes; the skeleton stays, as the list still waits. A × that held the focus hands it on first, as Check again
         // does (#1438 round 4). The bar posts its close, so it is no longer pressing when it goes.
         private void CloseWaitNote(bool focused)
@@ -609,7 +615,7 @@ namespace mbi.platform.window
         private Skeleton NewSkeleton() =>
             new Skeleton(_theme.Page, _dpi, CheckingName, _animates != null && _animates()) { Name = "Issues.skeleton" };
 
-        private EmptyState Empty() => new EmptyState(_theme, _theme.Page, _options.Words.Empty, null, null, null, _heading, _dpi) { Name = "Issues.empty", TabIndex = 3 };
+        private EmptyState Empty(string words, string name) => new EmptyState(_theme, _theme.Page, words, null, null, null, _heading, _dpi) { Name = name, TabIndex = 3 };
 
         private string PlaceOf(Finding finding)
         {
@@ -970,7 +976,7 @@ namespace mbi.platform.window
                 // of rows (#1438 round 5, review B should 2).
                 int width = RowsWidth();
                 bool known = MeasureSlice(after, width, FewRows, MeasureFrom(TopAfter(after), after.Count));
-                KeepPlace(() =>
+                KeepRing(() => KeepPlace(() =>
                 {
                     if (MockRows(after)) return;
                     // MOCK: which way the set came in, for MBI_MOCK_LOG (round 6, B should 2).
@@ -981,7 +987,7 @@ namespace mbi.platform.window
                         Remake(after, width);
                         MockLook.LastFillPath = "made the rows again" + (mockSettled ? string.Empty : ", the measuring before it unfinished");
                     }
-                });
+                }));
                 RepaintLast(before.Count - 1, after.Count - 1);
                 // A set that brings the scroll bar, or takes it away, changes the rows' width after they were measured: the rows
                 // on screen are measured again at the width they have now and take those heights, so none paints at a height
@@ -1051,8 +1057,35 @@ namespace mbi.platform.window
 
             // The row the grid shows first once a set's rows are in, as KeepPlace puts it (PlaceAfter): the set's own task measures
             // the rows from there (round 6, review B optional 4; round 7, review B optional 3; round 8, review B should 1).
-            private int TopAfter(IReadOnlyList<FindingItem> after) =>
-                Math.Max(0, PlaceAfter(_items, KeysOf(after), after.Count, FirstDisplayedScrollingRowIndex));
+            // Where the focused row's ring is on screen and would fall below it, the view follows the ring (KeepRing), so the
+            // measuring starts about a screen above it.
+            private int TopAfter(IReadOnlyList<FindingItem> after)
+            {
+                Dictionary<string, int> at = KeysOf(after);
+                int top = Math.Max(0, PlaceAfter(_items, at, after.Count, FirstDisplayedScrollingRowIndex));
+                if (!RingShows) return top;
+                int current = PlaceAfter(_items, at, after.Count, CurrentCellAddress.Y);
+                return Math.Min(current, Math.Max(top, current - DisplayedRowCount(false) + 1));
+            }
+
+            // Whether the reader sees the focused row's ring: the grid has the focus, and some of that row is on screen.
+            private bool RingShows => Focused && CurrentCellAddress.Y >= 0 && Rows.Count > CurrentCellAddress.Y
+                                      && GetRowDisplayRectangle(CurrentCellAddress.Y, true).Height > 0;
+
+            // Runs a change of the rows or their heights. A ring the reader saw stays on screen: where the change would leave the
+            // focused row above or below it, the view moves just far enough to show the whole row. A ring that was not on screen
+            // moves nothing (#1599's shell read at round 9, new finding 2). The heights change inside the change, as the grid
+            // reads them live (virtual mode) to say what is on screen.
+            private void KeepRing(Action change)
+            {
+                bool shows = RingShows;
+                change();
+                int current = CurrentCellAddress.Y, top = FirstDisplayedScrollingRowIndex;
+                if (!shows || current < 0 || current >= _items.Count || top < 0) return;
+                int first = current, height = HeightAt(current);
+                while (first > top && height + HeightAt(first - 1) <= ClientSize.Height) height += HeightAt(--first);
+                if (first != top) FirstDisplayedScrollingRowIndex = first;
+            }
 
             // Where the set's measuring starts: at the first row shown, or, where fewer than FewRows rows follow it, FewRows rows
             // from the end, as the grid then shows its last rows above it: the rows on screen are measured first, and none past
@@ -1286,7 +1319,7 @@ namespace mbi.platform.window
 
             // The rows on screen take the heights known so far, those the pane's height shows and a few at most: each set lays
             // the grid out again.
-            private void ShowOnScreen(int width)
+            private void ShowOnScreen(int width) => KeepRing(() =>
             {
                 int top = Math.Max(0, FirstDisplayedScrollingRowIndex), shown = 0, changed = -1;
                 for (int i = top; i < _items.Count && i < top + FewRows && shown < ClientSize.Height; i++)
@@ -1300,21 +1333,24 @@ namespace mbi.platform.window
                     shown += HeightAt(i);
                 }
                 if (changed >= 0) UpdateRowHeightInfo(changed, true);
-            }
+            });
 
             // Every row's height at this width is known: each row takes its own, and the grid asks for them again from the first
             // row changed, in one pass with one layout (virtual mode); no row is made again.
             private void ApplyHeights(int width)
             {
-                int changed = -1;
-                for (int i = 0; i < _items.Count; i++)
+                KeepRing(() =>
                 {
-                    int h = Known(_items[i], width);
-                    if (_given[i] == h) continue;
-                    _given[i] = h;
-                    if (changed < 0) changed = i;
-                }
-                if (changed >= 0) UpdateRowHeightInfo(changed, true);
+                    int changed = -1;
+                    for (int i = 0; i < _items.Count; i++)
+                    {
+                        int h = Known(_items[i], width);
+                        if (_given[i] == h) continue;
+                        _given[i] = h;
+                        if (changed < 0) changed = i;
+                    }
+                    if (changed >= 0) UpdateRowHeightInfo(changed, true);
+                });
                 Settle(width);
                 _list.RowsSized();
             }
@@ -1692,8 +1728,8 @@ namespace mbi.platform.window
         /// on. Its × closes it, and the skeleton stays under it, as the list still waits (round 4).
         /// </param>
         /// <param name="unread">
-        /// The note while the module's tables were never read, so no check has started: said at once, in place of
-        /// <paramref name="noAnswer"/>, which only a run that started may say (round 4). Nothing loads under it.
+        /// The empty state's words while the module's tables were never read, so no check has started: said at once, in place of
+        /// <paramref name="noAnswer"/>, which only a run that started may say (round 4). They stand until the tables are read.
         /// </param>
         public FindingsListWords(string empty, string checkAgain, string checkingAgain, string noAnswer, string unread)
         {
@@ -1716,7 +1752,7 @@ namespace mbi.platform.window
         /// <summary>The note when the checks have not answered within the list's wait.</summary>
         public string NoAnswer { get; }
 
-        /// <summary>The note while the module's tables were never read.</summary>
+        /// <summary>The empty state's words while the module's tables were never read.</summary>
         public string Unread { get; }
 
         private static string Need(string words, string name)

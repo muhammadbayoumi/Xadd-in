@@ -1017,7 +1017,7 @@ namespace mbi.gallery
             if (stock.HasValue) settings[SettingsColumn("Stock length")] = CellValue.FromNumber(stock.Value);
             // MOCK ONLY (#1438 round 9): the minimum clear spacing typed out of its range (0 to 1,000 mm), for D8 A's "Stops no output".
             if (minClearSpacing.HasValue)
-                settings[SettingsColumn(RebarXTables.Words(PileTables.MinClearSpacing))] = CellValue.FromNumber(minClearSpacing.Value);
+                settings[SettingsColumn("Minimum clear spacing")] = CellValue.FromNumber(minClearSpacing.Value);
             if (runsEndInOneZone)
             {
                 zones = new[] { Row("P1", 1, 3000, 20, 25), Row("P1", 2, 12500, 20, 20), Row("P1", 3, 2500, 10, 16) }
