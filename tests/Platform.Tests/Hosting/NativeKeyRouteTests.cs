@@ -609,7 +609,7 @@ namespace Platform.Tests.Hosting
         [InlineData(Keys.None)] // another cell clicked
         public void A_value_off_the_list_outlives_the_list_opened_over_it(Keys close)
         {
-            // Windows' completion emptied the box as the list closed with no item picked.
+            // With Windows' completion on, Enter on the open list emptied the box. Either half of the fix alone stops it.
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
                 TableEditor grid = table.Editor;
