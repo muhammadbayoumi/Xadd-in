@@ -659,12 +659,16 @@ namespace RebarX.UI.Tests
             // and the cap's texts follow, alike.
             Assert.Equal(25, shown.Count);
             Assert.Equal(45, named.Count);
-            AssertSamePrimitives(shown.Take(14).ToList(), named.Take(14).ToList());
+            // Alike in what they say: on paper they are the sheet's text height, not 11 px (#1458).
+            Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
+            Assert.All(named.Take(14).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
+            Assert.Equal(shown.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)), named.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)));
             string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
             Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
             Assert.Equal(8, named.Skip(14).Take(25).OfType<Marker>().Count());
             Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
-            AssertSamePrimitives(shown.Skip(20).ToList(), named.Skip(40).ToList());
+            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(40).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
+            Assert.All(named.Skip(40).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
             Label name = Assert.IsType<Label>(named[39]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
@@ -675,11 +679,12 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(named.OfType<Label>(), label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
                                                                   || label.Text.StartsWith("P1 \u00B7 rings", StringComparison.Ordinal));
 
-            // Nothing else changes on paper: every other layer is the screen's.
+            // Nothing else changes on paper but the cap, which is as wide as its larger words need: every other layer is the screen's.
             Assert.Equal(screen.Layers.Select(layer => layer.Id), paper.Layers.Select(layer => layer.Id));
             Assert.Equal(screen.VerticalExaggeration, paper.VerticalExaggeration);
-            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation"))
+            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation" && layer.Id != "cap"))
                 AssertSameLayer(layer, Layer(paper, layer.Id));
+            Assert.True(Layer(paper, "cap").Primitives[0].Bounds.MaxX >= 0.6 + (14 * 1.2 / 110) + 44 * ratio / 1000 - 1e-9);
         }
 
         [Fact]
@@ -689,7 +694,7 @@ namespace RebarX.UI.Tests
             // (docs/rebarx/pages/2026-12-21-sheet-2-content/build.py:564-621). Each callout is a dot on what it names, a leader
             // out to one column right of the pile, and its words in the one label form. TwoPatterns' P1 prints at 1:20 across
             // under a vertical exaggeration of 0.5395 (RebarXSheet2's own), so a millimetre of paper is 20 mm of the model
-            // across and 37.07 mm down. 4 mm of paper down is then 148.3 mm, and a line's pitch, 1.45 × 3.5 mm, is 188.1 mm.
+            // across and 37.07 mm down. A line's pitch, 1.45 × 3.5 mm, is 188.1 mm.
             PileTypeSchedule type = TwoPatterns();
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
             Assert.Equal(20, ratio, 9);
@@ -700,7 +705,7 @@ namespace RebarX.UI.Tests
             // Each longitudinal mark, spiral stretch, ring zone and lap is called out once, in the order of the depths they
             // stand at, each with its dot on the layer of what it names:
             // - 04, 05 would stand at its stretch's middle, 1.5 m, which is cut A's level. It stands at the front half ending
-            //   nearest it that is 4 mm of paper away or more, 1.35 m, on the helix's right edge, 519 mm out.
+            //   nearest it that is a line's pitch away or more, 1.25 m, on the helix's right edge, 519 mm out.
             // - 03, the second pattern, stands 0.3 of the way down its bar (s2e:192), at 3.6 m, 250.25 mm out (AddBars).
             // - 01 stands at its bar's middle, 6 m. 08 stands at the ring nearest its zone's middle, the first of the two
             //   rings 1 m from it, at 8 m.
@@ -709,18 +714,18 @@ namespace RebarX.UI.Tests
             // - The lap stands at its middle, 11.5 m, on its box's right edge, 513 mm out. Its length is counted in its lower
             //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
             //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
-            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands 4 mm of paper above it.
+            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands a line's pitch above it.
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
             {
-                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100", 0.519, -1.35),
+                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100", 0.519, -1.25),
                 ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.6),
                 ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -6.0),
                 ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000", 0.48, -8.0),
                 ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150", 0.519, -10.425),
                 ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
-                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 4 * down)),
+                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 1.45 * 3.5 * down)),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
                          callouts.Select(c => (c.Dot.Entity.ToString(), string.Join(" / ", c.Lines.Select(l => l.Text)))));
@@ -765,12 +770,12 @@ namespace RebarX.UI.Tests
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
 
-            // The first zone's rings stand above the column's top, 4 mm of paper under the cage's top, so no leader to them can
-            // run level. Its text stands at the nearest depth that keeps the rest: 4 mm of paper under cut A, which stands
+            // The first zone's rings stand above the column's top, a line's pitch under the cage's top, so no leader to them can
+            // run level. Its text stands at the nearest depth that keeps the rest: a line's pitch under cut A, which stands
             // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 0.8 mm into the callouts' band, and then
             // runs level (s2e:421).
             Assert.Equal(50, Cuts(type)[0].At, 9);
-            AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 4 * down), 0.6, ratio / 1000);
+            AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
 
             // The ten bars that stop end where their zone ends, at 11 m, as RebarX draws them by default since #1500 (Bars past
             // zone change None). So 03's callout follows the bar's new end: it stands 0.3 of the way down the bar, at 3.3 m.
@@ -779,7 +784,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(-3.3, stopping.Dot.Point.Y, 9);
             Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
 
-            // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands 4 mm of paper under the soffit,
+            // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands a line's pitch under the soffit,
             // lower than cut A alone would put it. The lap's TOP is a level from the same cut-off, −2.5:
             // −2.5 − 10 = −12.500.
             PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
@@ -787,7 +792,7 @@ namespace RebarX.UI.Tests
             exaggeration = RebarXSheet2.ElevationExaggeration(capped);
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
-            AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 4 * down), 0.6, ratio / 1000);
+            AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
             Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40d)", "TOP \u221212.500" }));
             AssertCalloutsClear(callouts, capped, 0.075, down);
         }
@@ -894,8 +899,8 @@ namespace RebarX.UI.Tests
         {
             // #1546's tests pass, SHOULD-3. The spiral changes pitch again at 12.50 m, so a cut falls at 11.75 m, the middle of
             // 11.00 to 12.50 m. The lap's two lines would stand from its middle, 11.5 m: the first 250 mm above the cut, more
-            // than 4 mm of paper (148.3 mm), but the second, a line's pitch (188.1 mm) lower, only 62 mm above it. So the text
-            // stands where its second line is 4 mm of paper above the cut, and its leader still runs level.
+            // than a line's pitch (188.1 mm), but the second, as much lower, only 62 mm above it. So the text
+            // stands where its second line is a line's pitch above the cut, and its leader still runs level.
             PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 12500, 12, 150),
                                                           new SpiralZoneRow(2, "P1", 12500, 18000, 12, 100) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
@@ -904,7 +909,7 @@ namespace RebarX.UI.Tests
             Assert.Contains(Cuts(type), cut => cut.At == 11750);
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             (Marker Dot, Polyline Leader, Label[] Lines) lap = Assert.Single(callouts, c => c.Lines[0].Text.StartsWith("LAP ", StringComparison.Ordinal));
-            Assert.Equal(-(11.75 - 1.45 * 3.5 * down - 4 * down), lap.Lines[0].Anchor.Y, 9);
+            Assert.Equal(-(11.75 - 1.45 * 3.5 * down - 1.45 * 3.5 * down), lap.Lines[0].Anchor.Y, 9);
             Assert.Equal(lap.Dot.Point.Y, lap.Lines[0].Anchor.Y, 9);
             AssertCalloutsClear(callouts, type, 0, down);
         }
@@ -1395,7 +1400,7 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
-        /// Every callout line stands 4 mm of paper or more under the column's top and from each cut's level, and a line's
+        /// Every callout line stands a line's pitch or more under the column's top and from each cut's level, and a line's
         /// pitch, 1.45 text heights, or more from every other line (decision 3, #1313 -7905884133; rev 7's assert, s2:577).
         /// </summary>
         /// <param name="top">The column's top, m down: the cap's soffit, or the cage's top.</param>
@@ -1405,9 +1410,9 @@ namespace RebarX.UI.Tests
             double[] depths = callouts.SelectMany(c => c.Lines).Select(line => -line.Anchor.Y).OrderBy(depth => depth).ToArray();
             foreach (double depth in depths)
             {
-                Assert.True(depth >= top + 4 * down - 1e-9, depth + " m stands less than 4 mm of paper under the column's top, " + top + " m.");
+                Assert.True(depth >= top + 1.45 * 3.5 * down - 1e-9, depth + " m stands less than a line's pitch under the column's top, " + top + " m.");
                 foreach (SectionCut cut in Cuts(type))
-                    Assert.True(Math.Abs(depth - cut.At / 1000) >= 4 * down - 1e-9, depth + " m stands less than 4 mm of paper from cut " + cut.Letter + ".");
+                    Assert.True(Math.Abs(depth - cut.At / 1000) >= 1.45 * 3.5 * down - 1e-9, depth + " m stands less than a line's pitch from cut " + cut.Letter + ".");
             }
             for (int i = 1; i < depths.Length; i++)
                 Assert.True(depths[i] - depths[i - 1] >= 1.45 * 3.5 * down - 1e-9, depths[i - 1] + " and " + depths[i] + " m stand closer than a line's pitch.");
@@ -1600,7 +1605,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(x, label.Anchor.X, 6);
             Assert.Equal(y, label.Anchor.Y, 6);
             Assert.Equal(text, label.Text);
-            Assert.Equal(11.0, label.Size);
+            Assert.Equal(11.0, label.Em, 9);        // the page's px to the em
             Assert.Equal(SizeUnit.Device, label.Unit);
             Assert.Equal(alignment, label.Alignment);
             Assert.Equal(0, label.Angle);

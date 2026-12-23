@@ -69,7 +69,7 @@ namespace Platform.Tests.Drawing
                     // Glyphs a little wider than common text (1.36 em at most, #331 issuecomment-7671385060), lines 1.33 em
                     // apart, and a halo's band, 2 DIP, round them (#141 phase 2).
                     string[] lines = label.Text.Split('\n');
-                    double em = Pixels(label.Size, label.Unit, view);
+                    double em = Pixels(label.Em, label.Unit, view);
                     double width = lines.Max(line => line.Length) * 1.36 * em, height = lines.Length * 1.33 * em;
                     return Math.Sqrt(width * width + height * height) + (label.Halo ? Pixels(Label.HaloDip, SizeUnit.Device, view) : 0);
                 case Symbol symbol:

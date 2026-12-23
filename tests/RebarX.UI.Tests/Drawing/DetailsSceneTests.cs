@@ -143,12 +143,15 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void A_ring_details_lap_is_an_arc_dimension_outside_the_arc()
         {
-            // P1's ring, 09: A = 976, B = 1200, 20 mm bars. r = 48.8 mm, its centre at (r, -(9 + r)) mm.
+            // P1's ring, 09: A = 976, B = 1200, 20 mm bars. r = 48.8 mm. Its lap takes 0.3996 of the ring, 71.92 degrees either
+            // side of its axis, so the lap's dimension ends (48.8 + 9 + 1.6) sin 71.92 = 56.467 mm over the centre, 7.667 over
+            // the ring. The ring starts 1 mm under that, 4.5 + 7.667 + 1 = 13.167 mm down (#1745).
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Scene scene = DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1");
             Assert.Equal(PileRoles.Ring, LayerOf(scene, "details").Role);
-            var centre = new Point2(48.8 * Mm, -57.8 * Mm);
-            double frac = 1200 / (Math.PI * (976 - 20));
+            double frac = 1200 / (Math.PI * (976 - 20)), past = 59.4 * Math.Sin(Math.PI * frac) - 48.8;
+            Assert.Equal(7.667, past, 3);
+            var centre = new Point2(48.8 * Mm, -(4.5 + past + 1 + 48.8) * Mm);
 
             Arc[] arcs = LayerOf(scene, "details").Primitives.Cast<Arc>().ToArray();
             Assert.Equal(2, arcs.Length);
@@ -202,7 +205,9 @@ namespace RebarX.UI.Tests.Drawing
 
             Label[] ring = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
             Assert.Equal(new[] { "RING 09   1:10", "(09) \u00B7 10 H20 @2000 \u00B7 L = 4,204" }, ring.Select(l => l.Text));
-            At(0, -(9 + 97.6 + 6.5) * Mm, ring[1].Anchor);                    // s2:771: 6.5 mm under the ring's foot
+            // The ring's own: 13.167 mm down, and its label's foot as far under it as the lap's dimension, 1 mm and 4.8 mm of
+            // capitals (#1745); s2:771's 6.5 mm where the lap stays beside the ring.
+            Assert.Equal(-(13.1669 + 97.6 + 13.4669), ring[1].Anchor.Y / Mm, 3);
 
             Assert.All(spiral.Concat(ring), l =>
             {
@@ -211,6 +216,24 @@ namespace RebarX.UI.Tests.Drawing
             });
             Near(5, spiral[0].Size);
             Near(3.5, spiral[1].Size);
+        }
+
+        [Fact]
+        public void The_laps_dimension_crosses_neither_the_rings_title_nor_its_label()
+        {
+            // #1745: a small ring's lap goes nearly half round it, and its dimension ran through both. P1's at both scales.
+            PileTypeSchedule type = RebarXSheet2Tests.P1();
+            foreach (double ratio in new[] { 10.0, 20.0 })
+            {
+                double mm = ratio / 1000;
+                Scene scene = DetailsScene.Draw(type, new[] { Ring(type, 9000) }, ratio, "v1");
+                Label[] texts = LayerOf(scene, "details.texts").Primitives.Cast<Label>().ToArray();
+                ArcDimension lap = LayerOf(scene, "details.dims").Primitives.OfType<ArcDimension>().Single();
+                Point2[] ends = lap.Parts(PaperTransform.AtRatio(new Bounds(0, 0, 400, 400), ratio, 1, new Point2(0, 0)).View)
+                                   .OfType<Polyline>().SelectMany(line => line.Points).ToArray();
+                Assert.True(ends.Max(p => p.Y) < texts[0].Anchor.Y, "the lap reaches the title");
+                Assert.True(ends.Min(p => p.Y) > texts[1].Anchor.Y + (3.5 + 0.251 * 5) * mm, "the lap reaches the label");
+            }
         }
 
         [Fact]
@@ -309,10 +332,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(texts.Skip(1), l => Near(3.5, l.Size));
             Near(9 + 15 + 7 + 9.5 + 2 * 5.2 - 2, DetailsScene.Height(type, new[] { Spiral(type, 0) }, Coarser));
 
-            // The ring, 09 (A = 976): r = 24.4 mm, the lap 1 mm inside it and its text 9 mm outside, the label 6.5 mm under
-            // its foot. Its weight is a line weight, the same at any scale.
+            // The ring, 09 (A = 976): r = 24.4 mm, the lap 1 mm inside it and its text 9 mm outside, the label as far under
+            // its foot as the lap's dimension needs: (24.4 + 10.6) sin 71.92 - 24.4 = 8.872 mm (#1745). Its weight is a line weight, the same at any scale.
             Scene ring = DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Coarser, "v1");
-            var centre = new Point2(24.4 * Mm20, -(9 + 24.4) * Mm20);
+            double past = 35 * Math.Sin(1200 / 956.0) - 24.4;
+            Assert.Equal(8.872, past, 3);
+            var centre = new Point2(24.4 * Mm20, -(5.5 + past + 24.4) * Mm20);
             Arc[] arcs = LayerOf(ring, "details").Primitives.Cast<Arc>().ToArray();
             At(centre.X, centre.Y, arcs[0].Centre);
             Near(24.4 * Mm20, arcs[0].Radius);
@@ -321,8 +346,8 @@ namespace RebarX.UI.Tests.Drawing
             Near(9 * Mm20, Assert.Single(LayerOf(ring, "details.dims").Primitives.OfType<ArcDimension>()).Offset);
             Label[] ringTexts = LayerOf(ring, "details.texts").Primitives.Cast<Label>().ToArray();
             Assert.Equal("RING 09   1:20", ringTexts[0].Text);
-            At(0, -(9 + 48.8 + 6.5) * Mm20, ringTexts[1].Anchor);
-            Near(9 + 48.8 + 6.5 + 1.5, DetailsScene.Height(type, new[] { Ring(type, 9000) }, Coarser));
+            At(0, -(5.5 + past + 48.8 + past + 5.8) * Mm20, ringTexts[1].Anchor);
+            Near(5.5 + past + 48.8 + past + 5.8 + 1.5, DetailsScene.Height(type, new[] { Ring(type, 9000) }, Coarser));
         }
 
         [Theory]

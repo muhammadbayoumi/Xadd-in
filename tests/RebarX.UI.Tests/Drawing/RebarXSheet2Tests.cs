@@ -221,7 +221,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             Assert.Equal(0, label.Angle);
             Assert.DoesNotContain('\n', label.Text);
-            double em = paper.PaperLength(label.Size, label.Unit);
+            double em = paper.PaperLength(label.Em, label.Unit);
             double width = label.Text.Sum(ch => (double)font.Advance(font.GlyphOf(ch))) * em / font.UnitsPerEm;
             double height = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
             (double across, double down) = Label.BoxOffset(label.Alignment);
@@ -343,15 +343,15 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_AndTheSheetIsDrawnWithoutThem()
         {
             // #1406 requirements SHOULD-1: a 1200 mm pile, 18 m, its spiral closer at the top and the toe. Each of its three
-            // sections already holds a spiral detail, so the ring stands beside the last and that unit grows to 190.5 mm: the
-            // middle column would need 611.25 mm of 574. The sheet is drawn as before the details, and the reason is kept
+            // sections already holds a spiral detail, so the ring stands beside the last and that unit grows to 201.63 mm: the
+            // middle column would need 622.38 mm of 574. The sheet is drawn as before the details, and the reason is kept
             // (the coordinator's ruling, 2026-12-22).
             PileTypeSchedule type = Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 15000, 12, 150),
                         new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) });
             Assert.Equal(3, PileSections.CutsOf(type).Count);
 
-            Assert.Equal("The spiral and ring details do not fit the middle column (611.25 of 574 mm); sheet 2 is drawn without them.",
+            Assert.Equal("The spiral and ring details do not fit the middle column (622.38 of 574 mm); sheet 2 is drawn without them.",
                          RebarXSheet2.DetailsLeftOut(type));
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
@@ -634,14 +634,15 @@ namespace RebarX.UI.Tests.Drawing
         {
             Assert.Equal(SizeUnit.Paper, label.Unit);
             string[] lines = label.Text.Split('\n');
-            double em = label.Size / font.UnitsPerEm;
+            double em = label.Em / font.UnitsPerEm;
             double width = lines.Max(line => line.Sum(c => font.Advance(font.GlyphOf(c)))) * em;
-            double height = lines.Length * (font.Ascent - font.Descent) * em;
+            // Its letters' box: SheetPdf's, less what the font's ascent leaves over the first line's capitals.
+            double pitch = (font.Ascent - font.Descent) * em, over = font.Ascent * em - label.Size, height = lines.Length * pitch;
             (double across, double down) = Label.BoxOffset(label.Alignment);
             Point2 at = viewport.Transform.ToPaper(label.Anchor);
             double left = across * width, top = -down * height, cos = Math.Cos(label.Angle), sin = Math.Sin(label.Angle);
             Point2 Turned(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
-            return Bounds.Of(new[] { Turned(left, top), Turned(left + width, top), Turned(left, top - height), Turned(left + width, top - height) });
+            return Bounds.Of(new[] { Turned(left, top - over), Turned(left + width, top - over), Turned(left, top - height), Turned(left + width, top - height) });
         }
 
         [Theory]
@@ -656,7 +657,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(18000.0, null, 2, 25.0, false)]
         [InlineData(18000.0, 1500.0, 3, 25.0, false)]
         [InlineData(12000.0, 1000.0, 1, 32.0, true)]
-        [InlineData(15000.0, 1000.0, 1, 32.0, false)]
+        [InlineData(15000.0, 1000.0, 1, 32.0, true)]
         [InlineData(18000.0, 600.0, 1, 25.0, true)]
         [InlineData(9000.0, 800.0, 1, 25.0, true)]
         [InlineData(9000.0, 1500.0, 1, 40.0, false)]
@@ -671,7 +672,7 @@ namespace RebarX.UI.Tests.Drawing
             List<Label> labels = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToList();
             List<Label> heading = labels.Where(l => l.Angle == 0 && l.Alignment == LabelAlignment.BottomLeft).ToList();
             Assert.Equal(new[] { "MAIN BARS", "LENGTHS TO THE ELEVATION'S SCALE" }, heading.Select(l => l.Text.Replace('\n', ' ')));
-            Assert.Equal(runs == 1, heading[1].Text.Contains("\n"));
+            Assert.Contains("\n", heading[1].Text);
             if (runs == 1 && bar == 25) Assert.Equal(cage > 12000, labels.Any(l => l.Text.Contains("LAP")));
 
             // Each text lies inside its viewport, which clips what passes it; the viewport's box is clear of the elevation's,
@@ -736,7 +737,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             Viewport bars = RebarXSheet2.Of(OneRun(diameter, 9000, 1500), Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
             Assert.Equal(heading ? 2 : 0, bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Count(l => l.Alignment == LabelAlignment.BottomLeft));
-            Near(heading ? 26 + 11.9 + 3 : 26 + 1.2 + 3, bars.Paper.MaxX);
+            Near(heading ? 26 + 23 + 3 : 26 + 1.2 + 3, bars.Paper.MaxX);
             Assert.NotEmpty(MainBars(bars));
         }
 
@@ -812,20 +813,22 @@ namespace RebarX.UI.Tests.Drawing
             Near(CageUnderCap * ratio / 18000, RebarXSheet2.ElevationExaggeration(type));
             if (ratio > 20) Near(diameter / 1500, RebarXSheet2.ElevationExaggeration(type));
 
-            // A type without a cap is at 1:20 (#1329: an uncapped type is unchanged), however wide.
-            Near(RebarXSheet2.ElevationRatio, RebarXSheet2.ElevationRatioOf(OneRun(diameter, 18000, null)));
+            // A type without a cap is at 1:20 (#1329: an uncapped type is unchanged), up to 88 mm wide: a wider one leaves its
+            // callouts too little room at the sheet's text height (#1261).
+            Near(Math.Max(20, diameter / 88), RebarXSheet2.ElevationRatioOf(OneRun(diameter, 18000, null)));
+            Near(2700 / 88.0, RebarXSheet2.ElevationRatioOf(OneRun(2700, 18000, null)));
         }
 
         [Theory]
         // The pile is drawn at 1:20, as D800 is, 40 mm wide, just under the cap's 40.46 mm; or as wide as its cap is drawn thick,
-        // 40.46 mm. The cap is 1.5 D out from the axis and its break lines' zigzag 4 of the elevation's pixels, D / 110, further:
-        // 3 + 8 / 110 = 3.0727 times the pile's width, 122.91 and 124.33 mm, inside the elevation's 216.48 mm box
-        // (#1329 -7909899763). At 1:20, D1500 and D1800 drew their caps 230.45 and 276.55 mm wide and Of refused them (#1317
+        // 40.46 mm. The cap is as wide as its words need at the sheet's text height (#1458): on each side of the pile 44 mm for
+        // them and 14 of the elevation's pixels, D / 110, and its break lines' zigzag 4 further. That is 1 + 36 / 110 times the
+        // pile's width and 88 mm, 141.09 and 141.71 mm, inside the elevation's 216.48 mm box (#1329 -7909899763). At 1:20, D1500 and D1800 drew their caps 230.45 and 276.55 mm wide and Of refused them (#1317
         // fix-r3 gate). The owner's page drew D600: with this type's T20 rings, its sheet 2 fails today in the ring's detail,
         // whose lap is longer than the ring is round (#1456), whatever the elevation's scale.
-        [InlineData(800.0, 40.0, 122.91)]
-        [InlineData(1500.0, 40.46, 124.33)]
-        [InlineData(1800.0, 40.46, 124.33)]
+        [InlineData(800.0, 40.0, 141.09)]
+        [InlineData(1500.0, 40.46, 141.71)]
+        [InlineData(1800.0, 40.46, 141.71)]
         public void Sheet2_ACappedPile_IsDrawnAtItsRatio_AndItsCapFitsTheBox(double diameter, double pile, double cap)
         {
             PileTypeSchedule type = OneRun(diameter, 18000, 1500);
@@ -840,7 +843,7 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
             Bounds drawn = OnPaper(elevation, capLayer);
             Assert.Equal(cap, drawn.Width, 2);
-            Level((3 + 8 / 110.0) * diameter / ratio, drawn.Width);
+            Level((1 + 36 / 110.0) * diameter / ratio + 88, drawn.Width);
             Assert.True(elevation.Paper.Contains(drawn), drawn + " in " + elevation.Paper);
 
             // The cap is drawn its 1500 mm thick at the cage's scale down, 40.46 mm, no thinner than the pile is wide; the cage
@@ -877,29 +880,31 @@ namespace RebarX.UI.Tests.Drawing
         {
             // #1329's break-line answer (-7909260086): a 1500 mm pile on a 6 m cage under a 1500 mm cap. The cage is drawn
             // 524 / (1 + 1425 / 6000) = 423.43 mm tall and the cap 105.86 mm thick, so the pile stays at 1:20, 75 mm wide, and
-            // its cap would be drawn 3.0727 x 75 = 230.45 mm wide, past the elevation's 216.48 mm box. The pile's axis stands
-            // 108.255 mm from the box's left side and 108.225 mm from its right, so the cap stops 108.225 mm out on each side,
-            // 216.45 mm wide, its right break's zigzag on the box's right side.
+            // its cap would be drawn 3.0727 x 75 = 230.45 mm wide, past the elevation's box. The main bars' heading takes what the
+            // box's left side can spare (#1261): the pile's axis stands 94.273 mm from it, the pile's half, 18 pixels and the 44 mm
+            // of the cap's words with half a millimetre, and 108.225 mm from its right side. So the cap stops 94.273 mm out on
+            // each side, its left break's zigzag on the box's left side.
             PileTypeSchedule type = OneRun(1500, 6000, 1500);
             Near(RebarXSheet2.ElevationRatio, RebarXSheet2.ElevationRatioOf(type));
             Viewport elevation = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
             Near(20, elevation.Transform.Ratio);
 
             Point2 axis = elevation.Transform.ToPaper(new Point2(0, 0));
-            Level(108.255, axis.X - elevation.Paper.MinX);
+            const double reach = 37.5 + 18 * 75 / 110.0 + 44 + 0.5;
+            Level(reach, axis.X - elevation.Paper.MinX);
             Level(108.225, elevation.Paper.MaxX - axis.X);
             Level(75, OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "concrete").Primitives).Width);
 
             IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
             Bounds cap = OnPaper(elevation, capLayer);
-            Level(216.45, cap.Width);
-            Level(elevation.Paper.MaxX, cap.MaxX);
-            Level(axis.X - 108.225, cap.MinX);
+            Level(2 * reach, cap.Width);
+            Level(elevation.Paper.MinX, cap.MinX);
+            Level(axis.X + reach, cap.MaxX);
             // The slab stops 4 of the elevation's pixels (1500 / 110 mm at 1:20) inside each, where its break line stands.
             double pixel = 1500 / 110.0 / 20;
             Bounds slab = OnPaper(elevation, capLayer.Take(1));
-            Level(axis.X - 108.225 + 4 * pixel, slab.MinX);
-            Level(elevation.Paper.MaxX - 4 * pixel, slab.MaxX);
+            Level(elevation.Paper.MinX + 4 * pixel, slab.MinX);
+            Level(axis.X + reach - 4 * pixel, slab.MaxX);
             foreach (Primitive line in capLayer.Skip(3))
             {
                 Bounds breakLine = OnPaper(elevation, new[] { line });
@@ -1231,7 +1236,7 @@ namespace RebarX.UI.Tests.Drawing
                 Label mark = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "P" + (i + 1));
                 Near(markers[i].Point.X, mark.Anchor.X);
                 Near(markers[i].Point.Y + 2.6, mark.Anchor.Y);
-                Near(1.8, mark.Size);
+                Near(1.8, mark.Em);
                 Assert.Equal(LabelAlignment.BottomCentre, mark.Alignment);
             }
             // No two piles of the grid share a place.
@@ -1394,7 +1399,7 @@ namespace RebarX.UI.Tests.Drawing
             Label north = Assert.Single(layer.Primitives.OfType<Label>(), l => l.Text == "N");
             Near(ax, north.Anchor.X);
             Near(box.MaxY - 26.5, north.Anchor.Y);
-            Near(3.5, north.Size);
+            Near(3.5, north.Em);
             Assert.Equal(LabelAlignment.BottomCentre, north.Alignment);
 
             // The caption, centred 5 mm above the box's foot, 2.2 mm high: the type, and how many of its piles the plan shows.
@@ -1402,7 +1407,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("PILE TYPE P1: THIS DRAWING (24 PILES)", caption.Text);
             Near(box.Centre.X, caption.Anchor.X);
             Near(box.MinY + 5, caption.Anchor.Y);
-            Near(2.2, caption.Size);
+            Near(2.2, caption.Em);
             Assert.Equal(LabelAlignment.BottomCentre, caption.Alignment);
 
             // Every text as the other blocks' texts are (SheetBlockContent): paper sized, level, in the text's role. Nothing

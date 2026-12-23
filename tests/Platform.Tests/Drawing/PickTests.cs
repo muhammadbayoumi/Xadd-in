@@ -78,7 +78,7 @@ namespace Platform.Tests.Drawing
                         goesLeft = false;
                         ink = KindSamples.Pixels(marker.Size, marker.Unit, view) / 2 + 0.5;
                         break;
-                    case Label label when !SceneRenderer.LabelDrawn(view.DeviceLength(label.Size, label.Unit), view.Dpi):
+                    case Label label when !SceneRenderer.LabelDrawn(view.DeviceLength(label.Em, label.Unit), view.Dpi):
                         // A label the renderer leaves out (here 0.4 m at 100,000 px a metre, past LargestEm) is not picked
                         // even on its anchor (#149, C2).
                         if (HitTesting.Pick(scene, view, label.Anchor, T, HitTestingTests.Box) != null)

@@ -48,13 +48,14 @@ namespace mbi.rebarx.ui.drawing
         // starts 6 mm into the band (s2e:399), its leader stops 0.8 mm short of it and, where it must slope, bends 3 mm into
         // the band (s2e:421). Its second line stands 1.45 text heights under its first (s2e:400); its leader runs at its first
         // line's middle; its dot is 1.2 mm across (r 0.6, s2:580) and its leader 0.25 mm (s2:580). Each of its lines stands at
-        // least 4 mm of paper from each cut mark (decision 3, -7905425590; rev 7's assert, s2:577), and from the line of the
+        // least a line of text from each cut mark, whose letter is as tall (rev 7's 4 mm, decision 3, -7905425590, s2:577, was
+        // for smaller letters: #1261), and from the line of the
         // cap's soffit or the cage's top (the session's own: the cut marks' distance, kept from the line above the column).
         // The text and the bend stand 2.2 mm nearer the pile than those 6 and 3 mm (#1734): the brackets make a label 2.11 mm
         // longer in Segoe UI, so it ends no further out than it did, and the view's edge cuts no digit it did not cut before.
         private const double CalloutMm = RebarXSheet2.TextMm, CutBandMm = 3.0 + 0.62 * CalloutMm, CalloutTextInMm = 3.8,
                              CalloutBendInMm = 0.8, LeaderShortMm = 0.8, CalloutPitchMm = 1.45 * CalloutMm, DotMm = 1.2,
-                             LeaderMm = 0.25, ClearMm = 4;
+                             LeaderMm = 0.25, ClearMm = CalloutPitchMm;
 
         // On paper, how near under the cut-off the cap's soffit may be before the cut-off's level is lifted off it (Texts).
         private const double LevelClearMm = 3;
@@ -770,6 +771,17 @@ namespace mbi.rebarx.ui.drawing
             if (paperRatio.HasValue) room = Math.Max(room, CapInset * across + CapWordsMm * paperRatio.Value);
             double face = type.Row.Diameter / 2, half = face + room;
             return reach.HasValue ? Math.Max(face, Math.Min(half, reach.Value - Zigzag * across)) : half;
+        }
+
+        /// <summary>
+        /// How far left of the pile's axis the elevation reaches on paper at 1:<paramref name="ratio"/>, mm: its levels, which
+        /// end 17 px out from the face and take 13 mm in the sheet's text ("30.00" is 11.9), or its cap where it is just wide
+        /// enough for its words, whichever is further. <see cref="RebarXSheet2"/> gives the main bars' heading what this leaves of the elevation's box.
+        /// </summary>
+        internal static double LeftMm(PileTypeSchedule type, double ratio)
+        {
+            double across = type.Row.Diameter / PageWidth, levels = (type.Row.Diameter / 2 + 17 * across) / ratio + 13;
+            return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>
