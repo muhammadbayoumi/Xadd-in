@@ -33,7 +33,8 @@ namespace Sync.Tests
         {
             string content = Content();
             Assert.DoesNotContain("ShowTotals", SourceTextGuard.Body(content, "privatestaticvoidEnsureTable("));
-            Assert.Contains("table.ShowTotals=true;", SourceTextGuard.Body(content, "privatestaticvoidShowTotals("));
+            Assert.Contains("table.ShowTotals=true;WorksheetRenderer.WriteDataBlock(sheet,write.TotalRow,write.TotalValues);",
+                            SourceTextGuard.Body(content, "privatestaticvoidShowTotals("));
         }
     }
 }
