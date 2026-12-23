@@ -1,0 +1,81 @@
+keyboard layout 4090409
+words: Label:No RebarX element in this workbook | Label:Choose an element to create its tables, or recognize a workbook that RebarX made before. | Button:Choose element  ▾ | ActionButton:Recognize this workbook
+at open  ->  focus: WindowRoot ''
+clicked Choose element  ->  focus: Button 'Choose element  ▾'
+  !! 1 key message(s) went to Excel's loop for Down
+  Down  ->  focus: Button 'Choose element  ▾'
+  Return  ->  focus: WindowRoot ''
+after Pile  ->  focus: WindowRoot ''
+words: Label:No pile types yet. | ActionButton:Add pile type
+== create: chars=0 tab=0 enter=1 click=1 other=1 | non-value=3
+PAGE settings  ->  focus: PageTree '' node 'Settings'
+  Tab  ->  focus: ToolStrip 'B2'
+  Tab  ->  focus: Control ''
+  Tab  ->  focus: grid Design and code row 1/18 'Steel density, ρ/Column' value «Steel density, ρ»
+  Tab  ->  focus: grid Detailing and fabrication row 1/5 'Stock length/Column' value «Stock length»
+  Tab  ->  focus: grid Drawing sheet row 1/6 'Key plan piles/Column' value «Key plan piles»
+-- Tab after a value
+  click setting «Cover»  ->  focus: grid Design and code row 10/18 'Cover/Value' value «75»
+  type «100»  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «100»
+  Tab  ->  focus: grid Detailing and fabrication row 1/5 'Stock length/Column' value «Stock length»
+  settled  ->  focus: grid Detailing and fabrication row 1/5 'Stock length/Column' value «Stock length»
+-- Enter after a value
+  (wheel: scrolled to «Cover»)
+  click setting «Cover»  ->  focus: grid Design and code row 10/18 'Cover/Value' value «100»
+  type «100»  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «100»
+  Return  ->  focus: grid Design and code row 11/18 'Bottom cover/Value' value «75»
+  settled  ->  focus: grid Design and code row 11/18 'Bottom cover/Value' value «75»
+  type «100»  ->  focus: grid Design and code row 11/18 'Bottom cover/Value' EDITING «100»
+  Return  ->  focus: grid Design and code row 12/18 'Minimum clear spacing/Value' value «100»
+Settings in the store: 12000||||100|100|Larger|Upper bars run down|One lap above|Pair as one bar|From top with bottom ring|One and a half|TRUE|BS 8666:2020|Type|40|75||||||8, 10, 12, 16, 20, 25, 32, 40|100|None|
+-- Escape
+  click setting «Cover»  ->  focus: grid Design and code row 10/18 'Cover/Value' value «100»
+  type «55»  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «55»
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid Design and code row 10/18 'Cover/Value' value «100»
+Settings in the store: 12000||||100|100|Larger|Upper bars run down|One lap above|Pair as one bar|From top with bottom ring|One and a half|TRUE|BS 8666:2020|Type|40|75||||||8, 10, 12, 16, 20, 25, 32, 40|100|None|
+-- a choice: letters, F4, click
+  (wheel: scrolled to «Bar shape reference»)
+  click setting «Bar shape reference»  ->  focus: grid Design and code row 4/18 'Bar shape reference/Value' value «BS 8666:2020»
+  F4  ->  focus: grid Design and code row 4/18 'Bar shape reference/Value' value «BS 8666:2020»
+  Alt+Down  ->  focus: grid Design and code row 5/18 'Round as the code says/Value' EDITING «»
+  type «2005»  ->  focus: grid Design and code row 5/18 'Round as the code says/Value' EDITING «»
+  Return  ->  focus: grid Design and code row 6/18 'Bar sizes/Value' value «8, 10, 12, 16, 20, 25, 32, 40»
+WORDS Label:Design and code | Label:What the engineer sets from the code and the design drawings. ACI 315R-18, Part A. | Label:Detailing and fabrication | Label:What the detailer and the supplier decide. ACI 315R-18, Part B. | Label:Drawing sheet | Label:What every drawing sheet prints in its title block and notes. | ActionButton:Got it
+STATUS rebarx.calculate=Calculate · inputs changed
+  Escape  ->  focus: grid Design and code row 6/18 'Bar sizes/Value' value «8, 10, 12, 16, 20, 25, 32, 40»
+WORDS Label:Design and code | Label:What the engineer sets from the code and the design drawings. ACI 315R-18, Part A. | Label:Detailing and fabrication | Label:What the detailer and the supplier decide. ACI 315R-18, Part B. | Label:Drawing sheet | Label:What every drawing sheet prints in its title block and notes. | ActionButton:Got it
+STATUS rebarx.calculate=Calculate · inputs changed
+  click setting «Bar shape reference»  ->  focus: grid Design and code row 4/18 'Bar shape reference/Value' value «BS 8666:2020»
+  type «BS 8666:2005»  ->  focus: grid Design and code row 4/18 'Bar shape reference/Value' EDITING «BS 8666:2005»
+  Return  ->  focus: grid Design and code row 5/18 'Round as the code says/Value' EDITING «»
+Settings in the store: 12000||||100|100|Larger|Upper bars run down|One lap above|Pair as one bar|From top with bottom ring|One and a half|TRUE|BS 8666:2005|Type|40|75||||||8, 10, 12, 16, 20, 25, 32, 40|100|None|
+-- wrong number
+  (wheel: scrolled to «Cover»)
+  click setting «Cover»  ->  focus: grid Design and code row 10/18 'Cover/Value' value «100»
+  type «abc»  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «abc»
+  Return  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «abc»
+WORDS Label:Design and code | Label:What the engineer sets from the code and the design drawings. ACI 315R-18, Part A. | DataGridViewTextBoxEditingControl:abc | Label:Detailing and fabrication | Label:What the detailer and the supplier decide. ACI 315R-18, Part B. | Label:Drawing sheet | Label:What every drawing sheet prints in its title block and notes. | ActionButton:Got it
+STATUS rebarx.calculate=Calculate · inputs changed
+  Tab  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «abc»
+  Tab on a refused value  ->  focus: grid Design and code row 10/18 'Cover/Value' EDITING «abc»
+  !! 1 key message(s) went to Excel's loop for Escape
+  Escape  ->  focus: grid Design and code row 10/18 'Cover/Value' value «100»
+-- notes: two lines
+  (wheel: scrolled to «Project notes»)
+  click setting «Project notes»  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' value «»
+  type «one»  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' EDITING «one»
+  Shift+Return  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' value «one»
+  Ctrl+Return  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' value «one»
+  type «two»  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' EDITING «two»
+  Return  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' value «two»
+Settings in the store: 12000||||100|100|Larger|Upper bars run down|One lap above|Pair as one bar|From top with bottom ring|One and a half|TRUE|BS 8666:2005|Type|40|75|||||two|8, 10, 12, 16, 20, 25, 32, 40|100|None|
+-- Ctrl+Z
+  Ctrl+Z  ->  focus: grid Drawing sheet row 6/6 'Project notes/Value' value «two»
+Settings in the store: 12000||||100|100|Larger|Upper bars run down|One lap above|Pair as one bar|From top with bottom ring|One and a half|TRUE|BS 8666:2005|Type|40|75|||||two|8, 10, 12, 16, 20, 25, 32, 40|100|None|
+-- leaving the page with a value open
+  click setting «Drawn by»  ->  focus: grid Drawing sheet row 3/6 'Drawn by/Value' value «»
+  type «ZZ»  ->  focus: grid Drawing sheet row 3/6 'Drawn by/Value' EDITING «ZZ»
+PAGE piles  ->  focus: PageTree '' node ''
+Settings in the store: 12000||||100|100|Larger|Upper bars run down|One lap above|Pair as one bar|From top with bottom ring|One and a half|TRUE|BS 8666:2005|Type|40|75||ZZ|||two|8, 10, 12, 16, 20, 25, 32, 40|100|None|
+END

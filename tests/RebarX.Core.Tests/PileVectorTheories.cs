@@ -92,12 +92,24 @@ namespace RebarX.Core.Tests
                 { "bundle-count-drop-each-bar-alone", 163 },
                 { "bundle-count-drop-25-mm", 163 },
                 { "bundle-of-three", 214 },
-                { "bundle-added-below-the-top", 163 },
+                { "bundle-added-below-the-top", 146 },     // #1624: cut plainly, its lap clear of the first bar's
+                { "bundle-added-too-near", 146 },     // #1624: a plain cut would lap within a stagger: on the grid
+                { "bundle-of-three-added", 181 },     // #1624: the third's grid laps beside the second: the longest first bar
+                { "bundle-of-three-added-25-mm", 181 },
+                { "bundle-of-three-longest-first", 181 },     // #1624: two first bars clear, the longer is cut
+                { "bundle-of-three-nothing-clears", 198 },     // #1624: no first bar clears both: the place on the grid
                 { "bundle-refused", 122 },     // #1501: Z-03, places for D1000 and size for E1000
-                { "bundle-first-bar-whole", 149 },     // #1582's review: a staggered first bar a whole stock bar long takes their mark
+                { "bundle-first-bar-whole", 149 },     // #1624: a plain cut just a stagger clear, all whole bars
                 { "bundle-first-bar-whole-25-mm", 149 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
                 { "bundle-first-bar-whole-then-last", 146 },     // with no whole bar after it, it keeps its own mark
                 { "bundle-first-bar-whole-run-over-stock", 150 },   // K-06 on a folded run: first with the whole bars, no full
+                { "bundle-beside-a-size-lap", 162 },     // #1709's review: the first bars' lap at a size change counts
+                { "bundle-from-the-top-beside-a-size-lap", 161 },
+                { "bundle-beside-a-bar-that-comes-back", 191 },     // and the third bars' lap where they come back
+                { "bundle-beside-a-bar-back-after-a-gap", 175 },     // with a gap between its runs there is no lap
+                { "bundle-comes-back-beside-itself", 281 },     // a bar's own laps do not count against it
+                { "bundle-first-bar-all-lap", 198 },     // no first bar shorter than its lap
+                { "bundle-grid-first-bar-one-lap-long", 199 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 161 },
                 { "bundle-of-three-to-two", 180 },
                 { "counts-and-levels", 216 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
@@ -132,8 +144,9 @@ namespace RebarX.Core.Tests
                 { "lap-rise-cut-off", 144 },        // the lap would start above the cut-off: nothing suggested
                 { "lap-rise-bundle-stagger", 177 }, // a bundle's second bars, their stagger raised, take a stock bar more
                 { "lap-rise-other-run-whole", 162 },    // a rise that cuts another run's whole stock bar short: not suggested
-                { "lap-rise-bundle-evens-out", 193 },     // a bundle lower down cut from fewer, evened out: still suggested
-                { "lap-rise-runs-apart", 176 },     // two runs alike but where they start, named apart in mark order
+                { "lap-rise-bundle-evens-out", 177 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
+                { "lap-rise-bundle-fewer-bars", 193 },     // a bundle lower down cut from two bars, not three: suggested
+                { "lap-rise-runs-apart", 177 },     // two runs, a bundle's second bars among them, named apart in mark order
                 { "round-as-code", 109 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
                 { "round-as-code-not-ticked", 109 },
             };

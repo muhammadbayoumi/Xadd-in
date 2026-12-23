@@ -28,10 +28,10 @@ Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, s
 - Stage 5's twelfth round found no must fix, one should fix and three optional findings, each done in round 12. Long values now names what "better" rests on and marks the weighing as the session's own; the grids' look names #1644's open questions; Q3's zone tables give #1658's reading where no type is chosen.
 - Stage 5's thirteenth round found no must fix, one should fix and four optional findings, each done in round 13. Q3 now says when a zone table shows with no type chosen, and names the state of each zone count; round 13's sheet reads main and each open PR's head again as it is written.
 - Stage 5's fourteenth round found no must fix, one should fix and three optional findings, each done in round 14. Q3 now says, in the window's own words, that no type is chosen only while Pile types is not in the workbook or could not be read. Round 14's sheet reads every open PR and checks that #1651 changes `TypeFallbacks`' own lines; the #1132 record gives its update times in UTC. 
-- Stage 5's fifteenth round found one should fix, which blocked, and five optional findings, each done in round 15. Main had merged #1665 (units in the grid headers), so every picture was captured again on main `1a54ad34`, which holds #1694 and #1697 too: 32 of the 87 changed. Under the owner's gate of 2026-12-23 (#328 -7980477336), round 15's reviewer alone re-reads that fix.
+- Stage 5's fifteenth round found one should fix, which blocked, and five optional findings, each done in round 15. Main had merged #1665 (units in the grid headers), so every picture was captured again on main `1a54ad34`, which holds #1694 and #1697 too: 32 of the 87 changed. Under the owner's gate of 2026-12-23 (#328 -7980477336), round 15's reviewer alone re-read that fix. The re-read found one false sentence, on v26's units, and the next one found no blocker, which closed stage 5.
 - The page goes to the owner, through the coordinator, only after a round finds no must fix and no should fix.
 
-**Artifact:** not published yet. It is published after a clean round, and its link is added here.
+**Artifact:** https://claude.ai/artifact/57CQ57T3WH2b68mxZxdTR3, private to the owner's account, made on 2026-12-23 from round 15's page.
 
 **Record:** #1132. The page quotes these comments word for word. Each one is copied into `record/`:
 - `stage123.md` is -7955014568: stages 1 to 3, which are the intake, the reference map and the gaps.
