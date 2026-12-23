@@ -193,6 +193,28 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // #1897: the mark on a name typed twice is the Issues tab's line, not the table's own about "the key" beside it.
+        [Fact]
+        public void A_repeated_pile_s_mark_reads_as_the_Issues_tab_does()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 2, RebarXTables.Piles.Columns[0].Header, CellValue.FromText("P1"));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                clock.Elapse();
+                rig.Context.RunPosted();
+
+                string[] marks = grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>().SelectMany(r => r.Cells.Cast<System.Windows.Forms.DataGridViewCell>())
+                                     .Select(c => c.ErrorText).Where(t => t.Length > 0).ToArray();
+                Assert.Contains(marks, m => m.Contains("Pile P1 is on rows 5, 6 of Piles."));
+                Assert.DoesNotContain(marks, m => m.Contains("key"));
+            }, make: WithScheduler(store, clock));
+        }
+
         [Fact]
         public void SectionOf_ATable_IsThePageThatShowsIt()
         {
