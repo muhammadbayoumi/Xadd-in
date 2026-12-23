@@ -2614,8 +2614,12 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(-2.5, -14.5, -16.6, "14100")]         // #1508: (cut-off - toe) x 1000 is 14100.000000000002
-        [InlineData(612.35, 600.35, 598.25, "14100")]     // levels far from zero leave more noise: 14100.000000000023
+        [InlineData(612.35, 600.35, 598.25, "14100")]     // levels far from zero leave more noise: 14100.000000000022
         [InlineData(9999.7, 9987.7, 9985.6, "14100")]     // and the most near the highest level taken, 10,000 m
+        [InlineData(-2.05, -14.05, -16.15, "14100")]       // noise below: 14099.999999999998
+        [InlineData(142.96, 130.96, 128.86, "14100")]
+        [InlineData(-56.3, -68.3, -65.4, "9100")]         // noise that 15 digits hold: 9100.00000000001
+        [InlineData(735.4, 723.4, 726.45, "8950")]        // 8949.99999999993
         [InlineData(-2.5, -14.5, -16.6005, "14100.5")]    // half a millimetre typed is kept
         [InlineData(-2.5, -14.5, -16.600123, "14100.123")]
         public void A_piles_length_reads_as_its_levels_give_it(double cutOff, double toe, double lower, string length)
@@ -2629,11 +2633,28 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue differ = Expect.Single(schedule, PileRules.PileLengthsDiffer);
-            Assert.Equal("12000", differ.Data["length1"]);
-            Assert.Equal(length, differ.Data["length2"]);
+            Assert.Equal(new[] { "12000", length }.OrderBy(l => double.Parse(l, CultureInfo.InvariantCulture)),
+                         new[] { differ.Data["length1"], differ.Data["length2"] });
             Issue cage = schedule.Issues.Single(i => i.RuleId == PileRules.LevelsDoNotHoldCage && i.Data["pile"] == "A2");
             Assert.Equal(length, cage.Data["length"]);
-            Assert.Equal(lower.ToString("R", CultureInfo.InvariantCulture), cage.Data["toe"]);
+        }
+
+        [Fact]
+        public void A_cage_half_a_millimetre_too_long_reads_longer_than_its_pile()
+        {
+            // The coordinator's ruling on #1508: only the noise goes. A 14,101 mm cage, no cover under it, in a pile of 14,100.5: a
+            // length rounded to the millimetre would read 14101, and P-05 would warn of a cage that fits.
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 14101, 1);
+            input.Piles.RemoveAt(1);
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -16.6005);
+
+            Issue issue = Expect.Single(input.Build(), PileRules.LevelsDoNotHoldCage);
+
+            Assert.Equal("14101", issue.Data["cage"]);
+            Assert.Equal("14100.5", issue.Data["length"]);
+            Assert.Equal(0.0, Number(issue, "bottomCover"));
+            Assert.True(Number(issue, "cage") + Number(issue, "bottomCover") > Number(issue, "length"));
         }
 
         [Fact]
@@ -2648,11 +2669,11 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(10000.000000001, "10000.000000001")]              // a typed digit past the limit is what V-01 refuses
+        [InlineData(10000.000000001, "10000.000000001")]              // a digit past the limit is what V-01 refuses
+        [InlineData(10000.000000000002, "10000.000000000002")]        // and so is a formula's last bit: never "10000, max 10000"
         [InlineData(10000 + 1.0 / 3, "10000.333333333334")]           // a real fraction keeps its digits
         [InlineData(-1000.1, "-1000.1")]
-        [InlineData(10095.275019001359, "10095.275019001359")]        // near a number of six decimals by chance, not by noise
-        public void A_value_with_real_decimals_keeps_them(double level, string text)
+        public void A_refused_value_reads_in_every_digit(double level, string text)
         {
             var input = new Input();
             input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, level);

@@ -503,7 +503,7 @@ namespace mbi.rebarx.core
             Add(PileRules.LevelsDoNotHoldCage, IssueSeverity.Warning, cells, null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", mark), IssueText.Pair("problem", "cage"),
                         IssueText.Pair("cutOff", cutOff), IssueText.Pair("toe", toe),
-                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Pair("length", length),
+                        IssueText.Pair("cage", type.Row.CageLength), IssueText.Computed("length", length),
                         IssueText.Pair("bottomCover", type.BottomCover) });
         }
 
@@ -681,7 +681,7 @@ namespace mbi.rebarx.core
             };
             for (int i = 0; i < kinds.Count; i++)
             {
-                data.Add(IssueText.Pair(valueKey + IssueText.Integer(i + 1), kinds[i][0].Value));
+                data.Add(IssueText.Computed(valueKey + IssueText.Integer(i + 1), kinds[i][0].Value));
                 data.Add(IssueText.Pair("piles" + IssueText.Integer(i + 1), (long)kinds[i].Count));
             }
             return data;
@@ -1043,7 +1043,7 @@ namespace mbi.rebarx.core
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(BarRole.Longitudinal)),
                         IssueText.Pair("lap", LapLength(BarRole.Longitudinal, worst.Bar)),
                         IssueText.Pair("stock", _preferences.StockLength), IssueText.Pair("bundle", (long)worst.BarsPerBundle),
-                        IssueText.Pair("stagger", Stagger(worst.Bar)) });
+                        IssueText.Computed("stagger", Stagger(worst.Bar)) });
             type.Blocked.Add(BarRole.Longitudinal);
         }
 
