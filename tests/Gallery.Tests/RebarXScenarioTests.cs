@@ -28,7 +28,6 @@ namespace Gallery.Tests
         [InlineData("clay-light-data-piles")]
         [InlineData("clay-light-data-pile-caps")]
         [InlineData("clay-light-data-new-pile-types")]
-        [InlineData("clay-light-data-new-cage")]
         [InlineData("clay-dark-data-cage")]
         public void A_data_state_takes_data_in_every_table(string state)
         {
@@ -81,7 +80,6 @@ namespace Gallery.Tests
 
         [Theory]
         [InlineData("clay-light-data-new-pile-types", true)]
-        [InlineData("clay-light-data-new-cage", true)]
         [InlineData("clay-light-data-pile-types", false)]
         [InlineData("clay-light-data-cage", false)]
         public void A_new_workbook_shows_every_table_empty_and_the_samples_none(string state, bool empty)
@@ -91,6 +89,17 @@ namespace Gallery.Tests
                 TableView[] tables = Descendants(form).OfType<TableView>().ToArray();
                 Assert.NotEmpty(tables);
                 Assert.All(tables, table => Assert.Equal(empty, table.ShowsEmpty));
+            });
+        }
+
+        [Fact]
+        public void A_new_workbooks_Cage_shows_its_own_page_with_one_button()
+        {
+            // #1885: Cage never shows Pile types' table; with no type its page offers the first one, once.
+            With("clay-light-data-new-cage", form =>
+            {
+                Assert.DoesNotContain(Descendants(form).OfType<TableView>(), table => table.Visible);
+                Assert.Single(Descendants(form).OfType<Button>(), button => button.Visible && button.Text == "Add pile type");
             });
         }
 

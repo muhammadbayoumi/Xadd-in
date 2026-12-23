@@ -79,7 +79,7 @@ namespace mbi.platform.drawing
         /// </remarks>
         internal static IReadOnlyList<Primitive> Parts(EntityRef entity, Point2 from, Point2 to, double offset,
                                                         string text, double size, SizeUnit unit, Point2? textAt,
-                                                        DimensionTextSide side, string role, ViewTransform view)
+                                                        DimensionTextSide side, string role, ViewTransform view, bool halo = true)
         {
             (Point2 A, Point2 B) ends = Ends(from, to, offset);
             Point2 a = ends.A, b = ends.B;
@@ -111,7 +111,7 @@ namespace mbi.platform.drawing
                 // The text hangs level from where it is placed, over a leader from the middle of the line.
                 Point2 placed = textAt.Value;
                 if (placed != mid) parts.Add(Line(entity, role, mid, placed, LeaderWidthDip));
-                parts.Add(new Label(entity, placed, text, size, unit, LabelAlignment.BottomCentre, 0, role, true));
+                parts.Add(new Label(entity, placed, text, size, unit, LabelAlignment.BottomCentre, 0, role, halo));
             }
             else
             {
@@ -130,7 +130,7 @@ namespace mbi.platform.drawing
                 double lift = (below ? -1 : 1) * (turned ? -1 : 1);
                 (double X, double Y) stand = ToWorld(view, lift * vx * Px(view, Label.HaloDip), lift * vy * Px(view, Label.HaloDip));
                 parts.Add(new Label(entity, Moved(mid, stand), text, size, unit,
-                                    below ? LabelAlignment.TopCentre : LabelAlignment.BottomCentre, angle, role, true));
+                                    below ? LabelAlignment.TopCentre : LabelAlignment.BottomCentre, angle, role, halo));
             }
 
             return new ReadOnlyCollection<Primitive>(parts);
