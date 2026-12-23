@@ -141,9 +141,10 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Count(i => i.RuleId == PileRules.PileWithoutMark));
 
-            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.PileWithoutMark);
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.MissingKey);
 
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "", "Pile") }, finding.Subjects);
+            Assert.Equal(TableEntities.Cell(PileTables.Piles, "", "Pile"), finding.Subjects[0]);
+            Assert.Equal("Rows 5, 6 of Piles have no Pile name.", finding.Title);
             Assert.Empty(finding.Blocks);
         }
 
@@ -155,9 +156,10 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot workbook = Example.Workbook(caps);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.CapNameRepeated).Cells.Count);
 
-            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.CapNameRepeated);
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.DuplicateKey);
 
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Caps, "PC1", "Cap") }, finding.Subjects);
+            // It takes the place of the table's own finding, which is on the row (KeyFaults).
+            Assert.Equal(new[] { TableEntities.Row(PileTables.Caps, "PC1") }, finding.Subjects);
         }
 
         [Fact]
@@ -175,17 +177,17 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Severities_Map()
         {
-            // A pile with no mark: the core's Warning, which blocks nothing.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"));
+            // A pile under a cap Pile caps does not hold: the core's Warning, which blocks nothing.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC9"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
-            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.PileWithoutMark);
+            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.UnknownCap);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
 
             Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == issue.RuleId);
 
             Assert.Equal(Severity.Warning, finding.Severity);
             Assert.Empty(finding.Blocks);
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "", "Pile") }, finding.Subjects);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "A1", "Cap") }, finding.Subjects);
         }
 
         [Fact]

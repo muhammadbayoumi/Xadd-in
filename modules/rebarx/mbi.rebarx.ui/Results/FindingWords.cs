@@ -131,8 +131,8 @@ namespace mbi.rebarx.ui.results
                 case PileRules.CageOverLimit:
                     title = data.Text(CageKeys.Type) + " has a cage " + data.Mm(CageKeys.Length) + " mm long, more than the crane lifts, "
                             + data.Mm(CageKeys.Limit) + " mm.";
-                    detail = "It is still made and drawn, as no bar is cut short to suit a cage. Type " + data.Mm(CageKeys.Length)
-                             + " mm or more as " + MaxLifted + ", or use shorter bars: " + LongerStock + ".";
+                    detail = "It is still made and drawn, as no bar is cut short to suit a cage. Correct " + MaxLifted
+                             + ", or for shorter bars " + LongerStock + ".";
                     return true;
                 case PileRules.RingLongerThanStock:
                     title = data.Text("type") + "'s ring is " + data.Mm("length") + " mm long, longer than the " + data.Mm("stock") + " mm stock bar.";
