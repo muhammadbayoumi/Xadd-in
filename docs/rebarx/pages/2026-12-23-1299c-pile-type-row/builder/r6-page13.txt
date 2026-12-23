@@ -1,0 +1,248 @@
+@@@ EDIT the docstring names round 6's second run's files: cap17's reads and cost10
+@@@ OLD
+  --c         1299c-c-contrast-cap16.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges16.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost9.txt: a choice, its three tables and its line each alone, the drawings' left-out list and the
+              line's mass, timed in a Release build
+@@@ NEW
+  --c         1299c-c-contrast-cap17.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges17.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost10.txt: a choice, its three tables and its line each alone, the line again with the legend
+              unhooked, the drawings' left-out list and the line's mass, timed in a Release build
+@@@ END
+@@@ EDIT the docstring names the legend's break run
+@@@ OLD
+  --broken7   1299c-break7.txt: the line's value looks broken eleven ways, each run against its tests, as reported
+@@@ NEW
+  --broken7   1299c-break7.txt: the line's value looks broken eleven ways, each run against its tests, as reported
+  --broken8   1299c-break8.txt: the row's part in the page's legend line broken four ways, each run against the tests
+              that should catch it, as reported
+@@@ END
+@@@ EDIT the docstring: Cage's legend test is named too
+@@@ OLD
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line tests, which the page names
+@@@ NEW
+  --cage-tests  RebarXEditingTests.CageLine.cs: Cage's line and legend tests, which the page names
+@@@ END
+@@@ EDIT the docstring: the RebarX run at the new head
+@@@ OLD
+  --rebarx-run  1299c-rebarx-r6.txt: every RebarX window test, Cage's line tests among them, as reported
+@@@ NEW
+  --rebarx-run  1299c-rebarx-r7.txt: every RebarX window test, Cage's line and legend tests among them, as reported
+@@@ END
+@@@ EDIT the legend's break run is an argument
+@@@ OLD
+             "broken7", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+@@@ NEW
+             "broken7", "broken8", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+@@@ END
+@@@ EDIT Cage's tests on the page: the line's and the legend's
+@@@ OLD
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_line_\w+)\(", cage_src)
+@@@ NEW
+cage_tests = re.findall(r"\[(?:Fact|Theory)\][^\n]*\n(?:\s*\[[^\n]*\n)*\s*public void (Cage_(?:line|legend)_\w+)\(", cage_src)
+@@@ END
+@@@ EDIT the eighth break run: the row's part in the legend, read and checked
+@@@ OLD
+if [b[0] for b in BREAKS7] != ["K1", "K2", "K3", "K4", "K5", "K6", "L1", "L2", "L3", "L4", "L5"]:
+    fail("the line's break run: %s, K1 to K6 and L1 to L5 expected" % [b[0] for b in BREAKS7])
+@@@ NEW
+if [b[0] for b in BREAKS7] != ["K1", "K2", "K3", "K4", "K5", "K6", "L1", "L2", "L3", "L4", "L5"]:
+    fail("the line's break run: %s, K1 to K6 and L1 to L5 expected" % [b[0] for b in BREAKS7])
+# The eighth (round 6 again, after #1630): the row's part in the page's legend line broken four ways, three in the row and
+# one in Cage's body, each run against the tests that should catch it; the first twice, against the row's tests and against
+# Cage's. Each break must have landed (its diff one line) and turned its tests red.
+broken8_run = pathlib.Path(a.broken8).read_text(encoding="utf-8-sig")
+brk8_sha = re.search(r"broken four ways at ([0-9a-f]{7,}),", broken8_run)
+BREAKS8 = []
+for part in re.split(r"^=== ", broken8_run, flags=re.M)[1:]:
+    head = re.match(r"(M\d) made: (.+?)\s+\[tests/([\w.]+)::(.+?)\]", part)
+    landed = re.search(r"^diff: (\d+)\t(\d+)\t(\S+)$", part, re.M)
+    res = re.search(r"Failed!\s+-\s+Failed:\s+(\d+), Passed:\s+(\d+), Skipped:\s+(\d+), Total:\s+(\d+)", part)
+    if not head or not landed or not res:
+        fail("the legend's break run: a part without its break, its diff or a failed run: %r" % part[:60])
+        continue
+    if (landed.group(1), landed.group(2)) != ("1", "1"):
+        fail("the legend's break %s changed %s lines for %s, one expected" % (head.group(1), landed.group(2), landed.group(1)))
+    if res.group(1) == "0":
+        fail("the legend's break %s turned no test red" % head.group(1))
+    BREAKS8.append((head.group(1), head.group(2), head.group(3), landed.group(3), res.group(1), res.group(4)))
+if [(b[0], b[2]) for b in BREAKS8] != [("M1", "Platform.Tests"), ("M1", "RebarX.UI.Tests"), ("M2", "Platform.Tests"),
+                                       ("M3", "Platform.Tests"), ("M4", "RebarX.UI.Tests")]:
+    fail("the legend's break run: %s, M1 against both, then M2, M3 and M4 expected" % [(b[0], b[2]) for b in BREAKS8])
+@@@ END
+@@@ EDIT the row's legend test on the page
+@@@ OLD
+    ("A_new_theme_draws_each_kind_in_the_new_theme_s_colours",
+     "Clay light, then Clay dark while the line shows: each kind takes Clay dark's colours, as the line keeps each "
+     "value's kind, not its colour."),
+]
+@@@ NEW
+    ("A_new_theme_draws_each_kind_in_the_new_theme_s_colours",
+     "Clay light, then Clay dark while the line shows: each kind takes Clay dark's colours, as the line keeps each "
+     "value's kind, not its colour."),
+    ("The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line",
+     "The row as one of the page's legend parts (<code>IShowsValueKinds</code>, #1630): a line with an inherited cover "
+     "shows the inherited and the derived kinds; a line with none inherited, the derived alone; typed values, words "
+     "alone and the dash, neither; an inherited part with no value, neither, as a blank cell does; no line, neither. "
+     "The row tells the legend after each line: five lines, five times."),
+]
+@@@ END
+@@@ EDIT Cage's legend test on the page
+@@@ OLD
+    ("Cage_line_keeps_a_typed_count_Piles_counts_otherwise_with_the_mass_per_pile_Calculate_prints",
+     "P2's count typed 4 while Piles names it twice: the core counts 2 piles and raises P-06; the line shows «4 piles», "
+     "typed, and the Mass per pile Calculate prints, derived."),
+]
+@@@ NEW
+    ("Cage_line_keeps_a_typed_count_Piles_counts_otherwise_with_the_mass_per_pile_Calculate_prints",
+     "P2's count typed 4 while Piles names it twice: the core counts 2 piles and raises P-06; the line shows «4 piles», "
+     "typed, and the Mass per pile Calculate prints, derived."),
+    ("Cage_legend_names_the_kinds_the_line_shows_at_each_choice_and_after_a_Recognize",
+     "P1's Cover blank, P2's typed: the page's legend line reads «Typed · Inherited ↓ · Derived» while P1 is chosen and "
+     "«Typed · Derived» for P2; after a Recognize, which makes the body again, its row and legend with it, it still "
+     "follows the choice."),
+]
+@@@ END
+@@@ EDIT Cage's tests: the line and its legend
+@@@ OLD
+add("<p><strong>Cage's line</strong> is tested through the page, as the window makes it, among RebarX's window tests "
+    "(<code>RebarXEditingTests.CageLine.cs</code>). Their run: %s of %s passed, at <code>%s</code>.</p>" % (
+@@@ NEW
+add("<p><strong>Cage's line and its legend</strong> are tested through the page, as the window makes it, among RebarX's "
+    "window tests (<code>RebarXEditingTests.CageLine.cs</code>). Their run: %s of %s passed, at <code>%s</code>.</p>" % (
+@@@ END
+@@@ EDIT the legend's breaks, after the line's
+@@@ OLD
+for way, made, against, path, failed, total in BREAKS7:
+    add("<tr><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s of %s</td></tr>" % (
+        way, html.escape(made), html.escape(path.rsplit("/", 1)[-1]), failed, total))
+add("</tbody></table></div>")
+@@@ NEW
+for way, made, against, path, failed, total in BREAKS7:
+    add("<tr><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s of %s</td></tr>" % (
+        way, html.escape(made), html.escape(path.rsplit("/", 1)[-1]), failed, total))
+add("</tbody></table></div>")
+add("<p><strong>The row's part in the legend, broken on purpose.</strong> At <code>%s</code>, the same way: three ways in "
+    "the row, each run against <code>ChoiceRowLookTests</code> and the first also against Cage's legend tests (the "
+    "last test above and <code>PageBodyTests</code>' legend tests), and one in Cage's body, run against Cage's legend "
+    "tests. Each break turned its tests red.</p>" % (brk8_sha.group(1) if brk8_sha else "?"))
+add('<div class="wide"><table><thead><tr><th>Way</th><th>What was made</th><th>In</th><th>Run against</th>'
+    "<th>Tests failed</th></tr></thead><tbody>")
+for way, made, project, path, failed, total in BREAKS8:
+    add("<tr><td>%s</td><td>%s</td><td><code>%s</code></td><td>%s</td><td>%s of %s</td></tr>" % (
+        way, html.escape(made), html.escape(path.rsplit("/", 1)[-1]),
+        "<code>ChoiceRowLookTests</code>" if project == "Platform.Tests" else "Cage's legend tests", failed, total))
+add("</tbody></table></div>")
+@@@ END
+@@@ EDIT the legend names the line's kinds since #1630
+@@@ OLD
+    "%d × %d DIP, Cage's first zone row still shows under the two (<code>PageBodyTests</code>). The legend counts only "
+    "its tables' kinds, «Typed · Derived» on Cage, so the line's inherited «↓» has no key there yet: #1596. Its fix, "
+    "#1630 (a draft), lets the legend count the kinds a page's other parts show; the build makes the row's line report "
+    "its kinds, so Cage's legend names «Inherited ↓» while the line shows it.</li>" % (SIZES.get("PageFloor", -1), least_h))
+@@@ NEW
+    "%d × %d DIP, Cage's first zone row still shows under the two (<code>PageBodyTests</code>). The legend names the "
+    "kinds its tables show and, since #1630 (#1596's fix, merged), the kinds a page's other parts show: the row tells it "
+    "which kinds its line shows, after each line. So while the chosen type's Cover is blank and the line shows "
+    "Settings' cover, Cage's legend reads «Typed · Inherited ↓ · Derived», and «Typed · Derived» for a type whose Cover "
+    "is typed (section 5).</li>" % (SIZES.get("PageFloor", -1), least_h))
+@@@ END
+@@@ EDIT section 8: the legend no longer waits
+@@@ OLD
+    "<li>Cage's legend naming «Inherited ↓» beside the line's cover: it waits for #1596's fix, #1630, and the build "
+    "(section 4).</li>"
+@@@ NEW
+@@@ END
+@@@ EDIT round 5's first point: #1596's fix has merged and the row passes its kinds
+@@@ OLD
+     "names only the grids' kinds, so Cage's misses the line's «↓»: filed as #1596.", "3, 4, 5, 6"),
+@@@ NEW
+     "names only the grids' kinds, so Cage's misses the line's «↓»: filed as #1596. Its fix, #1630, has since merged, "
+     "and the row now tells the legend its line's kinds (section 4).", "3, 4, 5, 6"),
+@@@ END
+@@@ EDIT cost: the line alone with the legend, and without it
+@@@ OLD
+                  r"its line alone \(SetLine\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+@@@ NEW
+                  r"its line alone \(SetLine, the legend line made again with it\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+                  r"its line without the legend \(SetLine, the legend unhooked\) median ([\d.]+) ms, min ([\d.]+), max ([\d.]+); "
+@@@ END
+@@@ EDIT cost: what each part times
+@@@ OLD
+    "(<code>ChoiceRow.SetLine</code>, with a line of six parts, two of them derived). "
+@@@ NEW
+    "(<code>ChoiceRow.SetLine</code>, with a line of six parts, two of them derived), which makes the page's legend "
+    "line again too, as the row tells the legend after each line (#1630); and that line again with the legend unhooked "
+    "from the row, for the legend's share. "
+@@@ END
+@@@ EDIT cost: the table's column for the line without the legend
+@@@ OLD
+add("<th>Piles</th><th>A choice</th><th>Its three tables alone</th><th>Its line alone</th>"
+    "<th>A change, Drawing tab shut</th><th>A change, as before round 1</th><th>A change, the line's mass</th></tr>"
+    "</thead><tbody>")
+@@@ NEW
+add("<th>Piles</th><th>A choice</th><th>Its three tables alone</th><th>Its line alone</th>"
+    "<th>Its line, the legend unhooked</th>"
+    "<th>A change, Drawing tab shut</th><th>A change, as before round 1</th><th>A change, the line's mass</th></tr>"
+    "</thead><tbody>")
+@@@ END
+@@@ EDIT cost: each row with the line without the legend
+@@@ OLD
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, lm, llo, lhi, dm, dlo, dhi, mm, mlo, mhi,
+     kg) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(cm, clo, chi), timed(tm, tlo, thi), timed(sm, slo, shi),
+        timed(lm, llo, lhi), timed(dm, dlo, dhi), timed(mm, mlo, mhi)))
+@@@ NEW
+for (types, piles, drawn, left, cm, clo, chi, tm, tlo, thi, sm, slo, shi, bm, blo, bhi, lm, llo, lhi, dm, dlo, dhi, mm,
+     mlo, mhi, kg) in cost:
+    add("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
+        types, "{:,}".format(int(piles)), timed(cm, clo, chi), timed(tm, tlo, thi), timed(sm, slo, shi),
+        timed(bm, blo, bhi), timed(lm, llo, lhi), timed(dm, dlo, dhi), timed(mm, mlo, mhi)))
+@@@ END
+@@@ EDIT cost: the change with the tab shut is the 17th field now
+@@@ OLD
+shut = [c for c in cost if int(c[0]) == largest][0][13]
+@@@ NEW
+shut = [c for c in cost if int(c[0]) == largest][0][16]
+@@@ END
+@@@ EDIT cost: the row's line tells the legend, cited
+@@@ OLD
+relaid = code_line("platform/mbi.platform/Window/ChoiceRow.cs", "Lay();", "public void SetLine(")
+@@@ NEW
+relaid = code_line("platform/mbi.platform/Window/ChoiceRow.cs", "Lay();", "public void SetLine(")
+tells = code_line("platform/mbi.platform/Window/ChoiceRow.cs", "KindsChanged?.Invoke(this, EventArgs.Empty);", "public void SetLine(")
+@@@ END
+@@@ EDIT cost: then and now, with the legend's part
+@@@ OLD
+        "makes the page's legend again too (<code>TableView.cs:%d</code>, #1562's code). Together, its two parts timed "
+        "alone take %s at those sizes. The line alone grows with the types, from %s at %d to %s at %d, as laying it out "
+        "again lays out the whole row, its choices with it (<code>ChoiceRow.cs:%d</code>). Load moves a run's middle time "
+        "both ways, as above, so these runs cannot say how much of the difference each change makes.</p>" % (
+            before_sha.group(1) if before_sha else "?", ", ".join(moves[:-1]) + " and " + moves[-1], largest, where,
+            ms("%.1f" % min(runs5)), ms("%.1f" % max(runs5)), rebind, retold, ", ".join(parts[:-1]) + " and " + parts[-1],
+            ms(now[sizes[0]][10]), sizes[0], ms(now[sizes[-1]][10]), sizes[-1], relaid))
+@@@ NEW
+        "makes the page's legend again too (<code>TableView.cs:%d</code>, #1562's code), as each line does since #1630 "
+        "(<code>ChoiceRow.cs:%d</code>). Together, its two parts timed alone take %s at those sizes. The line alone grows "
+        "with the types, from %s at %d to %s at %d, as laying it out again lays out the whole row, its choices with it "
+        "(<code>ChoiceRow.cs:%d</code>); with the legend unhooked it takes %s at %d and %s at %d. Load moves a run's middle time "
+        "both ways, as above, so these runs cannot say how much of the difference each change makes.</p>" % (
+            before_sha.group(1) if before_sha else "?", ", ".join(moves[:-1]) + " and " + moves[-1], largest, where,
+            ms("%.1f" % min(runs5)), ms("%.1f" % max(runs5)), rebind, retold, tells,
+            ", ".join(parts[:-1]) + " and " + parts[-1],
+            ms(now[sizes[0]][10]), sizes[0], ms(now[sizes[-1]][10]), sizes[-1], relaid,
+            ms(now[sizes[0]][13]), sizes[0], ms(now[sizes[-1]][13]), sizes[-1]))
+@@@ END
+@@@ EDIT the RebarX run must be at the tests' commit, as the keys' run is
+@@@ OLD
+if not rx or rx.group(1) != "0" or rx.group(2) != rx.group(4) or "exit=0" not in rebarx_run:
+    fail("RebarX's window tests did not pass whole: %s" % (rx.group(0) if rx else "no result line"))
+@@@ NEW
+if not rx or rx.group(1) != "0" or rx.group(2) != rx.group(4) or "exit=0" not in rebarx_run:
+    fail("RebarX's window tests did not pass whole: %s" % (rx.group(0) if rx else "no result line"))
+if not rx_sha or (not TESTS_SHA.startswith(rx_sha.group(1)) and not rx_sha.group(1).startswith(TESTS_SHA)):
+    fail("RebarX's window tests ran at %s, not at the row's tests' commit (%s)" % (
+        rx_sha.group(1) if rx_sha else "no commit", TESTS_SHA))
+@@@ END

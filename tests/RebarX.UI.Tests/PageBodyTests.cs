@@ -216,7 +216,10 @@ namespace RebarX.UI.Tests
             Shows(RebarXContent.PileTypesPage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Inherited \u2193 \u00B7 Derived");
             // Pile count alone blank: the page shows a derived value alone, so Pile count is not taken for an inherited one.
             Shows(RebarXContent.PileTypesPage, Sheet.Row("P1", 1200, 75, 18000, null, 75), "Typed \u00B7 Derived");
-            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Derived");
+            // Cage's tables show no inherited value, but its row's line shows P1's blank Cover as Settings' own (#1596), so the
+            // legend names it; with Cover typed it does not, as Bottom cover is not on the line.
+            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, null, 18000, null), "Typed \u00B7 Inherited \u2193 \u00B7 Derived");
+            Shows(RebarXContent.CagePage, Sheet.Row("P1", 1200, 75, 18000, null), "Typed \u00B7 Derived");
 
             void Shows(string pageId, object[] type, string words)
             {
@@ -227,14 +230,23 @@ namespace RebarX.UI.Tests
                     form.Controls.Add(body);
                     IntPtr made = form.Handle;
                     body.PerformLayout();
-                    // The tables first and the legend last, so the legend is docked first: at the top, above the tables.
+                    // The tables first and the legend after them, so the legend is docked before them: above the tables. Cage's
+                    // row of pile types comes last, so it is docked first: at the top, the legend under it (#1299 part c).
                     Control[] children = body.Controls.Cast<Control>().ToArray();
-                    Assert.Equal(2, children.Length);
+                    bool cage = pageId == RebarXContent.CagePage;
+                    Assert.Equal(cage ? 3 : 2, children.Length);
                     FlowLayoutPanel legend = Assert.IsType<FlowLayoutPanel>(children[1]);
                     Assert.Equal(DockStyle.Top, legend.Dock);
                     Assert.True(VisibleSet(legend), pageId);
                     Assert.Equal(words, Words(legend));
-                    Assert.Equal(0, legend.Top);
+                    if (cage)
+                    {
+                        ChoiceRow row = Assert.IsType<ChoiceRow>(children[2]);
+                        Assert.Equal(DockStyle.Top, row.Dock);
+                        Assert.Equal(0, row.Top);
+                        Assert.Equal(row.Bottom, legend.Top);
+                    }
+                    else Assert.Equal(0, legend.Top);
                     Assert.True(legend.Height > 0, pageId);
                     Assert.Equal(legend.Bottom, children[0].Top);
                 });
@@ -244,15 +256,19 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_pages_legend_counts_every_table_on_the_page_not_only_the_first()
         {
-            // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are.
+            // Cage with no longitudinal zone: its first table works nothing out, while Spiral's and Rings' From–to are. With no
+            // Pile types read, Cage draws no row of pile types (ruling 6, #1299 part c), so only the tables can name a kind (a
+            // row's line names its own too, #1596: its mass per pile is derived).
             TableSnapshot longitudinal = Sheet.Read(RebarXTables.LongitudinalZones);
-            WithWindow(Reader.Of(RebarXTables.All.Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
+            WithWindow(Reader.Of(RebarXTables.All.Where(t => t != RebarXTables.PileTypes)
+                                                 .Select(t => t == RebarXTables.LongitudinalZones ? longitudinal : Example.Table(t.TableId))),
                        (content, form) =>
             {
                 Panel body = Body(content, RebarXContent.CagePage);
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 body.PerformLayout();
+                Assert.Empty(body.Controls.OfType<ChoiceRow>());
                 Assert.True(Grid(CageTables(body)[0]).Rows.Cast<DataGridViewRow>().All(r => r.IsNewRow));
                 FlowLayoutPanel legend = Legend(body);
                 Assert.True(VisibleSet(legend));
@@ -295,9 +311,11 @@ namespace RebarX.UI.Tests
                     FlowLayoutPanel legend = Legend(body);
                     Assert.True(VisibleSet(legend), pageId);
                     Assert.True(legend.PreferredSize.Width <= least.Width, $"{pageId}: the legend needs {legend.PreferredSize.Width} px");
+                    // On Cage the first table sits under the row of pile types too, the type's line wrapped to the page
+                    // (#1299 part c).
                     DataGridView first = Grid(pageId == RebarXContent.CagePage ? CageTables(body)[0] : Child<TableView>(body));
                     int bottom = TopIn(first, body) + first.ColumnHeadersHeight + first.Rows[0].Height;
-                    Assert.True(bottom <= least.Height, $"{pageId}: the first row ends at {bottom} px");
+                    Assert.True(bottom <= least.Height, $"{pageId}: the first row ends at {bottom} px, the legend at {legend.Bottom} px");
                     form.Controls.Remove(body);
                 }
             });
@@ -938,7 +956,8 @@ namespace RebarX.UI.Tests
                 foreach (DataGridView zone in zones.Values)
                 {
                     EveryUnit(zone);
-                    Heads(zone, new[] { "Type" }, "No.", "Length (mm)", RebarXDerived.SpanHeader + " (mm)", "Bar (mm)");
+                    // No. names a zone, so its header is on the left as its values are (#1694).
+                    Heads(zone, new[] { "Type", "No." }, "Length (mm)", RebarXDerived.SpanHeader + " (mm)", "Bar (mm)");
                     Assert.IsType<DataGridViewComboBoxColumn>(zone.Columns["Bar"]);
                 }
                 Heads(zones[PileTables.Longitudinal], new string[0], "Count", "Clear spacing (mm)");
@@ -1059,9 +1078,10 @@ namespace RebarX.UI.Tests
         // keeps, which holds the page's tables and, above them, the page's legend line.
         private static Panel Body(RebarXContent content, string pageId) => Assert.IsType<Panel>(content.CreatePageBody(pageId));
 
-        // The one control a container holds. A page's body also holds the page's legend line, which is not counted.
+        // The one control a container holds. A page's body also holds the page's legend line, and Cage's its row of pile types
+        // (#1299 part c), which are not counted.
         private static T Child<T>(Control container) where T : Control =>
-            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>(), c => !(c is FlowLayoutPanel)));
+            Assert.IsType<T>(Assert.Single(container.Controls.Cast<Control>(), c => !(c is FlowLayoutPanel) && !(c is ChoiceRow)));
 
         // A page's legend line (#1377 Q1 A), in the page's body beside its tables.
         private static FlowLayoutPanel Legend(Control body) => Assert.Single(body.Controls.OfType<FlowLayoutPanel>());
@@ -1147,6 +1167,7 @@ namespace RebarX.UI.Tests
             // ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) =>
                 new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
+            public ChoiceRow CreateChoiceRow(string label) => _view.CreateChoiceRow(label);
         }
 
         /// <summary>A workbook's tables by id; a table it does not hold is missing.</summary>

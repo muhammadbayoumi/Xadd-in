@@ -1,0 +1,67 @@
+@@@ EDIT the dash is words
+@@@ OLD
+    "Q1 A, below). Where Calculate prints none, the line shows a dash, «–», upright in the line's colour, as Q1 A gives "
+    "a missing value no kind, and as Supabase's grid shows a value it cannot give "
+@@@ NEW
+    "Q1 A, below). Where Calculate prints none, the line shows a dash, «–», as words of no kind, upright in the line's "
+    "colour, as Q1 A gives a missing value no kind, and as Supabase's grid shows a value it cannot give "
+@@@ END
+@@@ EDIT a typed value on the line is in foreground
+@@@ OLD
+for p, _, _ in CL:
+    if tok(p, "A", LINE_PAIR)["fg"] != tok(p, "A", DERIVED_PAIR)["fg"]:
+        fail("the page says a derived value on the line is in the line's colour, and in %s it is not" % p)
+add("<li><strong>Each value on the line takes its kind's look</strong>, as the tables draw the same value (#1377 Q1 A, "
+    "-7954919905). The look comes from the tables' one place for it, <code>TableEditorColours.LookOf</code> (#1519, "
+    "merged), so the line decides none of its own:</li></ul>")
+add('<div class="wide"><table><thead><tr><th>Part of the line</th><th>Kind</th><th>Look</th><th>Where its value comes '
+    "from</th></tr></thead><tbody>"
+    "<tr><td>The type's mark, the words before each value, the separators</td><td>none</td><td>upright, the line's "
+    "colour</td><td>row 15</td></tr>"
+    "<tr><td>A typed Diameter, Cover, Cage length or Pile count</td><td>typed</td><td>upright, the line's colour</td>"
+    "<td>the type's row in Pile types</td></tr>"
+@@@ NEW
+TYPED_PAIR = "a typed value on the line (foreground) on the ground"
+for p, _, _ in CL:
+    if tok(p, "A", LINE_PAIR)["fg"] != tok(p, "A", DERIVED_PAIR)["fg"]:
+        fail("the page says a derived value on the line is in the line's colour, and in %s it is not" % p)
+    if tok(p, "A", TYPED_PAIR)["fg"] == tok(p, "A", LINE_PAIR)["fg"]:
+        fail("the page says a typed value on the line is not in the line's colour, and in %s it is" % p)
+add("<li><strong>Each value on the line takes its kind's look</strong>, as the tables draw the same value (#1377 Q1 A, "
+    "-7954919905). The look comes from the tables' one place for it, <code>TableEditorColours.LookOf</code> (#1519, "
+    "merged), and a typed value, to which that place gives no colour of its own, takes the tables' text colour, "
+    "<code>foreground</code> (<code>TableEditorColours.Foreground</code>), as the tables and the legend's «Typed» draw "
+    "it. The words around the values are no value: they keep the line's colour.</li></ul>")
+add('<div class="wide"><table><thead><tr><th>Part of the line</th><th>Kind</th><th>Look</th><th>Where its value comes '
+    "from</th></tr></thead><tbody>"
+    "<tr><td>The type's mark, the words before each value, the separators, «Not drawn» and its reason</td><td>none: "
+    "words</td><td>upright, the line's colour, <code>muted-foreground</code></td><td>row 15</td></tr>"
+    "<tr><td>A typed Diameter, Cover, Cage length or Pile count</td><td>typed</td><td>upright, "
+    "<code>foreground</code>, as in the tables and the legend's «Typed»</td><td>the type's row in Pile types</td></tr>"
+@@@ END
+@@@ EDIT the dash's row
+@@@ OLD
+    "<tr><td>No mass per pile: the dash</td><td>none</td><td>upright, the line's colour</td><td>none</td></tr>"
+@@@ NEW
+    "<tr><td>No mass per pile: the dash</td><td>none: words</td><td>upright, the line's colour</td><td>none</td></tr>"
+@@@ END
+@@@ EDIT why a typed value is in foreground
+@@@ OLD
+add("<p>Q1 A sets the tables' looks, a typed value upright in <code>foreground</code>; #1519 builds that as no colour "
+    "of its own, so a typed value keeps the colour of what it sits in: <code>foreground</code> in a table, and here the "
+    "line's <code>muted-foreground</code>, as row 15 makes the line a muted description under the choices. That is a "
+    "derived value's colour too, so on the line a typed value and a derived one differ by their italics alone. #1377's "
+    "task 2 asks that no two kinds differ by colour alone: the italics or the «↓» set each pair apart. A blank Diameter "
+    "or Cage length has nothing to fall back on, so the line leaves it out. Each colour's contrast is in section 6.</p>"
+    "<ul>")
+@@@ NEW
+add("<p>Q1 A sets the tables' looks, a typed value upright in <code>foreground</code>, and the line takes them as they "
+    "are, so the legend's sample of each kind is that kind's look on the line too. Until round 6 the line drew a typed "
+    "value in its own <code>muted-foreground</code>, the colour of a derived value, set apart from it by the italics "
+    "alone: that reading was this study's, never put to the owner, and round 6's review returned it (section 9). The "
+    "words around the values keep <code>muted-foreground</code>, as row 15 makes the line a muted description under "
+    "the choices. #1377's task 2 asks that no two kinds differ by colour alone: the italics or the «↓» set each pair "
+    "apart, and a typed value's colour sets it apart from a derived one as well. A blank Diameter or Cage length has "
+    "nothing to fall back on, so the line leaves it out. Each colour's contrast is in section 6.</p>"
+    "<ul>")
+@@@ END

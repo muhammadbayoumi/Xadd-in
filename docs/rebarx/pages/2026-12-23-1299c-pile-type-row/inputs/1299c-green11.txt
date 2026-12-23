@@ -1,0 +1,7 @@
+# round 8's tests after its change, at 0980c1f6, 2026-12-23T02:21Z
+=== tests/Platform.Tests::FullyQualifiedName~ChoiceRowConcept
+Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 1 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-60fb3d40
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_line
+Passed!  - Failed:     0, Passed:     9, Skipped:     0, Total:     9, Duration: 5 s - RebarX.UI.Tests.dll (net48)
+exit=0 desktop=mbi-capture-aa22c592

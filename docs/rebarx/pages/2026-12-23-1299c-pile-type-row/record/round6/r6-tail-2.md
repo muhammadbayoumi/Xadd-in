@@ -1,0 +1,9 @@
+
+YOUR AXES (the skill's stage 5 numbering): 3 Accessibility, measured (contrast from the drawn colours, 4.5:1 text and 3:1 for icons, borders, states and focus; keyboard path and focus order; how overlays such as the tooltip close; live regions or UI Automation notifications for changes; touch targets), 4 States (is any state the skill's stage 4 list or the profile asks for missing or wrong), 8 The smallest size and every script (nothing that identifies a row is cut at the smallest size the profile names), 9 Cost (what each change and each choice costs, measured at the largest real list; anything needing a backend change or a release), 11 The project's own axes (every check the profile adds). The key route the tests use is mbiXaddin/PlatformBridge/NativeKeyRoute.cs; WindowView.cs's CreateChoiceRow gives the row the window's theme seam. Another reviewer has axes 1, 2, 5, 6, 7 and 10; leave those to them.
+
+Rules: do not edit, create or delete any file in the worktree or the scratchpad, do not commit, push or post anything (GitHub included), and do not run builds or tests (read the test code and the measured files instead). Read-only commands and small read-only Python checks on the JSON and pictures are fine (run Python with -I; Pillow is installed). Look at a picture only when the page's text, the code or the measured files cannot answer your question, and name that question first.
+
+Report, under about 800 words:
+1. For each round-5 point on your axes: closed or not closed, with the evidence (file:line, picture name, number).
+2. New findings, each marked must fix, should fix or optional (as the mbi-review skill grades them), each with its evidence and a concrete failure: what a user would hit, or what the owner would be misled by.
+End with one line: «Result: N must fix, N should fix, N optional.»

@@ -1,0 +1,52 @@
+# 09-diameter-700: printed by RebarX at `f91eefa6`
+
+**Against expected.json: 1 differences**
+
+- refused sheets: expected [], got ['P1 - Sheet 2']
+
+## Sheets
+
+- P1 - Sheet 2: refused, InvalidOperationException: The box "details-A" (382.42, 163.68)-(452.42, 314.08) does not hold its drawing (381.98, 165.68)-(434.92, 303.08): the pile type does not fit sheet 2.
+
+## RebarX's findings
+
+- Warning S-01: S-01 Warning (type P1, from 0, to 9000, count 12, clear 91.727389341236858, minimum 100). 
+
+## Bar bending schedule
+
+Lengths in mm, masses in kg.
+
+| Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| P1 | P1-01 | H25 | 4 | 12 | 48 | 10000 | 00 | 10000 |  |  | 1849.6 |
+| P1 | P1-02 | H12 | 4 | 8 | 32 | 12000 | 77 | 500 | 150 | 7.790094232 | 340.9 |
+| P1 | P1-03 | H12 | 4 | 1 | 4 | 5675 | 77 | 500 | 150 | 3.684065397 | 20.2 |
+| P1 | P1-04 | H20 | 4 | 6 | 24 | 2275 | 75 | 425 | 960 |  | 134.7 |
+
+## Clauses
+
+18 met, 2 failed, 1 not modelled.
+
+| Type | Check | Source | Kind | Limit | Value | Verdict |
+|---|---|---|---|---|---|---|
+| P1 | least longitudinal steel, unless the design says otherwise | EN 1536:2010+A1:2015, 7.5.2.2, Table 3 | RQ | 0.5 % of Ac (Ac up to 0.5 m2) | 5890 mm2 (1.53 %) | meets |
+| P1 | longitudinal steel at least 0.0025 Ag (SDC A/B; strength exception) | ACI 318M-25, 13.4.4.1.1(b) | RQ | 0.25 % | 1.53 % | meets |
+| P1 | a practical lower bound of 0.5 % of the gross area, full depth | FHWA GEC 10 (FHWA-NHI-18-024), 6.3 | RC | 0.5 % | 1.53 % | meets |
+| P1 | at least four bars of 12 mm | EN 1536:2010+A1:2015, 7.5.2.3 | RQ | 4 bars, 12 mm | 12 bars, 25 mm | meets |
+| P1 | at least six bars enclosed by a spiral | ACI 318M-25, 13.4.4.1.1(a), 10.7.3.1(c) | RQ | 6 bars | 12 bars | meets |
+| P1 | bar spacing at most 400 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 118 mm c/c | meets |
+| P1 | clear distance between bars at least 100 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 92 mm | fails |
+| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 92 mm | fails |
+| P1 | spiral at least 6 mm and a quarter of the largest bar (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.1, Table 4 | RC | 6.25 mm | 12 mm | meets |
+| P1 | spiral bar at least 10 mm (0-9 m) | ACI 318M-25, 13.4.4.1.1(e), 25.7.3.2 | RQ | 10 mm | 12 mm | meets |
+| P1 | clear gap between spiral turns at least the bars' clear distance of 7.5.2 (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.2 | RQ | 100 mm | 138 mm | meets |
+| P1 | clear gap between transverse bars at least 127 mm (0-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2; GEC 10 6.4 | RQ | 127 mm | 138 mm | meets |
+| P1 | a spiral is anchored by 1.5 extra turns at each end | ACI 318M-25, 25.7.3.4 | RQ | 1.5 turns | OneAndAHalf | meets |
+| P1 | spiral lap at least the larger of 300 mm and 48 db (uncoated deformed bar) | ACI 318M-25, 25.7.3.6, Table 25.7.3.6 | RQ | 48 db | 48 db | meets |
+| P1 | execution cover, unless otherwise agreed | EN 1536:2010+A1:2015, 7.7.2 | RQ | 60 mm | 100 mm | meets |
+| P1 | cover of a deep foundation cast against the ground | ACI 318M-25, Table 20.5.1.3.4 | RQ | 75 mm | 100 mm | meets |
+| P1 | cover by diameter: 3 in. to 3 ft, 4 in. to 5 ft, 6 in. above | FHWA GEC 10 (FHWA-NHI-18-024), 6.9 (citing AASHTO) | RQ | 75 mm | 100 mm | meets |
+| P1 | longitudinal bars from the top for at least 3 m or 3 D | ACI 318M-25, 13.4.4.1.1(c) | RQ | 3000 mm | 9000 mm | meets |
+| P1 | longitudinal steel over the full depth | FHWA GEC 10 (FHWA-NHI-18-024), 6.3 | RC | cage to the toe | 100 mm of shaft below the cage | meets |
+| P1 | at least 3 spacers per level, levels at most 3.0 m apart | EN 1536:2010+A1:2015, 8.3.5.1 | RQ | 3 per level, 3000 mm | 4 per level, 2400 mm | meets |
+| P1 | internal bracing for a cage of length to diameter 8 or more | FHWA GEC 10 (FHWA-NHI-18-024), 6.10 | RC | L/D < 8, or bracing | L/D 12.9; stiffening rings only | not modelled |

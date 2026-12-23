@@ -1,0 +1,96 @@
+@@@ EDIT numpy, to find the gallery's marker boxes in a picture
+@@@ OLD
+from PIL import Image
+@@@ NEW
+from PIL import Image
+import numpy as np
+@@@ END
+@@@ EDIT every row crop holds the row's whole box, and the row's height is read from it
+@@@ OLD
+def crop(theme, look, state, band, size):
+    f = shot(theme, look, state, size)
+    name = "row-%s-%s-%s.png" % (theme, look, state)
+@@@ NEW
+MARKER = (194, 24, 91)  # the gallery's marker pen (Capture.PaintMarkers): marker 1 boxes the window, marker 2 the row
+
+
+def marker_lines(path):
+    """The y of each long dashed line in the marker colour, top to bottom: the window's box gives the outermost two, the
+    row's the next two (row_height.py, round 5)."""
+    with Image.open(path) as im:
+        pixels = np.asarray(im.convert("RGB")).astype(int)
+    counts = (np.abs(pixels - np.array(MARKER)) <= 12).all(axis=2).sum(axis=1)
+    lines, run = [], []
+    for y, n in enumerate(counts):
+        if n >= pixels.shape[1] // 6:
+            run.append(y)
+        elif run:
+            lines.append(sum(run) / len(run))
+            run = []
+    if run:
+        lines.append(sum(run) / len(run))
+    return lines
+
+
+def row_box(f):
+    lines = marker_lines(cap / f)
+    if len(lines) < 4:
+        fail("the row's box: %d edges found in %s, 4 expected" % (len(lines), f))
+        return None
+    return lines[1], lines[2]
+
+
+def crop(theme, look, state, band, size):
+    f = shot(theme, look, state, size)
+    box = row_box(f)
+    if box and not (band[1] <= box[0] - 2 and box[1] + 2 <= band[3]):
+        fail("the row's crop of %s, y %d to %d, cuts its box, y %.0f to %.0f" % (f, band[1], band[3], box[0], box[1]))
+    name = "row-%s-%s-%s.png" % (theme, look, state)
+@@@ END
+@@@ EDIT nothing-drawn's line takes two lines at 1100 × 640, so its crop is the tall band
+@@@ OLD
+     "a refused read does not. Round 1 marked every type here; round 2 found that wrong (section 9).", ROW_BAND),
+@@@ NEW
+     "a refused read does not. Round 1 marked every type here; round 2 found that wrong (section 9).", TALL_BAND),
+@@@ END
+@@@ EDIT the wrap's heights at the narrowest window, read from the pictures (round 5, reviewer 2's optional 1)
+@@@ OLD
+add('<section id="states"><h2>3 · Every state</h2><p>Each state in A, B and C, in Clay light and Clay dark, at %s '
+    "and %s as drawn, unless its heading says otherwise. The three types of section 2 are the first state.</p>" % (
+        DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?")))
+@@@ NEW
+def row_height(state, size):
+    f = "RebarX-clay-light-row-a-%s-%s.png" % (state, size)
+    box = row_box(f) if f in shots else None
+    if not box:
+        fail("no row height for " + f)
+        return 0.0, 0.0
+    px = box[1] - box[0] - 4  # the box is the row inflated by 2 px each side
+    return px, px * 96.0 / (shots[f].get("windowDpi") or 96)
+
+
+def px_dip(v):
+    text = "%.0f px (%.1f DIP)" % v
+    shown.add("%.0f px" % v[0])
+    shown.add("%.1f DIP" % v[1])
+    return text
+
+
+def px_only(v):
+    text = "%.0f px" % v[0]
+    shown.add(text)
+    return text
+
+
+WRAP = {(s, z): row_height(s, z) for s in ("three-types", "forty-types") for z in ("1100x640", "600x400")}
+for s in ("three-types", "forty-types"):
+    if not WRAP[(s, "600x400")][0] > WRAP[(s, "1100x640")][0]:
+        fail("the page says the row grows in the narrowest window, and with %s it does not" % s)
+add('<section id="states"><h2>3 · Every state</h2><p>Each state in A, B and C, in Clay light and Clay dark, at %s '
+    "and %s as drawn, unless its heading says otherwise. The three types of section 2 are the first state. In the "
+    "narrowest window the line wraps under the choices, and nothing is cut: read from A's pictures in Clay light, the "
+    "row grows from %s to %s with three types, and from %s to %s with forty.</p>" % (
+        DRAWN.get("1100x640", "?"), DRAWN.get("600x400", "?"), px_dip(WRAP[("three-types", "1100x640")]),
+        px_dip(WRAP[("three-types", "600x400")]), px_only(WRAP[("forty-types", "1100x640")]),
+        px_only(WRAP[("forty-types", "600x400")])))
+@@@ END

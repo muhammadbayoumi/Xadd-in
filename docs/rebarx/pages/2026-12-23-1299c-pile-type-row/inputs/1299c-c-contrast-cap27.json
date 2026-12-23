@@ -1,0 +1,135 @@
+{
+ "clay-light": {
+  "colours": {
+   "ground": "#FAF9F5",
+   "chosen fill": "#CCE4F7",
+   "chosen edge": "#005499",
+   "chosen words": "#000000",
+   "unchosen face": "#FDFDFD",
+   "unchosen edge": "#D0D0D0",
+   "unchosen words": "#000000"
+  },
+  "unchosen face is the ground": false,
+  "pairs": {
+   "chosen words on chosen fill": 16.01,
+   "unchosen words on unchosen face": 20.65,
+   "chosen fill vs ground": 1.25,
+   "chosen edge vs ground": 7.31,
+   "chosen edge vs chosen fill": 5.87,
+   "chosen edge vs unchosen edge": 4.99,
+   "chosen fill vs unchosen face": 1.29,
+   "unchosen face vs ground": 1.04,
+   "unchosen edge vs ground": 1.46
+  },
+  "focus cue": [
+   {
+    "focused": "#361D02",
+    "unfocused": "#CCE4F7",
+    "pixels": 84,
+    "focused vs unfocused": 12.0,
+    "focused vs chosen fill": 12.0
+   }
+  ]
+ },
+ "clay-dark": {
+  "colours": {
+   "ground": "#262624",
+   "chosen fill": "#666666",
+   "chosen edge": "#9B9B9B",
+   "chosen words": "#FFFFFF",
+   "unchosen face": "#333333",
+   "unchosen edge": "#9B9B9B",
+   "unchosen words": "#FFFFFF"
+  },
+  "unchosen face is the ground": false,
+  "pairs": {
+   "chosen words on chosen fill": 5.74,
+   "unchosen words on unchosen face": 12.63,
+   "chosen fill vs ground": 2.64,
+   "chosen edge vs ground": 5.45,
+   "chosen edge vs chosen fill": 2.07,
+   "chosen edge vs unchosen edge": 1.0,
+   "chosen fill vs unchosen face": 2.2,
+   "unchosen face vs ground": 1.2,
+   "unchosen edge vs ground": 5.45
+  },
+  "focus cue": [
+   {
+    "focused": "#404042",
+    "unfocused": "#666666",
+    "pixels": 84,
+    "focused vs unfocused": 1.8,
+    "focused vs chosen fill": 1.8
+   }
+  ]
+ },
+ "mint-light": {
+  "colours": {
+   "ground": "#FDFDFD",
+   "chosen fill": "#CCE4F7",
+   "chosen edge": "#005499",
+   "chosen words": "#000000",
+   "unchosen face": "#FDFDFD",
+   "unchosen edge": "#D0D0D0",
+   "unchosen words": "#000000"
+  },
+  "unchosen face is the ground": true,
+  "pairs": {
+   "chosen words on chosen fill": 16.01,
+   "unchosen words on unchosen face": 20.65,
+   "chosen fill vs ground": 1.29,
+   "chosen edge vs ground": 7.57,
+   "chosen edge vs chosen fill": 5.87,
+   "chosen edge vs unchosen edge": 4.99,
+   "chosen fill vs unchosen face": 1.29,
+   "unchosen face vs ground": 1.0,
+   "unchosen edge vs ground": 1.52
+  }
+ },
+ "mint-dark": {
+  "colours": {
+   "ground": "#131413",
+   "chosen fill": "#666666",
+   "chosen edge": "#9B9B9B",
+   "chosen words": "#FFFFFF",
+   "unchosen face": "#333333",
+   "unchosen edge": "#9B9B9B",
+   "unchosen words": "#FFFFFF"
+  },
+  "unchosen face is the ground": false,
+  "pairs": {
+   "chosen words on chosen fill": 5.74,
+   "unchosen words on unchosen face": 12.63,
+   "chosen fill vs ground": 3.22,
+   "chosen edge vs ground": 6.64,
+   "chosen edge vs chosen fill": 2.07,
+   "chosen edge vs unchosen edge": 1.0,
+   "chosen fill vs unchosen face": 2.2,
+   "unchosen face vs ground": 1.46,
+   "unchosen edge vs ground": 6.64
+  }
+ },
+ "contrast": {
+  "colours": {
+   "ground": "#FFFFFF",
+   "chosen fill": "#CCE4F7",
+   "chosen edge": "#005499",
+   "chosen words": "#000000",
+   "unchosen face": "#FDFDFD",
+   "unchosen edge": "#D0D0D0",
+   "unchosen words": "#000000"
+  },
+  "unchosen face is the ground": false,
+  "pairs": {
+   "chosen words on chosen fill": 16.01,
+   "unchosen words on unchosen face": 20.65,
+   "chosen fill vs ground": 1.31,
+   "chosen edge vs ground": 7.7,
+   "chosen edge vs chosen fill": 5.87,
+   "chosen edge vs unchosen edge": 4.99,
+   "chosen fill vs unchosen face": 1.29,
+   "unchosen face vs ground": 1.02,
+   "unchosen edge vs ground": 1.54
+  }
+ }
+}
