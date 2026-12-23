@@ -30,6 +30,9 @@ namespace mbi.rebarx.ui.drawing
         private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = -0.7, DimensionOutMm = 4, DimensionWordsMm = 3,
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
+        // What these words, all capitals, may take over DetailParts.Width's estimate, mm: «CAGE BOTTOM −8.000» takes 0.5 (the code review of #1913).
+        private const double CapitalsMm = 1;
+
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
         internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom - Tol;
 
@@ -63,15 +66,18 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// What a short shaft is called out as on the pile's right, or null: its bottom cover where that is all there is, else its
-        /// length without steel. Nothing where the cage comes nearer the toe than its cover: P-05 says so, and the drawing shows it.
+        /// length without steel, on two lines where <paramref name="room"/> mm of paper do not hold it. Nothing where the cage
+        /// comes nearer the toe than its cover: P-05 says so, and the drawing shows it.
         /// </summary>
-        internal static string Words(PileTypeSchedule type)
+        internal static string[] Words(PileTypeSchedule type, double room)
         {
             if (Broken(type) || !type.BottomCover.HasValue || !(Left(type) > 0)) return null;
             double cover = type.BottomCover.Value;
             if (type.BelowCage == null || Math.Abs(type.BelowCage.Least - cover) <= Tol && Math.Abs(type.BelowCage.Most - cover) <= Tol)
-                return "BOTTOM COVER " + DetailParts.Length(cover);
-            return type.BelowCage.Most > cover + Tol ? Unreinforced(type) : null;
+                return new[] { "BOTTOM COVER " + DetailParts.Length(cover) };
+            if (type.BelowCage.Most <= cover + Tol) return null;
+            string length = Unreinforced(type);
+            return DetailParts.Width(length) + CapitalsMm <= room ? new[] { length } : new[] { Bare, length.Substring(Bare.Length + 1) };
         }
 
         /// <summary>
@@ -86,7 +92,7 @@ namespace mbi.rebarx.ui.drawing
             Point2 P(double x, double at) => new Point2(x / 1000, -at / 1000);
             void Level(string first, string second, double at)
             {
-                string[] lines = half + (WordsOutMm + DetailParts.Width(first + " " + second)) * across <= reach ? new[] { (first + " " + second).Trim() } : new[] { first, second };
+                string[] lines = half + (WordsOutMm + DetailParts.Width(first + " " + second) + CapitalsMm) * across <= reach ? new[] { (first + " " + second).Trim() } : new[] { first, second };
                 double mark = -half - MarkOutMm * across, right = -half - WordsOutMm * across;
                 texts.Add(new Polyline(pile, new[] { P(right - lines.Max(DetailParts.Width) * across, at), P(-half, at) }, false, DetailParts.Leader));
                 texts.Add(new Polygon(pile, new[] { P(mark, at), P(mark - 1.1 * across, at + 2 * down), P(mark + 1.1 * across, at + 2 * down) }, null, PileRoles.Annotation, null));
@@ -103,7 +109,7 @@ namespace mbi.rebarx.ui.drawing
 
             string length = Unreinforced(type), over = null;
             double line = half + DimensionOutMm * across, start = line + DimensionWordsMm * across, middle = (cage + toe) / 2;
-            if (start + DetailParts.Width(length) * across > reach)
+            if (start + (DetailParts.Width(length) + CapitalsMm) * across > reach)
             {
                 over = Bare;
                 length = length.Substring(Bare.Length + 1);

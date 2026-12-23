@@ -68,6 +68,71 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(RebarXSheet2.Inside.MaxY - 554, view.Transform.ToPaper(new Point2(0, toe)).Y, 6);
         }
 
+        [Theory]
+        [InlineData(100.0, null, 75.0, "TOE \u221211.100|UNREINFORCED 100")]
+        [InlineData(75.0, null, 75.0, "BOTTOM COVER 75|TOE \u221211.075")]
+        // One pile short of the cover: no cover is written, as it is not every pile's.
+        [InlineData(50.0, 100.0, 100.0, "TO \u221211.100|TOE \u221211.050")]
+        public void TheCover_IsTheTypesOwn_AndOnlyWhereEveryPileHasIt(double first, double? second, double cover, string words)
+            => Assert.Equal(words, string.Join("|", Words(Elevation(Type(second.HasValue ? new[] { first, second } : new double?[] { first }, bottomCover: cover)))));
+
+        [Fact]
+        public void AShortShaftsWords_PointAtItsMiddle_OnThePilesFace()
+        {
+            // 300 mm under a 9,000 mm cage: its middle is 9.150 m down, and the face of a 1,200 mm pile 0.600 m out.
+            Viewport view = Elevation(Type(new double?[] { 300 }));
+            Label words = All(view).OfType<Label>().Single(l => l.Text == "UNREINFORCED 300");
+            Assert.Equal(-9.15, words.Anchor.Y, 9);
+            Assert.Contains(All(view).OfType<Marker>(), m => Math.Abs(m.Point.X - 0.6) < 1e-9 && Math.Abs(m.Point.Y + 9.15) < 1e-9);
+        }
+
+        [Fact]
+        public void TheLevels_HaveTheirLinesAndMarks_AndTheLengthStandsOnTheRight()
+        {
+            Viewport view = Elevation(Type(new double?[] { 4000 }));
+            double toe = Lowest(Concrete(view).SelectMany(c => c.Outer));
+            foreach (double at in new[] { -9.0, toe })
+            {
+                // Its line runs from the pile's left face out past its mark, whose point is on the line, 4 mm out, the rest under it.
+                Assert.Contains(All(view).OfType<Polyline>(), l => l.Points.All(p => Math.Abs(p.Y - at) < 1e-9)
+                    && Math.Abs(l.Points.Max(p => p.X) + 0.6) < 1e-9 && l.Points.Min(p => p.X) < -0.6 - 6.5 * 20 / 1000);
+                Assert.Contains(All(view).OfType<Polygon>(), m => m.Outer.Count == 3 && Math.Abs(m.Outer.Max(p => p.Y) - at) < 1e-9
+                    && m.Outer.Count(p => Math.Abs(p.Y - at) < 1e-9) == 1 && Math.Abs(m.Outer.Single(p => Math.Abs(p.Y - at) < 1e-9).X + 0.6 + 4 * 20 / 1000.0) < 1e-9);
+            }
+            Dimension length = All(view).OfType<Dimension>().Single(d => d.Text == "UNREINFORCED 4000");
+            Assert.Equal(new[] { 0.6, 0.6, 0.08 }, new[] { length.From.X, length.To.X, length.Offset }.Select(v => Math.Round(v, 9)));
+        }
+
+        [Fact]
+        public void TheBreak_IsAZigzag_OnBothItsEdges()
+        {
+            // 1.5 mm of paper up and down from each edge, the edges 3 mm apart.
+            Viewport view = Elevation(Type(new double?[] { 4000 }));
+            double Paper(Point2 p) => view.Transform.ToPaper(p).Y;
+            Polygon[] pieces = Concrete(view);
+            double[] upper = pieces[0].Outer.Where(p => p.Y < -9).Select(Paper).OrderBy(y => y).ToArray(),
+                     lower = pieces[1].Outer.Where(p => p.Y > Lowest(pieces[1].Outer) + 1e-9).Select(Paper).OrderBy(y => y).ToArray();
+            foreach (double[] edge in new[] { upper, lower })
+            {
+                double level = edge[edge.Length / 2];
+                Assert.Equal(new[] { -1.5, 0, 0, 0, 0, 1.5 }, edge.Select(y => Math.Round(y - level, 6)));
+            }
+            Assert.Equal(3, upper[2] - lower[2], 6);
+        }
+
+        [Fact]
+        public void ACageTypedInMetres_GetsNoSheet_HoweverLongTheShaftBelowIt()
+        {
+            // 9 for 9,000 (case 13): under a 1,500 mm cap, 1,425 mm of it over the cut-off, the cage would stand
+            // (524 - 44) / (1 + 1425 / 9) = 3.0 mm tall, where its three callouts need 3 x 1.45 x 3.5 = 15.2 mm.
+            PileTypeSchedule typed = Type(new double?[] { 9091 }, cage: 9, cap: 1500);
+            Exception refusal = Record.Exception(() => Elevation(typed));
+            Assert.True(RebarXSheet2.IsNoFit(refusal), refusal?.ToString());
+            // 480 / (1 + 1425 / 46) = 15.01 mm is refused too, and 480 / (1 + 1425 / 47) = 15.33 mm is drawn.
+            Assert.True(RebarXSheet2.IsNoFit(Record.Exception(() => Elevation(Type(new double?[] { 9000 }, cage: 46, cap: 1500)))));
+            Elevation(Type(new double?[] { 9000 }, cage: 47, cap: 1500));
+        }
+
         [Fact]
         public void ALongShaft_IsBroken_WithItsLevelsAndItsLength()
         {
@@ -115,7 +180,11 @@ namespace RebarX.UI.Tests.Drawing
                              .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
             Viewport words = Elevation(Type(new double?[] { 100, 499 }));
             Assert.Single(Concrete(words));
-            Assert.Contains("UNREINFORCED 100 TO 499", Words(words));
+            // On two lines where the pile leaves its words no room for one, on the callout's own pitch.
+            Label[] range = All(words).OfType<Label>().Where(l => l.Text == "UNREINFORCED" || l.Text == "100 TO 499").ToArray();
+            Assert.Equal(new[] { "UNREINFORCED", "100 TO 499" }, range.Select(l => l.Text));
+            Assert.Equal(1.45 * 3.5, words.Transform.ToPaper(range[0].Anchor).Y - words.Transform.ToPaper(range[1].Anchor).Y, 6);
+            Assert.Contains("UNREINFORCED 10 TO 499", Words(Elevation(Type(new double?[] { 10, 499 }, 600))));
             Assert.Equal(-9.499, Lowest(Concrete(words)[0].Outer), 9);
         }
 
@@ -142,6 +211,9 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1200.0, 30000.0, 700.0)]      // drawn narrow, its diameter beside it at the foot
         [InlineData(1000.0, 30000.0, 1000.0)]     // its diameter under the foot
         [InlineData(2000.0, 24000.0, 3000.0)]     // drawn as wide as a pile is
+        [InlineData(1800.0, 9000.0, null)]        // so wide that a short range takes two lines
+        [InlineData(1500.0, 9000.0, null)]
+        [InlineData(1200.0, 6000.0, null)]        // and here the cage's level
         public void TheBottomsWords_MeetNoOtherText_AndStayInTheElevationsBox(double diameter, double cage, double? cap)
         {
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
