@@ -307,7 +307,9 @@ namespace mbi.platform.window
         {
             if (findings == null) throw new ArgumentNullException(nameof(findings));
             if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
-            var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme, _api?.AnimatesClientArea() ?? false);
+            // The window's question, not its answer: the list asks it each time it makes its bars, as a page asks for its
+            // skeleton, so a change of Windows' «Animation effects» holds from the next bars (#1438 round 6, review A should 1).
+            var list = new FindingsList(findings, place, options, _theme, _dpi, _controlTheme, () => _api?.AnimatesClientArea() ?? false);
             _lists.Add(list);
             list.Disposed += OnListDisposed;
             list.FocusLeft += (sender, e) => FocusOpenTab();

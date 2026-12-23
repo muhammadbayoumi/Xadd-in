@@ -19,28 +19,30 @@ namespace RebarX.Core.Tests
 
         [Theory]
         // CS-02's ring 09 (#1513): 1200 - 2 x 75 - 2 x 12 = 1026 inside the spiral, less 2 x 25 and 20, is a 956 centre
-        // line, A 976; its lap 60 x 20 = 1,200; to the mm, pi x 956 + 1,200 = 4,203.4 is 4,204, and 4,229 with 2020's 25.
-        [InlineData(1200, 12, 25, 20, 60, CutLengthRounding.OneMm, 4204, 4229)]
+        // line, A 976; its lap 60 x 20 = 1,200; to the mm (the box cleared, #1556), pi x 956 + 1,200 = 4,203.4 is 4,204, and
+        // 4,229 with 2020's 25.
+        [InlineData(1200, 12, 25, 20, 60, false, 4204, 4229)]
         // CS-15's ring 10 (#1513): 800 - 150 - 20 = 630, less 2 x 20 and 16, is a 574 centre line, A 590; its lap the blank
-        // 48 x 16 = 768; to 25 mm, pi x 574 + 768 = 2,571.3 is 2,575, and 2,596.3 with 2020's 25 is 2,600.
-        [InlineData(800, 10, 20, 16, Blank, CutLengthRounding.TwentyFiveMm, 2575, 2600)]
+        // 48 x 16 = 768, which the box ticked takes up to 770 (#1556); to 25 mm, pi x 574 + 770 = 2,573.3 is 2,575, and
+        // 2,598.3 with 2020's 25 is 2,600.
+        [InlineData(800, 10, 20, 16, Blank, true, 2575, 2600)]
         public void Under_2020_a_ring_is_cut_25_mm_longer_before_its_step_rounds_it(double pile, double spiral, double longitudinal,
                                                                                     double ring, double lapRing,
-                                                                                    CutLengthRounding rounding, int in2005, int in2020)
+                                                                                    bool roundAsCode, int in2005, int in2020)
         {
-            Assert.Equal(new[] { in2005 }, RingLengths(Ring(pile, spiral, longitudinal, ring, lapRing, rounding, BarShapeReference.Bs8666Of2005)));
-            Assert.Equal(new[] { in2020 }, RingLengths(Ring(pile, spiral, longitudinal, ring, lapRing, rounding, BarShapeReference.Bs8666Of2020)));
+            Assert.Equal(new[] { in2005 }, RingLengths(Ring(pile, spiral, longitudinal, ring, lapRing, roundAsCode, BarShapeReference.Bs8666Of2005)));
+            Assert.Equal(new[] { in2020 }, RingLengths(Ring(pile, spiral, longitudinal, ring, lapRing, roundAsCode, BarShapeReference.Bs8666Of2020)));
         }
 
         [Theory]
-        [InlineData(CutLengthRounding.TwentyFiveMm)]
-        [InlineData(CutLengthRounding.OneMm)]
-        public void Between_the_editions_only_the_rings_change_each_25_mm_and_its_weight(CutLengthRounding rounding)
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Between_the_editions_only_the_rings_change_each_25_mm_and_its_weight(bool roundAsCode)
         {
             // The model's example P1, its rings inside the H25 bars of both zones, and a second type whose H16 and H12 rings sit
             // inside H25 and then H20 bars: every bar the schedule cuts, under each edition.
-            PileSchedule y2005 = Project(rounding, BarShapeReference.Bs8666Of2005).Build();
-            PileSchedule y2020 = Project(rounding, BarShapeReference.Bs8666Of2020).Build();
+            PileSchedule y2005 = Project(roundAsCode, BarShapeReference.Bs8666Of2005).Build();
+            PileSchedule y2020 = Project(roundAsCode, BarShapeReference.Bs8666Of2020).Build();
 
             Assert.Equal(Describe(y2005.Issues), Describe(y2020.Issues));
             Assert.Equal(y2005.Types.Select(t => t.Mark), y2020.Types.Select(t => t.Mark));
@@ -99,11 +101,11 @@ namespace RebarX.Core.Tests
 
         /// <summary>One type P1, a 12 m cage: 12 longitudinal bars, a spiral at 150 and rings at 2.5 m, cover 75.</summary>
         private static PileSchedule Ring(double pile, double spiral, double longitudinal, double ring, double lapRing,
-                                         CutLengthRounding rounding, BarShapeReference edition)
+                                         bool roundAsCode, BarShapeReference edition)
         {
             var input = new Input
             {
-                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: lapRing, rounding: rounding, shapes: edition),
+                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: lapRing, roundAsCode: roundAsCode, shapes: edition),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", pile, 75, 12000, 2) },
                 Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 12000, spiral, 150) },
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 12000, ring, 2500) },
@@ -115,11 +117,11 @@ namespace RebarX.Core.Tests
         /// The model's example P1 (an 18 m cage of H25 bars, 20 then 10, an H12 spiral at 100 then 150, H20 rings at 2 m) and
         /// P2, a 1000 mm pile whose H25 bars become H20 at 6 m, with H16 rings to 5 m and H12 rings below.
         /// </summary>
-        private static Input Project(CutLengthRounding rounding, BarShapeReference edition)
+        private static Input Project(bool roundAsCode, BarShapeReference edition)
         {
             var input = new Input
             {
-                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60, rounding: rounding, shapes: edition),
+                Preferences = Input.With(lapLong: 60, lapSpiral: 60, lapRing: 60, roundAsCode: roundAsCode, shapes: edition),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1200, 75, 18000, 2), new PileTypeRow(1, "P2", 1000, 75, 12000, 2) },
                 Longitudinal = new List<LongitudinalZoneRow>
                 {

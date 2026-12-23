@@ -25,8 +25,8 @@ namespace mbi.platform.window
     /// <para>
     /// Rows go Errors first, then Warnings, then Info, each kind by its title (sortAdvisorItems,
     /// AdvisorPanel.utils.ts@86c813ec:91-101, whose step by date a finding has nothing for). Before the first run the list
-    /// shows the skeleton (GenericSkeletonLoader, AdvisorPanelBody.tsx@86c813ec:65-71); with no finding, "No issues
-    /// detected" (EmptyAdvisor.tsx@86c813ec:24); and while the module's checks gave nothing (<see cref="FindingSet.ChecksFailed"/>),
+    /// shows the skeleton (GenericSkeletonLoader, AdvisorPanelBody.tsx@86c813ec:65-71); with no finding, concept v26's "No
+    /// issues." (v26.html:698) in the window's empty state (#1644 -7973764542, ruling 6); and while the module's checks gave nothing (<see cref="FindingSet.ChecksFailed"/>),
     /// the window's banner that stops the work, destructive as Supabase's failed state is (AdvisorPanelBody.tsx@86c813ec:73-83),
     /// with Check again, and the tables' own findings under it. A run keeps the rows until its result comes, as Supabase
     /// keeps its list while it fetches again. At each change the focused row stays on its finding while the finding stays.
@@ -50,8 +50,13 @@ namespace mbi.platform.window
         // The empty state's words keep the size they had in the window's empty states (EmptyState), text-sm.
         internal const int HeadingSize = 14;
 
-        /// <summary>The empty state's words (EmptyAdvisor.tsx@86c813ec:24).</summary>
-        public const string EmptyText = "No issues detected";
+        /// <summary>
+        /// The empty state's words: concept v26's (v26.html:698), as the content follows v26 (#1289 -7970104138), in the
+        /// window's shared empty state (the coordinator's ruling 6, #1644 -7973764542). They take the place of Supabase's
+        /// heading, "No issues detected" (EmptyAdvisor.tsx@86c813ec:24), and keep their full stop, as the window's other empty
+        /// words do (DrawingCanvas.EmptyText).
+        /// </summary>
+        public const string EmptyText = "No issues.";
 
         /// <summary>The failed banner's action, which runs the module's checks again.</summary>
         public const string CheckAgainText = "Check again";
@@ -98,9 +103,16 @@ namespace mbi.platform.window
         private readonly FindingsListOptions _options;
         private readonly IControlThemeApi _themeApi;
 
-        // Whether Windows animates inside windows (IWindowFrameApi.AnimatesClientArea), as the page's skeleton asks: the
-        // skeleton's bars pulse as its do where it does (#1438 round 5, review A should 1).
-        private readonly bool _animates;
+        // Asks whether Windows animates inside windows (IWindowFrameApi.AnimatesClientArea): the bars ask it each time they
+        // are made, as a page asks for its skeleton (PageArea.Show), so they pulse where the page's do (#1438 round 5, review
+        // A should 1; round 6, review A should 1).
+        private readonly Func<bool> _animates;
+
+        /// <summary>The pulse's time into its round, in ms, in place of the bars' own clock, for a test.</summary>
+        internal Func<long> PulseClock;
+
+        /// <summary>The name of the skeleton shown, for a test.</summary>
+        internal string SkeletonName => (_state as SkeletonRows)?.AccessibleName;
 
         /// <summary>Whether the skeleton shown pulses, for a test.</summary>
         internal bool SkeletonPulses => (_state as SkeletonRows)?.Pulses == true;
@@ -130,7 +142,7 @@ namespace mbi.platform.window
 
         /// <summary>Made by the window's view, in its theme and at its DPI (<c>WindowView.CreateFindingsList</c>).</summary>
         internal FindingsList(IFindingsView findings, Func<Finding, string> place, FindingsListOptions options, WindowTheme theme,
-                              int dpi, IControlThemeApi themeApi = null, bool animates = false)
+                              int dpi, IControlThemeApi themeApi = null, Func<bool> animates = null)
         {
             _animates = animates;
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -358,6 +370,19 @@ namespace mbi.platform.window
         /// </summary>
         internal const string NotSizedText = "Some rows couldn't be sized, and their words may be cut. They're sized again after your next change to the tables.";
 
+        /// <summary>The same, where the list holds one row (#1438 round 6, review B optional 5).</summary>
+        internal const string NotSizedOneText = "The row couldn't be sized, so its words may be cut. It's sized again after your next change to the tables.";
+
+        /// <summary>
+        /// The skeleton's name while a check runs, and while the tables were never read: the status item's words without their
+        /// dots (RebarXIssuesTab's CheckingText and WaitingText), so the bars never say a check runs where none does (#1438
+        /// round 6, review A should 2).
+        /// </summary>
+        internal const string CheckingName = "Checking for issues";
+
+        /// <inheritdoc cref="CheckingName"/>
+        internal const string WaitingName = "Waiting to read the tables";
+
         // A tick of the rows' measuring threw: logged and said, never lost, as a fill's throw is; the next set fills again
         // (round 4). The rows were updated before it, so it says only their heights (round 5, review B optional 4).
         private void MeasureFailed(Exception ex)
@@ -366,7 +391,14 @@ namespace mbi.platform.window
             _stale = true;
             _options.Log?.Error("The findings list could not measure its rows.", ex);
             MockLook.Log((FindForm()?.Text ?? "?") + ": THE LIST'S MEASURE FAILED: " + ex.GetType().Name + ": " + ex.Message);
-            Say(NotSizedText);
+            Say(_grid.Items.Count == 1 ? NotSizedOneText : NotSizedText);
+        }
+
+        // Every row stands at its height again: a note that some couldn't be sized no longer holds, so it goes, whatever sized
+        // them, a new width or the next set (#1438 round 6, review B optional 5).
+        private void RowsSized()
+        {
+            if (Note == NotSizedText || Note == NotSizedOneText) Say(null);
         }
 
         private void Fill(bool remake = false)
@@ -395,6 +427,9 @@ namespace mbi.platform.window
             // The note that the checks are taking long stays through a remake while they still have not answered (round 3).
             bool slow = _noAnswer && !checkedOnce && !unread;
             if (checkedOnce || unread != _unread) _waitNoteClosed = false;
+            // The bars are made again when the tables are read at last: the still bars that waited give way to bars that say a
+            // check runs, and pulse where Windows animates (#1438 round 6, review A should 2).
+            bool barsChange = unread != _unread;
             _unread = unread;
             _stale = false;
             _noAnswer = slow;
@@ -421,10 +456,10 @@ namespace mbi.platform.window
                 // A note is about the set its press was made on.
                 Note = null;
                 PutNote();
-                Control state = !checkedOnce ? new SkeletonRows(this)
+                Control state = !checkedOnce ? new SkeletonRows(this, unread)
                     : items.Count == 0 && !failed ? (Control)Empty()
                     : null;
-                Replace(ref _state, state, remake);
+                Replace(ref _state, state, remake || barsChange);
                 MockDetail();
             }
             finally
@@ -899,7 +934,7 @@ namespace mbi.platform.window
                 // between them (round 5, the freeze rule; PostStep). The fill's own task stays the rows on screen and a count
                 // of rows (#1438 round 5, review B should 2).
                 int width = RowsWidth();
-                bool known = MeasureSlice(after, width, FewRows);
+                bool known = MeasureSlice(after, width, FewRows, TopAfter(after));
                 KeepPlace(() =>
                 {
                     if (MockRows(after)) return;
@@ -912,6 +947,21 @@ namespace mbi.platform.window
                         MockLook.LastFillPath = "made the rows again" + (mockSettled ? string.Empty : ", the measuring before it unfinished");
                     }
                 });
+                // A set that brings the scroll bar, or takes it away, changes the rows' width after they were measured: the rows
+                // on screen are measured again at the width they have now and take those heights, so none paints at a height
+                // measured for another width (round 6, review B optional 4).
+                int now = RowsWidth();
+                if (now > 0 && now != width)
+                {
+                    width = now;
+                    known = MeasureSlice(_items, width, FewRows);
+                    if (known)
+                    {
+                        ApplyHeights(width);
+                        return;
+                    }
+                    ShowOnScreen(width);
+                }
                 if (known) Settle(width);
                 else
                 {
@@ -950,6 +1000,29 @@ namespace mbi.platform.window
 
             // How many rows the last slice measured.
             private int _sliceMeasured;
+
+            /// <summary>The height row <paramref name="i"/> was given, for a test.</summary>
+            internal int GivenHeight(int i) => _given[i];
+
+            /// <summary>The rows' width now, for a test.</summary>
+            internal int RowsWidthNow => RowsWidth();
+
+            /// <summary>Whether the measuring's timer runs, for a test.</summary>
+            internal bool Measuring => _step.Enabled;
+
+            /// <summary>How many first slices the grid's windows posted, for a test.</summary>
+            internal int FirstSlicesPosted { get; private set; }
+
+            // The row the grid shows first once a set's rows are in: KeepPlace keeps the first row shown on its finding while the
+            // finding stays, else the grid keeps its index (round 6, review B optional 4).
+            private int TopAfter(IReadOnlyList<FindingItem> after)
+            {
+                string topKey = ItemAt(FirstDisplayedScrollingRowIndex)?.Finding.Key;
+                if (topKey != null)
+                    for (int i = 0; i < after.Count; i++)
+                        if (string.Equals(after[i].Finding.Key, topKey, StringComparison.Ordinal)) return i;
+                return Math.Min(Math.Max(0, FirstDisplayedScrollingRowIndex), Math.Max(0, after.Count - 1));
+            }
 
             // Runs a change of the rows, then puts the focused row back on its finding while the finding stays, else on the row
             // in its place, and the first row shown back where it can.
@@ -1063,12 +1136,15 @@ namespace mbi.platform.window
 
             // Measures the rows whose height at this width is not known, from the first row on screen on, until the slice's time
             // is spent or it has measured most, one row at least: whether every row's height is then known (round 5).
-            private bool MeasureSlice(IReadOnlyList<FindingItem> items, int width, int most = int.MaxValue)
+            private bool MeasureSlice(IReadOnlyList<FindingItem> items, int width, int most = int.MaxValue, int from = -1)
             {
+                // A slice that measures nothing says so, so the heights' tick comes and the timer stops: an empty list once
+                // ticked on, as the last count stood (round 6, review B optional 3).
+                _sliceMeasured = 0;
                 if (items.Count == 0) return true;
                 if (width <= 0) return false;
                 long start = System.Diagnostics.Stopwatch.GetTimestamp(), budget = SliceBudgetMs * System.Diagnostics.Stopwatch.Frequency / 1000;
-                int first = Math.Min(Math.Max(0, FirstDisplayedScrollingRowIndex), items.Count - 1), measured = 0;
+                int first = Math.Min(Math.Max(0, from >= 0 ? from : FirstDisplayedScrollingRowIndex), items.Count - 1), measured = 0;
                 bool known = true;
                 for (int n = 0; n < items.Count; n++)
                 {
@@ -1184,6 +1260,7 @@ namespace mbi.platform.window
                 }
                 if (changed >= 0) UpdateRowHeightInfo(changed, true);
                 Settle(width);
+                _list.RowsSized();
             }
 
             private static string HeightKey(FindingItem item, int width) =>
@@ -1243,6 +1320,7 @@ namespace mbi.platform.window
                 AskForNativeParts();
                 if (_firstPosted) return;
                 _firstPosted = true;
+                FirstSlicesPosted++;
                 BeginInvoke((Action)(() =>
                 {
                     _firstPosted = false;
@@ -1251,11 +1329,13 @@ namespace mbi.platform.window
             }
 
             // The grid's window goes: a call posted to it goes with it (WinForms completes it unrun), and the timer stops. A
-            // window made again measures from its first slice (#1438 round 5, review B optional 5).
+            // window made again measures from its first slice (#1438 round 5, review B optional 5). While WinForms makes the
+            // window again (RecreatingHandle) it keeps the posted call for the new window, so the call stays counted and the
+            // first slice isn't posted twice (round 6, review B optional 4).
             protected override void OnHandleDestroyed(EventArgs e)
             {
                 _step.Stop();
-                _firstPosted = false;
+                if (!RecreatingHandle) _firstPosted = false;
                 base.OnHandleDestroyed(e);
             }
 
@@ -1486,18 +1566,20 @@ namespace mbi.platform.window
             private const int Pad = 16;
             private const int Bar = 24;
             private const int Space = 8;
-            // A frame each 50 ms, as the page's skeleton draws its pulse (PageArea.Skeleton's FrameMs).
-            private const int FrameMs = 50;
             private readonly FindingsList _list;
             private readonly Timer _timer;
             private readonly System.Diagnostics.Stopwatch _clock = new System.Diagnostics.Stopwatch();
 
-            internal SkeletonRows(FindingsList list)
+            internal SkeletonRows(FindingsList list, bool unread)
             {
                 _list = list;
-                if (list._animates)
+                // Windows' «Animation effects» is asked as the bars are made, as a page asks for its skeleton, and the bars pulse
+                // by the page skeleton's frame and shade (Skeleton.FrameMs, Skeleton.Shade). While the tables were never read no
+                // check runs, so the bars stand still: a pulse means a check is under way (#1438 round 6, review A should 1 and
+                // should 2; WCAG 2.2.2).
+                if (!unread && list._animates != null && list._animates())
                 {
-                    _timer = new Timer { Interval = FrameMs };
+                    _timer = new Timer { Interval = Skeleton.FrameMs };
                     _timer.Tick += (s, e) => Invalidate();
                     _clock.Start();
                     _timer.Start();
@@ -1505,12 +1587,12 @@ namespace mbi.platform.window
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
                          | ControlStyles.ResizeRedraw, true);
                 Name = "Issues.skeleton";
-                // Nothing in it takes the focus: Tab and F6 pass it, as the page's skeleton does (PageArea's SkeletonRows;
-                // #1438 round 3).
+                // Nothing in it takes the focus: Tab and F6 pass it, as the page's skeleton does (PageArea's Skeleton; #1438
+                // round 3).
                 TabStop = false;
                 SetStyle(ControlStyles.Selectable, false);
                 AccessibleRole = AccessibleRole.ProgressBar;
-                AccessibleName = "Checking for issues";
+                AccessibleName = unread ? WaitingName : CheckingName;
                 // MOCK: Q6 B, Windows' own progress bar in its marquee style, where the skeleton's bars stand (round 4, A M2):
                 // its height is the control's own, scaled.
                 if (MockLook.Marquee)
@@ -1529,7 +1611,7 @@ namespace mbi.platform.window
                 foreach (Control marquee in Controls) marquee.Bounds = new Rectangle(pad, pad, Math.Max(0, Width - 2 * pad), marquee.Height);
             }
 
-            /// <summary>Whether the bars pulse: Windows' «Animation effects» was on when the list was made.</summary>
+            /// <summary>Whether the bars pulse: the tables were read, and Windows' «Animation effects» was on as they were made.</summary>
             internal bool Pulses => _timer != null;
 
             protected override void OnPaint(PaintEventArgs e)
@@ -1542,11 +1624,7 @@ namespace mbi.platform.window
                 int full = Math.Max(0, Width - 2 * pad);
                 int[] widths = { full, full * 3 / 4, full / 2 };
                 Color fill = theme.Page.Skeleton;
-                if (Pulses)
-                {
-                    int alpha = (int)Math.Round(255 * Skeleton.Opacity(_clock.ElapsedMilliseconds));
-                    fill = PackColours.Over(theme.Background, Color.FromArgb(alpha, fill));
-                }
+                if (Pulses) fill = Skeleton.Shade(fill, theme.Background, _list.PulseClock?.Invoke() ?? _clock.ElapsedMilliseconds);
                 for (int i = 0; i < widths.Length; i++)
                     SkeletonBlock.Fill(e.Graphics, fill, new Rectangle(pad, pad + i * (bar + space), widths[i], bar), dpi);
             }

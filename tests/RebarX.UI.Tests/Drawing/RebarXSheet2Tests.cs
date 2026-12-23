@@ -52,7 +52,7 @@ namespace RebarX.UI.Tests.Drawing
             piles = piles ?? Grid();
             string[] types = otherType ? new[] { "P1", "P2" } : new[] { "P1" };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005,     // P1's lengths, 2005's (#1555)
                                     cover: 75, projection: 40, keyPlanPiles: otherType ? KeyPlanPiles.Project : KeyPlanPiles.Type,
                                     barsPastZoneChange: BarsPastZoneChange.OneLap),
@@ -437,7 +437,7 @@ namespace RebarX.UI.Tests.Drawing
                 Box(465.72, A1Height - tops[i] - 150.25, 465.72 + 105 + 20, A1Height - tops[i], viewport.Paper);
                 Point2 origin = viewport.Transform.ToPaper(new Point2(0, 0));
                 Level(465.72, origin.X);
-                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i])) / 2, origin.Y);
+                Level(A1Height - tops[i] - (150.25 - DetailsScene.Height(type, details[i], RebarXSheet2.SectionRatio)) / 2, origin.Y);
                 Assert.True(viewport.Paper.Inflate(1e-6, 1e-6).Contains(OnPaper(viewport, viewport.Scene.Layers.SelectMany(l => l.Primitives))));
             }
 
@@ -460,7 +460,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Viewport section = sheet.Find("section-A");
             Viewport details = sheet.Find("details-A");
-            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0]);
+            double height = DetailsScene.Height(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[0], RebarXSheet2.SectionRatio);
 
             Assert.True(height + 6 > 150.25, height + " mm");
             Near(150.25, section.Paper.Height);
@@ -532,13 +532,15 @@ namespace RebarX.UI.Tests.Drawing
 
         // A type built like P1 with the values a test changes: its diameter, its cage, its zones and its cap (75 mm
         // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
-        internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null)
+        // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
+        internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
+                                              RingZoneRow[] rings = null)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 100, cutLengthRounding: CutLengthRounding.OneMm,
+                new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
-                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
                                                                 -2.5 - cage / 1000, cap: cap.HasValue ? "PC1" : null)),
                 cap.HasValue ? new[] { new PileCapRow(0, "PC1", cap.Value) } : null);
@@ -629,14 +631,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox()
         {
-            // P1's three cuts on a 1500 mm pile: units 180.25 mm tall need 114.25 + 2 + 3 x 182.25 - 2 = 661 mm down the
-            // middle column, which has 574.
-            PileTypeSchedule wide = Type(1500, 18000,
+            // P1's three cuts on a 2500 mm pile: even at 1:20 (#1521), units 155.25 mm tall need 114.25 + 3 x 157.25 = 586 mm
+            // down the middle column, which has 574.
+            PileTypeSchedule wide = Type(2500, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) });
             var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(wide, Title, Notes, 3, "v1"));
             Assert.Contains("\"" + RebarXSheet2.HeadDetailSlot + "\"", e.Message);
-            Assert.Contains("661 mm", e.Message);
+            Assert.Contains("586 mm", e.Message);
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(wide));
 
             // A drawing that passes its box is refused, never clipped: P1's section in a box 100 mm wide.
@@ -792,10 +794,12 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_Of_RefusesOverlappingBoxes_NamingBoth()
         {
-            // A 2100 mm pile with one cut: its unit is 47.04 + 210 = 257.04 wide, so its details slot (s2:593, s2:606) starts at
-            // 292.68 + 257.04 + 6 and reaches past 681 with the spiral's A at 1:10 and 20: into the blocks column.
-            PileTypeSchedule type = Type(2100, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 30, 25) },
-                                         new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) });
+            // A 3400 mm pile with P1's two runs of main bars and one spiral zone, so two cuts: even at 1:20 (#1521), its unit,
+            // 47.04 + 170 = 217.04 mm wide, and its details slot 6 mm right of it (s2:593), as wide as the spiral's A at 1:20
+            // and 20 mm (s2:606), 3250 / 20 + 20 = 182.5 mm, reach past 681 from the middle column's left: into the blocks column.
+            PileTypeSchedule type = Type(3400, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
             var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(type, Title, Notes, 3, "v1"));
             Assert.Contains("\"details-A\"", e.Message);
             Assert.Contains("\"blocks\"", e.Message);

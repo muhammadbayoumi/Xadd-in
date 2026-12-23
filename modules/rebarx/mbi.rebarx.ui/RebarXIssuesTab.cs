@@ -28,7 +28,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The status item's words before the first run, when nothing has been checked yet: what is happening, with the
-        /// writing guide's dots (copywriting.mdx@86c813ec:179-185, "Creating table...").
+        /// writing guide's dots (copywriting.mdx@86c813ec:174-184, "Creating table...").
         /// </summary>
         internal const string CheckingText = "Checking for issues...";
 
@@ -290,7 +290,10 @@ namespace mbi.rebarx.ui
                 {
                     string words = Words(errors, warnings);
                     text = words.Length > 0 ? words : NoErrorsText;
-                    tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Neutral;
+                    // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-27). The
+                    // window draws Success as it draws Neutral, words alone (StatusLine.KindOf), so the tone carries the meaning
+                    // for a look that may give it a sign (#1438 round 6, the concept check).
+                    tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
                 }
             }
             // MOCK: Q2 C, the tab carries the count's words.

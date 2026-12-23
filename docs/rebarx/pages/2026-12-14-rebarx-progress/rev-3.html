@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أين وصل RebarX (rev-3)</title>
+<meta name="claude:search" content="A one-page progress board for the RebarX module of an Excel add-in, in Arabic. It shows the four work lanes on the path to the finished product as cards, what waits for the owner, the verification series, and what merged recently, each with its GitHub link. Also called a status page, a project tracker or a roadmap.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* RebarX's page family: the palette and type of the input tables, BBS and R2 pages. The four lanes are the picture. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1a2e);--ink:light-dark(#111820,#e4ecf5);--mut:light-dark(#56616e,#a3b3c6);--line:light-dark(#c9d1da,#2b4a6e);--panel:light-dark(#f3f6f9,#102540);--acc:light-dark(#1f4fd1,#86a8ff);--ok:light-dark(#2b7a3d,#8fd19e);--sp:light-dark(#b4440e,#ffa070)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,4vw,44px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.top{background:var(--panel);border-bottom:1px solid var(--line)}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.1;margin:0 0 8px}
+h2{font-size:clamp(21px,2.6vw,27px);line-height:1.3;margin:0 0 14px}
+h3{font-size:18px;margin:18px 0 6px}
+p{margin:0 0 10px;max-width:75ch}
+a{color:var(--acc)}
+.meta,.small{color:var(--mut);font-size:15px}
+.rev{font-size:14px;color:var(--mut);margin:0 0 12px}
+.big{font-size:clamp(21px,2.8vw,28px);font-weight:700;margin:16px 0 2px}
+ol,ul{list-style:none;margin:0;padding:0}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:12px;margin-top:16px}
+.lane{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.lane.doing{border:2px solid var(--acc)}.lane.waiting{border:2px solid var(--sp)}
+.lane .nm{font-size:21px;font-weight:700;line-height:1.3}
+.lane .files{direction:ltr;unicode-bidi:isolate;text-align:end;color:var(--mut);font-size:13px}
+.lane li{border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:4px}
+.chip{align-self:flex-start;font-size:13px;font-weight:600;padding:1px 10px;border-radius:999px;color:var(--c);border:1px solid var(--c)}
+.done{--c:var(--ok)}.doing{--c:var(--acc)}.waiting{--c:var(--sp)}.todo{--c:var(--mut)}
+.now li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;border-top:1px solid var(--line);padding-block:10px}
+.now li .t{flex:1 1 22em}
+.you{background:var(--panel);border-block:1px solid var(--line)}
+.you li{font-size:17px;font-weight:600;padding-block:6px}
+footer p{color:var(--mut);font-size:14px}
+code{direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>أين وصل RebarX</h1>
+<p class="meta">الطريق إلى المنتج النهائي: البيانات، ثم الرسم في النافذة، ثم التصدير (الخطة <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328"><bdi dir="ltr">#328</bdi></a>). آخر تحديث: 23 ديسمبر 2026، الساعة 02:05</p>
+<p class="rev" style="font-weight:600">هذه نسخة سابقة: 23 ديسمبر 2026، الساعة 02:05. <a href="index.html">النسخة الحالية</a> · <a href="rev-2.html">rev-2</a> · <a href="rev-1.html">rev-1</a></p>
+<p class="big">المسار كله يعمل في Excel منذ 21 ديسمبر: إدخال البيانات في النافذة، ثم «احسب»، ثم الرسم في النافذة، ثم Export PDF وExport CAD.</p>
+<p>ومن 23 ديسمبر يمشي الشغل على أربعة مسارات بقرارك «خط خط». في كل مسار جلسة واحدة في المرة، والقطعة التالية تبدأ حين تُدمج التي قبلها على نفس الملفات <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328#issuecomment-7970533460"><bdi dir="ltr">#328</bdi></a>.</p>
+<ol class="lanes" aria-label="مسارات RebarX الأربعة">
+<li class="lane doing"><span class="nm">الحسابات</span><span class="files">PileScheduleBuilder · pile_model · vectors</span><ul>
+<li><span class="chip doing">في المراجعة</span><span><bdi dir="ltr">#1626</bdi>: التقريب كما يقول BS 8666، وخانة بجانب الكود (<bdi dir="ltr">#1556</bdi>) <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1626">PR <bdi dir="ltr">#1626</bdi></a></span></li>
+<li><span class="chip doing">في المراجعة</span><span><bdi dir="ltr">#1595</bdi>: K-04 يقترح رفع الوصلة حيث يتغيّر قطر السيخ (<bdi dir="ltr">#1447</bdi>) <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1595">PR <bdi dir="ltr">#1595</bdi></a></span></li>
+<li><span class="chip todo">بعدهما</span><span><bdi dir="ltr">#1544</bdi>، ثم <bdi dir="ltr">#1561</bdi>، و<bdi dir="ltr">#1459</bdi>، و<bdi dir="ltr">#1618</bdi>، و<bdi dir="ltr">#1594</bdi>. و<bdi dir="ltr">#1635</bdi> بعد <bdi dir="ltr">#1626</bdi>.</span></li>
+</ul></li>
+<li class="lane doing"><span class="nm">اللوحات</span><span class="files">RebarXSheet2 · SectionScene</span><ul>
+<li><span class="chip done">دُمج</span><span><bdi dir="ltr">#1597</bdi>: لوحة القطاعات موصولة، والقطاعات بمقياس 1:20 حين لا يكفي 1:10 (<bdi dir="ltr">#1521</bdi> الجزء 2)، 23 ديسمبر. Excel عليه الآن <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1668">PR <bdi dir="ltr">#1668</bdi></a></span></li>
+<li><span class="chip todo">بعده</span><span>الجزء b من <bdi dir="ltr">#1501</bdi> (الحزم في اللوحة)، ثم الجزء c من <bdi dir="ltr">#1557</bdi> (مربع العنوان الجديد، 60 مم)، ثم <bdi dir="ltr">#1655</bdi> (النوع الذي فيه أربعة أطوال أو أكثر من الأسياخ الرئيسية لا تُرسم له اللوحة 2 الآن)، ثم b3b وb3c من <bdi dir="ltr">#1328</bdi>، و<bdi dir="ltr">#1359</bdi>، و<bdi dir="ltr">#1374</bdi>، و<bdi dir="ltr">#1411</bdi> و<bdi dir="ltr">#1410</bdi> و<bdi dir="ltr">#1412</bdi>، و<bdi dir="ltr">#1650</bdi>، وb4 <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/328#issuecomment-7972687406"><bdi dir="ltr">#328</bdi></a></span></li>
+</ul></li>
+<li class="lane doing"><span class="nm">النافذة</span><span class="files">RebarXContent · BbsSchedule</span><ul>
+<li><span class="chip done">دُمج</span><span><bdi dir="ltr">#1654</bdi>: النتائج بجانب المدخلات في Pile types وCage (<bdi dir="ltr">#1378</bdi>)، 23 ديسمبر <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1654">PR <bdi dir="ltr">#1654</bdi></a></span></li>
+<li><span class="chip doing">في التصميم</span><span>1299c: صف نوع الخازوق في Cage، وهو الفجوة الوحيدة في الإدخال: مناطق النوع P2 وما بعده لا تُدخل في النافذة حتى يُدمج <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1299"><bdi dir="ltr">#1299</bdi></a></span></li>
+<li><span class="chip doing">قيد العمل</span><span><bdi dir="ltr">#1377</bdi> الخطوة 3 (شكل الجدول): تستعمل ملفات النافذة حتى يبدأ بناء 1299c <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1377"><bdi dir="ltr">#1377</bdi></a></span></li>
+<li><span class="chip todo">بعدها</span><span><bdi dir="ltr">#1649</bdi>: جدول الأسياخ في A4، بعد <bdi dir="ltr">#1648</bdi></span></li>
+</ul></li>
+<li class="lane waiting"><span class="nm">الأوزان</span><span class="files">BbsMasses</span><ul>
+<li><span class="chip waiting">ينتظر فتح جلسته</span><span><bdi dir="ltr">#1648</bdi>: وزن السيخ الواحد لأقرب 0.01 كجم، ووزن أسياخ كل خازوق لأقرب 0.1 كجم، ومجاميع الملخص من الصفوف المطبوعة، كما اتفقنا في <bdi dir="ltr">#788</bdi> <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1648"><bdi dir="ltr">#1648</bdi></a></span></li>
+</ul></li>
+</ol>
+</div></header>
+<section class="band you"><div class="wrap"><h2>ما ينتظرك</h2><ul>
+<li>جلستان جاهزتان لم تبدآ: <bdi dir="ltr">#1648</bdi> (الأوزان) والجزء a من <bdi dir="ltr">#1557</bdi> (مربع العنوان الجديد). لا أستطيع فتحهما وأنت على Remote Control: افتحهما من تطبيق الديسكتوب، أو اطلبهما من جلسة فتحتها بنفسك.</li>
+<li>الأسئلة القادمة إليك بالترتيب، سؤال واحد في المرة: <bdi dir="ltr">#1624</bdi> (الحزم)، ثم صفحة 1299c، ثم صفحة <bdi dir="ltr">#1132</bdi> الخطوة 3 ومعها سؤال اللصق (<bdi dir="ltr">#1658</bdi>)، ثم <bdi dir="ltr">#1560</bdi> من سلسلة التحقق.</li>
+<li>في Excel الآن النتائج بجانب المدخلات. وصف Pile types كامل منسوخ من Excel يُرفض، لأن أعمدة النتائج صارت بين المدخلات: الصقه على جزأين حتى تقرّر <a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1658"><bdi dir="ltr">#1658</bdi></a>.</li>
+</ul></div></section>
+<section class="band"><div class="wrap">
+<h2>التحقق: الحالات الدراسية ومراجعة المعايير</h2>
+<ul class="now">
+<li><span class="chip done">تم</span><span class="t"><bdi dir="ltr">#1555</bdi>: الطبعتان 2005 و2020 من BS 8666، والمشروع الجديد على 2020</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1602">PR <bdi dir="ltr">#1602</bdi></a></li>
+<li><span class="chip done">تم</span><span class="t"><bdi dir="ltr">#788</bdi>: ثلاثة جداول للأسياخ، وبناؤها في <bdi dir="ltr">#1648</bdi> و<bdi dir="ltr">#1649</bdi> و<bdi dir="ltr">#1650</bdi></span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1606">PR <bdi dir="ltr">#1606</bdi></a></li>
+<li><span class="chip done">أجبتَ 23 ديسمبر</span><span class="t"><bdi dir="ltr">#1557</bdi>: مربع العنوان. صف جديد للمالك القانوني ونوع المستند، والعنوان للعنصر وحده، والمالك القانوني تختاره في Settings والمقاول افتراضيًا. بناؤه ثلاثة أجزاء</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1557#issuecomment-7971205089"><bdi dir="ltr">#1557</bdi></a></li>
+<li><span class="chip todo">التالي</span><span class="t"><bdi dir="ltr">#1560</bdi>، ثم <bdi dir="ltr">#1522</bdi> إلى <bdi dir="ltr">#1525</bdi>، و<bdi dir="ltr">#1652</bdi> آخرًا</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/issues/1513"><bdi dir="ltr">#1513</bdi></a></li>
+</ul>
+<h2 style="margin-top:28px">دُمج منذ صباح 22 ديسمبر</h2>
+<h3>النافذة</h3>
+<ul class="now">
+<li><span class="t">النتائج بجانب المدخلات في Pile types وCage. دُمج أولًا باسم <bdi dir="ltr">#1607</bdi>، ثم رجع بسبب عطل متقطّع في اختبارات x86 لا علاقة له بالتغيير، وأُعيد دمجه. Excel عليه الآن.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1654">PR <bdi dir="ltr">#1654</bdi></a></li>
+<li><span class="t">ضغطة واحدة تكفي على قائمة العرض أو النوع في لوحة الرسم بعد تعديل مفتوح (<bdi dir="ltr">#1574</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1605">PR <bdi dir="ltr">#1605</bdi></a></li>
+<li><span class="t">كل نوع قيمة بشكله، ومفتاح الأشكال فوق أول جدول، وعمود From–to واحد، وPile count مشتق (<bdi dir="ltr">#1377</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1562">PR <bdi dir="ltr">#1562</bdi></a></li>
+<li><span class="t">قوائم اختيار لـ Type وCap وBar، والقيمة التي ليست في القائمة تُعلَّم (<bdi dir="ltr">#1301</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1448">PR <bdi dir="ltr">#1448</bdi></a></li>
+<li><span class="t">Bottom cover في Settings وPile types (<bdi dir="ltr">#1304</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1475">PR <bdi dir="ltr">#1475</bdi></a></li>
+<li><span class="t">أخطاء الحساب تظهر في الجداول على خلاياها وصفوفها وأعمدتها (<bdi dir="ltr">#870</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1484">PR <bdi dir="ltr">#1484</bdi></a></li>
+<li><span class="t">صفحة Bar schedule تحت Output، ووزن الأسياخ بكثافة الصلب في Settings.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1416">PR <bdi dir="ltr">#1416</bdi></a></li>
+</ul>
+<h3>الحسابات</h3>
+<ul class="now">
+<li><span class="t">الوصلة الفارغة تأخذ وصلة ACI 318-19 (<bdi dir="ltr">#1368</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1409">PR <bdi dir="ltr">#1409</bdi></a></li>
+<li><span class="t">إشعارات القص K-04 إلى K-06: كيف يُقطع كل سيخ رئيسي من أسياخ المخزون (<bdi dir="ltr">#1447</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1492">PR <bdi dir="ltr">#1492</bdi></a></li>
+<li><span class="t">الأسياخ الرئيسية التي تتوقف تنتهي عند منطقتها، مع خيار في Settings لتمديدها (<bdi dir="ltr">#1500</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1534">PR <bdi dir="ltr">#1534</bdi></a></li>
+<li><span class="t">كتلة الخازوق هي كتلة النوع على عدد خوازيقه، كما تُطبع (<bdi dir="ltr">#1449</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1535">PR <bdi dir="ltr">#1535</bdi></a></li>
+<li><span class="t">BS 8666:2020 بجانب 2005، والمشروع الجديد على 2020 (<bdi dir="ltr">#1555</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1602">PR <bdi dir="ltr">#1602</bdi></a></li>
+<li><span class="t">الأسياخ المحزومة، والوصلات متداخلة داخل الحزمة (<bdi dir="ltr">#1501</bdi> الجزء a).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1582">PR <bdi dir="ltr">#1582</bdi></a></li>
+<li><span class="t">في النموذج: نتائج كل منطقة للنافذة، والغطاء السفلي، ومدخلات <bdi dir="ltr">#1132</bdi>، وعلامات أسياخ كل منطقة.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1584">PR <bdi dir="ltr">#1584</bdi></a></li>
+</ul>
+<h3>اللوحات والتصدير</h3>
+<ul class="now">
+<li><span class="t">لوحة القطاعات موصولة: النوع الذي فيه أكثر من ثلاثة قطاعات تُرسم قطاعاته في اللوحة 3، والقطاعات بمقياس 1:20 حين لا يكفي 1:10 (<bdi dir="ltr">#1521</bdi>). دُمج أولًا ثم رجع بسبب عطل متقطّع في الاختبارات، وأُعيد دمجه. والخوازيق الأعرض من Ø2400 بثلاثة قطاعات ما زالت تُرفض (<bdi dir="ltr">#1670</bdi>، بعد المسار).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1668">PR <bdi dir="ltr">#1668</bdi></a></li>
+<li><span class="t">بُعد القوس في DWG وDXF صار بُعد قوس حقيقيًا (<bdi dir="ltr">#1328</bdi> a3).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1404">PR <bdi dir="ltr">#1404</bdi></a></li>
+<li><span class="t">مسقط المفتاح في اللوحة 2، وتفاصيل الحلزون والحلقة (<bdi dir="ltr">#1314</bdi> b).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1406">PR <bdi dir="ltr">#1406</bdi></a></li>
+<li><span class="t">الواجهة بمقياس النوع، والحلزون الحقيقي، وتسمية كل سيخ وحلزون ومنطقة حلقة ووصلة (<bdi dir="ltr">#1328</bdi> b1 إلى b3a).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1546">PR <bdi dir="ltr">#1546</bdi></a></li>
+<li><span class="t">ملاحظات النموذج فوق PROJECT NOTES، وملاحظة الوصلة الفارغة المرفوعة (<bdi dir="ltr">#1450</bdi>، <bdi dir="ltr">#1481</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1457">PR <bdi dir="ltr">#1457</bdi></a></li>
+<li><span class="t">DATE من أحدث مراجعة، و«1 PILE» لخازوق واحد.</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1502">PR <bdi dir="ltr">#1502</bdi></a></li>
+<li><span class="t">الحلزون بعرضه: خط خفيف في الواجهة، وعرض السيخ في التفاصيل (<bdi dir="ltr">#1518</bdi>).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1585">PR <bdi dir="ltr">#1585</bdi></a></li>
+<li><span class="t">وحدات القطاعات وبنّاء لوحة القطاعات، ووصّله <bdi dir="ltr">#1597</bdi> (<bdi dir="ltr">#1521</bdi> الجزء 1).</span><a dir="ltr" href="https://github.com/muhammadbayoumi/Xadd-in/pull/1620">PR <bdi dir="ltr">#1620</bdi></a></li>
+</ul>
+</div></section>
+<footer class="band" style="padding-top:0"><div class="wrap">
+<p>تتحدّث هذه الصفحة بعد كل خطوة في RebarX حتى يكتمل. من 23 ديسمبر تُكتب <code>index.html</code> مباشرة، وكل نسخة سابقة تُحفظ <code>rev-N.html</code>. محفوظة على GitHub في <code>docs/rebarx/pages/2026-12-14-rebarx-progress</code>، ويبني <code>build.py</code> من <code>state.json</code> النسخ حتى 20 ديسمبر.</p>
+</div></footer>
+</body>
+</html>

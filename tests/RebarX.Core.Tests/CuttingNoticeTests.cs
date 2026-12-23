@@ -24,7 +24,7 @@ namespace RebarX.Core.Tests
         private static PileSchedule Example(double stock = 12000, double[] zones = null, double cage = 30000,
                                             SizeChangeLapPosition position = SizeChangeLapPosition.UpperBarsRunDown,
                                             double lap = double.NaN, double projection = 40,
-                                            CutLengthRounding rounding = CutLengthRounding.TwentyFiveMm)
+                                            bool roundAsCode = true)
         {
             zones = zones ?? Owners;
             // Blank laps take ACI 318-19's 60 diameters (#1368); the bars project 40 diameters into the cap. The bars that stop
@@ -33,7 +33,7 @@ namespace RebarX.Core.Tests
             var preferences = new PilePreferences(stock, lap, double.NaN, double.NaN, 100, SizeChangeLapBar.Larger, position,
                                                   AddedBarsStart.OneLapAbove, LapClearSpacing.PairAsOneBar,
                                                   RingDistribution.FromTopWithBottomRing, SpiralEndTurns.OneAndAHalf,
-                                                  rounding, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
+                                                  roundAsCode, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
                                                   cover: 75, projection: projection, embedment: 75,
                                                   barsPastZoneChange: BarsPastZoneChange.OneLap);
             var longitudinal = new List<LongitudinalZoneRow>();
@@ -127,7 +127,7 @@ namespace RebarX.Core.Tests
             // 1,925 mm at 25 mm, more (K-06). (#1492's tests review, SHOULD-3.)
             double[] zones = { 0, 12301, 10, 16 };
 
-            Issue half = Expect.Single(Example(zones: zones, cage: 12301, lap: 60, rounding: CutLengthRounding.OneMm), HalfLap);
+            Issue half = Expect.Single(Example(zones: zones, cage: 12301, lap: 60, roundAsCode: false), HalfLap);
             Assert.Equal("1901", half.Data["length"]);
             Expect.Single(Example(zones: zones, cage: 12301, lap: 60), OverStock);
         }
