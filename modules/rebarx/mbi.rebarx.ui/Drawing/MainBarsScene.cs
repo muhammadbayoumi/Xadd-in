@@ -125,7 +125,7 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 // s2:667-669: the bars' words, reading from below, their bottom 1.2 mm left of the line.
-                foreach ((Piece piece, bool left, double at) in PlacedWords(column, column.X == 0 ? mark : double.NaN))
+                foreach ((Piece piece, bool left, double at) in PlacedWords(column.Pieces, column.X == 0 ? mark : double.NaN))
                     texts.Add(new Label(new EntityRef(PileEntities.Bar, piece.Bar.Mark),
                                         new Point2(x - (WordsOffMm + (left ? BarGapMm : 0)) * across, -at * up), piece.Words, TextMm,
                                         SizeUnit.Paper, LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
@@ -221,32 +221,49 @@ namespace mbi.rebarx.ui.drawing
             }
 
             var columns = new List<Column>();
+            double mark = RebarXSheet2.CentringMarkMm(type);
             foreach (IReadOnlyList<CageBar> first in runs.Where(run => !under.Contains(run[0].Run)))
             {
-                var column = new Column { Pieces = new List<Piece>() };
+                var pieces = new List<Piece>();
                 for (IReadOnlyList<CageBar> run = first; run != null; run = next.TryGetValue(run[0].Run, out IReadOnlyList<CageBar> then) ? then : null)
-                    foreach (CageBar bar in run)
-                        column.Pieces.Add(new Piece
-                        {
-                            Bar = bar, From = bar.From / down, To = bar.To / down, Left = column.Pieces.Count % 2 == 1,
-                            // A run's count is its bar lines (s2:667): a full stock bar's PerPile counts every full bar of its lines.
-                            Words = BarLabels.Of(new[] { bar.Mark }, Count(run), bar.Bar, type.ShapeReference, null,
-                                                 type.Bars.First(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark).Length),
-                        });
-                column.Laps = laps.Where(lap => column.Pieces.Any(piece => Same(piece.Bar, lap.Below))).ToList();
-
-                // The bars on the line have the bars they lap in their words' way, and the bars left of it do not. So the column
-                // starts on the side that leaves fewer bars too short for their words there (#1741).
-                int Short(int side) => column.Pieces.Where((piece, j) => j % 2 == side && !Fits(Clear(column.Pieces, j))).Count();
-                if (Short(1) < Short(0))
-                    foreach (Piece piece in column.Pieces) piece.Left = !piece.Left;
-
-                columns.Add(column);
+                {
+                    List<Piece> added = run.Select(bar => new Piece
+                    {
+                        Bar = bar, From = bar.From / down, To = bar.To / down,
+                        // A run's count is its bar lines (s2:667): a full stock bar's PerPile counts every full bar of its lines.
+                        Words = BarLabels.Of(new[] { bar.Mark }, Count(run), bar.Bar, type.ShapeReference, null,
+                                             type.Bars.First(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark).Length),
+                    }).ToList();
+                    // A run whose bars, or those above, would then have no room for their words beside them has a column of its own.
+                    if (pieces.Count > 0 && !HaveRoom(Sided(pieces.Concat(added)), columns.Count == 0 ? mark : double.NaN))
+                    {
+                        columns.Add(new Column { Pieces = Sided(pieces) });
+                        pieces.Clear();
+                    }
+                    pieces.AddRange(added);
+                }
+                columns.Add(new Column { Pieces = Sided(pieces) });
             }
+            foreach (Column column in columns) column.Laps = laps.Where(lap => column.Pieces.Any(piece => Same(piece.Bar, lap.Below))).ToList();
             Space(columns, down, BesideWordsMm);
             if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > WidestMm) Space(columns, down, AfterLapMm);
             return columns;
         }
+
+        // A column's bars, left of its line and on it by turns. The bars on the line have the bars they lap in their words' way, and
+        // the bars left of it do not. So the column starts on the side that leaves fewer bars too short for their words there (#1741).
+        private static List<Piece> Sided(IEnumerable<Piece> bars)
+        {
+            List<Piece> pieces = bars.ToList();
+            int Short(int side) => pieces.Where((piece, j) => j % 2 == side && !Fits(Clear(pieces, j))).Count();
+            int first = Short(1) < Short(0) ? 0 : 1;
+            for (int j = 0; j < pieces.Count; j++) pieces[j].Left = j % 2 == first;
+            return pieces;
+        }
+
+        // Whether each bar's words stand level with the bar.
+        private static bool HaveRoom(List<Piece> pieces, double mark)
+            => PlacedWords(pieces, mark).All(words => words.At >= words.Piece.From && words.At <= words.Piece.To);
 
         // The columns' places, each as far right of the one before as what is between them needs; beside is the room after a lap's
         // length that stands at the height of the next column's words.
@@ -255,7 +272,7 @@ namespace mbi.rebarx.ui.drawing
             for (int i = 1; i < columns.Count; i++)
             {
                 Column before = columns[i - 1], column = columns[i];
-                var words = PlacedWords(column, double.NaN).Select(w => (w.At, Half: DetailParts.Width(w.Piece.Words) / 2)).ToList();
+                var words = PlacedWords(column.Pieces, double.NaN).Select(w => (w.At, Half: DetailParts.Width(w.Piece.Words) / 2)).ToList();
                 bool level = PlacedLaps(before, down).Any(lap => words.Any(w => Math.Abs(w.At - lap.At) < w.Half + DetailParts.Width(lap.Lap.Words) / 2 + ApartMm));
                 column.X = before.X + (before.Laps.Count == 0 ? AfterBarMm : LapReachMm + (level ? beside : AfterLapMm)) + WordsReachMm
                            + (column.Pieces.Any(piece => piece.Left) ? BarGapMm : 0);
@@ -288,10 +305,9 @@ namespace mbi.rebarx.ui.drawing
         // Where the words of a column's bars stand: at the bar's middle, moved to stay between its laps where it is on the line
         // (#1261), and off the frame's centring mark, over or under it, where mark is given. A bar on the line too short for that
         // has its words left of the bars it laps, level with the part of it that laps none, clear of the others there (#1741).
-        private static IEnumerable<(Piece Piece, bool Left, double At)> PlacedWords(Column column, double mark)
+        private static IEnumerable<(Piece Piece, bool Left, double At)> PlacedWords(List<Piece> pieces, double mark)
         {
             var placed = new List<(Piece Piece, bool Left, double At)>();
-            List<Piece> pieces = column.Pieces;
             foreach (int j in Enumerable.Range(0, pieces.Count).OrderBy(j => pieces[j].Left ? 0 : 1))
             {
                 Piece piece = pieces[j];

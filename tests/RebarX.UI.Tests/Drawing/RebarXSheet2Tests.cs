@@ -721,6 +721,35 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void Sheet2_MainBars_ALastBarShorterThanItsWords_HasThemBesideIt()
+        {
+            // A run of three whose last bar is too short for its words under its lap: it stands left of the bar it laps, and every
+            // bar's words 1.2 mm left of the bar itself (#1741).
+            PileTypeSchedule type = Type(1200, 22100, new[] { new LongitudinalZoneRow(0, "P1", 0, 22100, 13, 32) }, new[] { new SpiralZoneRow(0, "P1", 0, 22100, 12, 150) });
+            Viewport bars = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Polyline[] pieces = MainBars(bars);
+            Assert.Equal(3, pieces.Length);
+            Polyline last = pieces.OrderBy(p => p.Points[0].Y).First();
+            Assert.True(last.Points[0].X < pieces.Max(p => p.Points[0].X), "the last bar stands on the column's line");
+            Label words = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Entity == last.Entity);
+            Level(bars.Transform.ToPaper(last.Points[0]).X - 1.2, bars.Transform.ToPaper(words.Anchor).X);
+        }
+
+        [Fact]
+        public void Sheet2_MainBars_WhereTwoRunsLapOne_TheRunOfMoreBarsSharesItsColumn()
+        {
+            // 24 H32 over 24 H25, two of which stop at 24 m: (03), 22 bars, is drawn beside the H32 it laps, and (05), 2, on its own.
+            PileTypeSchedule type = Type(1200, 32000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 24, 32), new LongitudinalZoneRow(1, "P1", 12000, 24000, 24, 25), new LongitudinalZoneRow(2, "P1", 24000, 32000, 22, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 32000, 12, 150) }, 1500);
+            Viewport bars = RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot);
+            Label[] labels = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            double At(string count) => labels.Where(l => l.Text.Contains(count)).Min(l => bars.Transform.ToPaper(l.Anchor).X);
+            Assert.InRange(Math.Abs(At(" 22 H25 ") - At(" 24 H32 ")), 0, 3.6);
+            Assert.True(At(" 2 H25 ") > At(" 24 H32 ") + 9);
+        }
+
+        [Fact]
         public void Sheet2_TheCapsTopLevel_IsClearOfTheFramesCentringMark()
         {
             // Three sizes of main bars in one column leave the middle column so far left that the frame's top mark, 420 mm across
@@ -743,6 +772,10 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1200.0, 1500.0, "5000 12 32, 10000 12 25, 18000 12 20", 1)]
         [InlineData(1000.0, null, "13700 26 32", 1)]
         [InlineData(1200.0, 600.0, "3000 18 25, 6000 12 25, 9000 6 25", 3)]
+        // A run's own lap and the size change under it, 31 mm apart on paper: nearer than their words are long. Then two
+        // short bars, one under the other: the second's words have no room in the first's column, so it has its own.
+        [InlineData(1200.0, 1500.0, "10750 22 32, 32000 22 25", 1)]
+        [InlineData(1200.0, 1500.0, "10750 22 32, 13300 22 25, 32000 22 20", 2)]
         [InlineData(1500.0, 1500.0, "14000 36 25, 19000 24 25, 24000 12 25", 3)]
         [InlineData(1200.0, 1500.0, "12000 24 32, 24000 24 25, 32000 22 20", 3)]
         [InlineData(1800.0, null, "6000 50 25, 12000 40 25, 18000 30 25, 24000 20 25, 30000 10 25", 5)]
