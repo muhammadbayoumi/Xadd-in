@@ -754,6 +754,71 @@ namespace Platform.Tests.Hosting
             });
         }
 
+        [Theory]
+        [InlineData(new[] { Keys.F2, Keys.Enter })]
+        [InlineData(new[] { Keys.F4, Keys.Enter })]
+        [InlineData(new[] { Keys.F4, Keys.Down, Keys.Escape })] // then another cell clicked
+        [InlineData(new[] { Keys.F2, Keys.F4, Keys.F4, Keys.Tab })]
+        public void A_value_that_begins_an_item_is_not_taken_for_the_item(Keys[] keys)
+        {
+            // 2 is off the list, as one typed in Excel; 20 begins with it.
+            CellValue[][] rows = TwoPiles();
+            rows[0][1] = CellValue.FromNumber(2);
+            WithTableInShell(rows, (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Press(keys[0]);
+                Assert.Equal("2", grid.EditingControl.Text);
+                foreach (Keys key in keys.Skip(1)) Press(key);
+                if (grid.IsCurrentCellInEditMode) ClickCell(grid, 1, "Pile");
+                Assert.Equal(CellValue.FromNumber(2), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(false, false)] // a text cell, to compare
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void A_read_or_a_resize_between_two_digits_changes_neither_the_text_nor_the_caret(bool list, bool resize)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("2");
+                if (resize) window.Width += 200;
+                else table.Bind(store.Read(Piles).Snapshot);
+                PumpLikeExcel();
+                Assert.Equal("2", grid.EditingControl.Text);
+                Type("5");
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(25), grid.Rows[0].Cells["Length"].Value);
+            }, table =>
+            {
+                if (list) table.SetList("Length", Bars, v => v + " is not a bar size.");
+            });
+        }
+
+        [Theory]
+        [InlineData(false)] // a text cell, to compare
+        [InlineData(true)]
+        public void F2_puts_the_caret_after_the_value(bool list)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Press(Keys.F2);
+                Type("5");
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(125), grid.Rows[0].Cells["Length"].Value);
+            }, table =>
+            {
+                if (list) table.SetList("Length", Bars, v => v + " is not a bar size.");
+            });
+        }
+
         [Fact]
         public void The_next_list_cell_opens_on_its_own_value_not_on_the_text_typed_before_it()
         {

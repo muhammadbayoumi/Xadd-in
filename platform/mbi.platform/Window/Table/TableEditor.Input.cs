@@ -408,7 +408,7 @@ namespace mbi.platform.window
             AskForNativeField(choice);
             // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
             string header = Columns[CurrentCell.ColumnIndex].Name;
-            choice.Open(_editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header)));
+            choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
         }
 
         /// <summary>

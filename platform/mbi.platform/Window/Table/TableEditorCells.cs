@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 
@@ -340,69 +341,42 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
     {
-        private const int WM_REFLECT_COMMAND = 0x2000 + 0x0111;
-        private const int CBN_SELCHANGE = 1;
-
-        // The text typed since the box opened or an item was picked; null when the box's own text is the value. Windows
-        // selects the first item that starts with the text as the list opens and as it closes, and 1 became 10.
-        private string _typed;
+        private readonly ExactList _list = new ExactList();
 
         // What the list opened over, which Escape gives back.
-        private string _typedAtOpen;
         private string _textAtOpen = string.Empty;
 
-        /// <summary>Opens the box on <paramref name="text"/>, the cell's own value.</summary>
-        public void Open(string text)
+        protected override void OnHandleCreated(EventArgs e)
         {
-            Text = text;
-            _typed = null;
+            base.OnHandleCreated(e);
+            var info = new ComboBoxInfo { Size = Marshal.SizeOf(typeof(ComboBoxInfo)) };
+            if (GetComboBoxInfo(Handle, ref info) && info.List != IntPtr.Zero) _list.AssignHandle(info.List);
         }
 
-        public override object GetEditingControlFormattedValue(DataGridViewDataErrorContexts context) =>
-            _typed ?? base.GetEditingControlFormattedValue(context);
-
-        protected override void WndProc(ref Message m)
+        protected override void OnHandleDestroyed(EventArgs e)
         {
-            // Sent when the user picks, by an arrow key or a click, never for Windows' own selecting; and with no item selected
-            // as the list closes over text that is none, which is no pick.
-            if (m.Msg == WM_REFLECT_COMMAND && ((int)(long)m.WParam >> 16 & 0xFFFF) == CBN_SELCHANGE && SelectedIndex >= 0) _typed = null;
-            base.WndProc(ref m);
-        }
-
-        protected override void OnDropDown(EventArgs e)
-        {
-            base.OnDropDown(e);
-            _typedAtOpen = _typed;
-            _textAtOpen = _typed ?? Text;
-            // Windows selects once this returns.
-            BeginInvoke((Action)ShowTyped);
-        }
-
-        protected override void OnDropDownClosed(EventArgs e)
-        {
-            base.OnDropDownClosed(e);
-            // A click's pick is told of after the list has closed.
-            BeginInvoke((Action)ShowTyped);
-        }
-
-        private void ShowTyped()
-        {
-            if (_typed != null && Text != _typed) Show(_typed);
-        }
-
-        private void Show(string text)
-        {
-            SelectedIndex = -1;
-            Text = text;
-            SelectionStart = text.Length;
+            _list.ReleaseHandle();
+            base.OnHandleDestroyed(e);
         }
 
         protected override void OnTextUpdate(EventArgs e)
         {
             base.OnTextUpdate(e);
-            _typed = Text;
             EditingControlValueChanged = true;
             EditingControlDataGridView?.NotifyCurrentCellDirty(true);
+        }
+
+        /// <summary>The caret after the value where the grid does not ask for it selected (F2), as in a text cell.</summary>
+        public override void PrepareEditingControlForEdit(bool selectAll)
+        {
+            base.PrepareEditingControlForEdit(selectAll);
+            if (!selectAll) Select(Text.Length, 0);
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            _textAtOpen = Text;
+            base.OnDropDown(e);
         }
 
         /// <summary>
@@ -414,8 +388,12 @@ namespace mbi.platform.window
             if (keyData == Keys.Escape && DroppedDown)
             {
                 DroppedDown = false;
-                _typed = _typedAtOpen;
-                if (Text != _textAtOpen) Show(_textAtOpen);
+                if (Text != _textAtOpen)
+                {
+                    SelectedIndex = -1;
+                    Text = _textAtOpen;
+                    Select(Text.Length, 0);
+                }
                 return true;
             }
             if (keyData == Keys.Enter && DroppedDown) DroppedDown = false;
@@ -443,6 +421,39 @@ namespace mbi.platform.window
             }
             return base.EditingControlWantsInputKey(keyData, dataGridViewWantsInputKey);
         }
+
+        /// <summary>
+        /// The box's own list window. As the list opens or closes, and as the box is resized, Windows asks it for the first item
+        /// that starts with the text and puts that item in the text's place: 1 became 10. It is asked for the item that is the
+        /// text instead, so only an equal one is ever selected.
+        /// </summary>
+        private sealed class ExactList : NativeWindow
+        {
+            private const int LB_FINDSTRING = 0x018F;
+            private const int LB_FINDSTRINGEXACT = 0x01A2;
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == LB_FINDSTRING) m.Msg = LB_FINDSTRINGEXACT;
+                base.WndProc(ref m);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ComboBoxInfo
+        {
+            public int Size;
+            public int ItemLeft, ItemTop, ItemRight, ItemBottom;
+            public int ButtonLeft, ButtonTop, ButtonRight, ButtonBottom;
+            public int ButtonState;
+            public IntPtr Combo;
+            public IntPtr Item;
+            public IntPtr List;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetComboBoxInfo(IntPtr combo, ref ComboBoxInfo info);
     }
 
     /// <summary>
