@@ -355,6 +355,13 @@ namespace mbi.gallery
             yield return new Scenario(Surface, pack + "-issues", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, OpenIssues);
             yield return NoIssues(pack, theme);
+            // The Drawing tab with a type left out (#1439): P4's line is a link to its issue.
+            yield return new Scenario(Surface, pack + "-not-drawn", sizes, ShowMode.Modeless,
+                () => OpenChecked(theme, IssueTables(), Checks.Run), Checked, Markers, form =>
+                {
+                    Pick(form, RebarXContent.PileTypesPage);
+                    OpenDrawing(form);
+                });
             yield return RingsMissing(pack, theme);
             yield return new Scenario(Surface, pack + "-issues-long", sizes, ShowMode.Modeless,
                 () => OpenChecked(theme, CheckedTables(issues: false, runsEndInOneZone: true), Checks.Run), Checked, Markers, OpenIssues);
@@ -857,7 +864,7 @@ namespace mbi.gallery
         /// (#1438) gives what the host's does for RebarX's checks: the window's dispatcher, a log, a scheduler, the view's
         /// list of findings, its tabs and pages, and a redraw of the view.
         /// </summary>
-        private sealed class Context : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellValidation
+        private sealed class Context : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellLinks, IShellValidation
         {
             private readonly WindowView _view;
             private readonly Checks? _checks;
@@ -904,6 +911,8 @@ namespace mbi.gallery
             // full: a using of mbi.platform.drawing would make the file's Label (the control's) ambiguous with the scene's.
             public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption) => _view.CreateCanvas(caption);
             public ChoiceRow CreateChoiceRow(string label) => _view.CreateChoiceRow(label);
+
+            public LinkLine CreateLink(string text) => _view.CreateLink(text);
         }
 
         // What the window shows of the workbook and the account, at the open and at each redraw.

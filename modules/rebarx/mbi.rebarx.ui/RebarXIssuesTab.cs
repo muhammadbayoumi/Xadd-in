@@ -9,6 +9,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui
@@ -150,7 +151,7 @@ namespace mbi.rebarx.ui
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
                                                   _edits == null ? (Func<bool>)null : () => !Unread, ListWords,
-                                                  finding => new[] { IfItStands(finding) });
+                                                  finding => new[] { IfItStands(finding) }, NothingFoundText);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
@@ -158,6 +159,19 @@ namespace mbi.rebarx.ui
                 _list = list;
             }
             return list;
+        }
+
+        /// <summary>
+        /// Opens the tab on the first Error that stops a pile type's bars, for the Drawing tab's "Not drawn" line (#1439): its
+        /// row is current, in view and focused, as Supabase's home opens its advisor on the item pressed
+        /// (AdvisorSection.tsx@86c813ec:78-81). Where the list holds none, such as before the checks answer, the tab opens as
+        /// its button opens it.
+        /// </summary>
+        internal void ShowWhatStops(string mark)
+        {
+            _context.ShowTab(TabId);
+            FindingsList list = _list;
+            if (list != null && !list.IsDisposed) list.MoveTo(finding => RebarXFindings.StopsBarsOf(finding, mark));
         }
 
         /// <summary>
@@ -376,6 +390,24 @@ namespace mbi.rebarx.ui
         // The one table by its name, "Rings not checked", or how many there are.
         private string NotChecked(IReadOnlyList<string> tableIds) =>
             (tableIds.Count == 1 ? TableName(tableIds[0]) : tableIds.Count + " tables") + " not checked";
+
+        // The list's words where nothing was found but the checks ran without a table (#1823): the status item's, then where to
+        // look, as that page says why. Null where every table was read.
+        private string NothingFoundText()
+        {
+            IReadOnlyList<string> tables = _notRead();
+            if (tables == null || tables.Count == 0) return null;
+            bool pagesSayWhy = tables.All(PageSaysWhy);
+            if (tables.Count > 1) return "Not checked: " + string.Join(", ", tables.Select(TableName)) + "." + (pagesSayWhy ? " Each table's page says why." : string.Empty);
+            return NotChecked(tables) + "." + (pagesSayWhy ? " The " + _titleOf(_pageOf(tables[0])) + " page says why." : string.Empty);
+        }
+
+        // A table no page shows has none to say it, and Cage shows Pile types in place of its tables while there is no type.
+        private bool PageSaysWhy(string tableId)
+        {
+            string page = _pageOf(tableId);
+            return page != null && !(_cageShowsTypes() && string.Equals(page, RebarXContent.CagePage, StringComparison.Ordinal));
+        }
 
         // A table as the words name it: its caption on its page, else its page's title.
         private string TableName(string tableId)
