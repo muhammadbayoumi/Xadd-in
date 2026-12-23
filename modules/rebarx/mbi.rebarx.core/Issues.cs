@@ -529,6 +529,19 @@ namespace mbi.rebarx.core
             return new KeyValuePair<string, string>(key, Number(value));
         }
 
+        /// <summary>
+        /// A number the core computed, such as a length from two levels, without the noise of its arithmetic (#1508): one within
+        /// 1e-8 of a number of three decimals is written as that number, so (-2.5 - -16.6) x 1000 reads 14100 and not
+        /// 14100.000000000002; any other in the fewest digits that give it back. Never for a value the user gave: V-01 shows
+        /// what it refuses in every digit (<see cref="Pair(string, double)"/>). A length from levels of up to 10,000 m is less than
+        /// 2e-9 mm off.
+        /// </summary>
+        internal static KeyValuePair<string, string> Computed(string key, double value)
+        {
+            double clean = Math.Round(value, 3);
+            return new KeyValuePair<string, string>(key, (Math.Abs(value - clean) <= 1e-8 ? clean : value).ToString("R", CultureInfo.InvariantCulture));
+        }
+
         internal static KeyValuePair<string, string> Pair(string key, long value)
         {
             return new KeyValuePair<string, string>(key, Integer(value));
