@@ -599,8 +599,9 @@ namespace RebarX.UI.Tests.Drawing
             Point2 axis = section.Transform.ToPaper(new Point2(0, 0));
             Near(section.Paper.MinX + 87, axis.X);
             Near(section.Paper.MaxY - 88, axis.Y);
-            Bounds pile = OnPaper(section, section.Scene.Layers.SelectMany(l => l.Primitives));
-            Assert.True(section.Paper.Contains(pile), pile + " in " + section.Paper);
+            Bounds drawn = OnPaper(section, section.Scene.Layers.SelectMany(l => l.Primitives));
+            Assert.True(section.Paper.Contains(drawn), drawn + " in " + section.Paper);
+            Bounds pile = OnPaper(section, section.Scene.Layers.Single(l => l.Id == "concrete").Primitives);
             Near(section.Paper.MinX + 12, pile.MinX);
         }
 
