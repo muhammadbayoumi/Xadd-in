@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -27,6 +28,28 @@ namespace mbi.rebarx.ui.drawing
             if (mark == null) throw new ArgumentNullException(nameof(mark));
             return mark.Substring(mark.LastIndexOf('-') + 1);
         }
+
+        /// <summary>
+        /// Marks' numbers in a title: "05, 06", and three or more that follow one another as "03–06", so a pile of several
+        /// cages, with two spiral marks in each, keeps its title inside the details' box (#1222).
+        /// </summary>
+        internal static string Numbers(IEnumerable<string> marks)
+        {
+            string[] numbers = marks.Select(Number).ToArray();
+            var parts = new List<string>();
+            for (int first = 0, next; first < numbers.Length; first = next)
+            {
+                next = first + 1;
+                while (next < numbers.Length && Follows(numbers[next - 1], numbers[next])) next++;
+                if (next - first > 2) parts.Add(numbers[first] + "\u2013" + numbers[next - 1]);
+                else parts.AddRange(numbers.Skip(first).Take(next - first));
+            }
+            return string.Join(", ", parts);
+        }
+
+        private static bool Follows(string number, string next)
+            => int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int a)
+               && int.TryParse(next, NumberStyles.None, CultureInfo.InvariantCulture, out int b) && b == a + 1;
 
         /// <summary>
         /// A bar's label in the one form: the mark's number in brackets, then <paramref name="countAndBar"/> where it is given (such as

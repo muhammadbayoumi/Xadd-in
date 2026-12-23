@@ -149,6 +149,12 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// A crane that lifts every test's cage whole, mm: for a test of another rule on a cage longer than a stock bar, which
+        /// a blank limit makes in more than one (#1222).
+        /// </summary>
+        internal const double AnyCage = 200000;
+
+        /// <summary>
         /// The same project, built in code with the rows' places in the read, on BS 8666:2005 as its Settings row names it
         /// (#1555: a project built in code otherwise takes 2020, a new project's).
         /// </summary>
@@ -230,7 +236,7 @@ namespace RebarX.UI.Tests
     /// </summary>
     internal static class Cutting
     {
-        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock };
+        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock, PileRules.CageSplitByStock };
 
         public static bool Notice(Issue issue) => Rules.Contains(issue.RuleId);
 

@@ -663,7 +663,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, 24));
             PileInput input = PileInput.Read(Example.Workbook(Example.Settings(settings), types));
 
-            Issue issue = PileSchedule.Build(input.Project).Issues.Single();
+            Issue issue = Cutting.ButNotices(PileSchedule.Build(input.Project).Issues).Single();
             Assert.Equal(PileRules.ValueImpossible, issue.RuleId);
             Assert.Equal("Settings RebarX_Settings 5 '' Cover", Describe(input.Find(issue.Cells.Single())));
         }

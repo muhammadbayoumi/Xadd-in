@@ -30,7 +30,7 @@ namespace mbi.rebarx.core
         /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
         /// <c>48d, MIN. 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
         /// <item>the stock length;</item>
-        /// <item>the spiral's end turns, when the type has a spiral;</item>
+        /// <item>the spiral's end turns, when the type has a spiral, and what joins the spirals of two cages (#1222);</item>
         /// <item>the rings inside the longitudinal bars, when it has rings;</item>
         /// <item>the rounding step.</item>
         /// </list>
@@ -93,7 +93,7 @@ namespace mbi.rebarx.core
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
 
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
-            if (Has(type, BarRole.Spiral)) lines.Add(EndTurns(preferences.SpiralExtraTurns));
+            if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, type.Cages.Count > 1));
             if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
@@ -135,12 +135,27 @@ namespace mbi.rebarx.core
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 
-        /// <summary>The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>).</summary>
-        private static string EndTurns(double turns)
+        /// <summary>
+        /// The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>), and,
+        /// for a pile made in more than one cage, what the spirals do where two meet (<see cref="SpiralAtCageJoint"/>, #1222), so
+        /// that nobody takes the joint for an end.
+        /// </summary>
+        private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint)
         {
-            return turns > 0
-                ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+            double turns = preferences.SpiralExtraTurns, closing = preferences.SpiralJointTurns;
+            string ends = turns > 0
+                ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH "
                 : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
+            const string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.";
+            // Broken here, as the notes block holds about 100 characters on a line and does not wrap them.
+            if (joint && closing == 0)
+                return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps };
+            var lines = new List<string> { turns > 0 ? ends + "IS NOT AN END." : ends };
+            if (!joint) return lines;
+            lines.Add(" AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
+                      + (preferences.SpiralLapsAtJoint ? "AND" : "WITH NO LAP."));
+            if (preferences.SpiralLapsAtJoint) lines.Add(" " + laps);
+            return lines;
         }
 
         /// <summary>

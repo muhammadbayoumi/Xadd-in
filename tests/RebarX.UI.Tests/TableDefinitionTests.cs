@@ -289,9 +289,14 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
+                .Except(NotReadYet)
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
+
+        // #1222's two inputs the core holds before the workbook gives them: their Settings rows come in a PR of its own, which
+        // takes this list away.
+        private static readonly string[] NotReadYet = { PileTables.SpiralAtCageJoint, PileTables.MaxLiftedCageLength };
 
         [Fact]
         public void A_header_is_found_from_the_cores_names_and_nothing_else()

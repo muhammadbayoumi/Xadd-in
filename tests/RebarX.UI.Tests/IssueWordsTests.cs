@@ -149,7 +149,7 @@ namespace RebarX.UI.Tests
             Finding h25 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-02 ");
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", h25.Title);
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−101.3 kg a pile). Then the H20 bars on the"
                          + " 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar.", h25.Detail);
 
             // The H20 bars that go on change size at 22,000 and run down a lap, to 13,200 mm; that lap raised 1,200 mm, all of
@@ -169,7 +169,7 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−126.4 kg a pile). Then the H20 bar on the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−127.9 kg a pile). Then the H20 bar on the"
                          + " one line that stops at zone 2's end runs 12,500 mm, longer than one stock bar.", finding.Detail);
         }
 
@@ -183,7 +183,7 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−70.2 kg a pile). Then the H20 bars on the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−71.7 kg a pile). Then the H20 bars on the"
                          + " 20 lines that change size at zone 2's end run 12,500 mm, longer than one stock bar.", finding.Detail);
         }
 
@@ -195,7 +195,7 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−70.2 kg a pile). Then the H20 bars on the"
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−71.7 kg a pile). Then the H20 bars on the"
                          + " 20 lines that reach the bottom of the cage run 12,500 mm, longer than one stock bar.", finding.Detail);
         }
 
@@ -208,7 +208,7 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H32 bars by 575 mm, so that it runs from 9,425 to 11,345 mm (+24.1 kg a pile).", finding.Detail);
+                         + " H32 bars by 575 mm, so that it runs from 9,425 to 11,345 mm (+21.1 kg a pile).", finding.Detail);
         }
 
         [Fact]
@@ -581,18 +581,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Every_other_issue_keeps_its_rule_id_and_data()
+        public void An_issue_without_the_data_its_words_need_has_none()
         {
-            // A type with no pile: the core's P-03, an Info, which has no words yet (#296).
-            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
-                                                         Sheet.Read(RebarXTables.Piles));
-            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutPiles);
+            // K-04 with a length that is no number: the summary then writes its rule id and data (BbsSummaryTests).
+            Issue issue = HalfLap(CuttingKeys.Length, "long");
 
             Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
             Assert.False(IssueWords.TryWord(null, BarShapeReference.Bs8666Of2005, out title, out detail));
-            Assert.Equal("P-03 Info (type P1)", Single(workbook, PileRules.TypeWithoutPiles).Title);
         }
 
         // The window reads neither grade until #1132, so the findings are taken from the core and worded here (#1527, #1800).
@@ -611,7 +608,7 @@ namespace RebarX.UI.Tests
                     "The blank laps are those of f'c 32 MPa. Type a pair, such as C30/37, to give the cylinder's.")]
         public void A_grade_the_blank_laps_could_not_take_as_typed_has_words(string steel, string concrete, string title, string detail)
         {
-            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
+            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: Example.AnyCage),
                                           new PileTypeRow[0], new LongitudinalZoneRow[0], new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
             Issue issue = Assert.Single(PileSchedule.Build(project).Issues);
 
@@ -626,7 +623,7 @@ namespace RebarX.UI.Tests
                              + "Use longer stock, smaller bars or pairs.")]
         public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel, maxLiftedCageLength: Example.AnyCage),
                                           new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
                                           new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
                                           new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);

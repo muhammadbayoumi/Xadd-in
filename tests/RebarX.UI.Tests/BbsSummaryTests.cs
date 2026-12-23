@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
 using mbi.platform.editing;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
@@ -31,8 +33,9 @@ namespace RebarX.UI.Tests
             // under the To of the zone the run ends in.
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
                 "Every pile type is complete.",
+                ExampleCage,
                 ExampleLap,
             }, Lines());
         }
@@ -45,9 +48,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
-                "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 3, piles 24)",
+                ExampleCage,
+                "RebarX_PileTypes row 5, Pile count: P1's Pile count is 3, but Piles has 24 piles of that type. " + CountAdvice,
                 ExampleLap,
             }, Lines(types));
         }
@@ -74,8 +78,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "P1 is written without its rings: V-01.",
+                ExampleCage,
                 ExampleLap,
                 "RebarX_RingZones row 5, Bar: Bar is 0 mm; it must be 4 to 60 mm. P1's rings are left out. Correct Bar in Ring zones",
             }, Lines(rings));
@@ -103,9 +108,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 2",
+                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 3",
                 "Every pile type is complete.",
-                "RebarX_PileTypes row 5, Pile count: P-03 Info (type P1)",
+                ExampleCage,
+                "RebarX_PileTypes row 5, Pile count: P1 has no piles. Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles",
                 ExampleLap,
             }, Lines(types, piles));
         }
@@ -119,18 +125,14 @@ namespace RebarX.UI.Tests
         [InlineData("A 1", "A 1")]
         public void A_value_holding_a_separator_is_quoted(string mark, string written)
         {
-            // Two piles share the mark: the core's P-01 names it.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(mark, "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row(mark, "P1", 1003.6, 2000, -2.5, -20.5));
-
-            Assert.Contains(Lines(piles), l => l.Contains("P-01 Warning (pile " + written + ", count 2)"));
+            Assert.Equal("X-01 Warning (pile " + written + ", count 2)", Unworded(1, mark, "2"));
         }
 
         [Fact]
-        public void A_mark_typed_twice_counts_as_one_error_and_is_listed_by_its_message()
+        public void A_mark_typed_twice_counts_as_one_error_and_is_listed_once()
         {
-            // Two piles share the mark A1: the platform finds the key on each row, and the core cites both rows in one P-01.
+            // Two piles share the mark A1: the platform finds the key on each row, and the core cites both rows in one P-01, which
+            // tells it for both (#1851).
             // Only two piles name P1, which types 24 (P-06).
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
@@ -138,11 +140,12 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 1",
-                "RebarX_PileTypes row 5, Pile count: P-06 Warning (type P1, count 24, piles 2)",
+                "Errors 1 \u00B7 Warnings 1 \u00B7 Info 2",
+                ExampleCage,
+                "RebarX_PileTypes row 5, Pile count: P1's Pile count is 24, but Piles has 2 piles of that type. " + CountAdvice,
                 ExampleLap,
-                "RebarX_Piles row 5, Pile: The key 'A1' is also on row 6; P-01 Warning (pile A1, count 2) and 1 more cell",
-                "RebarX_Piles row 6, Pile: The key 'A1' is also on row 5",
+                "RebarX_Piles row 5, Pile: Pile A1 is on rows 5, 6 of Piles."
+                + " Each row is counted as a pile of its own. Correct Pile in Piles, or delete the extra rows",
             }, Lines(piles));
         }
 
@@ -155,7 +158,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(types);
 
-            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 1", lines[0]);
+            Assert.Equal("Errors 1 \u00B7 Warnings 0 \u00B7 Info 2", lines[0]);
         }
 
         [Fact]
@@ -167,9 +170,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_PileTypes, Pile count: The table has no column 'Pile count', so its cells are read as empty",
+                ExampleCage,
                 ExampleLap,
             }, Lines(types));
         }
@@ -177,13 +181,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void An_issue_on_three_cells_names_two_more_cells()
         {
-            // Three piles share the mark A1: one P-01 cites all three rows.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1007.2, 2000, -2.5, -20.5));
-
-            Assert.Contains(Lines(piles), l => l.EndsWith("P-01 Warning (pile A1, count 3) and 2 more cells", StringComparison.Ordinal));
+            Assert.Equal("X-01 Warning (pile A1, count 3) and 2 more cells", Unworded(3, "A1", "3"));
         }
 
         [Fact]
@@ -195,9 +193,10 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 1",
+                "Errors 0 \u00B7 Warnings 1 \u00B7 Info 2",
                 "Every pile type is complete.",
                 "RebarX_Settings row 5, Stock length: Stock length is 0 mm; 12,000 mm is used. It must be 1,000 to 30,000 mm. Correct Stock length in Settings",
+                ExampleCage,
                 ExampleLap,
             }, Lines(settings));
         }
@@ -205,15 +204,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_number_in_the_data_reads_as_typed_and_a_blank_as_empty()
         {
-            // One pile from -2.1 to -10.1 m, 8000 mm, shorter than its 18000 mm cage (P-05, with the levels in its data);
-            // and the Settings row has no stock length (V-01, value blank).
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.1, -10.1));
+            // The core writes a number so that it reads back the same, and a blank as NaN; and the Settings row has no stock
+            // length (V-01, value blank).
+            Assert.Equal("X-01 Warning (pile -2.1, count empty)", Unworded(1, "-2.1000000000000001", "NaN"));
             TableSnapshot settings = Example.Settings(Sheet.Row(null, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                                 "Pair as one bar", "From top with bottom ring", "One and a half"));
 
-            IReadOnlyList<string> lines = Lines(piles, settings);
+            IReadOnlyList<string> lines = Lines(settings);
 
-            Assert.Contains(lines, l => l.Contains("cutOff -2.1, toe -10.1,"));
             Assert.Contains(lines, l => l.Contains("Stock length is blank or not a number; 12,000 mm is used."));
         }
 
@@ -225,7 +223,8 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 2",
+                ExampleCage,
                 "RebarX_LongitudinalZones row 5: The key 'P1 / 1' is also on row 6",
                 "RebarX_LongitudinalZones row 5, Length: " + ExampleLapWords,
                 "RebarX_LongitudinalZones row 6: The key 'P1 / 1' is also on row 5",
@@ -240,8 +239,9 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(new[]
             {
-                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 1",
+                "Errors 1 \u00B7 Warnings 0 \u00B7 Info 2",
                 "RebarX_Settings: The table holds 2 rows; it must hold exactly one",
+                ExampleCage,
                 ExampleLap,
             }, Lines(settings));
         }
@@ -251,12 +251,7 @@ namespace RebarX.UI.Tests
         [InlineData("1e+20")]  // the G17 of its number is 1E+20: equal but for case
         public void A_mark_that_looks_like_a_number_is_written_as_typed(string mark)
         {
-            // Two piles share the mark.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(mark, "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row(mark, "P1", 1003.6, 2000, -2.5, -20.5));
-
-            Assert.Contains(Lines(piles), l => l.EndsWith("P-01 Warning (pile " + mark + ", count 2) and 1 more cell", StringComparison.Ordinal));
+            Assert.Equal("X-01 Warning (pile " + mark + ", count 2) and 1 more cell", Unworded(2, mark, "2"));
         }
 
         [Fact]
@@ -275,6 +270,21 @@ namespace RebarX.UI.Tests
 
         /// <summary>That notice as a summary line, under the To of the zone its run ends in.</summary>
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
+
+        /// <summary>The example's cage split in two (K-11, #1222), under the cage's length.</summary>
+        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1's cage is made in 2, 12,000 and 7,500 mm long."
+                                           + " One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral";
+
+        private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles";
+
+        // An issue with no words, on as many cells: every rule of the core has words (#1851), so one is made with a rule it lacks.
+        private static string Unworded(int cells, string pile, string count)
+        {
+            ConstructorInfo make = typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+            var data = new Dictionary<string, string> { ["pile"] = pile, ["count"] = count };
+            SourceRef[] on = Enumerable.Range(0, cells).Select(row => new SourceRef(PileTables.Piles, row, PileTables.Pile)).ToArray();
+            return BbsSummary.Item((Issue)make.Invoke(new object[] { "X-01", IssueSeverity.Warning, on, null, data }), BarShapeReference.Bs8666Of2005);
+        }
 
         private static IReadOnlyList<string> Lines(params TableSnapshot[] instead)
         {

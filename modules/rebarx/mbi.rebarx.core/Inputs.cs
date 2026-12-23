@@ -20,6 +20,12 @@ namespace mbi.rebarx.core
         public const double MaxCageLength = 200000;
 
         /// <summary>
+        /// The thickest pile cap the core accepts, mm: V-01 refuses a Thickness past it. A range that catches typing mistakes,
+        /// the core's own (no code sets it).
+        /// </summary>
+        public const double MaxCapThickness = 10000;
+
+        /// <summary>
         /// The largest pile diameter the core accepts, mm: V-01's range, the core's own, to catch typing mistakes. The window
         /// reads it too, so that it shows no CSL tube count for a diameter V-01 refuses (#1132).
         /// </summary>
@@ -106,6 +112,12 @@ namespace mbi.rebarx.core
         /// #1501).
         /// </summary>
         public const string BundleLapStagger = "BundleLapStagger";
+
+        /// <summary>Column: the longest cage the crane lifts alone, mm; blank takes the stock length (#1222).</summary>
+        public const string MaxLiftedCageLength = "MaxLiftedCageLength";
+
+        /// <summary>Column: the spiral where two cages meet (<see cref="mbi.rebarx.core.SpiralAtCageJoint"/>, #1222).</summary>
+        public const string SpiralAtCageJoint = "SpiralAtCageJoint";
 
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
@@ -477,6 +489,22 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// What joins the spirals of two cages where they meet (#1222, the owner's answers, issuecomment-7890875539 and
+    /// -7891110755). In each the upper cage's spiral reaches the foot of its main bars, and the lower cage's starts there.
+    /// </summary>
+    public enum SpiralAtCageJoint
+    {
+        /// <summary>The upper spiral runs on by one lap, and neither has closing turns there: the default, the owner's choice.</summary>
+        Lap = 0,
+
+        /// <summary>One and a half closing turns on each spiral, and no lap: the two meet end to end.</summary>
+        ClosingTurns = 1,
+
+        /// <summary>The lap, and one and a half closing turns on each spiral.</summary>
+        LapAndClosingTurns = 2,
+    }
+
+    /// <summary>
     /// The spiral's extra turns at its two ends, its top and its bottom; a change of pitch is no end (#231
     /// issuecomment-7550283817).
     /// </summary>
@@ -725,6 +753,8 @@ namespace mbi.rebarx.core
         /// <param name="bundleLapStagger">
         /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
         /// </param>
+        /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
+        /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
@@ -746,7 +776,9 @@ namespace mbi.rebarx.core
                                CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N,
                                BarsPastZoneChange barsPastZoneChange = BarsPastZoneChange.None,
                                double barsPastZoneChangeLength = double.NaN,
-                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps)
+                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps,
+                               double maxLiftedCageLength = double.NaN,
+                               SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -784,6 +816,8 @@ namespace mbi.rebarx.core
             BarsPastZoneChange = barsPastZoneChange;
             BarsPastZoneChangeLength = barsPastZoneChangeLength;
             BundleLapStagger = bundleLapStagger;
+            MaxLiftedCageLength = maxLiftedCageLength;
+            SpiralAtCageJoint = spiralAtCageJoint;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -1069,6 +1103,27 @@ namespace mbi.rebarx.core
 
         /// <summary>How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.</summary>
         public BundleLapStagger BundleLapStagger { get; internal set; }
+
+        /// <summary>
+        /// The longest cage the crane lifts alone, mm, the bars' projection counted (#1222); NaN when blank. A longer cage is made
+        /// in more, which <see cref="CageLimit"/> decides.
+        /// </summary>
+        public double MaxLiftedCageLength { get; internal set; }
+
+        /// <summary>What joins the spirals of two cages where they meet (#1222); a value outside the enum is refused.</summary>
+        public SpiralAtCageJoint SpiralAtCageJoint { get; internal set; }
+
+        /// <summary>Whether the upper of two cages' spirals laps the lower one's.</summary>
+        internal bool SpiralLapsAtJoint => SpiralAtCageJoint != SpiralAtCageJoint.ClosingTurns;
+
+        /// <summary>
+        /// The closing turns on each side of a cage joint: 1.5 where <see cref="SpiralAtCageJoint"/> asks for them, whatever
+        /// <see cref="SpiralEndTurns"/> says of the pile's own two ends, and none otherwise.
+        /// </summary>
+        internal double SpiralJointTurns => SpiralAtCageJoint == SpiralAtCageJoint.Lap ? 0 : 1.5;
+
+        /// <summary>The longest cage, mm: <see cref="MaxLiftedCageLength"/>, or the stock length where it is blank (#1222).</summary>
+        public double CageLimit => OrDefault(MaxLiftedCageLength, StockLength);
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>

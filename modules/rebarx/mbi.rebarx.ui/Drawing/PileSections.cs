@@ -61,13 +61,15 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A spiral zone's bars, in mark order: they end where the zone does, and start there or below it, since the first
-        /// turn is <see cref="PilePreferences.FirstTransverseBelowHead"/> below the pile head (#1561). A section and its detail
-        /// both read them here, so a cut above the first turn still shows its zone's spiral.
+        /// A spiral zone's bars, in mark order, as the core lists them on it (<see cref="CageZone.Marks"/>), those of every cage
+        /// it runs through (#1222). A section and its detail both read them here, so a cut above the first turn
+        /// (<see cref="PilePreferences.FirstTransverseBelowHead"/>, #1561) still shows its zone's spiral.
         /// </summary>
         internal static IEnumerable<ScheduleBar> SpiralBars(PileTypeSchedule type, SpiralZoneRow zone)
         {
-            return type.Bars.Where(b => b.Role == BarRole.Spiral && b.From >= zone.From && b.To == zone.To);
+            var marks = new HashSet<string>(type.Zones.Where(z => z.Table == PileTables.Spiral && z.From == zone.From && z.To == zone.To && z.Marks != null)
+                                                      .SelectMany(z => z.Marks), StringComparer.Ordinal);
+            return type.Bars.Where(b => marks.Contains(b.Mark));
         }
 
         /// <summary>Cuts a pile type's cross-sections along its cage and letters them in order.</summary>

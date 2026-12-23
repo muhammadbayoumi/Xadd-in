@@ -1,0 +1,236 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.rebarx.core;
+
+namespace mbi.rebarx.ui.results
+{
+    /// <summary>
+    /// The words of the findings on Piles, on Pile caps and on bundles that change from zone to zone (#1851), by the owner's
+    /// rule that the user sees the reason of every warning, change or omission (#1839 -7995607848): the title says what is wrong,
+    /// with the values typed; the line under it, what RebarX does and which cell to correct. The words are the session's own.
+    /// </summary>
+    internal static class PileWords
+    {
+        // The most kinds of length or thickness a title lists; the rest are counted.
+        private const int MostKinds = 4;
+
+        // The most piles named of each kind; the rest are counted, as KeyFaults counts rows.
+        private const int MostNames = 5;
+
+        /// <summary>The issue's title and line; false for a rule with no words here.</summary>
+        internal static bool TryWord(Issue issue, IssueWords.Reader data, PileProject project, Func<string, bool> drawn, out string title, out string detail)
+        {
+            title = null;
+            detail = null;
+            switch (issue.RuleId)
+            {
+                case PileRules.PileMarkRepeated:
+                    title = "Pile " + data.Text("pile") + " is on " + data.Text("count") + " rows of Piles.";
+                    detail = (OfTypesHeld(project, issue) ? "Each row is counted as a pile of its own. " : "") + "Correct Pile in Piles, or delete the extra rows.";
+                    return true;
+                case PileRules.PileWithoutMark:
+                {
+                    string type = data.Text("type");
+                    title = type.Length == 0 ? "A row of Piles has no Pile name." : "A pile of type " + type + " has no name.";
+                    detail = (Holds(project, type) ? "A pile with no name is still counted, but the key plan can't name it. " : "") + "Correct Pile in Piles.";
+                    return true;
+                }
+                case PileRules.TypeWithoutPiles:
+                    title = data.Text("type") + " has no piles.";
+                    detail = "Its bars are listed for one pile, and its totals are zero. Correct Pile count in Pile types, or add its piles to Piles.";
+                    return true;
+                case PileRules.PileCountDiffers:
+                {
+                    int piles = data.Count("count"), placed = data.Count("coordinates");
+                    title = data.Text("type") + " has " + Of(piles, "pile") + ", but " + (placed < piles ? "only " : "") + Whole(placed)
+                            + (placed == 1 ? " has" : " have") + " an Easting and a Northing.";
+                    detail = "A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
+                    return true;
+                }
+                case PileRules.LevelsDoNotHoldCage:
+                    Levels(issue, data, project, drawn, out title, out detail);
+                    return true;
+                case PileRules.TypedCountDiffers:
+                    title = data.Text("type") + "'s Pile count is " + Whole(data.Count("count")) + ", but Piles has "
+                            + Of(data.Count("piles"), "pile") + " of that type.";
+                    detail = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles.";
+                    return true;
+                case PileRules.PileLengthsDiffer:
+                    title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length", Names(project, issue, 2)) + ".";
+                    detail = "They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
+                    return true;
+                case PileRules.CapWithoutName:
+                    title = "A row of Pile caps has no Cap name.";
+                    detail = "A row with no name is left out, as no pile can name it. Correct Cap in Pile caps.";
+                    return true;
+                case PileRules.CapNameRepeated:
+                    title = "Cap " + data.Text("cap") + " is on " + data.Text("count") + " rows of Pile caps.";
+                    detail = (FirstThicknessHolds(project, data.Text("cap")) ? "The first row's Thickness is used. "
+                                                                             : "Only the first row counts, and its Thickness can't be used. ")
+                             + "Correct Cap in Pile caps, or delete the extra rows.";
+                    return true;
+                case PileRules.UnknownCap:
+                {
+                    string pile = data.Text("pile");
+                    title = (pile.Length == 0 ? "A pile with no name" : "Pile " + pile) + " names cap " + data.Text("cap")
+                            + ", which Pile caps does not hold.";
+                    detail = (OfTypesHeld(project, issue) ? "It is taken as a pile with no cap. " : "") + "Correct Cap in Piles, or add the cap to Pile caps.";
+                    return true;
+                }
+                case PileRules.CapThicknessesDiffer:
+                {
+                    title = data.Text("type") + "'s piles stand under caps of different thickness: " + Kinds(data, "thicknesses", "thickness", Names(project, issue, 1), "under ") + ".";
+                    // Of two as common, the core draws the one whose first pile comes first, which the issue does not name.
+                    List<KeyValuePair<double, int>> kinds = Read(data, "thicknesses", "thickness");
+                    int most = kinds.Count == 0 ? 0 : kinds.Max(k => k.Value);
+                    List<KeyValuePair<double, int>> common = kinds.Where(k => k.Value == most).ToList();
+                    detail = (!drawn(data.Text("type")) ? "" : common.Count == 1 ? "The drawings show " + Texts(kinds)[kinds.IndexOf(common[0])] + " mm, the thickness most of them have. "
+                                               : "The drawings show one of them, the one that comes first in Piles. ")
+                             + "Correct Cap in Piles, or give each thickness a pile type of its own.";
+                    return true;
+                }
+                case PileRules.BundleChange:
+                    Bundles(data, issue, out title, out detail);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        // P-05: a pile's toe is above its cut-off, or its cage and bottom cover are longer than the pile.
+        private static void Levels(Issue issue, IssueWords.Reader data, PileProject project, Func<string, bool> drawn, out string title, out string detail)
+        {
+            string name = data.Text("pile"), pile = name.Length == 0 ? "A pile with no name" : "Pile " + name;
+            if (data.Text("problem") == "toe")
+            {
+                title = pile + " has its Toe, " + Level(data.Number("toe")) + " m, above its Cut-off, " + Level(data.Number("cutOff")) + " m.";
+                detail = (Holds(project, data.Text("type")) && drawn(data.Text("type")) ? "Its cage is drawn as typed, but not checked against the pile, whose length is not known. " : "")
+                         + "Correct Cut-off or Toe in Piles.";
+                return;
+            }
+            string type = data.Text("type");
+            // The issue's last cell is where the bottom cover came from: the type's own, or Settings'.
+            bool settings = issue.Cells.Count > 0 && issue.Cells[issue.Cells.Count - 1].Table == PileTables.Settings;
+            double cage = data.Number("cage"), cover = data.Number("bottomCover"), length = data.Number("length");
+            string[] texts = Texts(new[] { length, cage + cover });
+            title = pile + " is " + texts[0] + " mm long, too short for " + type + "'s cage: it needs " + texts[1] + " mm.";
+            detail = (cover > 0 ? "That is a cage of " + data.Mm("cage") + " mm and a bottom cover of " + data.Mm("bottomCover") + " mm. " : "")
+                     + (drawn(type) ? "The cage is drawn as typed. " : "") + "Correct Cut-off or Toe in Piles, or Cage length " + (cover > 0 && !settings ? "or Bottom cover " : "")
+                     + "in Pile types" + (cover > 0 && settings ? ", or Bottom cover in Settings" : "") + ".";
+        }
+
+        // Whether the project has a pile type of that mark; a pile of any other is left out, which its own finding says (V-04).
+        private static bool Holds(PileProject project, string type)
+            => type.Length > 0 && (project == null || project.Types.Any(t => PileMarks.Comparer.Equals(PileMarks.Normalize(t.Mark), PileMarks.Normalize(type))));
+
+        // Whether every pile the issue is on is of a type the project has, so that it is counted.
+        private static bool OfTypesHeld(PileProject project, Issue issue)
+        {
+            if (project == null) return true;
+            var rows = new HashSet<int>(issue.Cells.Where(c => c.Table == PileTables.Piles).Select(c => c.Row));
+            return project.Piles.Where(p => rows.Contains(p.Row)).All(p => Holds(project, p.Type ?? ""));
+        }
+
+        // Whether the first row of a cap's name, the one that counts, has a thickness a cap can have (V-01 says where it has none).
+        private static bool FirstThicknessHolds(PileProject project, string cap)
+        {
+            PileCapRow first = project?.Caps.FirstOrDefault(c => PileMarks.Comparer.Equals(PileMarks.Normalize(c.Cap ?? ""), PileMarks.Normalize(cap)));
+            return first == null || (first.Thickness > 0 && first.Thickness <= PileTables.MaxCapThickness);
+        }
+
+        // Z-03: bars that go on past a zone's end cannot stay in their bundles, or change size there.
+        private static void Bundles(IssueWords.Reader data, Issue issue, out string title, out string detail)
+        {
+            string type = data.Text("type"), at = data.Mm("from") + " mm";
+            bool rings = issue.Blocks.Any(k => k.Kind == OutputKind.RingBars);
+            string left = type + "'s main bars" + (rings ? " and rings" : "") + " are left out. ";
+            if (data.Text("problem") == "size")
+            {
+                title = type + "'s main bars change size at " + at + ", where they are in bundles.";
+                detail = left + "Use one Bar size above and below, or single bars in both zones.";
+                return;
+            }
+            title = type + "'s bundles do not line up at " + at + ": " + Zone(data, "above") + " above and " + Zone(data, "below") + " below.";
+            detail = left + "Change the Count or Bars per bundle so that both zones have as many bundles.";
+        }
+
+        private static string Zone(IssueWords.Reader data, string side)
+        {
+            int count = data.Count(side), bundle = data.Count(side + "Bundle");
+            if (bundle < 1) data.Fail();
+            return bundle <= 1 ? Of(count, "single bar") : Of(count / bundle, "bundle") + " of " + Whole(bundle);
+        }
+
+        // "A1 is 9,100 mm; A2 and A3 are 12,000 mm": the piles of each length or thickness, from the smallest.
+        private static string Kinds(IssueWords.Reader data, string count, string value, IReadOnlyList<string> names, string under = "")
+        {
+            List<KeyValuePair<double, int>> kinds = Read(data, count, value);
+            string[] texts = Texts(kinds);
+            var said = kinds.Take(kinds.Count > MostKinds ? MostKinds - 1 : MostKinds)
+                            .Select((k, i) => Named(names, kinds.Take(i).Sum(b => b.Value), k.Value) + (k.Value == 1 ? " is " : " are ") + under + texts[i] + " mm").ToList();
+            if (kinds.Count > said.Count)
+            {
+                int rest = kinds.Skip(said.Count).Sum(k => k.Value);
+                said.Add(Whole(rest) + (rest == 1 ? " more is " : " more are up to ") + texts[kinds.Count - 1] + " mm");
+            }
+            return string.Join("; ", said);
+        }
+
+        // The names of the piles an issue cites, in its order, each pile by as many cells as given; null where the project does
+        // not hold them all, and an empty one for a pile with no name.
+        private static IReadOnlyList<string> Names(PileProject project, Issue issue, int cells)
+        {
+            if (project == null) return null;
+            Dictionary<int, string> names = project.Piles.GroupBy(p => p.Row).ToDictionary(g => g.Key, g => PileMarks.Normalize(g.First().Mark ?? ""));
+            string name;
+            var cited = issue.Cells.Where((c, i) => i % cells == 0).Select(c => names.TryGetValue(c.Row, out name) ? name : null).ToList();
+            return cited.Contains(null) ? null : cited;
+        }
+
+        // "A1, A2 and 7 more": a kind's piles by name, as concept v26 lists them, those with no name counted; "9" with no names.
+        private static string Named(IReadOnlyList<string> names, int from, int count)
+        {
+            if (names == null || names.Count < from + count) return Whole(count);
+            List<string> own = names.Skip(from).Take(count).Where(n => n.Length > 0).ToList(), said = own.Take(MostNames).ToList();
+            if (own.Count > MostNames) said.Add(Whole(own.Count - MostNames) + " more");
+            if (own.Count < count) said.Add(Whole(count - own.Count) + " with no name");
+            return IssueWords.And(said);
+        }
+
+        private static List<KeyValuePair<double, int>> Read(IssueWords.Reader data, string count, string value)
+        {
+            var kinds = new List<KeyValuePair<double, int>>();
+            int many = data.Count(count);
+            for (int i = 1; i <= many && !data.Failed; i++)
+                kinds.Add(new KeyValuePair<double, int>(data.Number(value + Whole(i)), data.Count("piles" + Whole(i))));
+            return kinds;
+        }
+
+        private static string[] Texts(IEnumerable<KeyValuePair<double, int>> kinds) => Texts(kinds.Select(k => k.Key).ToArray());
+
+        // Lengths in mm as the sheets print them, to a tenth; to as many places more as tell apart two that differ by less.
+        private static string[] Texts(double[] values)
+        {
+            string[] texts = null;
+            for (int places = 1; places <= 6; places++)
+            {
+                texts = values.Select(v => v.ToString("#,0." + new string('#', places), CultureInfo.InvariantCulture)).ToArray();
+                if (texts.Distinct(StringComparer.Ordinal).Count() == values.Length) break;
+            }
+            return texts;
+        }
+
+        // A level in m, to the millimetre, with the minus sign (U+2212) where it is below nought.
+        private static string Level(double value)
+        {
+            string text = value.ToString("0.000", CultureInfo.InvariantCulture);
+            return text[0] == '-' ? (char)0x2212 + text.Substring(1) : text;
+        }
+
+        private static string Of(int count, string thing) => Whole(count) + " " + thing + (count == 1 ? "" : "s");
+
+        private static string Whole(int value) => value.ToString("#,0", CultureInfo.InvariantCulture);
+    }
+}
