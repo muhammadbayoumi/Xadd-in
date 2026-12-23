@@ -142,14 +142,20 @@ namespace RebarX.UI.Tests
 
         // ---- The switch ----
 
-        /// <summary>A release leaves the inputs out and a Developer build shows them: the build's own answer, whichever this is.</summary>
+        /// <summary>
+        /// With nothing else deciding, as in the shipped add-in, a release leaves the inputs out and a Developer build shows
+        /// them: this build's own answer, read where the tables read it.
+        /// </summary>
         [Fact]
-        public void The_build_decides_the_switch()
+        public void The_build_decides_the_switch() => UnreadInputs.AsBuilt(Built);
+
+        private static void Built()
         {
+            Assert.False(AppContext.TryGetSwitch(RebarXTables.UnreadInputsSwitch, out _));
 #if DEBUG
-            Assert.True(RebarXTables.ShowsUnreadInputsByBuild);
+            Assert.True(RebarXTables.ShowsUnreadInputs);
 #else
-            Assert.False(RebarXTables.ShowsUnreadInputsByBuild);
+            Assert.False(RebarXTables.ShowsUnreadInputs);
 #endif
         }
 
