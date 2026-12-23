@@ -24,7 +24,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 2 | Choice P1, chosen | Segment |
 | 3 | Choice P2 | Segment |
 | 4 | Choice P3 | Segment |
-| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm · cage length 18000 mm · 2 piles · mass per pile 1728.3 kg» | ChoiceRow |
+| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm, [words pending #296] · cage length 18000 mm · 2 piles, [words pending #296] · mass per pile 1728.3 kg, [words pending #296]» | ChoiceRow |
 
 ## RebarX / clay-light-row-a-twelve-types, 1100x640 (RebarX-clay-light-row-a-twelve-types-1100x640.png)
 
@@ -202,7 +202,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 2 | Choice P1, chosen | Segment |
 | 3 | Choice P2 | Segment |
 | 4 | Choice P3 | Segment |
-| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm · cage length 18000 mm · 2 piles · mass per pile 1728.3 kg» | ChoiceRow |
+| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm, [words pending #296] · cage length 18000 mm · 2 piles, [words pending #296] · mass per pile 1728.3 kg, [words pending #296]» | ChoiceRow |
 
 ## RebarX / clay-light-row-b-twelve-types, 1100x640 (RebarX-clay-light-row-b-twelve-types-1100x640.png)
 
@@ -380,7 +380,7 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | 2 | Choice P1, chosen | Segment |
 | 3 | Choice P2 | Segment |
 | 4 | Choice P3 | Segment |
-| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm · cage length 18000 mm · 2 piles · mass per pile 1728.3 kg» | ChoiceRow |
+| 5 | The chosen type's line «P1 · Ø1200 mm · cover 75 mm, [words pending #296] · cage length 18000 mm · 2 piles, [words pending #296] · mass per pile 1728.3 kg, [words pending #296]» | ChoiceRow |
 
 ## RebarX / clay-light-row-c-twelve-types, 1100x640 (RebarX-clay-light-row-c-twelve-types-1100x640.png)
 

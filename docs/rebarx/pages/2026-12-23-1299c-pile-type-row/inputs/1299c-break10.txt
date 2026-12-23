@@ -1,0 +1,17 @@
+# the row's marks broken three ways at e0dae5d1, 2026-12-23T00:28Z
+=== R1 made: the row marks no type the tab leaves out  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn [140 ms]
+Failed!  - Failed:     1, Passed:    31, Skipped:     0, Total:    32, Duration: 7 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-4f1f7254
+=== R2 made: the row keeps the marks of the first read it worked out  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_row_marks_a_type_the_Drawing_tab_leaves_out_with_its_reason_and_takes_the_mark_off_once_it_is_drawn [161 ms]
+Failed!  - Failed:     1, Passed:    31, Skipped:     0, Total:    32, Duration: 7 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-54429653
+=== R3 made: the row marks the types of a read the Drawing tab draws nothing from  [tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage_]
+diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_line_shows_the_mass_Calculate_prints_while_a_block_table_is_refused_and_says_why_nothing_is_drawn [78 ms]
+Failed!  - Failed:     1, Passed:    31, Skipped:     0, Total:    32, Duration: 7 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-0bb2e261
+status after: 

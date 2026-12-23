@@ -7,7 +7,8 @@ head is fetched from refs/pull/N/head, and its own change, its head against its 
 is replayed onto <main> (git merge-tree --merge-base), so its hunks and this branch's lines are counted in the same file:
 <main>'s. A PR meets this branch in a file where a hunk of that replay, with its 3 lines of context, reaches a line this
 branch changes (git diff -U0 <main> <head>); 'apart' where none does. A file whose replay conflicts with <main> is marked
-so. Read-only on GitHub; locally it writes git objects and the worktree's FETCH_HEAD, and no ref.
+so. This branch's own PR, the one whose head is the worktree's branch, is left out, and the header names it. Read-only on
+GitHub; locally it writes git objects and the worktree's FETCH_HEAD, and no ref.
 """
 import datetime
 import json
@@ -62,14 +63,18 @@ run("git", "fetch", "-q", "origin", "main")
 github_main = git("rev-parse", "origin/main").strip()
 main = git("rev-parse", main).strip()
 head = git("rev-parse", head).strip()
+branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
 mine = [f for f in git("diff", "--name-only", main, head).splitlines() if f]
 mine_spans = {f: spans(git("diff", "-U0", main, head, "--", f)) for f in mine}
 
 prs = json.loads(run("gh", "pr", "list", "--repo", REPO, "--state", "open", "--limit", "300",
-                     "--json", "number,isDraft,headRefOid,title").stdout)
+                     "--json", "number,isDraft,headRefOid,headRefName,title").stdout)
+own = [p["number"] for p in prs if p["headRefName"] == branch]
 lines = []
 for pr in sorted(prs, key=lambda p: p["number"]):
     n = pr["number"]
+    if n in own:
+        continue
     run("git", "fetch", "-q", "origin", "refs/pull/%d/head" % n)
     pr_head = git("rev-parse", "FETCH_HEAD").strip()
     base = git("merge-base", github_main, pr_head).strip()
@@ -100,8 +105,9 @@ header = ("# open PRs on %s that change a file this branch changes (git diff --n
           "them at %s; each PR's own change (its head against its merge-base with main %s) is replayed onto %s (git "
           "merge-tree), and 'meets N' names each file where a hunk of it, with its 3 lines of context, reaches a line this "
           "branch changes (git diff -U0 %s %s), N the places: hunks that reach the same change of this branch are one; "
-          "'apart' where none does; made by open_prs.py"
-          % (REPO, main[:8], head[:8], when, github_main[:8], main[:8], main[:8], head[:8]))
+          "'apart' where none does; this branch's own PR (%s, head %s) is left out; made by open_prs.py"
+          % (REPO, main[:8], head[:8], when, github_main[:8], main[:8], main[:8], head[:8],
+             ", ".join("#%d" % n for n in own) or "none open", branch))
 with open(out, "w", encoding="utf-8", newline="\n") as fh:
     fh.write(header + "\n" + "".join(line + "\n" for line in lines))
 print(header)

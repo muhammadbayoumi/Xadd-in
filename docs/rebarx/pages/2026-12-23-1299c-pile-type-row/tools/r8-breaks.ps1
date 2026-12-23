@@ -1,8 +1,8 @@
 param([string]$Root, [string]$Out)
-# Stage 5 round 5's return to stage 4: the line's value looks broken eleven ways (r6_break.py), six in the row
-# (ChoiceRow.cs, run against ChoiceRowLookTests) and five in Cage's line (RebarXContent.cs, run against the Cage_line tests),
-# each on a hidden desktop, then the file checked out again. Each break's diff is shown first, so a red is trusted only
-# where the break landed.
+# Round 5's eleven breaks of the line's value looks, with their texts as they stand after round 6's stage 4 (r8_break.py):
+# six in the row (ChoiceRow.cs, run against ChoiceRowLookTests) and five in Cage's line (RebarXContent.cs, run against the
+# Cage_line tests), each on a hidden desktop, then the file checked out again. Each break's diff is shown first, so a red
+# is trusted only where the break landed.
 Set-Location $Root
 $S = '<scratchpad>/1299c'
 $runner = Join-Path $Root 'docs/platform/pages/2026-12-18-window-audit/hidden-test.ps1'
@@ -18,7 +18,7 @@ $plan = @(
 )
 $lines = @("# the line's value looks broken eleven ways at $sha, " + (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mmZ"))
 foreach ($p in $plan) {
-    $made = python -I "$S/r6_break.py" $p[1] $p[0] 2>&1 | Out-String
+    $made = python -I "$S/r8_break.py" $p[1] $p[0] 2>&1 | Out-String
     $lines += "=== " + $made.Trim() + "  [" + $p[2] + "]"
     $lines += "diff: " + ((git diff --numstat -- $p[1]) -join ' ')
     $text = & $runner -Spec $p[2] *>&1 | Out-String

@@ -1,5 +1,5 @@
-# #1299c break run 4: ChoiceRow.cs as before the glyph's fix (638676f4, the commit that added its test), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowGlyphTests, at b8ca0f4c but for that file, 2026-12-22T21:48Z; the file put back after; ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks
+# #1299c break run 4: ChoiceRow.cs as before the glyph's fix (638676f4, the commit that added its test), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRowGlyphTests, at e0dae5d1 but for that file, 2026-12-23T00:15Z; the file put back after; ChoiceRowLookTests.cs set aside for the run, as it tests the line's looks, which that row lacks
   Failed Platform.Tests.Window.ChoiceRowGlyphTests.Rows_made_at_once_on_several_threads_each_scale_the_error_glyph [1 s]
 Collection: ["InvalidOperationException: Object is currently in "···]
 Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 1 s - Platform.Tests.dll (net48)
-exit=1 desktop=mbi-capture-215f153d
+exit=1 desktop=mbi-capture-59d0472c

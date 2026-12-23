@@ -50,9 +50,9 @@ Read first:
   - zoom-*-focused.png, the focused choice at 6 times the pixels.
 
   The marker sheet is the page's section 4, and cap17/markers.md beside the page folder.
-- The mock-up's code: the worktree <worktree>, branch claude/vibrant-bardeen-840594 at b8ca0f4c. Its commits are wip commits on a study branch, with main merged in last at 63d013ef (main 0e05b212). ecac74f5 is the diagnosis' temporary logging, tagged DIAG1299c, and e731c0a3 takes it out again.
-  - `git diff 0e05b212 HEAD` shows the whole change against the main it holds.
-  - `git log --first-parent --oneline b39db2b0..HEAD` lists what came since round 5. `git diff 434e514f 1a5d3048` and `git show b8ca0f4c` are this study's own changes in that time; `git show --cc 583b917e` shows how main's first merge in that time was resolved (MakeBody and CageRow in RebarXContent.cs, and the tests that count a page body's parts); main's second, 63d013ef, merged with no conflict.
+- The mock-up's code: the worktree <worktree>, branch claude/vibrant-bardeen-840594. The mock's code is at b8ca0f4c; the branch's head, 53106b05, adds only the page's folder in docs (below), and its draft PR is #1651, which says it is not to merge and which GitHub marks as conflicting with main, for the one place above. Its commits are wip commits on a study branch, with main merged in last at 63d013ef (main 0e05b212). ecac74f5 is the diagnosis' temporary logging, tagged DIAG1299c, and e731c0a3 takes it out again.
+  - `git diff 0e05b212 b8ca0f4c` shows the whole change against the main it holds.
+  - `git log --first-parent --oneline b39db2b0..b8ca0f4c` lists what came since round 5. `git diff 434e514f 1a5d3048` and `git show b8ca0f4c` are this study's own changes in that time; `git show --cc 583b917e` shows how main's first merge in that time was resolved (MakeBody and CageRow in RebarXContent.cs, and the tests that count a page body's parts); main's second, 63d013ef, merged with no conflict.
 
   Where the code is:
   - the control: platform/mbi.platform/Window/ChoiceRow.cs (SetLine, Describe, Lay, the paint of the line; FontOf, ColourOf, KindOf);
@@ -76,4 +76,5 @@ Read first:
   - every RebarX window test at b8ca0f4c: 1299c-rebarx-r7.txt;
   - the open PRs that change a file this branch changes, and where each meets its lines (gh and git, 2026-12-22T22:21Z): 1299c-open-prs-r8.txt; the -r7 file (21:54Z, before #1605 merged) is superseded;
   - the same files under -583b917e names: this round's first runs, before main's #1630 and the row's part in the legend (superseded); under -ee9330e9 names: round 5's runs.
+- The page's folder in the repository, `docs/rebarx/pages/2026-12-23-1299c-pile-type-row/` at 53106b05: the page, its builder and edit files, every file the builder reads, the scripts that made them, and stages 2 to 5's record, saved under the owner's rule that every artifact goes to GitHub with its builder. Local folders are written as placeholders (`<scratchpad>`, `<notes>`, `<worktree>` and the like); the pictures are not there, and its README says how to make them again and how to build the page. The repository is public.
 - The design system is Supabase at pin 86c813ec. The profile says where its checkout is and how sources rank. Search it rather than recall it.

@@ -15,7 +15,7 @@ using Xunit;
 
 namespace RebarX.UI.Tests
 {
-    // THROWAWAY PROBE for #1299 stage 5 (cost), round 7: never committed.
+    // THROWAWAY PROBE for #1299 stage 5 (cost), round 7, the row after the merge of main 4f2c125b (#1654): never committed.
     public partial class RebarXEditingTests
     {
         [Fact]
@@ -34,32 +34,34 @@ namespace RebarX.UI.Tests
                 };
                 var store = new Store(rows);
                 Dictionary<TableSchema, ReadResult> reads = RebarXTables.All.ToDictionary(s => s, s => store.Tables.Read(s));
+                // The change's one read, as the content makes it once for each change and the result columns, the Drawing tab
+                // and the row share it (RebarXResults.ReadOf, #1654): the snapshot, PileInput.Read and PileSchedule.Build
+                // (RebarXRead.Of).
+                RebarXRead made = null;
+                var read = Time(() => made = RebarXRead.Of(reads, TextHasher.Instance));
+                Assert.True(made.Complete);
+                // On that read: the row's left-out list, with no scene drawn (PileDrawings.LeftOutOf); and every drawing made
+                // (PileDrawings.Draw), as the row had them made at each change before stage 5's first round, and as the
+                // Drawing tab makes them while it is open.
                 IReadOnlyList<PileLeftOut> left = null;
+                var leftOut = Time(() => left = PileDrawings.LeftOutOf(made.Schedule));
                 PileDrawings drawn = null;
-                var leftOut = Time(() =>
-                {
-                    WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
-                    left = PileDrawings.LeftOutOf(PileSchedule.Build(PileInput.Read(snapshot).Project));
-                });
-                var draw = Time(() =>
-                {
-                    WorkbookSnapshot snapshot = RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
-                    drawn = PileDrawings.Draw(PileSchedule.Build(PileInput.Read(snapshot).Project), snapshot.Fingerprint);
-                });
-                // The line's mass on a change (#1378 row 4): the sheet's split of the new schedule, made once for each
-                // schedule, and the chosen type's Mass per pile; the schedule itself is the change's own, timed above.
-                PileSchedule built = PileSchedule.Build(PileInput.Read(RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance)).Project);
+                var draw = Time(() => drawn = PileDrawings.Draw(made.Schedule, made.Snapshot.Fingerprint));
+                // The line's mass on a change, on a new read each time: the sheet's split, made once for each read
+                // (RebarXRead.IsWritten), and the first type's Mass per pile (BbsMasses.KgPerPile).
                 double? kg = null;
-                var mass = Time(() =>
+                var mass = TimeFresh(() => RebarXRead.Of(reads, TextHasher.Instance), fresh =>
                 {
-                    var sheetLeftOut = new HashSet<string>(BbsSchedule.Of(built).LeftOut.Select(l => l.Mark), PileMarks.Comparer);
-                    PileTypeSchedule first = built.Types[0];
-                    kg = sheetLeftOut.Contains(first.Mark) ? null : BbsMasses.KgPerPile(first);
+                    PileTypeSchedule first = fresh.Schedule.Types[0];
+                    kg = fresh.IsWritten(first) ? BbsMasses.KgPerPile(first) : null;
                 });
                 var choice = new List<double>();
                 var tables = new List<double>();
                 var line = new List<double>();
                 var bare = new List<double>();
+                var share = new List<double>();
+                var own = new List<double>();
+                string body = null;
                 With(store, rig =>
                 {
                     rig.Open(RebarXContent.CagePage);
@@ -99,8 +101,8 @@ namespace RebarX.UI.Tests
                         var runs = new[]
                         {
                             new ChoiceRowRun(mark), new ChoiceRowRun("\u00d8", "1200 mm"), new ChoiceRowRun("cover ", "75 mm"),
-                            new ChoiceRowRun("cage length ", "18000 mm"), new ChoiceRowRun(string.Empty, "20 piles", FallbackKind.Derived),
-                            new ChoiceRowRun("mass per pile ", "1650.6 kg", FallbackKind.Derived),
+                            new ChoiceRowRun("cage length ", "18000 mm"), new ChoiceRowRun(string.Empty, "20 piles", FallbackKind.Derived, TableEditorWords.Pending),
+                            new ChoiceRowRun("mass per pile ", "1650.6 kg", FallbackKind.Derived, TableEditorWords.Pending),
                         };
                         var sw = Stopwatch.StartNew();
                         typeRow.SetLine(runs);
@@ -121,8 +123,8 @@ namespace RebarX.UI.Tests
                             var runs = new[]
                             {
                                 new ChoiceRowRun(mark), new ChoiceRowRun("\u00d8", "1200 mm"), new ChoiceRowRun("cover ", "75 mm"),
-                                new ChoiceRowRun("cage length ", "18000 mm"), new ChoiceRowRun(string.Empty, "20 piles", FallbackKind.Derived),
-                                new ChoiceRowRun("mass per pile ", "1650.6 kg", FallbackKind.Derived),
+                                new ChoiceRowRun("cage length ", "18000 mm"), new ChoiceRowRun(string.Empty, "20 piles", FallbackKind.Derived, TableEditorWords.Pending),
+                                new ChoiceRowRun("mass per pile ", "1650.6 kg", FallbackKind.Derived, TableEditorWords.Pending),
                             };
                             var sw = Stopwatch.StartNew();
                             typeRow.SetLine(runs);
@@ -134,15 +136,53 @@ namespace RebarX.UI.Tests
                     {
                         told.SetValue(typeRow, legend);
                     }
+                    // The row's share of a change, as the content's change handler makes it (RebarXContent.OnModelChanged): new
+                    // reads of the same tables, and their one read made first, untimed, as the result columns make it while Cage
+                    // shows (RecomputeResults); then the Drawing tab's refill, which with its body not made only forgets its read
+                    // (RebarXDrawingTab.Refill), and the row's update (RebarXContent.ShowTypeRow: the new read's left-out list,
+                    // SetChoices, the chosen type's line with its mass per pile, the sheet's split made once for the read,
+                    // SetLine, the legend line made again). Then the same update with the read kept, the row's own share alone.
+                    BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+                    MethodInfo show = typeof(RebarXContent).GetMethod("ShowTypeRow", hidden);
+                    FieldInfo readsField = typeof(RebarXContent).GetField("_reads", hidden);
+                    var results = (RebarXResults)typeof(RebarXContent).GetField("_results", hidden).GetValue(rig.Content);
+                    var drawing = (RebarXDrawingTab)typeof(RebarXContent).GetField("_drawing", hidden).GetValue(rig.Content);
+                    var held = (IReadOnlyDictionary<TableSchema, ReadResult>)readsField.GetValue(rig.Content);
+                    body = typeof(RebarXDrawingTab).GetField("_body", hidden).GetValue(drawing) == null ? "not made" : "made";
+                    string chosen = rig.Content.CageType;
+                    for (int r = 0; r < 10; r++)
+                    {
+                        Dictionary<TableSchema, ReadResult> changed = held.ToDictionary(p => p.Key, p => p.Value);
+                        readsField.SetValue(rig.Content, changed);
+                        Assert.True(results.ReadOf(changed).Complete);
+                        var sw = Stopwatch.StartNew();
+                        drawing.Refill(changed);
+                        show.Invoke(rig.Content, null);
+                        sw.Stop();
+                        if (r > 0) share.Add(sw.Elapsed.TotalMilliseconds);
+                    }
+                    for (int r = 0; r < 10; r++)
+                    {
+                        var sw = Stopwatch.StartNew();
+                        show.Invoke(rig.Content, null);
+                        sw.Stop();
+                        if (r > 0) own.Add(sw.Elapsed.TotalMilliseconds);
+                    }
+                    Assert.Equal(chosen, rig.Content.CageType);
+                    Assert.Contains(typeRow.Line, part => part.Description == TableEditorWords.Pending);
                 });
                 lines.Add("types=" + n + " piles=" + (n * 20) + " drawn=" + drawn.Types.Count + " leftOut=" + left.Count
                           + ": choice " + Stats(choice) + "; its three tables alone (ShowOnly) " + Stats(tables)
                           + "; its line alone (SetLine, the legend line made again with it) " + Stats(line)
-                          + "; its line without the legend (SetLine, the legend unhooked) " + Stats(bare) + "; change, Drawing tab shut (LeftOutOf) " + Stats(leftOut)
-                          + "; change, as before (Draw) " + Stats(draw)
-                          + "; change, the line's mass (BbsSchedule.Of, KgPerPile) " + Stats(mass) + " kg=" + (kg.HasValue ? kg.Value.ToString("0.0") : "null"));
+                          + "; its line without the legend (SetLine, the legend unhooked) " + Stats(bare)
+                          + "; change, the content's one read (RebarXRead.Of) " + Stats(read)
+                          + "; change, the row's left-out list (LeftOutOf) " + Stats(leftOut)
+                          + "; change, every drawing (Draw) " + Stats(draw)
+                          + "; change, the line's mass (IsWritten, KgPerPile) " + Stats(mass) + " kg=" + (kg.HasValue ? kg.Value.ToString("0.0") : "null")
+                          + "; change, the row's share (Refill, ShowTypeRow, on the change's read; Drawing tab body " + body + ") " + Stats(share)
+                          + "; the row's own share (ShowTypeRow, the read kept) " + Stats(own));
             }
-            File.WriteAllLines(@"<scratchpad>/1299c\cost10.txt", lines);
+            File.WriteAllLines(@"<scratchpad>/1299c\cost12.txt", lines);
         }
 
         private static List<double> Time(Action act)
@@ -153,6 +193,22 @@ namespace RebarX.UI.Tests
             {
                 var sw = Stopwatch.StartNew();
                 act();
+                sw.Stop();
+                times.Add(sw.Elapsed.TotalMilliseconds);
+            }
+            return times;
+        }
+
+        // Times act on a new value each run, made untimed: a cache the value keeps is then met empty, as on a change.
+        private static List<double> TimeFresh<T>(Func<T> make, Action<T> act)
+        {
+            act(make());
+            var times = new List<double>();
+            for (int r = 0; r < 9; r++)
+            {
+                T fresh = make();
+                var sw = Stopwatch.StartNew();
+                act(fresh);
                 sw.Stop();
                 times.Add(sw.Elapsed.TotalMilliseconds);
             }

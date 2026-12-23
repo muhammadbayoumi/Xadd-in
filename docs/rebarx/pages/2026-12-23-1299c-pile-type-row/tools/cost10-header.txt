@@ -1,8 +1,0 @@
-# #1299 stage 5 round 6, again after #1630: cost, Release build, median of 9 runs (throwaway probe in tests/RebarX.UI.Tests, never committed), at SHA (main 0e05b212 merged in, with #1630), WHEN
-# choice = a press on a choice through to ChooseCageType (the three zone tables filtered again, their empty words, the row's line with each value's kind and the type's mass per pile, and the page's legend line made again with the line's kinds, #1596), nine presses after one untimed;
-# its three tables alone = the three zone tables shown again with one type's zones, as ChooseCageType asks them (TableView.ShowOnly), ten times, the first left out;
-# its line alone = the row's line laid out again, six parts, two of them derived (ChoiceRow.SetLine), and the page's legend line made again with it (#1596), ten times, the first left out;
-# its line without the legend = the same with the legend line unhooked from the row (its KindsChanged handlers taken off for these runs and put back after), ten times, the first left out;
-# change, Drawing tab shut = RebarXDrawingTab.LeftOut on new reads: snapshot, PileInput.Read, PileSchedule.Build, PileDrawings.LeftOutOf;
-# change, as before = the same with PileDrawings.Draw (every scene), which the row cost at each change before stage 5's first round;
-# change, the line's mass = on the change's schedule, already built: the sheet's split (BbsSchedule.Of(schedule).LeftOut, as a set of marks), made once for each schedule, and the first type's BbsMasses.KgPerPile; kg = that mass.

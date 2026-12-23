@@ -1,28 +1,28 @@
-# the row's part in the page's legend line broken four ways at b8ca0f4c, 2026-12-22T21:56Z
+# the row's part in the page's legend line broken four ways at e0dae5d1, 2026-12-23T00:23Z
 === M1 made: the legend never told of a new line  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
 diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
-  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [11 ms]
-Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 973 ms - Platform.Tests.dll (net48)
-exit=1 desktop=mbi-capture-b6257dea
+  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [19 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-44263027
 === M1 made: the legend never told of a new line  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_legend|FullyQualifiedName~PageBodyTests.A_pages_legend]
 diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
   Failed RebarX.UI.Tests.RebarXEditingTests.Cage_legend_names_the_kinds_the_line_shows_at_each_choice_and_after_a_Recognize [3 s]
 Failed!  - Failed:     1, Passed:     2, Skipped:     0, Total:     3, Duration: 3 s - RebarX.UI.Tests.dll (net48)
-exit=1 desktop=mbi-capture-d17782a5
+exit=1 desktop=mbi-capture-1fd019f1
 === M2 made: an inherited part with no value named in the legend  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
 diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
-  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [11 ms]
-Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
-exit=1 desktop=mbi-capture-8b40fa29
+  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [15 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-44208791
 === M3 made: a typed value named as derived  [tests/Platform.Tests::FullyQualifiedName~ChoiceRowLook]
 diff: 1	1	platform/mbi.platform/Window/ChoiceRow.cs
-  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [18 ms]
-Failed!  - Failed:     1, Passed:     8, Skipped:     0, Total:     9, Duration: 1 s - Platform.Tests.dll (net48)
-exit=1 desktop=mbi-capture-e70718f6
+  Failed Platform.Tests.Window.ChoiceRowLookTests.The_row_tells_the_page_s_legend_which_kinds_its_line_shows_after_each_line [21 ms]
+Failed!  - Failed:     1, Passed:     9, Skipped:     0, Total:    10, Duration: 1 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-5a5381d7
 === M4 made: Cage's legend made without the row  [tests/RebarX.UI.Tests::FullyQualifiedName~Cage_legend|FullyQualifiedName~PageBodyTests.A_pages_legend]
 diff: 1	1	modules/rebarx/mbi.rebarx.ui/RebarXContent.cs
-  Failed RebarX.UI.Tests.PageBodyTests.A_pages_legend_sits_above_its_first_table_and_names_the_kinds_its_tables_show [164 ms]
-  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_legend_names_the_kinds_the_line_shows_at_each_choice_and_after_a_Recognize [3 s]
-Failed!  - Failed:     2, Passed:     1, Skipped:     0, Total:     3, Duration: 3 s - RebarX.UI.Tests.dll (net48)
-exit=1 desktop=mbi-capture-ed012453
+  Failed RebarX.UI.Tests.RebarXEditingTests.Cage_legend_names_the_kinds_the_line_shows_at_each_choice_and_after_a_Recognize [4 s]
+  Failed RebarX.UI.Tests.PageBodyTests.A_pages_legend_sits_above_its_first_table_and_names_the_kinds_its_tables_show [212 ms]
+Failed!  - Failed:     2, Passed:     1, Skipped:     0, Total:     3, Duration: 4 s - RebarX.UI.Tests.dll (net48)
+exit=1 desktop=mbi-capture-90f0d3b4
 status after: 

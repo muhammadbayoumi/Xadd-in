@@ -1228,5 +1228,95 @@
   "ratio": 5.17,
   "needs": 4.5,
   "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "A",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#141413",
+  "bg": "#FAF9F5",
+  "ratio": 17.5,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.light",
+  "look": "B",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#141413",
+  "bg": "#FAF9F5",
+  "ratio": 17.5,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "A",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#FAF9F5",
+  "bg": "#262624",
+  "ratio": 14.39,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "clay.dark",
+  "look": "B",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#FAF9F5",
+  "bg": "#262624",
+  "ratio": 14.39,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "A",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#030303",
+  "bg": "#FDFDFD",
+  "ratio": 20.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.light",
+  "look": "B",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#030303",
+  "bg": "#FDFDFD",
+  "ratio": 20.28,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "A",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#EDEFEE",
+  "bg": "#131413",
+  "ratio": 15.99,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "supabase.dark",
+  "look": "B",
+  "pair": "a typed value on the line (foreground) on the ground",
+  "fg": "#EDEFEE",
+  "bg": "#131413",
+  "ratio": 15.99,
+  "needs": 4.5,
+  "passes": true
+ },
+ {
+  "theme": "contrast (this machine)",
+  "look": "A",
+  "pair": "a typed value on the line (WindowText) on Window",
+  "fg": "#000000",
+  "bg": "#FFFFFF",
+  "ratio": 21.0,
+  "needs": 4.5,
+  "passes": true
  }
 ]
