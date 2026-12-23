@@ -73,6 +73,10 @@ namespace mbi.rebarx.ui.drawing
         // whose top is 1.4 mm down (DiameterUnderMm less FigureRoomMm), or over the elevation's name, whose capitals start 6.9 mm down.
         private const double OverDiameterMm = -0.5, OverNameMm = 5.2;
 
+        // Where a callout's line would meet the toe detail's leader, 2.2 mm under the toe (ToeDetailScene.OnElevation): from its capitals'
+        // foot on the leader to their top on it, and a quarter of a millimetre clear of it both ways.
+        private const double OnLeaderFromMm = 0.2, OnLeaderToMm = 4.2;
+
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
         private const double FigureWidth = 0.85;
 
@@ -619,12 +623,17 @@ namespace mbi.rebarx.ui.drawing
                                          Math.Max(length - CoverOverFoot, length / 2), face - type.Cover));
             }
 
-            // Only where the column would run into what is written under the toe, the diameter or the elevation's name, do its
+            // Only where the column would run into what stands under the toe, the diameter, the toe detail's leader or the elevation's name, do its
             // callouts leave one another room over the foot: that can slope a leader that would run level (the review of #1874).
-            List<Primitive> Column(bool tight, out double end)
-                => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot, across, down, tight, out end);
-            List<Primitive> column = Column(false, out double last);
-            return last <= toe + (nameDown ? OverDiameterMm : OverNameMm) * down ? column : Column(true, out _);
+            List<Primitive> Column(bool tight)
+                => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot, across, down, tight);
+            bool Meets(Label line)
+            {
+                double under = (-line.Anchor.Y * 1000 - toe) / down;      // mm of paper under the toe
+                return under > (nameDown ? OverDiameterMm : OverNameMm) || under > OnLeaderFromMm && under < OnLeaderToMm;
+            }
+            List<Primitive> column = Column(false);
+            return column.OfType<Label>().Any(Meets) ? Column(true) : column;
         }
 
         /// <summary>
@@ -646,9 +655,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
         /// <param name="tight">Whether each callout leaves the ones after it their room over the foot.</param>
-        /// <param name="end">How far down the column's lowest line stands, mm.</param>
         private static List<Primitive> Placed(IEnumerable<Callout> callouts, double face, IReadOnlyList<SectionCut> cuts, double above,
-                                              double length, double foot, double across, double down, bool tight, out double end)
+                                              double length, double foot, double across, double down, bool tight)
         {
             double pitch = CalloutPitchMm * down, clear = ClearMm * down;                                                // mm down
             double bend = face + (CutBandMm + CalloutBendInMm) * across, text = face + (CutBandMm + CalloutTextInMm) * across;
@@ -668,7 +676,6 @@ namespace mbi.rebarx.ui.drawing
             // The lowest each callout's first line may stand for it and those after it to end over the foot, from the last one up.
             var latest = new Dictionary<Callout, double>();
             double under = foot;
-            end = 0;
             foreach (Callout callout in Enumerable.Reverse(column).Where(c => tight && !c.Inner.HasValue && c.Preferred <= length))
             {
                 int lines = callout.Lines.Length;
@@ -732,7 +739,6 @@ namespace mbi.rebarx.ui.drawing
                     primitives.Add(new Polyline(callout.Entity, new[] { Place(callout.Inner.Value, dotAt), Place(dotX, dotAt) }, false, leader));
                 taken.Add((Math.Min(textAt, dotAt), Math.Max(textAt + span, dotAt)));
                 low = textAt + span + pitch;
-                end = Math.Max(end, textAt + span);
             }
 
             return primitives;

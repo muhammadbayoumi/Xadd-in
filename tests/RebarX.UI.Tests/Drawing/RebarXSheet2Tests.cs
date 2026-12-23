@@ -769,7 +769,7 @@ namespace RebarX.UI.Tests.Drawing
 
         [Theory]
         // A bar size that changes near the cage's foot: the last bar's callout and its lap's stand over the foot, clear of one another
-        // and of the diameter, which stands right under it on a thin cap (the review of #1874).
+        // of the diameter, which stands right under it on a thin cap, and of the toe detail's leader (the reviews of #1874).
         [InlineData(30000.0, 1000.0, 800.0)]
         [InlineData(45000.0, 2000.0, 800.0)]
         [InlineData(45000.0, 1000.0, 800.0)]
@@ -777,6 +777,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(60000.0, 1000.0, 800.0)]
         [InlineData(60000.0, 500.0, 1500.0)]
         [InlineData(30000.0, 1000.0, 1500.0, 100.0)]
+        [InlineData(30000.0, 2000.0, 1500.0, 100.0)]
+        [InlineData(20000.0, 1000.0, 1500.0, 100.0)]
         [InlineData(60000.0, 1000.0, 800.0, 100.0)]
         [InlineData(45000.0, 2000.0, 800.0, 100.0)]
         public void Sheet2_Elevation_KeepsItsCalloutsOverTheCagesFoot(double cage, double last, double cap, double below = 0)
@@ -793,6 +795,9 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(callouts, l => Assert.True(l.Anchor.Y * 1000 >= -cage - 1, l.Text + " stands under the cage's foot."));
             double[] levels = callouts.Select(l => view.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
             Assert.All(levels.Zip(levels.Skip(1), (low, high) => high - low), gap => Assert.True(gap > 1.4 * RebarXSheet2.TextMm, "Two callouts' lines meet."));
+            double leader = view.Scene.Layers.Single(l => l.Id == "detail-box.toe").Primitives.OfType<Polyline>().Last().Points.Select(p => view.Transform.ToPaper(p).Y).Max();
+            Assert.All(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.StartsWith("BOTTOM", StringComparison.Ordinal)),
+                       l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - leader) > RebarXSheet2.TextMm / 2, "The toe detail's leader runs through " + l.Text + "."));
         }
 
         [Fact]
