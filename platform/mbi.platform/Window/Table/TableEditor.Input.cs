@@ -384,7 +384,7 @@ namespace mbi.platform.window
             // keeps the blank.
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
-            if (e.Control is ComboBox choice) AskForNativeField(choice);
+            if (e.Control is ComboBox choice) TakeText(choice);
             // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
             // event, so each cell sets it here.
@@ -392,6 +392,28 @@ namespace mbi.platform.window
             ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
             bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
             e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
+        }
+
+        /// <summary>
+        /// Lets a list cell's box take text (#1718). Windows opens it as a fixed list, where typing picks the nearest item and
+        /// what matches none is dropped without a word: 28 stored 20. The text typed is the value, checked as any cell's is when
+        /// the user leaves it: a schema's choice column refuses a value it lacks, and a list column marks it (<see cref="SetList"/>).
+        /// The list still opens with F4, Alt+Down and the arrow.
+        /// </summary>
+        private void TakeText(ComboBox choice)
+        {
+            choice.DropDownStyle = ComboBoxStyle.DropDown;
+            AskForNativeField(choice);
+            // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
+            string header = Columns[CurrentCell.ColumnIndex].Name;
+            choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
+        }
+
+        // Windows tells the grid of an item picked, not of text typed.
+        private void OnChoiceTextTyped(object sender, EventArgs e)
+        {
+            if (sender is IDataGridViewEditingControl editing) editing.EditingControlValueChanged = true;
+            NotifyCurrentCellDirty(true);
         }
 
         /// <summary>

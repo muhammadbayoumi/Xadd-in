@@ -507,6 +507,87 @@ namespace Platform.Tests.Hosting
             });
         }
 
+        [Theory]
+        [InlineData("16", 0, 16)]
+        [InlineData("25", 0, 25)]
+        [InlineData("25", 1200, 25)]
+        [InlineData("12", 1200, 12)]
+        [InlineData("14", 0, 14)]
+        [InlineData("28", 0, 28)]
+        public void A_value_typed_in_a_list_cell_is_stored_as_typed_at_any_speed(string typed, int pause, int stored)
+        {
+            // #1718: Windows' fixed list took the nearest item: 14 stored 10, 28 stored 20, and 25 with a second between its
+            // digits stored 20, all without a word. 14 and 28 are on no list: they are kept, with the list's warning.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                foreach (char digit in typed)
+                {
+                    Assert.Empty(Type(digit.ToString()));
+                    if (pause > 0) System.Threading.Thread.Sleep(pause);
+                }
+                Assert.Empty(Press(Keys.Enter));
+
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(14), grid.Rows[1].Cells["Length"].Value);
+                bool listed = Bars.Contains(typed);
+                Assert.Equal(listed ? string.Empty : "Warning: " + typed + " is not a bar size.", grid.Rows[0].Cells["Length"].ErrorText);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void A_value_typed_in_a_list_cell_is_kept_on_Tab_and_when_another_cell_is_clicked()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Assert.Empty(Type("28"));
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal(CellValue.FromNumber(28), grid.Rows[0].Cells["Length"].Value);
+
+                ClickCell(grid, 1, "Length");
+                Assert.Empty(Type("18"));
+                ClickCell(grid, 0, "Pile");
+                Assert.Equal(CellValue.FromNumber(18), grid.Rows[1].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void A_list_cell_still_opens_its_list_by_key_and_takes_the_item_picked()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Assert.Empty(Press(Keys.F4));
+                var box = Assert.IsAssignableFrom<ComboBox>(grid.EditingControl);
+                Assert.True(box.DroppedDown);
+                Assert.Empty(Press(Keys.Down)); // from 12, the value held, to 16
+                Press(Keys.Enter); // its character goes to the closed box, as Escape's does
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(1, grid.CurrentCell.RowIndex);
+                Assert.Equal(CellValue.FromNumber(16), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void Escape_takes_back_what_was_typed_in_a_list_cell()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Assert.Empty(Type("28"));
+                Press(Keys.Escape); // the character Escape makes goes on to Excel once the box is closed, as for a text cell
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(CellValue.FromNumber(12), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        private static readonly string[] Bars = { "10", "12", "16", "20", "25" };
+
         // A column the window works out from Length, read-only as every derived column is.
         private static DerivedColumn Twice() =>
             new DerivedColumn("Twice", "Length", rows => rows.Select(r => CellValue.Empty).ToList());
