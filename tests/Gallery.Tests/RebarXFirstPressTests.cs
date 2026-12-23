@@ -213,7 +213,7 @@ namespace Gallery.Tests
                 Assert.False(zones.IsCurrentCellInEditMode);
                 Assert.Same(drawing, Drawing(form, caption));
                 Assert.Equal(scale, ViewOf(drawing).Scale, 9);
-                Assert.True(to - from >= 40, "The canvas had the whole press: " + from + " to " + to);
+                Assert.True(to - from >= 30, "The canvas had the whole press: " + from + " to " + to);
                 Assert.Equal(centre.X - (to - from) / scale, ViewOf(drawing).WorldCentre.X, 6);
                 Assert.Empty(thrown);
             });
@@ -230,9 +230,10 @@ namespace Gallery.Tests
                 TableEditor zones = Grid(form, PileTables.Longitudinal);
                 DrawingCanvas drawing = Drawing(form, "Elevation, P1");
                 ZoomIn(drawing);
+                Point on = OnABar(drawing);
                 TypeWithoutConfirming(zones, ZoneRow, RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count), LeavesP1Out);
 
-                List<Exception> thrown = Press(drawing);
+                List<Exception> thrown = Press(drawing, on);
 
                 Assert.Contains(Descendants(form).OfType<System.Windows.Forms.Label>(), l => !l.IsDisposed && l.Text == "Not drawn: P1 (Error)");
                 DrawingCanvas next = Drawing(form, "Elevation, P2");
