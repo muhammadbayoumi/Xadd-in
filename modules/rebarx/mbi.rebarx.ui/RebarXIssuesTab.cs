@@ -397,11 +397,16 @@ namespace mbi.rebarx.ui
         {
             IReadOnlyList<string> tables = _notRead();
             if (tables == null || tables.Count == 0) return null;
-            if (tables.Count > 1) return "Not checked: " + string.Join(", ", tables.Select(TableName)) + ". Each table's page says why.";
-            string page = _pageOf(tables[0]), title = page == null ? null : _titleOf(page), table = TableName(tables[0]);
-            string where = title == null ? string.Empty
-                : string.Equals(title, table, StringComparison.Ordinal) ? " Its page says why." : " Its page, " + title + ", says why.";
-            return NotChecked(tables) + "." + where;
+            bool pagesSayWhy = tables.All(PageSaysWhy);
+            if (tables.Count > 1) return "Not checked: " + string.Join(", ", tables.Select(TableName)) + "." + (pagesSayWhy ? " Each table's page says why." : string.Empty);
+            return NotChecked(tables) + "." + (pagesSayWhy ? " The " + _titleOf(_pageOf(tables[0])) + " page says why." : string.Empty);
+        }
+
+        // A table no page shows has none to say it, and Cage shows Pile types in place of its tables while there is no type.
+        private bool PageSaysWhy(string tableId)
+        {
+            string page = _pageOf(tableId);
+            return page != null && !(_cageShowsTypes() && string.Equals(page, RebarXContent.CagePage, StringComparison.Ordinal));
         }
 
         // A table as the words name it: its caption on its page, else its page's title.

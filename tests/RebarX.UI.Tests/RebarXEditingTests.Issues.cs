@@ -185,25 +185,42 @@ namespace RebarX.UI.Tests
         {
             var findings = new RaisedFindings();
             var missing = new List<TableSchema> { RebarXTables.RingZones };
+            bool cageShowsTypes = false;
             With(new Store(), rig =>
             {
                 using (var tab = new RebarXIssuesTab(rig.Context, findings, RebarXContent.SectionOf, page => page == RebarXContent.CagePage ? "Cage" : "Pile caps",
-                                                     table => table == PileTables.Rings ? "Rings" : null, entity => TableGoTo.Shown, null, null, null,
+                                                     table => table == PileTables.Rings ? "Rings" : null, entity => TableGoTo.Shown, null, () => cageShowsTypes, null,
                                                      () => missing.Select(s => s.TableId).ToList()))
                 {
                     var list = (FindingsList)tab.CreateBody();
                     rig.Form.Controls.Add(list);
                     rig.Form.Show();
                     findings.Raise(new FindingSet(new Finding[0], 0, "one"));
-                    Assert.Equal("Rings not checked. Its page, Cage, says why.", list.StateWords);
+                    Assert.Equal("Rings not checked. The Cage page says why.", list.StateWords);
 
                     missing.Add(RebarXTables.PileCaps);
                     findings.Raise(new FindingSet(new Finding[0], 0, "two"));
                     Assert.Equal("Not checked: Rings, Pile caps. Each table's page says why.", list.StateWords);
 
-                    missing.RemoveAt(0);
+                    // With no pile type, Cage shows Pile types in place of its tables, so it says nothing of Rings.
+                    cageShowsTypes = true;
+                    findings.Raise(new FindingSet(new Finding[0], 0, "types"));
+                    Assert.Equal("Not checked: Rings, Pile caps.", list.StateWords);
+                    missing.RemoveAt(1);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "types alone"));
+                    Assert.Equal("Rings not checked.", list.StateWords);
+                    cageShowsTypes = false;
+
+                    // No page shows Parties.
+                    missing.Add(RebarXTables.Parties);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "parties"));
+                    Assert.EndsWith(".", list.StateWords);
+                    Assert.DoesNotContain("says why", list.StateWords);
+
+                    missing.Clear();
+                    missing.Add(RebarXTables.PileCaps);
                     findings.Raise(new FindingSet(new Finding[0], 0, "three"));
-                    Assert.Equal("Pile caps not checked. Its page says why.", list.StateWords);
+                    Assert.Equal("Pile caps not checked. The Pile caps page says why.", list.StateWords);
 
                     missing.Clear();
                     findings.Raise(new FindingSet(new Finding[0], 0, "four"));
