@@ -38,7 +38,7 @@ namespace Platform.Tests.Window
                 using (var editor = new TableEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight)) { Dock = DockStyle.Fill })
                 {
                     form.Controls.Add(editor);
-                    IntPtr unused = form.Handle;
+                    IntPtr unused = form.Handle, grid = editor.Handle;
                     editor.Bind(store.Read(Piles).Snapshot);
 
                     Assert.Equal(65536, editor.Columns[column].Width);

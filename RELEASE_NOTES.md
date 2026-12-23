@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX's window, a table with a very long text in one cell, some thousands of characters, now opens. Before, it stopped the table from opening (#1731).
 - In RebarX, where two spiral zones of a pile meet, the schedule now includes the lap between them. Before, the two spirals met with no lap, so a little steel was missing. With the same bar, the lower zone's spiral starts early and runs one spiral lap beside the one above, measured along the bar. Where the bar size changes, the lap follows Settings' Size change lap bar and Size change lap position, as the main bars do: by default the larger bar's lap, with the upper spiral running on down. Bar lengths, weights and the Cage page's Turns and Spiral length change for piles with more than one spiral zone. The sheets do not draw this lap yet.
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
 - RebarX: the first ring and the first spiral turn now sit 75 mm below the pile head. Before, they sat at the head itself. You still type your zones from 0. The other rings follow at their spacing, and the ring at the bottom stays where it was, unless you set the rings from the top only. The spiral is a little shorter, so its bars and its mass can change slightly (#1561).
