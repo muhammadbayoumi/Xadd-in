@@ -244,6 +244,7 @@ namespace mbi.rebarx.ui
                 BuildContent();
                 _context?.Redraw();
             });
+            _drawing.NameOfTable = id => string.Join(" · ", new[] { SectionOf(id) == null ? null : TitleOf(SectionOf(id)), CaptionOf(id) }.Where(n => n != null));
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -413,7 +414,7 @@ namespace mbi.rebarx.ui
             // Made first: outside a window it throws, and no container is kept.
             Control[] made = MakeBody(pageId);
             // The container is the window's body, which stays while a Recognize gives it other tables.
-            var container = new Panel { Dock = DockStyle.Fill };
+            var container = new PageBody();
             container.Controls.AddRange(made);
             // A page that shows again takes the results that changed while it was out of the window (RecomputeResults).
             container.ParentChanged += (s, e) =>
@@ -465,7 +466,7 @@ namespace mbi.rebarx.ui
                 stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 views.Add(StackView(stack, tables[i].Schema, tables[i].Caption, i));
             }
-            var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            Panel page = PageBody.MakeScroll();
             page.Controls.Add(stack);
             return page;
         }
@@ -481,6 +482,8 @@ namespace mbi.rebarx.ui
             view.AutoSize = true;
             view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
             view.Margin = Padding.Empty;
+            view.UnderAnother = row > 0;
+            view.OneOfSeveral = true;
             stack.Controls.Add(view, 0, row);
             return view;
         }
