@@ -11,6 +11,7 @@ Saved here so nothing waits unsaved (owner, 2026-12-22, #328 -7965361801). The p
 - `capture.ps1` takes round 6's captures (every Issues state, every pack) on a hidden desktop, with the gallery's log beside each folder; `costs.py` reads every log's timed lines into round 6's cost table (round 5's `fill.py` read one); `compose.py` composes the captures.
 - `fill6.py` fills sheet 6's numbers from the capture's manifests and logs, `costs.py`'s values and the crop's measure: nothing in the sheet is typed.
 - `fill7.py` fills sheet 7 the same way, and adds the press's parts, the rebinds, the bars' contrast and the rows that stand (through `full_sheet.merged`). It stops on a doubled unit (round 6, A optional 5).
+- `fill8.py` fills sheet 8 the same way. It also reads the other packs' presses, counts the posted runs as the opens' or the edits', and adds the lines' contrast (`colours.ps1`, round 8), the fixes broken on purpose (`mutants.py`), CI's counts and three more runs of the 1,007-row states (round 7, review B optional 1 and 2).
 - `crop_q5.py` crops Q5's focused row, A's ring and B's dotted rectangle, at the capture's own pixels (`q5-crop.png`), and measures the rectangle.
 - `q6_supabase.py` draws Q6's three looks side by side (`q6-supabase.png`): a frame of Supabase's shimmer, from its CSS at the pin in Clay light's tokens, beside A's and B's captures (round 6, A should 3).
 - `bars-contrast.py` measures the loading bars at full colour and at the pulse's lightest point, in every pack and contrast theme (round 6, A optional 3).

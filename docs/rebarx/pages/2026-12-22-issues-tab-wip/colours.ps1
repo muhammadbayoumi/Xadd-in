@@ -1,4 +1,4 @@
-# Reads the window's theme colours the Issues tab draws with, for Clay light and dark, and prints each pair's
+# Reads the window's theme colours the Issues tab draws with (round 8: the lines under a title in LinesInk), for Clay light and dark, and prints each pair's
 # contrast (WCAG 2.2 relative luminance). Run: pwsh -File colours.ps1 -Bin <gallery bin folder>
 param([string]$Bin)
 Add-Type -AssemblyName System.Drawing
@@ -20,6 +20,8 @@ foreach ($name in 'ClayLight', 'ClayDark', 'SupabaseLight', 'SupabaseDark', 'Con
     $bg = $t.Background
     $white = [System.Drawing.Color]::White
     $hover = $t.Hover
+    $lines0 = if ($t.IsContrast) { $t.Foreground } else { $t.InactiveForeground }
+    $lines1 = if ($t.IsContrast) { $t.HoverForeground } elseif ((Ratio $lines0 $hover) -ge 4.5) { $lines0 } else { $t.HoverForeground }
     # Q2 B: concept v26's --bad for the look (v26.html:30-31), white words (#ptabs .n color:#fff).
     $mint = $name -like 'Supabase*'
     $dark = $name -like '*Dark'
@@ -28,8 +30,10 @@ foreach ($name in 'ClayLight', 'ClayDark', 'SupabaseLight', 'SupabaseDark', 'Con
     $rows = [ordered]@{
         'title: Foreground on Background' = @($t.Foreground, $bg)
         'title hovered: HoverForeground on Hover' = @($t.HoverForeground, $hover)
-        'detail and place: MutedForeground on Background' = @($t.MutedForeground, $bg)
-        'detail and place hovered: MutedForeground on Hover' = @($t.MutedForeground, $hover)
+        # Round 8 (FR-C21): the Detail and the place take v26's --fg3, InactiveForeground, and WindowText in a contrast theme;
+        # on a hovered row they keep it where it holds 4.5:1 on the fill, else they take the hover foreground (LinesInk).
+        'detail and place: LinesInk on Background' = @($lines0, $bg)
+        'detail and place hovered: LinesInk on Hover' = @($lines1, $hover)
         'chevron: InactiveForeground on Background' = @($t.InactiveForeground, $bg)
         'chevron hovered: InactiveForeground on Hover' = @($t.InactiveForeground, $hover)
         'Error sign: StopText on Background' = @($page.StopText, $bg)
