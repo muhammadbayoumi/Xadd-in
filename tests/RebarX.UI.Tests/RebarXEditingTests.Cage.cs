@@ -202,6 +202,25 @@ namespace RebarX.UI.Tests
             });
         }
 
+        [Fact]
+        public void Cage_OpenAsAnIssueGoesToAnotherTypesZone_TheRowMarksThatType()
+        {
+            // The Issues tab chooses a type without a press on the row (#1438): the row's choice and its line follow.
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.CagePage)[0]);
+                rig.Form.Show();
+                Assert.Equal("P1", rig.Content.TypeRow.Chosen);
+
+                Assert.Equal(TableGoTo.Shown, rig.Content.GoTo(mbi.platform.TableEntities.Row(PileTables.Longitudinal, KeyOf(store, PileTables.Longitudinal, 4))));
+
+                Assert.Equal("P2", rig.Content.TypeRow.Chosen);
+                Assert.Equal("P2", rig.Content.TypeRow.Line[0].Words);
+                Assert.Equal(1, grid.CurrentCell.RowIndex);
+            });
+        }
+
         // Text typed into a row's Length and left open, as before a press elsewhere.
         private static void LeaveOpen(Rig rig, TableEditor grid, int row, string text)
         {
