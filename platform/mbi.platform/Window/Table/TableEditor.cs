@@ -1393,11 +1393,22 @@ namespace mbi.platform.window
         }
 
         /// <summary>The widest Windows lets a column be, in pixels (DataGridViewBand's own limit): it throws on a wider one.</summary>
-        private const int MostWidth = 65536;
+        internal const int MostWidth = 65536;
 
-        // Whether this thread has measured a text yet (FitColumn).
+        // Whether this thread has measured a text yet (DiscardFirstMeasure).
         [ThreadStatic]
         private static bool _hasMeasured;
+
+        /// <summary>
+        /// Throws a thread's first text measure away (#1731): Windows' DrawTextEx can answer it with a garbage width, and say
+        /// it succeeded, while other threads make the process's first ones. Called before a column is laid out by its text.
+        /// </summary>
+        internal static void DiscardFirstMeasure(Font font)
+        {
+            if (_hasMeasured) return;
+            TextRenderer.MeasureText("0", font);
+            _hasMeasured = true;
+        }
 
         /// <summary>
         /// Lays a column out: its glyph room again, a room kept for a glyph gone taken back (#147 round 7), then its width (#1377
@@ -1409,17 +1420,12 @@ namespace mbi.platform.window
         /// takes the room from the filling columns after it, as a drag does, and Windows lowers their weights for good, so a
         /// recompute that fits the derived columns alone would leave the others narrower each time (#1665's gate).
         /// <para>No column is laid out wider than Windows takes (<see cref="MostWidth"/>): a text of some thousands of
-        /// characters is. And a thread's first measure is thrown away (#1731): Windows' DrawTextEx can answer it with a
-        /// garbage width, and say it succeeded, while other threads make the process's first ones.</para>
+        /// characters is.</para>
         /// </summary>
         private void FitColumn(DataGridViewColumn column)
         {
             if (column.Name == DeleteColumnName) return;
-            if (!_hasMeasured)
-            {
-                TextRenderer.MeasureText("0", Font);
-                _hasMeasured = true;
-            }
+            DiscardFirstMeasure(Font);
             column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
             RoomForColumn(column, takeBack: true);
             DataGridViewAutoSizeColumnMode measured = _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells;
