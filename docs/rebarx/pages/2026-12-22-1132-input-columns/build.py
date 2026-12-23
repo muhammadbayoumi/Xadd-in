@@ -1,5 +1,5 @@
 """Build #1132 step 3's owner page: Q1 (the Test pile title list's words), Q2 (when the new inputs show), what the
-study settled, to confirm, and Q3 (whether a row copied from Excel pastes across Pile types' results).
+study settled, to confirm, and Q3 (whether a row copied from Excel pastes across a column that takes no input, in Pile types and the zone tables).
 
     python -I build.py --shots shots --model <cap-A>/model-1132.json --model-b <cap-B>/model-1132.json
                        --model-c <cap-C>/model-1132.json --record record --mock <sha> --main <sha> --out index.html
@@ -7,8 +7,8 @@ study settled, to confirm, and Q3 (whether a row copied from Excel pastes across
 The model is the window itself and its code: the gallery's captures of the mock-up branch mock/1132-step3-columns
 (shots/, composed by compose.py, described by shots.json) and the words the mock-up's code gives (model-1132.json,
 dumped by the same captures under MBIX_DUMP, one per Q1 option). The record is #1132's comments, copied word for word
-into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r11.md (-7975283389), dispositions-r1.md
-(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
+into record/: stage123.md (-7955014568), stage4.md (-7956352109), stage4-r12.md (-7976084706), dispositions-r1.md
+(-7958658008), dispositions-r2.md (-7961218563), dispositions-r3.md (-7964026691), dispositions-r4.md (-7966465997), dispositions-r5.md (-7968717133), dispositions-r6.md (-7969940328), dispositions-r7.md (-7971276235), dispositions-r8.md (-7972702364), dispositions-r9.md (-7973127462), dispositions-r10.md (-7974170255), dispositions-r11.md (-7975258874), dispositions-r12.md (-7976075921), v26-check-1132.md (-7974516739), probe-1643.md (#1643 -7970715628), stage5.md (the review, written by record/make_stage5.py) and answers.md (-7955839136).
 
 It writes no page while any check fails:
 - every quote stands word for word in the record file it names;
@@ -32,8 +32,8 @@ from html.parser import HTMLParser
 HERE = pathlib.Path(__file__).resolve().parent
 TEMPLATE = HERE / "page.html"
 LAYOUT_CHECK = HERE / "overlap.js"
-RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r11.md": "#1132 -7975283389",
-          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
+RECORD = {"probe-1643.md": "#1643 -7970715628", "stage123.md": "#1132 -7955014568", "stage4.md": "#1132 -7956352109", "stage4-r12.md": "#1132 -7976084706",
+          "dispositions-r1.md": "#1132 -7958658008", "dispositions-r2.md": "#1132 -7961218563", "dispositions-r3.md": "#1132 -7964026691", "dispositions-r4.md": "#1132 -7966465997", "dispositions-r5.md": "#1132 -7968717133", "dispositions-r6.md": "#1132 -7969940328", "dispositions-r7.md": "#1132 -7971276235", "dispositions-r8.md": "#1132 -7972702364", "dispositions-r9.md": "#1132 -7973127462", "dispositions-r10.md": "#1132 -7974170255", "dispositions-r11.md": "#1132 -7975258874", "dispositions-r12.md": "#1132 -7976075921", "v26-check-1132.md": "#1132 -7974516739", "stage5.md": "#1132, stage 5", "answers.md": "#1132 -7955839136"}
 THEMES = [("clay-light", "Clay light"), ("clay-dark", "Clay dark")]
 STATES = {
     "settings-new-design": "Settings, a new project's row: Design and code's new rows",
@@ -423,7 +423,7 @@ def build(args) -> tuple[str, dict]:
          "column, such as a two-choice list's other one, wraps at its spaces and its row grows, and no line in Unit "
          "starts with a \u201c\u00b7\u201d (the last picture: "
          "Ring distribution on Even with both ends). v26 keeps every row on one line, so Against concept v26 puts this "
-         "to you as better (Long values). The editor opens in the Value cell and wraps within it (the third picture: its "
+         "to you as better, with its sources and the session's own weighing (Long values). The editor opens in the Value cell and wraps within it (the third picture: its "
          "text is selected only so the picture shows the editor's extent; F2 puts the caret at the end). No value takes "
          "a typed line break in the window: Enter and Shift+Enter both keep the value, as today. A paste is read as the "
          "grid reads Excel's: a row of cells keeps its tabs, without the line break Excel ends a copy with, and only "
@@ -468,7 +468,7 @@ def build(args) -> tuple[str, dict]:
                 % "".join(parts))
     nav.append(("confirm", "To confirm"))
 
-    # ---- Q3: a row copied from Excel across Pile types' results (the coordinator's ruling, #1132 -7971711132; #1658) ----
+    # ---- Q3: a row copied from Excel across a column that takes no input, in Pile types and the zone tables (the coordinator's ruling, #1132 -7971711132; #1658) ----
     # Pile types' inputs in the Excel table's order, as the model holds them: what a row copied from Excel carries.
     inputs = [c["header"] for c in tables["PileTypes"]["columns"]]
     # The window's results and their place, as the mock's code has them (RebarXResults.cs: MassPerPile, Mass and Checks,
@@ -531,7 +531,8 @@ def build(args) -> tuple[str, dict]:
                    "<th>Pasted</th><th>As drawn</th><th>Had the results come after the inputs</th></tr></thead><tbody>"
                    + "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % esc(x) for x in r) for r in paste_rows)
                    + "</tbody></table></div>")
-    # The zone tables (#1658 -7974463452, read from the code at the mock's head; no probe has run on them). Excel's zone
+    # The zone tables (#1658 -7974463452 read #1665's code at 7f3c4f0e, whose paste rule and zone columns are the
+    # mock's; no probe has run on them). Excel's zone
     # table holds Type, No., Length and the zone's two inputs (RebarXTables.ZoneColumns); the window puts From–to right
     # after Length (RebarXDerived.ZoneSpans) and the results after the last column (RebarXResults.ZoneColumns). Where a
     # type is chosen, as one is once Pile types holds a type, Type and No. are the page's to fill and closed to a paste
@@ -544,7 +545,7 @@ def build(args) -> tuple[str, dict]:
     z_moved = z_excel + [span]
     z_filled = z_excel[:2]
 
-    def zone_paste(order, start, width):
+    def zone_paste(order, start, width, filled=None):
         # The grid's rule, as for Pile types: refused whole at the first column that takes no input, a column the page
         # fills among them, or when it runs past the last column.
         at = order.index(start)
@@ -553,7 +554,7 @@ def build(args) -> tuple[str, dict]:
             if header == span:
                 return False, "Refused at %s, where %s's value would land; nothing is written." % (
                     header, z_excel[z_excel.index(start) + k])
-            if header in z_filled:
+            if header in (z_filled if filled is None else filled):
                 return False, "Refused at %s, which the page fills; nothing is written." % header
         if len(targets) < width:
             return False, "Refused: it runs past the last column."
@@ -567,18 +568,24 @@ def build(args) -> tuple[str, dict]:
         ("One value", z_excel[2], z_excel[2], 1, "over a zone"),
         ("One column of three zones", z_excel[2], z_excel[2], 3, "over three zones"),
     ]
-    # #1658 -7974463452 read four of these from the code: a whole row and a zone's sizes refused, the two inputs and a
-    # Length alone applied; and a whole row is refused wherever From–to sits, as the page fills Type.
+    # #1658 -7974463452 read four of these where no type is chosen: a whole row and a zone's sizes refused at From–to,
+    # the two inputs and a Length alone applied. The session's own reading (R10-2): where a type is chosen, the page
+    # fills Type and No., so a whole row is refused at Type wherever From–to sits.
     z_read = {0: False, 2: False, 3: True, 4: True}
-    z_rows, z_taken, z_taken_moved = [], 0, 0
+    z_rows, z_taken, z_taken_moved, z_free_moved = [], 0, 0, 0
     for i, (name, first, final, lines, where) in enumerate(z_cases):
         width = z_excel.index(final) - z_excel.index(first) + 1
         ok_drawn, said_drawn = zone_paste(z_drawn, first, width)
         ok_moved, said_moved = zone_paste(z_moved, first, width)
-        if i in z_read and ok_drawn != z_read[i]:
-            raise SystemExit("Q3: %r does not do what #1658 -7974463452 read from the code" % name)
+        ok_free, said_free = zone_paste(z_drawn, first, width, ())
+        ok_free_moved, _ = zone_paste(z_moved, first, width, ())
+        if i in z_read and (ok_free != z_read[i] or ok_drawn != z_read[i]):
+            raise SystemExit("Q3: %r does not do what #1658 -7974463452 read, where no type is chosen" % name)
+        if i == 0 and not said_free.startswith("Refused at " + span):
+            raise SystemExit("Q3: #1658 -7974463452 reads a whole zone row as refused at From–to")
         if i == 0 and ok_moved:
-            raise SystemExit("Q3: a whole zone row would be taken with From–to moved, against #1658 -7974463452")
+            raise SystemExit("Q3: a whole zone row would be taken with From–to moved, against the session's reading")
+        z_free_moved += ok_free_moved
         z_taken += ok_drawn
         z_taken_moved += ok_moved
         paste_numbers |= {str(width), str(lines)}
@@ -587,6 +594,8 @@ def build(args) -> tuple[str, dict]:
         z_rows.append((name, "%s to %s" % (first, final) if width > 1 else first, values, where, said_drawn, said_moved))
     z_refused = len(z_cases) - z_taken
     z_gained = z_taken_moved - z_taken
+    if z_free_moved != len(z_cases):
+        raise SystemExit("Q3: with no type chosen, From–to after the inputs no longer takes every zone paste")
     paste_numbers |= {str(len(z_cases)), str(z_taken), str(z_refused), str(z_taken_moved), str(z_gained)}
     z_others = ", and ".join("%s and %s for %s" % (a, b, where) for where, (a, b) in zone_inputs[1:])
     z_table = ('<div class="scroll"><table><thead><tr><th>Copied from Excel</th><th>Its columns</th><th>Values</th>'
@@ -597,12 +606,14 @@ def build(args) -> tuple[str, dict]:
         "<p>The three zone tables refuse the same way (#1658 -7974463452, read from the code; no probe has run on them). "
         "Excel's zone table holds its columns side by side: %s for %s, with %s, in place of %s and %s. In the window, "
         "From–to sits right after %s, and the results after the last column. Where a type is chosen, as one is once "
-        "Pile types holds a type, the page fills %s and %s and closes them to a paste. Excel's zone table has no "
-        "From–to at all. The last column moves From–to after the inputs only to show that it would not be enough: "
+        "Pile types holds a type, the page fills %s and %s and closes them to a paste. #1658 reads a whole row as "
+        "refused at From–to: that is where no type is chosen, as when Pile types holds no type or is not read, and "
+        "there From–to after the inputs would take all %d. Excel's zone table has no From–to at all. Where a type is "
+        "chosen, the last column moves From–to after the inputs only to show that it would not be enough: "
         "a whole row would still be refused, at %s.</p><p>As drawn, the zone tables take %d of these %d pastes and "
         "refuse %d; with From–to after the inputs, they would take %d.</p>%s"
         % (", ".join(z_excel), zone_inputs[0][0], z_others, z_excel[3], z_excel[4], z_excel[2], z_filled[0],
-           z_filled[1], z_excel[0], z_taken, len(z_cases), z_refused, z_taken_moved, z_table))
+           z_filled[1], len(z_cases), z_excel[0], z_taken, len(z_cases), z_refused, z_taken_moved, z_table))
     refusal = "Error: [words pending #296]"
     said_refusal = esc("\u00ab%s\u00bb" % refusal)
     zones = "the three zone tables, for the longitudinal bars, the spiral and the rings"
@@ -610,7 +621,8 @@ def build(args) -> tuple[str, dict]:
         "A": ("Refuse it, as today",
               "As today, %d of Pile types' %d pastes are refused, each whole, with nothing written. A type, or many, "
               "goes in as two copies and two pastes: %s to %s, then %s to %s. In the zone tables, %d of their %d are "
-              "refused: a zone goes in as two pastes, %s, then its two inputs, while the page fills %s and %s itself."
+              "refused: a zone goes in as two copies and two pastes, %s, then its two inputs, while the page fills %s and "
+              "%s itself."
               % (refused, len(cases), inputs[0], anchor, inputs[after], inputs[-1], z_refused, len(z_cases),
                  z_excel[2], z_filled[0], z_filled[1]),
               "#147's row 28, which the grid's study settled from the sources (#147 -7761004514) and you reviewed with its "
@@ -626,9 +638,9 @@ def build(args) -> tuple[str, dict]:
               "Once the study lands, the window takes %s of Pile types' pastes, each value still checked against its "
               "column; until then, as A. The study decides how a block lands in the inputs on either side of a column "
               "that takes no input. It reaches Pile types and %s: their From\u2013to, and their Type and No. where a "
-              "type is chosen. Moving From–to after the zone's inputs would take only %d more of their %d pastes: Excel's "
-              "zone table has no From–to, and the page fills Type and No., so a whole zone row is taken only if the "
-              "paste skips the columns the page fills, and the study decides what a pasted Type and No. do."
+              "type is chosen. There, moving From–to after the zone's inputs would take only %d more of their %d pastes: "
+              "the page fills Type and No., so a whole zone row is taken only if the paste skips the columns the page "
+              "fills, and the study decides what a pasted Type and No. do."
               % (last_said, zones, z_gained, len(z_cases)),
               "",
               "An mbi-design study, then a change to the paste in the platform's grid (TableEditor.Input.cs), which "
@@ -707,17 +719,21 @@ def build(args) -> tuple[str, dict]:
           + ", in a new project's Settings; the Test pile title's other choice takes two lines the same way; and "
           + page.quote("A Pile tests line of 122 characters takes five lines in Value. The row is 121, rule to rule", "v26-check-1132.md") + "."),
          ("html", "For you to judge as better, as To confirm's «A long text wraps» asks: wrapping cuts nothing in Value or "
-          "Unit, and no pick moves a column. One line would take its room from Source: "
+          "Unit, and no pick moves a column. Supabase's table (<code>table.mdx@86c813ec:57-61</code>) and Windows' "
+          "typography let a cell's text wrap (the sheet's row 24); no source weighs a taller row against v26's one "
+          "line and a cut Source at " + narrow + ": that weighing is the session's own. One line would take its "
+          "room from Source: "
           + page.quote("Unit needs about 236 px (Ring distribution) to 241 px (Test pile title). Today it is 167 (964–1130), so it would grow by about 70.", "v26-check-1132.md")
           + " " + page.quote("At 600 × 400 those 70 px come out of Source, which is 273 wide (652–924). That leaves about 203.", "v26-check-1132.md")
           + " " + page.quote("The longest new Source, \"The engineer; blank = 75, for 1:75\", has 235 px of ink (656–890), so it would be cut.", "v26-check-1132.md"))),
         ("The grids' look", "v26 puts units in the headers, separates thousands, draws a true minus and groups a coordinate's digits; main shows the sheet's own headers and the numbers as Windows writes them. v26 also draws the grid on white, in its own type sizes and cell insets, on taller rows.",
-         "#1377 holds the units in the headers and much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. The white ground, the type sizes and the cell inset were held by no record: they are filed on #1289 now. The row height is your answer on #147, as the checklist says. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
+         "#1377 holds the units in the headers and much of the grid's look, and #1395 the thousands separators; the true minus and the grouped digits are filed on #1289. No issue held the white ground, the type size, the header's type or the cell inset: #1644's checklist asks you about the first three, and not about the inset. All four are filed on #1289 now. The row height is your answer on #147; the checklist asks you again whether v26's taller rows should replace it. #1377's task 3 is #1665, a draft: units in the headers, number headers on the right, and columns that fill the width."),
         ("Pile types' two inputs", "v26 draws the inputs it adds later, which nothing reads yet, after the results and Checks. CSL tube count and Test pile are such inputs. #1607 adds the results to Pile types, now right after Pile count.",
          "Matched: the coordinator ruled that a new input with no place in v26 goes after Checks, and that Pile types' results sit right after Pile count. Main has those results since #1654, which reapplied #1607 after its revert, and the mock holds main: Mass per pile, Mass and Checks follow Pile count, and CSL tube count and Test pile follow Bottom cover, after Checks. The rule has two costs. A block pasted across the results, from Excel or not, is refused whole, so a Pile types row copied from another workbook no longer pastes in one piece; the two inputs widen that, with two more columns beyond the results, and Q3 asks whether such a paste should be taken. And at " + narrow + ", as the table opens, CSL tube count is cut and Test pile is out of view, as the Pile types comparison below shows; a scroll brings them in. #1665's units in the headers would push them further out."),
     ]
     v26_cite = {"Long values": "#1132 -7974516739, miss 1 of the check against RebarX UI quality's checklist (#1644 -7973478070)",
-                "The grids' look": "#1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now",
+                "The grids' look": "#1132 -7974516739, note 1; #1289 -7974525279, the gaps filed now; #1644 -7973465530, "
+                                   "open questions 1, 2, 3 and 7, and -7973459433, open questions 1 and 13",
                 "Platform's place": "#1132 -7969869990, the ruling word for word; #1132 -7969736447, the read",
                 "Pile types' two inputs": "#1132 -7970605970, the ruling word for word; #1607 -7969865190, #1607's order; #1643 -7970715628, the paste"}
     v26_html = lambda x: x[1] if isinstance(x, tuple) else esc(x)
@@ -736,8 +752,8 @@ def build(args) -> tuple[str, dict]:
         "open it, at the mock's two sizes, above the mock in Clay light. RebarX UI quality read them apart from "
         "this study (#1132 -7969736447): it agrees with the rest, and its two corrections are the last two items. Its checklist (#1644 "
         "-7973478070) was then measured, row by row, on the new inputs' pictures (#1132 -7974516739): every row "
-        "matches, is held elsewhere or does not apply, but for Long values; and four gaps of the grids' look that it "
-        "counted as held by #1377 were held by no record (The grids' look).</p>"
+        "matches, is held elsewhere or does not apply, but for Long values; and four gaps of the grids' look that this "
+        "page had said #1377 holds were held by no issue (The grids' look).</p>"
         '<div class="gallery">%s</div></section>'
         % (counts["all"], v26_table, v26_list,
            page.figure("clay-light-v26-settings.webp") + page.figure("clay-light-v26-pile-types.webp")
@@ -746,8 +762,8 @@ def build(args) -> tuple[str, dict]:
 
     # ---- The record: stage 4's sheet and stage 5's review, word for word ----
     body.append('<section id="sheet"><h2>The mock-up and its reference sheet</h2><p>Stage 4\'s record on #1132, as drawn '
-                "an eleventh time, after the review's eleventh round, the check against v26 and the zone tables' pastes, word for word.</p>%s</section>"
-                % "".join(render(b, "stage4-r11.md") for b in blocks(record["stage4-r11.md"])))
+                "a twelfth time, after the review's twelfth round, word for word.</p>%s</section>"
+                % "".join(render(b, "stage4-r12.md") for b in blocks(record["stage4-r12.md"])))
     nav.append(("sheet", "Reference sheet"))
     body.append('<section id="review"><h2>The review</h2><p>Stage 5\'s record on #1132, word for word.</p>%s</section>'
                 % "".join(render(b, "stage5.md") for b in blocks(record["stage5.md"])))
@@ -781,7 +797,7 @@ def build(args) -> tuple[str, dict]:
                  "; ".join("<cite>%s: %s</cite>" % (esc(k), esc(v)) for k, v in RECORD.items())))
     title = "RebarX: #1132's new inputs, three questions and what to confirm"
     search = ("A decision page for RebarX's #1132 inputs: the Test pile title list's words as three drawn options, when "
-              "the new inputs show, and whether a row copied from Excel pastes across Pile types' results, the "
+              "the new inputs show, and whether a row copied from Excel pastes across a column that takes no input, the "
               "recommended first, and the placements, words and long-text wrap to confirm, as "
               "screenshots of the real window at two sizes, with the reference sheet, the review and a side-by-side check "
               "against the module's concept.")
