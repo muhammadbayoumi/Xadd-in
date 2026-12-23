@@ -1,17 +1,18 @@
-# 13-wrong-input: printed by RebarX at `4bcc6add`
+# 13-wrong-input: printed by RebarX at `b5eaa49c`
 
 **Against expected.json: matches**
 
 ## Sheets
 
-- P1 - Sheet 2: refused, ArgumentException: The pile type has no notes: an Error stopped a bar type of it.
-Parameter name: type
+- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (52, 10)-(246.68, 584) does not hold its drawing (52, 0.81)-(224.91, 560.27): the pile type does not fit sheet 2.
 
 ## RebarX's findings
 
-- Error Z-01: Longitudinal zones cover 9 m of the 0.009 m cage.. 
-- Error Z-01: Spiral zones cover 9 m of the 0.009 m cage.. 
-- Error Z-01: Ring zones cover 9 m of the 0.009 m cage.. 
+- Warning V-06: P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. Lengths are in mm.
+- Warning Z-01: Longitudinal zones cover 9 m of the 0.009 m cage. What is past the cage is left out.
+- Warning Z-01: Spiral zones cover 9 m of the 0.009 m cage. What is past the cage is left out.
+- Warning Z-01: Ring zones cover 9 m of the 0.009 m cage. What is past the cage is left out.
+- Warning Z-02: P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down.
 
 ## Bar bending schedule
 
@@ -19,6 +20,7 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| P1 | P1-01 | H25 | 4 | 12 | 48 | 1025 | 00 | 1025 |  |  | 189.6 |
 
 ## Clauses
 
@@ -31,13 +33,13 @@ Lengths in mm, masses in kg.
 | P1 | a practical lower bound of 0.5 % of the gross area, full depth | FHWA GEC 10 (FHWA-NHI-18-024), 6.3 | RC | 0.5 % | 0.52 % | meets |
 | P1 | at least four bars of 12 mm | EN 1536:2010+A1:2015, 7.5.2.3 | RQ | 4 bars, 12 mm | 12 bars, 25 mm | meets |
 | P1 | at least six bars enclosed by a spiral | ACI 318M-25, 13.4.4.1.1(a), 10.7.3.1(c) | RQ | 6 bars | 12 bars | meets |
-| P1 | bar spacing at most 400 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 249 mm c/c | meets |
-| P1 | clear distance between bars at least 100 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 224 mm | meets |
-| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 224 mm | meets |
-| P1 | spiral at least 6 mm and a quarter of the largest bar (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.1, Table 4 | RC | 6.25 mm | 12 mm | meets |
-| P1 | spiral bar at least 10 mm (0-9 m) | ACI 318M-25, 13.4.4.1.1(e), 25.7.3.2 | RQ | 10 mm | 12 mm | meets |
-| P1 | clear gap between spiral turns at least the bars' clear distance of 7.5.2 (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.2 | RQ | 100 mm | 138 mm | meets |
-| P1 | clear gap between transverse bars at least 127 mm (0-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2; GEC 10 6.4 | RQ | 127 mm | 138 mm | meets |
+| P1 | bar spacing at most 400 mm (0-0.009 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 249 mm c/c | meets |
+| P1 | clear distance between bars at least 100 mm (0-0.009 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 221 mm | meets |
+| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-0.009 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 221 mm | meets |
+| P1 | spiral at least 6 mm and a quarter of the largest bar (0-0.009 m) | EN 1536:2010+A1:2015, 7.5.3.1, Table 4 | RC | 6.25 mm | 12 mm | meets |
+| P1 | spiral bar at least 10 mm (0-0.009 m) | ACI 318M-25, 13.4.4.1.1(e), 25.7.3.2 | RQ | 10 mm | 12 mm | meets |
+| P1 | clear gap between spiral turns at least the bars' clear distance of 7.5.2 (0-0.009 m) | EN 1536:2010+A1:2015, 7.5.3.2 | RQ | 100 mm | 138 mm | meets |
+| P1 | clear gap between transverse bars at least 127 mm (0-0.009 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2; GEC 10 6.4 | RQ | 127 mm | 138 mm | meets |
 | P1 | a spiral is anchored by 1.5 extra turns at each end | ACI 318M-25, 25.7.3.4 | RQ | 1.5 turns | OneAndAHalf | meets |
 | P1 | spiral lap at least the larger of 300 mm and 48 db (uncoated deformed bar) | ACI 318M-25, 25.7.3.6, Table 25.7.3.6 | RQ | 48 db | 48 db | meets |
 | P1 | execution cover, unless otherwise agreed | EN 1536:2010+A1:2015, 7.7.2 | RQ | 60 mm | 100 mm | meets |
