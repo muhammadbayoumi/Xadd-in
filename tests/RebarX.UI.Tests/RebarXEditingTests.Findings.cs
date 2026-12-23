@@ -173,13 +173,13 @@ namespace RebarX.UI.Tests
             {
                 TableView types = rig.Open(RebarXContent.PileTypesPage).Single();
                 TableEditor grid = Grid(types);
-                Assert.DoesNotContain(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.ErrorText.Length > 0);
+                Assert.DoesNotContain(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.Cells[0].ErrorText.Length > 0);
 
                 rig.Context.RunPosted();
 
                 // Z-02 (part 2) names the pile type with no spiral zones: its row in Pile types shows it.
                 Finding z02 = rig.Content.Findings.Current.Findings.First(f => f.RuleId == PileRules.NoZones);
-                Assert.Contains(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.ErrorText == "Error: " + z02.Title);
+                Assert.Contains(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.Cells[0].ErrorText == "Warning: " + z02.Title);
 
                 // A disposed view follows nothing: the next run raises no mark on it, and throws nothing.
                 types.Dispose();

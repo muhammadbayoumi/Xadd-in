@@ -96,8 +96,8 @@ namespace mbi.rebarx.ui.drawing
         /// their place (<see cref="Texts"/>). Where the type has a cap
         /// (<see cref="PileTypeSchedule.Cap"/>), it is drawn around the pile's head with its levels (<see cref="Cap"/>,
         /// <see cref="CapTexts"/>); a type without one is drawn as before. Each layer takes a role
-        /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
-        /// type.
+        /// (<see cref="PileRoles"/>). A bar type left out is not drawn, nor its zones named (#1839). A type whose
+        /// drawing stops (<see cref="PileTypeSchedule.DrawingStops"/>) is not drawn at all: its caller skips it.
         /// </summary>
         /// <param name="type">The pile type's bar lines, laps and rings, as the core computed them.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
@@ -120,7 +120,7 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The elevation's scene.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped one of the type's bar types, the spiral's inside diameter is unknown, or the elevation's
+        /// The type's drawing stops (<see cref="PileTypeSchedule.DrawingStops"/>), its cage length is unknown, or the elevation's
         /// vertical exaggeration, <paramref name="exaggeration"/> or <see cref="Exaggeration"/>'s, is not one a scene takes
         /// (<see cref="Scene.TakesExaggeration"/>).
         /// </exception>
@@ -137,8 +137,8 @@ namespace mbi.rebarx.ui.drawing
             if (paperRatio.HasValue && !(paperRatio.Value > 0 && !double.IsPositiveInfinity(paperRatio.Value)))
                 throw new ArgumentOutOfRangeException(nameof(paperRatio), paperRatio.Value, "The scale across is 1:a number more than 0 and finite.");
             PileLeftOutReason? refusal = PileScenes.Refusal(type);
-            if (refusal == PileLeftOutReason.Error)
-                throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
+            if (refusal != null && refusal != PileLeftOutReason.Proportion)
+                throw new ArgumentException("The pile type is not drawn (" + refusal + ").", nameof(type));
             if (exaggeration == null)
             {
                 if (refusal == PileLeftOutReason.Proportion)
@@ -301,8 +301,8 @@ namespace mbi.rebarx.ui.drawing
         /// The type's spiral stretches, in mark order: each spiral zone's first bar, as the core lists a zone's bars on it
         /// (<see cref="CageZone.Marks"/>, #1532). The core gives a spiral zone two bars, the full stock bars and the last
         /// one, each with the zone's start, end, bar and pitch, so a stretch is drawn with its first mark. That is the mark
-        /// the section draws a cut's spiral with (<see cref="SectionScene"/>). A zone that made no bar, or whose bar type an
-        /// Error stopped, has no stretch.
+        /// the section draws a cut's spiral with (<see cref="SectionScene"/>). A zone that made no bar, or whose bar type is
+        /// left out, has no stretch.
         /// </summary>
         /// <param name="type">The pile type's bars and zones, as the core computed them.</param>
         private static List<ScheduleBar> SpiralStretches(PileTypeSchedule type)
@@ -444,7 +444,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             string steel = BarShapes.SteelLetter(type.ShapeReference);     // H in BS 8666:2005 (#669)
-            foreach (LongitudinalZoneRow zone in type.LongitudinalZones)
+            foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
                                BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
             foreach (ScheduleBar stretch in stretches)
@@ -799,7 +799,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule: its cage and its zones.</param>
         private static List<double> Levels(PileTypeSchedule type)
         {
-            return PileSections.Levels(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones)
+            return PileSections.Levels(type.Row.CageLength, PileScenes.LongitudinalZones(type), PileScenes.SpiralZones(type), PileScenes.RingZones(type))
                 .Concat(new[] { type.Row.CageLength }).ToList();
         }
 
@@ -810,8 +810,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, for its mark and its ring zones.</param>
         private static string Title(PileTypeSchedule type)
         {
-            if (type.RingZones.Count == 0) return type.Mark;
-            return type.Mark + " \u00B7 rings " + string.Join(", ", type.RingZones.Select(zone =>
+            // A zone that made no ring, such as one whose rings have no room (F-01, #1839), is not named.
+            List<RingZoneRow> rings = PileScenes.RingZones(type).Where(zone => !PileSections.Empty(type, PileTables.Rings, zone)).ToList();
+            if (rings.Count == 0) return type.Mark;
+            return type.Mark + " \u00B7 rings " + string.Join(", ", rings.Select(zone =>
                 BarShapes.SteelLetter(type.ShapeReference) + Number(zone.Bar) + " @ " + TwoDecimals(zone.Spacing / 1000) + " m"));
         }
 

@@ -1,8 +1,6 @@
-# 18-all-in-metres: printed by RebarX at `4bcc6add`
+# 18-all-in-metres: printed by RebarX at `6febfa19`
 
-**Against expected.json: 1 differences**
-
-- findings: expected ["cage shorter than the pile's diameter", 'spiral and rings left out'], got []
+**Against expected.json: matches**
 
 ## Sheets
 
@@ -10,7 +8,8 @@
 
 ## RebarX's findings
 
-None.
+- Warning V-06: P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types.
+- Warning Z-02: P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down. Correct Cage length in Pile types.
 
 ## Bar bending schedule
 

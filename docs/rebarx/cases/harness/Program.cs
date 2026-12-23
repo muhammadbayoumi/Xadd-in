@@ -78,7 +78,7 @@ internal static class Program
         Write(Path.Combine(outDir, "facts.json"), O(
             "findings", RebarXFindings.Of(workbook, CancellationToken.None).Findings
                                       .Select(f => O("rule", f.RuleId, "severity", f.Severity.ToString(), "title", f.Title, "detail", f.Detail)).ToList(),
-            "complete", schedule.IsComplete && !bbs.HasError,
+            "complete", !bbs.IsPartial,
             "bbs", O("headers", bbs.Table.Columns.Select(c => c.Header).ToList(), "rows", bbs.Table.Rows.Select(r => r.Select(Plain).ToList()).ToList()),
             "preferences", O("spiral_end_turns", input.Project.Preferences.SpiralEndTurns.ToString(),
                              "lap_spiral", Finite(input.Project.Preferences.LapSpiral), "bottom_cover", Finite(input.Project.Preferences.BottomCover)),
@@ -97,7 +97,7 @@ internal static class Program
             string name = type.Mark + " - Sheet " + number;
             try
             {
-                notes = notes ?? SheetNotes.Lines(type, p, input.ProjectNotes);
+                notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes);
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dwg"))) SheetCad.WriteDwg(s, sheet);

@@ -533,7 +533,23 @@ namespace mbi.platform.window
         /// The keys the grid defines beyond Windows' (#147 item 19): Delete over selected rows asks to delete them, and over
         /// cells clears them as one batch; Ctrl+0 clears the current cell; the Apps key and Shift+F10 open the row menu.
         /// </summary>
-        protected override bool ProcessDataGridViewKey(KeyEventArgs e) => TellingMoves(() => ProcessGridKey(e));
+        protected override bool ProcessDataGridViewKey(KeyEventArgs e) => TellingMoves(() =>
+        {
+            bool taken = ProcessGridKey(e);
+            if (e != null && (e.KeyCode == Keys.End || e.KeyData == (Keys.Control | Keys.Right) || e.KeyData == (Keys.Control | Keys.Shift | Keys.Right)))
+                BackFromDelete(e.Shift);
+            return taken;
+        });
+
+        /// <summary>
+        /// End and Ctrl+Right go to the last column on screen, which is the × (#1698): there a typed value is lost and Space
+        /// deletes the row. They stop at the cell before it, the row's last value, as they did while the × stood after the
+        /// key; the arrow alone still goes on to the ×.
+        /// </summary>
+        private void BackFromDelete(bool extending)
+        {
+            if (!IsCurrentCellInEditMode && CurrentCell?.OwningColumn == DeleteColumn) ProcessLeftKey(extending ? Keys.Shift | Keys.Left : Keys.Left);
+        }
 
         /// <summary>
         /// A key moved the cursor to another cell. A grid as high as its rows has nothing of its own to scroll, so the page that

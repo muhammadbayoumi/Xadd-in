@@ -543,13 +543,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_an_Error_stopped_is_not_drawn()
+        public void A_type_whose_bars_run_into_each_other_is_not_drawn()
         {
-            // A ring zone of no size: V-01 stops the rings alone.
-            PileSchedule schedule = Schedule(Pile, "P1", SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+            // Rings no further apart than their bar's size (V-01): the bars are made, and none is drawn.
+            PileSchedule schedule = Schedule(Pile, "P1", SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 16) });
             PileTypeSchedule type = Assert.Single(schedule.Types);
-            Assert.Equal(new[] { BarRole.Ring }, type.Blocked);
-            Assert.True(type.SpiralInsideDiameter.HasValue);
+            Assert.Empty(type.Blocked);
+            Assert.True(type.BarsCollide);
 
             Assert.Throws<ArgumentException>(() => ElevationScene.Draw(type, "v1"));
         }
@@ -568,16 +568,17 @@ namespace RebarX.UI.Tests
             // At the limit: 4 * 7812.5 / 0.03125 is exactly 1e6, the most a scene takes. The low end, 1e-6, cannot come from
             // the core: V-01 refuses a cage longer than 200000 mm, and below it so long a cage needs a pile narrower than
             // 0.05 mm, in which no cage fits (F-01).
-            PileTypeSchedule at = One(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03125, 2), "P1",
+            // So short a cage is warned of, and has no spiral (V-06, Z-02, #1839).
+            PileTypeSchedule at = Assert.Single(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03125, 2), "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 0.03125, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 0.03125, 10, 150) }, new RingZoneRow[0]));
+                new[] { new SpiralZoneRow(0, "P1", 0, 0.03125, 10, 150) }, new RingZoneRow[0]).Types);
             Assert.Equal(1e6, ElevationScene.Draw(at, "v1").VerticalExaggeration);
 
             // Past it: 4 * 7812.5 / 0.03 is past 1e6. The drawing asks the scene before it builds one, so it refuses with its
             // own exception, not with the ArgumentOutOfRangeException of the scene's constructor.
-            PileTypeSchedule past = One(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03, 2), "P1",
+            PileTypeSchedule past = Assert.Single(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03, 2), "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 0.03, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 0.03, 10, 150) }, new RingZoneRow[0]));
+                new[] { new SpiralZoneRow(0, "P1", 0, 0.03, 10, 150) }, new RingZoneRow[0]).Types);
             Assert.False(Scene.TakesExaggeration(ElevationScene.Exaggeration(past.Row)));
             Assert.Throws<ArgumentException>(() => ElevationScene.Draw(past, "v1"));
         }

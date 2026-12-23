@@ -528,14 +528,47 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// The extra turns that anchor a spiral at one of its ends, as <see cref="PilePreferences.SpiralEndTurns"/> sets them, and
+    /// where they stand (#1841). They touch each other, so they are as deep as their number times the spiral's bar, from the
+    /// spiral's end inward. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
+    /// and the steel does not depend on it, as each is counted as long as a turn of the zone.
+    /// </summary>
+    public sealed class SpiralExtraTurns
+    {
+        internal SpiralExtraTurns(double turns, double from, double to)
+        {
+            Turns = turns;
+            From = from;
+            To = to;
+        }
+
+        /// <summary>How many turns, 1.5.</summary>
+        public double Turns { get; }
+
+        /// <summary>
+        /// Where they start, mm down from the top of the cage: the spiral's first turn at the top, and the turns' own depth
+        /// above the zone's end at the toe.
+        /// </summary>
+        public double From { get; }
+
+        /// <summary>Where they end, mm down from the top of the cage, inside the zone.</summary>
+        public double To { get; }
+    }
+
+    /// <summary>
     /// One zone row of a pile type, with the results the core computes for it, so a zone table can show them beside the row
     /// (#1422; the owner's «All six», #1378). A value the core cannot compute is null, and so is every value of a bar type
     /// an Error stopped.
     /// </summary>
     public sealed class CageZone
     {
-        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks)
+        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks,
+                          SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null)
         {
+            TopTurns = topTurns;
+            ToeTurns = toeTurns;
+            SpiralLap = spiralLap;
+            SpiralLapInBars = spiralLap / zone.Bar;
             Table = zone.Table;
             Row = zone.Row;
             From = zone.From;
@@ -586,6 +619,25 @@ namespace mbi.rebarx.core
         public double? SpiralLength { get; }
 
         /// <summary>
+        /// The extra turns at the spiral's top end, on the zone that has that end: the first that makes a turn. Null on every
+        /// other zone, where Settings asks for none, and when the spiral bars are stopped (#1841).
+        /// </summary>
+        public SpiralExtraTurns TopTurns { get; }
+
+        /// <summary>The extra turns at the spiral's toe end, on the last zone, as <see cref="TopTurns"/> (#1841).</summary>
+        public SpiralExtraTurns ToeTurns { get; }
+
+        /// <summary>
+        /// The lap where two pieces of a spiral zone's bar are joined, mm along the bar, as its bars are cut with it. Null for a
+        /// zone made in one piece, for a zone that makes no turn, for a longitudinal or ring zone, and when the spiral bars are
+        /// stopped (#1841).
+        /// </summary>
+        public double? SpiralLap { get; }
+
+        /// <summary><see cref="SpiralLap"/> in diameters of the zone's bar; null where it is.</summary>
+        public double? SpiralLapInBars { get; }
+
+        /// <summary>
         /// The marks of the bars the zone made, in mark order (#1532). A spiral zone's are its full stock bars, then its last
         /// bar. A ring zone's are its ring bars, one for each stretch of the zone that sits inside one size of the
         /// longitudinal bars. The core makes each of these bars in one zone and gives each bar its own mark, so a mark is in
@@ -605,9 +657,11 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
         {
             Row = row;
+            BarsCollide = barsCollide;
+            DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
             Cap = cap;
             CutOff = cutOff;
             Mark = mark;
@@ -674,7 +728,21 @@ namespace mbi.rebarx.core
         /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
 
-        /// <summary>The bar types an Error stopped; their bars are not in <see cref="Bars"/>.</summary>
+        /// <summary>
+        /// The bars run into each other: the main bars have no clear spacing between them somewhere, laps included (S-01), or the
+        /// cage has no room in the pile (F-01). It is the one thing that stops the type's drawings; its bars stay in
+        /// <see cref="Bars"/> where they could be worked out (the owner's rule, #1839).
+        /// </summary>
+        public bool BarsCollide { get; }
+
+        /// <summary>
+        /// Whether the type has no drawings: its bars run into each other (<see cref="BarsCollide"/>), an Error left a bar type
+        /// out, or its cage's length or its section is not known. A bar type a Warning left out stops nothing: the drawings show the bars there are
+        /// (#1839).
+        /// </summary>
+        public bool DrawingStops { get; }
+
+        /// <summary>The bar types left out; their bars are not in <see cref="Bars"/>.</summary>
         public IReadOnlyList<BarRole> Blocked { get; }
 
         /// <summary>
@@ -748,7 +816,7 @@ namespace mbi.rebarx.core
         /// <summary>The steel in every pile of the type, kg, from the bars computed.</summary>
         public double KgTotal { get; }
 
-        /// <summary>True when the Errors left this bar type's bars uncomputed.</summary>
+        /// <summary>True when this bar type's bars were left out, by an Error or a Warning (#1839).</summary>
         /// <param name="role">The bar type.</param>
         public bool IsBlocked(BarRole role)
         {

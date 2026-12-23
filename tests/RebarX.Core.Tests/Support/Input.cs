@@ -96,7 +96,39 @@ namespace RebarX.Core.Tests.Support
         }
 
         /// <summary>
-        /// The schedule obeys its Errors: each type stops exactly the bar types its Errors block, by its mark or for
+        /// The one V-01 of a value replaced (#1839): a Warning on <paramref name="field"/> with the value typed and the one
+        /// used, which leaves nothing out.
+        /// </summary>
+        public static Issue Replaced(PileSchedule schedule, string field, string typed, string used)
+        {
+            Issue issue = Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal((field, typed, used), (issue.Data["field"], issue.Data["value"], issue.Data["used"]));
+            Assert.Empty(issue.Blocks);
+            Assert.True(schedule.IsComplete, Describe(schedule));
+            return issue;
+        }
+
+        /// <summary>
+        /// The schedule is <paramref name="expected"/>, built from the values used (#1839): the same types, with the same bars,
+        /// and the same issues but V-01 and <paramref name="rule"/>, which tell of the values replaced.
+        /// </summary>
+        public static void BuiltAs(PileSchedule expected, PileSchedule schedule, string rule = null)
+        {
+            string Bar(ScheduleBar b) => string.Join(" | ", b.Mark, b.Role, b.ShapeCode, b.ShapeReference, b.Bar, b.Length, b.PerPile,
+                                                     b.Total, b.A, b.B, b.C, b.From, b.To);
+            string Text(Issue i) => i.RuleId + " " + i.Severity + " {" + string.Join(", ", i.Data.Select(d => d.Key + "=" + d.Value)) + "}";
+            IEnumerable<string> Others(PileSchedule s) =>
+                s.Issues.Where(i => i.RuleId != PileRules.ValueImpossible && i.RuleId != rule).Select(Text);
+
+            Assert.Equal(expected.Types.Select(t => t.Mark), schedule.Types.Select(t => t.Mark));
+            Assert.All(expected.Types, t => Assert.NotEmpty(t.Bars));
+            Assert.Equal(expected.Types.SelectMany(t => t.Bars).Select(Bar), schedule.Types.SelectMany(t => t.Bars).Select(Bar));
+            Assert.Equal(Others(expected), Others(schedule));
+        }
+
+        /// <summary>
+        /// The schedule obeys its issues: each type stops exactly the bar types its issues leave out, by its mark or for
         /// every type; a stopped bar type has no bars; every bar carries its type's number of piles; and each pile belongs
         /// to the scheduled type it names, or to none. The key plan is drawn for every type unless an Error blocks it.
         /// </summary>
@@ -104,8 +136,7 @@ namespace RebarX.Core.Tests.Support
         {
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                var stopped = schedule.Issues.Where(i => i.Severity == IssueSeverity.Error)
-                                             .SelectMany(i => i.Blocks)
+                var stopped = schedule.Issues.SelectMany(i => i.Blocks)
                                              .Where(k => k.Subject == null || k.Subject == type.Mark)
                                              .Where(k => k.Kind != OutputKind.KeyPlan)
                                              .Select(k => Role(k.Kind))
@@ -117,9 +148,8 @@ namespace RebarX.Core.Tests.Support
                     Assert.True(type.Bars.All(b => b.Role != role), type.Mark + ": the stopped " + role + " bars are listed.");
                 Assert.True(type.Bars.All(b => b.Piles == type.Piles && b.Total == (long)b.PerPile * type.Piles),
                             type.Mark + ": a bar does not carry the type's " + type.Piles + " piles.");
-                bool planBlocked = schedule.Issues.Any(i => i.Severity == IssueSeverity.Error
-                                                            && i.Blocks.Any(k => k.Kind == OutputKind.KeyPlan
-                                                                                 && (k.Subject == null || k.Subject == type.Mark)));
+                bool planBlocked = schedule.Issues.Any(i => i.Blocks.Any(k => k.Kind == OutputKind.KeyPlan
+                                                                              && (k.Subject == null || k.Subject == type.Mark)));
                 Assert.True(planBlocked == (schedule.KeyPlan(type) == null),
                             type.Mark + ": the key plan is " + (planBlocked ? "blocked but drawn." : "not blocked but not drawn."));
                 ZonesAgree(schedule, type);

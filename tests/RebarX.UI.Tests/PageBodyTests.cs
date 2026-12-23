@@ -172,7 +172,7 @@ namespace RebarX.UI.Tests
 
                 DataGridViewRow p1 = grid.Rows[0];
                 Assert.Equal(CellValue.FromNumber(BbsMasses.KgPerPile(type).Value), p1.Cells[RebarXResults.MassPerPile].Value);
-                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type)), p1.Cells[RebarXResults.Mass].Value);
+                Assert.Equal(CellValue.FromNumber(BbsMasses.TypeKg(type).Value), p1.Cells[RebarXResults.Mass].Value);
                 Assert.Equal(CellValue.Empty, p1.Cells[RebarXResults.Checks].Value);
             });
         }
@@ -720,7 +720,8 @@ namespace RebarX.UI.Tests
                     DataGridViewCell value = row.Cells["Value"];
                     Assert.Equal(option.Value, value.Value);
                     Assert.True(value.Style.Font.Italic, option.Key);
-                    Assert.DoesNotContain(option.Value, ((string)row.Cells["Unit"].Value).Split(new[] { " · " }, StringSplitOptions.None));
+                    // Unit holds each choice, and the dot after it, with no-break spaces (#1504).
+                    Assert.DoesNotContain(option.Value, ((string)row.Cells["Unit"].Value).Replace((char)0xA0, ' ').Split(new[] { " · " }, StringSplitOptions.None));
                 }
             });
         }

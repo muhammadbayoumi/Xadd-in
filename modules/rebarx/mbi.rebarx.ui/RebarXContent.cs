@@ -809,6 +809,8 @@ namespace mbi.rebarx.ui
             if (words != null)
             {
                 view.SetAdd(words.Add);
+                view.ShowRowMarks = schema.TableId == PileTables.Piles;
+                view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
             IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema));
@@ -1440,7 +1442,7 @@ namespace mbi.rebarx.ui
             return _leftOut;
         }
 
-        // What the row says of a type the drawings leave out. The reason after it is the enum's name for now (#1464).
+        // What the row says of a type the drawings leave out. The reason after it is PileLeftOut.Why's (#1464).
         private const string NotDrawnWords = "Not drawn";
 
         // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
@@ -1449,7 +1451,7 @@ namespace mbi.rebarx.ui
         {
             if (type == null) return null;
             PileLeftOut left = leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
-            return left == null ? null : NotDrawnWords + " (" + left.Reason + ")";
+            return left == null ? null : NotDrawnWords + " (" + left.Why + ")";
         }
 
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words

@@ -58,7 +58,7 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_cell_says_its_finding_and_its_wait_and_its_row_header_says_the_row_s_glyph()
+        public void A_cell_says_its_finding_and_its_wait_and_the_first_cell_says_the_row_s_own()
         {
             With(editor =>
             {
@@ -67,10 +67,11 @@ namespace Platform.Tests.Window
                 AccessibleObject type = editor.Cell("B-01", "Type").AccessibilityObject;
                 Assert.Equal(editor.Cell("B-01", "Type").ErrorText, type.Help);
                 Assert.Equal(type.Help, type.Description);
-                AccessibleObject header = editor.Cell("B-01", "Pile").OwningRow.HeaderCell.AccessibilityObject;
-                Assert.Equal(editor.Cell("B-01", "Pile").OwningRow.ErrorText, header.Help);
-                Assert.Equal(header.Help, header.Description);
-                Assert.StartsWith("Error: ", header.Help);
+                AccessibleObject first = editor.Cell("B-01", "Pile").AccessibilityObject;
+                Assert.Null(first.Help);
+                Assert.True(editor.SetFinding(b01, null, Severity.Error, "The row is locked."));
+                Assert.Equal("Row error: The row is locked.", first.Help);
+                Assert.Equal(first.Help, first.Description);
 
                 Assert.True(editor.SetPending(b01, "Easting", true));
                 AccessibleObject easting = editor.Cell("B-01", "Easting").AccessibilityObject;

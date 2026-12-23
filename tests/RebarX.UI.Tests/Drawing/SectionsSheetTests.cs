@@ -365,17 +365,18 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void ATypeAnErrorStopped_IsRefused_ByTheSectionsSheet_AsBySheet2()
+        public void ATypeWhoseBarsCollide_IsRefused_ByTheSectionsSheet_AsBySheet2()
         {
-            // At 3700 mm an Error stops the ring bars (the type's Blocked list), so no scene draws the type (PileScenes.Drawable).
-            PileTypeSchedule four = Four(3700), three = Three(3700);
-            Assert.NotEmpty(four.Blocked);
-            Assert.Equal(PileLeftOutReason.Error, PileScenes.Refusal(four));
+            // Rings no further apart than their bar's size run into each other, so no scene draws the type (PileScenes.Drawable).
+            var rings = new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 20) };
+            PileTypeSchedule four = Four(1200, rings);
+            PileTypeSchedule three = RebarXSheet2Tests.Type(1200, 18000, TwoRuns(), new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 18000, 150) }, null, rings);
+            Assert.Equal(PileLeftOutReason.BarsCollide, PileScenes.Refusal(four));
             foreach (ArgumentException e in new[] { Assert.Throws<ArgumentException>(() => Sheet3(four)),
                                                     Assert.Throws<ArgumentException>(() => Sheet2(three, 3)) })
             {
                 Assert.Equal("type", e.ParamName);
-                Assert.StartsWith("The pile type is not drawn: an Error stopped it.", e.Message);
+                Assert.StartsWith("The pile type is not drawn: its drawing stops.", e.Message);
             }
         }
 
@@ -412,6 +413,82 @@ namespace RebarX.UI.Tests.Drawing
                     }
                 }
             }
+        }
+
+        [Fact]
+        public void EverySection_IsDimensioned_ByItsDiameterAndItsCover()
+        {
+            // #1412, as rev 7 dimensions a section (docs/rebarx/pages/2026-12-16-drawing-sheet-sections/build.py:145-155): the
+            // pile's diameter on a line 5 mm over the circle, and the cover to the spiral at the pile's middle on the left, its
+            // figure outside the circle. Both numbers are the schedule's. On sheet 2 at both scales, and on sheet 3.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            foreach ((PileTypeSchedule type, PlatformSheet sheet, string diameter, double cover) in new[]
+            {
+                (RebarXSheet2Tests.P1(), Sheet2(RebarXSheet2Tests.P1(), 3), "Ø1200", 75.0), (Three(2000), Sheet2(Three(2000), 3), "Ø2000", 75.0),
+                (Four(1200), Sheet3(Four(1200)), "Ø1200", 75.0), (Covered(50), Sheet2(Covered(50), 3), "Ø1200", 50.0),
+            })
+                foreach (Viewport view in Named(sheet, "section-"))
+                {
+                    double ratio = view.Transform.Ratio, r = type.Row.Diameter / 2 / ratio;
+                    Point2 axis = view.Transform.ToPaper(new Point2(0, 0));
+                    Dimension[] dims = view.Scene.Layers.Single(l => l.Id == "dimensions").Primitives.Cast<Dimension>().ToArray();
+                    Assert.Equal(new[] { diameter, cover.ToString("0") }, dims.Select(d => d.Text));
+                    Assert.All(dims, d => Assert.Equal((3.5, SizeUnit.Paper), (d.Size, d.Unit)));
+
+                    Point2 from = view.Transform.ToPaper(dims[0].From), to = view.Transform.ToPaper(dims[0].To);
+                    Near(axis.X - r, from.X);
+                    Near(axis.X + r, to.X);
+                    Near(r + 5, dims[0].Offset * 1000 / ratio);
+                    from = view.Transform.ToPaper(dims[1].From);
+                    to = view.Transform.ToPaper(dims[1].To);
+                    Near(axis.X - r, from.X);
+                    Near(axis.X - r + cover / ratio, to.X);
+                    Near(axis.Y, to.Y);
+
+                    // Their figures stand in the unit, the cover's clear of the circle and of the diameter's line up from its side.
+                    double em = 3.5 / Label.CapHeightPerEm;
+                    double Wide(string text) => text.Sum(c => font.Advance(font.GlyphOf(c))) * em / font.UnitsPerEm;
+                    Point2 at = view.Transform.ToPaper(dims[1].TextAt.Value);
+                    Assert.True(at.X + Wide(dims[1].Text) / 2 < axis.X - r - 1, "The cover's figure meets the circle.");
+                    Assert.True(axis.Y + r + 5 + 1 + 1.4 * em < view.Paper.MaxY, "The diameter's figure passes the unit's top.");
+                }
+        }
+
+        [Theory]
+        [InlineData(75.0, 12.0)]
+        [InlineData(62.5, 12.0)]
+        [InlineData(150.0, 12.0)]
+        [InlineData(112.5, 14.746)]
+        [InlineData(112.25, 17.496)]
+        public void ACoversWholeFigure_PrintsInItsSectionsUnit(double cover, double left)
+        {
+            // 112.5 lost its first digit at the unit's left edge and printed 12.5 (#1877's gate): the room there grows with it,
+            // and the unit keeps its width, so that no pile's sheet is refused for its cover's figure.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Viewport view = Assert.Single(Named(Sheet2(Covered(cover), 3), "section-"));
+            Near(167.04, view.Paper.Width);
+            Assert.InRange(view.Transform.ToPaper(new Point2(0, 0)).X - 60 - view.Paper.MinX, left - 0.01, left + 0.01);
+            Dimension dimension = view.Scene.Layers.Single(l => l.Id == "dimensions").Primitives.Cast<Dimension>().Last();
+            var figure = new Label(default(EntityRef), dimension.TextAt.Value, dimension.Text, 3.5, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
+            Bounds box = RebarXSheet2Tests.OnPaper(view, figure, font);
+            Assert.True(view.Paper.Contains(box), dimension.Text + " " + box + " passes its unit " + view.Paper + ".");
+        }
+
+        // A 1200 mm pile with one zone and the given cover, mm.
+        private static PileTypeSchedule Covered(double cover)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: cover), new[] { new PileTypeRow(0, "P1", 1200, null, 9000, 4) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                                          new RingZoneRow[0], new PileRow[0]);
+            return PileSchedule.Build(project).Types.Single();
+        }
+
+        [Fact]
+        public void ASectionWithNoCover_IsDimensionedByItsDiameterAlone()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.P1();
+            Assert.Equal(new[] { "Ø1200" }, SectionScene.Dimensions(type.Mark, 1200, 0, 10).Select(d => d.Text));
+            Assert.Equal(new[] { "Ø1200" }, SectionScene.Dimensions(type.Mark, 1200, double.NaN, 10).Select(d => d.Text));
         }
 
         [Theory]

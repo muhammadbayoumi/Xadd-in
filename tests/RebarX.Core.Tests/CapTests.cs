@@ -64,11 +64,11 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_type_whose_embedment_is_refused_loses_its_cap_and_keeps_its_cut_off()
+        public void A_type_whose_embedment_is_refused_keeps_its_cap_and_its_cut_off()
         {
             PileTypeSchedule type = Expect.Type(Capped("PC1", "PC1", -1, new PileCapRow(0, "PC1", 1500)).Build(), "P1");
 
-            Assert.Null(type.Cap);
+            Assert.Equal(1500.0, type.Cap.Thickness);
             Assert.Equal(-2.5, type.CutOff);
         }
 
@@ -137,19 +137,24 @@ namespace RebarX.Core.Tests
         [InlineData(-1.0)]
         [InlineData(1000.5)]
         [InlineData(double.PositiveInfinity)]
-        public void An_impossible_embedment_is_refused_and_stops_no_bar_but_every_cap(double embedment)
+        public void An_impossible_embedment_is_read_as_blank_and_the_cap_is_drawn_with_none(double embedment)
         {
             PileSchedule schedule = Capped("PC1", "PC1", embedment, new PileCapRow(0, "PC1", 1500)).Build();
+            PileSchedule blank = Capped("PC1", "PC1", double.NaN, new PileCapRow(0, "PC1", 1500)).Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Embedment);
             Assert.Empty(issue.Blocks);
             Assert.Equal("0", issue.Data["min"]);
             Assert.Equal("1000", issue.Data["max"]);
-            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Empty(p1.Blocked);
-            Assert.Null(p1.Cap);
+            Assert.Equal("blank", issue.Data["used"]);
+            Assert.True(schedule.IsComplete);
+            PileTypeCap cap = Expect.Type(schedule, "P1").Cap, asBlank = Expect.Type(blank, "P1").Cap;
+            Assert.Equal((asBlank.Thickness, asBlank.Embedment), (cap.Thickness, cap.Embedment));
+            Assert.Equal((1500.0, 0.0), (cap.Thickness, cap.Embedment));
+            Expect.BuiltAs(blank, schedule);
         }
 
         [Theory]

@@ -248,7 +248,7 @@ namespace Platform.Tests.Window
 
         // Where a column starts in the grid, added up: Windows measures no cell of a grid that is not on screen.
         private static int LeftOf(TableView table, DataGridViewColumn column) =>
-            table.Editor.RowHeadersWidth + table.Editor.Columns.Cast<DataGridViewColumn>().Where(c => c.DisplayIndex < column.DisplayIndex).Sum(c => c.Width);
+            (table.Editor.RowHeadersVisible ? table.Editor.RowHeadersWidth : 0) + table.Editor.Columns.Cast<DataGridViewColumn>().Where(c => c.DisplayIndex < column.DisplayIndex).Sum(c => c.Width);
 
         [Theory]
         [InlineData(false)]
@@ -292,10 +292,250 @@ namespace Platform.Tests.Window
                 TableEditorColours colours = TableEditorColours.For(Light);
                 using (Bitmap picture = Drawn(table))
                 {
-                    Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, 0, 1).ToArgb());
                     int first = LeftOf(table, table.Editor.Columns[0]);
                     Assert.Equal(colours.Warning.Value.ToArgb(), At(picture, table, 0, first).ToArgb());
+                    Assert.Equal(colours.CurrentRow.Value.ToArgb(), At(picture, table, 0, first + 4).ToArgb());
                 }
+            });
+        }
+
+        // The dark or light pixels of the words in a part of a row, whatever they say: those far from the row's own ground.
+        private static int Inked(Bitmap picture, TableView table, int row, int from, int to)
+        {
+            Color ground = At(picture, table, row, from);
+            int inked = 0;
+            Rectangle at = table.Editor.GetRowDisplayRectangle(row, false);
+            for (int y = 3; y < at.Height - 3; y++)
+                for (int x = from; x < to; x++)
+                {
+                    Color c = picture.GetPixel(table.Editor.Left + x, table.Editor.Top + at.Top + y);
+                    if (Math.Abs(c.R - ground.R) + Math.Abs(c.G - ground.G) + Math.Abs(c.B - ground.B) > 60) inked++;
+                }
+            return inked;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_new_row_says_its_grey_words_over_its_blank_cells_and_shows_no_delete(bool marks)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowRowMarks = marks;
+                table.NewRowText = "New pile with words that run on past its first cell";
+                table.ShowNewRowLine = true;
+                Form form = table.FindForm();
+                form.Show();
+                Application.DoEvents();
+                TableEditor editor = table.Editor;
+                int star = editor.RowCount - 1;
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                int second = LeftOf(table, editor.Columns["Length"]);
+                int delete = LeftOf(table, editor.DeleteColumn);
+                using (Bitmap picture = Drawn(table))
+                {
+                    Assert.True(Inked(picture, table, star, second - 20, second) > 0);
+                    Assert.True(Inked(picture, table, star, second + 2, second + 40) > 0);
+                    Assert.Equal(0, Inked(picture, table, star, delete + 2, delete + editor.DeleteColumn.Width - 2));
+                    Assert.True(Inked(picture, table, 0, delete + 2, delete + editor.DeleteColumn.Width - 2) > 0);
+                }
+                Assert.Equal(string.Empty, editor.Rows[star].Cells[editor.DeleteColumn.Index].ToolTipText);
+                Assert.Equal(table.NewRowText, editor.RowName(star));
+
+                // The first value makes it a row like any other: its words go, its × comes, and a new line follows.
+                editor.CurrentCell = editor.Rows[star].Cells["Length"];
+                Assert.True(editor.BeginEdit(false));
+                editor.EditingControl.Text = "12";
+                Assert.True(editor.EndEdit());
+                Application.DoEvents();
+                Assert.Equal(star + 2, editor.RowCount);
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                using (Bitmap picture = Drawn(table))
+                {
+                    Assert.Equal(0, Inked(picture, table, star, second + 2, second + 20));
+                    Assert.True(Inked(picture, table, star, delete + 2, delete + editor.DeleteColumn.Width - 2) > 0);
+                }
+            });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_new_rows_words_go_while_the_cursor_or_a_typed_value_would_cut_them_and_come_back(bool marks)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowRowMarks = marks;
+                table.NewRowText = "New pile with words that run on past its first cell";
+                table.ShowNewRowLine = true;
+                var other = new TextBox { Dock = DockStyle.Top };
+                table.FindForm().Controls.Add(other);
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                Assert.True(editor.Focus());
+                Application.DoEvents();
+                Assert.True(editor.SelectionShown);
+                int star = editor.RowCount - 1;
+                int first = LeftOf(table, editor.Columns["Pile"]);
+                int second = LeftOf(table, editor.Columns["Length"]);
+                bool Words(int from, int to)
+                {
+                    using (Bitmap picture = Drawn(table)) return Inked(picture, table, star, from, to) > 0;
+                }
+
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(Words(second + 2, second + 40));
+
+                // The cursor on the first cell: the words do not go on after it in another colour.
+                editor.CurrentCell = editor.Rows[star].Cells["Pile"];
+                Assert.False(Words(second + 2, second + 40));
+
+                // On the next cell, which they run over: none before it, but the star where no column at the left has it.
+                Assert.True(DrawsTheRow(editor, () => editor.CurrentCell = editor.Rows[star].Cells["Length"]));
+                Assert.False(Words(first + 30, second - 2));
+                Assert.Equal(!marks, Words(first + 6, first + 25));
+
+                // Short words end before that cell, so they stay until a value is typed, and come back on Esc.
+                table.NewRowText = "N";
+                int from = marks ? first + 6 : first + 18;
+                Assert.True(Words(from, first + 40));
+                // Beside the left column's star, the words have none of their own: the one letter ends where it would begin.
+                if (marks) Assert.False(Words(first + 24, first + 40));
+                Assert.True(DrawsTheRow(editor, () => editor.BeginEdit(false)));
+                Assert.True(editor.IsCurrentCellInEditMode);
+                Assert.False(Words(from, first + 40));
+                Assert.True(DrawsTheRow(editor, () => { editor.CancelEdit(); editor.EndEdit(); }));
+                Assert.True(Words(from, first + 40));
+
+                // Without the keys the cursor is not drawn, so it cuts nothing.
+                table.NewRowText = "New pile with words that run on past its first cell";
+                Assert.False(Words(second + 2, second + 40));
+                Assert.True(other.Focus());
+                Application.DoEvents();
+                Assert.False(editor.SelectionShown);
+                Assert.True(Words(second + 2, second + 40));
+            });
+        }
+
+        // Windows moves the scrolled columns' pixels and draws only the strip that comes into view, while the words start in the
+        // key, which does not scroll: without the row drawn again, "* New pile type" became "* New type" (#1869's gate).
+        [Fact]
+        public void The_new_row_is_drawn_whole_again_as_the_table_scrolls_sideways()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.NewRowText = "New pile type";
+                table.ShowNewRowLine = true;
+                TableEditor editor = table.Editor;
+                DataGridViewColumn wide = editor.Columns["Length"];
+                wide.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                wide.MinimumWidth = 1200;
+                table.FindForm().Show();
+                Application.DoEvents();
+                Assert.Contains(editor.RowCount - 1, RowsDrawn(editor, () => editor.HorizontalScrollingOffset = 25));
+                Assert.Equal(25, editor.HorizontalScrollingOffset);
+            });
+        }
+
+        [Fact]
+        public void The_new_rows_words_are_the_inherited_grey_and_the_current_rows_own_on_the_current_row()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.NewRowText = "H";
+                table.ShowNewRowLine = true;
+                table.FindForm().Show();
+                Application.DoEvents();
+                TableEditor editor = table.Editor;
+                TableEditorColours colours = TableEditorColours.For(Light);
+                Color grey = colours.LookOf(ValueKind.Inherited).Text;
+                Assert.NotEqual(grey, colours.CurrentRowInherited);
+                Assert.NotEqual(colours.Foreground, colours.CurrentRowInherited);
+                int star = editor.RowCount - 1;
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.Equal(grey.ToArgb(), Darkest(table, star).ToArgb());
+                editor.CurrentCell = editor.Rows[star].Cells["Length"];
+                Assert.True(editor.CurrentRowShownAt(star));
+                Assert.Equal(colours.CurrentRowInherited.ToArgb(), Darkest(table, star).ToArgb());
+            });
+        }
+
+        // The darkest pixel of the words in a row's first cell, past the bar at its left: on a light ground, the words' own colour.
+        private static Color Darkest(TableView table, int row)
+        {
+            Rectangle at = table.Editor.GetRowDisplayRectangle(row, false);
+            int left = LeftOf(table, table.Editor.Columns["Pile"]) + 6;
+            Color darkest = Color.White;
+            using (Bitmap picture = Drawn(table))
+                for (int y = at.Top + 3; y < at.Bottom - 3; y++)
+                    for (int x = left; x < left + 40; x++)
+                    {
+                        Color c = picture.GetPixel(table.Editor.Left + x, table.Editor.Top + y);
+                        if (c.GetBrightness() < darkest.GetBrightness()) darkest = c;
+                    }
+            return darkest;
+        }
+
+        [Fact]
+        public void Shift_and_Space_select_the_whole_row_where_no_column_at_the_left_does()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                Assert.False(editor.RowHeadersVisible);
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                MethodInfo process = typeof(TableEditor).GetMethod("ProcessDataGridViewKey", BindingFlags.Instance | BindingFlags.NonPublic);
+                process.Invoke(editor, new object[] { new KeyEventArgs(Keys.Shift | Keys.Space) });
+                Assert.Equal(new[] { 1 }, editor.SelectedRows.Cast<DataGridViewRow>().Select(r => r.Index));
+            });
+        }
+
+        [Theory]
+        [InlineData(Keys.End, 0, 1)]
+        [InlineData(Keys.Control | Keys.End, 1, 1)]
+        [InlineData(Keys.Control | Keys.Right, 0, 1)]
+        [InlineData(Keys.Shift | Keys.End, 0, 2)]
+        public void End_goes_to_the_rows_last_value_and_not_onto_the_delete_after_it(Keys key, int row, int selected)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                MethodInfo process = typeof(TableEditor).GetMethod("ProcessDataGridViewKey", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.Equal(true, process.Invoke(editor, new object[] { new KeyEventArgs(key) }));
+                Assert.Equal(new Point(editor.Columns["Length"].Index, row), editor.CurrentCellAddress);
+                Assert.Equal(selected, editor.SelectedCells.Count);
+                Assert.DoesNotContain(editor.SelectedCells.Cast<DataGridViewCell>(), c => c.OwningColumn == editor.DeleteColumn);
+
+                // The arrow still goes on to it, so the keyboard can delete.
+                process.Invoke(editor, new object[] { new KeyEventArgs(Keys.Right) });
+                Assert.Same(editor.DeleteColumn, editor.CurrentCell.OwningColumn);
+            });
+        }
+
+        [Fact]
+        public void A_press_on_the_new_rows_end_asks_for_no_delete()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowNewRowLine = true;
+                TableEditor editor = table.Editor;
+                int asked = 0;
+                editor.DeleteRequested += (s, e) => asked++;
+                MethodInfo click = typeof(TableEditor).GetMethod("OnCellContentClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                click.Invoke(editor, new object[] { new DataGridViewCellEventArgs(editor.DeleteColumn.Index, editor.RowCount - 1) });
+                Assert.Equal(0, asked);
+                click.Invoke(editor, new object[] { new DataGridViewCellEventArgs(editor.DeleteColumn.Index, 0) });
+                Assert.Equal(1, asked);
             });
         }
 
