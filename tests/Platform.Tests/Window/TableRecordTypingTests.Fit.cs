@@ -118,6 +118,44 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_row_grows_as_a_long_text_is_typed_and_Escape_gives_its_height_back()
+        {
+            With(1000, (store, table) =>
+            {
+                table.FindForm().Show();
+                DataGridView grid = Grid(table);
+                int plain = grid.Rows[Tests].Height;
+                TextBox box = Open(table, Tests);
+                box.Text = "Short";
+                Assert.Equal(plain, grid.Rows[Tests].Height);
+                box.Text = string.Join(" ", Enumerable.Repeat("A long project name that goes past one line", 2));
+                Assert.True(grid.Rows[Tests].Height > plain);
+                // The last character's line stands whole in the box, and the first line is still in it.
+                Point last = box.GetPositionFromCharIndex(box.TextLength - 1);
+                int lines = box.GetLineFromCharIndex(box.TextLength - 1);
+                Assert.True(lines > 1, "the text did not wrap");
+                int one = (last.Y - box.GetPositionFromCharIndex(0).Y) / lines;
+                Assert.True(last.Y + one <= box.ClientSize.Height, last.Y + " and " + one + " in " + box.ClientSize.Height);
+                Assert.InRange(box.GetPositionFromCharIndex(0).Y, 0, box.Font.Height);
+                grid.CancelEdit();
+                grid.EndEdit();
+                Assert.Equal(plain, grid.Rows[Tests].Height);
+            });
+        }
+
+        [Fact]
+        public void A_row_typed_in_grows_no_taller_than_the_page()
+        {
+            With(1000, (store, table) =>
+            {
+                table.FindForm().Show();
+                TextBox box = Open(table, Notes);
+                box.Text = string.Join("\r\n", Enumerable.Repeat("A line", 500));
+                Assert.InRange(Grid(table).Rows[Notes].Height, table.Record.ClientSize.Height - 20, table.Record.ClientSize.Height);
+            });
+        }
+
+        [Fact]
         public void Notes_of_thousands_of_lines_still_open()
         {
             // A cell holds up to 32,767 characters, so its lines can stand taller than Windows lets a row be (65,536 pixels).

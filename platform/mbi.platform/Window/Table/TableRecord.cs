@@ -668,11 +668,38 @@ namespace mbi.platform.window
                 {
                     _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); });
                     box.Disposed += (s, args) => _pastes.Remove(box);
+                    box.TextChanged += (s, args) => GrowTyped(box);
                 }
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
                 reader.Lines = spec != null && spec.Lines;
             }
+        }
+
+        // The row grows as a wrapping text is typed (#1887), so that its lines show inside the ring, up to the page's height;
+        // EndTyping's FitColumns gives the row its own height again, Escape included.
+        private void GrowTyped(TextBox box)
+        {
+            var grid = (box as IDataGridViewEditingControl)?.EditingControlDataGridView;
+            if (!box.Multiline || !box.WordWrap || !box.Visible || grid?.CurrentRow == null || !grid.IsCurrentCellInEditMode) return;
+            // A line break at the end opens a line of its own, which a measure leaves out.
+            string text = box.Text.Length == 0 || box.Text.EndsWith("\n", StringComparison.Ordinal) ? box.Text + " " : box.Text;
+            int needed = TextRenderer.MeasureText(text, box.Font, new Size(Math.Max(1, box.ClientSize.Width), int.MaxValue),
+                                                  TextFormatFlags.TextBoxControl | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding
+                                                  | TextFormatFlags.NoPrefix).Height;
+            DataGridViewRow line = grid.CurrentRow;
+            int most = Math.Min(TableEditor.MostWidth, Math.Max(line.Height, ClientSize.Height));
+            int height = Math.Min(most, line.Height + needed - box.ClientSize.Height);
+            if (height <= line.Height) return;
+            line.Height = height;
+            PerformLayout();
+            // The lines that had scrolled out of the smaller box come back, and the caret stays where it was.
+            int start = box.SelectionStart, length = box.SelectionLength;
+            box.Select(0, 0);
+            box.ScrollToCaret();
+            box.Select(start, length);
+            box.ScrollToCaret();
+            ShowCell(grid);
         }
 
         // A value the platform's check refuses keeps the editor open, the row in the error's colour with the words on its
