@@ -49,6 +49,13 @@ namespace mbi.platform.window
         /// <summary>A part that scrolls, for the page's tables, held in one part that sizes itself to them: it takes the room under the lines at the top.</summary>
         public static Panel MakeScroll() => new ScrollPart();
 
+        /// <summary>The size of a part at this place that reaches the page's right and bottom edges.</summary>
+        internal static void ReachEdges(PageBody page, int x, int y, ref int width, ref int height)
+        {
+            width = Math.Max(0, page.ClientSize.Width - x);
+            height = Math.Max(0, page.ClientSize.Height - y);
+        }
+
         private sealed class ScrollPart : Panel
         {
             public ScrollPart()
@@ -60,12 +67,7 @@ namespace mbi.platform.window
             // Docked under the page's lines as any part, then out to the page's right and bottom edges.
             protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
             {
-                var page = Parent as PageBody;
-                if (page != null)
-                {
-                    width = Math.Max(0, page.ClientSize.Width - x);
-                    height = Math.Max(0, page.ClientSize.Height - y);
-                }
+                if (Parent is PageBody page) ReachEdges(page, x, y, ref width, ref height);
                 base.SetBoundsCore(x, y, width, height, specified);
             }
 

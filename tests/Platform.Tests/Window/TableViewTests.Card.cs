@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 using mbi.platform;
 using mbi.platform.designsystem;
@@ -313,6 +315,213 @@ namespace Platform.Tests.Window
                 table.OneOfSeveral = false;
                 table.ApplyTheme(WindowTheme.Contrast());
                 Assert.False(table.Editor.CurrentRowShownAt(0));
+            });
+        }
+
+        // Windows draws only the current cell again when the window itself loses or takes the keys, with no Enter or Leave.
+        [Theory]
+        [InlineData("OnLostFocus")]
+        [InlineData("OnGotFocus")]
+        public void The_whole_current_row_is_drawn_again_as_the_window_loses_or_takes_the_keys(string change)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.OneOfSeveral = true;
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells[1];
+                Assert.True(DrawsTheRow(editor, () => Raise(editor, change)));
+
+                // While a cell is typed in, its box has the keys, not the grid.
+                Assert.True(editor.BeginEdit(true));
+                Assert.True(DrawsTheRow(editor, () => Raise(editor.EditingControl, change)));
+                editor.CancelEdit();
+                editor.EndEdit();
+            });
+        }
+
+        private static void Raise(Control control, string change) =>
+            typeof(Control).GetMethod(change, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(control, new object[] { EventArgs.Empty });
+
+        // Whether the current row was asked to be drawn again from its first column to its last.
+        private static bool DrawsTheRow(TableEditor editor, Action change) => RowsDrawn(editor, change).Contains(editor.CurrentCell.RowIndex);
+
+        // The rows asked to be drawn again, each from its first column to its last.
+        private static int[] RowsDrawn(TableEditor editor, Action change)
+        {
+            var drawn = new List<Rectangle>();
+            InvalidateEventHandler asked = (s, e) => drawn.Add(e.InvalidRect);
+            editor.Invalidated += asked;
+            change();
+            editor.Invalidated -= asked;
+            return Enumerable.Range(0, editor.Rows.Count).Where(row => drawn.Any(d => d.Contains(editor.GetRowDisplayRectangle(row, true)))).ToArray();
+        }
+
+        [Fact]
+        public void The_row_the_cursor_leaves_and_the_one_it_enters_are_drawn_again_whole()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(Many(3));
+                table.FindForm().Show();
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                Application.DoEvents();
+                Assert.Equal(new[] { 0, 1 }, RowsDrawn(editor, () => editor.CurrentCell = editor.Rows[1].Cells[0]));
+            });
+        }
+
+        [Fact]
+        public void An_inherited_value_takes_the_darker_words_on_the_current_row_alone()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Editor.SetFallback(new BlankFallback("Length", r => CellValue.FromNumber(10), "From Settings"));
+                table.Bind(Read(new[] { CellValue.FromText("A-01"), CellValue.Empty }, new[] { CellValue.FromText("A-02"), CellValue.Empty }));
+                TableEditor editor = table.Editor;
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                TableEditorColours colours = TableEditorColours.For(Light);
+                Assert.NotEqual(colours.InheritedText, colours.CurrentRowInherited);
+                Assert.Equal(new[] { colours.CurrentRowInherited, colours.InheritedText }, new[] { 0, 1 }.Select(row =>
+                {
+                    DataGridViewCell cell = editor.Rows[row].Cells["Length"];
+                    var asked = new DataGridViewCellFormattingEventArgs(cell.ColumnIndex, row, cell.Value, typeof(string), new DataGridViewCellStyle());
+                    typeof(DataGridView).GetMethod("OnCellFormatting", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { asked.GetType() }, null)
+                                        .Invoke(editor, new object[] { asked });
+                    return asked.CellStyle.ForeColor;
+                }));
+            });
+        }
+
+        // Cage's page: a table as high as its rows, in the part that scrolls.
+        private static Panel InAPageThatScrolls(TableView table)
+        {
+            Form form = table.FindForm();
+            var body = new PageBody { Inset = 14 };
+            Panel scroll = PageBody.MakeScroll();
+            var stack = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1 };
+            stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            table.Dock = DockStyle.None;
+            table.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            table.AutoSize = true;
+            table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            stack.Controls.Add(table);
+            scroll.Controls.Add(stack);
+            body.Controls.Add(scroll);
+            form.Controls.Add(body);
+            form.Show();
+            Application.DoEvents();
+            return scroll;
+        }
+
+        private static void AssertInView(Panel scroll, TableEditor editor)
+        {
+            DataGridViewCell cell = editor.CurrentCell;
+            Rectangle seen = scroll.RectangleToClient(editor.RectangleToScreen(editor.GetCellDisplayRectangle(cell.ColumnIndex, cell.RowIndex, false)));
+            Assert.True(seen.Height > 0 && seen.Top >= 0 && seen.Bottom <= scroll.ClientSize.Height, "row " + cell.RowIndex + " at " + seen + " of " + scroll.ClientSize);
+        }
+
+        [Theory]
+        [InlineData("ProcessDataGridViewKey", Keys.Down)]
+        [InlineData("ProcessDataGridViewKey", Keys.Tab)]
+        [InlineData("ProcessDialogKey", Keys.Tab)]
+        public void The_page_follows_the_cursor_as_the_keys_move_it_out_of_view_and_back(string how, Keys key)
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(Many(40));
+                Panel scroll = InAPageThatScrolls(table);
+                TableEditor editor = table.Editor;
+                Assert.True(editor.Height > 2 * scroll.ClientSize.Height);
+                editor.CurrentCell = editor.Rows[0].Cells[0];
+                MethodInfo process = typeof(TableEditor).GetMethod(how, BindingFlags.Instance | BindingFlags.NonPublic);
+                Action<Keys> press = pressed => process.Invoke(editor, new[] { how == "ProcessDialogKey" ? pressed : (object)new KeyEventArgs(pressed) });
+                while (editor.CurrentCell.RowIndex < 30)
+                {
+                    int row = editor.CurrentCell.RowIndex, column = editor.CurrentCell.ColumnIndex;
+                    press(key);
+                    Assert.True(editor.CurrentCell.RowIndex > row || editor.CurrentCell.ColumnIndex > column);
+                    AssertInView(scroll, editor);
+                }
+                Assert.True(scroll.AutoScrollPosition.Y < 0);
+                Keys back = key == Keys.Down ? Keys.Up : Keys.Shift | Keys.Tab;
+                while (editor.CurrentCell.RowIndex > 0) press(back);
+                AssertInView(scroll, editor);
+            });
+        }
+
+        [Fact]
+        public void A_row_added_under_the_pages_foot_is_brought_into_view()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(Many(40));
+                Panel scroll = InAPageThatScrolls(table);
+                table.AddRow();
+                Assert.Equal(40, table.Editor.CurrentCell.RowIndex);
+                AssertInView(scroll, table.Editor);
+            });
+        }
+
+        [Fact]
+        public void A_record_on_a_page_reaches_its_edges_with_the_room_inside_it()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.ShowAsRecord(new[] { new RecordSection("Piles", null, new[] { RecordRow.Column("Pile", null), RecordRow.Column("Length", null) }) });
+                table.Bind(TwoPiles());
+                Form form = table.FindForm();
+                form.ClientSize = new Size(500, 90);
+                using (var body = new PageBody { Inset = 14 })
+                {
+                    body.Controls.Add(table);
+                    form.Controls.Add(body);
+                    form.Show();
+                    Application.DoEvents();
+                    TableRecord record = table.Record;
+                    Assert.Equal(Rectangle.FromLTRB(14, 14, 500, 90), table.Bounds);
+                    Assert.Equal(table.ClientSize, record.Size);
+                    Assert.True(record.VerticalScroll.Visible);
+                    DataGridView grid = record.Grids.Single();
+                    Assert.Equal(record.ClientSize.Width - 14, grid.Right);
+                    record.AutoScrollPosition = new Point(0, 9999);
+                    Assert.Equal(record.ClientSize.Height - 14, grid.Bottom);
+                    form.Controls.Add(table);
+                }
+            });
+        }
+
+        [Theory]
+        [InlineData("key column")]
+        [InlineData("least width")]
+        [InlineData("derived")]
+        public void A_column_grown_past_the_width_leaves_the_last_row_in_full_view(string grown)
+        {
+            With(Light, (window, view, table) =>
+            {
+                string words = "OK";
+                table.AddDerived(new DerivedColumn("Checks", "Length", rows => rows.Select(r => CellValue.FromText(words)).ToList()));
+                table.Bind(TwoPiles());
+                Form form = table.FindForm();
+                form.ClientSize = new Size(table.Editor.ColumnsNeed() + 12, 400);
+                form.Show();
+                Application.DoEvents();
+                TableEditor editor = table.Editor;
+                int last = editor.Rows.GetLastRow(DataGridViewElementStates.Visible);
+                Assert.True(editor.ColumnsNeed() <= table.ClientSize.Width - 2);
+
+                if (grown == "key column") editor.Columns["Pile"].Width += 120;
+                else if (grown == "least width") editor.Columns["Length"].MinimumWidth += 120;
+                else
+                {
+                    words = "1 error and 1 warning, and longer";
+                    table.RecomputeDerived();
+                }
+                Application.DoEvents();
+
+                Assert.True(editor.ColumnsNeed() > table.ClientSize.Width - 2);
+                Assert.Equal(editor.Rows[last].Height, editor.GetRowDisplayRectangle(last, true).Height);
             });
         }
 

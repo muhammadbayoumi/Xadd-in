@@ -64,6 +64,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "Longitudinal", "Spiral", "Rings" }, views.Select(v => v.Caption));
                 Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }.Select(t => Example.Rows()[t].Length),
                              views.Select(v => Grid(v).RowCount));
+                // Each after the first stands off the one above, and only the one with the keys shades its row (#1698).
+                Assert.Equal(new[] { false, true, true }, views.Select(v => v.UnderAnother));
+                Assert.All(views, v => Assert.True(v.OneOfSeveral));
                 foreach (TableView view in views)
                 {
                     // Each as high as its rows and as wide as the page (the owner's fix, #310 -7881554240).

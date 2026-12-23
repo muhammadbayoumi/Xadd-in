@@ -94,6 +94,11 @@ namespace mbi.platform.window
             // grid sets each row's height in turn, so the page is laid out once, after them, not once a row (#987's gate,
             // performance MUST-1); a DPI change lays it out itself (ApplyDpi).
             _editor.RowHeightChanged += (s, e) => RelayoutSoon();
+            // A column grown past the width, by a value, a finding's glyph or a drag, brings the horizontal bar, whose room the
+            // card gives (GridHeight).
+            _editor.ColumnWidthChanged += (s, e) => PlaceAgainForColumns();
+            _editor.ColumnMinimumWidthChanged += (s, e) => PlaceAgainForColumns();
+            _editor.MovedByKey += (s, e) => ScrollPageTo(_editor);
             // The «*» row that took a value is followed by a blank one, and one deleted comes back, from the next turn of the
             // message loop, never inside the grid's own edit (#1285 rule 6). Wired before any TableEdits, which sends first.
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
@@ -599,7 +604,14 @@ namespace mbi.platform.window
         {
             grid.CurrentCell = grid.Rows[row].Cells[column];
             grid.Focus();
-            Rectangle cell = grid.GetCellDisplayRectangle(column, row, false);
+            ScrollPageTo(grid);
+        }
+
+        // The page that holds the table scrolls to the current cell.
+        private static void ScrollPageTo(DataGridView grid)
+        {
+            if (grid.CurrentCell == null) return;
+            Rectangle cell = grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, grid.CurrentCell.RowIndex, false);
             for (Control parent = grid.Parent; parent != null; parent = parent.Parent)
             {
                 var scroll = parent as ScrollableControl;
@@ -636,6 +648,21 @@ namespace mbi.platform.window
             LegendChanged();
             ShowEmpty();
             Parent?.PerformLayout();
+            ScrollPageTo(_editor);
+        }
+
+        /// <summary>
+        /// A record scrolls by itself, so on a page's body it reaches the page's edges as the part that scrolls does
+        /// (<see cref="PageBody.ReachEdges"/>), with the page's room inside it.
+        /// </summary>
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            if (_record != null && Dock == DockStyle.Fill && Parent is PageBody page)
+            {
+                PageBody.ReachEdges(page, x, y, ref width, ref height);
+                _record.EdgeRoom = page.Inset;
+            }
+            base.SetBoundsCore(x, y, width, height, specified);
         }
 
         /// <summary>Covers the grid with the editor's skeleton while the table is read; the empty state waits for the read.</summary>
@@ -770,8 +797,19 @@ namespace mbi.platform.window
             BeginInvoke((MethodInvoker)(() =>
             {
                 _relayoutPending = false;
-                if (!IsDisposed) Parent?.PerformLayout();
+                if (IsDisposed) return;
+                Parent?.PerformLayout();
+                // A table that fills its page keeps its size there, so its card is placed again here.
+                PerformLayout();
             }));
+        }
+
+        // The width the columns needed when the card was placed: a column that only fills the width changes none of it.
+        private int _placedNeed;
+
+        private void PlaceAgainForColumns()
+        {
+            if (_editor.ColumnsNeed() != _placedNeed) RelayoutSoon();
         }
 
         /// <inheritdoc />
@@ -798,6 +836,7 @@ namespace mbi.platform.window
         // row's line lies under the card's edge, so that one line ends the table.
         private void PlaceCard()
         {
+            _placedNeed = _editor.ColumnsNeed();
             int top = CaptionLineShown ? _caption.Height : 0;
             var room = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
             Rectangle before = Card;
