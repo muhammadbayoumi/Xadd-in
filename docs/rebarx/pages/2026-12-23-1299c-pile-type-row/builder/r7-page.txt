@@ -1,0 +1,50 @@
+@@@ EDIT the inputs round 7 measures again
+@@@ OLD
+  --contrast  1299c-row-contrast.json: looks A and B, the contrast theme and the tooltip, from the packs' tokens
+  --c         1299c-c-contrast-cap17.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges17.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost10.txt: a choice, its three tables and its line each alone, the line again with the legend
+              unhooked, the drawings' left-out list and the line's mass, timed in a Release build
+@@@ NEW
+  --contrast  1299c-row-contrast-r7.json: looks A and B, a typed value on the line among them, the contrast theme and
+              the tooltip, from the packs' tokens
+  --c         1299c-c-contrast-cap18.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges18.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost11.txt: a choice, its three tables and its line each alone, the line again with the legend
+              unhooked, the drawings' left-out list, the line's mass, and on a change the row's whole update and its own
+              share, timed in a Release build
+@@@ END
+@@@ EDIT the inputs round 7 adds
+@@@ OLD
+  --broken8   1299c-break8.txt: the row's part in the page's legend line broken four ways, each run against the tests
+              that should catch it, as reported
+@@@ NEW
+  --broken8   1299c-break8.txt: the row's part in the page's legend line broken four ways, each run against the tests
+              that should catch it, as reported
+  --broken9   1299c-break9.txt: round 6's fix broken ten ways, a typed value's colour and each value's cell words, each
+              run against the tests that should catch it, as reported
+  --red9      1299c-red9.txt: round 6's new tests run first, before the fix, as reported
+  --green9    1299c-green9.txt: the same tests after the fix, as reported
+@@@ END
+@@@ EDIT the RebarX run and the open PRs, again
+@@@ OLD
+  --rebarx-run  1299c-rebarx-r7.txt: every RebarX window test, Cage's line and legend tests among them, as reported
+  --open-prs  1299c-open-prs-r6.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ NEW
+  --rebarx-run  1299c-rebarx-r8.txt: every RebarX window test, Cage's line and legend tests among them, as reported
+  --open-prs  1299c-open-prs-r9.txt: the open PRs that change a file this branch changes, and where each meets its lines
+@@@ END
+@@@ EDIT the review is round 7's now
+@@@ OLD
+  --review    review.md (optional): stage 5's sixth round, as written
+@@@ NEW
+  --review    review.md (optional): stage 5's seventh round, as written; round 6's is in ROUND6 below
+@@@ END
+@@@ EDIT the arguments
+@@@ OLD
+             "broken7", "broken8", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+@@@ NEW
+             "broken7", "broken8", "broken9", "red9", "green9", "q1a", "sizes", "tests", "row", "study", "sha", "out"):
+    ap.add_argument("--" + name, required=True)
+@@@ END

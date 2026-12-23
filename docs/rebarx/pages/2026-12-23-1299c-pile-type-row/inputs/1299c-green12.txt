@@ -1,0 +1,7 @@
+# round 9's tests after its change, at 256a3729, 2026-12-23T05:11Z
+=== tests/RebarX.UI.Tests::FullyQualifiedName~RebarXEditingTests.Cage
+Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 10 s - RebarX.UI.Tests.dll (net48)
+exit=0 desktop=mbi-capture-70ebb8bb
+=== tests/RebarX.UI.Tests::FullyQualifiedName~PageBodyTests.A_pages_legend_counts_every_table_on_the_page_not_only_the_first
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 2 s - RebarX.UI.Tests.dll (net48)
+exit=0 desktop=mbi-capture-236be45f

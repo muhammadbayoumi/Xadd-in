@@ -1,0 +1,38 @@
+@@@ EDIT section 6 measures a typed value on the line
+@@@ OLD
+for look, pairs in (("A", [LINE, DERIVED_PAIR, INHERITED_PAIR] + A_PAIRS), ("B", [LINE, DERIVED_PAIR, INHERITED_PAIR] + B_PAIRS)):
+@@@ NEW
+for look, pairs in (("A", [LINE, TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR] + A_PAIRS),
+                    ("B", [LINE, TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR] + B_PAIRS)):
+@@@ END
+@@@ EDIT the checks take a typed value too
+@@@ OLD
+        for pair in (DERIVED_PAIR, INHERITED_PAIR):
+            if not tok(p, look, pair)["passes"]:
+@@@ NEW
+        for pair in (TYPED_PAIR, DERIVED_PAIR, INHERITED_PAIR):
+            if not tok(p, look, pair)["passes"]:
+@@@ END
+@@@ EDIT the line's values, typed first
+@@@ OLD
+if not tok(CONTRAST, "A", CT_INHERITED)["passes"]:
+    fail("section 6 says the contrast theme's inherited value passes, and it does not")
+add("<p>The line's values take the same colours in A and B. The faintest is an inherited value, with its «↓»: %s, "
+    "and %s under the contrast theme's <code>GrayText</code> (below), each over %s.</p>" % (
+        per_pack([tr(p, "A", INHERITED_PAIR) for p, _, _ in CL]), tr(CONTRAST, "A", CT_INHERITED), need(4.5)))
+@@@ NEW
+CT_TYPED = "a typed value on the line (WindowText) on Window"
+if not tok(CONTRAST, "A", CT_INHERITED)["passes"]:
+    fail("section 6 says the contrast theme's inherited value passes, and it does not")
+if not tok(CONTRAST, "A", CT_TYPED)["passes"]:
+    fail("section 6 says the contrast theme's typed value passes, and it does not")
+for p, _, _ in CL:
+    if tok(p, "A", TYPED_PAIR)["ratio"] <= tok(p, "A", LINE)["ratio"]:
+        fail("section 6 says a typed value stands out from the line's words, and in %s it does not" % p)
+add("<p>The line's values take the same colours in A and B. A typed value is in the tables' <code>foreground</code>: "
+    "%s, and %s under the contrast theme's <code>WindowText</code> (below), above the line's words in every pack. The "
+    "faintest is an inherited value, with its «↓»: %s, and %s under the contrast theme's <code>GrayText</code> (below), "
+    "each over %s.</p>" % (
+        per_pack([tr(p, "A", TYPED_PAIR) for p, _, _ in CL]), tr(CONTRAST, "A", CT_TYPED),
+        per_pack([tr(p, "A", INHERITED_PAIR) for p, _, _ in CL]), tr(CONTRAST, "A", CT_INHERITED), need(4.5)))
+@@@ END

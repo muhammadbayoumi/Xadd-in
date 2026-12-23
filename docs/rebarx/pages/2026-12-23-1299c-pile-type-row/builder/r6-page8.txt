@@ -1,0 +1,27 @@
+@@@ EDIT docstring's file names, as round 6 builds the page
+@@@ OLD
+  --c         1299c-c-contrast.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges5.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost8.txt: a choice, the drawings' left-out list and the line's mass, timed in a Release build
+@@@ NEW
+  --c         1299c-c-contrast-cap16.json: look C, read from the pictures' pixels (Windows draws it)
+  --edges     1299c-edges16.json: A's and B's edges, read from the pictures' pixels
+  --cost      1299c-cost9.txt: a choice, its three tables and its line each alone, the drawings' left-out list and the
+              line's mass, timed in a Release build
+  --cost-ab   1299c-cost8-ab.txt: a choice with the line's mass and without it, alternately under the same load (round 5)
+@@@ END
+@@@ EDIT docstring's RebarX run
+@@@ OLD
+  --rebarx-run  1299c-rebarx-run.txt: every RebarX window test, Cage's line tests among them, as reported
+@@@ NEW
+  --rebarx-run  1299c-rebarx-r6.txt: every RebarX window test, Cage's line tests among them, as reported
+@@@ END
+@@@ EDIT docstring's review and commits
+@@@ OLD
+  --review    review.md (optional): stage 5's fifth round, as written
+  --sha       the commit the pictures were taken from
+@@@ NEW
+  --review    review.md (optional): stage 5's sixth round, as written
+  --sha       the commit the pictures were taken from
+  --tests-sha the commit the row's tests, breaks, twins and runs ran at
+@@@ END

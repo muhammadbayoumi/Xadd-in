@@ -1,0 +1,3 @@
+# #1299c the row's tests (keyboard, screen reader, edges, the shared glyph), hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~ChoiceRow, at 256a3729, 2026-12-23T04:10Z
+Passed!  - Failed:     0, Passed:    71, Skipped:     0, Total:    71, Duration: 44 s - Platform.Tests.dll (net48)
+exit=0 desktop=mbi-capture-90e6da09
