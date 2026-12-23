@@ -529,17 +529,91 @@ def build(args) -> tuple[str, dict]:
                    "<th>Pasted</th><th>As drawn</th><th>Had the results come after the inputs</th></tr></thead><tbody>"
                    + "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % esc(x) for x in r) for r in paste_rows)
                    + "</tbody></table></div>")
+    # The zone tables (#1658 -7974463452, read from the code at the mock's head; no probe has run on them). Excel's zone
+    # table holds Type, No., Length and the zone's two inputs (RebarXTables.ZoneColumns); the window puts From–to right
+    # after Length (RebarXDerived.ZoneSpans) and the results after the last column (RebarXResults.ZoneColumns). Where a
+    # type is chosen, as one is once Pile types holds a type, Type and No. are the page's to fill and closed to a paste
+    # (RebarXContent.ZoneFillOf, TableView.SetFilled).
+    span = "From–to"
+    zone_inputs = [("the longitudinal bars", ("Count", "Bar")), ("the spiral", ("Bar", "Pitch")),
+                   ("the rings", ("Bar", "Spacing"))]
+    z_excel = ["Type", "No.", "Length"] + list(zone_inputs[0][1])
+    z_drawn = z_excel[:3] + [span] + z_excel[3:]
+    z_moved = z_excel + [span]
+    z_filled = z_excel[:2]
+
+    def zone_paste(order, start, width):
+        # The grid's rule, as for Pile types: refused whole at the first column that takes no input, a column the page
+        # fills among them, or when it runs past the last column.
+        at = order.index(start)
+        targets = order[at:at + width]
+        for k, header in enumerate(targets):
+            if header == span:
+                return False, "Refused at %s, where %s's value would land; nothing is written." % (
+                    header, z_excel[z_excel.index(start) + k])
+            if header in z_filled:
+                return False, "Refused at %s, which the page fills; nothing is written." % header
+        if len(targets) < width:
+            return False, "Refused: it runs past the last column."
+        return True, "Taken"
+
+    z_cases = [  # what is copied, its first and last column in Excel, the rows, and where it is pasted
+        ("A whole zone row", z_excel[0], z_excel[-1], 1, "on the new row"),
+        ("Whole rows of a type's three zones", z_excel[0], z_excel[-1], 3, "on the new row"),
+        ("A zone's sizes", z_excel[2], z_excel[-1], 1, "over a zone"),
+        ("The zone's two inputs", z_excel[3], z_excel[-1], 1, "over a zone"),
+        ("One value", z_excel[2], z_excel[2], 1, "over a zone"),
+        ("One column of three zones", z_excel[2], z_excel[2], 3, "over three zones"),
+    ]
+    # #1658 -7974463452 read four of these from the code: a whole row and a zone's sizes refused, the two inputs and a
+    # Length alone applied; and a whole row is refused wherever From–to sits, as the page fills Type.
+    z_read = {0: False, 2: False, 3: True, 4: True}
+    z_rows, z_taken, z_taken_moved = [], 0, 0
+    for i, (name, first, final, lines, where) in enumerate(z_cases):
+        width = z_excel.index(final) - z_excel.index(first) + 1
+        ok_drawn, said_drawn = zone_paste(z_drawn, first, width)
+        ok_moved, said_moved = zone_paste(z_moved, first, width)
+        if i in z_read and ok_drawn != z_read[i]:
+            raise SystemExit("Q3: %r does not do what #1658 -7974463452 read from the code" % name)
+        if i == 0 and ok_moved:
+            raise SystemExit("Q3: a whole zone row would be taken with From–to moved, against #1658 -7974463452")
+        z_taken += ok_drawn
+        z_taken_moved += ok_moved
+        paste_numbers |= {str(width), str(lines)}
+        values = ("1 value" if width == 1 and lines == 1 else "%d values" % width if lines == 1
+                  else "%d rows of 1 value" % lines if width == 1 else "%d rows of %d values" % (lines, width))
+        z_rows.append((name, "%s to %s" % (first, final) if width > 1 else first, values, where, said_drawn, said_moved))
+    z_refused = len(z_cases) - z_taken
+    z_gained = z_taken_moved - z_taken
+    paste_numbers |= {str(len(z_cases)), str(z_taken), str(z_refused), str(z_taken_moved), str(z_gained)}
+    z_others = ", and ".join("%s and %s for %s" % (a, b, where) for where, (a, b) in zone_inputs[1:])
+    z_table = ('<div class="scroll"><table><thead><tr><th>Copied from Excel</th><th>Its columns</th><th>Values</th>'
+               "<th>Pasted</th><th>As drawn</th><th>Had From–to come after the inputs</th></tr></thead><tbody>"
+               + "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % esc(x) for x in r) for r in z_rows)
+               + "</tbody></table></div>")
+    paste_table += (
+        "<p>The three zone tables refuse the same way (#1658 -7974463452, read from the code; no probe has run on them). "
+        "Excel's zone table holds its columns side by side: %s for %s, with %s, in place of %s and %s. In the window, "
+        "From–to sits right after %s, and the results after the last column. Where a type is chosen, as one is once "
+        "Pile types holds a type, the page fills %s and %s and closes them to a paste. Excel's zone table has no "
+        "From–to at all. The last column moves From–to after the inputs only to show that it would not be enough: "
+        "a whole row would still be refused, at %s.</p><p>As drawn, the zone tables take %d of these %d pastes and "
+        "refuse %d; with From–to after the inputs, they would take %d.</p>%s"
+        % (", ".join(z_excel), zone_inputs[0][0], z_others, z_excel[3], z_excel[4], z_excel[2], z_filled[0],
+           z_filled[1], z_excel[0], z_taken, len(z_cases), z_refused, z_taken_moved, z_table))
     refusal = "Error: [words pending #296]"
     said_refusal = esc("\u00ab%s\u00bb" % refusal)
     zones = "the three zone tables, for the longitudinal bars, the spiral and the rings"
     q3 = {
         "A": ("Refuse it, as today",
-              "As today, %d of the table's %d pastes are refused, each whole, with nothing written. A type, or many, "
-              "goes in as two copies and two pastes: %s to %s, then %s to %s."
-              % (refused, len(cases), inputs[0], anchor, inputs[after], inputs[-1]),
+              "As today, %d of Pile types' %d pastes are refused, each whole, with nothing written. A type, or many, "
+              "goes in as two copies and two pastes: %s to %s, then %s to %s. In the zone tables, %d of their %d are "
+              "refused: a zone goes in as two pastes, %s, then its two inputs, while the page fills %s and %s itself."
+              % (refused, len(cases), inputs[0], anchor, inputs[after], inputs[-1], z_refused, len(z_cases),
+                 z_excel[2], z_filled[0], z_filled[1]),
               "#147's row 28, which the grid's study settled from the sources (#147 -7761004514) and you reviewed with its "
               "pictures (#147 -7768873517); the zone tables, which already refuse a row across From\u2013to (#1643 "
-              "-7970715628); and v26's order (#1644; the coordinator's ruling, #1132 -7970605970). A keeps both rules "
+              "-7970715628; #1658 -7974463452, read from the code); and v26's order (#1644; the coordinator's ruling, #1132 -7970605970). A keeps both rules "
               "as they stand. No source weighs a second paste against a study: that weighing is the session's own",
               "None to build. A refused paste reads \u00ab%s\u00bb on Mass per pile, in the paste's first row. #296's "
               "words would say why; #296 is paused, so they have no date (#1658). A row copied in the window itself "
@@ -547,10 +621,13 @@ def build(args) -> tuple[str, dict]:
               "results (#1664, open). Once #1664 lands, it holds Excel's columns in Excel's order, so under A it too "
               "goes back in two pastes." % refusal),
         "B": ("Take it, after a study",
-              "Once the study lands, the window takes %s of the table's pastes, each value still checked against its "
+              "Once the study lands, the window takes %s of Pile types' pastes, each value still checked against its "
               "column; until then, as A. The study decides how a block lands in the inputs on either side of a column "
               "that takes no input. It reaches Pile types and %s: their From\u2013to, and their Type and No. where a "
-              "type is chosen." % (last_said, zones),
+              "type is chosen. Moving From–to after the zone's inputs would take only %d more of their %d pastes: Excel's "
+              "zone table has no From–to, and the page fills Type and No., so a whole zone row is taken only if the "
+              "paste skips the columns the page fills, and the study decides what a pasted Type and No. do."
+              % (last_said, zones, z_gained, len(z_cases)),
               "",
               "An mbi-design study, then a change to the paste in the platform's grid (TableEditor.Input.cs), which "
               "every module's tables share: its own piece of work, outside RebarX's four tracks. The core PR and the UI "
@@ -570,7 +647,7 @@ def build(args) -> tuple[str, dict]:
                esc(name), esc(what), (" <cite>Source: %s.</cite>" % esc(source)) if source else "",
                esc(cost).replace(said_refusal, quoted_refusal)))
     body.append(
-        '<section id="q3"><h2>Q3 \u00b7 Should a row copied from Excel paste across Pile types\' results?</h2>'
+        '<section id="q3"><h2>Q3 \u00b7 Should a row copied from Excel paste across a column that takes no input?</h2>'
         "<p>Pile types now shows its results right after %s, as v26 does. So in the window its inputs no longer sit "
         "side by side: %s, then the results %s, then %s. The \u00d7 after Type takes no value, and a paste passes over "
         "it. This order is not asked here: the coordinator ruled it, to match v26 under your rule (#1644; #1132 "
@@ -578,8 +655,7 @@ def build(args) -> tuple[str, dict]:
         "columns as it has values, from the cell it starts in. One that reaches a column that takes no input, such as a "
         "result, is refused whole, with nothing written: #147's row 28, which the grid's study settled from the sources and "
         "you reviewed with its pictures (#147 -7761004514, -7768873517), as the platform's grid applies it "
-        "(TableEditor.Input.cs). The zone tables already refuse a zone row copied whole: at Type, which the page "
-        "fills for the chosen type, or, with no type to choose, at From\u2013to, which sits after Length.</p>"
+        "(TableEditor.Input.cs). The zone tables do the same; their pastes follow Pile types' below.</p>"
         "<p>%s Had the results come after the inputs, as #1607 first drew them, it would take %s; the last column shows "
         "that order only to compare. Taken means the block reaches no column that takes no input: each value is still "
         "checked against its column, as a typed one is. The table applies the grid's paste rule to the order the Pile "
@@ -735,7 +811,7 @@ def build(args) -> tuple[str, dict]:
                       "description": "As drawn, but Design and code's line stays as it is today, and Drawing sheet's "
                                      "line keeps today's words after the sheet prints its new rows."}]},
         {"header": "Q3 Paste", "multiSelect": False,
-         "question": "Should a row copied from Excel paste across Pile types' results? (page, Q3)",
+         "question": "Should a row copied from Excel paste across a column that takes no input, such as Pile types' results or a zone table's From–to? (page, Q3)",
          "options": [{"label": "%s%s" % (q3[k][0], " (Recommended)" if k == "A" else ""),
                       "description": "%s Cost: %s" % (q3[k][1], q3[k][3])} for k in ("A", "B")]},
     ]}

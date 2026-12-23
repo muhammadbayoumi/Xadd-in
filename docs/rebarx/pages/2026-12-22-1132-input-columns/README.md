@@ -19,7 +19,7 @@ The page holds:
 Each picture is the real window, at 1100 × 640 and at the minimum 600 × 400, side by side, at 150 %. In each question the recommended option comes first.
 
 **State:**
-- `index.html` is round 10's draft, with the check against RebarX UI quality's v26 checklist. Stage 5's sixth round was clean: no must fix and no should fix.
+- `index.html` is round 10's draft, with the check against RebarX UI quality's v26 checklist. Q3 now gives each option's cost in Pile types and in the zone tables, as the coordinator asked after #1658 -7974463452. Stage 5's sixth round was clean: no must fix and no should fix.
 - Round 7 moved Platform to sit with the levels, as concept v26 does (the coordinator's ruling, #1132 -7969869990). Stage 5's seventh round found no must fix and one should fix.
 - Round 8 drew Pile types by the coordinator's ruling (#1132 -7970605970): its results right after Pile count, and the two new inputs after Checks. Stage 5's eighth round found no must fix and three should fix.
 - Round 9 answers round 8's review: Pile types opens unscrolled, to show what 600 × 400 cuts. It adds Q3, whether a row copied from Excel pastes across Pile types' results, by the coordinator's ruling (#1132 -7971711132; #1658). Stage 5's ninth round reviewed Q3 alone and found no must fix and five should fix, all answered. Stage 5's tenth round found no must fix and one should fix: draw main's #1626, which had merged as the page was built.

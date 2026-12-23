@@ -56,15 +56,15 @@
   {
    "header": "Q3 Paste",
    "multiSelect": false,
-   "question": "Should a row copied from Excel paste across Pile types' results? (page, Q3)",
+   "question": "Should a row copied from Excel paste across a column that takes no input, such as Pile types' results or a zone table's From–to? (page, Q3)",
    "options": [
     {
      "label": "Refuse it, as today (Recommended)",
-     "description": "As today, 5 of the table's 10 pastes are refused, each whole, with nothing written. A type, or many, goes in as two copies and two pastes: Type to Pile count, then Bottom cover to Test pile. Cost: None to build. A refused paste reads «Error: [words pending #296]» on Mass per pile, in the paste's first row. #296's words would say why; #296 is paused, so they have no date (#1658). A row copied in the window itself does not paste back whole either: today's copy starts with a blank field and holds the × and the results (#1664, open). Once #1664 lands, it holds Excel's columns in Excel's order, so under A it too goes back in two pastes."
+     "description": "As today, 5 of Pile types' 10 pastes are refused, each whole, with nothing written. A type, or many, goes in as two copies and two pastes: Type to Pile count, then Bottom cover to Test pile. In the zone tables, 3 of their 6 are refused: a zone goes in as two pastes, Length, then its two inputs, while the page fills Type and No. itself. Cost: None to build. A refused paste reads «Error: [words pending #296]» on Mass per pile, in the paste's first row. #296's words would say why; #296 is paused, so they have no date (#1658). A row copied in the window itself does not paste back whole either: today's copy starts with a blank field and holds the × and the results (#1664, open). Once #1664 lands, it holds Excel's columns in Excel's order, so under A it too goes back in two pastes."
     },
     {
      "label": "Take it, after a study",
-     "description": "Once the study lands, the window takes all 10 of the table's pastes, each value still checked against its column; until then, as A. The study decides how a block lands in the inputs on either side of a column that takes no input. It reaches Pile types and the three zone tables, for the longitudinal bars, the spiral and the rings: their From–to, and their Type and No. where a type is chosen. Cost: An mbi-design study, then a change to the paste in the platform's grid (TableEditor.Input.cs), which every module's tables share: its own piece of work, outside RebarX's four tracks. The core PR and the UI PR do not wait for it."
+     "description": "Once the study lands, the window takes all 10 of Pile types' pastes, each value still checked against its column; until then, as A. The study decides how a block lands in the inputs on either side of a column that takes no input. It reaches Pile types and the three zone tables, for the longitudinal bars, the spiral and the rings: their From–to, and their Type and No. where a type is chosen. Moving From–to after the zone's inputs would take only 1 more of their 6 pastes: Excel's zone table has no From–to, and the page fills Type and No., so a whole zone row is taken only if the paste skips the columns the page fills, and the study decides what a pasted Type and No. do. Cost: An mbi-design study, then a change to the paste in the platform's grid (TableEditor.Input.cs), which every module's tables share: its own piece of work, outside RebarX's four tracks. The core PR and the UI PR do not wait for it."
     }
    ]
   }
