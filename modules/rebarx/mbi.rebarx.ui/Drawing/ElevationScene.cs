@@ -188,7 +188,7 @@ namespace mbi.rebarx.ui.drawing
             Dimension width = paperRatio.HasValue ? Width(pile, type, bars.Values.SelectMany(b => b), exaggeration, paperRatio.Value, toe) : null;
             IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
             // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
-            bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Count(l => l.Anchor.Y < -toe / 1000) > 1;
+            bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
             List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, toe, paperRatio, under);
             texts.AddRange(bottom);
             var layers = new List<Layer>
