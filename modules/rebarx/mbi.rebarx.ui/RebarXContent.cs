@@ -640,6 +640,7 @@ namespace mbi.rebarx.ui
             }
             else if (!held || ready != _leadsToCage)
             {
+                ForgetClosedNotice();
                 if (!held && _noticePage == PileTypesPage)
                 {
                     // The undo notice, there since the type's first value, goes on to Cage: two banners in a small window would
@@ -674,8 +675,9 @@ namespace mbi.rebarx.ui
 
         // Ctrl+Enter on Pile types: Cage opens on the type of the cursor's row, as a press on a type's row does in concept v26
         // (v26.html:372); on a row with no name yet, on the type the banner names (#1885). A cell being typed in is committed
-        // first, and one whose value is refused keeps the page, where the cell says why. From the next turn of the message loop,
-        // when the value just typed is written.
+        // first, and one whose value is refused keeps the page, where the cell says why: by the cell, or by the table, as a name
+        // another row has, which would open Cage on that other row's type. From the next turn of the message loop, when the
+        // value just typed is written.
         private void GoToCageFromRow(Control page)
         {
             DataGridView grid = Grid(page);
@@ -687,12 +689,24 @@ namespace mbi.rebarx.ui
                 string typed = cell.EditedFormattedValue as string ?? "";
                 if (!grid.EndEdit() || (Equals(cell.Value, before) && typed != (cell.FormattedValue as string ?? ""))) return;
             }
-            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
-            string mark = cell?.OwningRow != null && cell.OwningRow.Cells[type].Value is CellValue held ? PileInput.MarkOf(held) : "";
+            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), typedIn = cell?.OwningColumn.Name;
+            var row = cell?.OwningRow?.Tag as TableEditorRow;
+            string mark = row == null ? "" : PileInput.MarkOf(row[type]);
             _context?.Dispatcher?.Post(() =>
             {
-                if (!_disposed) OpenCage(mark.Length > 0 ? mark : _leadsToCage);
+                if (_disposed) return;
+                if (mark.Length == 0) OpenCage(TypeForItsCage());
+                else if (Written(row, type) && Written(row, typedIn)) OpenCage(mark);
             });
+        }
+
+        // Whether the workbook's Pile types holds a row's value as the window shows it.
+        private bool Written(TableEditorRow row, string header)
+        {
+            ReadResult types = ReadOf(RebarXTables.PileTypes);
+            RowSnapshot held = types.Found ? types.Snapshot.Rows.FirstOrDefault(r => r.SheetRow == row.SheetRow) : null;
+            return held != null && (RebarXTables.PileTypes.Columns.All(c => c.Header != header)
+                                    || PileInput.MarkOf(held[header]) == PileInput.MarkOf(row[header]));
         }
 
         private static DataGridView Grid(Control parent)
@@ -1085,6 +1099,11 @@ namespace mbi.rebarx.ui
             // Asked only where a page can show it, so a write the tree does not show keeps the workbook's notice.
             if (page == null || _claimUndoNotice == null || !_claimUndoNotice()) return;
             _noticePage = pageId;
+            if (pageId == PileTypesPage && page.Close(RebarXWords.CageNextId))
+            {
+                // One banner at a time: the way on to Cage comes back with the next change, when the notice goes on to Cage.
+                _leadsToCage = null;
+            }
             page.Show(UndoNotice());
         }
 

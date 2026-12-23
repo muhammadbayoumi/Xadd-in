@@ -151,6 +151,78 @@ namespace RebarX.UI.Tests
                 });
             }
 
+            [Theory]
+            [InlineData(null)]
+            [InlineData("900")]
+            public void The_key_opens_Cage_on_a_type_not_whole_yet(string diameter)
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    if (diameter != null) TypeRow(rig, "102");
+                    Keyed(rig, diameter ?? "102");
+                    GoToCage(rig);
+                    Assert.Equal(RebarXContent.CagePage, rig.Context.PagesShown.Last());
+                    Assert.Equal("102", rig.Content.CageType);
+                });
+            }
+
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void The_key_stays_on_a_name_another_type_has(bool renamed)
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200", "75", "12000", null, null);
+                    if (renamed)
+                    {
+                        TypeRow(rig, "102", "900");
+                        TableEditor grid = FocusedGrid(rig);
+                        grid.CurrentCell = grid.Rows[1].Cells[0];
+                    }
+                    Keyed(rig, "101");
+                    GoToCage(rig);
+                    // On to Cage, the zones typed next would be the other 101's.
+                    Assert.Equal(RebarXContent.PileTypesPage, rig.Context.PagesShown.Last());
+                });
+            }
+
+            [Fact]
+            public void The_undo_notice_closed_with_its_x_does_not_come_back_on_Cage()
+            {
+                WithEmptyProject((rig, store) =>
+                {
+                    AddFirstType(rig);
+                    TypeRow(rig, "101", "1200");
+                    Assert.True(rig.Content.Content.Page(RebarXContent.PileTypesPage).Close(RebarXWords.UndoNoticeId));
+                    TypeRow(rig, "75", "12000");
+                    Assert.NotNull(Lead(rig));
+                    Assert.Empty(rig.Content.Content.Page(RebarXContent.CagePage).Banners);
+                });
+            }
+
+            [Fact]
+            public void The_undo_notice_takes_the_place_of_the_way_to_Cage_until_the_next_change()
+            {
+                var store = new Store(PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings);
+                string[] Shown(Rig rig, string page) => rig.Content.Content.Page(page).Banners.Select(b => b.Id).ToArray();
+                With(store, rig =>
+                {
+                    TableEditor grid = Grid(rig.Open(RebarXContent.PileTypesPage).Single());
+                    string diameter = RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter);
+                    Assert.Equal(new[] { RebarXWords.CageNextId }, Shown(rig, RebarXContent.PileTypesPage));
+                    Type(grid, 0, diameter, "1300");
+                    Assert.Equal(new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.PileTypesPage));
+                    Type(grid, 0, diameter, "1400");
+                    Assert.Equal(new[] { RebarXWords.CageNextId }, Shown(rig, RebarXContent.PileTypesPage));
+                    Assert.Equal(new[] { RebarXWords.UndoNoticeId }, Shown(rig, RebarXContent.CagePage));
+                }, make: context => new RebarXContent(context, store.Counted, hasher: TextHasher.Instance, workbook: Workbook, store: store,
+                                                      claimUndoNotice: () => true));
+            }
+
             [Fact]
             public void The_key_stays_where_a_value_is_refused_or_there_is_no_type()
             {

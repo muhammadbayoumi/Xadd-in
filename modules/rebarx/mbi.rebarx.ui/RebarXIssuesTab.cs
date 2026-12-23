@@ -115,7 +115,7 @@ namespace mbi.rebarx.ui
         /// <param name="captionOf">A table's caption on its page, by the table's id, or null where its page holds only it.</param>
         /// <param name="goTo">Goes to the cell an entity names, and says what came of it.</param>
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
-        /// <param name="cageHasNoType">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
+        /// <param name="cageHasNoType">Whether Cage has no zones to go to, as while Pile types holds no type.</param>
         /// <param name="edits">The service that reads the tables, whose first read the checks wait for; null: they were read.</param>
         /// <param name="notRead">The ids of the tables the checks ran without (#1805), asked at each count; null: none.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
