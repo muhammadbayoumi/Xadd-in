@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In the RebarX window, the buttons on the pages now follow the theme you chose, and change under the pointer, when pressed and when you reach them with the keyboard. A table with no rows shows its * row at once, so you can type the first one straight away, and it has one Add button instead of two. A wrong value now shows one warning sign, on its own cell, not a second one at the start of the row.
 - RebarX's Settings now have a Steel grade and a Concrete grade. A lap you leave blank follows both, and the Source beside it says which lap that is. A new project starts with B500B, so its blank laps are longer than before: an H25 laps 2,025 mm, not 1,500.
 - In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. A pile with bars in pairs or bundles stays one cage for now.
 - In RebarX, sheet 2 now draws the pile's toe as a detail beside the pile's head: the last part of the cage with its bars, the cover at the bottom and at the side, the spiral's pitch, and the levels of the cage's bottom and the toe. A dashed box on the elevation shows where it is.

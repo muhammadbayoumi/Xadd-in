@@ -279,6 +279,9 @@ namespace Platform.Tests.Window
 
                 Assert.Equal(seen ? string.Empty : "Row error: Bar is empty.", editor.Row("A-01").Cells[0].ErrorText);
                 Assert.Equal("Error: Bar is empty.", editor.Mark("A-01", "Bar"));
+                // The row keeps its edge, 2 px at its start, with a sign of its own or without one; the current row's bar has 3.
+                Padding room = editor.RingRoomOf(editor.Row("A-01").Cells.Cast<DataGridViewCell>().First(c => c.Visible));
+                Assert.Equal(2, room.Left - room.Right);
 
                 // Another finding on the row as a whole keeps its own sign there.
                 editor.ShowFindings(new[]

@@ -116,6 +116,50 @@ namespace Platform.Tests.Window
             });
         }
 
+        // Holds the keyboard as far as its drawing asks: another test's window can take the real focus.
+        private sealed class HeldButton : PageButton
+        {
+            internal bool Cues;
+
+            internal HeldButton(WindowTheme theme) : base(theme, 96, ButtonEmphasis.Primary) { }
+
+            public override bool Focused => true;
+
+            protected override bool ShowFocusCues => Cues;
+        }
+
+        [Theory]
+        [InlineData("clay.light")]
+        [InlineData("clay.dark")]
+        [InlineData("supabase.light")]
+        [InlineData("supabase.dark")]
+        public void Reached_by_the_keys_it_has_the_packs_ring_clear_of_its_box(string id)
+        {
+            WindowTheme theme = WindowTheme.From(PackRegistry.All.Single(p => p.Id == id));
+            using (var ground = new Panel { BackColor = theme.Background })
+            using (var button = new HeldButton(theme) { Text = "Add pile type" })
+            {
+                ground.Controls.Add(button);
+                button.Size = button.PreferredSize;
+                int middle = button.Height / 2;
+                foreach (bool cues in new[] { false, true })
+                {
+                    button.Cues = cues;
+                    using (Bitmap picture = Drawn(button))
+                    {
+                        Color ring = cues ? theme.Focus : theme.Background;
+                        Assert.Equal(ring.ToArgb(), picture.GetPixel(0, middle).ToArgb());
+                        // The box and its ring end one pixel short of the control, as the message card's do.
+                        Assert.Equal(ring.ToArgb(), picture.GetPixel(button.Width - 2, middle).ToArgb());
+                        // Two of the ground's pixels part it from the box.
+                        Assert.Equal(theme.Background.ToArgb(), picture.GetPixel(1, middle).ToArgb());
+                        Assert.Equal(theme.Background.ToArgb(), picture.GetPixel(2, middle).ToArgb());
+                    }
+                }
+                Assert.True(PackColours.ContrastRatio(theme.Focus, theme.Background) >= 3, id);
+            }
+        }
+
         [Fact]
         public void In_a_contrast_theme_it_takes_Windows_colours_and_a_primary_is_plain()
         {
