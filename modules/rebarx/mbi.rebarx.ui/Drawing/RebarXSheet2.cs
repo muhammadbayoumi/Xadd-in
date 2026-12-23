@@ -869,7 +869,7 @@ namespace mbi.rebarx.ui.drawing
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
-            // beside them at 1:10; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // beside them at 1:10, the spirals in fewer turns where that makes them fit; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
@@ -896,8 +896,13 @@ namespace mbi.rebarx.ui.drawing
                 // heading: so no pile that printed is refused for its heading.
                 foreach ((bool heading, double ratio) in new[] { true, false }.SelectMany(h => SectionUnits.Ratios.Select(r => (h, r))))
                 {
-                    Layout with = Place(type, cuts, details, ratio, inside, heading: heading);
-                    if ((refusal = with.Refusal(inside)) == null) return with;
+                    Layout with = null;
+                    // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        with = Place(type, cuts, details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.With(halves)).ToList()).ToList(), ratio, inside, heading: heading);
+                        if ((refusal = with.Refusal(inside)) == null) return with;
+                    }
                     if (details.All(items => items.Count == 0)) continue;
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and

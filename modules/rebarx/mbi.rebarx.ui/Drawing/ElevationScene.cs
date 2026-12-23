@@ -500,7 +500,7 @@ namespace mbi.rebarx.ui.drawing
         /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
         /// <item>a spiral stretch names its zone's marks (<see cref="CageZone.Marks"/>; <see cref="SpiralStretches"/>), and its
         /// dot is on the helix's right edge, where a drawn front half ends (<see cref="Winding"/>), nearest the stretch's
-        /// middle. A stretch too short to hold a whole front half has no callout.</item>
+        /// middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
         /// <item>a ring zone names the marks of the rings the core placed in it (<see cref="CageZone.Marks"/>, #1532), so a
         /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the zone's spacing.
         /// Its dot is on one of those rings' right end, nearest the zone's middle. Every ring zone that holds a ring has one,
@@ -516,8 +516,6 @@ namespace mbi.rebarx.ui.drawing
         /// The cover to the spiral is called out too (#1412), «COVER 75», where the schedule has one: its dot is on the pile's
         /// right face, 750 mm over the cage's foot or at the middle of a shorter cage, or at the nearest depth the other callouts
         /// leave free, and a line runs from it in over the cover.
-        /// A spiral's «+1.5 TURNS AT TOP» line is not written here: the schedule does not carry the spiral's end turns, and
-        /// #1374 brings them to sheet 2.
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="stretches">The type's spiral stretches (<see cref="SpiralStretches"/>).</param>
@@ -526,8 +524,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<ScheduleBar> stretches, IReadOnlyList<SectionCut> cuts,
-                                                double toe, double reach, double across, double down)
+                                                double toe, double reach, double across, double down, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             var callouts = new List<Callout>();
@@ -556,7 +555,7 @@ namespace mbi.rebarx.ui.drawing
                 (double First, double Last, double X)[] places = Winding(type, stretch, across / down).Where(half => half.Front).Select(half => (half.To, half.To, radius)).ToArray();
                 if (places.Length == 0) continue;
                 IReadOnlyList<string> marks = zone.Marks;
-                string extra = SpiralWinding.Words(zone);
+                string extra = turns ? SpiralWinding.Words(zone) : null;
                 string name = BarLabels.Of(marks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
                                          extra == null ? new[] { name } : new[] { name, extra }, places, (stretch.From + stretch.To) / 2));
@@ -604,7 +603,11 @@ namespace mbi.rebarx.ui.drawing
                                          Math.Max(length - CoverOverFoot, length / 2), face - type.Cover));
             }
 
-            return Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, foot, across, down);
+            List<Primitive> placed = Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, foot, across, down);
+            // A cage so short that the extra turns' line would push a callout under its foot goes without it: the spiral's detail and
+            // the notes say it too (#1892, #1910).
+            return turns && placed.OfType<Label>().Count(l => l.Anchor.Y < -(type.Row.CageLength + Slack) / 1000) > (bottom?.Length ?? 0)
+                ? Callouts(type, stretches, cuts, toe, reach, across, down, false) : placed;
         }
 
         /// <summary>

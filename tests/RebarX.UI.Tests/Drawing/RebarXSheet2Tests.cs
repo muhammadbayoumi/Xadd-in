@@ -345,15 +345,15 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_AndTheSheetIsDrawnWithoutThem()
         {
             // #1406 requirements SHOULD-1: a 1200 mm pile, 18 m, its spiral closer at the top and the toe. Each of its three
-            // sections already holds a spiral detail, so the ring stands beside the last and that unit grows to 201.63 mm: the
-            // middle column would need 622.38 mm of 574. The sheet is drawn as before the details, and the reason is kept
+            // sections already holds a spiral detail, so the ring stands beside the last and that unit grows to 197.33 mm, its
+            // spiral in one and a half turns: the middle column would need 618.08 mm of 574. The sheet is drawn as before the details, and the reason is kept
             // (the coordinator's ruling, 2026-12-22).
             PileTypeSchedule type = Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 15000, 12, 150),
                         new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) });
             Assert.Equal(3, PileSections.CutsOf(type).Count);
 
-            Assert.Equal("The spiral and ring details do not fit the middle column (622.38 of 574 mm); sheet 2 is drawn without them.",
+            Assert.Equal("The spiral and ring details do not fit the middle column (618.08 of 574 mm); sheet 2 is drawn without them.",
                          RebarXSheet2.DetailsLeftOut(type));
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));

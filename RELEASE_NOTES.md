@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, the elevation and the head and toe details on sheet 2 now draw the spiral's 1.5 extra turns at the top and the bottom of the cage, lying flat, and the elevation names them. Each spiral's own detail now says them too, and shows one splice with the length of its lap. With no extra turns in Settings, none are drawn.
 - In RebarX, sheet 2 now draws the pile's toe as a detail beside the pile's head: the last part of the cage with its bars, the cover at the bottom and at the side, the spiral's pitch, and the levels of the cage's bottom and the toe. A dashed box on the elevation shows where it is.
 - In RebarX, the elevation on sheet 2 now shows the concrete under the cage, so no bar lies on the pile's toe. It gives the toe's level and the bottom cover, and a pile that goes 500 mm or more below its cage is drawn with a break line, its levels and the length without steel.
 - In RebarX, the elevation on sheet 2 now shows the pile's diameter over its top (or under its foot, where a line would cross it), and the cover to the spiral near its foot.

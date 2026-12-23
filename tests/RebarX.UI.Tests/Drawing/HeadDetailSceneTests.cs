@@ -318,14 +318,16 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(bars, b => Near(1.25, b.Stroke.Width));
             Assert.Equal(SectionBars(Sheet(type)), bars.Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
 
-            // The spiral's front solid and its back dashed at 0.7 of it, a 100 mm pitch from 75 mm under the cut-off down (#1561).
+            // The spiral's front solid and its back dashed at 0.7 of it: from 75 mm under the cut-off down (#1561) its one and a half flat
+            // turns, 48 mm apart where an H12 is (#1892), then the turns at a 100 mm pitch.
             Polyline[] spiral = Drawn<Polyline>(detail, "head.spiral").ToArray();
             Polyline[] front = spiral.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray(), back = spiral.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.Equal(4, front.Length);                  // the pile is drawn 453 mm down, the fourth front half ends at 425
+            Assert.Equal(5, front.Length);                  // the pile is drawn 453 mm down
             Assert.All(front, h => Near(0.6, h.Stroke.Width));
             Assert.All(back, h => Near(0.42, h.Stroke.Width));
             Near(-0.075, front.Max(h => h.Bounds.MaxY));
-            for (int k = 1; k < front.Length; k++) Near(-0.1, front[k].Bounds.MaxY - front[k - 1].Bounds.MaxY);
+            Near(-0.048, front[1].Bounds.MaxY - front[0].Bounds.MaxY);
+            for (int k = 3; k < front.Length; k++) Near(-0.1, front[k].Bounds.MaxY - front[k - 1].Bounds.MaxY);
 
             // The first ring, at the schedule's own depth and diameter.
             Polyline ring = Assert.Single(Drawn<Polyline>(detail, "head.ring"));
