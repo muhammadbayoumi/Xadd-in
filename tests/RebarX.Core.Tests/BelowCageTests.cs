@@ -47,9 +47,9 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Two_cut_offs_with_one_length_leave_one_length_below_the_cage()
         {
-            // -0.1 - -16.1 and -2.7 - -18.7 are 16 m each, and differ in their last binary digits.
-            PileTypeSchedule type = P1(-0.1, -16.1, -2.7, -18.7);
-            Is(-18.7, -16.1, type.Toe);
+            // -2.4 - -18.4 and -2.5 - -18.5 are 16 m each, and differ in their last binary digits.
+            PileTypeSchedule type = P1(-2.4, -18.4, -2.5, -18.5);
+            Is(-18.5, -18.4, type.Toe);
             Is(4000, 4000, type.BelowCage);
             Assert.Equal(type.BelowCage.Least, type.BelowCage.Most);
             Assert.Null(type.CutOff);
@@ -59,7 +59,8 @@ namespace RebarX.Core.Tests
         [InlineData(-2.5, null)]              // a blank toe
         [InlineData(null, -18.5)]             // a blank cut-off
         [InlineData(-2.5, -1500.0)]           // a refused toe (V-01, below -1000 m)
-        [InlineData(-1500.0, -1501.0)]        // a refused cut-off
+        [InlineData(-1500.0, -1501.0)]        // both refused
+        [InlineData(12500.0, -18.5)]          // a refused cut-off alone (V-01, over 10000 m)
         [InlineData(-18.5, -2.5)]             // a toe above its cut-off (P-05)
         public void One_pile_without_its_two_levels_leaves_the_type_without_them(double? cutOff, double? toe)
         {
