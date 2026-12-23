@@ -1297,7 +1297,7 @@ for look, title, _, points in ASK:
             ("clay-light", "Clay، الوضع الفاتح"), ("clay-dark", "Clay، الوضع الغامق"))),
         "".join("<li>%s</li>" % point for point in points)))
 add("</div>")
-add('<p>مش في السؤال: شكل الجداول اللي تحت الصف. ده بيتعمل لوحده زي ما اخترت (%s).</p>' % ltr("#1698"))
+add('<p>مش في السؤال: شكل الجداول اللي تحت الصف. صور النافذة الكاملة لسه بالشكل القديم، والشكل اللي اخترته بيتعمل لوحده (%s).</p>' % ltr("#1698"))
 add('<p class="meta">الصور من النافذة نفسها. <a href="#side">النافذة كاملة بكل اختيار</a>، و<a href="#concept">جنب '
     'v26</a>، و<a href="#states">كل الحالات</a>. كل اللي تحت بالإنجليزي، للمراجعة والسجل.</p></header><main>')
 add("<section id=\"study\"><h2>The study: how Cage's pile-type row shows the chosen type</h2>")
