@@ -181,11 +181,69 @@ namespace RebarX.UI.Tests
                 Assert.Contains(gone, Descendants(View()).OfType<Label>().Select(l => l.Text));
                 Assert.Equal(0, Grid(View()).EditorRows.Count(r => !r.IsNew));
 
-                store.Put(tableId, TwoTypesRows()[tableId]);
+                object[][] typed;
+                store.Put(tableId, TwoTypesRows().TryGetValue(tableId, out typed) ? typed : Example.Rows()[tableId]);
                 Read();
 
                 Assert.False(View().ShowsEmpty);
                 Assert.Equal(rows, Grid(View()).EditorRows.Count(r => !r.IsNew));
+            });
+        }
+
+        /// <summary>
+        /// #1831: where one of Cage's three tables goes, the other two stay as they are, with a value being typed in one, and
+        /// the page keeps its order: the tables, the Tab order, and the legend line and the pile type row above them. A table
+        /// that is back takes data again.
+        /// </summary>
+        [Fact]
+        public void Cage_OneTableGoes_TheOthersKeepWhatIsBeingTyped_AndTheOneBackTakesData()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] before = rig.Open(RebarXContent.CagePage);
+                TableView[] Now() => Descendants(rig.Form).OfType<TableView>().OrderBy(v => v.Top).ToArray();
+                string[] Ids() => Now().Select(v => Grid(v).Schema.TableId).ToArray();
+                Control body = rig.Form.Controls.Cast<Control>().Single();
+                string[] Parts() => body.Controls.Cast<Control>().Select(c => c.GetType().Name).ToArray();
+                void Read()
+                {
+                    store.Changed(PileTables.Longitudinal);
+                    rig.Context.RunPosted();
+                    rig.Context.RunPosted();
+                    Application.DoEvents();
+                }
+                string[] ids = Ids();
+                string[] parts = Parts();
+                int[] tabs = Now().Select(v => v.TabIndex).ToArray();
+                TableView rings = before.Single(v => Grid(v).Schema.TableId == PileTables.Rings);
+                TableEditor grid = Grid(rings);
+                grid.CurrentCell = grid.Rows[0].Cells.Cast<DataGridViewCell>().First(c => c.Visible && !c.ReadOnly && c is DataGridViewTextBoxCell);
+                Assert.True(grid.BeginEdit(false));
+                grid.EditingControl.Text = "77";
+
+                store.Tables.Remove(PileTables.Longitudinal);
+                Read();
+
+                Assert.Equal(ids, Ids());
+                Assert.Equal(tabs, Now().Select(v => v.TabIndex));
+                Assert.Equal(parts, Parts());
+                Assert.False(rings.IsDisposed);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.Equal("77", grid.EditingControl.Text);
+                TableView gone = Now().Single(v => Grid(v).Schema.TableId == PileTables.Longitudinal);
+                Assert.True(gone.ShowsEmpty);
+                Assert.DoesNotContain(Descendants(gone).OfType<Button>(), b => b.Visible && b.Text.StartsWith("Add", System.StringComparison.Ordinal));
+
+                store.Put(PileTables.Longitudinal, TwoTypesRows()[PileTables.Longitudinal]);
+                Read();
+
+                Assert.Equal(ids, Ids());
+                Assert.Equal(parts, Parts());
+                TableView back = Now().Single(v => Grid(v).Schema.TableId == PileTables.Longitudinal);
+                Assert.False(back.ShowsEmpty);
+                Assert.True(back.CanAddRow);
+                Assert.True(grid.IsCurrentCellInEditMode);
             });
         }
 
