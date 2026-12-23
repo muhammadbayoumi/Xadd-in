@@ -179,6 +179,53 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // #1823: the tab says it too, and where to look; once the table is read, a run that finds nothing says "No issues."
+        [Fact]
+        public void Issues_WithNothingFound_TheListNamesATableNotChecked_UntilItIsRead()
+        {
+            var findings = new RaisedFindings();
+            var missing = new List<TableSchema> { RebarXTables.RingZones };
+            With(new Store(), rig =>
+            {
+                using (var tab = new RebarXIssuesTab(rig.Context, findings, RebarXContent.SectionOf, page => page == RebarXContent.CagePage ? "Cage" : "Pile caps",
+                                                     table => table == PileTables.Rings ? "Rings" : null, entity => TableGoTo.Shown, null, null, null,
+                                                     () => missing.Select(s => s.TableId).ToList()))
+                {
+                    var list = (FindingsList)tab.CreateBody();
+                    rig.Form.Controls.Add(list);
+                    rig.Form.Show();
+                    findings.Raise(new FindingSet(new Finding[0], 0, "one"));
+                    Assert.Equal("Rings not checked. Its page, Cage, says why.", list.StateWords);
+
+                    missing.Add(RebarXTables.PileCaps);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "two"));
+                    Assert.Equal("Not checked: Rings, Pile caps. Each table's page says why.", list.StateWords);
+
+                    missing.RemoveAt(0);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "three"));
+                    Assert.Equal("Pile caps not checked. Its page says why.", list.StateWords);
+
+                    missing.Clear();
+                    findings.Raise(new FindingSet(new Finding[0], 0, "four"));
+                    Assert.Equal("No issues.", list.StateWords);
+                }
+            });
+        }
+
+        private sealed class RaisedFindings : IFindingsView
+        {
+            public FindingSet Current { get; private set; } = FindingSet.Empty;
+
+            public event EventHandler<FindingsChanged> Changed;
+
+            public void Raise(FindingSet next)
+            {
+                FindingsChanged change = FindingsDiff.Compare(Current, next, null);
+                Current = next;
+                Changed?.Invoke(this, change);
+            }
+        }
+
         [Fact]
         public void Issues_ACountThatChanges_DrawsTheWindowAgain_AndTheStatusItemOpensTheTab()
         {

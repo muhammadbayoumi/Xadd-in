@@ -151,7 +151,7 @@ namespace mbi.rebarx.ui
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
                                                   _edits == null ? (Func<bool>)null : () => !Unread, ListWords,
-                                                  finding => new[] { IfItStands(finding) });
+                                                  finding => new[] { IfItStands(finding) }, NothingFoundText);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
@@ -390,6 +390,19 @@ namespace mbi.rebarx.ui
         // The one table by its name, "Rings not checked", or how many there are.
         private string NotChecked(IReadOnlyList<string> tableIds) =>
             (tableIds.Count == 1 ? TableName(tableIds[0]) : tableIds.Count + " tables") + " not checked";
+
+        // The list's words where nothing was found but the checks ran without a table (#1823): the status item's, then where to
+        // look, as that page says why. Null where every table was read.
+        private string NothingFoundText()
+        {
+            IReadOnlyList<string> tables = _notRead();
+            if (tables == null || tables.Count == 0) return null;
+            if (tables.Count > 1) return "Not checked: " + string.Join(", ", tables.Select(TableName)) + ". Each table's page says why.";
+            string page = _pageOf(tables[0]), title = page == null ? null : _titleOf(page), table = TableName(tables[0]);
+            string where = title == null ? string.Empty
+                : string.Equals(title, table, StringComparison.Ordinal) ? " Its page says why." : " Its page, " + title + ", says why.";
+            return NotChecked(tables) + "." + where;
+        }
 
         // A table as the words name it: its caption on its page, else its page's title.
         private string TableName(string tableId)

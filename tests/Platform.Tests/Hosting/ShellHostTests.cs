@@ -1108,6 +1108,22 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
+        public void A_link_asked_for_is_made_by_the_windows_own_view()
+        {
+            // #1439: without it a content's link falls back to plain words, and nothing says so.
+            var host = HostWithViews();
+            var a = OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+
+            Assert.IsAssignableFrom<IShellLinks>(a.Context);
+            a.Context.CreateLink("Not drawn: P1 (Error)");
+
+            Assert.Equal(new[] { "Not drawn: P1 (Error)" }, _views[0].LinksAsked);
+            Assert.Empty(_views[1].LinksAsked);
+            Assert.Throws<ArgumentException>(() => a.Context.CreateLink(" "));
+        }
+
+        [Fact]
         public void A_page_asked_for_opens_only_on_its_own_held_view_inside_the_dpi_block()
         {
             // As a tab: an Issues row's press opens its finding's page through its own window (#1438).

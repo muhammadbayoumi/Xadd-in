@@ -449,7 +449,7 @@ namespace RebarX.UI.Tests
             reader.Add(new[] { Sheet.Read(RebarXTables.SpiralZones) });
             using (var content = Content(new Context(), reader))
             using (content.CreateTabBody(RebarXDrawingTab.TabId))
-                Assert.Equal((ButtonState.Inactive, RebarXDrawingTab.NothingDrawnText), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
+                Assert.Equal((ButtonState.Inactive, "No pile type is drawn, so there's no sheet to export."), (Slot(Export(content)).State, Slot(Export(content)).ReasonText));
         }
 
         [Fact]

@@ -54,6 +54,43 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_focused_link_has_the_windows_ring_and_an_unfocused_one_has_none()
+        {
+            With((view, link) =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, Size = new Size(400, 200) })
+                using (var other = new TextBox { Top = 60 })
+                {
+                    form.Controls.Add(link);
+                    form.Controls.Add(other);
+                    form.Show();
+                    // The cues are shown, as after a key (WM_UPDATEUISTATE, UIS_CLEAR, UISF_HIDEFOCUS).
+                    SendMessage(form.Handle, 0x0128, (IntPtr)((1 << 16) | 2), IntPtr.Zero);
+                    int ring = Light.Focus.ToArgb();
+
+                    link.Focus();
+                    Assert.Equal(ring, Corner(link));
+
+                    other.Focus();
+                    Assert.NotEqual(ring, Corner(link));
+                }
+            });
+        }
+
+        private static int Corner(Control control)
+        {
+            using (var bitmap = new Bitmap(control.Width, control.Height))
+            {
+                control.DrawToBitmap(bitmap, new Rectangle(Point.Empty, control.Size));
+                Assert.Equal(bitmap.GetPixel(0, 0), bitmap.GetPixel(control.Width - 1, control.Height - 1));
+                return bitmap.GetPixel(0, 0).ToArgb();
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [Fact]
         public void A_link_has_words_and_one_let_go_leaves_the_view_working()
         {
             With((view, link) =>
