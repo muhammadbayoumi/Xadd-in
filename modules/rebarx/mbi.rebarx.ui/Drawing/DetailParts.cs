@@ -32,11 +32,35 @@ namespace mbi.rebarx.ui.drawing
                                              LevelLine = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.35, SizeUnit.Paper),
                                              DetailBox = new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, 0.35, SizeUnit.Paper);
 
-        /// <summary>A text's width at most, mm of paper: 0.55 em a character, over Segoe UI's own for a level or a view's name.</summary>
-        internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Length;
+        /// <summary>A text's width at most, mm of paper: 0.55 em a character of its longest line, over Segoe UI's own for a level or a view's name.</summary>
+        internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Split('\n').Max(line => line.Length);
 
         /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper.</summary>
         internal static double LevelsWidth(IEnumerable<LevelText> levels) => Past + levels.Max(l => Width(l.Text)) + GapMark + HalfMark;
+
+        /// <summary>How far under its line the lowest level's text hangs, mm of paper; 0 where it stands over it.</summary>
+        internal static double Hangs(IReadOnlyList<LevelText> levels)
+        {
+            LevelText[] down = levels.OrderByDescending(l => l.Y).ToArray();
+            return Hung(down) ? OffLine + Tall(down[down.Length - 1].Text) : 0;
+        }
+
+        /// <summary>Where the highest level's text ends, mm of paper over the cut-off; negative infinity with no level.</summary>
+        internal static double LevelsTop(IReadOnlyList<LevelText> levels)
+        {
+            LevelText[] down = levels.OrderByDescending(l => l.Y).ToArray();
+            bool hung = Hung(down);
+            double foot = double.NegativeInfinity;
+            for (int i = down.Length - 1; i >= 0; i--)
+                if (!(hung && i == down.Length - 1)) foot = Math.Max(down[i].Y + OffLine, foot) + Tall(down[i].Text);
+            return foot;
+        }
+
+        // Whether the lowest of the levels, highest first, hangs under its line: the one over it is close.
+        private static bool Hung(IReadOnlyList<LevelText> down) => down.Count > 1 && down[down.Count - 2].Y - down[down.Count - 1].Y < Close;
+
+        // How tall a text's box is, mm of paper.
+        private static double Tall(string text) => Line * text.Split('\n').Length;
 
         /// <summary>A length as the sheet writes it: whole mm, or to two decimals, no separator (#1560's F).</summary>
         internal static string Length(double mm) => mm.ToString("0.##", CultureInfo.InvariantCulture);
@@ -52,7 +76,7 @@ namespace mbi.rebarx.ui.drawing
             List<LevelText> down = levels.OrderByDescending(l => l.Y).ToList();
             double mark = edge + LevelsWidth(down) - HalfMark;
             int last = down.Count - 1;
-            bool hung = last > 0 && down[last - 1].Y - down[last].Y < Close;
+            bool hung = Hung(down);
             bool under = hung && down[last - 1].Y - down[last].Y < MarkTall + OffLine;
             double foot = double.NegativeInfinity;      // the lowest a text's foot may stand
             for (int i = last; i >= 0; i--)
@@ -66,7 +90,7 @@ namespace mbi.rebarx.ui.drawing
                 double y = hangs ? level.Y - OffLine : Math.Max(level.Y + OffLine, foot);
                 yield return new Label(entity, paper.P(mark - GapMark, y), level.Text, TextMm, SizeUnit.Paper,
                                        hangs ? LabelAlignment.TopRight : LabelAlignment.BottomRight, 0, PileRoles.Annotation);
-                if (!hangs) foot = y + Line;
+                if (!hangs) foot = y + Tall(level.Text);
             }
         }
 

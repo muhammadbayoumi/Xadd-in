@@ -445,9 +445,11 @@ namespace mbi.rebarx.ui.drawing
             Scene elevation = ElevationScene.Draw(type, version, exaggeration, reach, ratio);
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
-            // The pile head's detail, and the box on the elevation that names it (#1359).
+            // The details of the pile's head and toe, and the boxes on the elevation that name them (#1359, #1411).
+            ToeDetailScene.Plan toe = ToeDetailScene.PlanOf(type, layout.ToeDetail.Width, layout.ToeDetail.Height);
             HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, HeadWidth, HeadHeight);
-            elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y) }).ToList(),
+            elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y),
+                                                                                              ToeDetailScene.OnElevation(type, toe, ratio, exaggeration, reach) }).ToList(),
                                   elevation.VerticalExaggeration, elevation.Version);
             viewports.Add(Holding(new Viewport(ElevationId, elevation, Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff))));
 
@@ -459,6 +461,8 @@ namespace mbi.rebarx.ui.drawing
 
             viewports.Add(Holding(new Viewport(HeadDetailSlot, HeadDetailScene.Draw(type, head, version),
                                               Placed(layout.HeadDetail, head.Ratio, 1, HeadDetailScene.Origin(layout.HeadDetail, head)))));
+            viewports.Add(Holding(new Viewport(ToeDetailSlot, ToeDetailScene.Draw(type, toe, version),
+                                              Placed(layout.ToeDetail, toe.Ratio, 1, ToeDetailScene.Origin(type, layout.ToeDetail, toe)))));
 
             // Each section at the column's scale, and its details beside it at the same scale (#1521), as the sections sheet
             // draws them.
@@ -840,7 +844,7 @@ namespace mbi.rebarx.ui.drawing
         {
             public Bounds Elevation;
             public Bounds MainBars;
-            public Bounds HeadDetail;
+            public Bounds HeadDetail, ToeDetail;
             public Point2 CutOff;
             public SectionsLayout Sections;                               // the sections the middle column draws, at their scale
             public bool Heading;                                          // whether the main bars' title and note are drawn (#1707)
@@ -920,6 +924,9 @@ namespace mbi.rebarx.ui.drawing
                 double stack = RowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
                 double y = Margin + (inside.Height - stack) / 2;
 
+                // A wide pile's toe takes the free room up to the blocks, for a scale no smaller than the elevation's (#1893).
+                double toeWidth = ToeDetailScene.WidthOf(type, ToeWidth, ToeHeight, BlocksColumn.MinX - ToeGap - (middleX + HeadWidth + ToeGap));
+
                 var layout = new Layout
                 {
                     // The main bars' box, their viewport's since #1314 part a: from the frame to half the 6 mm gap before the elevation
@@ -934,11 +941,8 @@ namespace mbi.rebarx.ui.drawing
                     Units = units,
                     HeadDetail = new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight)),
                     Stack = stack,
-                    Slots = new List<SheetSlot>
-                    {
-                        new SheetSlot(ToeDetailSlot, new Bounds(middleX + HeadWidth + ToeGap, Up(y + RowHeight),
-                                                                middleX + HeadWidth + ToeGap + ToeWidth, Up(y + RowHeight - ToeHeight))),
-                    },
+                    ToeDetail = new Bounds(middleX + HeadWidth + ToeGap, Up(y + RowHeight), middleX + HeadWidth + ToeGap + toeWidth, Up(y + RowHeight - ToeHeight)),
+                    Slots = new List<SheetSlot>(),
                 };
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
@@ -1009,7 +1013,7 @@ namespace mbi.rebarx.ui.drawing
             // (MainBarsSlot, DetailsSlotId): Slots leaves them out, so Of draws in them.
             public IReadOnlyList<(string Id, Bounds Paper)> Boxes()
             {
-                var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars), (HeadDetailSlot, HeadDetail) };
+                var boxes = new List<(string, Bounds)> { (ElevationId, Elevation), (MainBarsSlot, MainBars), (HeadDetailSlot, HeadDetail), (ToeDetailSlot, ToeDetail) };
                 boxes.AddRange(Sections.Drawn());
                 boxes.AddRange(Slots.Select(s => (s.Id, s.Paper)));
                 if (SeeSections != null) boxes.Add((SeeSectionsId, SeeSectionsBox));

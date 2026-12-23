@@ -26,15 +26,16 @@ namespace mbi.rebarx.ui.drawing
         private const double Tol = 1e-6;
 
         // Off the pile's face on paper, mm: a level's mark, its words, and the length's dimension line and words. The
-        // words stand under their line by their box, which has 1.9 mm of its own over the capitals. The session's own.
-        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = -0.7, DimensionOutMm = 4, DimensionWordsMm = 3,
+        // words stand under their line by their box, which has 1.9 mm of its own over the capitals; the toe detail's box (#1411) runs
+        // between the length's line and its words. The session's own.
+        private const double MarkOutMm = 4, WordsOutMm = 6.5, WordsUnderMm = -0.7, DimensionOutMm = 4, DimensionWordsMm = 4.5,
                              PitchMm = 1.45 * RebarXSheet2.TextMm;
 
         /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
         internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom;
 
         // What is left below the cage, mm: the most of the type's piles, or its bottom cover where their levels are not known.
-        private static double Left(PileTypeSchedule type) => type.BelowCage?.Most ?? type.BottomCover ?? 0;
+        internal static double Left(PileTypeSchedule type) => type.BelowCage?.Most ?? type.BottomCover ?? 0;
 
         /// <summary>The shaft below the cage in the elevation's own mm down, where the cage is drawn <paramref name="cageMm"/> of paper tall.</summary>
         internal static double Depth(PileTypeSchedule type, double cageMm) => Broken(type) ? BrokenMm * type.Row.CageLength / cageMm : Left(type);
@@ -120,8 +121,11 @@ namespace mbi.rebarx.ui.drawing
 
         private const string Bare = "UNREINFORCED";
 
-        private static string Unreinforced(PileTypeSchedule type)
-            => Bare + " " + DetailParts.Length(type.BelowCage.Least)
-               + (type.BelowCage.Most > type.BelowCage.Least ? " TO " + DetailParts.Length(type.BelowCage.Most) : "");
+        /// <summary>The length without steel, in words: the shortest of the type's piles to the longest.</summary>
+        internal static string Unreinforced(PileTypeSchedule type) => Bare + " " + Lengths(type);
+
+        /// <summary>The shaft below the cage, mm, as the sheet writes it: the shortest of the type's piles to the longest.</summary>
+        internal static string Lengths(PileTypeSchedule type)
+            => DetailParts.Length(type.BelowCage.Least) + (type.BelowCage.Most > type.BelowCage.Least ? " TO " + DetailParts.Length(type.BelowCage.Most) : "");
     }
 }
