@@ -53,7 +53,7 @@ namespace RebarX.UI.Tests
                 form.Controls.Add(body);
                 IntPtr made = form.Handle;
                 Assert.Equal(DockStyle.Fill, body.Dock);
-                Panel page = Child<Panel>(body);
+                Panel page = Scroll(body);
                 Assert.Equal(DockStyle.Fill, page.Dock);
                 Assert.True(page.AutoScroll);
 
@@ -64,6 +64,9 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "Longitudinal", "Spiral", "Rings" }, views.Select(v => v.Caption));
                 Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }.Select(t => Example.Rows()[t].Length),
                              views.Select(v => Grid(v).RowCount));
+                // Each after the first stands off the one above, and only the one with the keys shades its row (#1698).
+                Assert.Equal(new[] { false, true, true }, views.Select(v => v.UnderAnother));
+                Assert.All(views, v => Assert.True(v.OneOfSeveral));
                 foreach (TableView view in views)
                 {
                     // Each as high as its rows and as wide as the page (the owner's fix, #310 -7881554240).
@@ -380,7 +383,7 @@ namespace RebarX.UI.Tests
                 reader.Add(new[] { Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 20, 25)) });
                 RecognizeAgain(content, RebarXContent.CagePage);
 
-                Assert.True(Child<Panel>(body).AutoScroll);
+                Assert.True(Scroll(body).AutoScroll);
                 TableView[] after = CageTables(body);
                 Assert.Equal(new[] { "Longitudinal", "Spiral", "Rings" }, after.Select(v => v.Caption));
                 Assert.Equal(new[] { 1, 2, 1 }, after.Select(v => Grid(v).RowCount));
@@ -1078,7 +1081,7 @@ namespace RebarX.UI.Tests
 
         // A page's body as the window gets it from the content (RebarXContent.CreatePageBody): the container the window
         // keeps, which holds the page's tables and, above them, the page's legend line.
-        private static Panel Body(RebarXContent content, string pageId) => Assert.IsType<Panel>(content.CreatePageBody(pageId));
+        private static Panel Body(RebarXContent content, string pageId) => Assert.IsType<PageBody>(content.CreatePageBody(pageId));
 
         // The one control a container holds. A page's body also holds the page's legend line, and Cage's its row of pile types
         // (#1299 part c), which are not counted.
@@ -1105,7 +1108,11 @@ namespace RebarX.UI.Tests
         }
 
         // Cage's stack of its three zone tables, in the page that scrolls.
-        private static TableLayoutPanel CageStack(Control body) => Child<TableLayoutPanel>(Child<Panel>(body));
+        private static TableLayoutPanel CageStack(Control body) => Child<TableLayoutPanel>(Scroll(body));
+
+        // The part of Cage's body that scrolls (PageBody.MakeScroll).
+        private static Panel Scroll(Control body) =>
+            Assert.Single(body.Controls.OfType<Panel>(), p => !(p is FlowLayoutPanel) && !(p is ChoiceRow));
 
         // Cage's three zone tables, in the order its page stacks them.
         private static TableView[] CageTables(Control body)

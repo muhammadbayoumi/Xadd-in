@@ -641,64 +641,13 @@ namespace mbi.platform.editing
             var groups = new List<StepGroup>();
 
             List<PlannedSet> sets = work.Sets.Where(s => s.TableId == tableId).ToList();
-            if (sets.Count > 0)
-            {
-                WriteResult result = WithRetry(work, schema, () =>
-                    _store.Write(schema, sets.Select(s => new CellWrite(s.Row, s.Header, s.Expected, s.Value)).ToList()));
-                if (result.Outcome != WriteOutcome.Written) end = Stop(work, result);
-                else
-                {
-                    work.Sets.RemoveAll(s => s.TableId == tableId);
-                    work.WrittenParts.AddRange(sets.Select(s => s.Source));
-                    wrote = work.PartlyWritten = true;
-                    ILookup<int, PlannedSet> setsByRow = sets.ToLookup(s => s.Row.SheetRow);
-                    expected = Expected(expected, ref basis, tableId);
-                    foreach (int sheetRow in setsByRow.Select(g => g.Key).OrderBy(r => r))
-                    {
-                        RowSnapshot row = RowAt(_tables[tableId], sheetRow);
-                        string key = KeyAfter(schema, row, setsByRow[sheetRow]);
-                        // Every set row is followed, not only the re-keyed ones, so the step names where each ends.
-                        var now = new PlannedRow(tableId, new RowRef(key, row.SheetRow));
-                        foreach (PlannedSet set in setsByRow[sheetRow]) step.Sets.Add(new StepSet(now, set.Header, set.Before, set.Value));
-                        if (TableReading.KeyComparer.Equals(key, row.Key)) continue;
-                        if (Shared(_tables[tableId], row.Key)) step.SharedKeys.Add(row.Key);
-                        rekeyed.Add((row.Key, now));
-                        Remap(tableId, Ref(row), now.Row);
-                        int at = expected.FindIndex(e => e.SheetRow == row.SheetRow);
-                        if (at >= 0) expected[at] = (key, row.SheetRow);
-                    }
-                }
-            }
-
-            // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
-            List<PlannedRow> tracked = step.Sets.Select(s => s.Row).Distinct()
-                                           .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
             List<PlannedDelete> deletes = work.Deletes.Where(d => d.TableId == tableId).ToList();
-            if (end == null && deletes.Count > 0)
-            {
-                WriteResult result = WithRetry(work, schema, () => _store.DeleteRows(schema, deletes.Select(d => d.Row).ToList()));
-                if (result.Outcome != WriteOutcome.Written) end = Stop(work, result);
-                else
-                {
-                    work.Deletes.RemoveAll(d => d.TableId == tableId);
-                    work.WrittenParts.AddRange(deletes.Select(d => d.Source));
-                    wrote = work.PartlyWritten = true;
-                    int[] sheetRows = deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray();
-                    TableSnapshot held = _tables[tableId];
-                    foreach (int sheetRow in sheetRows)
-                    {
-                        RowSnapshot deleted = RowAt(held, sheetRow);
-                        step.Deleted.Add(new StepRow(sheetRow - held.HeaderRow - 1, ValuesOf(held, deleted)));
-                        if (held.HasFormulas) step.HadFormulas = true;
-                        if (Shared(held, deleted.Key)) step.SharedKeys.Add(deleted.Key);
-                    }
-                    body = held.BodyRowCount - sheetRows.Length;
-                    expected = Expected(expected, ref basis, tableId).Where(e => Array.BinarySearch(sheetRows, e.SheetRow) < 0)
-                                                          .Select(e => (e.Key, e.SheetRow - ~Array.BinarySearch(sheetRows, e.SheetRow)))
-                                                          .ToList();
-                    Deleted(work, tableId, table.HeaderRow, sheetRows, tracked);
-                }
-            }
+            // Each set's row as the window saw it: once the deletes have moved the rows up, its sheet row names another there.
+            Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
+            if (deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
+            if (end == null && sets.Count > 0) WriteSets();
+            if (end == null && deletes.Count > 0 && !work.Batch.DeletesFirst) WriteDeletes();
+            List<PlannedRow> tracked = Tracked();
 
             // Lowest rows first, so a position above is not moved by an insert below it.
             foreach (IGrouping<int, PlannedInsert> group in work.Inserts.Where(i => i.Source.TableId == tableId)
@@ -757,6 +706,66 @@ namespace mbi.platform.editing
                 ReadAgain(schema, ChangeOrigin.Reload);
             }
             return end;
+
+            // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
+            List<PlannedRow> Tracked() => step.Sets.Select(s => s.Row).Distinct()
+                                              .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
+
+            void WriteSets()
+            {
+                WriteResult result = WithRetry(work, schema, () =>
+                    _store.Write(schema, sets.Select(s => new CellWrite(s.Row, s.Header, s.Expected, s.Value)).ToList()));
+                if (result.Outcome != WriteOutcome.Written) end = Stop(work, result);
+                else
+                {
+                    work.Sets.RemoveAll(s => s.TableId == tableId);
+                    work.WrittenParts.AddRange(sets.Select(s => s.Source));
+                    wrote = work.PartlyWritten = true;
+                    ILookup<int, PlannedSet> setsByRow = sets.ToLookup(s => s.Row.SheetRow);
+                    expected = Expected(expected, ref basis, tableId);
+                    foreach (int sheetRow in setsByRow.Select(g => g.Key).OrderBy(r => r))
+                    {
+                        RowSnapshot row = was[setsByRow[sheetRow].First()];
+                        string key = KeyAfter(schema, row, setsByRow[sheetRow]);
+                        // Every set row is followed, not only the re-keyed ones, so the step names where each ends.
+                        var now = new PlannedRow(tableId, new RowRef(key, sheetRow));
+                        foreach (PlannedSet set in setsByRow[sheetRow]) step.Sets.Add(new StepSet(now, set.Header, set.Before, set.Value));
+                        if (TableReading.KeyComparer.Equals(key, row.Key)) continue;
+                        if (Shared(_tables[tableId], row.Key)) step.SharedKeys.Add(row.Key);
+                        rekeyed.Add((row.Key, now));
+                        Remap(tableId, new RowRef(row.Key, sheetRow), now.Row);
+                        int at = expected.FindIndex(e => e.SheetRow == sheetRow);
+                        if (at >= 0) expected[at] = (key, sheetRow);
+                    }
+                }
+            }
+
+            void WriteDeletes()
+            {
+                WriteResult result = WithRetry(work, schema, () => _store.DeleteRows(schema, deletes.Select(d => d.Row).ToList()));
+                if (result.Outcome != WriteOutcome.Written) end = Stop(work, result);
+                else
+                {
+                    work.Deletes.RemoveAll(d => d.TableId == tableId);
+                    work.WrittenParts.AddRange(deletes.Select(d => d.Source));
+                    wrote = work.PartlyWritten = true;
+                    int[] sheetRows = deletes.Select(d => d.Row.SheetRow).OrderBy(r => r).ToArray();
+                    TableSnapshot held = _tables[tableId];
+                    foreach (int sheetRow in sheetRows)
+                    {
+                        RowSnapshot deleted = RowAt(held, sheetRow);
+                        step.Deleted.Add(new StepRow(sheetRow - held.HeaderRow - 1, ValuesOf(held, deleted)));
+                        if (held.HasFormulas) step.HadFormulas = true;
+                        if (Shared(held, deleted.Key)) step.SharedKeys.Add(deleted.Key);
+                    }
+                    body = held.BodyRowCount - sheetRows.Length;
+                    expected = Expected(expected, ref basis, tableId).Where(e => Array.BinarySearch(sheetRows, e.SheetRow) < 0)
+                                                          .Select(e => (e.Key, e.SheetRow - ~Array.BinarySearch(sheetRows, e.SheetRow)))
+                                                          .ToList();
+                    // Sets still to write here follow too, where the deletes go first.
+                    Deleted(work, tableId, table.HeaderRow, sheetRows, Tracked().Concat(work.Sets).ToList());
+                }
+            }
         }
 
         /// <summary>

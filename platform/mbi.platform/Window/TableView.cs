@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
@@ -78,7 +79,8 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _themeApi = themeApi;
             BackColor = theme.Background;
-            _editor = new TableEditor(schema, TableEditorColours.For(theme)) { ThemeApi = themeApi, Dock = DockStyle.Fill };
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+            _editor = new TableEditor(schema, TableEditorColours.For(theme)) { ThemeApi = themeApi };
             Controls.Add(_editor);
             // Rows change only through Bind and BeginLoading, which show or hide the empty state themselves (#975's gate: the
             // grid's own row events fire mid-read, before its loading flag is set). The input part, which adds rows of its
@@ -92,6 +94,11 @@ namespace mbi.platform.window
             // grid sets each row's height in turn, so the page is laid out once, after them, not once a row (#987's gate,
             // performance MUST-1); a DPI change lays it out itself (ApplyDpi).
             _editor.RowHeightChanged += (s, e) => RelayoutSoon();
+            // A column grown past the width, by a value, a finding's glyph or a drag, brings the horizontal bar, whose room the
+            // card gives (GridHeight).
+            _editor.ColumnWidthChanged += (s, e) => PlaceAgainForColumns();
+            _editor.ColumnMinimumWidthChanged += (s, e) => PlaceAgainForColumns();
+            _editor.MovedByKey += (s, e) => ScrollPageTo(_editor);
             // The «*» row that took a value is followed by a blank one, and one deleted comes back, from the next turn of the
             // message loop, never inside the grid's own edit (#1285 rule 6). Wired before any TableEdits, which sends first.
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
@@ -223,10 +230,8 @@ namespace mbi.platform.window
                 KindWord("Derived", ValueKind.Derived);
             }
             _legend.BackColor = _theme.Background;
-            // The page's first line keeps a caption's gap above it and half of it under it, as LookCaption does; half is
-            // also the mock's key's 4 px. The caption under it adds its own gap.
-            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
-            _legend.Padding = new Padding(0, gap, 0, gap / 2);
+            // The line is one of the page's blocks: the room between two is under it (#1698).
+            _legend.Padding = new Padding(0, 0, 0, DpiScale.ToPixels(PageArea.BodyInset, _dpi));
             _legend.Visible = inherited || derived;
             _legend.ResumeLayout();
         }
@@ -417,13 +422,12 @@ namespace mbi.platform.window
                 int record = _emptyShown ? DpiScale.ToPixels(EmptyRoom, _dpi) : _record.ContentHeight;
                 return new Size(proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width, height + record);
             }
-            if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
-            // The «*» row alone is under the empty state, which keeps its own room.
-            int rows = _editor.RowsOtherThanNewRowLine > 0 ? _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible) : 0;
-            height += rows > 0 ? rows : DpiScale.ToPixels(EmptyRoom, _dpi);
             int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
             // The columns that fill the grid shrink to their least widths first, and the grid scrolls only past those (#1377 task 3).
-            if (_editor.ColumnsNeed() > width) height += SystemInformation.HorizontalScrollBarHeight;
+            height += GridHeight(width);
+            // The «*» row alone is under the empty state, which keeps its own room.
+            if (_editor.RowsOtherThanNewRowLine == 0)
+                height += DpiScale.ToPixels(EmptyRoom, _dpi) - _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
             // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
             height += FrameHeight(_editor.BorderStyle);
             return new Size(width, height);
@@ -600,7 +604,14 @@ namespace mbi.platform.window
         {
             grid.CurrentCell = grid.Rows[row].Cells[column];
             grid.Focus();
-            Rectangle cell = grid.GetCellDisplayRectangle(column, row, false);
+            ScrollPageTo(grid);
+        }
+
+        // The page that holds the table scrolls to the current cell.
+        private static void ScrollPageTo(DataGridView grid)
+        {
+            if (grid.CurrentCell == null) return;
+            Rectangle cell = grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, grid.CurrentCell.RowIndex, false);
             for (Control parent = grid.Parent; parent != null; parent = parent.Parent)
             {
                 var scroll = parent as ScrollableControl;
@@ -637,6 +648,21 @@ namespace mbi.platform.window
             LegendChanged();
             ShowEmpty();
             Parent?.PerformLayout();
+            ScrollPageTo(_editor);
+        }
+
+        /// <summary>
+        /// A record scrolls by itself, so on a page's body it reaches the page's edges as the part that scrolls does
+        /// (<see cref="PageBody.ReachEdges"/>), with the page's room inside it.
+        /// </summary>
+        protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+        {
+            if (_record != null && Dock == DockStyle.Fill && Parent is PageBody page)
+            {
+                PageBody.ReachEdges(page, x, y, ref width, ref height);
+                _record.EdgeRoom = page.Inset;
+            }
+            base.SetBoundsCore(x, y, width, height, specified);
         }
 
         /// <summary>Covers the grid with the editor's skeleton while the table is read; the empty state waits for the read.</summary>
@@ -735,7 +761,7 @@ namespace mbi.platform.window
             if (_add == null || _caption == null) return;
             Size size = _add.PreferredSize;
             _add.Size = size;
-            _add.Location = new Point(Math.Max(0, _caption.ClientSize.Width - size.Width), Math.Max(0, (_caption.ClientSize.Height - size.Height) / 2));
+            _add.Location = new Point(Math.Max(0, _caption.ClientSize.Width - size.Width), _caption.Padding.Top + Math.Max(0, (_caption.ClientSize.Height - _caption.Padding.Vertical - size.Height) / 2));
         }
 
         // Checks the «*» row from the next turn of the message loop (#1285 rule 6); before the handle is made, at once.
@@ -771,15 +797,133 @@ namespace mbi.platform.window
             BeginInvoke((MethodInvoker)(() =>
             {
                 _relayoutPending = false;
-                if (!IsDisposed) Parent?.PerformLayout();
+                if (IsDisposed) return;
+                Parent?.PerformLayout();
+                // A table that fills its page keeps its size there, so its card is placed again here.
+                PerformLayout();
             }));
+        }
+
+        // The width the columns needed when the card was placed: a column that only fills the width changes none of it.
+        private int _placedNeed;
+
+        private void PlaceAgainForColumns()
+        {
+            if (_editor.ColumnsNeed() != _placedNeed) RelayoutSoon();
         }
 
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
+            PlaceCard();
             PlaceEmpty();
+        }
+
+        // The card's corners at 96 DPI, and its edge, one pixel at every DPI as the lines between the rows are (#1698 -7980521223).
+        private const int CardRadius = 12;
+        private const int CardEdge = 1;
+
+        /// <summary>
+        /// The card the grid stands in (#1698, concept v26), or empty where none is drawn: under a contrast theme, whose grid is
+        /// Windows' own, and for a record.
+        /// </summary>
+        internal Rectangle Card { get; private set; }
+
+        private bool HasCard => _record == null && !_theme.IsContrast;
+
+        // The card is as high as its rows, up to the room there is; one with no row or being read takes the whole room. The last
+        // row's line lies under the card's edge, so that one line ends the table.
+        private void PlaceCard()
+        {
+            _placedNeed = _editor.ColumnsNeed();
+            int top = CaptionLineShown ? _caption.Height : 0;
+            var room = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
+            Rectangle before = Card;
+            if (!HasCard || room.Width <= 2 * CardEdge || room.Height <= 2 * CardEdge)
+            {
+                Card = Rectangle.Empty;
+                _editor.Bounds = room;
+                CutTo(null);
+            }
+            else
+            {
+                bool rows = !_editor.IsLoading && _editor.RowsOtherThanNewRowLine > 0;
+                bool scrollsAcross = _editor.ColumnsNeed() > room.Width - 2 * CardEdge;
+                int need = rows ? GridHeight(room.Width) : room.Height;
+                Card = new Rectangle(room.X, room.Y, room.Width, Math.Min(need, room.Height));
+                bool endsAtRow = rows && !scrollsAcross && need <= room.Height;
+                Rectangle grid = Rectangle.Inflate(Card, -CardEdge, -CardEdge);
+                if (endsAtRow) grid.Height += CardEdge;
+                _editor.Bounds = grid;
+                using (GraphicsPath inside = Rounded(new RectangleF(0, 0, grid.Width, Card.Height - 2 * CardEdge), DpiScale.ToPixels(CardRadius, _dpi) - CardEdge))
+                    CutTo(new Region(inside));
+            }
+            // Beside its columns the grid shows the card, not the page.
+            _editor.BackgroundColor = Card.IsEmpty ? _editor.Colours.Page : _editor.Colours.Background;
+            if (Card != before) Invalidate();
+        }
+
+        // The height of the grid in its card at a width: its edge, its headers, every row, and the horizontal scroll bar when the
+        // columns need more than the width. The last row's line is the edge under it.
+        private int GridHeight(int width)
+        {
+            int height = _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            if (_editor.ColumnHeadersVisible) height += _editor.ColumnHeadersHeight;
+            if (!HasCard) return height + (_editor.ColumnsNeed() > width ? SystemInformation.HorizontalScrollBarHeight : 0);
+            return _editor.ColumnsNeed() > width - 2 * CardEdge
+                ? height + 2 * CardEdge + SystemInformation.HorizontalScrollBarHeight
+                : height + CardEdge;
+        }
+
+        private void CutTo(Region region)
+        {
+            Region old = _editor.Region;
+            if (old == null && region == null) return;
+            _editor.Region = region;
+            old?.Dispose();
+        }
+
+        /// <inheritdoc />
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (Card.IsEmpty) return;
+            // Under the grid, whose corners are cut: the band's colour behind its top corners, the rows' behind its bottom ones,
+            // and the edge over both, smoothed.
+            TableEditorColours colours = _editor.Colours;
+            // GDI+ counts a pixel from its middle, so a line on whole numbers fills one pixel.
+            var line = new RectangleF(Card.X, Card.Y, Card.Width - 1, Card.Height - 1);
+            SmoothingMode smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath edge = Rounded(line, DpiScale.ToPixels(CardRadius, _dpi) - 0.5f))
+            using (var ground = new SolidBrush(colours.Background))
+            using (var band = new SolidBrush(colours.HeaderBack ?? colours.Background))
+            using (var pen = new Pen(colours.GridLine))
+            {
+                e.Graphics.FillPath(ground, edge);
+                if (_editor.ColumnHeadersVisible)
+                {
+                    GraphicsState state = e.Graphics.Save();
+                    e.Graphics.SetClip(new Rectangle(Card.X, Card.Y, Card.Width, CardEdge + _editor.ColumnHeadersHeight));
+                    e.Graphics.FillPath(band, edge);
+                    e.Graphics.Restore(state);
+                }
+                e.Graphics.DrawPath(pen, edge);
+            }
+            e.Graphics.SmoothingMode = smoothing;
+        }
+
+        private static GraphicsPath Rounded(RectangleF box, float radius)
+        {
+            float d = Math.Max(1, Math.Min(2 * radius, Math.Min(box.Width, box.Height)));
+            var path = new GraphicsPath();
+            path.AddArc(box.X, box.Y, d, d, 180, 90);
+            path.AddArc(box.Right - d, box.Y, d, d, 270, 90);
+            path.AddArc(box.Right - d, box.Bottom - d, d, d, 0, 90);
+            path.AddArc(box.X, box.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
         }
 
         /// <inheritdoc />
@@ -808,6 +952,7 @@ namespace mbi.platform.window
             EmptyState old = _empty;
             _empty = new EmptyState(_theme, _theme.Page, _emptyText, _emptyChoice, _emptyAction, _font, _dpi) { Visible = false };
             _empty.Refresh(_emptyChoice, _emptyAction);
+            if (HasCard) _empty.StandOn(_editor.Colours.Background);
             Controls.Add(_empty);
             // Over the grid: the first child is drawn on top.
             Controls.SetChildIndex(_empty, 0);
@@ -830,8 +975,38 @@ namespace mbi.platform.window
         internal static int FrameHeight(BorderStyle style) =>
             style == BorderStyle.FixedSingle ? 2 : style == BorderStyle.Fixed3D ? 2 * SystemInformation.Border3DSize.Height : 0;
 
-        // The gap above a page's first line, its caption or its legend, at 96 DPI; half of it goes under the line.
-        private const int CaptionGap = 8;
+        // The gap between a heading and its table at 96 DPI: concept v26's, measured on Cage (#1698 -7980521223).
+        private const int CaptionGap = 6;
+
+        /// <summary>
+        /// Whether the table stands under another on its page, as Cage's second and third do: it then keeps the room between two
+        /// blocks above it (#1698).
+        /// </summary>
+        public bool UnderAnother
+        {
+            get => _underAnother;
+            set
+            {
+                if (_underAnother == value) return;
+                _underAnother = value;
+                LookCaption();
+                Parent?.PerformLayout();
+            }
+        }
+
+        private bool _underAnother;
+
+        /// <summary>
+        /// Whether the page holds other tables too, as Cage does: the table's current row is then shaded only while it holds
+        /// the keys (<see cref="TableEditor.ShadesOnlyWithTheKeys"/>).
+        /// </summary>
+        public bool OneOfSeveral
+        {
+            get => _editor.ShadesOnlyWithTheKeys;
+            set => _editor.ShadesOnlyWithTheKeys = value;
+        }
+
+        private int RoomAbove => _underAnother ? DpiScale.ToPixels(PageArea.BodyInset, _dpi) : 0;
 
         // The words between two of the legend's kinds.
         private const string LegendBetween = " \u00B7 ";
@@ -845,16 +1020,16 @@ namespace mbi.platform.window
             _captionFont = BoldFont.Swap(_captionFont, _font, f => _caption.Font = f);
             _caption.ForeColor = _theme.Foreground;
             _caption.BackColor = _theme.Background;
-            int gap = DpiScale.ToPixels(CaptionGap, _dpi);
-            _caption.Padding = new Padding(0, gap, 0, gap / 2);
-            int line = _captionFont.Height + gap + gap / 2;
+            int above = RoomAbove, gap = DpiScale.ToPixels(CaptionGap, _dpi);
+            _caption.Padding = new Padding(0, above, 0, gap);
+            int line = _captionFont.Height;
             if (_add != null)
             {
                 // The button in the table's own font, not the heading's bold; the line as high as it needs.
                 _add.Font = _font;
-                line = Math.Max(line, _add.PreferredSize.Height + gap / 2);
+                line = Math.Max(line, _add.PreferredSize.Height);
             }
-            _caption.Height = line;
+            _caption.Height = above + line + gap;
             PlaceAdd();
         }
 
@@ -864,6 +1039,7 @@ namespace mbi.platform.window
             // A record whose read found problems stays in place of the empty state, so its list of them is seen: a table
             // that holds no row says so there (#1054's gate).
             bool show = !_editor.IsLoading && _editor.RowsOtherThanNewRowLine == 0 && (_record == null || !_record.ShowsProblems);
+            PlaceCard();
             PlaceEmpty();
             _emptyShown = show;
             _empty.Visible = show;
@@ -877,7 +1053,9 @@ namespace mbi.platform.window
             // A record has no headers to keep: its empty state takes the body under the caption.
             int top = _record != null ? _record.Top : _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
             top = Math.Min(top, ClientSize.Height);
-            _empty.Bounds = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
+            // On a card it leaves the edge and the rounded corners under it clear.
+            int side = Card.IsEmpty ? 0 : CardEdge, under = Card.IsEmpty ? 0 : DpiScale.ToPixels(CardRadius, _dpi);
+            _empty.Bounds = new Rectangle(side, top, Math.Max(0, ClientSize.Width - 2 * side), Math.Max(0, ClientSize.Height - under - top));
         }
 
         private static string FocusedName(Control root)

@@ -149,8 +149,8 @@ namespace mbi.platform.window
             PlaceDelete();
             SetUpInput();
             // Record row 10 (#1377): the current cell's selection shows while the row menu is open, and goes when it closes.
-            RowMenu.Opened += (s, e) => InvalidateCurrentCell();
-            RowMenu.Closed += (s, e) => InvalidateCurrentCell();
+            RowMenu.Opened += (s, e) => InvalidateCurrentRow();
+            RowMenu.Closed += (s, e) => InvalidateCurrentRow();
             ApplyColours();
             // Sized at 96 until the window passes its DPI (ApplyDpi); the rows need no handle, the header row takes its height with one.
             ApplyText();
@@ -560,6 +560,8 @@ namespace mbi.platform.window
             if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= Rows.Count) return;
             DataGridViewColumn column = Columns[e.ColumnIndex];
             TableEditorRow row = TableRowAt(e.RowIndex);
+            bool current = CurrentRowShownAt(e.RowIndex);
+            if (current) e.CellStyle.BackColor = _colours.CurrentRow.Value;
             if (row == null || column.Name == DeleteColumnName) return;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
@@ -577,7 +579,7 @@ namespace mbi.platform.window
             ValueLook look = _colours.LookOf(kind);
             if (look.Italic)
             {
-                e.CellStyle.ForeColor = look.Text;
+                e.CellStyle.ForeColor = current && kind == ValueKind.Inherited ? _colours.CurrentRowInherited : look.Text;
                 e.CellStyle.Font = Italic();
             }
             DerivedColumn derived;
@@ -705,10 +707,45 @@ namespace mbi.platform.window
             rowIndex == CurrentCellAddress.Y && columnIndex == CurrentCellAddress.X
             && (Rows.GetRowState(rowIndex) & DataGridViewElementStates.Selected) == 0 && !SelectionShown;
 
-        /// <summary>Draws the current cell again, as its selection shows or goes (record row 10).</summary>
-        private void InvalidateCurrentCell()
+        /// <summary>
+        /// Whether the current row is shaded only while the grid shows its selection (<see cref="SelectionShown"/>), as each of
+        /// several tables on one page is: one row there is the current one, not one a table. Otherwise it always is, as
+        /// concept v26's Pile types shades its row (#1698).
+        /// </summary>
+        internal bool ShadesOnlyWithTheKeys
         {
-            if (CurrentCell != null) InvalidateCell(CurrentCell);
+            get => _shadesOnlyWithTheKeys;
+            set
+            {
+                _shadesOnlyWithTheKeys = value;
+                InvalidateCurrentRow();
+            }
+        }
+
+        private bool _shadesOnlyWithTheKeys;
+
+        /// <summary>Whether the row is drawn as the current one: shaded, with the bar at its left. Never in a contrast theme.</summary>
+        internal bool CurrentRowShownAt(int rowIndex) =>
+            rowIndex >= 0 && rowIndex == CurrentCellAddress.Y && _colours.CurrentRow.HasValue && (SelectionShown || !_shadesOnlyWithTheKeys);
+
+        /// <summary>Draws the current row again, as its shade and its cell's selection show or go (record row 10, #1698).</summary>
+        private void InvalidateCurrentRow()
+        {
+            if (CurrentCell != null) InvalidateRow(CurrentCell.RowIndex);
+        }
+
+        /// <inheritdoc />
+        protected override void OnRowEnter(DataGridViewCellEventArgs e)
+        {
+            base.OnRowEnter(e);
+            if (e.RowIndex >= 0 && e.RowIndex < Rows.Count) InvalidateRow(e.RowIndex);
+        }
+
+        /// <inheritdoc />
+        protected override void OnRowLeave(DataGridViewCellEventArgs e)
+        {
+            base.OnRowLeave(e);
+            if (e.RowIndex >= 0 && e.RowIndex < Rows.Count) InvalidateRow(e.RowIndex);
         }
 
         /// <inheritdoc />
@@ -758,7 +795,36 @@ namespace mbi.platform.window
                 _colours.PaintHeaderEdge(e);
                 return;
             }
-            if (e.ColumnIndex < 0) return;
+            if (e.ColumnIndex < 0)
+            {
+                if (CurrentRowShownAt(e.RowIndex)) e.CellStyle.BackColor = _colours.CurrentRow.Value;
+                PaintCurrentBar(e);
+                return;
+            }
+            PaintCell(e);
+            if (!RowHeadersVisible && Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible)) PaintCurrentBar(e);
+        }
+
+        /// <summary>
+        /// The bar at the current row's left, over what the cell draws, as concept v26's (v26.html:75). A row whose edge says
+        /// that something is wrong with it, or waits, keeps that edge alone (#1698 -7980521223).
+        /// </summary>
+        private void PaintCurrentBar(DataGridViewCellPaintingEventArgs e)
+        {
+            if (!CurrentRowShownAt(e.RowIndex)) return;
+            if (!e.Handled) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            e.Handled = true;
+            TableEditorRow row = TableRowAt(e.RowIndex);
+            if (row != null && RoleOf(row).HasValue) return;
+            using (var bar = new SolidBrush(_colours.CurrentRowBar))
+                e.Graphics.FillRectangle(bar, e.CellBounds.X, e.CellBounds.Y, Scaled(CurrentBarWidth), e.CellBounds.Height - 1);
+        }
+
+        // Concept v26's bar, at 96 DPI (v26.html:75).
+        private const int CurrentBarWidth = 3;
+
+        private void PaintCell(DataGridViewCellPaintingEventArgs e)
+        {
             if (Columns[e.ColumnIndex].Name == DeleteColumnName) PaintDelete(e);
             else if (ShowCellErrors && !string.IsNullOrEmpty(e.ErrorText))
             {
