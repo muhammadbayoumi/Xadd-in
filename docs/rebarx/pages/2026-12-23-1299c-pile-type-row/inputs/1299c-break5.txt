@@ -1,9 +1,9 @@
-# #1299c break run 5: ChoiceRowKeyTests.cs as before the walk started from a key state with nothing down (e731c0a3, the commit that added the held-key test), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~The_arrows_choose_though, at 0980c1f6 but for that file, 2026-12-23T02:41Z; the file put back after
-  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down(held: LButton) [1 s]
+# #1299c break run 5: ChoiceRowKeyTests.cs as before the walk started from a key state with nothing down (e731c0a3, the commit that added the held-key test), then hidden-test.ps1 -Spec tests/Platform.Tests::FullyQualifiedName~The_arrows_choose_though, at 256a3729 but for that file, 2026-12-23T04:10Z; the file put back after
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down(held: LButton) [2 s]
 Expected: string[]     ["P2", "P3"]
 Actual:   List<string> []
-  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down(held: ShiftKey) [81 ms]
-Expected: 857997878
-Actual:   983828150
-Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 1 s - Platform.Tests.dll (net48)
-exit=1 desktop=mbi-capture-a2761831
+  Failed Platform.Tests.Window.ChoiceRowKeyTests.The_arrows_choose_though_the_thread_began_with_a_button_or_Shift_down(held: ShiftKey) [114 ms]
+Expected: 660997926
+Actual:   297534428
+Failed!  - Failed:     2, Passed:     0, Skipped:     0, Total:     2, Duration: 2 s - Platform.Tests.dll (net48)
+exit=1 desktop=mbi-capture-fa749a42

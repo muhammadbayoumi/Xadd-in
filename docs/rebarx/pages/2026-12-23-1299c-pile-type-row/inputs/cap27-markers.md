@@ -527,14 +527,82 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
-| 2 | ChoiceRow «Pile type»: its label and its note | ChoiceRow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
 
 ## RebarX / clay-light-row-a-types-not-read, 600x400 (RebarX-clay-light-row-a-types-not-read-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
-| 2 | ChoiceRow «Pile type»: its label and its note | ChoiceRow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+
+## RebarX / clay-light-row-a-types-refused, 1100x640 (RebarX-clay-light-row-a-types-refused-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes could not be read (Busy).» | BannerBar |
+
+## RebarX / clay-light-row-a-types-refused, 600x400 (RebarX-clay-light-row-a-types-refused-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes could not be read (Busy).» | BannerBar |
+
+## RebarX / clay-light-row-a-types-not-read-and-undo-notice, 1100x640 (RebarX-clay-light-row-a-types-not-read-and-undo-notice-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+| 3 | PageBanner «Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.» | BannerBar |
+
+## RebarX / clay-light-row-a-types-not-read-and-undo-notice, 600x400 (RebarX-clay-light-row-a-types-not-read-and-undo-notice-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+| 3 | PageBanner «Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.» | BannerBar |
+
+## RebarX / clay-light-row-a-types-not-read-and-undo-notice-scrolled (RebarX-clay-light-row-a-types-not-read-and-undo-notice-scrolled.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+| 3 | PageBanner «Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.» | BannerBar |
+
+## RebarX / clay-light-row-a-no-types, 1100x640 (RebarX-clay-light-row-a-no-types-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+| 3 | EmptyState under the headers | EmptyState |
+
+## RebarX / clay-light-row-a-no-types, 600x400 (RebarX-clay-light-row-a-no-types-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+| 3 | EmptyState under the headers | EmptyState |
+
+## RebarX / clay-light-row-a-drawing-open (RebarX-clay-light-row-a-drawing-open.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | ChoiceRow «Pile type»: its label, its choices and the chosen type's line | ChoiceRow |
+
+## RebarX / clay-light-row-a-drawing-open-nothing-drawn (RebarX-clay-light-row-a-drawing-open-nothing-drawn.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | ChoiceRow «Pile type»: its label, its choices and the chosen type's line | ChoiceRow |
 
 ## RebarX / clay-light-row-a-filtered-to-nothing, 1100x640 (RebarX-clay-light-row-a-filtered-to-nothing-1100x640.png)
 
@@ -1073,14 +1141,82 @@ Each picture in this folder carries numbered markers. Each row names what a mark
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
-| 2 | ChoiceRow «Pile type»: its label and its note | ChoiceRow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
 
 ## RebarX / clay-dark-row-a-types-not-read, 600x400 (RebarX-clay-dark-row-a-types-not-read-600x400.png)
 
 | Marker | Element | Type |
 |---|---|---|
 | 1 | The window | ShellWindow |
-| 2 | ChoiceRow «Pile type»: its label and its note | ChoiceRow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+
+## RebarX / clay-dark-row-a-types-refused, 1100x640 (RebarX-clay-dark-row-a-types-refused-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes could not be read (Busy).» | BannerBar |
+
+## RebarX / clay-dark-row-a-types-refused, 600x400 (RebarX-clay-dark-row-a-types-refused-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes could not be read (Busy).» | BannerBar |
+
+## RebarX / clay-dark-row-a-types-not-read-and-undo-notice, 1100x640 (RebarX-clay-dark-row-a-types-not-read-and-undo-notice-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+| 3 | PageBanner «Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.» | BannerBar |
+
+## RebarX / clay-dark-row-a-types-not-read-and-undo-notice, 600x400 (RebarX-clay-dark-row-a-types-not-read-and-undo-notice-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+| 3 | PageBanner «Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.» | BannerBar |
+
+## RebarX / clay-dark-row-a-types-not-read-and-undo-notice-scrolled (RebarX-clay-dark-row-a-types-not-read-and-undo-notice-scrolled.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | PageBanner «The table RebarX_PileTypes is not in this workbook.» | BannerBar |
+| 3 | PageBanner «Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.» | BannerBar |
+
+## RebarX / clay-dark-row-a-no-types, 1100x640 (RebarX-clay-dark-row-a-no-types-1100x640.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+| 3 | EmptyState under the headers | EmptyState |
+
+## RebarX / clay-dark-row-a-no-types, 600x400 (RebarX-clay-dark-row-a-no-types-600x400.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | TableView | TableView |
+| 3 | EmptyState under the headers | EmptyState |
+
+## RebarX / clay-dark-row-a-drawing-open (RebarX-clay-dark-row-a-drawing-open.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | ChoiceRow «Pile type»: its label, its choices and the chosen type's line | ChoiceRow |
+
+## RebarX / clay-dark-row-a-drawing-open-nothing-drawn (RebarX-clay-dark-row-a-drawing-open-nothing-drawn.png)
+
+| Marker | Element | Type |
+|---|---|---|
+| 1 | The window | ShellWindow |
+| 2 | ChoiceRow «Pile type»: its label, its choices and the chosen type's line | ChoiceRow |
 
 ## RebarX / clay-dark-row-a-filtered-to-nothing, 1100x640 (RebarX-clay-dark-row-a-filtered-to-nothing-1100x640.png)
 

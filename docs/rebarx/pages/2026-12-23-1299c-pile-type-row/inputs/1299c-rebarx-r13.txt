@@ -1,4 +1,4 @@
-# #1299c every RebarX window test (tests/RebarX.UI.Tests), run whole at 0980c1f6, on a hidden desktop by hidden-test.ps1 -Spec tests/RebarX.UI.Tests, 2026-12-23T02:24Z (r12-all.ps1)
+# #1299c every RebarX window test (tests/RebarX.UI.Tests), run whole at 256a3729, on a hidden desktop by hidden-test.ps1 -Spec tests/RebarX.UI.Tests, 2026-12-23T05:14Z (r13-all.ps1)
   Determining projects to restore...
   All projects are up-to-date for restore.
   mbi.window.core -> <worktree>\platform\mbi.window.core\bin\Debug\net48\mbi.window.core.dll
@@ -10,6 +10,6 @@
 Test run for <worktree>\tests\RebarX.UI.Tests\bin\Debug\net48\RebarX.UI.Tests.dll (.NETFramework,Version=v4.8)
 A total of 1 test files matched the specified pattern.
 
-Passed!  - Failed:     0, Passed:   744, Skipped:     0, Total:   744, Duration: 12 s - RebarX.UI.Tests.dll (net48)
-exit=0 desktop=mbi-capture-92e6eae1
+Passed!  - Failed:     0, Passed:   754, Skipped:     0, Total:   754, Duration: 20 s - RebarX.UI.Tests.dll (net48)
+exit=0 desktop=mbi-capture-8002cf11
 

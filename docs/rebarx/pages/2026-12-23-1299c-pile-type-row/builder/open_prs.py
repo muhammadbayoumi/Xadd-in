@@ -71,12 +71,22 @@ prs = json.loads(run("gh", "pr", "list", "--repo", REPO, "--state", "open", "--l
                      "--json", "number,isDraft,headRefOid,headRefName,title").stdout)
 own = [p["number"] for p in prs if p["headRefName"] == branch]
 lines = []
-for pr in sorted(prs, key=lambda p: p["number"]):
+others = sorted((p for p in prs if p["number"] not in own), key=lambda p: p["number"])
+# Every head in one fetch: FETCH_HEAD has a line for each, its commit first and the ref's name in quotes.
+heads = {}
+if others:
+    run("git", "fetch", "-q", "origin", *["refs/pull/%d/head" % p["number"] for p in others])
+    fetch_head = git("rev-parse", "--path-format=absolute", "--git-path", "FETCH_HEAD").strip()
+    with open(fetch_head, encoding="utf-8") as fh:
+        for line in fh:
+            m = re.match(r"([0-9a-f]{40})\t[^\t]*\t'refs/pull/(\d+)/head'", line)
+            if m:
+                heads[int(m.group(2))] = m.group(1)
+for pr in others:
     n = pr["number"]
-    if n in own:
-        continue
-    run("git", "fetch", "-q", "origin", "refs/pull/%d/head" % n)
-    pr_head = git("rev-parse", "FETCH_HEAD").strip()
+    if n not in heads:
+        raise SystemExit("no head fetched for #%d" % n)
+    pr_head = heads[n]
     base = git("merge-base", github_main, pr_head).strip()
     theirs = [f for f in git("diff", "--name-only", base, pr_head).splitlines() if f]
     shared = [f for f in mine if f in theirs]
