@@ -265,6 +265,11 @@ namespace RebarX.Core.Tests
                 { "projection-fixed", 92 },
                 { "projection-grades", 93 },
                 { "projection-zero", 92 },
+                { "projection-head-extra", 94 },
+                { "projection-head-mixed", 109 },
+                { "projection-head-overlap", 110 },
+                { "projection-head-return", 94 },
+                { "projection-head-third", 93 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);

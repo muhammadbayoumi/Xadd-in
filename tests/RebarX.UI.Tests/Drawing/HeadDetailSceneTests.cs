@@ -61,6 +61,22 @@ namespace RebarX.UI.Tests.Drawing
 
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - 1e-6, expected + 1e-6);
 
+        [Fact]
+        public void The_head_shows_both_sizes_and_the_longest_projection_when_a_size_lap_reaches_cut_off()
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 40, 48, 48, 35, projection: double.NaN, embedment: 150),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 400, 12, 20), new LongitudinalZoneRow(1, "P1", 400, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2200) });
+            PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
+            Viewport detail = Detail(type);
+            Assert.Contains("1743", Drawn<Dimension>(detail, "head.texts").Select(d => d.Text));
+            Assert.Contains(Texts(detail), s => s.Contains("12 H20"));
+            Assert.Contains(Texts(detail), s => s.Contains("12 H25"));
+        }
+
         [Theory]
         [InlineData(600.0, -12.0)] [InlineData(600.0, 612.5)] [InlineData(600.0, -112.0)]
         [InlineData(800.0, -12.0)] [InlineData(800.0, 612.5)] [InlineData(800.0, -112.0)]

@@ -40,6 +40,58 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
+        [InlineData(12, 40, 1, 400, 1743)]
+        [InlineData(20, 30, 1, 500, 1128)]
+        [InlineData(8, 24, 3, 500, 1354)]
+        [InlineData(12, 40, 1, 1000, 1743)]
+        public void Added_bars_reaching_cut_off_use_one_physical_layout(int initial, int count, int bundle, int change, int length)
+        {
+            var input = Example(25, double.NaN);
+            input.Preferences = Input.With(addedStart: AddedBarsStart.OneLapAbove, projection: double.NaN);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, change, initial, 25);
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", change, 9000, count, 25, bundle));
+            var schedule = input.Build();
+            var type = schedule.Types.Single();
+            Assert.Equal(count, type.Lines.Count);
+            Assert.All(type.Lines, l => Assert.Equal(-length, l.Bars.First().From));
+            Assert.Single(Expect.Bars(type, BarRole.Longitudinal));
+        }
+
+        [Fact]
+        public void Bars_added_below_cut_off_do_not_affect_development()
+        {
+            var input = Example(25, double.NaN).WithLongitudinal(0, 1001, 12, 25, 1001, 9000, 40, 25);
+            input.Preferences = Input.With(addedStart: AddedBarsStart.OneLapAbove, projection: double.NaN);
+            var lines = input.Build().Types.Single().Lines;
+            Assert.Equal(12, lines.Count(l => l.Bars[0].From == -1128));
+            Assert.Equal(28, lines.Count(l => l.Bars[0].From == 1));
+        }
+
+        [Theory]
+        [InlineData(60, 1128, true)]
+        [InlineData(40, 1743, false)]
+        public void Returning_bars_at_the_head_use_the_actual_shared_length(int lap, int length, bool continuous)
+        {
+            var input = Example(25, double.NaN).WithLongitudinal(0, 200, 20, 25, 200, 700, 10, 25, 700, 9000, 20, 25);
+            input.Preferences = Input.With(lapLong: lap, addedStart: AddedBarsStart.OneLapAbove, projection: double.NaN);
+            var schedule = input.Build();
+            Assert.Equal(continuous, schedule.Issues.Any(i => i.RuleId == PileRules.BarsContinue));
+            var bars = schedule.Types.Single().Lines.SelectMany(l => l.Bars).ToList();
+            Assert.Equal(continuous ? 20 : 30, bars.Count);
+            Assert.All(bars, bar => Assert.Equal(-length, bar.From));
+        }
+
+        [Fact]
+        public void Two_sizes_at_cut_off_do_not_take_credit_for_spacing_of_the_first_zone_alone()
+        {
+            var input = Example(25, double.NaN).WithLongitudinal(0, 500, 20, 25, 500, 9000, 20, 32);
+            input.Types[0] = new PileTypeRow(0, "P1", 900, 100, 9000, 1);
+            var type = input.Build().Types.Single();
+            Assert.Equal(20, type.Lines.Count);
+            Assert.All(type.Lines, l => Assert.Equal(new[] { -1743d, -2231d }, l.Bars.Select(b => b.From)));
+        }
+
+        [Theory]
         [InlineData(1200, IssueSeverity.Warning)]
         [InlineData(1228, IssueSeverity.Warning)]
         [InlineData(1500, IssueSeverity.Info)]

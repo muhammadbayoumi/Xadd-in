@@ -556,11 +556,10 @@ def projection_mm(s, zone):
     if s.get("projection") is not None:
         return s["projection"] * (1 if s.get("projectionUnit") == "Millimetres" else bar)
     fy, grade = steel_of(s) or STEELS[""]
-    bundle = bundle_of(zone)
+    places, bundle, overlap = zone.get("head", (zone["count"] / bundle_of(zone), bundle_of(zone), False))
     equivalent = bar * math.sqrt(bundle)
-    places = zone["count"] / bundle
     gap = (zone.get("inside", 0) - bar) * math.sin(math.pi / places) - bundle * bar if places > 1 else math.inf
-    spaced = zone["from"] <= TOL and zone.get("headCover", 0) >= equivalent and gap >= 2 * equivalent
+    spaced = not overlap and zone.get("headCover", 0) >= equivalent and gap >= 2 * equivalent
     divisor = (2.1 if bar < 20 else 1.7) if spaced else (1.4 if bar < 20 else 1.1)
     ld = max(300, fy * grade * bar / (divisor * min(8.3, math.sqrt(concrete(s)[0]))))
     return math.ceil(ld * (1.2 if bundle == 3 else 1) - 1e-9)
@@ -810,6 +809,27 @@ def split_at_joints(chain, ends, cages, lap_of, stock):
     return line, line_ends
 
 
+def head_layout(zones, s, rise=None):
+    """All positions occupied at cut-off, including bars reaching it from a lower zone."""
+    if not zones or s.get("projection") is not None:
+        return zones
+    laps = MainLaps(s, zones)
+    present, overlap = [zones[0]], False
+    for i, (above, z) in enumerate(zip(zones, zones[1:])):
+        added = z["count"] > above["count"] and z["from"] <= (laps.zone(z) if s.get("addedBarsStart") == "OneLapAbove" else 0) + TOL
+        resized = False
+        if above["bar"] != z["bar"]:
+            up = runs_on(s, above["bar"], z["bar"]) == "lower"
+            reach = size_change_lap(s, laps, above, z) if up else (rise[1] if rise and rise[0] == i else 0)
+            resized = z["from"] <= reach + TOL
+        if added or resized:
+            present.append(z)
+            overlap |= resized or z["bar"] != zones[0]["bar"]
+    places = max(z["count"] / bundle_of(z) for z in present)
+    bundle = max(map(bundle_of, present))
+    return [dict(z, head=(places, bundle, overlap)) for z in zones]
+
+
 def continued_zones(zones, s):
     """#1511, #1618, #1716. Follow each line between successive zones that require it.
     Retain its original place on short returns. Neither the input nor a full lap changes."""
@@ -817,6 +837,7 @@ def continued_zones(zones, s):
         return zones
     laps = MainLaps(s, zones)
     through = [set() for z in zones]
+    head_lap = False
     for i in range(max(int(z["count"]) for z in zones)):
         last = None
         for j, z in enumerate(zones):
@@ -834,7 +855,11 @@ def continued_zones(zones, s):
                 if abs(start - end) < lap - TOL:
                     for k in range(last + 1, j):
                         through[k].add(i)
+                elif start <= TOL:
+                    head_lap = True
             last = j
+    if head_lap and "head" in zones[0]:
+        zones = [dict(z, head=(*z["head"][:2], True)) for z in zones]
     laid = list(zones)
     for j, lines in enumerate(through):
         if not lines:
@@ -1554,7 +1579,7 @@ def schedule(case, suggest=True, rise=None):
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
         inside = D - 2 * c - 2 * max((z["bar"] for z in zones["spiral"]), default=0)
-        zones["longitudinal"] = [dict(z, inside=inside, headCover=c) for z in zones["longitudinal"]]
+        zones["longitudinal"] = head_layout([dict(z, inside=inside, headCover=c) for z in zones["longitudinal"]], s, rise)
         reach = cage + max((projection_mm(s, z) for z in zones["longitudinal"]), default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
@@ -2872,6 +2897,19 @@ def projection_cases():
         p = warned_pile(embedment=100.0)
         p["preferences"].update(projection=value, projectionUnit=unit, steelGrade=steel, concreteGrade=strength)
         yield dict(id="projection-" + name, note="Pile head: " + name + " projection above cut-off.", input=p)
+
+    for name, lap, rows in [
+            ("extra", 40, [(400, 12, 25, 1), (9000, 40, 25, 1)]),
+            ("third", 40, [(500, 8, 25, 1), (9000, 24, 25, 3)]),
+            ("mixed", 40, [(400, 12, 20, 1), (9000, 12, 25, 1)]),
+            ("return", 60, [(200, 20, 25, 1), (700, 10, 25, 1), (9000, 20, 25, 1)]),
+            ("overlap", 40, [(200, 20, 25, 1), (700, 10, 25, 1), (9000, 20, 25, 1)])]:
+        p = warned_pile(laps=(lap, 48, 48), added="OneLapAbove")
+        p["preferences"]["projection"] = None
+        p["longitudinal"] = [{"type": "P1", "from": rows[i - 1][0] if i else 0, "to": bottom,
+                              "count": count, "bar": bar, "bundle": bundle}
+                             for i, (bottom, count, bar, bundle) in enumerate(rows)]
+        yield dict(id="projection-head-" + name, note="Automatic Ld for all bars crossing cut-off.", input=p)
 
 
 def vectors():

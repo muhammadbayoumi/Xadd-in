@@ -813,14 +813,21 @@ namespace mbi.rebarx.core
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
             double dsMax = spiralZones.Select(z => z.Bar).Where(IsValidBar).DefaultIfEmpty(0).Max();
             double inner = row.Diameter - 2 * type.Cover - 2 * dsMax;
+            _threes = BundlesOfThree(entered);
             var projections = type.ArrangementStopped ? null : HeadProjections(entered, inner, type.Cover);
-            List<PileZoneRow> longZones = type.ArrangementStopped ? entered : ContinuedZones(type, entered, through, projections);
+            List<PileZoneRow> longZones = entered;
+            if (!type.ArrangementStopped)
+            {
+                longZones = ContinuedZones(type, entered, through, projections, out bool headLap);
+                if (longZones != entered) _threes = BundlesOfThree(longZones);
+                if (double.IsNaN(_preferences.Projection) && (headLap || longZones != entered))
+                    projections = HeadProjections(entered, inner, type.Cover, headLap);
+            }
             bool changedPlaces = BundleChanges(type, longZones);
 
             // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
             LapMinimum(type, BarRole.Longitudinal, longZones);
             LapMinimum(type, BarRole.Spiral, spiralZones);
-            _threes = BundlesOfThree(longZones);
             BundleLapShort(type, longZones);
 
             // Laps a run cannot be cut with, and bundles whose laps cannot be staggered, before the bars are laid.
@@ -1587,18 +1594,37 @@ namespace mbi.rebarx.core
             }
         }
 
-        // The bars project straight from the pile head. Model the same layout and at least the pile's lateral
-        // cover in the cap. No spacing credit for a lower run that overlaps head bars at the cut-off.
-        private Dictionary<PileZoneRow, double> HeadProjections(List<PileZoneRow> zones, double inner, double cover)
+        // A line added one lap above its zone can already be present at cut-off. The head has one
+        // layout, including those places and bundle members. A separate run lapping there, or
+        // two different diameters at cut-off, cannot claim the spacing of the single run.
+        private Dictionary<PileZoneRow, double> HeadProjections(List<PileZoneRow> zones, double inner, double cover, bool overlap = false)
         {
-            var result = new Dictionary<PileZoneRow, double>();
-            foreach (LongitudinalZoneRow z in zones)
+            int places = 0, bundle = 1;
+            if (double.IsNaN(_preferences.Projection))
             {
-                int bundle = BarsPerBundle(z);
-                double places = z.Count / bundle;
-                double clear = places <= 1 ? double.PositiveInfinity : (inner - z.Bar) * Math.Sin(Math.PI / places) - bundle * z.Bar;
+                for (int j = 0; j < zones.Count; j++)
+                {
+                    var z = (LongitudinalZoneRow)zones[j];
+                    if (j > 0)
+                    {
+                        var above = (LongitudinalZoneRow)zones[j - 1];
+                        bool added = z.Count > above.Count && AddedStart(z) <= Tol;
+                        bool resized = z.Bar != above.Bar && SizeChangeStart(above, z, j - 1) <= Tol;
+                        if (!added && !resized) continue;
+                        if (resized || z.Bar != zones[0].Bar) overlap = true;
+                    }
+                    int size = BarsPerBundle(z);
+                    places = Math.Max(places, (int)z.Count / size);
+                    bundle = Math.Max(bundle, size);
+                }
+            }
+            var result = new Dictionary<PileZoneRow, double>();
+            double chord = places <= 1 ? double.PositiveInfinity : Math.Sin(Math.PI / places);
+            foreach (PileZoneRow z in zones)
+            {
+                double clear = (inner - z.Bar) * chord - bundle * z.Bar;
                 double equivalent = z.Bar * Math.Sqrt(bundle);    // §25.6.1.6
-                bool spaced = z.From <= Tol && cover >= equivalent && clear >= 2 * equivalent;
+                bool spaced = !overlap && cover >= equivalent && clear >= 2 * equivalent;
                 result[z] = _preferences.ProjectionInMm(z.Bar, spaced, bundle);
             }
             return result;
@@ -1633,8 +1659,9 @@ namespace mbi.rebarx.core
         /// returning line can need a full lap while its neighbour runs through the same zone.
         /// </summary>
         private List<PileZoneRow> ContinuedZones(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
-                                                 Dictionary<PileZoneRow, double> projections)
+                                                 Dictionary<PileZoneRow, double> projections, out bool headLap)
         {
+            headLap = false;
             var stopped = new Dictionary<int, int>();
             int[] changes = new int[zones.Count];
             for (int j = 1; j < zones.Count; j++)
@@ -1656,7 +1683,11 @@ namespace mbi.rebarx.core
                     if (!stopped.TryGetValue(i, out int k)) continue;
                     stopped.Remove(i);
                     double end = Math.Min(zones[zones.Count - 1].To, zones[k].To + StoppingRunOn(zones[k]));
-                    if (Math.Abs(start - end) >= lap - Tol) continue;
+                    if (Math.Abs(start - end) >= lap - Tol)
+                    {
+                        if (start <= Tol) headLap = true;
+                        continue;
+                    }
                     // The walk only needs to skip the stop and the restart. Count the intervening
                     // rows by differences so a long series of short zones needs no per-row line list.
                     through.Add((k + 1, i));
@@ -1740,12 +1771,13 @@ namespace mbi.rebarx.core
                     if (zone.Bar != above.Bar)
                     {
                         bool upperRunDown = UpperRunsOn(above.Bar, zone.Bar);
-                        double lap = SizeChangeLap(above, zone);
+                        double lap = upperRunDown ? SizeChangeLap(above, zone) : 0;
+                        double lowerStart = SizeChangeStart(above, zone, j - 1);
                         double rise = upperRunDown && j - 1 == _riseAt ? _rise : 0;     // the build that prices K-04's suggestion
                         foreach (Line line in lines)
                         {
                             EndRun(ended, line, upperRunDown ? end + lap - rise : end, zones, above, RunEnd.SizeChange);
-                            line.Start = upperRunDown ? start - rise : Math.Max(0, start - lap);
+                            line.Start = lowerStart;
                             line.Bar = zone.Bar;
                             line.LapBar = Math.Max(above.Bar, zone.Bar);
                         }
@@ -1863,6 +1895,12 @@ namespace mbi.rebarx.core
             if (!UpperRunsOn(above.Bar, below.Bar)) return LapEnding(bar, below.From);
             double lap = LapLength(BarRole.Longitudinal, bar), longer = lap * PilePreferences.BundleOfThreeLap;
             return BesideThree(above.To, above.To + longer) ? longer : lap;
+        }
+
+        private double SizeChangeStart(PileZoneRow above, PileZoneRow below, int index)
+        {
+            if (UpperRunsOn(above.Bar, below.Bar)) return below.From - (index == _riseAt ? _rise : 0);
+            return Math.Max(0, below.From - SizeChangeLap(above, below));
         }
 
         /// <summary>
