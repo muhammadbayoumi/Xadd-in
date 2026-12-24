@@ -149,7 +149,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Whether a platform finding is a Warning, as the platform decides it (<see cref="TableFindings.SeverityOf"/>, #853):
-        /// only a missing optional column is; every other finding is an Error.
+        /// includes a missing optional column and an invalid projection with a defined fallback.
         /// </summary>
         public static bool IsWarning(TableProblem problem) => TableFindings.SeverityOf(problem) == Severity.Warning;
 
@@ -207,7 +207,8 @@ namespace mbi.rebarx.ui
                     steelGrade: Text(setting(PileTables.SteelGrade)),
                     testPileTitle: Option<TestPileTitle>(PileTables.TestPileTitle, setting),
                     settingOutPiles: Option<SettingOutPiles>(PileTables.SettingOutPiles, setting),
-                    coordinateGrid: Option<CoordinateGrid>(PileTables.CoordinateGrid, setting)),
+                    coordinateGrid: Option<CoordinateGrid>(PileTables.CoordinateGrid, setting),
+                    projectionUnit: Option<ProjectionUnit>(PileTables.ProjectionUnit, setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),

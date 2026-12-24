@@ -17,6 +17,8 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - RebarX Settings: Tab goes to the next value, not to the next section, and a choice such as Bar shape reference opens its list with F4, Alt+Down or its arrow.
+- In RebarX Settings, enter a number for **Bar projection** and choose **d** (bar diameters) or **mm** (fixed length) beside it. The projection starts at the pile cut-off and excludes the pile embedment. A warning explains when text in the worksheet gives zero projection. Earlier workbooks keep **d**. Add the **Bar projection unit** column to the **RebarX_Settings** table to enable the choice.
+
 - RebarX's Settings now have a Steel grade and a Concrete grade. A lap you leave blank follows both, and the Source beside it says which lap that is. A new project starts with B500B, so its blank laps are longer than before: an H25 laps 2,025 mm, not 1,500.
 - In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. A pile with bars in pairs or bundles stays one cage for now.
 - In RebarX, sheet 2 now draws the pile's toe as a detail beside the pile's head: the last part of the cage with its bars, the cover at the bottom and at the side, the spiral's pitch, and the levels of the cage's bottom and the toe. A dashed box on the elevation shows where it is.
@@ -95,6 +97,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's DWG and DXF, dimensions now look as they do in the PDF: they have their ticks, the text runs along the line, and no part of the line is hidden. The spiral's dashes are even, and the small captions in the sheet's blocks are gray.
 - On RebarX's sheets, the text in the drawings is now larger and easy to read: each size is the height of its capital letters, 3.5 mm for the notes on the drawings and 5 mm for their titles, the same in PDF, DWG and DXF. The words in the pile cap no longer run into the bars, and the ring's lap no longer crosses its title.
 - In RebarX's window, the tables now follow the theme when you select. The selected cell has a ring, green in Mint and grey in Clay, in place of Windows' blue, and several cells selected together have one ring round them. An error and a warning each show their own sign, as in the Issues tab. The row you are on has one mark, the coloured bar at its first cell, on Piles too, where an arrow stood beside it. In Settings, a row now grows while you type a long text, so you can see all its lines.
+- In RebarX's window, you can now fill in a new row in any order. Before, typing a row's name after another of its values sent the cursor back to the name, and the next value you typed replaced it.
 
 ## 1.0.1.90
 
