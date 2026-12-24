@@ -261,6 +261,10 @@ namespace RebarX.Core.Tests
                 { "return-OneLapAbove-2000-1", 142 },
                 { "return-OneLapAbove-2000-2", 190 },
                 { "return-third-bar", 209 },
+                { "projection-automatic", 93 },
+                { "projection-fixed", 92 },
+                { "projection-grades", 93 },
+                { "projection-zero", 92 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -341,7 +345,8 @@ namespace RebarX.Core.Tests
                                             barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"),
                                             bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps),
                                             maxLiftedCageLength: Number(s, "maxLiftedCageLength"),
-                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap));
+                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap),
+                                            projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

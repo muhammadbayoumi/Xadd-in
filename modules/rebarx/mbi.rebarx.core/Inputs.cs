@@ -728,8 +728,8 @@ namespace mbi.rebarx.core
         /// takes it.
         /// </param>
         /// <param name="projection">
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in the selected unit; NaN when
-        /// blank, which projects nothing.
+        /// Main bar length above cut-off, in the selected unit. An empty worksheet cell passes NaN for automatic
+        /// development length. An explicit zero or a code caller omitting this argument projects nothing.
         /// </param>
         /// <param name="embedment">
         /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
@@ -776,7 +776,7 @@ namespace mbi.rebarx.core
                                bool? roundAsCode = DefaultRoundAsCode,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN, double embedment = double.NaN,
+                               double projection = 0, double embedment = double.NaN,
                                double bottomCover = 0, double cslTubeDiameter = double.NaN,
                                double cslAboveCutOff = double.NaN, double spacerFewest = double.NaN,
                                double spacerSpacing = double.NaN, double overCasting = double.NaN,
@@ -1011,7 +1011,7 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Projection above the cut-off in the selected unit. A blank (NaN) projects nothing.
+        /// Projection above cut-off in the selected unit. A blank (NaN) uses the bar's tension development length.
         /// </summary>
         public double Projection { get; internal set; }
 
@@ -1019,8 +1019,8 @@ namespace mbi.rebarx.core
         public ProjectionUnit ProjectionUnit { get; internal set; }
 
         /// <summary>Extension in mm for a bar reaching the cut-off, before stock cutting or rounding.</summary>
-        internal double ProjectionInMm(double diameter) =>
-            double.IsNaN(Projection) || diameter <= 0 ? 0 :
+        internal double ProjectionInMm(double diameter, bool spaced, int bundle) =>
+            diameter <= 0 ? 0 : double.IsNaN(Projection) ? LapGrades.DevelopmentMm(diameter, spaced, bundle) :
             ProjectionUnit == ProjectionUnit.Millimetres ? Projection : Projection * diameter;
 
         /// <summary>

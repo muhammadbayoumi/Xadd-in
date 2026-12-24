@@ -100,8 +100,9 @@ The rules of v0.1, as this model and the core both apply them:
   with its number of piles, from the shortest (P-07, #592: «طول الخازوق (مُوصى به)»);
 - the longitudinal bars project into the pile cap (#788 item 3, the owner's «اوافق على الموصى» on #660
   issuecomment-7834487602): each run that starts at the top of the cage, the cut-off, starts the project's projection,
-  in its own bar's diameters, above it, and the longer run is cut from stock bars again (#344, "split that run into
-  stock pieces again"); a projection left blank projects nothing. The cage's top stays the zones' origin;
+  in bar diameters or mm, above it, and the longer run is cut from stock bars again (#344, "split that run into
+  stock pieces again"); a blank uses tension development length from the cut-off. A typed zero projects nothing.
+  The cage's top stays the zones' origin;
 - the pile caps (#788, the owner's «جدول Pile caps (مُوصى به)», issuecomment-7836615841): the piles table names each
   pile's cap, the caps table gives each cap its thickness once, and Settings the embedment of the piles' heads in their
   caps (blank is none). A cap row with no name is warned and left out (C-01); rows that share a name, trimmed and
@@ -413,7 +414,11 @@ def usable(case):
             s[name] = lap if keep else None
     if not 0.0 <= s["minClearSpacing"] <= 1000.0:
         s["minClearSpacing"] = took(s["minClearSpacing"], 100.0, 0.0, 1000.0, field="MinClearSpacing")
-    for name, hi in (("projection", 200.0), ("maxLiftedCageLength", 200000.0), ("embedment", 1000.0)):
+    fixed = s.get("projectionUnit") == "Millimetres"
+    maximum = 12000.0 if fixed else 200.0
+    if s.get("projection") is not None and not 0 <= s["projection"] <= maximum:
+        s["projection"] = took(s["projection"], 0, 0, maximum, field="Projection", **({"unit": "mm"} if fixed else {}))
+    for name, hi in (("maxLiftedCageLength", 200000.0), ("embedment", 1000.0)):
         if s.get(name) is not None and not 0.0 <= s[name] <= hi:
             s[name] = took(s[name], None, 0.0, hi, field=name[0].upper() + name[1:])
     length = s.get("barsPastZoneChangeLength")          # #1500: blank or refused while read, the bars that stop run none
@@ -543,6 +548,22 @@ def concrete(s):
     else:
         strength, how = {45.0: 35.0}.get(numbers[0], 0.8 * numbers[0]), "cube"
     return (strength, how) if 0.0 < strength <= 100.0 else (30.0, "unread")
+
+
+def projection_mm(s, zone):
+    """Straight tension Ld in SI (ACI 318-25 §§25.4.2, 25.6.1), above cut-off. No credit for ties in the cap."""
+    bar = zone["bar"]
+    if s.get("projection") is not None:
+        return s["projection"] * (1 if s.get("projectionUnit") == "Millimetres" else bar)
+    fy, grade = steel_of(s) or STEELS[""]
+    bundle = bundle_of(zone)
+    equivalent = bar * math.sqrt(bundle)
+    places = zone["count"] / bundle
+    gap = (zone.get("inside", 0) - bar) * math.sin(math.pi / places) - bundle * bar if places > 1 else math.inf
+    spaced = zone["from"] <= TOL and zone.get("headCover", 0) >= equivalent and gap >= 2 * equivalent
+    divisor = (2.1 if bar < 20 else 1.7) if spaced else (1.4 if bar < 20 else 1.1)
+    ld = max(300, fy * grade * bar / (divisor * min(8.3, math.sqrt(concrete(s)[0]))))
+    return math.ceil(ld * (1.2 if bundle == 3 else 1) - 1e-9)
 
 
 def class_b(s, large):
@@ -683,8 +704,8 @@ def unstaggered(s, zones, mark, issues):
 
 
 def grade_issues(s):
-    """K-07 to K-09: what the blank laps made of the project's two grades, said only while a lap is blank (#1527, #1800)."""
-    if all(s[name] is not None for name in LAP_KEYS.values()):
+    """K-07 to K-09: the grades used for automatic projection or blank laps (#1527, #1800)."""
+    if s.get("projection") is not None and all(s[name] is not None for name in LAP_KEYS.values()):
         return []
     found = []
     steel, typed = (s.get("steelGrade") or "").strip(), (s.get("concreteGrade") or "").strip()
@@ -809,7 +830,7 @@ def continued_zones(zones, s):
                 lap = laps.zone(z)
                 start = z["from"] - (lap if s.get("addedBarsStart") == "OneLapAbove" else 0)
                 if start <= TOL:
-                    start = -(s.get("projection") or 0.0) * z["bar"]
+                    start = -projection_mm(s, z)
                 if abs(start - end) < lap - TOL:
                     for k in range(last + 1, j):
                         through[k].add(i)
@@ -844,7 +865,6 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     zones = continued_zones(zones, s)
     bottom = zones[-1]["to"]
     lap_of = MainLaps(s, zones)
-    projection = s.get("projection") or 0.0         # bar diameters above the cut-off; blank projects nothing (#788)
     stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
     entered = [z.get("entered", z) for z in zones]
     counts = [int(z["count"]) for z in entered]
@@ -895,7 +915,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
             chain.append((start, end, last["bar"], top, m - 1))
             chain_ends.append(how)
             for a, b, d, z0, z1 in chain:
-                a = a if a > TOL else 0.0 - projection * d
+                a = a if a > TOL else 0.0 - projection_mm(s, entered[z0])
                 rank, place = divmod(i, places[z0])
                 first = None
                 if rank and stock is not None and d not in level:
@@ -1533,7 +1553,9 @@ def schedule(case, suggest=True, rise=None):
         # Where the longitudinal bar size changes, the rings sit inside the bars' arrangement, and what stops it stops them.
         sizes_vary = len(set(z["bar"] for z in zones["longitudinal"])) > 1
         # An Error on the main bars' zones stops the spiral too where the pile may be made in more than one cage (#1222).
-        reach = cage + (s.get("projection") or 0.0) * max([z["bar"] for z in zones["longitudinal"]], default=0.0)
+        inside = D - 2 * c - 2 * max((z["bar"] for z in zones["spiral"]), default=0)
+        zones["longitudinal"] = [dict(z, inside=inside, headCover=c) for z in zones["longitudinal"]]
+        reach = cage + max((projection_mm(s, z) for z in zones["longitudinal"]), default=0.0)
         arrangement = {"longitudinal"} | ({"ring"} if sizes_vary else set()) | ({"spiral"} if reach > lift_limit(s) + TOL else set())
         blocked = set()
         for role in ROLES:
@@ -1564,7 +1586,7 @@ def schedule(case, suggest=True, rise=None):
         level = unstaggered(s, zones["longitudinal"], mark, issues)
         issues += bundle_lap_issues(s, zones["longitudinal"], mark)
         main = MainLaps(s, zones["longitudinal"])
-        Di = D - 2 * c - 2 * max([z["bar"] for z in zones["spiral"]], default=0.0)      # no spiral: as if its bar were 0
+        Di = inside
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
@@ -1626,6 +1648,13 @@ def schedule(case, suggest=True, rise=None):
                 hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run)  # noqa: E731
             issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint)
             issues += cage_findings(cages, s, mark)
+            if s.get("projection") is None and chains:
+                first = min((r for line in chains for r in line), key=lambda r: r[0])
+                room = caps_found[0][0] - embedment if caps_found else math.inf
+                reaches = -first[0] >= room - TOL
+                issues.append(issue("K-13", "Warning" if reaches else "Info", type=mark, bar=first[2], length=-first[0],
+                                    steel=(steel_of(s) or STEELS[""])[0], concrete=concrete(s)[0],
+                                    **({"available": room} if reaches else {})))
         kg_all += kg_type
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
@@ -1652,7 +1681,7 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, past_size="Larger",
                 added="AtZoneTop", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
-                round_as_code=True, shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0,
+                round_as_code=True, shapes="Bs8666Of2005", projection=0.0, embedment=None, bottom_cover=0.0,
                 stopping="None", stopping_length=None, stagger="OnePointThreeLaps", lifted=None, joint="Lap"):
     return dict(stockLength=stock, lapLongitudinal=lap_long, lapSpiral=lap_spiral, lapRing=lap_ring,
                 minClearSpacing=minimum, cover=cover, barPastSizeChange=past_size,
@@ -2440,12 +2469,12 @@ def bundle_lap_cases():
              "second bars leave the third no room, so the place is cut again from the grid.",
              pile([(0.0, 17700.0, 8, 32.0, 1), (17700.0, 21400.0, 16, 32.0, 2), (21400.0, 32200.0, 24, 32.0, 3)], projection=40.0)),
             ("blank-second-pass", "One, two and three to a bundle in a short cage: only the second pass finds bars whose laps "
-             "clear each other.", pile([(0.0, 7000.0, 8, 32.0, 1), (7000.0, 11500.0, 16, 32.0, 2), (11500.0, 23000.0, 24, 32.0, 3)], projection=None)),
+             "clear each other.", pile([(0.0, 7000.0, 8, 32.0, 1), (7000.0, 11500.0, 16, 32.0, 2), (11500.0, 23000.0, 24, 32.0, 3)], projection=0.0)),
             ("blank-three-two-three", "Three, two and three to a bundle: a lap just a stagger off falls where the length jumps, so "
              "the bar is cut by the last lap before the jump.",
-             pile([(0.0, 6500.0, 24, 32.0, 3), (6500.0, 14000.0, 16, 32.0, 2), (14000.0, 22000.0, 24, 32.0, 3)], projection=None)),
+             pile([(0.0, 6500.0, 24, 32.0, 3), (6500.0, 14000.0, 16, 32.0, 2), (14000.0, 22000.0, 24, 32.0, 3)], projection=0.0)),
             ("blank-upper-shorter", "One, two and three to a bundle: a 1,920 lap above a 2,304 one is held 0.3 of the longer clear.",
-             pile([(0.0, 4900.0, 8, 32.0, 1), (4900.0, 16000.0, 16, 32.0, 2), (16000.0, 19800.0, 24, 32.0, 3)], projection=None)),
+             pile([(0.0, 4900.0, 8, 32.0, 1), (4900.0, 16000.0, 16, 32.0, 2), (16000.0, 19800.0, 24, 32.0, 3)], projection=0.0)),
             ("typed", "The lap typed at 60 with One lap: 1,920 everywhere, and K-10 asks for 2,304.", pile(three, 60.0, bundleLapStagger="OneLap")),
             ("typed-enough", "The lap typed at 72, ACI's: nothing said.", pile(three, 72.0, bundleLapStagger="OneLap"))):
         yield dict(id="bundle-lap-" + name, note="#1580: " + note, input=inp)
@@ -2823,22 +2852,33 @@ def short_zone_cases():
                 continue
             for lifts, limit in ((1, 18000.0), (2, 12000.0)):
                 pile = warned_pile(cage=18000.0, laps=(40.0, 60.0, 40.0), added=added, lifted=limit)
-                pile["preferences"]["projection"] = None
+                pile["preferences"]["projection"] = 0.0
                 pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 25.0, "count": n}
                                         for a, b, n in [(0, 6000, 20), (6000, 6000 + height, 10), (6000 + height, 18000, 20)]]
                 yield dict(id=f"return-{added}-{height}-{lifts}", note=f"#1511: {height} mm, {added}, {lifts} lift(s).", input=pile)
     pile = warned_pile(cage=23700.0, diameter=1600.0, laps=(50.0, 60.0, 40.0), added="OneLapAbove", stagger="OneLap")
-    pile["preferences"]["projection"] = None
+    pile["preferences"]["projection"] = 0.0
     pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 32.0, "count": 13 * k, "bundle": k}
                             for a, b, k in [(0, 10200, 3), (10200, 11500, 2), (11500, 23700, 3)]]
     yield dict(id="return-third-bar", note="#1716: all 13 third bars keep their original stagger.", input=pile)
+
+
+def projection_cases():
+    for name, value, unit, steel, strength in [
+            ("automatic", None, "BarDiameters", "420", "C30/37"),
+            ("grades", None, "Millimetres", "B500B", "C40/50"),
+            ("zero", 0, "BarDiameters", None, None),
+            ("fixed", 750, "Millimetres", None, None)]:
+        p = warned_pile(embedment=100.0)
+        p["preferences"].update(projection=value, projectionUnit=unit, steelGrade=steel, concreteGrade=strength)
+        yield dict(id="projection-" + name, note="Pile head: " + name + " projection above cut-off.", input=p)
 
 
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}

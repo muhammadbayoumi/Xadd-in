@@ -639,7 +639,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapRing), "Not from the code: blank = 48d, as a spiral under 20 mm; a welded ring takes its weld" },
                     { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
-                    { H(PileTables.Projection), "Above pile cut-off, excluding embedment. Enter a number only. Choose d for bar diameters or mm for a fixed length. Blank = 0 mm." },
+                    { H(PileTables.Projection), "Above pile cut-off, excluding embedment. Blank uses ACI 318-25 tension development length (Ld). Enter 0 for none, or a number in d or mm." },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).

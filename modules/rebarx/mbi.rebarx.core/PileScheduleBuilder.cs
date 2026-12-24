@@ -116,7 +116,7 @@ namespace mbi.rebarx.core
             }
             foreach (TypeState type in types)
                 type.MayBeCut = type.CageOk && type.Row.CageLength
-                    + _preferences.ProjectionInMm(type.Sizes.DefaultIfEmpty(0).Max()) > _preferences.CageLimit + Tol;
+                    + _preferences.ProjectionInMm(type.Sizes.DefaultIfEmpty(0).Max(), false, 1) > _preferences.CageLimit + Tol;
             ReadZones(_project.Longitudinal, byMark);
             ReadZones(_project.Spiral, byMark);
             ReadZones(_project.Rings, byMark);
@@ -137,12 +137,11 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-07 to K-09: what the blank laps made of the project's steel and concrete (#1527, #1800). With every lap typed the
-        /// grades size no bar, so nothing is said. None of the three stops a bar.
+        /// K-07 to K-09: the steel and concrete used for blank laps and automatic development length.
         /// </summary>
         private void CheckGrades()
         {
-            if (_laps.Values.All(lap => lap.Typed)) return;
+            if (_laps.Values.All(lap => lap.Typed) && !double.IsNaN(_preferences.Projection)) return;
             LapGrades grades = _preferences.LapGrades;
             if (!grades.SteelKnown)
                 Add(PileRules.SteelGradeUnknown, IssueSeverity.Warning, Cells(Cell(PileTables.Settings, 0, PileTables.SteelGrade)), null,
@@ -810,9 +809,12 @@ namespace mbi.rebarx.core
 
             List<PileZoneRow> entered = sorted[BarRole.Longitudinal];
             var through = new HashSet<(int Zone, int Line)>();
-            List<PileZoneRow> longZones = type.ArrangementStopped ? entered : ContinuedZones(type, entered, through);
             List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
+            double dsMax = spiralZones.Select(z => z.Bar).Where(IsValidBar).DefaultIfEmpty(0).Max();
+            double inner = row.Diameter - 2 * type.Cover - 2 * dsMax;
+            var projections = type.ArrangementStopped ? null : HeadProjections(entered, inner, type.Cover);
+            List<PileZoneRow> longZones = type.ArrangementStopped ? entered : ContinuedZones(type, entered, through, projections);
             bool changedPlaces = BundleChanges(type, longZones);
 
             // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
@@ -831,9 +833,7 @@ namespace mbi.rebarx.core
             // A bar size left out counts as none: the others are laid without it (#1839).
             bool spiralKnown = type.SectionOk;
             bool longKnown = longZones.Any(z => IsValidBar(z.Bar));
-            double dsMax = spiralZones.Select(z => z.Bar).Where(IsValidBar).DefaultIfEmpty(0).Max();
             double dlMax = longKnown ? longZones.Select(z => z.Bar).Where(IsValidBar).Max() : double.NaN;
-            double inner = row.Diameter - 2 * type.Cover - 2 * dsMax;    // the spiral's inside diameter
             bool cageFits = false, noRoom = false;
 
             // Room inside the pile.
@@ -857,7 +857,7 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(entered, through);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(entered, through, projections);
             if (!_suggest) _priced = arrangement;
             var clear = ClearSpacings(type, cageFits ? longZones : Enumerable.Empty<PileZoneRow>(), inner);
             List<LapStretch> lapStretches = arrangement == null ? null
@@ -949,6 +949,7 @@ namespace mbi.rebarx.core
             {
                 Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
                 cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
+                if (double.IsNaN(_preferences.Projection)) ProjectionNotice(type, cageLines, cap);
                 CuttingNotices(type, arrangement, bars, barsOf, entered, schedule.Sum(b => b.KgEach * b.PerPile));
                 CageFindings(type, arrangement.Cages);
             }
@@ -1586,6 +1587,40 @@ namespace mbi.rebarx.core
             }
         }
 
+        // The bars project straight from the pile head. Model the same layout and at least the pile's lateral
+        // cover in the cap. No spacing credit for a lower run that overlaps head bars at the cut-off.
+        private Dictionary<PileZoneRow, double> HeadProjections(List<PileZoneRow> zones, double inner, double cover)
+        {
+            var result = new Dictionary<PileZoneRow, double>();
+            foreach (LongitudinalZoneRow z in zones)
+            {
+                int bundle = BarsPerBundle(z);
+                double places = z.Count / bundle;
+                double clear = places <= 1 ? double.PositiveInfinity : (inner - z.Bar) * Math.Sin(Math.PI / places) - bundle * z.Bar;
+                double equivalent = z.Bar * Math.Sqrt(bundle);    // §25.6.1.6
+                bool spaced = z.From <= Tol && cover >= equivalent && clear >= 2 * equivalent;
+                result[z] = _preferences.ProjectionInMm(z.Bar, spaced, bundle);
+            }
+            return result;
+        }
+
+        private void ProjectionNotice(TypeState type, List<CageLine> lines, PileTypeCap cap)
+        {
+            CageBar top = lines.SelectMany(l => l.Bars).OrderBy(b => b.From).FirstOrDefault();
+            if (top == null || top.From >= 0) return;
+            var data = new List<KeyValuePair<string, string>>
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair("bar", top.Bar), IssueText.Pair("length", -top.From),
+                IssueText.Pair(GradeKeys.Steel, _preferences.LapGrades.Steel),
+                IssueText.Pair(GradeKeys.Concrete, _preferences.LapGrades.Concrete),
+            };
+            double available = cap == null ? double.PositiveInfinity : type.Caps.Min(c => c.Value) - cap.Embedment;
+            bool reaches = -top.From >= available - Tol;
+            if (reaches) data.Add(IssueText.Pair("available", available));
+            Add(PileRules.AutomaticProjection, reaches ? IssueSeverity.Warning : IssueSeverity.Info,
+                Cells(Cell(PileTables.Settings, 0, PileTables.Projection)), null, data);
+        }
+
         private double AddedStart(PileZoneRow zone)
         {
             return _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove
@@ -1597,7 +1632,8 @@ namespace mbi.rebarx.core
         /// before cutting at stock lengths and cage joints. Keep the identities as well as the counts: one
         /// returning line can need a full lap while its neighbour runs through the same zone.
         /// </summary>
-        private List<PileZoneRow> ContinuedZones(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through)
+        private List<PileZoneRow> ContinuedZones(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
+                                                 Dictionary<PileZoneRow, double> projections)
         {
             var stopped = new Dictionary<int, int>();
             int[] changes = new int[zones.Count];
@@ -1614,7 +1650,7 @@ namespace mbi.rebarx.core
                 if (zone.Count <= above.Count || stopped.Count == 0) continue;
                 double lap = ZoneLap(BarRole.Longitudinal, zone);
                 double start = AddedStart(zone);
-                if (start <= Tol) start = -_preferences.ProjectionInMm(zone.Bar);
+                if (start <= Tol) start = -projections[zone];
                 for (int i = (int)above.Count; i < zone.Count; i++)
                 {
                     if (!stopped.TryGetValue(i, out int k)) continue;
@@ -1673,7 +1709,8 @@ namespace mbi.rebarx.core
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through)
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
+                                             Dictionary<PileZoneRow, double> projections)
         {
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
             double bottom = zones[zones.Count - 1].To;
@@ -1713,7 +1750,7 @@ namespace mbi.rebarx.core
                             line.LapBar = Math.Max(above.Bar, zone.Bar);
                         }
                         foreach (Line line in lines)
-                            StartRun(line, lines, places);
+                            StartRun(line, lines, places, projections[zone]);
                     }
                     start = AddedStart(zone);
                 }
@@ -1736,7 +1773,7 @@ namespace mbi.rebarx.core
                     {
                         lines.Add(new Line(lines.Count, start, zone.Bar));
                     }
-                    StartRun(lines[lines.Count - 1], lines, places);
+                    StartRun(lines[lines.Count - 1], lines, places, projections[zone]);
                 }
             }
             foreach (Line line in lines)
@@ -1842,20 +1879,12 @@ namespace mbi.rebarx.core
         /// lines modulo the places, the bundle's bar of rank its index over them, its laps staggered from those of the run of
         /// the line at that place, the bundle's first bar, which is running there. Single bars are each of rank 0.
         /// </summary>
-        private void StartRun(Line line, List<Line> lines, int places)
+        private static void StartRun(Line line, List<Line> lines, int places, double projection)
         {
+            if (line.Start <= Tol) line.Start = -projection;
             line.Place = line.Index % places;
             line.Rank = line.Index / places;
-            line.Anchor = line.Rank == 0 ? double.NaN : RunStart(lines[line.Place]);
-        }
-
-        /// <summary>
-        /// Where a bar line's run starts: where the line started it, or, at the top of the cage, the cut-off,
-        /// the selected projection above it, into the pile cap (#788).
-        /// </summary>
-        private double RunStart(Line line)
-        {
-            return line.Start > Tol ? line.Start : -_preferences.ProjectionInMm(line.Bar);
+            line.Anchor = line.Rank == 0 ? double.NaN : lines[line.Place].Start;
         }
 
         /// <summary>
@@ -1875,7 +1904,7 @@ namespace mbi.rebarx.core
                 zone = zones[zones.Count - 1];
                 how = RunEnd.Bottom;
             }
-            double start = RunStart(line);
+            double start = line.Start;
             line.Grids.Add(StaggeredFirst(line, start, end));
             ended.Add(new PlacedRun(line, line.Runs.Count));
             line.Runs.Add(new Piece(start, end, line.Bar));

@@ -248,6 +248,7 @@ namespace RebarX.UI.Tests
             [PileRules.ClearSpacing] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 40)),
             [PileRules.CageSplitByStock] = () => Cage(18000, double.NaN),
             [PileRules.CageOverLimit] = () => Cage(9000, 8000),
+            [PileRules.AutomaticProjection] = () => With(Put(PileTables.Settings, 0, PileTables.Projection, null)),
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),

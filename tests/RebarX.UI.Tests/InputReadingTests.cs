@@ -572,23 +572,26 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The bars' projection into the pile cap (#788): typed, it reaches the core as typed, and the example's bars that
-        /// reach the cut-off start 40 bar diameters above it; blank, it reaches the core as NaN, and none projects.
+        /// reach the cut-off start 40 bar diameters above it. A blank passes NaN for the calculated Ld.
         /// </summary>
         [Fact]
-        public void The_projection_typed_in_settings_reaches_the_core_and_a_blank_one_projects_nothing()
+        public void A_typed_projection_reaches_the_core_and_a_blank_uses_development_length()
         {
             int column = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Projection);
             object[] typed = Example.SettingsRow();
             typed[column] = 40;
             PileInput projected = PileInput.Read(Example.Workbook(Example.Settings(typed)));
-            PileInput blank = PileInput.Read(Example.Workbook());
+            object[] empty = Example.SettingsRow();
+            empty[column] = null;
+            PileInput blank = PileInput.Read(Example.Workbook(Example.Settings(empty)));
 
             Assert.Equal(40, projected.Project.Preferences.Projection);
             Assert.True(double.IsNaN(blank.Project.Preferences.Projection));
             Assert.All(PileSchedule.Build(projected.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
                        bar => Assert.Equal(-1000.0, bar.From));
-            Assert.All(PileSchedule.Build(blank.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
-                       bar => Assert.Equal(0.0, bar.From));
+            var automatic = PileSchedule.Build(blank.Project);
+            Assert.Equal(-1128, automatic.Types.Single().Lines.First().Bars.First().From);
+            Assert.Equal("1128", Assert.Single(automatic.Issues, i => i.RuleId == PileRules.AutomaticProjection).Data["length"]);
         }
 
         [Theory]
@@ -621,7 +624,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(Severity.Warning, Assert.Single(TableFindings.Of(settings, null)).Severity);
             Assert.Contains("0 mm", problem.Message);
             var input = PileInput.Read(Example.Workbook(settings));
-            Assert.True(double.IsNaN(input.Project.Preferences.Projection));
+            Assert.Equal(0, input.Project.Preferences.Projection);
             Assert.Equal(0, PileSchedule.Build(input.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
         }
 

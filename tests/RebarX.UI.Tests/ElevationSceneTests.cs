@@ -1302,7 +1302,7 @@ namespace RebarX.UI.Tests
         /// one lap past their zone as the page drew them before #1494 (Bars past zone change One lap, #1500); T12@100 down
         /// to 3.00 m and T12@150 below; T16 rings at 2 m.
         /// </summary>
-        private static PileTypeSchedule TwoPatterns(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+        private static PileTypeSchedule TwoPatterns(double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                                     double cutOff1 = -2.5, double cutOff2 = -2.5)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
@@ -1328,7 +1328,7 @@ namespace RebarX.UI.Tests
         /// at 0 and 0.1 m, and 3 m apart below. Its bars that stop end where their zone ends, as RebarX draws them by default
         /// since #1500, where TwoPatterns keeps the drawing page's ends, one lap past.
         /// </summary>
-        private static PileTypeSchedule TwoRingZones(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+        private static PileTypeSchedule TwoRingZones(double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                                      RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
@@ -1501,7 +1501,7 @@ namespace RebarX.UI.Tests
         /// <param name="pastLength">How far past a zone change a bar that stops there runs, mm, where <paramref name="past"/> is a typed length.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5,
-                                             double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+                                             double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                              double cutOff1 = -2.5, double cutOff2 = -2.5,
                                              BarsPastZoneChange past = BarsPastZoneChange.None,
                                              RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,

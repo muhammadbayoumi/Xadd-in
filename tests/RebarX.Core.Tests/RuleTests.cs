@@ -3274,9 +3274,9 @@ namespace RebarX.Core.Tests
         // ---- The projection into the pile cap (#788) -------------------------------------------------------------
 
         [Fact]
-        public void A_blank_projection_projects_nothing()
+        public void An_explicit_zero_projects_nothing()
         {
-            PileSchedule schedule = new Input().Build();
+            PileSchedule schedule = new Input { Preferences = Input.With(projection: 0) }.Build();
 
             Assert.Empty(schedule.Issues);
             Assert.All(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
@@ -3326,7 +3326,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(projection: projection) }.Build();
 
-            Issue issue = Expect.Replaced(schedule, PileTables.Projection, projection.ToString(CultureInfo.InvariantCulture), "blank");
+            Issue issue = Expect.Replaced(schedule, PileTables.Projection, projection.ToString(CultureInfo.InvariantCulture), "0");
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Projection);
             Expect.BuiltAs(new Input().Build(), schedule);
         }
@@ -3337,7 +3337,7 @@ namespace RebarX.Core.Tests
             double[] zones = { 0, 6000, 16, 25, 6000, 12000, 16, 20 };
             PileSchedule schedule = new Input { Preferences = Input.With(projection: double.PositiveInfinity) }.WithLongitudinal(zones).Build();
 
-            Assert.Equal("blank", Expect.Single(schedule, PileRules.ValueImpossible).Data["used"]);
+            Assert.Equal("0", Expect.Single(schedule, PileRules.ValueImpossible).Data["used"]);
             Expect.BuiltAs(new Input().WithLongitudinal(zones).Build(), schedule);
         }
 

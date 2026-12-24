@@ -298,6 +298,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(75, ProjectionUnit.BarDiameters, 40, 1000)]
         [InlineData(100, ProjectionUnit.BarDiameters, 40, 1000)]
         [InlineData(150, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(75, ProjectionUnit.BarDiameters, double.NaN, 1128)]
+        [InlineData(150, ProjectionUnit.Millimetres, double.NaN, 1128)]
         public void Embedment_moves_the_soffit_but_never_the_bar_tip_or_its_dimension(double embedment, ProjectionUnit unit,
                                                                                     double value, double expected)
         {

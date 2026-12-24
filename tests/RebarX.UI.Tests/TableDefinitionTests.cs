@@ -217,7 +217,7 @@ namespace RebarX.UI.Tests
                     + " and " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) + " unless it gives its own; a blank "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection)
-                    + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                    + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
                     + "; a blank one by none. The drawing sheets' title block prints "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", "

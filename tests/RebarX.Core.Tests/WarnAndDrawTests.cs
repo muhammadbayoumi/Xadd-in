@@ -214,7 +214,7 @@ namespace RebarX.Core.Tests
         public void A_number_that_is_none_is_read_as_blank()
         {
             Replaced(new Pile { Embedment = -5 }.Build(), PileTables.Embedment, "-5", "blank");
-            Replaced(new Pile { Projection = -5 }.Build(), PileTables.Projection, "-5", "blank");
+            Replaced(new Pile { Projection = -5 }.Build(), PileTables.Projection, "-5", "0");
             Replaced(new Pile { Minimum = -5 }.Build(), PileTables.MinClearSpacing, "-5", "100");
             PileSchedule lap = new Pile { Cage = 18000, LapLong = -5 }.Build();
             Replaced(lap, PileTables.LapLongitudinal, "-5", "blank");
