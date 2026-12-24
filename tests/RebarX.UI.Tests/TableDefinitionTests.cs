@@ -102,6 +102,8 @@ namespace RebarX.UI.Tests
                     "Setting-out piles | Choice | optional |  | Key plan piles; Project; Type",
                     "Coordinate grid | Choice | optional |  | WGS 84 / UTM zone 38N",
                     "Bar projection unit | Choice | optional |  | d; mm",
+                    "Maximum aggregate size | Number | optional | mm",
+                    "Show lap sections | Boolean | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -363,6 +365,8 @@ namespace RebarX.UI.Tests
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("B500B"),
                 CellValue.FromText("TEST PILE TYPE <type>"), CellValue.FromText("Key plan piles"), CellValue.FromText("WGS 84 / UTM zone 38N"),
                 CellValue.FromText("d"),
+                CellValue.Empty,   // Maximum aggregate size
+                CellValue.FromBoolean(true),   // Show lap sections
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

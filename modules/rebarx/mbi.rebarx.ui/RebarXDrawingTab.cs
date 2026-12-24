@@ -1187,6 +1187,7 @@ namespace mbi.rebarx.ui
             internal bool WaitsForItsCage(string mark) => Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark))?.Zones.Count == 0;
         }
 
-        internal static string SectionCaption(PileSectionDrawing section, string mark) => "Section " + section.Cut.Letter + ", " + mark;
+        internal static string SectionCaption(PileSectionDrawing section, string mark) =>
+            "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
     }
 }

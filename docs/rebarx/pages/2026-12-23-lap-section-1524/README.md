@@ -44,3 +44,22 @@ with it.
   titled «AT LAP», option B's words. This is the coordinator's ruling, and option A on the page said the same.
 - **The build's spec** is on #1524, comment -7984925453. Its rule is in `spec/rule1524.py`, which runs on the cases' `facts.json`.
 - **Order:** the Drawings lane, with #1523 part b, after #1374.
+
+## Optional lap details and the added-bar example in #1692
+
+On 2026-12-24 the owner asked for a section through the lap in this example.
+Keep the ordinary sections clear of the lap so they still show the cage above and below.
+The owner also asked for a switch in Settings, on by default. The drawing follows these rules.
+
+1. An ordinary cut in a lap moves to the nearest clear position in the same zone using the rule above.
+   A clear length of at least 400 mm leaves 200 mm at either end. A shorter one uses its midpoint.
+   When equally near, use the upper one. If the whole zone is lapped, keep its cut and label it **AT LAP**.
+2. **Show lap sections** is on by default, including for a missing or blank value. Add a detail when
+   S-01 flags the lap or the number of occupied bar positions changes within the lap.
+3. Use the midpoint of the stretch with the tightest gap. Label the section **AT LAP** and use the
+   same depth and letter on the elevation, in the window and on the sheet. Avoid repeating a lap
+   already represented by a forced section.
+4. Turning the option off hides additional details. The ordinary cuts, spacing checks, bar lengths
+   and quantities follow the same rules in either setting.
+
+See [the example and measurements](../2026-12-23-added-bars-spacing-1692/README.md).

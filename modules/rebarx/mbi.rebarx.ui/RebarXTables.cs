@@ -164,6 +164,8 @@ namespace mbi.rebarx.ui
                 [PileTables.LapRing] = ("Ring lap", BarDiameters),
                 [PileTables.Projection] = ("Bar projection", BarDiameters),
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
+                [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
+                [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
                 [PileTables.Cover] = ("Cover", Millimetres),
@@ -330,6 +332,8 @@ namespace mbi.rebarx.ui
                 Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
                 Option<ProjectionUnit>(PileTables.ProjectionUnit, u => u == ProjectionUnit.Millimetres ? Millimetres : BarDiameters,
                                        header: "Bar projection unit"),
+                Number(PileTables.MaxAggregateSize, required: false),
+                Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

@@ -34,6 +34,8 @@ namespace RebarX.Core.Tests
                 { "LapSpiral", "LapSpiral" },
                 { "LapRing", "LapRing" },
                 { "MinClearSpacing", "MinClearSpacing" },
+                { "MaxAggregateSize", "MaxAggregateSize" },
+                { "ShowLapSections", "ShowLapSections" },
                 { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },

@@ -9,10 +9,11 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>One cross-section of a pile type, cut at <see cref="At"/> down from the top of the cage.</summary>
     public sealed class SectionCut
     {
-        internal SectionCut(string letter, double at, LongitudinalZoneRow longitudinal, SpiralZoneRow spiral, RingZoneRow ring)
+        internal SectionCut(string letter, double at, LongitudinalZoneRow longitudinal, SpiralZoneRow spiral, RingZoneRow ring, bool atLap = false)
         {
             Letter = letter;
             At = at;
+            AtLap = atLap;
             Longitudinal = longitudinal;
             Spiral = spiral;
             Ring = ring;
@@ -23,6 +24,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>Where the section is cut, mm down from the top of the cage.</summary>
         public double At { get; }
+
+        /// <summary>The section deliberately shows a lap, or its entire zone is lapped.</summary>
+        public bool AtLap { get; }
 
         /// <summary>The longitudinal zone that holds <see cref="At"/>, or <c>null</c> where none does.</summary>
         public LongitudinalZoneRow Longitudinal { get; }
@@ -49,9 +53,9 @@ namespace mbi.rebarx.ui.drawing
         /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
         internal static IReadOnlyList<SectionCut> CutsOf(PileTypeSchedule type)
         {
-            return Cuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
+            return PlanCuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
                         PileScenes.SpiralZones(type).Where(zone => !Empty(type, PileTables.Spiral, zone)),
-                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)));
+                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps);
         }
 
         /// <summary>Whether the core placed no bar in a zone whose bar type is not left out (<see cref="CageZone.Marks"/>).</summary>
@@ -82,6 +86,11 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException">A list holds a null row.</exception>
         public static IReadOnlyList<SectionCut> Cuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
+            => PlanCuts(cageLength, longitudinal, spiral, rings, Array.Empty<CageLap>());
+
+        private static IReadOnlyList<SectionCut> PlanCuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
+                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings,
+                                                      IReadOnlyList<CageLap> laps)
         {
             List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
             List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
@@ -89,7 +98,7 @@ namespace mbi.rebarx.ui.drawing
 
             // Through the reading the elevation uses too, given the rows copied above so that the arguments are read once.
             IReadOnlyList<double> levels = Levels(cageLength, longRows, spiralRows, ringRows);
-            var cuts = new List<SectionCut>();
+            var positions = new List<(double At, bool AtLap)>();
             SectionKey lastKey = default(SectionKey);
 
             for (int i = 0; i < levels.Count; i++)
@@ -103,14 +112,48 @@ namespace mbi.rebarx.ui.drawing
                 RingZoneRow ringZone = ZoneAt(ringRows, mid);
 
                 var key = new SectionKey(longZone, spiralZone, ringZone);
-                if (cuts.Count > 0 && key.SameAs(lastKey))
+                if (positions.Count > 0 && key.SameAs(lastKey))
                     continue;
 
                 lastKey = key;
-                cuts.Add(new SectionCut(ColumnLetter(cuts.Count), mid, longZone, spiralZone, ringZone));
+                positions.Add(OrdinaryCut(start, end, laps));
             }
 
+            // #1692: only the extra detail is optional. A zone entirely inside this lap already
+            // has a section there. Keep the elevation, the window and both sheets in the same order.
+            foreach (var lap in laps)
+                if (lap.SectionAt.HasValue && lap.SectionAt.Value > 0 && lap.SectionAt.Value < cageLength
+                    && !positions.Any(p => p.AtLap && lap.From <= p.At && p.At <= lap.To))
+                    positions.Add((lap.SectionAt.Value, true));
+
+            var cuts = positions.OrderBy(p => p.At).Select((p, i) => new SectionCut(ColumnLetter(i), p.At,
+                ZoneAt(longRows, p.At), ZoneAt(spiralRows, p.At), ZoneAt(ringRows, p.At), p.AtLap)).ToList();
             return new ReadOnlyCollection<SectionCut>(cuts);
+        }
+
+        // #1524: stay in the same zone, nearest its middle. Leave 200 mm at each end of
+        // a clear stretch, or use its midpoint if it is too short. The upper stretch wins a tie.
+        private static (double At, bool AtLap) OrdinaryCut(double start, double end, IReadOnlyList<CageLap> laps)
+        {
+            double middle = (start + end) / 2;
+            if (!laps.Any(l => l.From <= middle && middle <= l.To)) return (middle, false);
+            double? nearest = null;
+            void Consider(double from, double to)
+            {
+                if (to - from <= BarCutting.Tolerance) return;
+                double candidate = to - from < 400 ? (from + to) / 2 : Math.Max(from + 200, Math.Min(to - 200, middle));
+                if (!nearest.HasValue || Math.Abs(candidate - middle) < Math.Abs(nearest.Value - middle))
+                    nearest = candidate;
+            }
+            double left = start;
+            foreach (var lap in laps)
+            {
+                if (lap.From >= end) break;
+                Consider(left, lap.From);
+                left = Math.Max(left, lap.To);
+            }
+            Consider(left, end);
+            return (nearest ?? middle, !nearest.HasValue);
         }
 
         /// <summary>

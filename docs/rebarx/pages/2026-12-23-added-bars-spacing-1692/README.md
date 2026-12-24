@@ -14,6 +14,24 @@ Where a zone has more main bars than the zone above, RebarX spreads the lower zo
 
 A: RebarX measures the real spacing, and the section draws the same arrangement.
 
+## Section through the joint
+
+On 2026-12-24 the owner asked to see the lap in this example as well as the ordinary sections.
+This is an [exception to the ordinary cut rule in #1524](../2026-12-23-lap-section-1524/README.md).
+
+For the 18 m example with 10H32 changing to 14H32 at 10 m, a 40d projection and a 12 m cage limit,
+the joint runs from 8,800 to 10,720 mm below cut-off. The location of the added bars matters.
+
+| Added bars start | Extra cut below cut-off | Bars in the cut | Least clearance | Each added line |
+| --- | ---: | --- | ---: | --- |
+| At zone top (default) | 10,360 mm | 10 pairs and 4 singles | 67.3 mm | One 8,000 mm bar |
+| One lap above (explicit) | 9,760 mm | 14 pairs | 51.4 mm | Two pieces at the cage joint, scheduled at 2,650 and 9,200 mm |
+
+At the default the four extra bars start at 10,000 mm. A cut at the middle of the whole joint
+would miss all four. The additional section is midway through the tighter stretch, 10,000–10,720 mm.
+In both examples the ordinary cuts at 5,000 and 14,000 mm have 195.4 and 83.1 mm clear.
+Touch within a lapped pair does not count as the spacing between adjacent positions.
+
 ## Rebuild
 
 ```

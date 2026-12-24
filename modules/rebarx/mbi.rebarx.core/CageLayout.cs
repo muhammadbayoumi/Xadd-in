@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace mbi.rebarx.core
+{
+    /// <summary>
+    /// Positions around the spiral, in clockwise turns from the top of the section. The order
+    /// of the places stays the order of the bar lines, even when new ones fill earlier gaps.
+    /// </summary>
+    public sealed class CageLayout
+    {
+        // A lap or a bar extending past a zone change can bring the adjacent layout into a cut.
+        // Index by the actual number of occupied places, then by depth for repeated changes.
+        private readonly Dictionary<int, List<(double From, double[] Turns)>> _layouts =
+            new Dictionary<int, List<(double From, double[] Turns)>>();
+
+        private int _previous;
+        private double[] _turns;
+
+        internal CageLayout() { }
+
+        // The cutting sweep visits the actual sections from top to bottom. A stopped line
+        // overlapped by its return never vacates its place. Likewise a stock splice adds no place.
+        internal void Visit(double from, int count, bool singles)
+        {
+            if (count == _previous) return;
+            if (singles && _previous > 0 && count > _previous)
+                _turns = Insert(_turns ?? Enumerable.Range(0, _previous).Select(k => (double)k / _previous).ToArray(), count);
+            else if (_turns != null && count > 0 && count < _previous)
+                _turns = _turns.Take(count).ToArray();
+            else
+                _turns = null;
+            _previous = count;
+            if (count == 0) return;
+            if (!_layouts.TryGetValue(count, out var list))
+                _layouts.Add(count, list = new List<(double, double[])>());
+            list.Add((from, _turns));
+        }
+
+        // Fill each gap once before putting two in any gap. On later increases, take the larger
+        // free gaps first. Break equal gaps evenly around the circle, including the closing gap.
+        private static double[] Insert(double[] held, int count)
+        {
+            var sorted = held.OrderBy(t => t).ToArray();
+            int n = sorted.Length;
+            var gaps = Enumerable.Range(0, n).Select(i => (i + 1 < n ? sorted[i + 1] : sorted[0] + 1) - sorted[i]).ToArray();
+            var perGap = Enumerable.Repeat((count - n) / n, n).ToArray();
+            int extra = (count - n) % n;
+            foreach (var equal in Enumerable.Range(0, n).GroupBy(k => Math.Round(gaps[k], 12)).OrderByDescending(g => g.Key))
+            {
+                if (extra == 0) break;
+                int[] choices = equal.ToArray();
+                int take = Math.Min(extra, choices.Length);
+                for (int i = 0; i < take; i++) perGap[choices[i * choices.Length / take]]++;
+                extra -= take;
+            }
+            var result = new List<double>(held);
+            for (int i = 0; i < n; i++)
+                for (int j = 1; j <= perGap[i]; j++)
+                    result.Add(sorted[i] + gaps[i] * j / (perGap[i] + 1));
+            return result.ToArray();
+        }
+
+        internal double[] TurnsAt(double at, int count)
+        {
+            if (!_layouts.TryGetValue(count, out var list)) return null;
+            int lo = 0, hi = list.Count;
+            while (hi - lo > 1)
+            {
+                int middle = (lo + hi) / 2;
+                if (list[middle].From <= at + BarCutting.Tolerance) lo = middle;
+                else hi = middle;
+            }
+            return list[lo].Turns;
+        }
+
+        /// <summary>Centre angle of an occupied place in radians at a cut, measured from the positive x axis.</summary>
+        public double AngleAt(double at, int index, int count)
+        {
+            double[] turns = TurnsAt(at, count);
+            return Math.PI / 2 - 2 * Math.PI * (turns == null ? (double)index / count : turns[index]);
+        }
+
+        /// <summary>Angular separation of two touching bars on the same circle, in radians.</summary>
+        public static double ContactAngle(double radius, double first, double second) =>
+            2 * Math.Asin((first + second) / (4 * radius));
+
+        internal double MinimumChord(double at, int count, double diameter)
+        {
+            double[] turns = TurnsAt(at, count);
+            if (turns == null) return diameter * Math.Sin(Math.PI / count);
+            double[] sorted = turns.OrderBy(t => t).ToArray();
+            double gap = 1 + sorted[0] - sorted[count - 1];
+            for (int i = 1; i < count; i++) gap = Math.Min(gap, sorted[i] - sorted[i - 1]);
+            return diameter * Math.Sin(Math.PI * gap);
+        }
+
+        // Match the section's side-by-side lap pieces. Only adjacent places compete for
+        // clearance. Contact within one place is intentional.
+        internal static double MinimumGap(double[] turns, double inner, List<double>[] bars)
+        {
+            int[] order = Enumerable.Range(0, turns.Length).OrderBy(i => turns[i]).ToArray();
+            var radii = bars.Select(group => (inner - group.Max()) / 2).ToArray();
+            var half = new double[turns.Length];
+            for (int i = 0; i < bars.Length; i++)
+            {
+                for (int j = 1; j < bars[i].Count; j++)
+                {
+                    if (radii[i] <= 0 || bars[i][j - 1] + bars[i][j] > 4 * radii[i]) return 0;
+                    half[i] += ContactAngle(radii[i], bars[i][j - 1], bars[i][j]) / 2;
+                }
+            }
+            double minimum = double.PositiveInfinity;
+            for (int k = 0; k < order.Length; k++)
+            {
+                int a = order[k], b = order[(k + 1) % order.Length];
+                double delta = 2 * Math.PI * (turns[b] - turns[a] + (b == order[0] ? 1 : 0)) - half[a] - half[b];
+                double clearance = (bars[a].Last() + bars[b][0]) / 2;
+                double distance = delta <= 0 ? 0 : Math.Sqrt(Math.Pow(radii[a] - radii[b], 2)
+                    + 4 * radii[a] * radii[b] * Math.Pow(Math.Sin(delta / 2), 2));
+                minimum = Math.Min(minimum, distance - clearance);
+            }
+            return minimum;
+        }
+    }
+}

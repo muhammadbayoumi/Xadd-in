@@ -502,11 +502,15 @@ namespace mbi.rebarx.core
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
     public sealed class CageLap
     {
-        internal CageLap(double from, double to)
+        internal CageLap(double from, double to, double? sectionAt)
         {
             From = from;
             To = to;
+            SectionAt = sectionAt;
         }
+
+        /// <summary>Depth of the tightest stretch to detail, mm below cut-off. Null for a lap without a detail.</summary>
+        public double? SectionAt { get; }
 
         /// <summary>Where the lap starts, mm down from the top of the cage.</summary>
         public double From { get; }
@@ -676,8 +680,10 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps, IEnumerable<PileCage> cages,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut,
+                                  CageLayout layout)
         {
+            Layout = layout;
             Row = row;
             BarsCollide = barsCollide;
             DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
@@ -711,6 +717,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The type's row as read.</summary>
         public PileTypeRow Row { get; }
+
+        /// <summary>The bar positions used for both the clear spacing check and the drawn sections.</summary>
+        public CageLayout Layout { get; }
 
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }

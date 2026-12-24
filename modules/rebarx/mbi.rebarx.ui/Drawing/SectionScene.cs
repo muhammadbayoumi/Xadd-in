@@ -83,7 +83,7 @@ namespace mbi.rebarx.ui.drawing
             List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At))
                                                  .GroupBy(bar => bar.Place).Select(here => here.ToList()).ToList();
             for (int k = 0; k < held.Count; k++)
-                AddBars(dots, type, rolesBySize, held[k], Math.PI / 2 - FullTurn * k / held.Count);
+                AddBars(dots, type, rolesBySize, held[k], type.Layout.AngleAt(cut.At, k, held.Count));
 
             int number = 1;
             foreach (string role in roles)
@@ -115,7 +115,7 @@ namespace mbi.rebarx.ui.drawing
             Scene drawn = Draw(type, cut, version);
             var paper = new DetailParts.Paper(ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
-            string name = "SECTION " + cut.Letter + "–" + cut.Letter;
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter + (cut.AtLap ? " · AT LAP" : "");
             (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
             Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
                                                                         SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
@@ -220,7 +220,7 @@ namespace mbi.rebarx.ui.drawing
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];
             for (int i = 0; i < turns.Length; i++)
-                turns[i] = 2 * Math.Asin((here[i].Bar + here[i + 1].Bar) / (4 * radius));
+                turns[i] = CageLayout.ContactAngle(radius, here[i].Bar, here[i + 1].Bar);
 
             double angle = place + turns.Sum() / 2.0;
             for (int i = 0; i < here.Count; i++)

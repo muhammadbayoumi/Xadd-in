@@ -545,7 +545,7 @@ namespace RebarX.UI.Tests
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                     H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength), H(PileTables.BundleLapStagger),
                     // #1132's: the materials and the method, the specification's figures, then the testing.
-                    H(PileTables.ConcreteGrade), H(PileTables.Slump), H(PileTables.SteelGrade), H(PileTables.ConcreteMethod),
+                    H(PileTables.ConcreteGrade), H(PileTables.Slump), H(PileTables.MaxAggregateSize), H(PileTables.SteelGrade), H(PileTables.ConcreteMethod),
                     H(PileTables.OverCasting), H(PileTables.PositionTolerance), H(PileTables.VerticalityTolerance),
                     H(PileTables.ConcreteTests), H(PileTables.CslTubeDiameter), H(PileTables.CslAboveCutOff),
                 }, Column(sections[0]));
@@ -559,7 +559,7 @@ namespace RebarX.UI.Tests
                 // The drawing sheet's values: its key plan, then its title block and notes (#755, #681).
                 Assert.Equal(new[]
                 {
-                    H(PileTables.KeyPlanPiles), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
+                    H(PileTables.KeyPlanPiles), H(PileTables.ShowLapSections), H(PileTables.TestPileTitle), H(PileTables.SettingOutPiles), H(PileTables.CoordinateGrid),
                     H(RebarXTables.ProjectName), H(RebarXTables.DrawnBy), H(RebarXTables.CheckedBy),
                     H(RebarXTables.ApprovedBy), H(RebarXTables.Notes),
                 }, Column(sections[2]));
@@ -641,7 +641,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
                     { H(PileTables.Projection), "Above pile cut-off, excluding embedment. Blank uses ACI 318-25 tension development length (Ld). Enter 0 for none, or a number in d or mm." },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
-                    { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
+                    { H(PileTables.MinClearSpacing), "At 100 mm, laps allow 80 mm with aggregate up to 20 mm. Other limits apply everywhere." },
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
                     { H(PileTables.Embedment), "Min. 75 mm: IBC 2018 §1810.3.11. Default 100 mm: CRSI pile caps guide, 4 in. for concrete piles" },
                     { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
@@ -651,6 +651,8 @@ namespace RebarX.UI.Tests
                     // #1132's: who decides, and what a blank takes.
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },
+                    { H(PileTables.MaxAggregateSize), "Leave blank to keep the minimum clear spacing at laps." },
+                    { H(PileTables.ShowLapSections), "Show the tightest gap where spacing fails or the bar count changes within a lap." },
                     { H(PileTables.SteelGrade), "The engineer" },
                     { H(PileTables.OverCasting), "Blank = 1000 mm" },
                     { H(PileTables.PositionTolerance), "The engineer; blank = 75 mm" },
@@ -730,13 +732,16 @@ namespace RebarX.UI.Tests
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);
-                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
                 DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
                                                .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))
                                                .Cells["Value"];
                 Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(box);
                 Assert.Equal(true, box.Value);
+                var lapBox = Row(sections, H(PileTables.ShowLapSections)).Cells["Value"];
+                Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(lapBox);
+                Assert.Equal(true, lapBox.Value);
                 foreach (KeyValuePair<string, string> option in expected)
                 {
                     DataGridViewRow row = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())

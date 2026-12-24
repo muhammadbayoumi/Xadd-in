@@ -866,9 +866,16 @@ namespace mbi.rebarx.core
             // where the bar size changes the rings read it.
             Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(entered, through, projections);
             if (!_suggest) _priced = arrangement;
+            var layout = new CageLayout();
             var clear = ClearSpacings(type, cageFits ? longZones : Enumerable.Empty<PileZoneRow>(), inner);
             List<LapStretch> lapStretches = arrangement == null ? null
-                : LapStretches(arrangement, inner, changedPlaces && cageFits ? clear : null);
+                : LapStretches(arrangement, inner, layout, changedPlaces && cageFits ? clear : null);
+            foreach (LongitudinalZoneRow zone in longZones)
+            {
+                if (BarsPerBundle(zone) != 1 || !clear.TryGetValue(zone, out var spaced)) continue;
+                double gap = layout.MinimumChord(zone.From, (int)zone.Count, inner - zone.Bar) - zone.Bar;
+                if (gap < spaced.Gap - Tol) clear[zone] = (gap, zone.From, zone.To);
+            }
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
@@ -962,7 +969,9 @@ namespace mbi.rebarx.core
             }
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
                 ? new List<CageLap>()
-                : lapStretches.Select(s => new CageLap(s.From, s.To)).ToList();
+                : lapStretches.Select(s => new CageLap(s.From, s.To,
+                    _preferences.ShowLapSections && (s.ChangesPlaces || s.Warns(_preferences.LapMinimumSpacing))
+                        ? s.TightestAt : (double?)null)).ToList();
             var cageRings = new List<CageRing>();
             for (int i = 0; i < bars.Count; i++)
             {
@@ -992,7 +1001,7 @@ namespace mbi.rebarx.core
                                         cageRings,
                                         longZones.Cast<LongitudinalZoneRow>(), spiralZones.Cast<SpiralZoneRow>(),
                                         ringZones.Cast<RingZoneRow>(), zoneResults, cap, SharedCutOff(type.CutOffs), collide || noRoom,
-                                        !type.CageOk || _issues.Any(i => i.Severity == IssueSeverity.Error && i.Blocks.Any(k => IsBarsOf(k, type.Mark))));
+                                        !type.CageOk || _issues.Any(i => i.Severity == IssueSeverity.Error && i.Blocks.Any(k => IsBarsOf(k, type.Mark))), layout);
             return WithToes(result, type);
         }
 
@@ -1441,7 +1450,7 @@ namespace mbi.rebarx.core
         /// its top, a staggered bundle bar's first bar first; any other run is one bar, and its stock-length laps are not
         /// found, as K-01 refuses its cutting. Neighbouring stretches with a lap are one lap, at its smallest clear spacing.
         /// </summary>
-        private List<LapStretch> LapStretches(Arrangement arrangement, double inner,
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner, CageLayout layout,
                                               Dictionary<PileZoneRow, (double Gap, double From, double To)> changedPlaces)
         {
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
@@ -1464,7 +1473,7 @@ namespace mbi.rebarx.core
             {
                 double middle = (ends[i - 1] + ends[i]) / 2;
                 var widths = new Dictionary<int, double>();     // each place's bars there, as wide as they are together
-                int bars = 0;
+                int bars = 0, activeLines = 0;
                 double largest = 0;
                 bool lapped = false;
                 foreach (List<KeyValuePair<int, Piece>> line in lines)
@@ -1480,8 +1489,10 @@ namespace mbi.rebarx.core
                         widths[placed.Key] = width + piece.Bar;
                     }
                     bars += here;
+                    if (here > 0) activeLines++;
                     lapped |= here > 1;
                 }
+                if (ends[i] > Tol) layout.Visit(ends[i - 1], widths.Count, widths.Count == activeLines);
                 if (!lapped)
                 {
                     // A continuing bar keeps its place across Z-03. Added bars can share those places
@@ -1511,9 +1522,22 @@ namespace mbi.rebarx.core
                 // The bars as they stand, a lapped pair side by side, whatever the option counts: at 0 they run into each other.
                 double real = widths.Count < 2
                     ? double.PositiveInfinity : (inner - largest) * Math.Sin(Math.PI / widths.Count) - widest;
+                double[] turns = layout.TurnsAt(middle, widths.Count);
+                if (turns != null && widths.Count >= 2)
+                {
+                    var pieces = new Dictionary<int, List<double>>();
+                    foreach (var piece in lines.SelectMany(line => line))
+                    {
+                        if (!(piece.Value.From < middle && middle < piece.Value.To)) continue;
+                        if (!pieces.TryGetValue(piece.Key, out var sizes)) pieces.Add(piece.Key, sizes = new List<double>());
+                        sizes.Add(piece.Value.Bar);
+                    }
+                    real = CageLayout.MinimumGap(turns, inner, pieces.OrderBy(p => p.Key).Select(p => p.Value).ToArray());
+                    clear = pairs ? real : Math.Min(clear, real);
+                }
                 if (lap == null)
                 {
-                    laps.Add(lap = new LapStretch(ends[i - 1], clear, count));
+                    laps.Add(lap = new LapStretch(ends[i - 1], clear, count, widths.Count));
                 }
                 else if (clear < lap.Clear)
                 {
@@ -1521,7 +1545,13 @@ namespace mbi.rebarx.core
                     lap.Count = count;
                 }
                 lap.To = ends[i];
-                lap.Real = Math.Min(lap.Real, real);
+                lap.ChangesPlaces |= lap.FirstPlaces != widths.Count;
+                // A change can occur inside the lap. Its midpoint may miss the narrowest gap.
+                if (real < lap.Real)
+                {
+                    lap.Real = real;
+                    lap.TightestAt = middle;
+                }
             }
             return laps;
         }
@@ -1529,9 +1559,9 @@ namespace mbi.rebarx.core
         /// <summary>S-01 at the laps <see cref="LapStretches"/> finds: each lap whose smallest clear spacing is below the minimum is warned once.</summary>
         private void LapSpacingCheck(TypeState type, List<PileZoneRow> zones, List<LapStretch> laps)
         {
-            double minimum = _preferences.MinClearSpacing;
+            double minimum = _preferences.LapMinimumSpacing;
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
-            foreach (LapStretch found in laps.Where(l => l.Clear < minimum - Tol || l.Real <= Tol))
+            foreach (LapStretch found in laps.Where(l => l.Warns(minimum)))
             {
                 Add(PileRules.ClearSpacing, found.Real > Tol ? IssueSeverity.Warning : IssueSeverity.Error,
                     zones.Where(z => z.From <= found.To + Tol && z.To >= found.From - Tol)
@@ -3399,13 +3429,19 @@ namespace mbi.rebarx.core
         /// <summary>A lap S-01 found: where it runs, its smallest clear spacing, and how many bars were counted there.</summary>
         private sealed class LapStretch
         {
-            internal LapStretch(double from, double clear, int count)
+            internal LapStretch(double from, double clear, int count, int places)
             {
                 From = from;
                 To = from;
                 Clear = clear;
                 Count = count;
+                FirstPlaces = places;
             }
+
+            internal int FirstPlaces { get; }
+            internal bool ChangesPlaces { get; set; }
+            internal double TightestAt { get; set; }
+            internal bool Warns(double minimum) => Clear < minimum - Tol || Real <= Tol;
 
             internal double From { get; }
 

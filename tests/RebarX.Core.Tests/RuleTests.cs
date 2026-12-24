@@ -762,7 +762,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.True(schedule.IsComplete, Expect.Describe(schedule));
-            Assert.Empty(schedule.Issues);
+            Assert.Equal(810 * Math.Sin(Math.PI / 24) - 20, Number(Expect.Single(schedule, PileRules.ClearSpacing), "clear"), 9);
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)(12000 - from), 4, from, 12000.0) }, Lines(schedule));
             Assert.Equal(new[] { (6, 0.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
@@ -823,7 +823,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Assert.Equal(89.8, Number(Expect.Single(schedule, PileRules.ClearSpacing), "clear"), 1);
             Assert.Equal(new[] { (20.0, 7000, 10, 0.0, 7000.0), (25.0, 7000, 6, 5000.0, 12000.0), (25.0, 6000, 10, 6000.0, 12000.0) },
                          Lines(schedule));
             Assert.Equal(new[] { (2, 0.0, 5000.0, RingLength(20)), (4, 5000.0, 12000.0, RingLength(25)) }, Rings(schedule));
@@ -1780,12 +1780,12 @@ namespace RebarX.Core.Tests
             yield return new object[] { "lap", Input.With(stock: 8000, lapLong: 200, minimum: 150), new[] { 0.0, 12000, 16 },
                                         PileRules.LapTooLong, false, new[] { sixteen, sixteen - 20 } };
             yield return new object[] { "option", Input.With(minimum: 150, addedStart: (AddedBarsStart)5),
-                                        new[] { 0.0, 6000, 12, 6000, 12000, 16 }, PileRules.ValueImpossible, false, new[] { sixteen } };
+                                        new[] { 0.0, 6000, 12, 6000, 12000, 16 }, PileRules.ValueImpossible, false, new[] { 810 * Math.Sin(Math.PI / 24) - 20 } };
             // 12 m stock and 12 m bars, with no lap.
             yield return new object[] { "stock", Input.With(stock: double.NaN, minimum: 150), new[] { 0.0, 12000, 16 },
                                         PileRules.ValueImpossible, false, new[] { sixteen } };
             yield return new object[] { "count", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 16.5 },
-                                        PileRules.ValueImpossible, false, new[] { sixteen, 810 * Math.Sin(Math.PI / 17) - 20 } };
+                                        PileRules.ValueImpossible, false, new[] { sixteen, 810 * Math.Sin(Math.PI / 32) - 20 } };
             yield return new object[] { "count refused", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 0 },
                                         PileRules.ValueImpossible, true, new[] { sixteen } };
             yield return new object[] { "lap refused", Input.With(lapLong: 250, minimum: 150), new[] { 0.0, 12000, 16 },
