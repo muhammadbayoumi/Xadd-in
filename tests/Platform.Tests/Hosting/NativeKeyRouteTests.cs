@@ -1213,7 +1213,6 @@ namespace Platform.Tests.Hosting
             });
         }
 
-        // A left click in the middle of a control, posted as Windows posts it, through Excel's loop.
         private static readonly TableSchema Rounding = new TableSchema("rounding", "Rounding", new string[0], new[]
         {
             new ColumnSpec("Stock length", ColumnType.Number, true, unit: "mm"),
@@ -1295,10 +1294,28 @@ namespace Platform.Tests.Hosting
             PumpLikeExcel();
         }
 
+        // A posted mouse message alone does not change Control.MouseButtons. Keep the left button down
+        // while WinForms handles the press and takes focus, then deliver the release through the same loop.
         private static void Click(Control control)
         {
+            Assert.True(control.Visible && control.Enabled);
             IntPtr at = (IntPtr)(((control.Height / 2) << 16) | (control.Width / 2));
-            Assert.True(PostMessage(control.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte original = state[(int)Keys.LButton];
+            state[(int)Keys.LButton] = 0x80;
+            Assert.True(SetKeyboardState(state));
+            try
+            {
+                Assert.True(PostMessage(control.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+                PumpLikeExcel();
+                Assert.True(control.Capture, "The button did not capture the press at " + control.PointToScreen(Point.Empty));
+            }
+            finally
+            {
+                state[(int)Keys.LButton] = original;
+                Assert.True(SetKeyboardState(state));
+            }
             Assert.True(PostMessage(control.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
             PumpLikeExcel();
         }

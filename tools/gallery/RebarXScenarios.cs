@@ -430,7 +430,12 @@ namespace mbi.gallery
                 types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.CageLength)];
                 return;
             }
-            ((TableView)types.Parent).GoToNewRowLine();
+            // The first edit now uses the only «*» row. Let the table post its replacement before leaving
+            // the typed row, just as the message loop does between typing and moving to the next row.
+            Application.DoEvents();
+            var table = (TableView)types.Parent;
+            table.GoToNewRowLine();
+            if (!table.CursorOnNewRowLine) throw new InvalidOperationException("Pile types did not move to the next row.");
             if (!goOn) return;
             // The content follows the new type from its message queue first, as it has when a user presses.
             Application.DoEvents();
