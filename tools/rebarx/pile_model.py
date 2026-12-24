@@ -895,6 +895,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     counts = [int(z["count"]) for z in entered]
     places = [counts[j] // bundle_of(z) for j, z in enumerate(entered)]
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
+    additions = []
 
     def ending(reach, zone, how):
         return (len(zones) - 1, "bottom") if reach >= bottom - TOL else (zone, how)
@@ -915,6 +916,8 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
                 start = max(0.0, zones[j]["from"] - lap_of.zone(entered[j]))
             else:
                 start = zones[j]["from"]
+                if s.get("addedBarsStart") == "AtLowerCageStart":
+                    additions.append((i, len(line)))
             chain, top, chain_ends = [], j, []
             for q in range(j + 1, m):
                 above, below = zones[q - 1]["bar"], zones[q]["bar"]
@@ -963,6 +966,20 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
                 chains[i][j] = (*chains[i][j][:4], first)
         cages = cages_of(zones, chains[0], s, stock)
         if len(cages) > 1:
+            if additions:
+                # An added line can extend up to a matching, single-bar lower cage.
+                refs = {(a, b, bar) for start, end, bar, _, first in chains[0]
+                        for a, b in stock_pieces(start, end, stock, lap_of.on(bar, start, end), first)}
+                for i, j in additions:
+                    a, b, bar, place, first = chains[i][j]
+                    lower = next((c for c in reversed(cages[1:]) if c[0] <= a + TOL), None)
+                    if lower is None:
+                        continue
+                    top, foot = lower
+                    if (top <= TOL or not top + TOL < a < foot - TOL or b < foot - TOL or (top, foot, bar) not in refs
+                            or (j and top - chains[i][j - 1][1] < lap_of.ending(bar, top) - TOL)):
+                        continue
+                    chains[i][j] = top, b, bar, place, first
             split = [split_at_joints(line, line_ends, cages, lap_of, stock) for line, line_ends in zip(chains, ends)]
             chains, ends = [line for line, _ in split], [line_ends for _, line_ends in split]
     groups = []
@@ -2977,6 +2994,10 @@ def projection_cases():
 
 
 def added_spacing_cases():
+    p = warned_pile(cage=18000, diameter=1000, count=10, bar=32, spiral=16, added="AtLowerCageStart")
+    head = p["longitudinal"][0]
+    p["longitudinal"] = [dict(head, to=10000), {**head, "from": 10000, "count": 14}]
+    yield dict(id="spacing-lower-cage", note="Four added H32 bars match the lower cage at 9200 mm each.", input=p)
     for first, count in [(10, 14), (13, 20), (10, 21)]:
         p = warned_pile(cage=18000, diameter=1000, count=first, bar=32, spiral=16, added="OneLapAbove")
         head = p["longitudinal"][0]

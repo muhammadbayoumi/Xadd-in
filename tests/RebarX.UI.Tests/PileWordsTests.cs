@@ -156,12 +156,14 @@ namespace RebarX.UI.Tests
         [InlineData(null, AddedBarsStart.AtZoneTop)]
         [InlineData("At zone top", AddedBarsStart.AtZoneTop)]
         [InlineData("One lap above", AddedBarsStart.OneLapAbove)]
+        [InlineData("At lower cage start", AddedBarsStart.AtLowerCageStart)]
         public void Added_bars_start_reads_the_workbook_words(string value, AddedBarsStart expected)
         {
             var settings = Put(PileTables.Settings, 0, PileTables.AddedBarsStart, value);
             var project = With(settings, Zones(Sheet.Row("P1", 1, 7000, 10, 25), Sheet.Row("P1", 2, 11000, 20, 25)));
             Assert.Equal(expected, project.Preferences.AddedBarsStart);
-            double start = expected == AddedBarsStart.AtZoneTop ? 7000 : 5500;
+            // At 7 m the lower cage has not started yet. The added bars cannot be shortened to its start.
+            double start = expected == AddedBarsStart.OneLapAbove ? 5500 : 7000;
             Assert.Contains(PileSchedule.Build(project).Types.Single().Lines, l => l.Bars[0].From == start);
         }
 

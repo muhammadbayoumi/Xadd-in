@@ -25,12 +25,19 @@ the joint runs from 8,800 to 10,720 mm below cut-off. The location of the added 
 | Added bars start | Extra cut below cut-off | Bars in the cut | Least clearance | Each added line |
 | --- | ---: | --- | ---: | --- |
 | At zone top (default) | 10,360 mm | 10 pairs and 4 singles | 67.3 mm | One 8,000 mm bar |
+| At lower cage start | 9,760 mm | 10 pairs and 4 singles | 67.3 mm | One 9,200 mm bar matching the ten lower bars |
 | One lap above (explicit) | 9,760 mm | 14 pairs | 51.4 mm | Two pieces at the cage joint, scheduled at 2,650 and 9,200 mm |
 
 At the default the four extra bars start at 10,000 mm. A cut at the middle of the whole joint
 would miss all four. The additional section is midway through the tighter stretch, 10,000–10,720 mm.
 In both examples the ordinary cuts at 5,000 and 14,000 mm have 195.4 and 83.1 mm clear.
 Touch within a lapped pair does not count as the spacing between adjacent positions.
+
+**At lower cage start** is a project setting. In this example the four added lines start at 8,800 mm,
+although the design count still changes at 10,000 mm. This adds 4,800 mm of H32 per pile. The bar
+marks are assigned after cutting. The setting uses the actual cage and has no dependency on mark numbers.
+It only extends bars that reach the foot of a lower cage spanned by one bar of the same size. If there is
+no match, or extending would leave less than a lap after a previous stop, the zone top still applies.
 
 ## Rebuild
 

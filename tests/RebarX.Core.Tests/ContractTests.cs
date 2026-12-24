@@ -168,7 +168,7 @@ namespace RebarX.Core.Tests
             var pinned = new Dictionary<string, string>
             {
                 { "BarPastSizeChange", "Larger=0, Smaller=1" },
-                { "AddedBarsStart", "AtZoneTop=0, OneLapAbove=1" },
+                { "AddedBarsStart", "AtZoneTop=0, OneLapAbove=1, AtLowerCageStart=2" },
                 { "BarsPastZoneChange", "None=0, OneLap=1, TypedLength=2" },
                 { "BundleLapStagger", "OnePointThreeLaps=0, OneLap=1" },
                 { "LapClearSpacing", "PairAsOneBar=0, EachBarAlone=1" },

@@ -1759,7 +1759,8 @@ namespace mbi.rebarx.core
         /// The longitudinal bars' runs, top down, bar line by bar line. Where a zone has fewer bars than the one above, the
         /// bars added last stop at the end of the zone above, or run past it as far as
         /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Added bars start at their zone's top
-        /// or one lap above it (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Lines marked in <paramref name="through"/>
+        /// or one lap above it. Matching a lower cage can extend them once its joints are known.
+        /// Lines marked in <paramref name="through"/>
         /// skip both the stop and the restart. Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger bar's lap: the larger or the smaller bar runs on by it, down or up
         /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>, #1558), and the other stops at the change. No run starts above the
@@ -1776,6 +1777,7 @@ namespace mbi.rebarx.core
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
             double bottom = zones[zones.Count - 1].To;
             var ended = new List<PlacedRun>();      // every run, in the order they end
+            var align = new List<PlacedRun>();
             var lines = new List<Line>();       // the bar lines running, the last added last
             var stopped = new Dictionary<int, Line>();      // the bar lines that stopped, by their place among the lines
             for (int j = 0; j < zones.Count; j++)
@@ -1836,6 +1838,11 @@ namespace mbi.rebarx.core
                         lines.Add(new Line(lines.Count, start, zone.Bar));
                     }
                     StartRun(lines[lines.Count - 1], lines, places, projections[zone]);
+                    if (j > 0 && _preferences.AddedBarsStart == AddedBarsStart.AtLowerCageStart)
+                    {
+                        Line added = lines[lines.Count - 1];
+                        align.Add(new PlacedRun(added, added.Runs.Count));
+                    }
                 }
             }
             foreach (Line line in lines)
@@ -1843,8 +1850,34 @@ namespace mbi.rebarx.core
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             List<Piece> cages = Cages(zones, lines[0]);
+            if (align.Count > 0 && cages.Count > 1) AlignAddedBars(align, cages, lines[0]);
             List<PlacedRun> split = SplitAtJoints(ended, every, cages);
             return new Arrangement(GroupRuns(split), every, FullLength(cages, every));
+        }
+
+        // The through line establishes the joints, including projection and the crane limit.
+        // Match a lower cage only when the added line reaches its foot in the same diameter.
+        // Never move a design start down, extend into the head, or reopen a previous stop (#1618).
+        private void AlignAddedBars(List<PlacedRun> additions, List<Piece> cages, Line first)
+        {
+            // A crane may lift several pieces together. Only match a single physical bar.
+            var references = new HashSet<(double From, double To, double Bar)>(
+                first.Runs.SelectMany(r => StockPieces(r)).Select(p => (p.From, p.To, p.Bar)));
+            foreach (PlacedRun added in additions)
+            {
+                var runs = added.Line.Runs;
+                Piece run = runs[added.Run];
+                for (int c = cages.Count - 1; c > 0; c--)
+                {
+                    Piece cage = cages[c];
+                    if (cage.From > run.From + Tol) continue;
+                    if (cage.From <= Tol || cage.From >= run.From - Tol || run.From >= cage.To - Tol
+                        || run.To < cage.To - Tol || !references.Contains((cage.From, cage.To, run.Bar))) break;
+                    if (added.Run > 0 && cage.From - runs[added.Run - 1].To < LapEnding(run.Bar, cage.From) - Tol) break;
+                    runs[added.Run] = new Piece(cage.From, run.To, run.Bar);
+                    break;
+                }
+            }
         }
 
         /// <summary>

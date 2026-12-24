@@ -46,6 +46,35 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Matching_uses_the_actual_lower_cage_and_never_moves_a_design_start_down()
+        {
+            var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart);
+            var type = input.Build().Types.Single();
+            Assert.All(type.Lines.Skip(10), line => Assert.Equal(8800, Assert.Single(line.Bars).From));
+            Assert.Equal(9760, Assert.Single(type.Laps).SectionAt.Value);
+            Assert.Equal(83.1, type.Zones[1].ClearSpacing.Value, 1);
+
+            // A different projection moves the joint. A single lift has no lower cage.
+            input.Preferences = Input.With(lapLong: 60, addedStart: AddedBarsStart.AtLowerCageStart, projection: 30, lifted: 12000);
+            Assert.All(input.Build().Types.Single().Lines.Skip(10), line => Assert.Equal(9120, Assert.Single(line.Bars).From));
+            input.Preferences = Input.With(lapLong: 60, addedStart: AddedBarsStart.AtLowerCageStart, projection: 40);
+            Assert.All(input.Build().Types.Single().Lines.Skip(10), line => Assert.Equal(10000, Assert.Single(line.Bars).From));
+        }
+
+        [Fact]
+        public void Matching_never_bridges_a_previous_stop_with_a_partial_lap()
+        {
+            var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart)
+                .WithLongitudinal(0, 7800, 14, 32, 7800, 10000, 10, 32, 10000, 18000, 14, 32);
+            var type = input.Build().Types.Single();
+            Assert.All(type.Lines.Skip(10), line =>
+            {
+                Assert.Equal(7800, line.Bars.First().To);
+                Assert.Equal(10000, line.Bars.Last().From);
+            });
+        }
+
+        [Fact]
         public void A_second_increase_uses_the_remaining_wide_gaps()
         {
             var input = Pile(10, 14, AddedBarsStart.AtZoneTop);

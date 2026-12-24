@@ -926,12 +926,12 @@ namespace RebarX.Core.Tests
                                         sizes, PileTables.BarPastSizeChange, "2", "0", "1" };
             yield return new object[] { "bar past a size change, one size", Input.With(pastSize: (BarPastSizeChange)(-1)), larger,
                                         rising, PileTables.BarPastSizeChange, "-1", "0", "1" };
-            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)2), atTop, rising,
-                                        PileTables.AddedBarsStart, "2", "0", "1" };
-            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)2), atTop, sizes,
-                                        PileTables.AddedBarsStart, "2", "0", "1" };
-            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)2), atTop, both,
-                                        PileTables.AddedBarsStart, "2", "0", "1" };
+            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)3), atTop, rising,
+                                        PileTables.AddedBarsStart, "3", "0", "2" };
+            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)3), atTop, sizes,
+                                        PileTables.AddedBarsStart, "3", "0", "2" };
+            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)3), atTop, both,
+                                        PileTables.AddedBarsStart, "3", "0", "2" };
             yield return new object[] { "bars past a zone change", Input.With(pastChange: (BarsPastZoneChange)3),
                                         Input.With(pastChange: BarsPastZoneChange.None), dropping, PileTables.BarsPastZoneChange, "3", "0", "2" };
             yield return new object[] { "ring spread", Input.With(rings: (RingDistribution)3),

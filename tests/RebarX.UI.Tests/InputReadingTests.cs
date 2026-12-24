@@ -123,7 +123,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(25, read);     // #1132: the test pile title, the setting-out piles and the coordinate grid; #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
+            Assert.Equal(26, read);     // Includes all three choices for Added bars start.
         }
 
         /// <summary>
@@ -608,6 +608,39 @@ namespace RebarX.UI.Tests
             var input = PileInput.Read(Example.Workbook(Example.Settings(row)));
             var schedule = PileSchedule.Build(input.Project);
             Assert.Equal(-extension, schedule.Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+        }
+
+        [Theory]
+        [InlineData("At lower cage start", 8800, 1, 67.3)]
+        [InlineData("At zone top", 10000, 1, 67.3)]
+        [InlineData("One lap above", 8080, 2, 51.4)]
+        public void Added_bars_can_match_the_lower_cage_from_settings(string option, double start, int pieces, double lapGap)
+        {
+            object[] row = Example.SettingsRow();
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            row[fields.IndexOf(PileTables.AddedBarsStart)] = option;
+            row[fields.IndexOf(PileTables.Projection)] = 40;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(row),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1000, 100, 18000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 10, 32), Sheet.Row("P1", 2, 8000, 14, 32)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 16, 150))));
+            var schedule = PileSchedule.Build(input.Project);
+            var type = Assert.Single(schedule.Types);
+            Assert.Equal(10000, type.LongitudinalZones[1].From);
+            Assert.Equal(14, type.Lines.Count);
+            Assert.All(type.Lines.Skip(10), line =>
+            {
+                Assert.Equal(pieces, line.Bars.Count);
+                Assert.Equal(start, line.Bars.First().From);
+                Assert.Equal(18000, line.Bars.Last().To);
+            });
+            var lap = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+            Assert.Equal(lapGap, double.Parse(lap.Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            if (option == "At lower cage start")
+            {
+                Assert.All(type.Lines, line => Assert.Equal(9200, line.Bars.Last().To - line.Bars.Last().From));
+                Assert.Equal(9760, Assert.Single(mbi.rebarx.ui.drawing.PileSections.CutsOf(type), c => c.AtLap).At);
+            }
         }
 
         [Theory]

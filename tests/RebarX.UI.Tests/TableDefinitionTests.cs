@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
                     "Bar past size change | Choice | optional |  | Larger; Smaller",
-                    "Added bars start | Choice | optional |  | At zone top; One lap above",
+                    "Added bars start | Choice | optional |  | At zone top; One lap above; At lower cage start",
                     "Lap clear spacing | Choice | optional |  | Pair as one bar; Each bar alone",
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
                     "Spiral end turns | Choice | optional |  | One and a half; None",

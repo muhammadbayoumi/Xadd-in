@@ -427,6 +427,9 @@ namespace mbi.rebarx.core
 
         /// <summary>One lap above the top of the zone that needs them.</summary>
         OneLapAbove = 1,
+
+        /// <summary>Extend added bars up to the start of a matching lower cage, otherwise keep the zone top.</summary>
+        AtLowerCageStart = 2,
     }
 
     /// <summary>
