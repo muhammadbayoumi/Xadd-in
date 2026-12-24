@@ -112,9 +112,7 @@ namespace mbi.rebarx.core
             foreach (LongitudinalZoneRow zone in _project.Longitudinal)
             {
                 TypeState type;
-                // Not one wholly past the cage's end, which is dropped (Z-01, #1839).
-                if (byMark.TryGetValue(Trim(zone.Type), out type) && IsValidBar(zone.Bar)
-                    && !(type.CageOk && zone.From >= type.Row.CageLength - Tol && zone.To > type.Row.CageLength + Tol)) type.Sizes.Add(zone.Bar);
+                if (byMark.TryGetValue(Trim(zone.Type), out type) && IsValidBar(zone.Bar)) type.Sizes.Add(zone.Bar);
             }
             foreach (TypeState type in types)
                 type.MayBeCut = type.CageOk && type.Row.CageLength
@@ -352,18 +350,6 @@ namespace mbi.rebarx.core
                                     0, false, MaxCage, false, placed);
                 bool toOk = Check(Cell(zone.Table, zone.Row, PileTables.To), type.Mark, zone.To,
                                   fromOk ? zone.From : 0, true, MaxCage, false, placed);
-                if (fromOk && toOk && type.CageOk && zone.To > type.Row.CageLength + Tol)
-                {
-                    // Past the cage's end, the zone is cut there: the cage's length also sets the bottom cover (#1839).
-                    double cage = type.Row.CageLength;
-                    Add(PileRules.ZonesDoNotCover, IssueSeverity.Warning,
-                        Cells(Cell(zone.Table, zone.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)), null,
-                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
-                                IssueText.Pair("problem", "beyond"), IssueText.Pair("from", Math.Max(zone.From, cage)),
-                                IssueText.Pair("to", zone.To) });
-                    if (zone.From >= cage - Tol) continue;
-                    zone = zone.EndingAt(cage);
-                }
                 // Rings sit inside the main bars, so only a cage with no main bar size at all has none (#1839).
                 bool barOk = CheckBar(zone, type.Mark, longitudinal && (type.SizesVary || type.Sizes.Count == 0) ? withRings : own);
                 if (longitudinal) zone = UsableCount((LongitudinalZoneRow)zone, type.Mark);
@@ -825,7 +811,7 @@ namespace mbi.rebarx.core
             List<PileZoneRow> longZones = sorted[BarRole.Longitudinal];
             List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
-            BundleChanges(type, longZones);
+            bool changedPlaces = BundleChanges(type, longZones);
 
             // Laps shorter than the minimum with a zone's bar (K-03), before the arrangement, which the longitudinal lap shapes.
             LapMinimum(type, BarRole.Longitudinal, longZones);
@@ -869,9 +855,11 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones, row.CageLength);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones);
             if (!_suggest) _priced = arrangement;
-            List<LapStretch> lapStretches = arrangement == null ? null : LapStretches(arrangement, inner);
+            var clear = ClearSpacings(type, cageFits ? longZones : Enumerable.Empty<PileZoneRow>(), inner);
+            List<LapStretch> lapStretches = arrangement == null ? null
+                : LapStretches(arrangement, inner, changedPlaces && cageFits ? clear : null);
 
             // The longitudinal bar each ring sits inside: the one size, or, where the size changes, the largest bar present
             // where the ring sits, which the bars' arrangement gives (#231 issuecomment-7517656844, decision 4).
@@ -920,10 +908,7 @@ namespace mbi.rebarx.core
                             IssueText.Pair("stock", _preferences.StockLength) });
             }
 
-            // The clear spacing of each zone's longitudinal bars, where the cage fits. It is geometry, so it is known whether or
-            // not S-01 runs: S-01 checks these values, and the schedule gives them (#1422).
-            Dictionary<PileZoneRow, double> clear = cageFits ? ClearSpacings(type, longZones, inner) : new Dictionary<PileZoneRow, double>();
-            bool collide = type.TurnsCollide || clear.Values.Any(c => c <= Tol) || cageFits && lapStretches != null && lapStretches.Any(l => l.Real <= Tol);
+            bool collide = type.TurnsCollide || clear.Values.Any(c => c.Gap <= Tol) || cageFits && lapStretches != null && lapStretches.Any(l => l.Real <= Tol);
             type.BarsCollide = collide;
 
             // The spacing of the longitudinal bars: in each zone whose values are valid, and, where the arrangement is known,
@@ -975,13 +960,15 @@ namespace mbi.rebarx.core
                 foreach (double at in bars[i].Levels)
                     cageRings.Add(new CageRing(schedule[i].Mark, at, bars[i].Bar, bars[i].Centre));
             }
+            CheckZoneTotals(type, sorted, schedule, cageRings);
+
             // Every zone row with its results (#1422) and the marks of the bars it made (#1532); a bar type an Error stopped
             // has none: its zones' marks are null, and a zone that made no bar has an empty list.
             bool longitudinalOk = !type.IsBlocked(BarRole.Longitudinal);
             List<string> MarksOf(PileZoneRow zone, BarRole role) =>
                 type.IsBlocked(role) ? null : made.TryGetValue(zone, out List<string> listed) ? listed : new List<string>();
             IEnumerable<CageZone> zoneResults =
-                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z] : (double?)null, null, null, null))
+                longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z].Gap : (double?)null, null, null, null))
                          .Concat(spiralZones.Select(z => helices.TryGetValue(z, out SpiralHelix helix)
                                                              ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral),
                                                                             helix.Top, helix.Toe, helix.Lap)
@@ -1036,10 +1023,11 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Z-03 (#1501): where two neighbouring longitudinal zones whose values are valid meet and either bundles its bars,
         /// a bar that goes on keeps its place, so the two have as many places, or only the first bar of each bundle goes on
-        /// (problem = places); and the bar size does not change (problem = size). Either stops the bars' arrangement.
+        /// (problem = places); and the bar size does not change (problem = size). Warn and keep the arrangement (#1579).
         /// </summary>
-        private void BundleChanges(TypeState type, List<PileZoneRow> zones)
+        private bool BundleChanges(TypeState type, List<PileZoneRow> zones)
         {
+            bool changedPlaces = false;
             for (int i = 1; i < zones.Count; i++)
             {
                 var above = (LongitudinalZoneRow)zones[i - 1];
@@ -1058,24 +1046,23 @@ namespace mbi.rebarx.core
                     cells.Add(Cell(zone.Table, zone.Row, size ? PileTables.Bar : PileTables.Count));
                     cells.Add(Cell(zone.Table, zone.Row, PileTables.BarsPerBundle));
                 }
-                Add(PileRules.BundleChange, IssueSeverity.Error, cells, ErrorKeys(type),
+                changedPlaces |= !size;
+                Add(PileRules.BundleChange, IssueSeverity.Warning, cells, null,
                     new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", size ? "size" : "places"),
                             IssueText.Pair("from", below.From), IssueText.Pair("above", (long)aboveCount),
                             IssueText.Pair("aboveBundle", (long)aboveBundle), IssueText.Pair("below", (long)belowCount),
                             IssueText.Pair("belowBundle", (long)belowBundle) });
-                StopByError(type);
             }
+            return changedPlaces;
         }
 
         /// <summary>
-        /// Z-01: sorted, the zones must run from the top to the cage bottom with no gap and no overlap; with the cage length
-        /// refused, they are checked for gaps and overlaps alone. Returns true when they pass.
+        /// The workbook stacks zone lengths from the head. A different total from the cage warns once per role,
+        /// keeping both lengths. Only an internal discontinuity in explicitly supplied spans fails this check.
         /// </summary>
         private bool Covers(TypeState type, BarRole role, List<PileZoneRow> zones)
         {
             int before = _issues.Count;
-            bool cageKnown = type.CageOk;
-            double cage = type.Row.CageLength;
             double cursor = 0;
             PileZoneRow reacher = null;     // the zone that brought the cover down to the cursor
             foreach (PileZoneRow zone in zones)
@@ -1098,12 +1085,37 @@ namespace mbi.rebarx.core
                     reacher = zone;
                 }
             }
-            if (cageKnown && cursor < cage - Tol)
-            {
-                Coverage(type, role, "uncovered", cursor, cage,
-                         Cells(Cell(reacher.Table, reacher.Row, PileTables.To), Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)));
-            }
             return _issues.Count == before;
+        }
+
+        // Zone totals describe the input. A toe warning describes the steel actually placed (#1839).
+        private void CheckZoneTotals(TypeState type, Dictionary<BarRole, List<PileZoneRow>> sorted,
+                                     List<ScheduleBar> bars, List<CageRing> rings)
+        {
+            if (!type.CageOk) return;
+            double cage = type.Row.CageLength;
+            foreach (BarRole role in AllRoles)
+            {
+                var zones = sorted[role];
+                if (zones.Count == 0 || type.HasUnplacedZone(role)) continue;
+                double cursor = zones.Max(z => z.To);
+                if (Math.Abs(cursor - cage) <= Tol) continue;
+                var data = new List<KeyValuePair<string, string>>
+                {
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(role)),
+                    IssueText.Pair("problem", cursor > cage ? "beyond" : "uncovered"),
+                    IssueText.Pair("from", Math.Min(cursor, cage)), IssueText.Pair("to", Math.Max(cursor, cage)),
+                };
+                double shortest = type.Shafts.Where(s => s.HasValue && s.Value.CutOff > s.Value.Toe)
+                    .Select(s => (s.Value.CutOff - s.Value.Toe) * 1000).DefaultIfEmpty(double.PositiveInfinity).Min();
+                double last = role == BarRole.Ring ? rings.Select(r => r.At).DefaultIfEmpty().Max()
+                    : bars.Where(b => b.Role == role).Select(b => b.To).DefaultIfEmpty().Max();
+                if (last > shortest + Tol) data.Add(IssueText.Computed("pastToe", last - shortest));
+                var cells = zones.Where(z => cursor > cage ? z.To > cage + Tol : z.To == cursor)
+                    .Select(z => Cell(z.Table, z.Row, PileTables.To)).ToList();
+                cells.Add(Cell(PileTables.Types, type.Row.Row, PileTables.CageLength));
+                Add(PileRules.ZonesDoNotCover, IssueSeverity.Warning, cells, null, data.ToArray());
+            }
         }
 
         private void Coverage(TypeState type, BarRole role, string problem, double from, double to, IEnumerable<SourceRef> cells)
@@ -1373,30 +1385,32 @@ namespace mbi.rebarx.core
         /// the zone bundles its bars, between neighbouring bundles, each a bundle's bars wide (#1501). S-01 checks these
         /// values and the schedule gives them (#1422).
         /// </summary>
-        private static Dictionary<PileZoneRow, double> ClearSpacings(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
+        private static Dictionary<PileZoneRow, (double Gap, double From, double To)> ClearSpacings(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
         {
-            var clear = new Dictionary<PileZoneRow, double>();
+            var clear = new Dictionary<PileZoneRow, (double Gap, double From, double To)>();
             foreach (PileZoneRow zone in zones.Where(z => !type.InvalidZones.Contains(z)))
             {
                 int bundle = BarsPerBundle((LongitudinalZoneRow)zone);
                 int places = (int)((LongitudinalZoneRow)zone).Count / bundle;
-                if (places >= 2) clear[zone] = (inner - zone.Bar) * Math.Sin(Math.PI / places) - bundle * zone.Bar;
+                if (places >= 2) clear[zone] = ((inner - zone.Bar) * Math.Sin(Math.PI / places) - bundle * zone.Bar, zone.From, zone.To);
             }
             return clear;
         }
 
         /// <summary>S-01: each zone whose clear spacing (<see cref="ClearSpacings"/>) is below the minimum.</summary>
-        private void SpacingCheck(TypeState type, IEnumerable<PileZoneRow> zones, Dictionary<PileZoneRow, double> clear)
+        private void SpacingCheck(TypeState type, IEnumerable<PileZoneRow> zones,
+                                  Dictionary<PileZoneRow, (double Gap, double From, double To)> clear)
         {
             double minimum = _preferences.MinClearSpacing;
             foreach (PileZoneRow zone in zones)
             {
-                double spacing;
-                if (!clear.TryGetValue(zone, out spacing) || spacing >= minimum - Tol && spacing > Tol) continue;
+                if (!clear.TryGetValue(zone, out var worst)) continue;
+                double spacing = worst.Gap;
+                if (spacing >= minimum - Tol && spacing > Tol) continue;
                 int bundle = BarsPerBundle((LongitudinalZoneRow)zone);
                 var data = new List<KeyValuePair<string, string>>
                 {
-                    IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
+                    IssueText.Pair("type", type.Mark), IssueText.Pair("from", worst.From), IssueText.Pair("to", worst.To),
                     IssueText.Pair("count", (long)((LongitudinalZoneRow)zone).Count), IssueText.Pair("clear", spacing),
                     IssueText.Pair("minimum", minimum),
                 };
@@ -1417,7 +1431,8 @@ namespace mbi.rebarx.core
         /// its top, a staggered bundle bar's first bar first; any other run is one bar, and its stock-length laps are not
         /// found, as K-01 refuses its cutting. Neighbouring stretches with a lap are one lap, at its smallest clear spacing.
         /// </summary>
-        private List<LapStretch> LapStretches(Arrangement arrangement, double inner)
+        private List<LapStretch> LapStretches(Arrangement arrangement, double inner,
+                                              Dictionary<PileZoneRow, (double Gap, double From, double To)> changedPlaces)
         {
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
             // Each line's pieces, with the place each stands at: its run's (#1501).
@@ -1459,6 +1474,22 @@ namespace mbi.rebarx.core
                 }
                 if (!lapped)
                 {
+                    // A continuing bar keeps its place across Z-03. Added bars can share those places
+                    // without a splice on any one line. Check adjacent occupied places in section order.
+                    if (changedPlaces != null && widths.Count >= 2 && widths.Count < bars)
+                    {
+                        double[] occupied = widths.Values.ToArray();
+                        double widestPair = 0;
+                        for (int k = 0; k < occupied.Length; k++)
+                            widestPair = Math.Max(widestPair, (occupied[k] + occupied[(k + 1) % occupied.Length]) / 2);
+                        double gap = (inner - largest) * Math.Sin(Math.PI / occupied.Length) - widestPair;
+                        foreach (PileZoneRow zone in changedPlaces.Keys.ToArray())
+                        {
+                            double from = Math.Max(zone.From, ends[i - 1]), to = Math.Min(zone.To, ends[i]);
+                            if (from < to - Tol && gap < changedPlaces[zone].Gap - Tol)
+                                changedPlaces[zone] = (gap, from, to);
+                        }
+                    }
                     lap = null;
                     continue;
                 }
@@ -1569,8 +1600,10 @@ namespace mbi.rebarx.core
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, double cage)
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones)
         {
+            // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
+            double bottom = zones[zones.Count - 1].To;
             bool lapAbove = _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove;
             var ended = new List<PlacedRun>();      // every run, in the order they end
             var lines = new List<Line>();       // the bar lines running, the last added last
@@ -1591,7 +1624,7 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(ended, last, end + StoppingRunOn(above), cage, zones, above, RunEnd.Stop);
+                        EndRun(ended, last, end + StoppingRunOn(above), zones, above, RunEnd.Stop);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1601,7 +1634,7 @@ namespace mbi.rebarx.core
                         double rise = upperRunDown && j - 1 == _riseAt ? _rise : 0;     // the build that prices K-04's suggestion
                         foreach (Line line in lines)
                         {
-                            EndRun(ended, line, upperRunDown ? end + lap - rise : end, cage, zones, above, RunEnd.SizeChange);
+                            EndRun(ended, line, upperRunDown ? end + lap - rise : end, zones, above, RunEnd.SizeChange);
                             line.Start = upperRunDown ? start - rise : Math.Max(0, start - lap);
                             line.Bar = zone.Bar;
                             line.LapBar = Math.Max(above.Bar, zone.Bar);
@@ -1628,9 +1661,8 @@ namespace mbi.rebarx.core
                     StartRun(lines[lines.Count - 1], lines, places);
                 }
             }
-            double bottom = zones[zones.Count - 1].To;
             foreach (Line line in lines)
-                EndRun(ended, line, bottom, cage, zones, zones[zones.Count - 1], RunEnd.Bottom);
+                EndRun(ended, line, bottom, zones, zones[zones.Count - 1], RunEnd.Bottom);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
             List<Piece> cages = Cages(zones, lines[0]);
@@ -1752,15 +1784,16 @@ namespace mbi.rebarx.core
         /// A bar line's run ends at <paramref name="end"/>, past the end of <paramref name="zone"/>, as
         /// <paramref name="how"/> says: the line keeps it, with its place, its first bar on its rank's grid, how it ended and
         /// its zone. <see cref="GroupRuns"/> cuts it once every run is known. A run that would end at or
-        /// past the cage bottom ends there, in the last zone, whose To then gives its end (#1547): it ends at the bottom, not
+        /// past the last zone ends there (#1547, #1839): it ends at the bottom, not
         /// by a lap, so K-04 suggests no lap rise for it.
         /// </summary>
-        private void EndRun(List<PlacedRun> ended, Line line, double end, double cage, List<PileZoneRow> zones, PileZoneRow zone,
+        private void EndRun(List<PlacedRun> ended, Line line, double end, List<PileZoneRow> zones, PileZoneRow zone,
                             RunEnd how)
         {
-            if (end >= cage - Tol)
+            double bottom = zones[zones.Count - 1].To;
+            if (end >= bottom - Tol)
             {
-                end = Math.Min(cage, end);
+                end = Math.Min(bottom, end);
                 zone = zones[zones.Count - 1];
                 how = RunEnd.Bottom;
             }
@@ -2291,8 +2324,7 @@ namespace mbi.rebarx.core
             for (int j = 1; j <= longer.Count; j++)
             {
                 Longer l = longer[j - 1];
-                // The priced build reads the same rows, so each run's zone has its place among them, though a value V-01 or Z-01
-                // replaced made a copy of the zone (#1839).
+                // The priced build reads the same rows even when V-01 substitutes a usable value (#1839).
                 data.Add(IssueText.Pair(CuttingKeys.LongerBar(j), l.Run.Bar));
                 data.Add(IssueText.Pair(CuttingKeys.LongerLines(j), (long)l.Lines));
                 data.Add(IssueText.Pair(CuttingKeys.LongerRun(j), l.Run.To - l.Run.From));
@@ -3299,6 +3331,9 @@ namespace mbi.rebarx.core
                     if (last != null && last.Bar == bar && Math.Abs(last.To - cuts[i - 1]) < Tol) last.To = cuts[i];
                     else stretches.Add(new Stretch(cuts[i - 1], cuts[i], bar));
                 }
+                // Ring zones are independent of the main bar total. Below the last bar, carry its size
+                // for ring sizing only, as Uniform already does for one bar size.
+                if (stretches.Count != 0) stretches[stretches.Count - 1].To = double.PositiveInfinity;
                 return new Profile(stretches);
             }
 

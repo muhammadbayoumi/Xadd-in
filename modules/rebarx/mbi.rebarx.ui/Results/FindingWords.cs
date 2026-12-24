@@ -84,19 +84,16 @@ namespace mbi.rebarx.ui.results
                     detail = "Its bar marks are cut short, to fit in an Excel cell. Type a shorter mark: " + Cell(PileTables.Types, PileTables.Type) + ".";
                     return true;
                 case PileRules.ZonesDoNotCover:
-                    // A gap and an overlap still stop their bars (#1839, the owner's answer awaited), and keep their data.
                     if (data.Text("problem") != "beyond") return false;
-                    // From is the cage's end, or where a zone that lies wholly past it starts.
-                    title = data.Text("type") + "'s " + Zones(data.Text("role")) + " run to " + data.Mm("to") + " mm, but its cage ends by "
-                            + data.Mm("from") + " mm.";
-                    detail = PastTheCage(data.Text("role"));
+                    title = PastTitle(data.Text("type"), new[] { data.Text("role") }, data.Number("to"), data.Number("from"));
+                    detail = ZoneDifference(data, data.Number("to"), data.Number("from"), data.Text("role"));
                     return true;
                 case PileRules.CageShorterThanDiameter:
                     title = data.Text("type") + "'s cage is " + Number(data.Number("cage")) + " mm long, shorter than the pile is wide, "
                             + Number(data.Number("diameter")) + " mm.";
                     // No cage is longer in metres than the longest one RebarX takes.
-                    detail = (data.Number("cage") <= PileTables.MaxCageLength / 1000 ? "It looks typed in metres. Its bars are made for the length typed. Type it in mm: "
-                                                                                     : "Its bars are made for the length typed. Check ")
+                    detail = (data.Number("cage") <= PileTables.MaxCageLength / 1000 ? "It looks typed in metres. Bar lengths follow the zones. Type it in mm: "
+                                                                                     : "Bar lengths follow the zones. Check ")
                              + Cell(PileTables.Types, PileTables.CageLength) + ".";
                     return true;
                 case PileRules.NoZones:
@@ -390,10 +387,16 @@ namespace mbi.rebarx.ui.results
             return said.Count == 0 ? null : string.Join(" ", said);
         }
 
-        /// <summary>Z-01's line where zones run past the cage's end: what RebarX did, why, and the cells to correct (#1839).</summary>
-        internal static string PastTheCage(params string[] roles) =>
-            "What is past the cage is left out, as the bars end where it does. Correct " + Cell(PileTables.Types, PileTables.CageLength) + ", or "
-            + RebarXTables.Length + " in " + IssueWords.And(roles.Select(role => RebarXTables.Words(ZonesOf(role))).ToArray()) + ".";
+        /// <summary>Keep the lengths supplied for each role, even when they disagree with the cage (#1839).</summary>
+        internal static string ZoneDifference(IssueWords.Reader data, double total, double cage, params string[] roles)
+        {
+            string distance = Number(Math.Abs(total - cage)) + " mm";
+            string where = total > cage ? " past" : " short of";
+            string toe = data.Has("pastToe") ? " The bars extend " + data.Mm("pastToe") + " mm past the toe of the shortest pile." : "";
+            return "RebarX kept the zone lengths as entered, ending " + distance + where + " the cage bottom." + toe
+                   + " Either length could be wrong. Check " + Cell(PileTables.Types, PileTables.CageLength) + " and "
+                   + RebarXTables.Length + " in " + IssueWords.And(roles.Select(role => RebarXTables.Words(ZonesOf(role))).ToArray()) + ".";
+        }
 
         /// <summary>Its title, in mm as the tables are typed: the zones of each kind named reach the same total.</summary>
         internal static string PastTitle(string type, IReadOnlyList<string> roles, double total, double cage) =>

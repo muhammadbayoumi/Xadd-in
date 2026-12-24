@@ -127,7 +127,7 @@ namespace RebarX.Core.Tests
                 { "bundle-of-three-added-25-mm", 204 },
                 { "bundle-of-three-longest-first", 204 },     // #1624: two first bars clear, the longer is cut
                 { "bundle-of-three-nothing-clears", 221 },     // #1624: no first bar clears both: the place on the grid
-                { "bundle-refused", 40 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-changes", 397 },     // #1501: Z-03, places for D1000 and size for E1000
                 { "bundle-first-bar-whole", 172 },     // #1624: a plain cut just a stagger clear, all whole bars
                 { "bundle-first-bar-whole-25-mm", 172 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
                 { "bundle-first-bar-whole-then-last", 169 },     // with no whole bar after it, it keeps its own mark

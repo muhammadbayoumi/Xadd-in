@@ -8,7 +8,7 @@ using mbi.rebarx.core;
 namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
-    /// The pile below its cage on sheet 2's elevation (#1523, part b): concrete runs on under the cage, so no bar lies on the toe.
+    /// The pile below its cage on sheet 2's elevation (#1523, part b): the concrete and the steel can end at different levels.
     /// A shaft of <see cref="BrokenFrom"/> or more below the cage is shortened by a break line, with the level of the cage's bottom,
     /// the toe and the length without steel (the owner's «A خط كسر» and «D المدى»). A shorter one is drawn at the elevation's own
     /// scale, and where the levels are not known it is the type's bottom cover. Every length and level is the schedule's.
@@ -33,8 +33,13 @@ namespace mbi.rebarx.ui.drawing
         // What these words, all capitals, may take over DetailParts.Width's estimate, mm: «CAGE BOTTOM −8.000» takes 0.5 (the code review of #1913).
         internal const double CapitalsMm = 1;
 
-        /// <summary>Whether the shaft below the cage is drawn shortened: the most the type's piles leave is 500 mm or more.</summary>
-        internal static bool Broken(PileTypeSchedule type) => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom - Tol;
+        // Keep the full steel in the view without moving the toe or putting a shaft break through the bars (#1839).
+        internal static double SteelBelowCage(PileTypeSchedule type)
+            => Math.Max(0, type.Bars.Where(b => b.Role != BarRole.Ring).Select(b => b.To)
+                .Concat(type.Rings.Select(r => r.At)).DefaultIfEmpty(0).Max() - type.Row.CageLength);
+
+        internal static bool Broken(PileTypeSchedule type)
+            => type.BelowCage != null && type.BelowCage.Most >= BrokenFrom - Tol && SteelBelowCage(type) <= Tol;
 
         // What is left below the cage, mm: the most of the type's piles, or its bottom cover where their levels are not known.
         internal static double Left(PileTypeSchedule type) => type.BelowCage?.Most ?? type.BottomCover ?? 0;
@@ -47,7 +52,7 @@ namespace mbi.rebarx.ui.drawing
         /// <paramref name="room"/> mm of paper.
         /// </summary>
         internal static double CageHeight(PileTypeSchedule type, double room, double above)
-            => Broken(type) ? (room - BrokenMm) / (1 + above / type.Row.CageLength) : room / (1 + (above + Left(type)) / type.Row.CageLength);
+            => Broken(type) ? (room - BrokenMm) / (1 + above / type.Row.CageLength) : room / (1 + (above + Math.Max(Left(type), SteelBelowCage(type))) / type.Row.CageLength);
 
         /// <summary>The pile's concrete from its top to its toe, in one piece or in two at the break.</summary>
         internal static IReadOnlyList<Primitive> Concrete(EntityRef pile, PileTypeSchedule type, double toe, double across, double down)
@@ -71,7 +76,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static string[] Words(PileTypeSchedule type, double room)
         {
-            if (Broken(type) || !type.BottomCover.HasValue || !(Left(type) > 0)) return null;
+            if (Broken(type) || SteelBelowCage(type) > Tol || !type.BottomCover.HasValue || !(Left(type) > 0)) return null;
             double cover = type.BottomCover.Value;
             if (type.BelowCage == null || Math.Abs(type.BelowCage.Least - cover) <= Tol && Math.Abs(type.BelowCage.Most - cover) <= Tol)
                 return new[] { "BOTTOM COVER " + DetailParts.Length(cover) };

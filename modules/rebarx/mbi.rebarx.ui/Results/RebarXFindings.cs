@@ -55,16 +55,17 @@ namespace mbi.rebarx.ui.results
             var told = new Dictionary<int, Told>();
             Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
             // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
-            var past = new Dictionary<(string Type, double Total), (int At, List<string> Roles)>();
+            var past = new Dictionary<(string Type, double Total, string PastToe), (int At, List<string> Roles)>();
             foreach (Issue issue in schedule.Issues)
             {
                 if (IssueWords.Past(issue, input.Project, out double total, out double cage))
                 {
                     string type = issue.Data["type"], role = issue.Data["role"];
                     Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out _);
-                    if (!past.TryGetValue((type, total), out (int At, List<string> Roles) group))
+                    issue.Data.TryGetValue("pastToe", out string pastToe);
+                    if (!past.TryGetValue((type, total, pastToe), out (int At, List<string> Roles) group))
                     {
-                        past.Add((type, total), (findings.Count, new List<string> { role }));
+                        past.Add((type, total, pastToe), (findings.Count, new List<string> { role }));
                         findings.Add((one, issue));
                         issues.Add(new List<Issue> { issue });
                         continue;
@@ -73,7 +74,7 @@ namespace mbi.rebarx.ui.results
                     if (!group.Roles.Contains(role)) group.Roles.Add(role);
                     Finding first = findings[group.At].Finding;
                     findings[group.At] = (new Finding(first.RuleId, first.Severity, FindingWords.PastTitle(type, group.Roles, total, cage),
-                                                      FindingWords.PastTheCage(group.Roles.ToArray()), first.SectionId,
+                                                      FindingWords.ZoneDifference(new IssueWords.Reader(issue), total, cage, group.Roles.ToArray()), first.SectionId,
                                                       first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
                     continue;
                 }

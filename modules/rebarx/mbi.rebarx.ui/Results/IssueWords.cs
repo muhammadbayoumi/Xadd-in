@@ -77,13 +77,13 @@ namespace mbi.rebarx.ui.results
                 case PileRules.ZonesDoNotCover:
                     if (Past(issue, project, out double total, out double whole))
                     {
-                        // Zones past the cage's end are cut there (#1839).
                         title = FindingWords.PastTitle(data.Text("type"), new[] { data.Text("role") }, total, whole);
-                        detail = FindingWords.PastTheCage(data.Text("role"));
+                        detail = FindingWords.ZoneDifference(data, total, whole, data.Text("role"));
                         break;
                     }
                     title = Covered(data, project);
                     if (title == null) goto default;
+                    detail = FindingWords.ZoneDifference(data, data.Number("from"), data.Number("to"), data.Text("role"));
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
@@ -137,14 +137,15 @@ namespace mbi.rebarx.ui.results
         /// Z-01's sentence: how far down the type's zones of the issue's kind reach, of its cage, in metres to the millimetre
         /// (#1769 -7989192499). Zones run from the top with no gap (each starts where the last ends), so their reach is what
         /// they cover. It is null for what the sentence would tell wrongly: a gap or an overlap between two zones, a type the
-        /// project does not hold once, and a difference under a millimetre.
+        /// project does not hold once. Use millimetres if the lengths round to the same value in metres.
         /// </summary>
         private static string Covered(Reader data, PileProject project)
         {
             string role = data.Text("role");
             if (data.Text("problem") != "uncovered" || !Reach(data.Text("type"), role, project, out double reach, out double cage)) return null;
             string covered = Metres(reach), whole = Metres(cage);
-            if (reach >= cage || !data.Same("to", cage) || covered == whole) return null;
+            if (reach >= cage || !data.Same("to", cage)) return null;
+            if (covered == whole) return FindingWords.PastTitle(data.Text("type"), new[] { role }, reach, cage);
             return (role == "longitudinal" ? "Longitudinal" : role == "spiral" ? "Spiral" : "Ring") + " zones cover " + covered + " m of the " + whole + " m cage.";
         }
 

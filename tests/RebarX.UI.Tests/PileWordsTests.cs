@@ -140,13 +140,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Bundles_that_do_not_go_on()
+        public void Bundles_warn_about_the_change_and_explain_how_bars_continue()
         {
             Assert.Equal("P1's bundles do not line up at 10,000 mm: 10 bundles of 2 above and 12 single bars below."
-                         + " | P1's main bars are left out. Change the Count or Bars per bundle so that both zones have as many bundles.",
+                         + " | RebarX kept the bar counts and reused the positions of continuing bars. Some positions may have more bars than others. Check Count and Bars per bundle in Longitudinal zones.",
                          Of(PileRules.BundleChange, Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))));
             Assert.Equal("P1's main bars change size at 10,000 mm, where they are in bundles."
-                         + " | P1's main bars and rings are left out. Use one Bar size above and below, or single bars in both zones.",
+                         + " | RebarX kept both sizes and lapped the bars at the change. The laps can crowd the bundles. Check Bar size and Bars per bundle in Longitudinal zones.",
                          Of(PileRules.BundleChange, Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 20, 20, 2))));
         }
 

@@ -35,10 +35,8 @@ The rules of v0.1, as this model and the core both apply them:
 - a zone may bundle its bars, 2 or 3 to a bundle side by side (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)»,
   #1494 -7955087371): its count is still the number of bars, and its places are count / bundle. The bars are placed
   bundle rank by rank: bar line i of a zone with P places is the (i // P)th bar of the bundle at place i % P. Where
-  two neighbouring zones meet and either bundles, every bar that goes on keeps its place, and the bar size does not
-  change: a size change laps every bar that goes on at one section, which a bundle's bars are not where more than one
-  of them goes on, and every size change at a bundle is refused, as a caution, which #1579 puts to the owner (Z-03,
-  the session's own rule from EN 1992-1-1 §8.9.1 and §8.9.3(3)). A bundle's bar after its first is staggered: its run's first stock bar ends one stagger,
+  two neighbouring zones meet and either bundles, Z-03 warns if a continuing bar would have to move or change size.
+  Continuing bars keep their places and a size change uses the usual lap (#1579). A bundle's bar after its first is staggered: its run's first stock bar ends one stagger,
   rounded down to the step, above where the bar before it in the bundle ends its own, 1.3 laps (EN 1992-1-1
   §8.9.3(3), the default) or one lap (ACI 318-19 §25.6.1.7) (the BundleLapStagger option); where such a bar starts
   below the top, its first stock bar ends where the bars of its rank end, counted from the top of the run of the
@@ -307,11 +305,7 @@ def group_order(g):
 
 
 def bundle_changes(zones, mark):
-    """Z-03, Error (#1501): where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes
-    on cannot change its place, so they have the same number of places, or every bar that goes on is the first of its
-    bundle in both; and the bar size cannot change: a size change laps every bar that goes on at one section, which a
-    bundle's bars are not where more than one of them goes on, and every size change at a bundle is refused, as a
-    caution (#1579)."""
+    """Z-03 (#1579): warn about bundle alignment and size changes while keeping the bars."""
     found = []
     for above, below in zip(zones, zones[1:]):
         ba, bb = bundle_of(above), bundle_of(below)
@@ -324,7 +318,7 @@ def bundle_changes(zones, mark):
             problem = "places"
         else:
             continue
-        found.append(issue("Z-03", "Error", type=mark, problem=problem, above=ca, aboveBundle=ba, below=cb,
+        found.append(issue("Z-03", "Warning", type=mark, problem=problem, above=ca, aboveBundle=ba, below=cb,
                            belowBundle=bb, **{"from": below["from"]}))
     return found
 
@@ -393,7 +387,7 @@ def usable(case):
     rule: a finding warns and the bars are still made; the spec, issuecomment-7991362830). A setting that cannot be used is
     read as blank, a stock length off the step goes down to it, a cover or a lap over its range is used as typed, a cover
     that is none is the project's, a count that is not whole goes up, bars per bundle that do not fit are laid single, and a
-    zone past the cage's end is cut there."""
+    zone past the cage's end retains its length."""
     s, found = dict(case["preferences"]), []
 
     def took(value, used, lo, hi, whole=False, above=False, **data):
@@ -431,18 +425,11 @@ def usable(case):
         if cover is not None and not 0.0 <= cover <= 500.0:
             t = dict(t, cover=took(cover, cover if cover > 500.0 else s["cover"], 0.0, 500.0, type=t["mark"].strip(), field="Cover"))
         types.append(t)
-    cages = {key(t["mark"]): t["cageLength"] for t in types}
     out = dict(case, preferences=s, types=types)
     for role in ROLES:
         out[role] = []
         for z in case[role]:
             z, mark = dict(z), z["type"].strip()
-            cage = cages.get(key(z["type"]))
-            if cage is not None and z["to"] > cage + TOL:
-                found.append(issue("Z-01", "Warning", type=mark, role=role, problem="beyond", **{"from": max(z["from"], cage), "to": z["to"]}))
-                if z["from"] >= cage - TOL:
-                    continue
-                z["to"] = cage
             if 0.0 < z["bar"] < 4.0:
                 took(z["bar"], z["bar"], 4.0, 60.0, type=mark, field="Bar")
             if role == "longitudinal":
@@ -492,8 +479,8 @@ def lap_findings(s, zones, role, mark, issues):
     return not all(cuts(s, u) for u in used)
 
 
-def coverage(zones, cage, mark, role, issues):
-    """Z-01: the zones, sorted, must run from the top to the cage bottom with no gap and no overlap."""
+def coverage(zones, cage, mark, role, issues, shortest, distribution):
+    """Z-01: internal gaps or overlaps stop a role. A different final depth only warns."""
     before = len(issues)
     cursor = 0.0
     for z in zones:
@@ -503,9 +490,13 @@ def coverage(zones, cage, mark, role, issues):
             issues.append(issue("Z-01", "Error", type=mark, role=role, problem="overlap",
                                 **{"from": z["from"], "to": min(cursor, z["to"])}))
         cursor = max(cursor, z["to"])
-    if cursor < cage - TOL:
-        issues.append(issue("Z-01", "Error", type=mark, role=role, problem="uncovered", **{"from": cursor, "to": cage}))
-    return len(issues) > before
+    broken = len(issues) > before
+    if abs(cursor - cage) > TOL:
+        last = max((at for z in zones for at in ring_positions(z, distribution)), default=0) if role == "ring" else cursor
+        extra = dict(pastToe=last - shortest) if last > shortest + TOL else {}
+        issues.append(issue("Z-01", "Warning", type=mark, role=role, problem="beyond" if cursor > cage else "uncovered",
+                            **{"from": min(cursor, cage), "to": max(cursor, cage)}, **extra))
+    return broken
 
 
 # A blank lap from 20 mm with 420 steel and f'c 30, in bar diameters: the owner's 60 for a main bar, where the code's rule
@@ -797,7 +788,7 @@ def split_at_joints(chain, ends, cages, lap_of, stock):
     return line, line_ends
 
 
-def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=()):
+def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
     changes. Also each bar line's runs, top down, as (start, end, bar, place, first), one list for each line: a bar
@@ -805,9 +796,10 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
     its bar stands at in the zone it starts in, and `first` is the length of a staggered bundle bar's first stock bar,
     else None (#1501); with no `stock`, a refused stock length, no run is staggered. With `with_ends`, also how each of
     those runs ends, in the same lists, as (zone, how): the index of the zone whose To gives its end, and "stop", "size"
-    or "bottom". A run that would end past the cage bottom ends there, by the last zone's To, as a run that reaches it
+    or "bottom". A run that would end past the final zone ends there, by the last zone's To, as a run that reaches it
     does (#1547). `rise`, (k, mm), raises the lap where zone k's bars change size, the upper bars running down: the
     build that prices K-04's suggestion."""
+    bottom = zones[-1]["to"]
     lap_of = MainLaps(s, zones)
     projection = s.get("projection") or 0.0         # bar diameters above the cut-off; blank projects nothing (#788)
     stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
@@ -816,7 +808,7 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
 
     def ending(reach, zone, how):
-        return (len(zones) - 1, "bottom") if reach >= cage - TOL else (zone, how)
+        return (len(zones) - 1, "bottom") if reach >= bottom - TOL else (zone, how)
 
     for i in range(max(counts)):
         j = 0
@@ -842,7 +834,7 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
                 lap = size_change_lap(s, lap_of, zones[q - 1], zones[q])
                 if runs_on(s, above, below) == "upper":
                     up = rise[1] if rise and rise[0] == q - 1 else 0.0
-                    chain.append((start, min(cage, zones[q - 1]["to"] + lap - up), above, top, q - 1))
+                    chain.append((start, min(bottom, zones[q - 1]["to"] + lap - up), above, top, q - 1))
                     chain_ends.append(ending(zones[q - 1]["to"] + lap - up, q - 1, "size"))
                     start = zones[q]["from"] - up
                 else:
@@ -855,7 +847,7 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
                 end, how = last["to"], (m - 1, "bottom")
             else:
                 reach = last["to"] + run_on(s, last["bar"], lap_of.zone(last))
-                end, how = min(cage, reach), ending(reach, m - 1, "stop")
+                end, how = min(bottom, reach), ending(reach, m - 1, "stop")
             chain.append((start, end, last["bar"], top, m - 1))
             chain_ends.append(how)
             for a, b, d, z0, z1 in chain:
@@ -895,7 +887,7 @@ def runs(zones, cage, s, stock=None, step=1, with_ends=False, rise=None, level=(
     return (groups, chains, ends) if with_ends else (groups, chains)
 
 
-def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark):
+def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
     more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
     stopped), they are lapped. Over
@@ -928,6 +920,10 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark):
             for p in here:
                 at.setdefault(p[3], []).append(p[2])
         if not lapped:
+            if occupied is not None and 2 <= len(at) < n_bars:
+                widths = [sum(bars) for bars in at.values()]
+                pair = max(x + y for x, y in zip(widths, widths[1:] + widths[:1]))
+                occupied.append((a, b, (Di - largest) * math.sin(math.pi / len(widths)) - pair / 2))
             if lap:
                 laps.append(lap)
             lap = None
@@ -1163,7 +1159,7 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
         return {}
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
-    _, now, now_ends = runs(zones, t["cageLength"], s, stock, step, with_ends=True, rise=(k, rise))
+    _, now, now_ends = runs(zones, s, stock, step, with_ends=True, rise=(k, rise))
     if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in full_length(cages_of(zones, now[0], s, stock), now, s, zones, stock)):
         return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
     longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
@@ -1220,6 +1216,8 @@ def stretches(groups):
             out[-1][1] = b
         else:
             out.append([a, b, d])
+    if out:   # size rings beyond a short run from its last bar size
+        out[-1][1] = math.inf
     return out
 
 
@@ -1482,6 +1480,7 @@ def schedule(case, suggest=True, rise=None):
         shared = cut_offs.get(key(mark), [])           # the owner's «Real levels» (#788 issuecomment-7864135860)
         shared = shared[0] if shared and None not in shared and len(set(shared)) == 1 else None
         shaft = shafts.get(key(mark), [])              # the toes, m, and what is left below the cage, mm (#1523)
+        shortest = min(((pair[0] - pair[1]) * 1000 for pair in shaft if pair and pair[0] > pair[1]), default=math.inf)
         shaft = shaft if shaft and None not in shaft else []
         toe_out = value_range([b for _, b in shaft])
         below = value_range([max(0.0, (a - b) * 1000 - cage) for a, b in shaft])
@@ -1498,7 +1497,7 @@ def schedule(case, suggest=True, rise=None):
                 if role != "ring":
                     issues.append(issue("Z-02", "Warning" if any(zones.values()) else "Info", type=mark, role=role))
                     blocked |= {role, "ring"} if role == "longitudinal" else {role}
-            elif coverage(zones[role], cage, mark, role, issues):
+            elif coverage(zones[role], cage, mark, role, issues, shortest, s["ringDistribution"]):
                 blocked |= arrangement if role == "longitudinal" else {role}
         for role in ("spiral", "ring"):     # Z-02: every zone ends above the first turn's or ring's level, so none is made
             if zones[role] and role not in blocked:
@@ -1506,10 +1505,8 @@ def schedule(case, suggest=True, rise=None):
                 if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
                     issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
                     blocked.add(role)
-        changes = bundle_changes(zones["longitudinal"], mark)       # Z-03 stops the arrangement (#1501)
-        if changes:
-            issues += changes
-            blocked |= arrangement
+        changes = bundle_changes(zones["longitudinal"], mark)
+        issues += changes
 
         for role in ("longitudinal", "spiral"):         # K-01 and K-03: only a lap no bar can be cut with stops its bars
             if lap_findings(s, zones[role], role, mark, issues):
@@ -1519,6 +1516,18 @@ def schedule(case, suggest=True, rise=None):
         main = MainLaps(s, zones["longitudinal"])
         Di = D - 2 * c - 2 * max([z["bar"] for z in zones["spiral"]], default=0.0)      # no spiral: as if its bar were 0
 
+        bars = []
+        # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
+        groups, chains, ends = (runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise,
+                                     level=level)
+                                if "longitudinal" not in blocked else (None, None, None))
+        cages = full_length(cages_of(zones["longitudinal"], chains[0], s, stock), chains, s, zones["longitudinal"], stock) \
+            if chains is not None else []
+        occupied, laps_found = [], []
+        if chains is not None:
+            changed_places = any(change["data"]["problem"] == "places" for change in changes)
+            laps_found = lap_spacing(chains, Di, stock, main, minimum, s["lapClearSpacing"], mark,
+                                     occupied if changed_places else None)
         # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
         # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds). A bundled zone's
         # spacing is between its places, less the bundle's width (#1501).
@@ -1528,21 +1537,17 @@ def schedule(case, suggest=True, rise=None):
                 if n // bundle < 2:
                     continue
                 clear = (Di - z["bar"]) * math.sin(math.pi / (n // bundle)) - bundle * z["bar"]
+                first, last = z["from"], z["to"]
+                for start, stop, actual in occupied:
+                    a, b = max(z["from"], start), min(z["to"], stop)
+                    if a < b - TOL and actual < clear - TOL:
+                        clear, first, last = actual, a, b
                 if clear < minimum - TOL or clear <= TOL:
                     issues.append(issue("S-01", "Warning" if clear > TOL else "Error", type=mark, count=n, clear=clear, minimum=minimum,
                                         **({"bundle": bundle} if bundle > 1 else {}),
-                                        **{"from": z["from"], "to": z["to"]}))
+                                        **{"from": first, "to": last}))
 
-        bars = []
-        # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
-        groups, chains, ends = (runs(zones["longitudinal"], cage, s, stock, step, with_ends=True, rise=rise,
-                                     level=level)
-                                if "longitudinal" not in blocked else (None, None, None))
-        cages = full_length(cages_of(zones["longitudinal"], chains[0], s, stock), chains, s, zones["longitudinal"], stock) \
-            if chains is not None else []
-        if chains is not None:
-            issues += lap_spacing(chains, Di, stock, main, minimum,
-                                  s["lapClearSpacing"], mark)
+        issues += laps_found
         if groups is not None:
             bars += longitudinal_bars(groups, stock, main, step)
         n_long = len(bars)
@@ -1833,7 +1838,7 @@ def cases():
     yield dict(
         id="zones-that-do-not-cover",
         note="E1: a gap in the longitudinal zones, an overlap in the spiral zones, which block "
-             "both until the owner answers (#1839), and rings past the cage bottom, cut there. E2: no spiral zones, so "
+             "both. Rings run to the typed end past the cage bottom (#1839). E2: no spiral zones, so "
              "no spiral; its longitudinal bars and rings are made. E3 has a number of piles of 0.",
         input=dict(preferences=preferences(),
                    types=[dict(mark="E1", diameter=1000.0, cover=75.0, cageLength=10000.0, piles=2),
@@ -2639,11 +2644,9 @@ def bundle_cases():
         input=bundled(d1000_count_drop(), [(0.0, 10000.0, 39, 32.0, 3), (10000.0, 24900.0, 26, 32.0, 2)]))
     two = with_steady_type(bundled(d1000_count_drop(), [(0.0, 20900.0, 26, 32.0, 2), (20900.0, 24900.0, 20, 32.0, 1)]))
     yield dict(
-        id="bundle-refused",
-        note="Z-03 (#1501) on two types: D1000's 13x2T32 cannot go on as 20 single bars, whose places are not the "
-             "bundles' places, and E1000's 13x2T32 cannot change to 13T25 below, as every size change at a bundle is "
-             "refused, as a caution, though only the first bar of each bundle goes on here (#1579). Each stops its "
-             "type's longitudinal bars; the spirals are scheduled.",
+        id="bundle-changes",
+        note="Z-03 (#1579) warns on D1000's change from 13 pairs to 20 singles and E1000's change from pairs "
+             "of T32 to single T25 bars. Both arrangements are scheduled.",
         input=dict(two, longitudinal=[z for z in two["longitudinal"] if z["type"] == "D1000"]
                    + [{"type": "E1000", "from": 0.0, "to": 20900.0, "count": 26, "bar": 32.0, "bundle": 2},
                       {"type": "E1000", "from": 20900.0, "to": 24900.0, "count": 13, "bar": 25.0}]))
@@ -2681,7 +2684,7 @@ def warned_cases():
             ("cage-in-metres", "A cage and its zones typed 9 for 9,000: 12 bars of 1,025, and Z-02 says that no spiral and no ring "
              "is made, the first standing 75 mm down.", warned_pile(cage=9.0)),
             ("cage-75", "A cage of 75 mm holds one ring, at its bottom, and no spiral turn.", warned_pile(cage=75.0)),
-            ("past-the-end", "The main zone to 9,500 in a 9,000 cage is cut at 9,000: 700.0 kg.", warned_pile(end=9500.0)),
+            ("past-the-end", "The main zone to 9,500 in a 9,000 cage keeps its full length: 723.1 kg.", warned_pile(end=9500.0)),
             ("one-level", "Pairs of H32 in 6 m stock bars: two staggered laps of 1,920 do not fit, so they lap at one level (K-01).",
              warned_pile(cage=18000.0, bar=32.0, bundle=2, stock=6000.0)),
             ("close", "Ø600 with 24 H32: 12.9 mm between bars, a Warning.",

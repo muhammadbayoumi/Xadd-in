@@ -72,7 +72,7 @@ namespace RebarX.UI.Tests
         public void Masses_by_type_keep_a_row_for_each_type_with_the_rules_that_left_bars_out()
         {
             // P1 is whole. P2's ring zone has no size (V-01) and its spiral zone stops at 6000 of a 12000 cage (Z-01), so its
-            // main bars alone are weighed. P3 has no Diameter (V-01) and no zone (Z-02), so it is left out. Two piles of each.
+            // main bars and the 6000 mm spiral are weighed. P3 has no Diameter (V-01) and no zone (Z-02), so it is left out. Two piles of each.
             PileSchedule schedule = Schedule(2,
                 new[]
                 {
@@ -83,7 +83,8 @@ namespace RebarX.UI.Tests
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 6000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
             PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1"), p2 = schedule.Types.Single(t => t.Mark == "P2");
-            Assert.All(p2.Bars, b => Assert.Equal(BarRole.Longitudinal, b.Role));
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral }, p2.Bars.Select(b => b.Role).Distinct());
+            Assert.Equal(6000, p2.Bars.Where(b => b.Role == BarRole.Spiral).Max(b => b.To));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
 
@@ -91,7 +92,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 new[] { CellValue.FromText("P1"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(Printed(p1.Bars) / 2)), CellValue.FromNumber(Printed(p1.Bars)), CellValue.Empty },
-                new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(Printed(p2.Bars) / 2)), CellValue.FromNumber(Printed(p2.Bars)), CellValue.FromText("V-01, Z-01") },
+                new[] { CellValue.FromText("P2"), CellValue.FromNumber(2), CellValue.FromNumber(BbsSchedule.Kg(Printed(p2.Bars) / 2)), CellValue.FromNumber(Printed(p2.Bars)), CellValue.FromText("V-01") },
                 new[] { CellValue.FromText("P3"), CellValue.FromNumber(2), CellValue.Empty, CellValue.Empty, CellValue.FromText("V-01, Z-02") },
             }, table.Rows);
             Assert.Equal(new[] { CellValue.FromText("Total written"), CellValue.Empty, CellValue.Empty, CellValue.FromNumber(BbsSchedule.Kg(Printed(p1.Bars) + Printed(p2.Bars))), CellValue.Empty },

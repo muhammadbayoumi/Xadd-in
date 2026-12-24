@@ -148,8 +148,25 @@ namespace mbi.rebarx.ui.drawing
                                                            bar.Bar / paper.Ratio * (isFront ? 1 : Helix.BackShare), SizeUnit.Paper)));
                     if (isFront) places.Add((-ends / paper.Ratio, -ends / paper.Ratio));
                 }
+                double dot = radius;
+                if (bar.To <= end)
+                {
+                    var last = Helix.LastPart(radius, bar.From, bar.To, pitch, type.Row.CageLength);
+                    if (last.Length > 0 && -last[0].Y >= from - BarCutting.Tolerance)
+                    {
+                        bool frontPart = last[0].X < 0;
+                        lines.Add(new Polyline(entity, last.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
+                                               new StrokeStyle(PileRoles.Spiral, frontPart ? LineKind.Solid : LineKind.Dashed,
+                                                               bar.Bar / paper.Ratio * (frontPart ? 1 : Helix.BackShare), SizeUnit.Paper)));
+                        if (places.Count == 0)
+                        {
+                            dot = last.Last().X;
+                            places.Add((-bar.To / paper.Ratio, -bar.To / paper.Ratio));
+                        }
+                    }
+                }
                 if (places.Count > 0)
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), dot / paper.Ratio, places));
             }
             return (lines, callouts);
         }

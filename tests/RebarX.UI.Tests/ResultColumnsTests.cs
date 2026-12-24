@@ -249,7 +249,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Issues_made_one_finding_count_once_everywhere()
         {
-            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 50, 24)));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 50, 24)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 50, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 50, 20, 2000)));
             Assert.Equal(2, Schedule(reads).Issues.Count(i => i.RuleId == PileRules.NoZones));
 
             (int errors, int warnings) = Counted(reads);
