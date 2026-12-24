@@ -51,7 +51,7 @@ namespace mbi.platform.window
         private ContextMenuStrip _menu;
         private string _openTab;
         private ActivityList _runs;
-        // Each page's body, made once when the page first opens (IShellContent.CreatePageBody), and owned here.
+        // Each page's body, made once when first shown (IShellContent.CreatePageBody), and owned here.
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         // The modules' tables it made (CreateTable), drawn again at each theme and DPI until they are disposed.
         private readonly List<TableView> _tables = new List<TableView>();
@@ -64,6 +64,7 @@ namespace mbi.platform.window
         // The modules' links it made (CreateLink, #1439), redrawn the same way; their font is the body's, which follows the DPI.
         private readonly List<LinkLine> _links = new List<LinkLine>();
         private readonly IControlThemeApi _controlTheme;
+        private readonly IDpiApi _dpiApi;
         private WindowTheme _theme;
         // The confirm card open over the window, if any: an Office theme change rethemes it at once (#994).
         private AlertCard _openCard;
@@ -82,7 +83,7 @@ namespace mbi.platform.window
         /// Windows' call that gives a table's native parts the dark look (guard G13), which the host gives; null leaves them in
         /// Windows' default look.
         /// </param>
-        /// <param name="dpiApi">Windows' thread DPI calls, which the host gives (guard G13): the confirm card is made inside a
+        /// <param name="dpiApi">Windows' thread DPI calls, which the host gives (guard G13): pages and the confirm card are made inside a
         /// Per-Monitor v2 <see cref="DpiContext"/> with it (#545, #994); null leaves the thread's context as it is.</param>
         /// <exception cref="ArgumentNullException"><paramref name="window"/>, <paramref name="theme"/> or <paramref name="api"/> is null.</exception>
         public WindowView(ShellWindow window, WindowTheme theme, IWindowFrameApi api, IControlThemeApi controlTheme = null, IDpiApi dpiApi = null)
@@ -91,6 +92,7 @@ namespace mbi.platform.window
             _theme = theme ?? throw new ArgumentNullException(nameof(theme));
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _controlTheme = controlTheme;
+            _dpiApi = dpiApi;
             // G2: a press on a button that asks first shows the confirm card over this window (#887, #994).
             SlotPress.SetAsker(window, (request, emphasis) =>
             {
@@ -224,9 +226,7 @@ namespace mbi.platform.window
                 {
                     _sidebar.Pages.ShowOpen(_openPage);
                     // The open page's banners and state may have changed: C shows them again (W-S6 part 3, #903).
-                    Control body;
-                    _bodies.TryGetValue(_openPage, out body);
-                    _page.Show(content.Page(_openPage), body);
+                    ShowBody(content.Page(_openPage));
                     // A2 too: the page's title and actions may have changed.
                     ShowPageButtons(_openPage);
                 }
@@ -630,19 +630,28 @@ namespace mbi.platform.window
             if (pageId == null || _content == null) return;
             if (pageId != _openPage)
             {
-                Control body;
-                if (!_bodies.TryGetValue(pageId, out body))
-                {
-                    body = _content.CreatePageBody(pageId);
-                    _bodies[pageId] = body;
-                }
-                // Only the open page is in C: its banners, then its body, empty state or skeleton (W-S6 part 3, #903).
-                // The other bodies wait, made, until their page opens again.
-                _page.Show(_shown?.Page(pageId), body);
+                ShowBody(_shown.Page(pageId));
                 _openPage = pageId;
                 ShowPageButtons(pageId);
             }
             _sidebar.Pages.ShowOpen(pageId);
+        }
+
+        // When Cage opens before its first pile type, only the empty state is shown. Building its tables then
+        // lets a later edit refill a detached body, leaving the grids under a hidden WinForms window in Excel.
+        // Make the body when it can be attached, whether by navigation or by a redraw of the open page.
+        private void ShowBody(WindowPage page)
+        {
+            using (_dpiApi != null ? DpiContext.Enter(DpiAwareness.PerMonitorV2, _dpiApi) : null)
+            {
+                Control body = null;
+                if (page != null && page.State == PageState.Content && !_bodies.TryGetValue(page.Id, out body))
+                {
+                    body = _content.CreatePageBody(page.Id);
+                    _bodies[page.Id] = body;
+                }
+                _page.Show(page, body);
+            }
         }
 
         // B1b takes File Explorer's look, dark in a dark pack, for what Windows still draws of it, its scroll bar; its rows,

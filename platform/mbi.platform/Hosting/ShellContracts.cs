@@ -92,8 +92,8 @@ namespace mbi.platform.hosting
         WindowContent Content { get; }
 
         /// <summary>
-        /// The body of the page with that id, made once, when the view first opens the page, on the UI thread, inside the
-        /// window's DPI context; or null where the page has none, and the view draws the page's empty or loading state.
+        /// The body of the page with that id, made once, when the view first shows the page in its content state, on the
+        /// UI thread inside the window's DPI context. Null where the page has no body. Empty and loading states use their own controls.
         /// The view owns the body and disposes it before the content.
         /// </summary>
         Control CreatePageBody(string pageId);
