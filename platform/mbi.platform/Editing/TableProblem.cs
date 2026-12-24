@@ -89,12 +89,14 @@ namespace mbi.platform.editing
         /// Creates a problem. A problem of a row carries the row's key and sheet row; a problem of a header carries the
         /// header row; a problem of the whole table has sheet row 0. None of the last two has a key.
         /// </summary>
-        public TableProblem(TableProblemKind kind, string ruleId, string message, string header = null, string key = null, int sheetRow = 0)
+        public TableProblem(TableProblemKind kind, string ruleId, string message, string header = null, string key = null, int sheetRow = 0,
+                            bool warning = false)
         {
             if (string.IsNullOrWhiteSpace(ruleId)) throw new ArgumentException("A rule id is required.", nameof(ruleId));
             if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("A message is required.", nameof(message));
             if (sheetRow < 0) throw new ArgumentOutOfRangeException(nameof(sheetRow));
             Kind = kind;
+            IsWarning = warning || kind == TableProblemKind.MissingOptionalHeader;
             RuleId = ruleId;
             Message = message;
             Header = header;
@@ -121,9 +123,8 @@ namespace mbi.platform.editing
         public int SheetRow { get; }
 
         /// <summary>
-        /// Whether the problem is a warning, not an error: only a missing optional column is (#339), as the read goes on
-        /// and its cells read as empty. The one rule a view of the read follows for the problem's role and prefix.
+        /// Whether the problem is a warning. A missing optional header or a declared numeric fallback allows the read to continue.
         /// </summary>
-        public bool IsWarning => Kind == TableProblemKind.MissingOptionalHeader;
+        public bool IsWarning { get; }
     }
 }

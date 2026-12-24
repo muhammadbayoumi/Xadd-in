@@ -117,8 +117,8 @@ namespace mbi.rebarx.core
                     && !(type.CageOk && zone.From >= type.Row.CageLength - Tol && zone.To > type.Row.CageLength + Tol)) type.Sizes.Add(zone.Bar);
             }
             foreach (TypeState type in types)
-                type.MayBeCut = type.CageOk && type.Row.CageLength + type.Sizes.DefaultIfEmpty(0).Max()
-                    * (double.IsNaN(_preferences.Projection) ? 0 : _preferences.Projection) > _preferences.CageLimit + Tol;
+                type.MayBeCut = type.CageOk && type.Row.CageLength
+                    + _preferences.ProjectionInMm(type.Sizes.DefaultIfEmpty(0).Max()) > _preferences.CageLimit + Tol;
             ReadZones(_project.Longitudinal, byMark);
             ReadZones(_project.Spiral, byMark);
             ReadZones(_project.Rings, byMark);
@@ -1741,11 +1741,11 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Where a bar line's run starts: where the line started it, or, at the top of the cage, the cut-off,
-        /// <see cref="PilePreferences.Projection"/> of its own bar's diameters above it, into the pile cap (#788).
+        /// the selected projection above it, into the pile cap (#788).
         /// </summary>
         private double RunStart(Line line)
         {
-            return line.Start > Tol ? line.Start : 0.0 - (double.IsNaN(_preferences.Projection) ? 0 : _preferences.Projection) * line.Bar;
+            return line.Start > Tol ? line.Start : -_preferences.ProjectionInMm(line.Bar);
         }
 
         /// <summary>

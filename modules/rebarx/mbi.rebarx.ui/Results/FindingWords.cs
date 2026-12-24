@@ -241,6 +241,7 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             string header = RebarXTables.HeaderOf(table, field), unit = RebarXTables.Spec(table, field).Unit, correct = Correct(table, field);
+            if (field == PileTables.Projection && data.Has("unit")) unit = data.Text("unit");
 
             if (RebarXTables.IsOption(table, field))
             {

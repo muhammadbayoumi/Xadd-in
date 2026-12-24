@@ -378,6 +378,54 @@ namespace Platform.Tests.Window
             return view.Editor.FormatCell(column, 0, view.Editor.Rows[0].Cells[column].Value, new DataGridViewCellStyle()).Value as string;
         }
 
+        [Fact]
+        public void Picking_a_unit_updates_only_the_choice_and_survives_a_read() => Sta.Run(() =>
+        {
+            var schema = new TableSchema("settings", "Settings", new string[0], new[]
+            {
+                new ColumnSpec("Projection", ColumnType.Number, false, unit: "d"),
+                new ColumnSpec("Cover", ColumnType.Number, false, unit: "mm"),
+                new ColumnSpec("Projection unit", ColumnType.Choice, false, choices: new[] { "d", "mm" }),
+            }, new TableSheetLayout("Settings"));
+            var grouped = new[] { new RecordSection("Units", null, new[]
+            {
+                RecordRow.Column("Projection", null, unitHeader: "Projection unit"),
+                RecordRow.Column("Cover", null),
+            }) };
+            var values = new[] { CellValue.FromNumber(40), CellValue.FromNumber(50), CellValue.FromText("d") };
+            WithTable(schema, grouped, values, (store, edits, view) =>
+            {
+                Application.DoEvents();
+                DataGridView grid = view.Record.Grids.Single();
+                grid.DataError += (s, e) => e.ThrowException = true;
+                var unit = Assert.IsAssignableFrom<DataGridViewComboBoxCell>(grid.Rows[0].Cells["Unit"]);
+                Assert.Equal(DataGridViewComboBoxDisplayStyle.DropDownButton, unit.DisplayStyle);
+                Assert.True(grid.Rows[1].Cells["Unit"].ReadOnly);
+                Assert.Equal(TableGoTo.Shown, view.GoTo(mbi.platform.TableEntities.Column(schema.TableId, "Projection unit")));
+                Assert.Same(unit, grid.CurrentCell);
+                Assert.False(unit.ReadOnly);
+                Assert.True(grid.BeginEdit(false));
+                var list = Assert.IsAssignableFrom<ComboBox>(grid.EditingControl);
+                list.SelectedIndex = 1;
+                grid.NotifyCurrentCellDirty(true);
+                grid.EndEdit();
+                Assert.Equal(1, store.Calls);
+                var read = store.Read(schema).Snapshot;
+                Assert.Equal(CellValue.FromText("mm"), read.Rows[0]["Projection unit"]);
+                Assert.Equal(CellValue.FromNumber(40), read.Rows[0]["Projection"]);
+                view.Bind(read);
+                Assert.Equal("mm", unit.Value);
+                var legacy = new InMemoryTableStore(TextHasher.Instance);
+                legacy.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, new[] { "Projection", "Cover" },
+                           new[] { values.Take(2).ToArray() });
+                view.Bind(legacy.Read(schema).Snapshot);
+                Assert.Equal("d", unit.Value);
+                Assert.True(unit.ReadOnly);
+                Assert.Contains("Add the 'Projection unit' column", unit.ToolTipText);
+                Assert.Equal(1, store.Calls);
+            });
+        });
+
         /// <summary>
         /// One Settings row in an in-memory store, read by a service, shown as its record in a window table that is never
         /// shown, attached to the service after the first read, as RebarX attaches it (<paramref name="attach"/> false: never
@@ -386,35 +434,40 @@ namespace Platform.Tests.Window
         /// </summary>
         private static void With(Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false)
         {
-            var store = new InMemoryTableStore(TextHasher.Instance);
             CellValue ring = blankRing ? CellValue.Empty : CellValue.FromText("Even");
-            store.Add(Settings.TableId, Settings.DefaultName, TableSheetLayout.HeaderRow, Settings.Columns.Select(c => c.Header).ToArray(),
-                      new[] { new[] { CellValue.FromNumber(12000), CellValue.FromNumber(50), ring } });
-            var edits = new EditService(new[] { Settings }, store, TextHasher.Instance);
+            WithTable(Settings, Sections, new[] { CellValue.FromNumber(12000), CellValue.FromNumber(50), ring }, act, attach, blankRing);
+        }
+
+        private static void WithTable(TableSchema schema, RecordSection[] sections, CellValue[] values,
+                                      Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false)
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), new[] { values });
+            var edits = new EditService(new[] { schema }, store, TextHasher.Instance);
             edits.Reload();
             using (var window = new TestWindow())
             using (var view = new WindowView(window, Light, new DrawnFrameTests.FakeApi(), new FakeControlThemeApi()))
             {
                 IntPtr unused = window.Handle;
                 window.SetContent(view.Root);
-                TableView table = view.CreateTable(Settings);
+                TableView table = view.CreateTable(schema);
                 using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 600) })
                 {
                     table.Dock = DockStyle.Fill;
                     form.Controls.Add(table);
                     if (blankRing) table.SetFallback(new BlankFallback("Ring distribution", r => CellValue.FromText("Even"), "From Preferences"));
-                    table.ShowAsRecord(Sections);
+                    table.ShowAsRecord(sections);
                     IntPtr made = form.Handle;
                     IntPtr own = table.Handle;
                     IntPtr record = table.Record.Handle;
                     foreach (DataGridView grid in table.Record.Grids) { IntPtr g = grid.Handle; }
-                    table.Bind(edits.Current.Tables[Settings.TableId]);
+                    table.Bind(edits.Current.Tables[schema.TableId]);
                     if (!attach)
                     {
                         act(store, edits, table);
                         return;
                     }
-                    using (TableEdits.Attach(table, edits, Settings.TableId))
+                    using (TableEdits.Attach(table, edits, schema.TableId))
                     {
                         act(store, edits, table);
                     }
