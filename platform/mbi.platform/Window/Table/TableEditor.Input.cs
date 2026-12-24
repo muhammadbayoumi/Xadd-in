@@ -31,6 +31,7 @@ namespace mbi.platform.window
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
         private readonly ToolStripMenuItem _menuDelete = new ToolStripMenuItem();
         private readonly ToolStripMenuItem _menuShow = new ToolStripMenuItem();
+        private readonly ToolStripMenuItem _menuPin = new ToolStripMenuItem();
         private TableEditorRow _menuRow;
         private CellValue _editBefore;
         private bool _leaving;
@@ -67,6 +68,11 @@ namespace mbi.platform.window
             _menuShow.Click += (s, e) => { if (_menuRow != null) ShowInSheetRequested?.Invoke(this, new RowEventArgs(_menuRow)); };
             _menu.Items.Add(_menuDelete);
             _menu.Items.Add(_menuShow);
+            if (Keyed)
+            {
+                _menuPin.Click += (s, e) => ToggleKeyPin();
+                _menu.Items.Add(_menuPin);
+            }
         }
 
         /// <summary>The row menu in the pack's popover colours, or, under a contrast theme, Windows' own menu.</summary>
@@ -690,10 +696,19 @@ namespace mbi.platform.window
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
-        /// <summary>A right click on a row opens the row menu; on the row header it first selects that row.</summary>
+        /// <summary>A header offers pinning even with no rows. A right click on a row opens its row menu.</summary>
         private void MenuOnMouseUp(DataGridViewCellMouseEventArgs e)
         {
-            if (e.Button != MouseButtons.Right || e.RowIndex < 0 || !Keyed) return;
+            if (e.Button != MouseButtons.Right || !Keyed) return;
+            if (e.RowIndex < 0)
+            {
+                if (e.ColumnIndex < 0) return;
+                _menuRow = null;
+                PreparePinMenu(headerOnly: true);
+                Rectangle header = GetCellDisplayRectangle(e.ColumnIndex, -1, false);
+                _menu.Show(this, new Point(header.X + e.X, header.Y + e.Y));
+                return;
+            }
             if (e.ColumnIndex < 0 && !Rows[e.RowIndex].Selected)
             {
                 ClearSelection();
@@ -722,7 +737,27 @@ namespace mbi.platform.window
             _menuDelete.ToolTipText = off ?? string.Empty;
             _menuShow.Text = _words.ShowInSheet;
             _menuShow.Enabled = !_menuRow.IsNew;
+            PreparePinMenu(headerOnly: false);
             return true;
+        }
+
+        private void PreparePinMenu(bool headerOnly)
+        {
+            _menuDelete.Available = _menuShow.Available = !headerOnly;
+            _menuPin.Text = (_keysPinned ? _words.Unpin : _words.Pin) + " " + KeyTitle.Replace("&", "&&");
+        }
+
+        private void ToggleKeyPin()
+        {
+            // Frozen applies to the whole leading band. Keep the same widths and selection in either mode.
+            if (_lastKey == null) return;
+            _keysPinned = !_keysPinned;
+            if (_keysPinned) _lastKey.Frozen = true;
+            else foreach (DataGridViewColumn column in Columns) column.Frozen = false;
+            // Pinning takes space from the right edge. Bring a displaced current cell back into view.
+            if (CurrentCell != null && !CurrentCell.Frozen && HasScrollingRoom()
+                && GetCellDisplayRectangle(CurrentCell.ColumnIndex, CurrentCell.RowIndex, true).Width < CurrentCell.OwningColumn.Width)
+                FirstDisplayedScrollingColumnIndex = CurrentCell.ColumnIndex;
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -952,9 +987,18 @@ namespace mbi.platform.window
         /// Windows keeps every filling column at its least width or wider (#1377 task 3). It takes it out of the fill, so the
         /// filling columns after it keep their weights (<see cref="FitColumn"/>; #1665's gate).
         /// </summary>
-        private static void Widen(DataGridViewColumn column, int wanted)
+        private void Widen(DataGridViewColumn column, int wanted)
         {
             wanted = Math.Min(MostWidth, wanted);
+            if (InKeyBand(column))
+            {
+                if (wanted > KeyWidth(column))
+                {
+                    _keyWidths[column.Name] = wanted;
+                    SizeKeyColumns();
+                }
+                return;
+            }
             if (column.InheritedAutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
             {
                 if (column.Width < wanted) column.Width = wanted;

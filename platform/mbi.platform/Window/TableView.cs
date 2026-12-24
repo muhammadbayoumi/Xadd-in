@@ -28,6 +28,10 @@ namespace mbi.platform.window
         private WindowTheme _theme;
         private int _dpi = DpiScale.Default;
         private Font _font;
+        // Made only for a row whose key cannot be shown in full in its column.
+        private TextBox _fullKey;
+        private Label _keyLabel;
+        private int _keyHeight;
         private EmptyState _empty;
         // Whether the empty state is meant to show: its own Visible reads false until the window is shown.
         private bool _emptyShown;
@@ -108,6 +112,11 @@ namespace mbi.platform.window
             {
                 CursorMoved?.Invoke(this, EventArgs.Empty);
                 FollowTypedRow();
+                if (!_binding && (_keyHeight > 0 || _editor.SelectedKeyOverflow() != null)) RelayoutSoon();
+            };
+            _editor.CellEdited += (s, e) =>
+            {
+                if (schema.KeyHeaders.Contains(e.Header) && (_keyHeight > 0 || _editor.SelectedKeyOverflow() != null)) RelayoutSoon();
             };
             // The view's own, not the grid's: the keys on the table's Add button are still in the table.
             Enter += (s, e) =>
@@ -463,7 +472,7 @@ namespace mbi.platform.window
             }
             int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
             // The columns that fill the grid shrink to their least widths first, and the grid scrolls only past those (#1377 task 3).
-            height += GridHeight(width);
+            height += GridHeight(width) + _keyHeight;
             // The empty state stands under the «*» row, with the room its words need at this width (#1887).
             if (_editor.RowsOtherThanNewRowLine == 0) height += EmptyHeight(width);
             // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
@@ -837,6 +846,7 @@ namespace mbi.platform.window
             BackColor = theme.Background;
             _editor.Colours = TableEditorColours.For(theme);
             _record?.ApplyTheme(theme);
+            LookFullKey();
             LookCaption();
             LookLegend();
             RemakeEmpty();
@@ -871,6 +881,7 @@ namespace mbi.platform.window
                     _font = made;
                 }
                 LookCaption();
+                LookFullKey();
                 // The legend's labels take the new font before the old one is disposed.
                 LookLegend();
                 RemakeEmpty();
@@ -972,6 +983,55 @@ namespace mbi.platform.window
 
         private bool HasCard => _record == null && !_theme.IsContrast;
 
+        private void LookFullKey()
+        {
+            if (_fullKey == null) return;
+            _keyLabel.Font = _fullKey.Font = _font;
+            _keyLabel.ForeColor = _editor.Colours.DerivedText;
+            _fullKey.ForeColor = _theme.Foreground;
+            _keyLabel.BackColor = _fullKey.BackColor = _theme.Background;
+        }
+
+        // Keep the grid's rows a single line. The selected name wraps below the card, with a
+        // scrollbar for very long names. Leave the header, a row and the grid's scrollbar usable.
+        private int FullKeyHeight(Rectangle room)
+        {
+            string text = _record == null && _font != null ? _editor.SelectedKeyOverflow() : null;
+            int gap = DpiScale.ToPixels(8, _dpi);
+            int spare = room.Height - _editor.ColumnHeadersHeight - _editor.RowTemplate.Height
+                        - SystemInformation.HorizontalScrollBarHeight - 2 * CardEdge - gap;
+            if (string.IsNullOrEmpty(text) || spare < _font.Height || room.Width <= 4 * gap)
+            {
+                if (_fullKey != null) _keyLabel.Visible = _fullKey.Visible = false;
+                return 0;
+            }
+            if (_fullKey == null)
+            {
+                _keyLabel = new Label { AutoSize = true, UseMnemonic = false, Visible = false };
+                _fullKey = new TextBox
+                {
+                    ReadOnly = true, Multiline = true, WordWrap = true, BorderStyle = BorderStyle.None,
+                    TabStop = false, Visible = false
+                };
+                LookFullKey();
+                Controls.Add(_keyLabel);
+                Controls.Add(_fullKey);
+            }
+            _keyLabel.Text = _fullKey.AccessibleName = _editor.KeyTitle;
+            _keyLabel.Left = gap;
+            _fullKey.Left = Math.Min(room.Width / 3, _keyLabel.PreferredWidth + 2 * gap);
+            _fullKey.Width = room.Width - _fullKey.Left - gap;
+            if (_fullKey.Text != text) _fullKey.Text = text;
+            int lines = 1 + _fullKey.GetLineFromCharIndex(text.Length - 1);
+            int lineHeight = lines > 1 ? _fullKey.GetPositionFromCharIndex(_fullKey.GetFirstCharIndexFromLine(1)).Y
+                                         - _fullKey.GetPositionFromCharIndex(0).Y : _font.Height;
+            lineHeight = Math.Max(_font.Height, lineHeight);
+            int limit = Math.Max(1, Math.Min(6, spare / lineHeight));
+            _fullKey.ScrollBars = lines > limit ? ScrollBars.Vertical : ScrollBars.None;
+            _fullKey.Height = Math.Min(spare, Math.Min(lines, limit) * lineHeight);
+            return gap + _fullKey.Height;
+        }
+
         // The card is as high as its rows, up to the room there is; one with no row or being read takes the whole room. The last
         // row's line lies under the card's edge, so that one line ends the table.
         private void PlaceCard()
@@ -979,6 +1039,11 @@ namespace mbi.platform.window
             _placedNeed = _editor.ColumnsNeed();
             int top = CaptionLineShown ? _caption.Height : 0;
             var room = new Rectangle(0, top, ClientSize.Width, Math.Max(0, ClientSize.Height - top));
+            int keyHeight = FullKeyHeight(room);
+            bool keepRow = keyHeight > _keyHeight && _editor.CurrentRow?.Displayed == true;
+            if (_keyHeight != keyHeight) RelayoutSoon();
+            _keyHeight = keyHeight;
+            room.Height -= keyHeight;
             Rectangle before = Card;
             if (!HasCard || room.Width <= 2 * CardEdge || room.Height <= 2 * CardEdge)
             {
@@ -998,6 +1063,16 @@ namespace mbi.platform.window
                 _editor.Bounds = grid;
                 using (GraphicsPath inside = Rounded(new RectangleF(0, 0, grid.Width, Card.Height - 2 * CardEdge), DpiScale.ToPixels(CardRadius, _dpi) - CardEdge))
                     CutTo(new Region(inside));
+            }
+            if (keyHeight > 0)
+            {
+                if (keepRow)
+                {
+                    int first = _editor.CurrentRow.Index - Math.Max(1, _editor.DisplayedRowCount(false)) + 1;
+                    if (first > _editor.FirstDisplayedScrollingRowIndex) _editor.FirstDisplayedScrollingRowIndex = first;
+                }
+                _keyLabel.Top = _fullKey.Top = (Card.IsEmpty ? _editor.Bottom : Card.Bottom) + keyHeight - _fullKey.Height;
+                _keyLabel.Visible = _fullKey.Visible = true;
             }
             // Beside its columns the grid shows the card, not the page.
             _editor.BackgroundColor = Card.IsEmpty ? _editor.Colours.Page : _editor.Colours.Background;
