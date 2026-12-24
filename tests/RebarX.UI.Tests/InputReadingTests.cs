@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using Xunit;
@@ -590,6 +591,40 @@ namespace RebarX.UI.Tests
                        bar => Assert.Equal(0.0, bar.From));
         }
 
+        [Theory]
+        [InlineData("mm", 750, 750)]
+        [InlineData("d", 40, 1000)]
+        [InlineData(null, 40, 1000)]
+        public void Projection_units_are_separate_from_the_number(string unit, double value, double extension)
+        {
+            object[] row = Example.SettingsRow();
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.Projection)] = value;
+            row[fields.IndexOf(PileTables.ProjectionUnit)] = unit;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(row)));
+            var schedule = PileSchedule.Build(input.Project);
+            Assert.Equal(-extension, schedule.Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+        }
+
+        [Theory]
+        [InlineData("40d")]
+        [InlineData("40Ø")]
+        [InlineData("750 mm")]
+        public void Text_in_projection_warns_without_parsing_the_suffix(string typed)
+        {
+            object[] row = Example.SettingsRow();
+            row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Projection)] = typed;
+            TableSnapshot settings = Example.Settings(row);
+            var problem = Assert.Single(settings.Problems);
+            Assert.True(problem.IsWarning);
+            Assert.Equal(Severity.Warning, Assert.Single(TableFindings.Of(settings, null)).Severity);
+            Assert.Contains("0 mm", problem.Message);
+            var input = PileInput.Read(Example.Workbook(settings));
+            Assert.True(double.IsNaN(input.Project.Preferences.Projection));
+            Assert.Equal(0, PileSchedule.Build(input.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+        }
+
         /// <summary>
         /// The embedment of the piles' heads in their caps (#788): typed, it reaches the core as typed, and a type under a cap
         /// takes it; blank, it reaches the core as NaN, which is none.
@@ -926,9 +961,11 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SteelGrade),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(25, settings.Problems.Count);
+            Assert.Equal(26, settings.Problems.Count);
+            Assert.Equal(ProjectionUnit.BarDiameters, input.Project.Preferences.ProjectionUnit);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 

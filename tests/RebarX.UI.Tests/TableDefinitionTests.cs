@@ -101,6 +101,7 @@ namespace RebarX.UI.Tests
                     "Test pile title | Choice | optional |  | TEST PILE TYPE <type>; PILE TYPE <type> (TEST PILE)",
                     "Setting-out piles | Choice | optional |  | Key plan piles; Project; Type",
                     "Coordinate grid | Choice | optional |  | WGS 84 / UTM zone 38N",
+                    "Bar projection unit | Choice | optional |  | d; mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -227,7 +228,7 @@ namespace RebarX.UI.Tests
                     + " prints as one note under the sheet's own notes. The CSL tubes run CSL tube projection above the cut-off, and the "
                     + "concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, "
                     + "Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project "
-                    + "starts with. Units: millimetres; laps and the projection in bar diameters (d); 1:N for the verticality tolerance, "
+                    + "starts with. Units: millimetres; laps in bar diameters (d), bar projection in d or mm; 1:N for the verticality tolerance, "
                     + "typed as N: 75 for 1:75.",
                 "One row for each pile type. Its " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Type)
                     + " starts every bar mark, such as P1-04. A blank " + RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover)
@@ -361,6 +362,7 @@ namespace RebarX.UI.Tests
                 // The concrete, its slump, the method and the tests, blank; then the steel and the sheet's three choices.
                 CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.FromText("B500B"),
                 CellValue.FromText("TEST PILE TYPE <type>"), CellValue.FromText("Key plan piles"), CellValue.FromText("WGS 84 / UTM zone 38N"),
+                CellValue.FromText("d"),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

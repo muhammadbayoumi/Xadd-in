@@ -639,6 +639,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapRing), "Not from the code: blank = 48d, as a spiral under 20 mm; a welded ring takes its weld" },
                     { H(PileTables.RoundAsCode), "BS 8666: cut lengths up to the next 25 mm, dimensions to 5 mm. Cleared: cut lengths up to the next mm, dimensions as worked out" },
                     { H(PileTables.Cover), "The engineer; a pile type may give its own" },
+                    { H(PileTables.Projection), "Above pile cut-off, excluding embedment. Enter a number only. Choose d for bar diameters or mm for a fixed length. Blank = 0 mm." },
                     { H(PileTables.BottomCover), "The engineer; a pile type may give its own; blank = 75 mm" },
                     { H(PileTables.MinClearSpacing), "Default: MNL-66 drilled pier detail" },
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
@@ -727,7 +728,8 @@ namespace RebarX.UI.Tests
                     { H(PileTables.CoordinateGrid), "WGS 84 / UTM zone 38N" },
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
-                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode) }).OrderBy(k => k, StringComparer.Ordinal),
+                Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
                 DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
                                                .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))
@@ -795,7 +797,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Every_Settings_column_shows_once_in_the_sections()
         {
-            List<string> shown = RebarXSettings.Sections.SelectMany(s => s.Rows).Where(r => !r.IsFixed).Select(r => r.Header).ToList();
+            List<string> shown = RebarXSettings.Sections.SelectMany(s => s.Rows).Where(r => !r.IsFixed)
+                .SelectMany(r => new[] { r.Header, r.UnitHeader }).Where(h => h != null).ToList();
             Assert.Equal(shown.Count, shown.Distinct(StringComparer.OrdinalIgnoreCase).Count());
             Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
                          shown.OrderBy(h => h, StringComparer.Ordinal));
@@ -1075,6 +1078,11 @@ namespace RebarX.UI.Tests
             string[] columns = RebarXTables.Settings.Columns.Select(c => c.Header).ToArray();
             List<DataGridView> sections = Sections(settings);
             List<string> rows = sections.SelectMany(Column).ToList();
+            string unitHeader = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit);
+            var projection = Row(sections, RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection));
+            var unit = Assert.IsAssignableFrom<DataGridViewComboBoxCell>(projection.Cells["Unit"]);
+            Assert.Equal(new[] { "d", "mm" }, unit.Items.Cast<string>());
+            rows.Add(unitHeader);
             Assert.Equal(new[] { RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap" },
                          rows.Where(r => !columns.Contains(r, StringComparer.OrdinalIgnoreCase)));
             Assert.Equal(columns.OrderBy(h => h, StringComparer.Ordinal),
@@ -1082,6 +1090,11 @@ namespace RebarX.UI.Tests
             foreach (string header in columns)
             {
                 string shown = table.Rows[0].Cells[header].FormattedValue as string ?? string.Empty;
+                if (header == unitHeader)
+                {
+                    Assert.Equal(string.IsNullOrEmpty(shown) ? "d" : shown, unit.Value);
+                    continue;
+                }
                 object value = Row(sections, header).Cells["Value"].Value;
                 // A TRUE or FALSE column is a box (#1556): ticked for the table's TRUE.
                 if (value is bool ticked) Assert.Equal(shown, ticked ? "TRUE" : "FALSE");

@@ -498,6 +498,10 @@ namespace mbi.platform.window
                     ColumnSpec spec = _editor.Schema.FindColumn(row.Header);
                     if (spec == null) throw new ArgumentException("The table " + _editor.Schema.TableId + " has no column '" + row.Header + "'.", nameof(sections));
                     if (!seen.Add(spec.Header)) throw new ArgumentException("Two rows name the column '" + spec.Header + "'.", nameof(sections));
+                    if (row.UnitHeader == null) continue;
+                    ColumnSpec unit = _editor.Schema.FindColumn(row.UnitHeader);
+                    if (spec.Type != ColumnType.Number || unit == null || unit.Type != ColumnType.Choice || !seen.Add(unit.Header))
+                        throw new ArgumentException("A number's unit needs its own choice column.", nameof(sections));
                 }
             }
             _record = new TableRecord(_editor, sections, _theme, _dpi, _themeApi) { Dock = DockStyle.Fill };
@@ -644,8 +648,9 @@ namespace mbi.platform.window
             {
                 foreach (DataGridViewRow line in grid.Rows)
                 {
-                    if (spec != null && !string.Equals(line.Cells[TableRecord.ColumnName].Value as string, spec.Header, StringComparison.Ordinal)) continue;
-                    Reveal(grid, grid.Columns[TableRecord.ValueName].Index, line.Index);
+                    bool unit = spec != null && line.Cells[TableRecord.UnitName].Tag == spec;
+                    if (!unit && spec != null && !string.Equals(line.Cells[TableRecord.ColumnName].Value as string, spec.Header, StringComparison.Ordinal)) continue;
+                    Reveal(grid, grid.Columns[unit ? TableRecord.UnitName : TableRecord.ValueName].Index, line.Index);
                     return TableGoTo.Shown;
                 }
             }

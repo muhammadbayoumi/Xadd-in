@@ -60,6 +60,7 @@ namespace RebarX.Core.Tests
                 { "Bar", "Bar" },
                 { "Pitch", "Pitch" },
                 { "Projection", "Projection" },
+                { "ProjectionUnit", "ProjectionUnit" },
                 { "Spacing", "Spacing" },
                 { "Pile", "Pile" },
                 { "X", "X" },
@@ -167,6 +168,7 @@ namespace RebarX.Core.Tests
                 { "BarsPastZoneChange", "None=0, OneLap=1, TypedLength=2" },
                 { "BundleLapStagger", "OnePointThreeLaps=0, OneLap=1" },
                 { "LapClearSpacing", "PairAsOneBar=0, EachBarAlone=1" },
+                { "ProjectionUnit", "BarDiameters=0, Millimetres=1" },
                 { "RingDistribution", "FromTopWithBottomRing=0, EvenWithBothEnds=1, FromTop=2" },
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
                 { "BarShapeReference", "Bs8666Of2020=0, Bs8666Of2005=1" },     // 2020 a new project's (#1555 -7963703376)

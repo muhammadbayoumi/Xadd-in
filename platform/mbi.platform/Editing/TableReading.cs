@@ -269,6 +269,9 @@ namespace mbi.platform.editing
             string wrongType = TypeProblem(spec, cell);
             if (wrongType != null)
             {
+                if (spec.NonNumericWarning != null)
+                    return new TableProblem(TableProblemKind.WrongType, TableRuleIds.WrongType, spec.NonNumericWarning,
+                                            header, key, sheetRow, warning: true);
                 return spec.Type == ColumnType.Choice
                     ? new TableProblem(TableProblemKind.NotAChoice, TableRuleIds.NotAChoice, wrongType, header, key, sheetRow)
                     : new TableProblem(TableProblemKind.WrongType, TableRuleIds.WrongType, wrongType, header, key, sheetRow);

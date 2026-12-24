@@ -416,15 +416,15 @@ namespace Platform.Tests.Window
                 table.FindForm().Controls.Add(other);
                 table.FindForm().Show();
                 TableEditor editor = table.Editor;
-                Assert.True(editor.Focus());
-                Application.DoEvents();
-                Assert.True(editor.SelectionShown);
+                for (int i = 0; i < 40 && !TakeFocus(table); i++) System.Threading.Thread.Sleep(50);
                 int star = editor.RowCount - 1;
                 int first = LeftOf(table, editor.Columns["Pile"]);
                 int second = LeftOf(table, editor.Columns["Length"]);
+                // The cursor is drawn only while the table holds the keys, which another test's window may take (#1934).
+                bool keys = true;
                 bool Words(int from, int to)
                 {
-                    using (Bitmap picture = Drawn(table)) return Inked(picture, table, star, from, to) > 0;
+                    using (Bitmap picture = keys ? DrawnFocused(table) : Drawn(table)) return Inked(picture, table, star, from, to) > 0;
                 }
 
                 editor.CurrentCell = editor.Rows[0].Cells["Pile"];
@@ -435,7 +435,7 @@ namespace Platform.Tests.Window
                 Assert.False(Words(second + 2, second + 40));
 
                 // On the next cell, which they run over: none before it, but the star where no column at the left has it.
-                Assert.True(DrawsTheRow(editor, () => editor.CurrentCell = editor.Rows[star].Cells["Length"]));
+                Assert.True(TakeFocus(table) && DrawsTheRow(editor, () => editor.CurrentCell = editor.Rows[star].Cells["Length"]));
                 Assert.False(Words(first + 30, second - 2));
                 Assert.Equal(!marks, Words(first + 6, first + 25));
 
@@ -445,15 +445,16 @@ namespace Platform.Tests.Window
                 Assert.True(Words(from, first + 40));
                 // Beside the left column's star, the words have none of their own: the one letter ends where it would begin.
                 if (marks) Assert.False(Words(first + 24, first + 40));
-                Assert.True(DrawsTheRow(editor, () => editor.BeginEdit(false)));
+                Assert.True(TakeFocus(table) && DrawsTheRow(editor, () => editor.BeginEdit(false)));
                 Assert.True(editor.IsCurrentCellInEditMode);
                 Assert.False(Words(from, first + 40));
-                Assert.True(DrawsTheRow(editor, () => { editor.CancelEdit(); editor.EndEdit(); }));
+                Assert.True(TakeFocus(table) && DrawsTheRow(editor, () => { editor.CancelEdit(); editor.EndEdit(); }));
                 Assert.True(Words(from, first + 40));
 
                 // Without the keys the cursor is not drawn, so it cuts nothing.
                 table.NewRowText = "New pile with words that run on past its first cell";
                 Assert.False(Words(second + 2, second + 40));
+                keys = false;
                 Assert.True(other.Focus());
                 Application.DoEvents();
                 Assert.False(editor.SelectionShown);

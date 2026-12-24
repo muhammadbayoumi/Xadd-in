@@ -150,7 +150,9 @@ namespace mbi.rebarx.ui
                 Row(PileTables.MinClearSpacing, "Default: MNL-66 drilled pier detail"),
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
-                Row(PileTables.Projection),
+                RecordRow.Column(RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection),
+                                 "Above pile cut-off, excluding embedment. Enter a number only. Choose d for bar diameters or mm for a fixed length. Blank = 0 mm.",
+                                 unitHeader: RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit)),
                 Row(PileTables.Embedment, EmbedmentSource),
                 // How far the bars that stop where a zone has fewer bars run past it (#1500): the engineer's, since the design
                 // drawing sets where a bar is no longer needed and its anchorage past it (#1494; ACI 318-19 §9.7.3.3).

@@ -165,6 +165,30 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Typing_a_projection_with_its_unit_warns_and_leaves_the_stored_number_unchanged()
+        {
+            var store = new Store();
+            store.Tables.SetCell(PileTables.Settings, Sheet.HeaderRow + 1, "Bar projection", CellValue.FromNumber(40));
+            With(store, rig =>
+            {
+                TableView settings = rig.Open(RebarXContent.SettingsPage).Single();
+                DataGridViewRow row = Descendants(settings).OfType<DataGridView>().Where(g => g != Grid(settings))
+                    .SelectMany(g => g.Rows.Cast<DataGridViewRow>()).Single(r => (string)r.Cells["Column"].Value == "Bar projection");
+                DataGridView grid = row.DataGridView;
+                grid.CurrentCell = row.Cells["Value"];
+                Assert.True(grid.BeginEdit(true));
+                grid.EditingControl.Text = "40d";
+                grid.NotifyCurrentCellDirty(true);
+                grid.CurrentCell = row.Cells["Unit"];
+                Assert.Same(row.Cells["Unit"], grid.CurrentCell);
+                Assert.Contains("Choose d or mm", row.Cells["Value"].ToolTipText);
+                Assert.Equal("40", row.Cells["Value"].Value);
+                Assert.Equal(CellValue.FromNumber(40), store.Tables.Read(RebarXTables.Settings).Snapshot.Rows[0]["Bar projection"]);
+                Assert.Equal(0, store.Tables.Calls);
+            });
+        }
+
+        [Fact]
         public void FirstWrite_ShowsTheUndoNotice_Once()
         {
             var store = new Store();
