@@ -73459,6 +73459,18 @@
        "count": 14,
        "clear": 83.13576626960977,
        "minimum": 100.0,
+       "from": 8080.0,
+       "to": 8800.0
+      }
+     },
+     {
+      "rule": "S-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "count": 14,
+       "clear": 83.13576626960977,
+       "minimum": 100.0,
        "from": 10000,
        "to": 18000
       }
@@ -73804,6 +73816,18 @@
        "count": 20,
        "clear": 56.71499666791766,
        "minimum": 100.0,
+       "from": 8080.0,
+       "to": 8800.0
+      }
+     },
+     {
+      "rule": "S-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "count": 20,
+       "clear": 56.71499666791766,
+       "minimum": 100.0,
        "from": 10000,
        "to": 18000
       }
@@ -74141,6 +74165,18 @@
      }
     ],
     "issues": [
+     {
+      "rule": "S-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "count": 21,
+       "clear": 44.932948964992946,
+       "minimum": 100.0,
+       "from": 8080.0,
+       "to": 8800.0
+      }
+     },
      {
       "rule": "S-01",
       "severity": "Warning",

@@ -57,15 +57,16 @@ namespace RebarX.UI.Tests
             AssertDot(bars[12], -0.405, 0, 0.02, Bar1, "bar", "P1-01");
         }
 
-        private static PileSchedule RisingCount(bool cutLap, AddedBarsStart start = AddedBarsStart.OneLapAbove,
-                                                double minimum = 100, bool show = true)
+        private static PileSchedule RisingCount(double spiralChange = 0, AddedBarsStart start = AddedBarsStart.OneLapAbove,
+                                               double minimum = 100, bool show = true)
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 40, minimum, addedBarsStart: start, projection: 40, showLapSections: show),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, 18000, 14, 32) },
-                cutLap ? new[] { new SpiralZoneRow(0, "P1", 0, 10720, 16, 150), new SpiralZoneRow(1, "P1", 10720, 18000, 16, 125) }
-                       : new[] { new SpiralZoneRow(0, "P1", 0, 18000, 16, 150) },
+                spiralChange > 0 ? new[] { new SpiralZoneRow(0, "P1", 0, spiralChange, 16, 150),
+                                           new SpiralZoneRow(1, "P1", spiralChange, 18000, 16, 125) }
+                                 : new[] { new SpiralZoneRow(0, "P1", 0, 18000, 16, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>());
             return PileSchedule.Build(project);
         }
@@ -80,7 +81,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Lap_detail_shows_the_tightest_stretch_after_the_four_singles_start_without_a_short_bar()
         {
-            var schedule = RisingCount(false, AddedBarsStart.AtZoneTop);
+            var schedule = RisingCount(start: AddedBarsStart.AtZoneTop);
             var type = Assert.Single(schedule.Types);
             Assert.All(type.Lines.Skip(10), line =>
             {
@@ -106,12 +107,103 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Lap_detail_does_not_duplicate_a_cut_in_a_zone_wholly_inside_the_lap()
         {
-            var type = RisingCount(true).Types.Single();
+            var type = RisingCount(10720).Types.Single();
             var cuts = PileSections.CutsOf(type);
             Assert.Equal(3, cuts.Count);
             Assert.True(Assert.Single(cuts, c => c.At > 8800 && c.At < 10720).AtLap);
-            Assert.True(Assert.Single(PileSections.CutsOf(RisingCount(true, show: false).Types.Single()),
+            Assert.True(Assert.Single(PileSections.CutsOf(RisingCount(10720, show: false).Types.Single()),
                 c => c.At > 8800 && c.At < 10720).AtLap);
+        }
+
+        [Fact]
+        public void A_bundle_inheriting_uneven_places_checks_the_gap_drawn_between_pairs()
+        {
+            var schedule = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 10000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 10, 32), new LongitudinalZoneRow(1, "P1", 3000, 6000, 14, 32),
+                        new LongitudinalZoneRow(2, "P1", 6000, 10000, 28, 32, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10000, 16, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 10000, 20, 2000) }, Array.Empty<PileRow>()));
+            var type = schedule.Types.Single();
+            var cut = PileSections.CutsOf(type).Last();
+            var gaps = MeasuredGaps(Dots(SectionScene.Draw(type, cut, "v1"), "bar.1"));
+            Assert.Equal(14, gaps.Count(g => Math.Abs(g) < 1e-6));
+            double gap = gaps.Where(g => g > 1e-6).Min();
+            Assert.Equal(82.7, gap, 1);
+            Assert.Equal(gap, type.Zones[2].ClearSpacing.Value, 6);
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data["from"] == "6000");
+        }
+
+        private static PileTypeSchedule RiseThenFall(double stop)
+        {
+            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, stop, 14, 32),
+                        new LongitudinalZoneRow(2, "P1", stop, 18000, 10, 32) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 16, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>())).Types.Single();
+        }
+
+        [Fact]
+        public void Stopping_added_lines_later_keeps_the_earlier_lap_pairs_in_place()
+        {
+            var type = RiseThenFall(14000);
+            var cut = Assert.Single(PileSections.CutsOf(type), c => c.AtLap);
+            var bars = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
+            Assert.Equal(67.3, MeasuredGaps(bars).Where(g => g > 1e-6).Min(), 1);
+            // The detail collapses stock laps on a single run. Compare the four added lines
+            // with their positions at the same depth when they continue to the toe.
+            var control = RisingCount(start: AddedBarsStart.AtZoneTop).Types.Single();
+            double[] Added(PileTypeSchedule pile) => DetailParts.BarsAt(pile, cut.At)
+                .Where(b => b.Bar.From == 10000).Select(b => b.X).OrderBy(x => x).ToArray();
+            Assert.Equal(4, Added(control).Length);
+            Assert.Equal(Added(control), Added(type));
+        }
+
+        [Fact]
+        public void Toe_bars_that_reach_the_bottom_keep_their_section_coordinates()
+        {
+            var type = RiseThenFall(17600);
+            var bottom = Dots(SectionScene.Draw(type, PileSections.CutsOf(type).Last(), "v1"), "bar.1");
+            Scene toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
+            var bars = Layer(toe, "toe.bar.32").Primitives.OfType<Polyline>().Where(p => p.Points.Last().Y == -18);
+            Assert.Equal(bottom.Select(b => Math.Round(b.Point.X, 6)).Distinct().OrderBy(x => x),
+                         bars.Select(b => Math.Round(b.Points.Last().X, 6)).Distinct().OrderBy(x => x));
+        }
+
+        [Fact]
+        public void Close_lap_and_ordinary_letters_stay_legible_on_both_sides_of_the_elevation()
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10710, 10, 32), new LongitudinalZoneRow(1, "P1", 10710, 18000, 14, 32) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10800, 16, 150), new SpiralZoneRow(1, "P1", 10800, 18000, 16, 125) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>())).Types.Single();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), up = RebarXSheet2.ElevationExaggeration(type);
+            Scene scene = ElevationScene.Draw(type, "v1", up, null, ratio);
+            var letters = Layer(scene, "annotation").Primitives.OfType<Label>().Where(l => l.Text == "B" || l.Text == "C").ToList();
+            Assert.Equal(4, letters.Count);
+            foreach (var side in letters.GroupBy(l => l.Alignment))
+                Assert.True((side.Max(t => t.Anchor.Y) - side.Min(t => t.Anchor.Y)) * 1000 * up / ratio >= 3.5);
+            foreach (double level in new[] { 10710d, 10800d })
+                Assert.All(letters, l => Assert.True(Math.Abs(l.Anchor.Y * 1000 + level) * up / ratio >= 3.5));
+            Assert.Equal(new[] { 10715d, 10755d }, PileSections.CutsOf(type).Skip(1).Take(2).Select(c => c.At));
+        }
+
+        [Fact]
+        public void A_forced_cut_before_added_bars_does_not_hide_the_tightest_lap_detail()
+        {
+            var type = RisingCount(9000, AddedBarsStart.AtZoneTop).Types.Single();
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(new[] { 4500d, 9500d, 10360d, 14000d }, cuts.Select(c => c.At));
+            var forced = At(cuts, 1, "B", 9500);
+            var detail = At(cuts, 2, "C", 10360);
+            Assert.True(forced.AtLap && detail.AtLap);
+            Assert.Equal(20, Dots(SectionScene.Draw(type, forced, "v1"), "bar.1").Length);
+            var markers = Dots(SectionScene.Draw(type, detail, "v1"), "bar.1");
+            Assert.Equal(24, markers.Length);
+            Assert.Equal(67.3, MeasuredGaps(markers).Where(g => g > 1e-6).Min(), 1);
         }
 
         [Theory]
@@ -120,7 +212,7 @@ namespace RebarX.UI.Tests
         [InlineData(AddedBarsStart.OneLapAbove, 100, true)]
         public void Lap_detail_needs_a_change_in_places_or_a_spacing_warning(AddedBarsStart start, double minimum, bool detail)
         {
-            var type = RisingCount(false, start, minimum).Types.Single();
+            var type = RisingCount(0, start, minimum).Types.Single();
             var cuts = PileSections.CutsOf(type);
             Assert.Equal(detail ? 3 : 2, cuts.Count);
             Assert.Equal(detail, cuts.Any(c => c.AtLap));
@@ -137,7 +229,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_section_inside_the_lap_matches_the_smallest_measured_gap_between_pairs()
         {
-            var schedule = RisingCount(true);
+            var schedule = RisingCount(10720);
             var type = schedule.Types.Single();
             var cut = Assert.Single(PileSections.CutsOf(type), c => c.At == 10360);
             var markers = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
@@ -151,7 +243,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Added_bars_keep_the_original_coordinates_and_the_drawn_clearance_matches_S01()
         {
-            var type = RisingCount(false).Types.Single();
+            var type = RisingCount().Types.Single();
             var cuts = Cuts(type);
             Marker[] upper = Dots(SectionScene.Draw(type, At(cuts, 0, "A", 5000), "v1"), "bar.1");
             Marker[] lower = Dots(SectionScene.Draw(type, At(cuts, 1, "B", 14000), "v1"), "bar.1");

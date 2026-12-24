@@ -75,6 +75,29 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Joined_additions_check_the_actual_bars_across_intermediate_zones()
+        {
+            var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart)
+                .WithLongitudinal(0, 11000, 10, 32, 11000, 14000, 14, 32, 14000, 18000, 18, 32);
+            var schedule = input.Build();
+            var type = schedule.Types.Single();
+            Assert.Equal(14, type.LongitudinalZones[1].Count);
+            Assert.Equal(18, type.Lines.Count(l => l.Bars.Any(b => b.From < 12500 && b.To > 12500)));
+            Assert.Equal(83.1, type.Zones[1].ClearSpacing.Value, 1);
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data["from"] == "11000"
+                && i.Data["to"] == "14000" && i.Data["count"] == "18");
+        }
+
+        [Fact]
+        public void Matching_checks_the_extra_length_outside_the_joint_before_the_zone_top()
+        {
+            var schedule = Pile(10, 14, AddedBarsStart.AtLowerCageStart)
+                .WithLongitudinal(0, 15000, 10, 32, 15000, 18000, 14, 32).Build();
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data["from"] == "10720"
+                && i.Data["to"] == "15000" && !i.Data.ContainsKey("lap"));
+        }
+
+        [Fact]
         public void A_second_increase_uses_the_remaining_wide_gaps()
         {
             var input = Pile(10, 14, AddedBarsStart.AtZoneTop);
@@ -91,7 +114,9 @@ namespace RebarX.Core.Tests
             input.Preferences = new PilePreferences(12000, 60, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
                                                    projection: 40, maxLiftedCageLength: 12000, maxAggregateSize: 20);
             var checks = input.Build().Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
-            Assert.Equal("100", Assert.Single(checks, i => !i.Data.ContainsKey("lap")).Data["minimum"]);
+            var outside = checks.Where(i => !i.Data.ContainsKey("lap")).ToArray();
+            Assert.Equal(new[] { "8080", "10000" }, outside.Select(i => i.Data["from"]));
+            Assert.All(outside, i => Assert.Equal("100", i.Data["minimum"]));
             Assert.Equal("80", Assert.Single(checks, i => i.Data.ContainsKey("lap")).Data["minimum"]);
         }
     }

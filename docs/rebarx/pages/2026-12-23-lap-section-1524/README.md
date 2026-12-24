@@ -57,8 +57,9 @@ The owner also asked for a switch in Settings, on by default. The drawing follow
 2. **Show lap sections** is on by default, including for a missing or blank value. Add a detail when
    S-01 flags the lap or the number of occupied bar positions changes within the lap.
 3. Use the midpoint of the stretch with the tightest gap. Label the section **AT LAP** and use the
-   same depth and letter on the elevation, in the window and on the sheet. Avoid repeating a lap
-   already represented by a forced section.
+   same depth and letter on the elevation, in the window and on the sheet. A forced section
+   replaces this detail only if it crosses that tightest stretch. When letters would overlap,
+   move the letters with short leaders and keep the marks at their true depths.
 4. Turning the option off hides additional details. The ordinary cuts, spacing checks, bar lengths
    and quantities follow the same rules in either setting.
 

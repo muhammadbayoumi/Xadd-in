@@ -762,7 +762,10 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.True(schedule.IsComplete, Expect.Describe(schedule));
-            Assert.Equal(810 * Math.Sin(Math.PI / 24) - 20, Number(Expect.Single(schedule, PileRules.ClearSpacing), "clear"), 9);
+            var warnings = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToArray();
+            Assert.Equal(from < 6000 ? new[] { (from, 6000d), (6000d, 12000d) } : new[] { (6000d, 12000d) },
+                         warnings.Select(i => (Number(i, "from"), Number(i, "to"))));
+            Assert.All(warnings, i => Assert.Equal(810 * Math.Sin(Math.PI / 24) - 20, Number(i, "clear"), 9));
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)(12000 - from), 4, from, 12000.0) }, Lines(schedule));
             Assert.Equal(new[] { (6, 0.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
@@ -1785,7 +1788,7 @@ namespace RebarX.Core.Tests
             yield return new object[] { "stock", Input.With(stock: double.NaN, minimum: 150), new[] { 0.0, 12000, 16 },
                                         PileRules.ValueImpossible, false, new[] { sixteen } };
             yield return new object[] { "count", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 16.5 },
-                                        PileRules.ValueImpossible, false, new[] { sixteen, 810 * Math.Sin(Math.PI / 32) - 20 } };
+                                        PileRules.ValueImpossible, false, new[] { 810 * Math.Sin(Math.PI / 32) - 20, 810 * Math.Sin(Math.PI / 32) - 20 } };
             yield return new object[] { "count refused", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 0 },
                                         PileRules.ValueImpossible, true, new[] { sixteen } };
             yield return new object[] { "lap refused", Input.With(lapLong: 250, minimum: 150), new[] { 0.0, 12000, 16 },

@@ -1033,7 +1033,7 @@ def gap_between_places(turns, inside, groups):
     return min(distances)
 
 
-def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, layouts=None):
+def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, layouts=None, changed_places=False):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
     more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
     stopped), they are lapped. Over
@@ -1080,10 +1080,12 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
                 layouts.setdefault(n, []).append((a, positions))
             previous = n
         if not lapped:
-            if occupied is not None and 2 <= len(at) < n_bars:
+            if occupied is not None and positions and len(positions) == n and n >= 2:
+                occupied.append((a, b, gap_between_places(positions, Di, [at[k] for k in sorted(at)]), n_bars))
+            elif occupied is not None and changed_places and 2 <= len(at) < n_bars:
                 widths = [sum(bars) for bars in at.values()]
                 pair = max(x + y for x, y in zip(widths, widths[1:] + widths[:1]))
-                occupied.append((a, b, (Di - largest) * math.sin(math.pi / len(widths)) - pair / 2))
+                occupied.append((a, b, (Di - largest) * math.sin(math.pi / len(widths)) - pair / 2, n_bars))
             if lap:
                 laps.append(lap)
             lap = None
@@ -1700,7 +1702,7 @@ def schedule(case, suggest=True, rise=None):
             aggregate = s.get("maxAggregateSize") or 0
             lap_limit = 80 if minimum == 100 and 0 < aggregate <= 20 else minimum
             laps_found = lap_spacing(chains, Di, stock, main, lap_limit, s["lapClearSpacing"], mark,
-                                     occupied if changed_places else None, layouts)
+                                     occupied, layouts, changed_places)
         # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
         # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds). A bundled zone's
         # spacing is between its places, less the bundle's width (#1501).
@@ -1716,10 +1718,10 @@ def schedule(case, suggest=True, rise=None):
                     if turns:
                         clear = gap_between_places(turns, Di, [[z["bar"]]] * n)
                 first, last = z["from"], z["to"]
-                for start, stop, actual in occupied:
+                for start, stop, actual, count in occupied:
                     a, b = max(z["from"], start), min(z["to"], stop)
                     if a < b - TOL and actual < clear - TOL:
-                        clear, first, last = actual, a, b
+                        clear, first, last, n = actual, a, b, count
                 if clear < minimum - TOL or clear <= TOL:
                     issues.append(issue("S-01", "Warning" if clear > TOL else "Error", type=mark, count=n, clear=clear, minimum=minimum,
                                         **({"bundle": bundle} if bundle > 1 else {}),

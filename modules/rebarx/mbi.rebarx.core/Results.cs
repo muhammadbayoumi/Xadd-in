@@ -502,12 +502,19 @@ namespace mbi.rebarx.core
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
     public sealed class CageLap
     {
-        internal CageLap(double from, double to, double? sectionAt)
+        private readonly double _tightestFrom, _tightestTo;
+
+        internal CageLap(double from, double to, double tightestFrom, double tightestTo, bool detail)
         {
             From = from;
             To = to;
-            SectionAt = sectionAt;
+            _tightestFrom = tightestFrom;
+            _tightestTo = tightestTo;
+            if (detail && tightestTo > tightestFrom) SectionAt = (tightestFrom + tightestTo) / 2;
         }
+
+        /// <summary>True where a forced cut already shows the same bars as the requested detail.</summary>
+        public bool ShowsTightestGap(double at) => _tightestFrom < at && at < _tightestTo;
 
         /// <summary>Depth of the tightest stretch to detail, mm below cut-off. Null for a lap without a detail.</summary>
         public double? SectionAt { get; }

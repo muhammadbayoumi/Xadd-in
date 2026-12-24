@@ -270,10 +270,10 @@ namespace RebarX.Core.Tests
                 { "projection-head-overlap", 110 },
                 { "projection-head-return", 94 },
                 { "projection-head-third", 93 },
-                { "spacing-10-14", 176 },
+                { "spacing-10-14", 177 },
                 { "spacing-lower-cage", 160 },
-                { "spacing-10-21", 176 },
-                { "spacing-13-20", 176 },
+                { "spacing-10-21", 177 },
+                { "spacing-13-20", 177 },
                 { "spacing-aggregate-20", 142 },
                 { "spacing-aggregate-25", 143 },
             };

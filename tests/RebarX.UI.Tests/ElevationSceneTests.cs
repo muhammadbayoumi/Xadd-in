@@ -169,7 +169,9 @@ namespace RebarX.UI.Tests
             var returning = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
                 Spiral, Rings);
-            Assert.Equal(PileRules.ClearSpacing, Assert.Single(Cutting.ButNotices(returning.Issues)).RuleId);
+            var warnings = Cutting.ButNotices(returning.Issues);
+            Assert.Equal(new[] { "7200", "8000" }, warnings.Select(i => i.Data["from"]));
+            Assert.All(warnings, i => Assert.Equal(PileRules.ClearSpacing, i.RuleId));
             PileTypeSchedule two = Assert.Single(returning.Types);
             Scene sameSpan = ElevationScene.Draw(two, "v1");
             AssertLayers(sameSpan, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),

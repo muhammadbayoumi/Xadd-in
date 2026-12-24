@@ -75,6 +75,9 @@ namespace mbi.rebarx.core
             return list[lo].Turns;
         }
 
+        /// <summary>Whether the cut has fixed positions inherited from a change in the number of bars.</summary>
+        public bool HasFixedPositions(double at, int count) => TurnsAt(at, count) != null;
+
         /// <summary>Centre angle of an occupied place in radians at a cut, measured from the positive x axis.</summary>
         public double AngleAt(double at, int index, int count)
         {

@@ -80,8 +80,7 @@ namespace mbi.rebarx.ui.drawing
             var dots = roles.ToDictionary(role => role, role => new List<Primitive>());
             IReadOnlyDictionary<double, string> rolesBySize = PileRoles.BarRolesBySize(type);
             // The bars of a bundle share one place (CageBar.Place, #1501), so a zone of 13×2 bars has 13 of them.
-            List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At))
-                                                 .GroupBy(bar => bar.Place).Select(here => here.ToList()).ToList();
+            var held = PlacesAt(type, cut.At, type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At)));
             for (int k = 0; k < held.Count; k++)
                 AddBars(dots, type, rolesBySize, held[k], type.Layout.AngleAt(cut.At, k, held.Count));
 
@@ -208,6 +207,16 @@ namespace mbi.rebarx.ui.drawing
                 var centre = new Point2(Metres(radius * Math.Cos(angle)), Metres(radius * Math.Sin(angle)));
                 dots[role].Add(new Marker(new EntityRef(PileEntities.Bar, bar.Mark), centre, MarkerKind.Dot, Metres(bar.Bar), SizeUnit.World, role));
             }
+        }
+
+        // Stopping a line can change the schedule's order. Only the nonuniform layout
+        // assigns a specific angle to a place. Keep the original order on uniform circles.
+        internal static List<List<CageBar>> PlacesAt(PileTypeSchedule type, double at, IEnumerable<CageBar> bars)
+        {
+            var held = bars.GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
+            if (type.Layout.HasFixedPositions(at, held.Count))
+                held.Sort((a, b) => a[0].Place.CompareTo(b[0].Place));
+            return held;
         }
 
         /// <summary>

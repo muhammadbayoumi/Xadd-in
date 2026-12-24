@@ -119,11 +119,11 @@ namespace mbi.rebarx.ui.drawing
                 positions.Add(OrdinaryCut(start, end, laps));
             }
 
-            // #1692: only the extra detail is optional. A zone entirely inside this lap already
-            // has a section there. Keep the elevation, the window and both sheets in the same order.
+            // A forced cut can lie in the same lap but above the added bars. Only reuse a cut
+            // that shows the actual stretch with the smallest gap.
             foreach (var lap in laps)
                 if (lap.SectionAt.HasValue && lap.SectionAt.Value > 0 && lap.SectionAt.Value < cageLength
-                    && !positions.Any(p => p.AtLap && lap.From <= p.At && p.At <= lap.To))
+                    && !positions.Any(p => p.AtLap && lap.ShowsTightestGap(p.At)))
                     positions.Add((lap.SectionAt.Value, true));
 
             var cuts = positions.OrderBy(p => p.At).Select((p, i) => new SectionCut(ColumnLetter(i), p.At,
