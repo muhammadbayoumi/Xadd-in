@@ -497,11 +497,14 @@ namespace Platform.Tests.Hosting
                 List<int> taken = Type("7");
                 taken.AddRange(Press(Keys.Tab));
                 taken.AddRange(Type("1A"));
+                // The letter on that key depends on the keyboard layout. Tab must keep exactly what was typed.
+                string refused = grid.EditingControl.Text;
+                Assert.Matches(@"^1\p{L}$", refused);
                 taken.AddRange(Press(Keys.Tab));
                 Assert.Empty(taken);
                 Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
                 Assert.True(grid.IsCurrentCellInEditMode);
-                Assert.Equal("1a", grid.EditingControl.Text);
+                Assert.Equal(refused, grid.EditingControl.Text);
             }, table => table.AddDerived(Twice()));
         }
 
@@ -724,6 +727,65 @@ namespace Platform.Tests.Hosting
         }
 
         [Theory]
+        [InlineData(2, false)]
+        [InlineData(40, false)]
+        [InlineData(40, true)]
+        public void Wheel_after_Escape_scrolls_the_table_without_picking_an_item(int count, bool fixedChoices)
+        {
+            TableSchema schema = fixedChoices ? Plans : Piles;
+            string column = fixedChoices ? "On key plan" : "Length";
+            CellValue before = fixedChoices ? CellValue.FromText("No") : CellValue.FromNumber(12);
+            var rows = Enumerable.Range(1, count).Select(i => new[] { CellValue.FromText("P" + i), before }).ToArray();
+            WithTableInShell(rows, (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, column);
+                Press(Keys.F4);
+                var box = Assert.IsType<TableChoiceBox>(grid.EditingControl);
+                Assert.True(box.DroppedDown);
+                Press(Keys.Escape);
+                Assert.False(box.DroppedDown);
+                string text = box.Text;
+
+                WheelDown(box);
+                Assert.Equal(text, box.Text);
+                if (count > 2 && SystemInformation.MouseWheelScrollLines != 0)
+                    Assert.True(grid.FirstDisplayedScrollingRowIndex > 0);
+                Press(Keys.Tab);
+                Assert.Equal(before, grid.Rows[0].Cells[column].Value);
+                Assert.Equal(before, store.Read(schema).Snapshot.Rows[0][column]);
+            }, table =>
+            {
+                if (!fixedChoices) table.SetList(column, Bars, v => v + " is not a bar size.");
+            }, schema);
+        }
+
+        [Fact]
+        public void Wheel_keeps_the_bar_size_being_typed_and_Tab_stores_it()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                var box = Assert.IsType<TableChoiceBox>(grid.EditingControl);
+                Assert.False(box.DroppedDown);
+                WheelDown(box);
+                Assert.Equal("28", box.Text);
+                Press(Keys.Tab);
+                Assert.Equal(CellValue.FromNumber(28), store.Read(Piles).Snapshot.Rows[0]["Length"]);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        private static void WheelDown(ComboBox box)
+        {
+            const int WM_MOUSEWHEEL = 0x020A;
+            Point p = box.PointToScreen(new Point(5, 5));
+            Assert.True(PostMessage(box.Handle, WM_MOUSEWHEEL, (IntPtr)(-120 << 16), (IntPtr)((p.Y << 16) | (p.X & 0xffff))));
+            PumpLikeExcel();
+        }
+
+        [Theory]
         [InlineData(new[] { Keys.F4, Keys.Down }, "12")] // an item chosen in the list, then cancelled
         [InlineData(new[] { Keys.F4 }, "12")]
         [InlineData(new[] { Keys.F4, Keys.D2, Keys.D5 }, "12")] // typed over the open list
@@ -934,6 +996,7 @@ namespace Platform.Tests.Hosting
                 Assert.Equal("20", box.Text);
                 Press(Keys.Enter);
                 Assert.Equal(CellValue.FromNumber(20), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(20), store.Read(Piles).Snapshot.Rows[0]["Length"]);
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
