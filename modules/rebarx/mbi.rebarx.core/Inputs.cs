@@ -141,10 +141,12 @@ namespace mbi.rebarx.core
         public const string KeyPlanPiles = "KeyPlanPiles";
 
         /// <summary>
-        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters
+        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in the selected unit
         /// (#788 item 3).
         /// </summary>
         public const string Projection = "Projection";
+        /// <summary>The unit selected for the main bars' projection into the cap.</summary>
+        public const string ProjectionUnit = "ProjectionUnit";
 
         /// <summary>
         /// Column: how far every pile's head enters its cap, mm, typed once in Settings: the cap's soffit is the cut-off less
@@ -488,6 +490,15 @@ namespace mbi.rebarx.core
         FromTop = 2,
     }
 
+    /// <summary>How the projection of a main bar into the pile cap is measured.</summary>
+    public enum ProjectionUnit
+    {
+        /// <summary>A multiple of each bar's diameter, including in older workbooks.</summary>
+        BarDiameters = 0,
+        /// <summary>A fixed length for every diameter.</summary>
+        Millimetres = 1,
+    }
+
     /// <summary>
     /// What joins the spirals of two cages where they meet (#1222, the owner's answers, issuecomment-7890875539 and
     /// -7891110755). In each the upper cage's spiral reaches the foot of its main bars, and the lower cage's starts there.
@@ -717,7 +728,7 @@ namespace mbi.rebarx.core
         /// takes it.
         /// </param>
         /// <param name="projection">
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters; NaN when
+        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in the selected unit; NaN when
         /// blank, which projects nothing.
         /// </param>
         /// <param name="embedment">
@@ -755,6 +766,7 @@ namespace mbi.rebarx.core
         /// </param>
         /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
+        /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
@@ -778,7 +790,8 @@ namespace mbi.rebarx.core
                                double barsPastZoneChangeLength = double.NaN,
                                BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps,
                                double maxLiftedCageLength = double.NaN,
-                               SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap)
+                               SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
+                               ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -795,6 +808,7 @@ namespace mbi.rebarx.core
             KeyPlanPiles = keyPlanPiles;
             Cover = cover;
             Projection = projection;
+            ProjectionUnit = projectionUnit;
             Embedment = embedment;
             BottomCover = bottomCover;
             CslTubeDiameter = cslTubeDiameter;
@@ -997,12 +1011,17 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
-        /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
-        /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
-        /// bars again (#344).
+        /// Projection above the cut-off in the selected unit. A blank (NaN) projects nothing.
         /// </summary>
         public double Projection { get; internal set; }
+
+        /// <summary>The project-wide unit for the main bars' projection.</summary>
+        public ProjectionUnit ProjectionUnit { get; internal set; }
+
+        /// <summary>Extension in mm for a bar reaching the cut-off, before stock cutting or rounding.</summary>
+        internal double ProjectionInMm(double diameter) =>
+            double.IsNaN(Projection) || diameter <= 0 ? 0 :
+            ProjectionUnit == ProjectionUnit.Millimetres ? Projection : Projection * diameter;
 
         /// <summary>
         /// How far every pile's head enters its cap, mm (#788, issuecomment-7836615841): the cap's soffit is the cut-off less

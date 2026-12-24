@@ -71,6 +71,7 @@ namespace mbi.platform.window
             // A view disposed detaches, so the service never holds a disposed grid through its events.
             _view.Disposed += OnViewDisposed;
             FollowReadOnly();
+            _view.Record?.RefreshUnitAccess();
         }
 
         /// <summary>
@@ -131,6 +132,7 @@ namespace mbi.platform.window
             _view.HandleCreated -= OnHandleCreated;
             _view.HandleCreated -= OnHandleCreatedLater;
             _view.Disposed -= OnViewDisposed;
+            if (!_view.IsDisposed) _view.Record?.RefreshUnitAccess();
             _later.Clear();
         }
 
