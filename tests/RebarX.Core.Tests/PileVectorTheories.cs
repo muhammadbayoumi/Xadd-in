@@ -134,7 +134,7 @@ namespace RebarX.Core.Tests
                 { "bundle-first-bar-whole-run-over-stock", 173 },   // K-06 on a folded run: first with the whole bars, no full
                 { "bundle-beside-a-size-lap", 185 },     // #1709's review: the first bars' lap at a size change counts
                 { "bundle-from-the-top-beside-a-size-lap", 184 },
-                { "bundle-beside-a-bar-that-comes-back", 214 },     // and the third bars' lap where they come back
+                { "bundle-beside-a-bar-that-comes-back", 200 },     // #1716: the third bars now continue
                 { "bundle-beside-a-bar-back-after-a-gap", 198 },     // with a gap between its runs there is no lap
                 { "bundle-comes-back-beside-itself", 305 },     // a bar's own laps do not count against it
                 { "bundle-first-bar-all-lap", 222 },     // no first bar shorter than its lap
@@ -146,8 +146,8 @@ namespace RebarX.Core.Tests
                 { "rising-count", 190 },
                 { "size-change", 158 },
                 { "size-change-options", 216 },
-                { "laps-and-spacing", 436 },
-                { "laps-each-bar-alone", 436 },
+                { "laps-and-spacing", 404 },
+                { "laps-each-bar-alone", 404 },
                 { "rings-even", 229 },
                 { "rings-from-top", 229 },
                 { "head-zones-in-the-top-75", 326 },     // #1561: a first zone that ends above, at and just below 75
@@ -246,6 +246,30 @@ namespace RebarX.Core.Tests
                 { "cages-short-zone", 222 },
                 { "cages-short-zone-low-limit", 190 },
                 { "warned-thin-spiral", 94 },
+                { "return-AtZoneTop-500-1", 111 },
+                { "return-AtZoneTop-500-2", 143 },
+                { "return-AtZoneTop-1000-1", 142 },
+                { "return-AtZoneTop-1000-2", 190 },
+                { "return-AtZoneTop-1500-1", 142 },
+                { "return-AtZoneTop-1500-2", 190 },
+                { "return-OneLapAbove-500-1", 111 },
+                { "return-OneLapAbove-500-2", 143 },
+                { "return-OneLapAbove-1000-1", 111 },
+                { "return-OneLapAbove-1000-2", 143 },
+                { "return-OneLapAbove-1500-1", 111 },
+                { "return-OneLapAbove-1500-2", 143 },
+                { "return-OneLapAbove-2000-1", 142 },
+                { "return-OneLapAbove-2000-2", 190 },
+                { "return-third-bar", 209 },
+                { "projection-automatic", 93 },
+                { "projection-fixed", 92 },
+                { "projection-grades", 93 },
+                { "projection-zero", 92 },
+                { "projection-head-extra", 94 },
+                { "projection-head-mixed", 109 },
+                { "projection-head-overlap", 110 },
+                { "projection-head-return", 94 },
+                { "projection-head-third", 93 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -326,7 +350,8 @@ namespace RebarX.Core.Tests
                                             barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"),
                                             bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps),
                                             maxLiftedCageLength: Number(s, "maxLiftedCageLength"),
-                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap));
+                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap),
+                                            projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

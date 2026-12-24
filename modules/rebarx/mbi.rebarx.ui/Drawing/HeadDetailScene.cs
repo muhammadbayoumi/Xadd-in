@@ -248,10 +248,10 @@ namespace mbi.rebarx.ui.drawing
             var positions = atCutOff.ToDictionary(b => b.Bar, b => b.X);
             foreach (CageLine line in type.Lines)
             {
-                CageBar crossing = line.Bars.FirstOrDefault(positions.ContainsKey);
-                if (crossing == null) continue;
+                if (!line.Bars.Any(b => b.To < 0)) continue;
+                var byRun = line.Bars.Where(positions.ContainsKey).ToDictionary(b => b.Run, b => positions[b]);
                 foreach (CageBar bar in line.Bars)
-                    if (bar.Run == crossing.Run && bar.To < 0) pieces.Add((bar, positions[crossing]));
+                    if (bar.To < 0 && byRun.TryGetValue(bar.Run, out double x)) pieces.Add((bar, x));
             }
             return pieces;
         }

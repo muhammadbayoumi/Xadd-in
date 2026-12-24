@@ -186,7 +186,7 @@ namespace mbi.rebarx.ui
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
                     Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
                     Number(setting(PileTables.Cover)),
-                    Number(setting(PileTables.Projection)),
+                    Projection(setting(PileTables.Projection)),
                     Number(setting(PileTables.Embedment)),
                     Number(setting(PileTables.BottomCover)),
                     barsPastZoneChange: Option<BarsPastZoneChange>(PileTables.BarsPastZoneChange, setting),
@@ -476,6 +476,9 @@ namespace mbi.rebarx.ui
             RebarXTables.IsLeftOut(table, column) ? CellValue.Empty : row[RebarXTables.HeaderOf(table, column)];
 
         private static double Number(CellValue cell) => cell.Kind == CellKind.Number ? cell.Number : double.NaN;
+
+        // A real blank requests Ld. A rejected text entry has its own warning and a zero fallback (#1900).
+        private static double Projection(CellValue cell) => cell.IsBlank ? double.NaN : cell.Kind == CellKind.Number ? cell.Number : 0;
 
         // Bars per bundle: a blank is single bars, which the core reads as NaN; a cell that is no number is 0, which V-01 refuses.
         private static double Bundle(CellValue cell) => cell.IsBlank ? double.NaN : cell.Kind == CellKind.Number ? cell.Number : 0;

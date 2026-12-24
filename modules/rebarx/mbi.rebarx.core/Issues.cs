@@ -192,6 +192,10 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string BundleChange = "Z-03";
 
+        /// <summary>Z-04, Info: same-size bars continue through a short zone (#1618, #1716).
+        /// Data: type, from, to, typed count and actual count. The source is the zone's Count.</summary>
+        public const string BarsContinue = "Z-04";
+
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
@@ -248,21 +252,21 @@ namespace mbi.rebarx.core
         public const string RunOverStock = "K-06";
 
         /// <summary>
-        /// K-07, Warning: a lap is blank and RebarX has no laps for the project's steel grade, so the blank laps are those of
+        /// K-07, Warning: the steel grade is unknown. Automatic development length and blank laps use
         /// 420 steel (data: grade, as typed; steel, the yield strength used, MPa; #1527).
         /// </summary>
         public const string SteelGradeUnknown = "K-07";
 
         /// <summary>
-        /// K-08, Warning: a lap is blank and the project's concrete grade cannot be used as it is (data: grade, as typed;
+        /// K-08, Warning: a lap or projection is blank and the concrete grade needs checking (data: grade, as typed;
         /// problem; concrete, the cylinder strength used, MPa). "unread": it gives no strength, or one over 100 MPa, so
-        /// the laps are those of 30 MPa. "low": it is under <see cref="LapGrades.LeastConcrete"/>, ACI 318-25's least (data
+        /// automatic lengths use 30 MPa. "low": it is under <see cref="LapGrades.LeastConcrete"/>, ACI 318-25's least (data
         /// also: least, that least; cube, whether one number was read as a cube's strength), and is used as read (#1800).
         /// </summary>
         public const string ConcreteGradeUnusable = "K-08";
 
         /// <summary>
-        /// K-09, Info: a lap is blank and the concrete grade is one number, which does not say whether it is a cylinder's or a
+        /// K-09, Info: a lap or projection is blank and the concrete grade is one number, which may be a cylinder's or a
         /// cube's strength: it is read as a cube's, the lower (data: grade, as typed; concrete, the cylinder strength used,
         /// MPa; the owner's answer on #1800).
         /// </summary>
@@ -289,6 +293,10 @@ namespace mbi.rebarx.core
         /// <see cref="CageKeys"/>: type; length; limit; from, to). The pile is still cut and drawn (#1222).
         /// </summary>
         public const string CageOverLimit = "K-12";
+
+        /// <summary>K-13, automatic projection above cut-off. The longest Ld, bar and grades used.
+        /// A warning when it reaches the top of the thinnest known cap, with its available depth.</summary>
+        public const string AutomaticProjection = "K-13";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,

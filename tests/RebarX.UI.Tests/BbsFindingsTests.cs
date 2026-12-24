@@ -18,7 +18,9 @@ namespace RebarX.UI.Tests
         {
             // A stock length typed as text: the platform's wrong type and the core's V-01 on one cell. A blank lap is neither
             // since #1368: it takes the code's lap. 12,000 mm is used, so the example's cutting notice stays (#1839).
-            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(Sheet.Row("long", 60, 60, 60, 100))));
+            object[] row = Example.SettingsRow();
+            row[0] = "long";
+            PileInput input = PileInput.Read(Example.Workbook(Example.Settings(row)));
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
 
@@ -233,8 +235,9 @@ namespace RebarX.UI.Tests
         public void Findings_on_two_cells_count_twice()
         {
             // The stock length is 0 and P1's ring size is 0: a V-01 on each of two cells.
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
-                                                                "Pair as one bar", "From top with bottom ring", "One and a half"));
+            object[] row = Example.SettingsRow();
+            row[0] = 0;
+            TableSnapshot settings = Example.Settings(row);
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
 
             Assert.Equal("E0 W2 I2", Counts(settings, rings));

@@ -151,7 +151,7 @@ namespace mbi.rebarx.ui
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
                 RecordRow.Column(RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection),
-                                 "Above pile cut-off, excluding embedment. Enter a number only. Choose d for bar diameters or mm for a fixed length. Blank = 0 mm.",
+                                 "Above pile cut-off, excluding embedment. Blank uses ACI 318-25 tension development length (Ld). Enter 0 for none, or a number in d or mm.",
                                  unitHeader: RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit)),
                 Row(PileTables.Embedment, EmbedmentSource),
                 // How far the bars that stop where a zone has fewer bars run past it (#1500): the engineer's, since the design
@@ -175,7 +175,7 @@ namespace mbi.rebarx.ui
             new RecordSection(DetailingTitle, DetailingLine, Shown(
                 Row(PileTables.StockLength, "The supplier"),
                 Row(PileTables.BarPastSizeChange, BarPastSizeChangeSource),
-                Row(PileTables.AddedBarsStart),
+                Row(PileTables.AddedBarsStart, "Default: the design drawing's zone top"),
                 Row(PileTables.RingDistribution),
                 // The cage's supports, which the detailer shows (#1132).
                 Row(PileTables.SpacerFewest, Blank(Detailer, Spacers.DefaultFewestPerLevel, string.Empty)),

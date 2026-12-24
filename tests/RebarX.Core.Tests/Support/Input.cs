@@ -60,7 +60,7 @@ namespace RebarX.Core.Tests.Support
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
                                         bool? roundAsCode = PilePreferences.DefaultRoundAsCode,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
-                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
+                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = 0,
                                         double embedment = double.NaN,
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
                                         double pastChangeLength = double.NaN,

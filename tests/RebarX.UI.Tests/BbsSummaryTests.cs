@@ -188,8 +188,9 @@ namespace RebarX.UI.Tests
         public void A_setting_that_is_replaced_names_both_values_and_leaves_every_type_complete()
         {
             // A stock length of 0 (V-01): 12000 is used (#1839).
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
-                                                                "Pair as one bar", "From top with bottom ring", "One and a half"));
+            object[] row = Example.SettingsRow();
+            row[0] = 0;
+            TableSnapshot settings = Example.Settings(row);
 
             Assert.Equal(new[]
             {

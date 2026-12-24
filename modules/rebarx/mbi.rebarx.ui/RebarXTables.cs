@@ -247,7 +247,7 @@ namespace mbi.rebarx.ui
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " and " + Header(PileTables.BottomCover) + " unless it gives its own; a blank "
                                                       + Header(PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
-                                                      + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                                                      + Header(PileTables.Projection) + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
