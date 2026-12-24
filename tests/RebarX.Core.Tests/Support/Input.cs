@@ -210,7 +210,11 @@ namespace RebarX.Core.Tests.Support
             {
                 double from = Number(issue, "from"), to = Number(issue, "to");
                 CageZone zone = type.Zones.Single(z => z.Table == PileTables.Longitudinal && z.Row == issue.Cells[0].Row
-                                                       && z.From == from && z.To == to);
+                                                       && z.From <= from && from < to && to <= z.To);
+                // A change of places can make the smallest gap occur on only part of this zone.
+                if (zone.From != from || zone.To != to)
+                    Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.BundleChange
+                        && i.Data["type"] == type.Mark && i.Data["problem"] == "places");
                 Assert.True(zone.ClearSpacing == Number(issue, "clear"),
                             type.Mark + ": S-01 warns at " + issue.Data["clear"] + " mm, the zone carries " + zone.ClearSpacing + ".");
             }

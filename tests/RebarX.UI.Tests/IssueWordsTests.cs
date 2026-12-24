@@ -481,6 +481,27 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void ZoneWarning_keeps_different_toe_overruns_separate_for_equal_zone_lengths()
+        {
+            var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, "From top")),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 19000, 12, 25)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)));
+            var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == PileRules.ZonesDoNotCover).ToList();
+            Assert.Equal(2, warnings.Count);
+            Assert.Contains(warnings, f => f.Title.Contains("longitudinal") && f.Detail.Contains("extend 1,000 mm past the toe"));
+            Assert.Contains(warnings, f => f.Title.Contains("ring zones") && f.Detail.Contains("extend 75 mm past the toe"));
+        }
+
+        [Fact]
+        public void ZoneWarning_submillimetre_shortfall_keeps_the_correction()
+        {
+            var finding = Single(Covering(9000, PileTables.Longitudinal, 8999.75), PileRules.ZonesDoNotCover, "P1's longitudinal");
+            Assert.Contains("8,999.75 mm", finding.Title);
+            Assert.Contains("0.25 mm short", finding.Detail);
+            Assert.Contains("Length in Longitudinal zones", finding.Detail);
+        }
+
+        [Fact]
         public void The_zones_past_the_cage_are_one_finding_on_each_of_their_cells()
         {
             TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,

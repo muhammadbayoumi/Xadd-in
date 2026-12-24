@@ -138,6 +138,27 @@ namespace RebarX.UI.Tests.Drawing
             Near(-9.1, Bottom("toe.concrete"));
         }
 
+        [Theory]
+        [InlineData(9120, false)]
+        [InlineData(9140, true)]
+        public void ZoneWarning_shows_a_partial_last_half_turn_past_the_toe(int end, bool separate)
+        {
+            var zones = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, separate ? 9000 : end, 12, 150) };
+            if (separate) zones.Add(new SpiralZoneRow(1, "P1", 9000, end, 16, 400));
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, zones,
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1) });
+            var type = PileSchedule.Build(project).Types.Single();
+            var sheet = SheetOf(type);
+            double Bottom(string view, string id) => sheet.Find(view).Scene.Layers.Single(l => l.Id == id)
+                .Primitives.OfType<Polyline>().SelectMany(p => p.Points).Min(p => p.Y);
+            Near(-end / 1000.0, Bottom(RebarXSheet2.ElevationId, "spiral"));
+            Near(-end / 1000.0, Bottom(RebarXSheet2.ToeDetailSlot, "toe.spiral"));
+        }
+
         // Case 21. Both bars of every pair continue through the change of size (#1579).
         [Fact]
         public void ZoneWarning_draws_the_bundle_size_change_and_keeps_the_lap()

@@ -352,9 +352,7 @@ namespace mbi.rebarx.ui.drawing
         /// front half runs from the left of the pile to the right while the bar drops half a pitch, solid, and its back half
         /// returns behind it, dashed. A front half is drawn at the bar's width at the scale across (<see cref="SizeUnit.World"/>)
         /// and a back half at <see cref="Helix.BackShare"/> of it, as the spiral's detail draws its helix (s2:406,
-        /// <see cref="DetailsScene"/>). A half turn is drawn while it ends no further than the stretch's end, within the core's
-        /// tolerance (<see cref="BarCutting.Tolerance"/>): one that ends at the end in floating point is drawn, and one that would
-        /// end past it is not.
+        /// <see cref="DetailsScene"/>). Draw complete half turns and, for a zone past the cage, its final partial turn.
         /// </summary>
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
@@ -366,17 +364,18 @@ namespace mbi.rebarx.ui.drawing
                 double radius = PileScenes.SpiralRadius(type, stretch);      // mm
                 double pitch = stretch.B.Value;                             // mm
                 int halves = Halves(stretch);
-                if (halves == 0) continue;
+                Point2[] last = Helix.LastPart(radius, stretch.From, stretch.To, pitch, type.Row.CageLength);
+                if (halves == 0 && last.Length == 0) continue;
 
                 // The helix in the model's mm, y up from the top of the cage, so a depth is drawn negative: whole turns, of which
                 // the halves the stretch holds are drawn, front and back in turn.
-                (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -stretch.From, pitch, (halves + 1) / 2);
+                (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -stretch.From, pitch, Math.Max(1, (halves + 1) / 2));
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
                 var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar), SizeUnit.World);
                 var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar) * Helix.BackShare, SizeUnit.World);
-                for (int k = 0; k < halves; k++)
+                for (int k = 0; k < halves + (last.Length > 0 ? 1 : 0); k++)
                 {
-                    Point2[] points = k % 2 == 0 ? front[k / 2] : back[k / 2];
+                    Point2[] points = k == halves ? last : k % 2 == 0 ? front[k / 2] : back[k / 2];
                     turns.Add(new Polyline(spiral, points.Select(p => new Point2(Metres(p.X), Metres(p.Y))).ToArray(), false,
                                            k % 2 == 0 ? solid : dashed));
                 }
@@ -564,7 +563,12 @@ namespace mbi.rebarx.ui.drawing
                     double at = stretch.From + (k + 1) * half;
                     places.Add((at, at, radius));
                 }
-                if (places.Count == 0) continue;
+                if (places.Count == 0)
+                {
+                    var last = Helix.LastPart(radius, stretch.From, stretch.To, stretch.B.Value, type.Row.CageLength);
+                    if (last.Length == 0) continue;
+                    places.Add((stretch.To, stretch.To, last.Last().X));
+                }
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
                                          new[] { BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null) },
                                          places.ToArray(), (stretch.From + stretch.To) / 2));

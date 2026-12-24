@@ -3410,6 +3410,51 @@ namespace RebarX.Core.Tests
             Expect.BuiltAs(whole.Build(), schedule);
         }
 
+        [Theory]
+        [InlineData(600, true)]
+        [InlineData(800, false)]
+        public void ZoneWarning_checks_the_actual_places_even_without_a_splice(int diameter, bool clash)
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 60) };
+            input.Types[0] = new PileTypeRow(0, "P1", diameter, 100, 9000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 5000, 20, 32);
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 5000, 9000, 26, 32, 2));
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 9000, 12, 150);
+            input.Rings.Clear();
+            var schedule = input.Build();
+            var type = schedule.Types.Single();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.BundleChange).Severity);
+            var places = type.Lines.SelectMany(l => l.Bars).Where(b => b.To == 9000).GroupBy(b => b.Place).ToList();
+            Assert.Equal(20, places.Count);
+            Assert.Equal(6, places.Count(p => p.Count() == 2));
+            Assert.Equal(clash, type.BarsCollide);
+            Assert.Equal(clash, type.DrawingStops);
+            var limits = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).OrderBy(i => Number(i, "from")).ToList();
+            Assert.Equal(new[] { 3080.0, 5000.0 }, limits.Select(i => Number(i, "from")));
+            Assert.Equal(new[] { 5000.0, 9000.0 }, limits.Select(i => Number(i, "to")));
+            Assert.Equal(clash, schedule.Issues.Any(i => i.RuleId == PileRules.ClearSpacing && i.Severity == IssueSeverity.Error));
+            Assert.Empty(type.Laps);
+        }
+
+        [Theory]
+        [InlineData(9750, 8075)]
+        [InlineData(11800, 10075)]
+        public void ZoneWarning_measures_overrun_at_the_last_placed_ring(int end, int last)
+        {
+            var input = new Input { Preferences = Input.With(rings: RingDistribution.FromTop) };
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 100, 9000, 1);
+            input.Piles = new List<PileRow> { new PileRow(0, "P-01", "P1", 1000, 2000, -2, -11.1) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 9000, 12, 150);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, end, 20, 2000);
+            var schedule = input.Build();
+            var issue = Expect.Single(schedule, PileRules.ZonesDoNotCover);
+            Assert.Equal(end, Number(issue, "to"));
+            Assert.Equal(last, schedule.Types.Single().Rings.Max(r => r.At));
+            if (last > 9100) Assert.Equal(last - 9100, Number(issue, "pastToe"), 6);
+            else Assert.False(issue.Data.ContainsKey("pastToe"));
+        }
+
         [Fact]
         public void Bundles_that_change_their_places_keep_the_continuing_bars()
         {
