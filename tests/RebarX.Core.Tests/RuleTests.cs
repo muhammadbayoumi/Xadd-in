@@ -770,13 +770,13 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_bars_added_last_are_the_first_to_stop()
         {
-            // 10 bars, 6 added from 3200 for the zone at 4000, 4 of those 6 stopping at 9000, their zone's end (#1494).
+            // 10 bars, 6 added at the zone top (#1511), 4 of those 6 stopping at 9000, their zone's end (#1494).
             var input = new Input().WithLongitudinal(0, 4000, 10, 20, 4000, 9000, 16, 20, 9000, 12000, 12, 20);
 
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8800, 2, 3200.0, 12000.0), (20.0, 5800, 4, 3200.0, 9000.0) },
+            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8000, 2, 4000.0, 12000.0), (20.0, 5000, 4, 4000.0, 9000.0) },
                          Lines(schedule));
         }
 
@@ -921,16 +921,16 @@ namespace RebarX.Core.Tests
             double[] dropping = { 0, 6000, 16, 20, 6000, 12000, 12, 20 };
             double[] both = { 0, 6000, 10, 20, 6000, 12000, 16, 25 };
             PilePreferences larger = Input.With(pastSize: BarPastSizeChange.Larger),
-                            above = Input.With(addedStart: AddedBarsStart.OneLapAbove);
+                            atTop = Input.With(addedStart: AddedBarsStart.AtZoneTop);
             yield return new object[] { "bar past a size change, the size changes", Input.With(pastSize: (BarPastSizeChange)2), larger,
                                         sizes, PileTables.BarPastSizeChange, "2", "0", "1" };
             yield return new object[] { "bar past a size change, one size", Input.With(pastSize: (BarPastSizeChange)(-1)), larger,
                                         rising, PileTables.BarPastSizeChange, "-1", "0", "1" };
-            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)2), above, rising,
+            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)2), atTop, rising,
                                         PileTables.AddedBarsStart, "2", "0", "1" };
-            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)2), above, sizes,
+            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)2), atTop, sizes,
                                         PileTables.AddedBarsStart, "2", "0", "1" };
-            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)2), above, both,
+            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)2), atTop, both,
                                         PileTables.AddedBarsStart, "2", "0", "1" };
             yield return new object[] { "bars past a zone change", Input.With(pastChange: (BarsPastZoneChange)3),
                                         Input.With(pastChange: BarsPastZoneChange.None), dropping, PileTables.BarsPastZoneChange, "3", "0", "2" };
@@ -1926,31 +1926,32 @@ namespace RebarX.Core.Tests
         public void A_bar_added_where_one_stopped_stands_beside_it(LapClearSpacing lapSpacing, int count, double width,
                                                                     string lap)
         {
-            // 20T25 to 6 m, 12T25 to 7.5 m, then 20T25 (#231 issuecomment-7564656022): the 8 bars that stop run their lap to
-            // 7 m (BarsPastZoneChange OneLap), and the 8 added start a lap above 7.5 m, at 6.5 m, in the places of those that
-            // stopped. Each zone alone has 100.9 mm or more.
-            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing, pastChange: BarsPastZoneChange.OneLap) }
-                .WithLongitudinal(0, 6000, 20, 25, 6000, 7500, 12, 25, 7500, 12000, 20, 25);
+            // The eight returning bars start at 6 m and the stopped bars end at 7 m. A full lap stays (#1618).
+            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing, pastChange: BarsPastZoneChange.OneLap,
+                                                            addedStart: AddedBarsStart.OneLapAbove) }
+                .WithLongitudinal(0, 6000, 20, 25, 6000, 7000, 12, 25, 7000, 12000, 20, 25);
 
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(lap, issue.Data["lap"]);
-            Assert.Equal(6500.0, Number(issue, "from"));
+            Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
             Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
-            Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
+            Assert.Equal(new[] { 0, 1, 2 }, issue.Cells.Select(c => c.Row));
+            Assert.All(issue.Cells, cell => Expect.Cell(cell, PileTables.Longitudinal, cell.Row, PileTables.Count));
             Expect.Only(schedule, PileRules.ClearSpacing);
         }
 
         [Fact]
         public void Bars_added_where_bars_stopped_are_pairs_in_those_places()
         {
-            // 16T25 to 6 m, 10T25 to 6.5 m, then 16T25 (#282 issuecomment-7562896065): the 6 bars that stop end at 6 m, their
-            // zone's end (#1494), and the 6 added start at 5.5 m in their places. As pairs, 16 places leave
+            // The six bars that stop extend 500 mm to 6.5 m and the six added start at 5.5 m. As pairs, 16 places leave
             // (830 - 25) sin(pi/16) - 50 = 107.05 mm, over 100.
-            var input = new Input { Preferences = Input.With() }.WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
+            var input = new Input { Preferences = Input.With(addedStart: AddedBarsStart.OneLapAbove,
+                                                            pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 500) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
             Assert.Empty(input.Build().Issues);
         }
@@ -1958,13 +1959,14 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Bars_added_where_bars_stopped_are_counted_with_every_bar_there_alone()
         {
-            // The same cage, each bar alone: the 22 bars from 5.5 to 6 m leave 89.56 mm.
-            var input = new Input { Preferences = Input.With(lapSpacing: LapClearSpacing.EachBarAlone) }
+            // The same cage, each bar alone: the 22 bars from 5.5 to 6.5 m leave 89.56 mm.
+            var input = new Input { Preferences = Input.With(lapSpacing: LapClearSpacing.EachBarAlone, addedStart: AddedBarsStart.OneLapAbove,
+                                                            pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 500) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
             Issue issue = Expect.Single(input.Build(), PileRules.ClearSpacing);
             Assert.Equal(5500.0, Number(issue, "from"));
-            Assert.Equal(6000.0, Number(issue, "to"));
+            Assert.Equal(6500.0, Number(issue, "to"));
             Assert.Equal("22", issue.Data["count"]);
             Assert.Equal((830 - 25) * Math.Sin(Math.PI / 22) - 25, Number(issue, "clear"), 9);
         }
@@ -3272,9 +3274,9 @@ namespace RebarX.Core.Tests
         // ---- The projection into the pile cap (#788) -------------------------------------------------------------
 
         [Fact]
-        public void A_blank_projection_projects_nothing()
+        public void An_explicit_zero_projects_nothing()
         {
-            PileSchedule schedule = new Input().Build();
+            PileSchedule schedule = new Input { Preferences = Input.With(projection: 0) }.Build();
 
             Assert.Empty(schedule.Issues);
             Assert.All(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
@@ -3324,7 +3326,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(projection: projection) }.Build();
 
-            Issue issue = Expect.Replaced(schedule, PileTables.Projection, projection.ToString(CultureInfo.InvariantCulture), "blank");
+            Issue issue = Expect.Replaced(schedule, PileTables.Projection, projection.ToString(CultureInfo.InvariantCulture), "0");
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Projection);
             Expect.BuiltAs(new Input().Build(), schedule);
         }
@@ -3335,7 +3337,7 @@ namespace RebarX.Core.Tests
             double[] zones = { 0, 6000, 16, 25, 6000, 12000, 16, 20 };
             PileSchedule schedule = new Input { Preferences = Input.With(projection: double.PositiveInfinity) }.WithLongitudinal(zones).Build();
 
-            Assert.Equal("blank", Expect.Single(schedule, PileRules.ValueImpossible).Data["used"]);
+            Assert.Equal("0", Expect.Single(schedule, PileRules.ValueImpossible).Data["used"]);
             Expect.BuiltAs(new Input().WithLongitudinal(zones).Build(), schedule);
         }
 

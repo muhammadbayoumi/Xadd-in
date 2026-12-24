@@ -121,6 +121,7 @@ namespace RebarX.Core.Tests
                 { "ZonesDoNotCover", "Z-01" },
                 { "NoZones", "Z-02" },
                 { "BundleChange", "Z-03" },
+                { "BarsContinue", "Z-04" },
                 { "NoRoom", "F-01" },
                 { "LapTooLong", "K-01" },
                 { "RingLongerThanStock", "K-02" },
@@ -134,6 +135,7 @@ namespace RebarX.Core.Tests
                 { "BundleLapShort", "K-10" },
                 { "CageSplitByStock", "K-11" },
                 { "CageOverLimit", "K-12" },
+                { "AutomaticProjection", "K-13" },
                 { "CageShorterThanDiameter", "V-06" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
@@ -164,7 +166,7 @@ namespace RebarX.Core.Tests
             var pinned = new Dictionary<string, string>
             {
                 { "BarPastSizeChange", "Larger=0, Smaller=1" },
-                { "AddedBarsStart", "OneLapAbove=0, AtZoneTop=1" },
+                { "AddedBarsStart", "AtZoneTop=0, OneLapAbove=1" },
                 { "BarsPastZoneChange", "None=0, OneLap=1, TypedLength=2" },
                 { "BundleLapStagger", "OnePointThreeLaps=0, OneLap=1" },
                 { "LapClearSpacing", "PairAsOneBar=0, EachBarAlone=1" },

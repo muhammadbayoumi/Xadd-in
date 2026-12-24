@@ -57,6 +57,27 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_short_zone_keeps_the_third_bar_in_the_section_and_its_label()
+        {
+            // #1716. Change the spiral pitch to take a section halfway through the short zone.
+            var project = new PileProject(
+                new PilePreferences(12000, 50, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
+                                    bundleLapStagger: BundleLapStagger.OneLap),
+                new[] { new PileTypeRow(0, "P1", 1600, 100, 23700, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10200, 39, 32, 3), new LongitudinalZoneRow(1, "P1", 10200, 11500, 26, 32, 2),
+                        new LongitudinalZoneRow(2, "P1", 11500, 23700, 39, 32, 3) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10200, 12, 150), new SpiralZoneRow(1, "P1", 10200, 11500, 12, 100),
+                        new SpiralZoneRow(2, "P1", 11500, 23700, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 23700, 20, 2000) }, Array.Empty<PileRow>());
+            var type = PileSchedule.Build(project).Types.Single();
+            var scene = SectionScene.Draw(type, At(Cuts(type), 1, "B", 10850), "v1");
+            // Three bars per bundle plus the first bar's stock lap at 10,400-12,000.
+            Assert.Equal(13 * 4, Dots(scene, "bar.1").Length);
+            var label = scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>().Single();
+            Assert.Equal("13\u00D73H32", label.Text);
+        }
+
+        [Fact]
         public void A_cut_through_a_stock_lap_draws_both_bars_of_each_line_touching()
         {
             (PileTypeSchedule type, IReadOnlyList<SectionCut> cuts) = StockLap();
@@ -430,7 +451,8 @@ namespace RebarX.UI.Tests
         private static PileSchedule Schedule(PileTypeRow type, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
+                                                             maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);
         }

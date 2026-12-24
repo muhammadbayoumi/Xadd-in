@@ -41,12 +41,17 @@ namespace mbi.rebarx.core
             used.ProjectionUnit = read.Option(PileTables.ProjectionUnit, typed.ProjectionUnit, ProjectionUnit.BarDiameters);
             // Preserve the existing maximum physical reach (200 diameters of the largest supported bar).
             double maximum = PileScheduleBuilder.MaxProjection * (used.ProjectionUnit == ProjectionUnit.Millimetres ? PileTables.MaxBar : 1);
-            used.Projection = read.Blankable(PileTables.Projection, typed.Projection, maximum,
-                                              used.ProjectionUnit == ProjectionUnit.Millimetres);
+            // Only an empty cell opts in to development length. Invalid numbers retain the established zero fallback.
+            if (!double.IsNaN(typed.Projection) && !(typed.Projection >= 0 && typed.Projection <= maximum))
+            {
+                read.Refuse(PileTables.Projection, typed.Projection, 0, maximum, 0,
+                            millimetres: used.ProjectionUnit == ProjectionUnit.Millimetres);
+                used.Projection = 0;
+            }
             used.MaxLiftedCageLength = read.Blankable(PileTables.MaxLiftedCageLength, typed.MaxLiftedCageLength, PileTables.MaxCageLength);
             used.Embedment = read.Blankable(PileTables.Embedment, typed.Embedment, PileScheduleBuilder.MaxEmbedment);
             used.BarPastSizeChange = read.Option(PileTables.BarPastSizeChange, typed.BarPastSizeChange, BarPastSizeChange.Larger);
-            used.AddedBarsStart = read.Option(PileTables.AddedBarsStart, typed.AddedBarsStart, AddedBarsStart.OneLapAbove);
+            used.AddedBarsStart = read.Option(PileTables.AddedBarsStart, typed.AddedBarsStart, AddedBarsStart.AtZoneTop);
             used.BarsPastZoneChange = read.Option(PileTables.BarsPastZoneChange, typed.BarsPastZoneChange, BarsPastZoneChange.None);
             used.BundleLapStagger = read.Option(PileTables.BundleLapStagger, typed.BundleLapStagger, BundleLapStagger.OnePointThreeLaps);
             used.LapClearSpacing = read.Option(PileTables.LapClearSpacing, typed.LapClearSpacing, LapClearSpacing.PairAsOneBar);

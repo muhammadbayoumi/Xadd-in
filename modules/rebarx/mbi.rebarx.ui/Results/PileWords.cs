@@ -94,6 +94,12 @@ namespace mbi.rebarx.ui.results
                 case PileRules.BundleChange:
                     Bundles(data, out title, out detail);
                     return true;
+                case PileRules.BarsContinue:
+                    title = data.Text("type") + " has " + Of(data.Count("actual"), "main bar") + " from " + data.Mm("from")
+                            + " to " + data.Mm("to") + " mm. You entered " + Whole(data.Count("typed")) + ".";
+                    detail = "The returning bars continue through this zone because their ends would be less than one lap apart. "
+                             + "The schedule and drawing use the actual count. Your entries are unchanged.";
+                    return true;
                 default:
                     return false;
             }

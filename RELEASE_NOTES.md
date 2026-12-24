@@ -17,6 +17,8 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - In RebarX, long pile names now take up to 30% of the table. Select a row to see the full name below it. Right-click a column header or row to unpin or pin the name. Refreshing a narrow table keeps the other columns accessible.
+- RebarX now calculates the tension development length of straight bars above pile cut-off when **Bar projection** is blank, including in existing workbooks. Check the material grades in the notice and verify the cover and bar spacing in the cap. Enter 0 for no projection. Existing lengths in d or mm still take precedence.
+- RebarX starts added main bars at the zone top in new projects and blank settings. Existing “One lap above” selections are kept. When same-size bars would stop and return less than one lap apart, they continue through the zone. A notice shows the entered and actual counts.
 - In RebarX, returning to Cage after adding the first pile type now shows the three zone tables and their Add zone buttons.
 - In the RebarX window, the buttons on the pages now follow the theme you chose, and change under the pointer, when pressed and when you reach them with the keyboard. A table with no rows shows its * row at once, so you can type the first one straight away, and it has one Add button instead of two. A wrong value now shows one warning sign, on its own cell, not a second one at the start of the row.
 - In RebarX tables, scrolling over a closed list now scrolls the table and keeps the cell's value, even after you close the list with Escape.

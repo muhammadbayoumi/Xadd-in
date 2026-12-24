@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
                     "Bar past size change | Choice | optional |  | Larger; Smaller",
-                    "Added bars start | Choice | optional |  | One lap above; At zone top",
+                    "Added bars start | Choice | optional |  | At zone top; One lap above",
                     "Lap clear spacing | Choice | optional |  | Pair as one bar; Each bar alone",
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
                     "Spiral end turns | Choice | optional |  | One and a half; None",
@@ -217,7 +217,7 @@ namespace RebarX.UI.Tests
                     + " and " + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) + " unless it gives its own; a blank "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection)
-                    + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                    + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                     + RebarXTables.HeaderOf(PileTables.Settings, PileTables.Embedment)
                     + "; a blank one by none. The drawing sheets' title block prints "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ProjectName) + ", "
@@ -342,7 +342,7 @@ namespace RebarX.UI.Tests
             {
                 CellValue.FromNumber(PilePreferences.DefaultStockLength), CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"),
-                CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
+                CellValue.FromText("At zone top"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
                 CellValue.FromBoolean(true),              // a new project rounds as the code says (#1556, «مُعلَّمة (مُوصى به)»)
                 CellValue.FromText("BS 8666:2020"),       // a new project's bar-shapes reference (#669; #1555 -7963703376)

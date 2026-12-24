@@ -140,6 +140,32 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Short_zone_reports_the_actual_count_and_keeps_the_workbook_values()
+        {
+            var rows = Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25), Sheet.Row("P1", 3, 11500, 20, 25));
+            Assert.Equal("P1 has 20 main bars from 6,000 to 6,500 mm. You entered 10."
+                         + " | The returning bars continue through this zone because their ends would be less than one lap apart. "
+                         + "The schedule and drawing use the actual count. Your entries are unchanged.", Of(PileRules.BarsContinue, rows));
+            var project = With(rows);
+            var type = PileSchedule.Build(project).Types.Single();
+            Assert.Equal(10, project.Longitudinal[1].Count);
+            Assert.Equal(20, type.LongitudinalZones[1].Count);
+        }
+
+        [Theory]
+        [InlineData(null, AddedBarsStart.AtZoneTop)]
+        [InlineData("At zone top", AddedBarsStart.AtZoneTop)]
+        [InlineData("One lap above", AddedBarsStart.OneLapAbove)]
+        public void Added_bars_start_reads_the_workbook_words(string value, AddedBarsStart expected)
+        {
+            var settings = Put(PileTables.Settings, 0, PileTables.AddedBarsStart, value);
+            var project = With(settings, Zones(Sheet.Row("P1", 1, 7000, 10, 25), Sheet.Row("P1", 2, 11000, 20, 25)));
+            Assert.Equal(expected, project.Preferences.AddedBarsStart);
+            double start = expected == AddedBarsStart.AtZoneTop ? 7000 : 5500;
+            Assert.Contains(PileSchedule.Build(project).Types.Single().Lines, l => l.Bars[0].From == start);
+        }
+
+        [Fact]
         public void Bundles_warn_about_the_change_and_explain_how_bars_continue()
         {
             Assert.Equal("P1's bundles do not line up at 10,000 mm: 10 bundles of 2 above and 12 single bars below."
@@ -203,6 +229,8 @@ namespace RebarX.UI.Tests
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
+            [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
+                                                       Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),
             [PileRules.LapTooLong] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3000)),
             [PileRules.RingLongerThanStock] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3500)),
@@ -220,6 +248,7 @@ namespace RebarX.UI.Tests
             [PileRules.ClearSpacing] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 40)),
             [PileRules.CageSplitByStock] = () => Cage(18000, double.NaN),
             [PileRules.CageOverLimit] = () => Cage(9000, 8000),
+            [PileRules.AutomaticProjection] = () => With(Put(PileTables.Settings, 0, PileTables.Projection, null)),
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),

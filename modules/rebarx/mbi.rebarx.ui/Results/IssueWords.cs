@@ -34,6 +34,7 @@ namespace mbi.rebarx.ui.results
             detail = null;
             if (issue == null) return false;
             var data = new Reader(issue);
+            bool autoProjection = project != null && double.IsNaN(project.Preferences.Projection);
             switch (issue.RuleId)
             {
                 case PileRules.LastBarHalfLap:
@@ -85,10 +86,24 @@ namespace mbi.rebarx.ui.results
                     if (title == null) goto default;
                     detail = FindingWords.ZoneDifference(data, data.Number("from"), data.Number("to"), data.Text("role"));
                     break;
+                case PileRules.AutomaticProjection:
+                    title = data.Text("type") + " uses " + data.Mm("length") + " mm above cut-off for " + data.Mm("bar") + " mm bars.";
+                    detail = (data.Has("available") ? "The thinnest cap has only " + data.Mm("available")
+                              + " mm above cut-off. Check the bar end and top cover. " : "")
+                             + "Blank Bar projection uses ACI 318-25 tension Ld with fy " + data.Strength(GradeKeys.Steel)
+                             + " MPa and f'c " + data.Strength(GradeKeys.Concrete)
+                             + " MPa. Check the cap concrete, cover and spacing. This assumes straight uncoated vertical bars in normal-weight concrete and the pile head layout.";
+                    break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
                     detail = "The blank laps are those of fy " + data.Strength(GradeKeys.Steel) + ". Type the laps, or a grade such as "
                              + PilePreferences.DefaultSteelGrade + ".";
+                    if (autoProjection)
+                    {
+                        title = "RebarX cannot read steel grade " + data.Text(GradeKeys.Grade) + ".";
+                        detail = "Automatic development length and any blank laps use fy " + data.Strength(GradeKeys.Steel)
+                                 + " MPa. Check Steel grade in Settings.";
+                    }
                     break;
                 case PileRules.ConcreteGradeUnusable:
                     if (data.Text(GradeKeys.Problem) == GradeKeys.Unread)
@@ -96,16 +111,18 @@ namespace mbi.rebarx.ui.results
                         title = "RebarX cannot read concrete grade " + data.Text(GradeKeys.Grade) + ".";
                         detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
                                  + " MPa. Type the laps, or a grade such as C30/37.";
+                        if (autoProjection) detail = "Automatic development length and any blank laps use f'c "
+                                                     + data.Strength(GradeKeys.Concrete) + " MPa. Check Concrete grade in Settings.";
                         break;
                     }
                     title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is f'c " + data.Strength(GradeKeys.Concrete) + " MPa, under ACI 318-25's least, "
                             + data.Strength(GradeKeys.Least) + ".";
-                    detail = "The blank laps are worked out for it." + (data.Text(GradeKeys.Cube) == "true"
+                    detail = (autoProjection ? "Automatic development length and any blank laps use this strength." : "The blank laps are worked out for it.") + (data.Text(GradeKeys.Cube) == "true"
                              ? " One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's." : "");
                     break;
                 case PileRules.ConcreteGradeAsCube:
                     title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is read as a cube's strength.";
-                    detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
+                    detail = (autoProjection ? "Automatic development length and any blank laps use f'c " : "The blank laps are those of f'c ") + data.Strength(GradeKeys.Concrete)
                              + " MPa. Type a pair, such as C30/37, to give the cylinder's.";
                     break;
                 case PileRules.BundleLapShort:
