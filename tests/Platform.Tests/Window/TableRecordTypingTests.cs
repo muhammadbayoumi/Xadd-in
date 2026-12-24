@@ -378,12 +378,11 @@ namespace Platform.Tests.Window
             return view.Editor.FormatCell(column, 0, view.Editor.Rows[0].Cells[column].Value, new DataGridViewCellStyle()).Value as string;
         }
 
-        [Fact]
-        public void Picking_a_unit_updates_only_the_choice_and_survives_a_read() => Sta.Run(() =>
+        private static void WithProjection(Action<InMemoryTableStore, TableView, TableSchema, CellValue[]> act, bool show = false) => Sta.Run(() =>
         {
             var schema = new TableSchema("settings", "Settings", new string[0], new[]
             {
-                new ColumnSpec("Projection", ColumnType.Number, false, unit: "d"),
+                new ColumnSpec("Projection", ColumnType.Number, false, unit: "d", nonNumericWarning: "Type a number."),
                 new ColumnSpec("Cover", ColumnType.Number, false, unit: "mm"),
                 new ColumnSpec("Projection unit", ColumnType.Choice, false, choices: new[] { "d", "mm" }),
             }, new TableSheetLayout("Settings"));
@@ -393,7 +392,21 @@ namespace Platform.Tests.Window
                 RecordRow.Column("Cover", null),
             }) };
             var values = new[] { CellValue.FromNumber(40), CellValue.FromNumber(50), CellValue.FromText("d") };
-            WithTable(schema, grouped, values, (store, edits, view) =>
+            WithTable(schema, grouped, values, (store, edits, view) => act(store, view, schema, values), show: show);
+        });
+
+        private static void BindLegacyProjection(TableView view, TableSchema schema, CellValue[] values)
+        {
+            var legacy = new InMemoryTableStore(TextHasher.Instance);
+            legacy.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, new[] { "Projection", "Cover" },
+                       new[] { values.Take(2).ToArray() });
+            view.Bind(legacy.Read(schema).Snapshot);
+        }
+
+        [Fact]
+        public void Picking_a_unit_updates_only_the_choice_and_survives_a_read()
+        {
+            WithProjection((store, view, schema, values) =>
             {
                 Application.DoEvents();
                 DataGridView grid = view.Record.Grids.Single();
@@ -415,31 +428,32 @@ namespace Platform.Tests.Window
                 Assert.Equal(CellValue.FromNumber(40), read.Rows[0]["Projection"]);
                 view.Bind(read);
                 Assert.Equal("mm", unit.Value);
-                var legacy = new InMemoryTableStore(TextHasher.Instance);
-                legacy.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, new[] { "Projection", "Cover" },
-                           new[] { values.Take(2).ToArray() });
-                view.Bind(legacy.Read(schema).Snapshot);
+                BindLegacyProjection(view, schema, values);
                 Assert.Equal("d", unit.Value);
                 Assert.True(unit.ReadOnly);
                 Assert.Contains("Add the 'Projection unit' column", unit.ToolTipText);
                 Assert.Equal(1, store.Calls);
             });
-        });
+        }
 
         /// <summary>
         /// One Settings row in an in-memory store, read by a service, shown as its record in a window table that is never
         /// shown, attached to the service after the first read, as RebarX attaches it (<paramref name="attach"/> false: never
         /// attached). The handles are made, so a post runs at the next DoEvents. <paramref name="blankRing"/> stores the ring
-        /// distribution blank, with "Even" as its fallback.
+        /// distribution blank, with "Even" as its fallback; <paramref name="show"/> shows the form.
         /// </summary>
-        private static void With(Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false)
+        private static void With(Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false, bool show = false) =>
+            // A choice's list box takes text only on Windows' own kind of UI thread.
+            Sta.Run(() => Open(act, attach, blankRing, show));
+
+        private static void Open(Action<InMemoryTableStore, EditService, TableView> act, bool attach, bool blankRing, bool show)
         {
             CellValue ring = blankRing ? CellValue.Empty : CellValue.FromText("Even");
-            WithTable(Settings, Sections, new[] { CellValue.FromNumber(12000), CellValue.FromNumber(50), ring }, act, attach, blankRing);
+            WithTable(Settings, Sections, new[] { CellValue.FromNumber(12000), CellValue.FromNumber(50), ring }, act, attach, blankRing, show);
         }
 
         private static void WithTable(TableSchema schema, RecordSection[] sections, CellValue[] values,
-                                      Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false)
+                                      Action<InMemoryTableStore, EditService, TableView> act, bool attach = true, bool blankRing = false, bool show = false)
         {
             var store = new InMemoryTableStore(TextHasher.Instance);
             store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), new[] { values });
@@ -462,6 +476,12 @@ namespace Platform.Tests.Window
                     IntPtr record = table.Record.Handle;
                     foreach (DataGridView grid in table.Record.Grids) { IntPtr g = grid.Handle; }
                     table.Bind(edits.Current.Tables[schema.TableId]);
+                    // Shown, so that the focus moves as it does for the user (TableRecordTypingTests.Keys.cs).
+                    if (show)
+                    {
+                        form.Show();
+                        Application.DoEvents();
+                    }
                     if (!attach)
                     {
                         act(store, edits, table);
