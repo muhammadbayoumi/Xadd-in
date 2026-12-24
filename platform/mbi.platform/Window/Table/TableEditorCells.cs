@@ -13,6 +13,18 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableTextCell : DataGridViewTextBoxCell
     {
+        protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                      DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                      DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                      DataGridViewPaintParts paintParts)
+        {
+            if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && DataGridView is TableEditor editor
+                && formattedValue is string text && rowIndex >= 0)
+                formattedValue = editor.KeyForPaint(this, text, cellStyle);
+            base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                       advancedBorderStyle, paintParts);
+        }
+
         /// <inheritdoc cref="TableCellWords.Shown"/>
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                     TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,

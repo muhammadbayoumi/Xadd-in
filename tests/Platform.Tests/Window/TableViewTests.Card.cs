@@ -484,6 +484,37 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Unpinning_and_scrolling_past_the_key_keeps_the_whole_new_row_prompt()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowRowMarks = true;
+                table.NewRowText = "New pile";
+                table.ShowNewRowLine = true;
+                TableEditor editor = table.Editor;
+                DataGridViewColumn wide = editor.Columns["Length"];
+                wide.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                wide.MinimumWidth = 1200;
+                table.FindForm().Show();
+                Application.DoEvents();
+                int left = LeftOf(table, editor.Columns["Pile"]);
+                int Ink()
+                {
+                    using (Bitmap picture = Drawn(table))
+                        return Inked(picture, table, editor.RowCount - 1, left + 3, left + 100);
+                }
+                int before = Ink();
+                Assert.True(before > 0);
+                Assert.True(editor.PrepareMenu(0));
+                editor.RowMenu.Items[2].PerformClick();
+                editor.HorizontalScrollingOffset = 200;
+                Assert.True(editor.FirstDisplayedScrollingColumnIndex > 0);
+                Assert.Equal(before, Ink());
+            });
+        }
+
+        [Fact]
         public void The_new_rows_words_are_the_inherited_grey_and_the_current_rows_own_on_the_current_row()
         {
             With(Light, (window, view, table) =>
