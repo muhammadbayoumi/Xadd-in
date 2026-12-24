@@ -407,12 +407,25 @@ namespace mbi.platform.window
         private void TakeText(TableChoiceBox choice)
         {
             choice.DropDownStyle = ComboBoxStyle.DropDown;
+            // Windows reuses the box as the cursor moves between list cells.
+            choice.MouseWheel -= WheelOverChoice;
+            choice.MouseWheel += WheelOverChoice;
             // Nor is it completed to the first item that starts with it: "2" became 20.
             choice.AutoCompleteMode = AutoCompleteMode.None;
             AskForNativeField(choice);
             // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
             string header = Columns[CurrentCell.ColumnIndex].Name;
             choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
+        }
+
+        // After Escape the box still has focus. A wheel turn there must not pick a value that Tab will store (#1937).
+        private void WheelOverChoice(object sender, MouseEventArgs e)
+        {
+            var box = (TableChoiceBox)sender;
+            if (box.DroppedDown) return;
+            if (e is HandledMouseEventArgs handled) handled.Handled = true;
+            Point at = PointToClient(box.PointToScreen(e.Location));
+            OnMouseWheel(new HandledMouseEventArgs(e.Button, e.Clicks, at.X, at.Y, e.Delta));
         }
 
         /// <summary>
