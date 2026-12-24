@@ -175,7 +175,7 @@ namespace mbi.rebarx.ui
             new RecordSection(DetailingTitle, DetailingLine, Shown(
                 Row(PileTables.StockLength, "The supplier"),
                 Row(PileTables.BarPastSizeChange, BarPastSizeChangeSource),
-                Row(PileTables.AddedBarsStart),
+                Row(PileTables.AddedBarsStart, "Default: the design drawing's zone top"),
                 Row(PileTables.RingDistribution),
                 // The cage's supports, which the detailer shows (#1132).
                 Row(PileTables.SpacerFewest, Blank(Detailer, Spacers.DefaultFewestPerLevel, string.Empty)),

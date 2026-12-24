@@ -46,7 +46,7 @@ namespace mbi.rebarx.core
             used.MaxLiftedCageLength = read.Blankable(PileTables.MaxLiftedCageLength, typed.MaxLiftedCageLength, PileTables.MaxCageLength);
             used.Embedment = read.Blankable(PileTables.Embedment, typed.Embedment, PileScheduleBuilder.MaxEmbedment);
             used.BarPastSizeChange = read.Option(PileTables.BarPastSizeChange, typed.BarPastSizeChange, BarPastSizeChange.Larger);
-            used.AddedBarsStart = read.Option(PileTables.AddedBarsStart, typed.AddedBarsStart, AddedBarsStart.OneLapAbove);
+            used.AddedBarsStart = read.Option(PileTables.AddedBarsStart, typed.AddedBarsStart, AddedBarsStart.AtZoneTop);
             used.BarsPastZoneChange = read.Option(PileTables.BarsPastZoneChange, typed.BarsPastZoneChange, BarsPastZoneChange.None);
             used.BundleLapStagger = read.Option(PileTables.BundleLapStagger, typed.BundleLapStagger, BundleLapStagger.OnePointThreeLaps);
             used.LapClearSpacing = read.Option(PileTables.LapClearSpacing, typed.LapClearSpacing, LapClearSpacing.PairAsOneBar);

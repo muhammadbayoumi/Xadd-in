@@ -808,7 +808,9 @@ namespace mbi.rebarx.core
                 else type.Blocked.Add(role);
             }
 
-            List<PileZoneRow> longZones = sorted[BarRole.Longitudinal];
+            List<PileZoneRow> entered = sorted[BarRole.Longitudinal];
+            var through = new HashSet<(int Zone, int Line)>();
+            List<PileZoneRow> longZones = type.ArrangementStopped ? entered : ContinuedZones(type, entered, through);
             List<PileZoneRow> spiralZones = sorted[BarRole.Spiral];
             List<PileZoneRow> ringZones = sorted[BarRole.Ring];
             bool changedPlaces = BundleChanges(type, longZones);
@@ -855,7 +857,7 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(longZones);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(entered, through);
             if (!_suggest) _priced = arrangement;
             var clear = ClearSpacings(type, cageFits ? longZones : Enumerable.Empty<PileZoneRow>(), inner);
             List<LapStretch> lapStretches = arrangement == null ? null
@@ -947,7 +949,7 @@ namespace mbi.rebarx.core
             {
                 Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
                 cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
-                CuttingNotices(type, arrangement, bars, barsOf, longZones, schedule.Sum(b => b.KgEach * b.PerPile));
+                CuttingNotices(type, arrangement, bars, barsOf, entered, schedule.Sum(b => b.KgEach * b.PerPile));
                 CageFindings(type, arrangement.Cages);
             }
             List<CageLap> cageLaps = type.IsBlocked(BarRole.Longitudinal)
@@ -1584,13 +1586,84 @@ namespace mbi.rebarx.core
             }
         }
 
+        private double AddedStart(PileZoneRow zone)
+        {
+            return _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove
+                ? Math.Max(0, zone.From - ZoneLap(BarRole.Longitudinal, zone)) : zone.From;
+        }
+
+        /// <summary>
+        /// #1618, #1511: pair each stopped line with its next return in the same size. Compare the two ends
+        /// before cutting at stock lengths and cage joints. Keep the identities as well as the counts: one
+        /// returning line can need a full lap while its neighbour runs through the same zone.
+        /// </summary>
+        private List<PileZoneRow> ContinuedZones(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through)
+        {
+            var stopped = new Dictionary<int, int>();
+            int[] changes = new int[zones.Count];
+            for (int j = 1; j < zones.Count; j++)
+            {
+                var above = (LongitudinalZoneRow)zones[j - 1];
+                var zone = (LongitudinalZoneRow)zones[j];
+                if (zone.Bar != above.Bar)
+                {
+                    stopped.Clear();
+                    continue;
+                }
+                for (int i = (int)zone.Count; i < above.Count; i++) stopped[i] = j - 1;
+                if (zone.Count <= above.Count || stopped.Count == 0) continue;
+                double lap = ZoneLap(BarRole.Longitudinal, zone);
+                double start = AddedStart(zone);
+                if (start <= Tol) start = -_preferences.ProjectionInMm(zone.Bar);
+                for (int i = (int)above.Count; i < zone.Count; i++)
+                {
+                    if (!stopped.TryGetValue(i, out int k)) continue;
+                    stopped.Remove(i);
+                    double end = Math.Min(zones[zones.Count - 1].To, zones[k].To + StoppingRunOn(zones[k]));
+                    if (Math.Abs(start - end) >= lap - Tol) continue;
+                    // The walk only needs to skip the stop and the restart. Count the intervening
+                    // rows by differences so a long series of short zones needs no per-row line list.
+                    through.Add((k + 1, i));
+                    through.Add((j - 1, i));
+                    changes[k + 1]++;
+                    changes[j]--;
+                }
+            }
+            if (through.Count == 0) return zones;
+
+            // Only result rows change. Sections, S-01 and the blank lap for a third bar read the steel present.
+            var laid = new List<PileZoneRow>(zones);
+            int extra = 0;
+            for (int j = 1; j < zones.Count; j++)
+            {
+                extra += changes[j];
+                if (extra == 0) continue;
+                var zone = (LongitudinalZoneRow)zones[j];
+                var above = (LongitudinalZoneRow)laid[j - 1];
+                int count = (int)zone.Count + extra;
+                int bundle = BarsPerBundle(zone);
+                int places = (int)above.Count / BarsPerBundle(above);
+                // A returning bundle member keeps its own place. A rise in the number of singles
+                // must never create new bundles just because the counts divide evenly.
+                if (count <= above.Count && count % places == 0)
+                    bundle = count / places;
+                else if (count % bundle != 0) bundle = 1;
+                laid[j] = new LongitudinalZoneRow(zone.Row, zone.Type, zone.From, zone.To, count, zone.Bar, bundle);
+                Add(PileRules.BarsContinue, IssueSeverity.Info, Cells(Cell(zone.Table, zone.Row, PileTables.Count)), null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("from", zone.From), IssueText.Pair("to", zone.To),
+                            IssueText.Pair("typed", (long)zone.Count), IssueText.Pair("actual", (long)count) });
+            }
+            return laid;
+        }
+
         // ---- Cutting -------------------------------------------------------------------------------------------
 
         /// <summary>
         /// The longitudinal bars' runs, top down, bar line by bar line. Where a zone has fewer bars than the one above, the
         /// bars added last stop at the end of the zone above, or run past it as far as
-        /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Where it has more, bars are added, starting one lap above
-        /// it or at its top (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Where the bar size changes, every bar line ends
+        /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Added bars start at their zone's top
+        /// or one lap above it (<see cref="mbi.rebarx.core.AddedBarsStart"/>). Lines marked in <paramref name="through"/>
+        /// skip both the stop and the restart. Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger bar's lap: the larger or the smaller bar runs on by it, down or up
         /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>, #1558), and the other stops at the change. No run starts above the
         /// top, save by the projection into the pile cap of the runs that start there (<see cref="PilePreferences.Projection"/>), or ends past the bottom; bar
@@ -1600,11 +1673,10 @@ namespace mbi.rebarx.core
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(List<PileZoneRow> zones)
+        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through)
         {
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
             double bottom = zones[zones.Count - 1].To;
-            bool lapAbove = _preferences.AddedBarsStart == AddedBarsStart.OneLapAbove;
             var ended = new List<PlacedRun>();      // every run, in the order they end
             var lines = new List<Line>();       // the bar lines running, the last added last
             var stopped = new Dictionary<int, Line>();      // the bar lines that stopped, by their place among the lines
@@ -1624,7 +1696,8 @@ namespace mbi.rebarx.core
                         int place = lines.Count - 1;
                         Line last = lines[place];
                         lines.RemoveAt(place);
-                        EndRun(ended, last, end + StoppingRunOn(above), zones, above, RunEnd.Stop);
+                        if (!through.Contains((j, place)))
+                            EndRun(ended, last, end + StoppingRunOn(above), zones, above, RunEnd.Stop);
                         stopped[place] = last;
                     }
                     if (zone.Bar != above.Bar)
@@ -1642,13 +1715,18 @@ namespace mbi.rebarx.core
                         foreach (Line line in lines)
                             StartRun(line, lines, places);
                     }
-                    if (lapAbove) start = Math.Max(0, start - ZoneLap(BarRole.Longitudinal, zone));
+                    start = AddedStart(zone);
                 }
                 while (lines.Count < count)
                 {
                     if (stopped.TryGetValue(lines.Count, out Line again))
                     {
-                        stopped.Remove(lines.Count);    // the bar added stands where one stopped, beside it where they overlap
+                        stopped.Remove(lines.Count);
+                        if (through.Contains((j - 1, lines.Count)))
+                        {
+                            lines.Add(again);     // keep the original start, place and stagger (#1716)
+                            continue;
+                        }
                         again.Start = start;
                         again.Bar = zone.Bar;
                         again.LapBar = double.NaN;      // no lap rule joins it to the bar that stopped (#1583)

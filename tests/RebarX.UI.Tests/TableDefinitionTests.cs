@@ -66,7 +66,7 @@ namespace RebarX.UI.Tests
                     "Minimum clear spacing | Number | required | mm",
                     "Cover | Number | optional | mm",
                     "Bar past size change | Choice | optional |  | Larger; Smaller",
-                    "Added bars start | Choice | optional |  | One lap above; At zone top",
+                    "Added bars start | Choice | optional |  | At zone top; One lap above",
                     "Lap clear spacing | Choice | optional |  | Pair as one bar; Each bar alone",
                     "Ring distribution | Choice | optional |  | From top with bottom ring; Even with both ends; From top",
                     "Spiral end turns | Choice | optional |  | One and a half; None",
@@ -342,7 +342,7 @@ namespace RebarX.UI.Tests
             {
                 CellValue.FromNumber(PilePreferences.DefaultStockLength), CellValue.Empty, CellValue.Empty, CellValue.Empty,
                 CellValue.FromNumber(PilePreferences.DefaultMinClearSpacing), CellValue.FromNumber(PilePreferences.DefaultCover), CellValue.FromText("Larger"),
-                CellValue.FromText("One lap above"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
+                CellValue.FromText("At zone top"), CellValue.FromText("Pair as one bar"), CellValue.FromText("From top with bottom ring"),
                 CellValue.FromText("One and a half"),
                 CellValue.FromBoolean(true),              // a new project rounds as the code says (#1556, «مُعلَّمة (مُوصى به)»)
                 CellValue.FromText("BS 8666:2020"),       // a new project's bar-shapes reference (#669; #1555 -7963703376)

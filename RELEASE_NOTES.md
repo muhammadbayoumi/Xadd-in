@@ -16,6 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX starts added main bars at the zone top in new projects and blank settings. Existing “One lap above” selections are kept. When same-size bars would stop and return less than one lap apart, they continue through the zone. A notice shows the entered and actual counts.
+
 - In the RebarX window, the buttons on the pages now follow the theme you chose, and change under the pointer, when pressed and when you reach them with the keyboard. A table with no rows shows its * row at once, so you can type the first one straight away, and it has one Add button instead of two. A wrong value now shows one warning sign, on its own cell, not a second one at the start of the row.
 - In RebarX Settings, enter a number for **Bar projection** and choose **d** (bar diameters) or **mm** (fixed length) beside it. The projection starts at the pile cut-off and excludes the pile embedment. A warning explains when text in the worksheet gives zero projection. Earlier workbooks keep **d**. Add the **Bar projection unit** column to the **RebarX_Settings** table to enable the choice.
 - In RebarX Settings, Tab and Shift+Tab move between editable values and units. Open a list such as Bar shape reference with F4, Alt+Down or its arrow.

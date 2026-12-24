@@ -888,6 +888,20 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Short_zone_has_no_half_lap_box_or_callout_on_the_elevation()
+        {
+            var schedule = Schedule(Pile, "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25), new LongitudinalZoneRow(1, "P1", 6000, 6500, 10, 25),
+                        new LongitudinalZoneRow(2, "P1", 6500, 12000, 16, 25) }, Spiral, Rings);
+            Assert.Equal(PileRules.BarsContinue, Assert.Single(schedule.Issues).RuleId);
+            var type = schedule.Types.Single();
+            Assert.Empty(LapCallouts(type));
+            Assert.Empty(type.Laps);
+            Assert.All(type.LongitudinalZones, z => Assert.Equal(16, z.Count));
+            Assert.All(type.Lines, line => Assert.Equal(12000, Assert.Single(line.Bars).To));
+        }
+
+        [Fact]
         public void On_paper_a_lap_between_two_runs_of_one_size_is_called_out_and_the_bars_beside_the_pile_bracket_their_runs_laps()
         {
             // #1546's architecture re-review, SHOULD-2: a bar line that stops at a zone change and is added again lower down laps
@@ -1496,7 +1510,8 @@ namespace RebarX.UI.Tests
             string cap = capThickness.HasValue ? "PC1" : null;
             // Not rounded (#1556): the scene draws the schedule's numbers as they come, and these tests work them out unrounded;
             // the rounding is the core's, tested there (CodeRoundingTests).
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: false, projection: projection, embedment: embedment,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
+                                                             roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
                                                               ringDistribution: ringDistribution, maxLiftedCageLength: lifted), new[] { type },
                                           longitudinal, spiral, rings,

@@ -27,8 +27,9 @@ The rules of v0.1, as this model and the core both apply them:
   or a typed length (the BarsPastZoneChange option, #1494 -7954944071: «A · عند حد الـ zone (موصى به)»); a typed
   length is 0 to 5000 mm (V-01, the session's own range), read only when chosen, when a blank one is refused too, and
   refused while read it stops the longitudinal bars, and the rings where the size changes, of every type whose count
-  drops; where it starts below the top it starts one lap of its own bar
-  above its zone, or at its top (the AddedBarsStart option); where the bar size changes it ends and goes on in the
+  drops. Added bars start at the zone top by default or one lap above by choice (#1511). A same-size bar whose
+  two ends would be less than a lap apart continues across the intervening zones (#1618, #1716). Z-04 reports
+  the entered and actual counts. Where the bar size changes the line ends and goes on in the
   new size, lapped by the larger bar's lap: the larger or the smaller bar runs on by it into the other's zone, down or
   up (BarPastSizeChange, the owner's answer on #1558), and the other stops at the change; no run starts above the top, but for the projection below, or
   ends past the bottom. The options left blank take the first choice;
@@ -598,7 +599,7 @@ class MainLaps:
             if in_bundle(s, z) == 1.0:
                 continue
             lap, top, bottom = 1.2 * self(z["bar"]), z["from"], z["to"]
-            if j and zones[j - 1]["count"] < z["count"] and s["addedBarsStart"] == "OneLapAbove":
+            if j and zones[j - 1]["count"] < z["count"] and s.get("addedBarsStart") == "OneLapAbove":
                 top -= lap
             if j + 1 < len(zones) and zones[j + 1]["count"] < z["count"]:
                 bottom += run_on(s, z["bar"], lap)
@@ -788,6 +789,47 @@ def split_at_joints(chain, ends, cages, lap_of, stock):
     return line, line_ends
 
 
+def continued_zones(zones, s):
+    """#1511, #1618, #1716. Follow each line between successive zones that require it.
+    Retain its original place on short returns. Neither the input nor a full lap changes."""
+    if len(zones) < 3 or any("through" in z for z in zones):
+        return zones
+    laps = MainLaps(s, zones)
+    through = [set() for z in zones]
+    for i in range(max(int(z["count"]) for z in zones)):
+        last = None
+        for j, z in enumerate(zones):
+            if j and z["bar"] != zones[j - 1]["bar"]:
+                last = None
+            if i >= z["count"]:
+                continue
+            if last is not None and last + 1 < j:
+                prior = zones[last]
+                end = min(zones[-1]["to"], prior["to"] + run_on(s, prior["bar"], laps.zone(prior)))
+                lap = laps.zone(z)
+                start = z["from"] - (lap if s.get("addedBarsStart") == "OneLapAbove" else 0)
+                if start <= TOL:
+                    start = -(s.get("projection") or 0.0) * z["bar"]
+                if abs(start - end) < lap - TOL:
+                    for k in range(last + 1, j):
+                        through[k].add(i)
+            last = j
+    laid = list(zones)
+    for j, lines in enumerate(through):
+        if not lines:
+            continue
+        above, z = laid[j - 1], zones[j]
+        count = int(z["count"]) + len(lines)
+        places = int(above["count"]) // bundle_of(above)
+        bundle = bundle_of(z)
+        if count <= above["count"] and count % places == 0:
+            bundle = count // places
+        elif count % bundle:
+            bundle = 1
+        laid[j] = dict(z, count=count, bundle=bundle, through=lines, entered=z)
+    return laid
+
+
 def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
@@ -799,12 +841,14 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     or "bottom". A run that would end past the final zone ends there, by the last zone's To, as a run that reaches it
     does (#1547). `rise`, (k, mm), raises the lap where zone k's bars change size, the upper bars running down: the
     build that prices K-04's suggestion."""
+    zones = continued_zones(zones, s)
     bottom = zones[-1]["to"]
     lap_of = MainLaps(s, zones)
     projection = s.get("projection") or 0.0         # bar diameters above the cut-off; blank projects nothing (#788)
     stagger = BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
-    counts = [int(z["count"]) for z in zones]
-    places = [counts[j] // bundle_of(zones[j]) for j in range(len(zones))]
+    entered = [z.get("entered", z) for z in zones]
+    counts = [int(z["count"]) for z in entered]
+    places = [counts[j] // bundle_of(z) for j, z in enumerate(entered)]
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
 
     def ending(reach, zone, how):
@@ -818,12 +862,12 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
                 j += 1
                 continue
             m = j
-            while m < len(zones) and counts[m] > i:
+            while m < len(zones) and (counts[m] > i or i in zones[m].get("through", ())):
                 m += 1
             if j == 0:
                 start = 0.0
-            elif s["addedBarsStart"] == "OneLapAbove":
-                start = max(0.0, zones[j]["from"] - lap_of.zone(zones[j]))
+            elif s.get("addedBarsStart") == "OneLapAbove":
+                start = max(0.0, zones[j]["from"] - lap_of.zone(entered[j]))
             else:
                 start = zones[j]["from"]
             chain, top, chain_ends = [], j, []
@@ -842,7 +886,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
                     chain_ends.append(ending(zones[q - 1]["to"], q - 1, "size"))
                     start = max(0.0, zones[q]["from"] - lap)
                 top = q
-            last = zones[m - 1]
+            last = entered[m - 1]
             if m == len(zones):
                 end, how = last["to"], (m - 1, "bottom")
             else:
@@ -1505,6 +1549,12 @@ def schedule(case, suggest=True, rise=None):
                 if bottom < 75.0 - TOL or role == "spiral" and bottom <= 75.0 + TOL:
                     issues.append(issue("Z-02", "Warning", type=mark, role=role, cage=cage, first=75.0))
                     blocked.add(role)
+        if "longitudinal" not in blocked:
+            zones["longitudinal"] = continued_zones(zones["longitudinal"], s)
+            for z in zones["longitudinal"]:
+                if "through" in z:
+                    issues.append(issue("Z-04", "Info", type=mark, typed=int(z["entered"]["count"]), actual=z["count"],
+                                        **{"from": z["from"], "to": z["to"]}))
         changes = bundle_changes(zones["longitudinal"], mark)
         issues += changes
 
@@ -1600,7 +1650,7 @@ def grid(prefix, type_mark, n, x0=1000.0, y0=2000.0, step=3.6, cut_off=-2.5, toe
 
 
 def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, minimum=100.0, past_size="Larger",
-                added="OneLapAbove", lap_spacing="PairAsOneBar",
+                added="AtZoneTop", lap_spacing="PairAsOneBar",
                 rings="FromTopWithBottomRing", end_turns="OneAndAHalf", cover=75.0,
                 round_as_code=True, shapes="Bs8666Of2005", projection=None, embedment=None, bottom_cover=0.0,
                 stopping="None", stopping_length=None, stagger="OnePointThreeLaps", lifted=None, joint="Lap"):
@@ -1699,7 +1749,7 @@ def cases():
              "the cut-off, so they project too (#808 gate). K4, 22T20 the whole 12 m: each run, 12800 with its projection, "
              "is cut into a stock bar from -800 and the rest from 10400, so S-01 finds the stock lap from 10400 to 11200, "
              "where it would find none without the projection (#808 gate).",
-        input=dict(preferences=preferences(40.0, 60.0, 40.0, past_size="Smaller", projection=40.0),
+        input=dict(preferences=preferences(40.0, 60.0, 40.0, past_size="Smaller", projection=40.0, added="OneLapAbove"),
                    types=[dict(mark="K1", diameter=1000.0, cover=75.0, cageLength=9000.0, piles=2),
                           dict(mark="K2", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=3),
                           dict(mark="K3", diameter=1200.0, cover=75.0, cageLength=12000.0, piles=2),
@@ -1910,7 +1960,7 @@ def cases():
         note="A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to "
              "15 m. The 10 bars added start one lap (1 m) above 4 m; at 9 m the bars added last stop first, 8 of them, "
              "at the zone's end (#1494).",
-        input=dict(preferences=preferences(40.0, 60.0, 40.0),
+        input=dict(preferences=preferences(40.0, 60.0, 40.0, added="OneLapAbove"),
                    types=[dict(mark="R1", diameter=1000.0, cover=75.0, cageLength=15000.0, piles=3)],
                    longitudinal=[{"type": "R1", "from": 0.0, "to": 4000.0, "count": 10, "bar": 25.0},
                                  {"type": "R1", "from": 4000.0, "to": 9000.0, "count": 20, "bar": 25.0},
@@ -1951,7 +2001,7 @@ def cases():
                    piles=grid("A", "M2", 2) + grid("B", "M3", 2)))
 
     def laps(lap_spacing):
-        return dict(preferences=preferences(40.0, 60.0, 40.0, lap_spacing=lap_spacing, stopping="OneLap"),
+        return dict(preferences=preferences(40.0, 60.0, 40.0, lap_spacing=lap_spacing, stopping="OneLap", added="OneLapAbove"),
                     types=[dict(mark="L4", diameter=1000.0, cover=75.0, cageLength=18000.0, piles=2),
                            dict(mark="L5", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=3),
                            dict(mark="L6", diameter=1000.0, cover=75.0, cageLength=12000.0, piles=2)],
@@ -1976,15 +2026,13 @@ def cases():
              "11.5 m, then 16T20; the T25 run, 12500 with its 1000 lap past 11.5 m, takes a 12 m stock bar and the rest "
              "from 11 m, so from 11.5 to 12 m each bar line holds three bars: 87.0 mm clear over the lap from 11 to "
              "12.5 m, under 100. L5: 10T25 to 6 m, then 20T20: from 6 to 7 m, 10 lapped pairs and the 10 bars added "
-             "from 5.2 m: 80.9 mm. L6: 20T25 to 6 m, 12T25 to 7.5 m, then 20T25; the 8 bars that stop run a lap to 7 m "
-             "(BarsPastZoneChange OneLap) and "
-             "the 8 added start at 6.5 m in their places (#231 issuecomment-7564656022): from 6.5 to 7 m, 20 places, 8 "
-             "of them pairs, 75.9 mm. Each zone alone has 100 mm or more.",
+             "from 5.2 m: 80.9 mm. L6: eight bars would overlap their replacements by only 500 mm. "
+             "They continue through the middle zone (#1618), leaving 20 bars and no lap there.",
         input=laps("PairAsOneBar"))
     yield dict(
         id="laps-each-bar-alone",
         note="The same cages, each bar at a lap counted alone (LapClearSpacing EachBarAlone): L4's 48 bars from 11.5 to "
-             "12 m give 27.6 mm; L5's 30 bars from 6 to 7 m give 59.1 mm; L6's 28 bars from 6.5 to 7 m give 65.1 mm.",
+             "12 m give 27.6 mm; L5's 30 bars from 6 to 7 m give 59.1 mm. L6 has no lap.",
         input=laps("EachBarAlone"))
 
     def rings(distribution):
@@ -2104,6 +2152,7 @@ def d1000_count_drop(**options):
     """#1494's pile: Ø1000, cover 100, 25 m from the cut-off to the toe, a 24,900 cage with 100 of bottom cover, bars
     1,700 above the cut-off (53.125Ø), 26T32 to 20,900 then 13T32, the spiral T16 at 150 then T12 at 150, laps 1,400
     (43.75Ø) and 50Ø, 12 m stock bars cut to the whole mm, one pile, no rings."""
+    options.setdefault("added", "OneLapAbove")  # #1494's existing workbook
     return dict(preferences=preferences(lap_long=43.75, lap_spiral=50.0, cover=100.0, round_as_code=False, projection=53.125,
                                         bottom_cover=100.0, **options),
                 types=[dict(mark="D1000", diameter=1000.0, cover=100.0, cageLength=24900.0, piles=1, bottomCover=100.0)],
@@ -2129,6 +2178,7 @@ def pile_1447(zones=((0.0, 10000.0, 20, 25.0), (10000.0, 22000.0, 20, 20.0), (22
     """#1447's pile, its inputs alone, as CuttingNoticeTests builds it: Ø1200, cover 75, a 30 m cage, 0 to 10,000 20T25,
     to 22,000 20T20, to 30,000 10T18 (from, to, count, bar), the T16 spiral at 125, T25 rings at 1,600, the bars 40
     diameters above the cut-off, laps 60Ø, 12 m stock bars, one pile."""
+    options.setdefault("added", "OneLapAbove")  # #1447 tests the original lap positions
     return dict(preferences=preferences(projection=40.0, embedment=75.0, **options),
                 types=[dict(mark="p", diameter=1200.0, cover=None, cageLength=cage, piles=None)],
                 longitudinal=[{"type": "p", "from": a, "to": b, "count": n, "bar": d} for a, b, n, d in zones],
@@ -2579,9 +2629,7 @@ def bundle_cases():
                       [(0.0, 9500.0, 26, 32.0, 2), (9500.0, 10000.0, 13, 32.0, 1), (10000.0, 24900.0, 13, 25.0, 1)]))
     yield dict(
         id="bundle-beside-a-bar-that-comes-back",
-        note="#1709's review: 8x3T32 from 6,100, two to a bundle from 16,500 to 17,200, then three again to 20,900. The "
-             "third bars stop at 16,500 and come back from 15,800, a lap no cut moves. Cut plainly, the second bars would "
-             "lap at 15,300, 500 from it, so they stay on their grid: 3,780 first, lapping at 7,080 and 17,680.",
+        note="#1716: the third bars continue across 16,500 to 17,200. The 700 mm overlap disappears.",
         input=bundled(d1000_count_drop(), [(0.0, 6100.0, 8, 32.0, 1), (6100.0, 16500.0, 24, 32.0, 3),
                                            (16500.0, 17200.0, 16, 32.0, 2), (17200.0, 20900.0, 24, 32.0, 3),
                                            (20900.0, 24900.0, 8, 32.0, 1)]))
@@ -2750,7 +2798,7 @@ def cage_cases():
              zoned(30000.0, (0.0, 10000.0, 12, 16.0), (10000.0, 30000.0, 12, 32.0), past_size="Smaller")),
             ("added-larger", "H16 to H32 at 11,800, and 4 H32 added a lap above: they start inside their own lap to the joint, so they "
              "are the lower cage's, whole, and it is that much longer.",
-             zoned(28200.0, (0.0, 11800.0, 8, 16.0), (11800.0, 28200.0, 12, 32.0), past_size="Smaller")),
+             zoned(28200.0, (0.0, 11800.0, 8, 16.0), (11800.0, 28200.0, 12, 32.0), past_size="Smaller", added="OneLapAbove")),
             ("short-zone", "26 m, H32 to 8,200, H20 to 9,800 and H25 below: the H20s end above the H32s' foot, 1,600 being less than a "
              "lap, so they are in the H32s' cage and no H32 is cut.",
              zoned(26000.0, (0.0, 8200.0, 12, 32.0), (8200.0, 9800.0, 12, 20.0), (9800.0, 26000.0, 12, 25.0))),
@@ -2767,11 +2815,30 @@ def cage_cases():
         yield dict(id="cages-" + name, note="#1222: " + note, input=pile)
 
 
+def short_zone_cases():
+    """#1511's two tables, with and without a joint, and the staggered triple from #1716."""
+    for added in ("AtZoneTop", "OneLapAbove"):
+        for height in (500, 1000, 1500, 2000):
+            if height == 2000 and added == "AtZoneTop":
+                continue
+            for lifts, limit in ((1, 18000.0), (2, 12000.0)):
+                pile = warned_pile(cage=18000.0, laps=(40.0, 60.0, 40.0), added=added, lifted=limit)
+                pile["preferences"]["projection"] = None
+                pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 25.0, "count": n}
+                                        for a, b, n in [(0, 6000, 20), (6000, 6000 + height, 10), (6000 + height, 18000, 20)]]
+                yield dict(id=f"return-{added}-{height}-{lifts}", note=f"#1511: {height} mm, {added}, {lifts} lift(s).", input=pile)
+    pile = warned_pile(cage=23700.0, diameter=1600.0, laps=(50.0, 60.0, 40.0), added="OneLapAbove", stagger="OneLap")
+    pile["preferences"]["projection"] = None
+    pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "bar": 32.0, "count": 13 * k, "bundle": k}
+                            for a, b, k in [(0, 10200, 3), (10200, 11500, 2), (11500, 23700, 3)]]
+    yield dict(id="return-third-bar", note="#1716: all 13 third bars keep their original stagger.", input=pile)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}

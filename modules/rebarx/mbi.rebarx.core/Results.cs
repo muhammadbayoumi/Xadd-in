@@ -800,8 +800,8 @@ namespace mbi.rebarx.core
         public IReadOnlyList<CageRing> Rings { get; }
 
         /// <summary>
-        /// The type's longitudinal zones: every row the core gave to this type, sorted by where it starts, then by
-        /// where it ends, then by row.
+        /// The longitudinal zones as laid, including bars that continue through a short zone (#1618), sorted
+        /// by start, end and row. The project retains the counts as entered.
         /// </summary>
         public IReadOnlyList<LongitudinalZoneRow> LongitudinalZones { get; }
 

@@ -416,11 +416,11 @@ namespace mbi.rebarx.core
     /// <summary>Where the longitudinal bars added going down start (#231 issuecomment-7517656844).</summary>
     public enum AddedBarsStart
     {
-        /// <summary>One lap above the top of the zone that needs them: the default, the recommended choice.</summary>
-        OneLapAbove = 0,
+        /// <summary>At the top of that zone, as entered. The default for new and blank settings (#1511).</summary>
+        AtZoneTop = 0,
 
-        /// <summary>At the top of that zone, as entered.</summary>
-        AtZoneTop = 1,
+        /// <summary>One lap above the top of the zone that needs them.</summary>
+        OneLapAbove = 1,
     }
 
     /// <summary>
@@ -769,7 +769,7 @@ namespace mbi.rebarx.core
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
-                               AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
+                               AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
