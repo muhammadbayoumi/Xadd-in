@@ -73,7 +73,7 @@ namespace mbi.rebarx.ui.results
                     if (!group.Roles.Contains(role)) group.Roles.Add(role);
                     Finding first = findings[group.At].Finding;
                     findings[group.At] = (new Finding(first.RuleId, first.Severity, FindingWords.PastTitle(type, group.Roles, total, cage),
-                                                      FindingWords.PastTheCage(group.Roles.ToArray()), first.SectionId,
+                                                      FindingWords.ZoneDifference(new IssueWords.Reader(issue), total, cage, group.Roles.ToArray()), first.SectionId,
                                                       first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
                     continue;
                 }

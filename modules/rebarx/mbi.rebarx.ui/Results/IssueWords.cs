@@ -77,13 +77,13 @@ namespace mbi.rebarx.ui.results
                 case PileRules.ZonesDoNotCover:
                     if (Past(issue, project, out double total, out double whole))
                     {
-                        // Zones past the cage's end are cut there (#1839).
                         title = FindingWords.PastTitle(data.Text("type"), new[] { data.Text("role") }, total, whole);
-                        detail = FindingWords.PastTheCage(data.Text("role"));
+                        detail = FindingWords.ZoneDifference(data, total, whole, data.Text("role"));
                         break;
                     }
                     title = Covered(data, project);
                     if (title == null) goto default;
+                    detail = FindingWords.ZoneDifference(data, data.Number("from"), data.Number("to"), data.Text("role"));
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";

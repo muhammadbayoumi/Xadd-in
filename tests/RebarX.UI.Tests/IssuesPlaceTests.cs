@@ -36,11 +36,11 @@ namespace RebarX.UI.Tests
         {
             // The owner's note 6 on v26 (v26.html:919; #1438 D8), on the checks' own findings from real tables.
             // A spiral pitch of its bar's size: the bars run into each other, which stops the drawings alone (#1839). Spiral zones
-            // short of the cage leave the spiral out.
+            // short of the cage explain the actual length in their own words.
             Assert.Equal("Stops the type's drawings", Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12))),
                                                          PileRules.ValueImpossible));
-            Assert.Equal("Stops the outputs it feeds", Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100))),
-                                                          PileRules.ZonesDoNotCover));
+            Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100))),
+                           PileRules.ZonesDoNotCover));
             // A Warning that replaces a value or leaves bars out never says that every output is still made: its own words say which.
             Assert.Null(Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
             Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones)), PileRules.NoZones));

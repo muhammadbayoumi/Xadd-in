@@ -300,13 +300,14 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_zone_past_the_cages_end_is_cut_there()
+        public void A_zone_past_the_cages_end_counts_its_whole_length()
         {
             PileSchedule schedule = new Pile { To = 9500 }.Build();
             Issue beyond = Expect.Single(schedule, PileRules.ZonesDoNotCover);
             Assert.Equal((IssueSeverity.Warning, "beyond", "9000", "9500"),
                          (beyond.Severity, beyond.Data["problem"], beyond.Data["from"], beyond.Data["to"]));
-            Assert.Equal(700.0, Kg(schedule), 1);
+            Assert.Equal(9500, schedule.Types[0].LongitudinalZones.Single().To);
+            Assert.Equal(723.1, Kg(schedule), 1);
         }
 
         [Fact]
@@ -421,14 +422,24 @@ namespace RebarX.Core.Tests
             Assert.Empty(Expect.Bars(schedule.Types[0], BarRole.Ring));
         }
 
-        /// <summary>A zone wholly past the cage's end is dropped whole: Z-01 says so, and nothing in it is judged.</summary>
         [Fact]
-        public void A_zone_past_the_cages_end_is_dropped_whatever_it_holds()
+        public void A_zone_wholly_past_the_cage_and_its_lap_are_kept()
         {
-            Input input = new Input().WithLongitudinal(0, 12000, 16, 20, 13000, 14000, 7.5, Blank);
-            PileSchedule schedule = input.Build();
-            Expect.Only(schedule, PileRules.ZonesDoNotCover);
-            Assert.Equal(new Input().WithLongitudinal(0, 12000, 16, 20).Build().KgTotal, schedule.KgTotal);
+            var schedule = new Input().WithLongitudinal(0, 12000, 16, 25, 12000, 14000, 16, 20).Build();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.ZonesDoNotCover).Severity);
+            Assert.All(schedule.Types[0].Lines, line =>
+            {
+                Assert.Contains(line.Bars, b => b.Bar == 25 && b.To > 12000);
+                Assert.Contains(line.Bars, b => b.Bar == 20 && b.From == 12000 && b.To == 14000);
+            });
+        }
+
+        [Fact]
+        public void A_zone_wholly_past_the_cage_still_has_its_values_checked()
+        {
+            var schedule = new Input().WithLongitudinal(0, 12000, 16, 20, 12000, 14000, 7.5, Blank).Build();
+            Assert.Contains(schedule.Issues, i => i.Data.TryGetValue("field", out string field) && field == PileTables.Bar);
+            Assert.Contains(schedule.Issues, i => i.Data.TryGetValue("field", out string field) && field == PileTables.Count);
         }
 
         /// <summary>One main bar size left blank: the rings sit inside the other, which is known.</summary>

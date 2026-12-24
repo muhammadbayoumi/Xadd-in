@@ -185,7 +185,8 @@ namespace mbi.rebarx.ui.drawing
             // On paper the concrete runs on under the cage to the toe (#1523, PileBottom); mm of the model, and how many a mm of paper is, down.
             double mm = paperRatio.HasValue ? paperRatio.Value / exaggeration : 0, length = type.Row.CageLength;
             double toe = paperRatio.HasValue ? length + PileBottom.Depth(type, length / mm) : length;
-            Dimension width = paperRatio.HasValue ? Width(pile, type, bars.Values.SelectMany(b => b), exaggeration, paperRatio.Value, toe) : null;
+            double foot = Math.Max(toe, length + PileBottom.SteelBelowCage(type));
+            Dimension width = paperRatio.HasValue ? Width(pile, type, bars.Values.SelectMany(b => b), exaggeration, paperRatio.Value, foot) : null;
             IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
             // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
             bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
@@ -472,7 +473,7 @@ namespace mbi.rebarx.ui.drawing
                 // A millimetre of paper down is paperRatio / exaggeration of the model's: the sheet draws the scene's y at
                 // 1000 × exaggeration / paperRatio mm of paper a metre (RebarXSheet2's Placed).
                 texts.AddRange(Callouts(type, stretches, cuts, toe, reach, paperRatio.Value, paperRatio.Value / exaggeration));
-                texts.Add(new Label(pile, Place(0, toe + (NameUnderFootMm + (nameDown ? NameDownMm : 0)) * paperRatio.Value / exaggeration),
+                texts.Add(new Label(pile, Place(0, Math.Max(toe, length + PileBottom.SteelBelowCage(type)) + (NameUnderFootMm + (nameDown ? NameDownMm : 0)) * paperRatio.Value / exaggeration),
                                     "ELEVATION " + type.Mark + " \u00B7 NTS", NameMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0,
                                     PileRoles.Annotation));
                 return texts;

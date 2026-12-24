@@ -174,10 +174,9 @@ namespace mbi.rebarx.core
         public const string CageShorterThanDiameter = "V-06";
 
         /// <summary>
-        /// Z-01, Error: a bar type's zones leave part of the cage uncovered or overlap, until the owner answers (#1839);
-        /// a Warning where they run past the cage bottom, and are cut there (data:
-        /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,
-        /// issuecomment-7507302329).
+        /// Z-01 warns when a role's zones end short of or past the cage. Keep the entered lengths (#1839).
+        /// Data gives the interval (from, to), problem = uncovered or beyond, and pastToe in mm where known.
+        /// Explicit spans that overlap or leave a gap before another zone are still an Error.
         /// </summary>
         public const string ZonesDoNotCover = "Z-01";
 
@@ -186,13 +185,10 @@ namespace mbi.rebarx.core
         public const string NoZones = "Z-02";
 
         /// <summary>
-        /// Z-03, Error: where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes on would
+        /// Z-03, Warning: where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes on would
         /// change its place, or the bar size changes (data: problem = places or size; from, where the zone below starts;
-        /// above and below, the two counts; aboveBundle and belowBundle, their bars per bundle). A bundle stands for one bar
-        /// (EN 1992-1-1 §8.9.1), so a bar that goes on stays in its bundle: the two zones have as many places, or only the
-        /// first bar of each bundle goes on. A size change laps every bar that goes on at one section, which a bundle's bars
-        /// are not (§8.9.3(3)) where more than one of them goes on; every size change at a bundle is refused, as a caution,
-        /// which #1579 puts to the owner. It stops the longitudinal bars' arrangement. The session's own rule (#1501).
+        /// above and below, the two counts; aboveBundle and belowBundle, their bars per bundle). Continuing bars keep
+        /// their places and lap at size changes. Spacing and physical clashes are checked separately (#1579).
         /// </summary>
         public const string BundleChange = "Z-03";
 

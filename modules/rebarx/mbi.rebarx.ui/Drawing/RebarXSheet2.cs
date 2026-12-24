@@ -169,7 +169,7 @@ namespace mbi.rebarx.ui.drawing
         internal static double AboveCutOffMm(PileTypeSchedule type)
         {
             double cage = CageHeight(type);
-            return RoomTop + Room - cage * (1 + PileBottom.Depth(type, cage) / type.Row.CageLength);
+            return RoomTop + Room - cage * (1 + Math.Max(PileBottom.Depth(type, cage), PileBottom.SteelBelowCage(type)) / type.Row.CageLength);
         }
 
         /// <summary>
