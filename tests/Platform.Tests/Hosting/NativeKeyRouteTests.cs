@@ -352,10 +352,29 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
-        public void The_empty_state_Add_adds_one_row_and_Enter_after_it_adds_none()
+        public void The_only_Add_above_an_empty_table_adds_one_row_and_Enter_after_it_adds_none()
         {
-            // #1357 fault 3: one press of the centre Add, then Enter, must leave one new row, with the keys in the grid and
-            // not on the Add button the empty state hid.
+            // #1887: the caption now owns the only Add on an empty RebarX table. Click it through the host's loop.
+            WithTableInShell(new CellValue[0][], (owner, window, table, store) =>
+            {
+                table.SetAdd("Add pile");
+                table.ShowNewRowLine = true;
+                table.SetEmpty("No piles yet.", null, null);
+                PumpLikeExcel();
+                Assert.True(table.ShowsEmpty);
+                Assert.Equal(1, table.Editor.RowCount);
+                Button add = Descendants(table).OfType<Button>().Single(b => b.Visible && b.Text == "Add pile");
+                Assert.Same(table.AddButton, add);
+                Click(add);
+                AssertAddedOnce(table, store);
+            });
+        }
+
+        [Fact]
+        public void Space_on_an_empty_state_action_adds_one_row_and_Enter_after_it_adds_none()
+        {
+            // Other pages can still put an action inside the empty state. When that button hides, the
+            // next key must go to the grid, even if the button itself held the keyboard (#1357).
             WithTableInShell(new CellValue[0][], (owner, window, table, store) =>
             {
                 table.ShowNewRowLine = true;
@@ -364,15 +383,20 @@ namespace Platform.Tests.Hosting
                 Assert.True(table.ShowsEmpty);
                 Button add = Descendants(table.EmptyStateControl).OfType<Button>().Single(b => b.Text == "Add pile");
 
-                Click(add);
-                Assert.False(table.ShowsEmpty);
-                Assert.Equal(2, table.Editor.RowCount);
-                Assert.True(table.Editor.ContainsFocus);
-
-                Assert.Empty(Press(Keys.Enter));
-                Assert.Equal(2, table.Editor.RowCount);
-                Assert.Empty(store.Read(Piles).Snapshot.Rows);
+                Assert.True(add.Focus());
+                Assert.Empty(Press(Keys.Space));
+                AssertAddedOnce(table, store);
             });
+        }
+
+        private static void AssertAddedOnce(TableView table, InMemoryTableStore store)
+        {
+            Assert.False(table.ShowsEmpty);
+            Assert.Equal(2, table.Editor.RowCount);
+            Assert.True(table.Editor.ContainsFocus);
+            Assert.Empty(Press(Keys.Enter));
+            Assert.Equal(2, table.Editor.RowCount);
+            Assert.Empty(store.Read(Piles).Snapshot.Rows);
         }
 
         [Fact]
@@ -1213,7 +1237,6 @@ namespace Platform.Tests.Hosting
             });
         }
 
-        // A left click in the middle of a control, posted as Windows posts it, through Excel's loop.
         private static readonly TableSchema Rounding = new TableSchema("rounding", "Rounding", new string[0], new[]
         {
             new ColumnSpec("Stock length", ColumnType.Number, true, unit: "mm"),
@@ -1295,10 +1318,28 @@ namespace Platform.Tests.Hosting
             PumpLikeExcel();
         }
 
+        // A posted mouse message alone does not change Control.MouseButtons. Keep the left button down
+        // while WinForms handles the press and takes focus, then deliver the release through the same loop.
         private static void Click(Control control)
         {
+            Assert.True(control.Visible && control.Enabled);
             IntPtr at = (IntPtr)(((control.Height / 2) << 16) | (control.Width / 2));
-            Assert.True(PostMessage(control.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte original = state[(int)Keys.LButton];
+            state[(int)Keys.LButton] = 0x80;
+            Assert.True(SetKeyboardState(state));
+            try
+            {
+                Assert.True(PostMessage(control.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+                PumpLikeExcel();
+                Assert.True(control.Capture, "The button did not capture the press at " + control.PointToScreen(Point.Empty));
+            }
+            finally
+            {
+                state[(int)Keys.LButton] = original;
+                Assert.True(SetKeyboardState(state));
+            }
             Assert.True(PostMessage(control.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
             PumpLikeExcel();
         }

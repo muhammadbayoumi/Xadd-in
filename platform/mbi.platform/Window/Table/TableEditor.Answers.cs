@@ -325,7 +325,8 @@ namespace mbi.platform.window
         /// Shows a module's findings on the cells, rows and column headers of this table they name (#870 part 4), in place of
         /// the set shown before, whose marks go. A finding names its places by <see cref="TableEntities"/>' references: a
         /// cell or a row by its row's key (every row of the key, so every row with none for ""), a column by its header; a
-        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. An
+        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. A finding
+        /// that names a cell and its row marks the cell alone where its column shows, so one mistake has one sign (#1887). An
         /// <see cref="Severity.Info"/> marks nothing either: the grid shows errors and warnings. Where findings meet on a place,
         /// with each other or with the read's own problem there, the gravest severity is shown and every message is listed;
         /// a list column's off-list warning gives way, as to <see cref="SetFinding"/>. Excel's refusal of a cell is shown
@@ -356,6 +357,13 @@ namespace mbi.platform.window
             {
                 if (finding.Severity == Severity.Info) continue;
                 var mark = new Mark(finding.Severity, Prefixed(finding.Severity, finding.Title), finding.Title);
+                // The rows whose wrong cell is seen: a finding that names its row too shows one sign, on that cell (#1887).
+                var onACell = new HashSet<string>(TableReading.KeyComparer);
+                foreach (EntityRef subject in finding.Subjects)
+                {
+                    if (TableEntities.TryRead(subject, out string tableId, out string key, out string header) && key != null
+                        && string.Equals(tableId, _schema.TableId, StringComparison.Ordinal) && ColumnOf(header)?.Visible == true) onACell.Add(key);
+                }
                 foreach (EntityRef subject in finding.Subjects)
                 {
                     if (!TableEntities.TryRead(subject, out string tableId, out string key, out string header)
@@ -367,6 +375,7 @@ namespace mbi.platform.window
                         if (column != null) _moduleColumns[column.Name] = Joined(Get(_moduleColumns, column.Name), mark);
                         continue;
                     }
+                    if (header == null && onACell.Contains(key)) continue;
                     if (byKey == null) byKey = ShownRowsByKey();
                     if (!byKey.TryGetValue(key, out List<TableEditorRow> keyed)) continue;
                     foreach (TableEditorRow row in keyed)

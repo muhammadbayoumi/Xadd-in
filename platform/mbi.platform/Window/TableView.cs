@@ -35,7 +35,7 @@ namespace mbi.platform.window
         private string _emptyText = TableEditorWords.Pending;
         private PageChoice _emptyChoice;
         private PageAction _emptyAction;
-        // The room, logical px, an empty table keeps for its empty state when a page sizes it to its rows.
+        // The least room, logical px, an empty table with no «*» row keeps for its empty state when a page sizes it to its rows.
         private const int EmptyRoom = 96;
         // The heading over the grid, made at the first caption; its font is the table's, in semibold.
         private Label _caption;
@@ -395,7 +395,7 @@ namespace mbi.platform.window
             if (!string.IsNullOrEmpty(text))
             {
                 MakeCaptionLine();
-                _add = new ActionButton(new PageAction(AddActionId, text, null, new ButtonAction(PressAdd))) { Name = AddActionId };
+                _add = new ActionButton(new PageAction(AddActionId, text, null, new ButtonAction(PressAdd)), _theme, _dpi, small: true, glyph: "plus") { Name = AddActionId };
                 _caption.Controls.Add(_add);
             }
             if (_caption != null)
@@ -464,9 +464,8 @@ namespace mbi.platform.window
             int width = proposedSize.Width > 0 && proposedSize.Width < int.MaxValue ? proposedSize.Width : Width;
             // The columns that fill the grid shrink to their least widths first, and the grid scrolls only past those (#1377 task 3).
             height += GridHeight(width);
-            // The «*» row alone is under the empty state, which keeps its own room.
-            if (_editor.RowsOtherThanNewRowLine == 0)
-                height += DpiScale.ToPixels(EmptyRoom, _dpi) - _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+            // The empty state stands under the «*» row, with the room its words need at this width (#1887).
+            if (_editor.RowsOtherThanNewRowLine == 0) height += EmptyHeight(width);
             // The grid's frame, by its style: its client size leaves the frame out only once its handle is made.
             height += FrameHeight(_editor.BorderStyle);
             return new Size(width, height);
@@ -779,9 +778,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Puts the cursor in the «*» row's first cell that takes input, and makes the grid the control the keys go to, so what is
-        /// typed next adds a row (#1722). A table with no other row covers that one with its empty state, so there a row is added
-        /// as its Add button adds one, for the cursor to be seen. It takes no focus from Excel, as <see cref="AddRow"/> takes
-        /// none. Nothing where the table shows no «*» row.
+        /// typed next adds a row (#1722), in a table with no other row too, whose empty state stands under this one (#1887). It
+        /// takes no focus from Excel, as <see cref="AddRow"/> takes none. Nothing where the table shows no «*» row.
         /// </summary>
         public void GoToNewRowLine()
         {
@@ -789,11 +787,6 @@ namespace mbi.platform.window
             DataGridViewRow row = star == null ? null : _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => ReferenceEquals(r.Tag, star));
             DataGridViewCell cell = row?.Cells.Cast<DataGridViewCell>().Where(c => c.Visible && !c.ReadOnly).OrderBy(c => c.OwningColumn.DisplayIndex).FirstOrDefault();
             if (cell == null) return;
-            if (ShowsEmpty)
-            {
-                AddRow();
-                return;
-            }
             _editor.CurrentCell = cell;
             _editor.Select();
         }
@@ -1173,6 +1166,7 @@ namespace mbi.platform.window
             if (_add != null)
             {
                 // The button in the table's own font, not the heading's bold; the line as high as it needs.
+                _add.Look(_theme, _dpi);
                 _add.Font = _font;
                 line = Math.Max(line, _add.PreferredSize.Height);
             }
@@ -1193,15 +1187,31 @@ namespace mbi.platform.window
             if (_record != null) _record.Visible = !show;
         }
 
-        // Under the headers, over the rest of the grid (#915).
+        // What the empty state needs at a width: its words whole, and the card's corners under it clear, as PlaceEmpty leaves them.
+        private int EmptyHeight(int width)
+        {
+            int least = _editor.NewRowLine != null ? 0 : DpiScale.ToPixels(EmptyRoom, _dpi);
+            if (_empty == null) return least;
+            int side = HasCard ? CardEdge : 0, under = HasCard ? DpiScale.ToPixels(CardRadius, _dpi) : 0;
+            return Math.Max(least, _empty.HeightAt(width - 2 * side) + under);
+        }
+
+        // Under the headers and the «*» row, which stays in sight and takes a value (#1887), over the rest of the grid (#915).
         private void PlaceEmpty()
         {
             if (_empty == null) return;
             // A record has no headers to keep: its empty state takes the body under the caption.
             int top = _record != null ? _record.Top : _editor.Top + (_editor.ColumnHeadersVisible ? _editor.ColumnHeadersHeight : 0);
+            int bar = 0;
+            if (_record == null && _editor.NewRowLine != null && _editor.RowsOtherThanNewRowLine == 0)
+            {
+                top += _editor.Rows.GetRowsHeight(DataGridViewElementStates.Visible);
+                // The grid's own bar scrolls the row's cells, so it stays in sight too.
+                if (_editor.ColumnsNeed() > ClientSize.Width - (Card.IsEmpty ? 0 : 2 * CardEdge)) bar = SystemInformation.HorizontalScrollBarHeight;
+            }
             top = Math.Min(top, ClientSize.Height);
             // On a card it leaves the edge and the rounded corners under it clear.
-            int side = Card.IsEmpty ? 0 : CardEdge, under = Card.IsEmpty ? 0 : DpiScale.ToPixels(CardRadius, _dpi);
+            int side = Card.IsEmpty ? 0 : CardEdge, under = Math.Max(bar > 0 && !Card.IsEmpty ? bar + CardEdge : bar, Card.IsEmpty ? 0 : DpiScale.ToPixels(CardRadius, _dpi));
             _empty.Bounds = new Rectangle(side, top, Math.Max(0, ClientSize.Width - 2 * side), Math.Max(0, ClientSize.Height - under - top));
         }
 
