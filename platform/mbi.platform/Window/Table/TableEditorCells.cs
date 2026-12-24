@@ -448,6 +448,29 @@ namespace mbi.platform.window
             base.OnDropDown(e);
         }
 
+        // The drop-down is a separate native window. Reopen it to apply new colours and dimensions
+        // without treating a highlight as a pick, or moving the point Escape returns to.
+        internal void RestyleList(Action apply)
+        {
+            if (!IsHandleCreated || !DroppedDown)
+            {
+                apply();
+                return;
+            }
+            string original = _textAtOpen, text = Text;
+            int index = SelectedIndex, start = SelectionStart, length = SelectionLength;
+            bool typed = Typed;
+            DroppedDown = false;
+            apply();
+            if (IsDisposed || !Visible) return;
+            if (SelectedIndex != index) SelectedIndex = index;
+            if (Text != text) Text = text;
+            Select(start, length);
+            Typed = typed;
+            DroppedDown = true;
+            _textAtOpen = original;
+        }
+
         /// <summary>
         /// Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down. Escape on one
         /// closes it on the text it opened over, and a second Escape is the grid's, which gives the cell's value back.

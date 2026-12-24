@@ -213,7 +213,9 @@ namespace mbi.platform.window
             return spec.Unit ?? string.Empty;
         }
 
-        internal void ApplyTheme(WindowTheme theme)
+        internal void ApplyTheme(WindowTheme theme) => KeepOpenList(() => SetTheme(theme));
+
+        private void SetTheme(WindowTheme theme)
         {
             _theme = theme;
             _colours = TableEditorColours.For(theme);
@@ -260,7 +262,9 @@ namespace mbi.platform.window
             grid.ClearSelection();
         }
 
-        internal void ApplyDpi(int dpi)
+        internal void ApplyDpi(int dpi) => KeepOpenList(() => SetDpi(dpi));
+
+        private void SetDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             Font oldHeading = _headingFont, oldFont = _font, oldItalic = _italic, oldHeader = _headerFont;
@@ -618,10 +622,10 @@ namespace mbi.platform.window
                     && grid.BeginEdit(false) && grid.EditingControl is ComboBox box) box.DroppedDown = true;
             };
             grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space && !e.Alt && !e.Control && !e.Shift) EditBox(grid); };
-            grid.CellMouseClick += (s, e) => OpenList(grid);
+            grid.CellMouseUp += (s, e) => OpenList(grid, e);
             grid.CellMouseDown += (s, e) =>
             {
-                PressArrow(grid, e);
+                _arrowPressed = ArrowAt(grid, e);
                 if (e.Button == MouseButtons.Left && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)) EditBox(grid);
             };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };

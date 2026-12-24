@@ -37,13 +37,9 @@ namespace mbi.platform.window
             own._colours = colours;
             own._dpi = dpi;
             DrawMode mode = colours.IsContrast ? DrawMode.Normal : DrawMode.OwnerDrawFixed;
-            if (box.DrawMode != mode)
-            {
-                // The rows, and so the box, keep the height Windows gave them.
-                int height = box.ItemHeight;
-                box.DrawMode = mode;
-                if (mode == DrawMode.OwnerDrawFixed) box.ItemHeight = height;
-            }
+            if (box.DrawMode != mode) box.DrawMode = mode;
+            // A fixed-height list does not follow its font to the new DPI on its own.
+            if (mode == DrawMode.OwnerDrawFixed) box.ItemHeight = box.Font.Height;
             if (box.IsHandleCreated) box.Invalidate();
         }
 
@@ -61,7 +57,7 @@ namespace mbi.platform.window
         private void DrawRow(DrawItemEventArgs e)
         {
             // Windows asks for the edit field's row too in a fixed list; this box's edit field draws itself.
-            if (e.Index < 0 || (e.State & DrawItemState.ComboBoxEdit) != 0) return;
+            if (e.Index < 0 || e.Index >= _box.Items.Count || (e.State & DrawItemState.ComboBoxEdit) != 0) return;
             bool current = (e.State & DrawItemState.Selected) != 0;
             using (var ground = new SolidBrush(current ? _colours.SelectionFill ?? SystemColors.Highlight : _colours.Background))
                 e.Graphics.FillRectangle(ground, e.Bounds);

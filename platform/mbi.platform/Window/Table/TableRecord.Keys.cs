@@ -16,7 +16,7 @@ namespace mbi.platform.window
         private TableChoiceBox _choiceBox;
 
         // A press that began on the arrow of the choice already selected: the click opens its list.
-        private bool _arrowPressed;
+        private DataGridViewCell _arrowPressed;
 
         /// <summary>
         /// Tab and Shift+Tab go to the next value that takes typing, as in the tables (TableEditor.TabToInputCell), through the
@@ -30,23 +30,27 @@ namespace mbi.platform.window
             if (grid.IsCurrentCellInEditMode)
             {
                 // EndEdit closes the editor without the check a move runs, so the check runs first.
-                if (!(from is RecordBoxCell) && Refuses(grid, from.RowIndex, from.ColumnIndex, from.EditedFormattedValue as string)) return true;
+                if (!(from is RecordBoxCell) && !(from is UnitCell) && Refuses(grid, from.RowIndex, from.ColumnIndex, from.EditedFormattedValue as string)) return true;
                 if (!grid.EndEdit()) return true;
             }
 
             int step = back ? -1 : 1;
             int part = _parts.FindIndex(p => p.Grid == grid);
-            // From a label its own value is the next one; from a unit or a source, the one before.
-            int value = grid.Columns[ValueName].Index;
-            int row = (back ? from.ColumnIndex > value : from.ColumnIndex < value) ? from.RowIndex : from.RowIndex + step;
+            int row = from.RowIndex;
             while (part >= 0 && part < _parts.Count)
             {
                 DataGridView at = _parts[part].Grid;
                 for (; row >= 0 && row < at.RowCount; row += step)
                 {
-                    if (!TakesTyping(at, row)) continue;
+                    // A unit selector follows its number, except in earlier workbooks without the unit column.
+                    var cells = at.Rows[row].Cells;
+                    var unit = cells[UnitName] as UnitCell;
+                    bool Ahead(DataGridViewCell cell) => at != grid || row != from.RowIndex || (cell.ColumnIndex - from.ColumnIndex) * step > 0;
+                    bool takeUnit = unit != null && Ahead(unit) && CanChoose(unit);
+                    bool takeValue = Ahead(cells[ValueName]) && TakesTyping(at, row);
+                    if (!takeValue && !takeUnit) continue;
                     // The cell first: a section that takes the focus with none selected goes to its first.
-                    at.CurrentCell = at.Rows[row].Cells[ValueName];
+                    at.CurrentCell = takeUnit && (back || !takeValue) ? unit : cells[ValueName];
                     if (at != grid)
                     {
                         at.Focus();
@@ -83,9 +87,6 @@ namespace mbi.platform.window
                 box.Items.Clear();
                 box.Items.AddRange(choices);
             }
-            // The list is as wide as its widest choice, where the box is narrower.
-            box.DropDownWidth = Math.Max(Math.Max(1, box.Width), choices.Select(c => TextRenderer.MeasureText(c, box.Font).Width).DefaultIfEmpty(0).Max()
-                                                                 + Scaled(ArrowRoom));
             box.Text = _editBlank ? string.Empty : _editShown;
             if (box != _choiceBox)
             {
@@ -101,12 +102,23 @@ namespace mbi.platform.window
             ColourChoices();
         }
 
-        // The box in the theme's colours, as it opens and as the theme changes.
+        // A change to the grid's font or bounds can close its list before we reach the editor.
+        private void KeepOpenList(Action change)
+        {
+            if (_choiceBox == null || _choiceBox.IsDisposed) change();
+            else _choiceBox.RestyleList(change);
+        }
+
+        // The open list has its own row height and width, independent of the newly scaled grid.
         private void ColourChoices()
         {
-            if (_choiceBox == null || _choiceBox.IsDisposed) return;
-            ChoiceBoxColours.Apply(_choiceBox, _colours, _dpi);
-            AskForNativeField(_choiceBox, EventArgs.Empty);
+            var box = _choiceBox;
+            if (box == null || box.IsDisposed) return;
+            box.Font = _font;
+            ChoiceBoxColours.Apply(box, _colours, _dpi);
+            int widest = box.Items.Cast<string>().Select(c => TextRenderer.MeasureText(c, box.Font).Width).DefaultIfEmpty(0).Max();
+            box.DropDownWidth = Math.Max(box.Width, widest + Scaled(ArrowRoom));
+            AskForNativeField(box, EventArgs.Empty);
         }
 
         // The wheel over a closed box scrolls the page, as over any other value: Windows would turn it to the next choice.
@@ -144,14 +156,15 @@ namespace mbi.platform.window
             rowIndex >= 0 && columnIndex >= 0 && grid.CurrentCellAddress == new Point(columnIndex, rowIndex)
             && grid.Rows[rowIndex].Cells[columnIndex] is RecordChoiceCell && TakesTyping(grid, rowIndex);
 
-        private void PressArrow(DataGridView grid, DataGridViewCellMouseEventArgs e) =>
-            _arrowPressed = e.Button == MouseButtons.Left && ShowsArrow(grid, e.RowIndex, e.ColumnIndex)
-                            && ArrowOf(grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Size).Contains(e.Location);
+        private DataGridViewCell ArrowAt(DataGridView grid, DataGridViewCellMouseEventArgs e) =>
+            e.Button == MouseButtons.Left && ShowsArrow(grid, e.RowIndex, e.ColumnIndex)
+            && ArrowOf(grid.CurrentCell.Size).Contains(e.Location) ? grid.CurrentCell : null;
 
-        private void OpenList(DataGridView grid)
+        private void OpenList(DataGridView grid, DataGridViewCellMouseEventArgs e)
         {
-            if (!_arrowPressed) return;
-            _arrowPressed = false;
+            var pressed = _arrowPressed;
+            _arrowPressed = null;
+            if (pressed == null || pressed != ArrowAt(grid, e)) return;
             if ((grid.IsCurrentCellInEditMode || grid.BeginEdit(true)) && grid.EditingControl is TableChoiceBox box) box.DroppedDown = true;
         }
 

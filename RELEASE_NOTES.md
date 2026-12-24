@@ -16,8 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- RebarX Settings: Tab goes to the next value, not to the next section, and a choice such as Bar shape reference opens its list with F4, Alt+Down or its arrow.
 - In RebarX Settings, enter a number for **Bar projection** and choose **d** (bar diameters) or **mm** (fixed length) beside it. The projection starts at the pile cut-off and excludes the pile embedment. A warning explains when text in the worksheet gives zero projection. Earlier workbooks keep **d**. Add the **Bar projection unit** column to the **RebarX_Settings** table to enable the choice.
+- In RebarX Settings, Tab and Shift+Tab move between editable values and units. Open a list such as Bar shape reference with F4, Alt+Down or its arrow.
 
 - RebarX's Settings now have a Steel grade and a Concrete grade. A lap you leave blank follows both, and the Source beside it says which lap that is. A new project starts with B500B, so its blank laps are longer than before: an H25 laps 2,025 mm, not 1,500.
 - In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. A pile with bars in pairs or bundles stays one cage for now.

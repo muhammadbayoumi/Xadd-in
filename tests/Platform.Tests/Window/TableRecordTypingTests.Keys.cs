@@ -22,6 +22,68 @@ namespace Platform.Tests.Window
             private const int Code = 0;
             private const int Ring = 1;
 
+            [Theory]
+            [InlineData(true)]
+            [InlineData(false)]
+            public void Tab_visits_a_writable_projection_unit_in_both_directions_and_preserves_a_warned_number(bool hasUnit)
+            {
+                WithProjection((store, view, schema, values) =>
+                {
+                    if (!hasUnit) BindLegacyProjection(view, schema, values);
+                    DataGridView grid = view.Record.Grids.Single();
+                    Open(grid, 0, "40d");
+                    Press(Keys.Tab);
+                    if (hasUnit)
+                    {
+                        Assert.Same(grid.Rows[0].Cells[TableRecord.UnitName], grid.CurrentCell);
+                        Press(Keys.Tab);
+                    }
+                    Assert.Same(grid.Rows[1].Cells[TableRecord.ValueName], grid.CurrentCell);
+                    Assert.True(Dialog(grid, Keys.Shift | Keys.Tab));
+                    if (hasUnit)
+                    {
+                        Assert.Same(grid.Rows[0].Cells[TableRecord.UnitName], grid.CurrentCell);
+                        Assert.True(Dialog(grid, Keys.Shift | Keys.Tab));
+                    }
+                    Assert.Same(grid.Rows[0].Cells[TableRecord.ValueName], grid.CurrentCell);
+                    Assert.Contains("Type a number.", grid.CurrentCell.ToolTipText);
+                    Assert.Equal("40", grid.CurrentCell.Value);
+                    Assert.Equal(0, store.Calls);
+                }, show: true);
+            }
+
+            [Fact]
+            public void An_open_list_follows_theme_and_dpi_without_committing_or_changing_Escape()
+            {
+                With((store, edits, view) =>
+                {
+                    DataGridView code = view.Record.Grids[Code];
+                    code.Focus();
+                    code.CurrentCell = code.Rows[Ring].Cells[TableRecord.ValueName];
+                    Press(Keys.F4);
+                    var box = Assert.IsType<TableChoiceBox>(code.EditingControl);
+                    Assert.True(box.DroppedDown);
+                    box.SelectedIndex = 2;
+                    int height = box.ItemHeight;
+                    var dark = WindowTheme.From(Oxygen.Tokens.PackRegistry.ClayDark);
+                    view.ApplyTheme(dark);
+                    Assert.True(box.DroppedDown, "The theme change closed the list.");
+                    view.ApplyDpi(144);
+                    Assert.True(box.DroppedDown, "The DPI change closed the list.");
+                    Application.DoEvents();
+                    Assert.True(box.DroppedDown, "The list closed after the layout settled.");
+                    Assert.Equal("Middle first", box.Text);
+                    Assert.True(box.ItemHeight > height, $"Item height {height} became {box.ItemHeight} for font {box.Font.Height}.");
+                    Assert.True(box.DropDownWidth >= TextRenderer.MeasureText("Middle first", box.Font).Width, "The list is too narrow.");
+                    AssertRowColour(box, false, TableEditorColours.For(dark).Background);
+                    Press(Keys.Escape);
+                    Assert.False(box.DroppedDown);
+                    Assert.Equal("Even", box.Text);
+                    Press(Keys.Tab);
+                    Assert.Equal(0, store.Calls);
+                }, show: true);
+            }
+
             [Fact]
             public void Tab_goes_to_the_next_value_and_leaves_the_section_only_after_its_last()
             {
@@ -142,8 +204,10 @@ namespace Platform.Tests.Window
                 }, blankRing: true, show: true);
             }
 
-            [Fact]
-            public void Only_a_press_on_the_arrow_of_the_selected_choice_opens_its_list()
+            [Theory]
+            [InlineData(false)]
+            [InlineData(true)]
+            public void Only_a_press_on_the_arrow_of_the_selected_choice_opens_its_list(bool hold)
             {
                 With((store, edits, view) =>
                 {
@@ -158,7 +222,10 @@ namespace Platform.Tests.Window
                     Click(code, arrow);
                     Assert.Same(ring, code.CurrentCell);
                     Assert.False(code.EditingControl is TableChoiceBox first && first.DroppedDown);
-                    Click(code, arrow);
+                    // Releasing over the text after pressing on the arrow cancels the gesture.
+                    Click(code, arrow, release: new Point(at.Left + 8, arrow.Y));
+                    Assert.False(code.EditingControl is TableChoiceBox cancelled && cancelled.DroppedDown);
+                    Click(code, arrow, hold);
                     var box = Assert.IsType<TableChoiceBox>(code.EditingControl);
                     Assert.True(box.DroppedDown);
 
@@ -221,16 +288,8 @@ namespace Platform.Tests.Window
                     var box = Assert.IsType<TableChoiceBox>(code.EditingControl);
                     TableEditorColours pack = TableEditorColours.For(Light);
 
-                    var row = new Rectangle(0, 0, 120, 20);
-                    foreach (bool current in new[] { true, false })
-                        using (var bitmap = new Bitmap(row.Width, row.Height))
-                        {
-                            using (Graphics g = Graphics.FromImage(bitmap))
-                                typeof(ComboBox).GetMethod("OnDrawItem", BindingFlags.Instance | BindingFlags.NonPublic)
-                                    .Invoke(box, new object[] { new DrawItemEventArgs(g, box.Font, row, 1, current ? DrawItemState.Selected : DrawItemState.None) });
-                            Color expected = current ? pack.SelectionFill.Value : pack.Background;
-                            Assert.Equal(expected.ToArgb(), bitmap.GetPixel(row.Right - 2, 2).ToArgb());
-                        }
+                    AssertRowColour(box, true, pack.SelectionFill.Value);
+                    AssertRowColour(box, false, pack.Background);
 
                     Application.DoEvents();
                     var info = new ListInfo { Size = Marshal.SizeOf(typeof(ListInfo)) };
@@ -246,6 +305,18 @@ namespace Platform.Tests.Window
                         ReleaseDC(box.Handle, dc);
                     }
                 }, show: true);
+            }
+
+            private static void AssertRowColour(TableChoiceBox box, bool current, Color expected)
+            {
+                var row = new Rectangle(0, 0, 180, box.ItemHeight);
+                using (var bitmap = new Bitmap(row.Width, row.Height))
+                {
+                    using (Graphics g = Graphics.FromImage(bitmap))
+                        typeof(ComboBox).GetMethod("OnDrawItem", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .Invoke(box, new object[] { new DrawItemEventArgs(g, box.Font, row, 1, current ? DrawItemState.Selected : DrawItemState.None) });
+                    Assert.Equal(expected.ToArgb(), bitmap.GetPixel(row.Right - 2, 2).ToArgb());
+                }
             }
 
             [DllImport("user32.dll")]
@@ -281,11 +352,17 @@ namespace Platform.Tests.Window
             [DllImport("user32.dll", EntryPoint = "SendMessageW")]
             private static extern IntPtr SendMouse(IntPtr hwnd, int message, IntPtr w, IntPtr l);
 
-            private static void Click(Control at, Point where)
+            private static void Click(Control at, Point where, bool hold = false, Point? release = null)
             {
-                var l = (IntPtr)((where.Y << 16) | (where.X & 0xFFFF));
-                SendMouse(at.Handle, 0x0201, (IntPtr)1, l);
-                SendMouse(at.Handle, 0x0202, IntPtr.Zero, l);
+                IntPtr Position(Point p) => (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
+                SendMouse(at.Handle, 0x0201, (IntPtr)1, Position(where));
+                if (hold)
+                {
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(200);
+                    Application.DoEvents();
+                }
+                SendMouse(at.Handle, 0x0202, IntPtr.Zero, Position(release ?? where));
                 Application.DoEvents();
             }
 
