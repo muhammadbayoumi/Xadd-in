@@ -703,6 +703,94 @@ namespace Platform.Tests.Editing
             Assert.Equal(48, Follow(46, under.RowChanges));
         }
 
+        // With no pile types the last table has just its header and an empty body row, without a total.
+        private static ResultSheet EmptyTypes()
+        {
+            ResultSheet sheet = BbsSheet();
+            return new ResultSheet(sheet.Name, sheet.Blocks.Take(3).Append(
+                new ResultBlock("Mass by pile type", null, Table("RebarX_MassByType", 0))).ToList());
+        }
+
+        [Theory]
+        [InlineData(1, 0)]
+        [InlineData(1, 1)]
+        [InlineData(3, 1)]
+        [InlineData(1, 4)]
+        public void Calculate_rewrites_the_empty_last_table_Excel_extended_under_the_results(int extraRows, int types)
+        {
+            // #1855: entering a note just under the table extends its body without moving its header.
+            ResultSheet empty = EmptyTypes();
+            ExistingSheet written = Written(empty);
+            ExistingTable last = written.Tables.Last();
+            ExistingSheet extended = Moved(written, last.Name, last.HeaderRow, last.LastRow + extraRows);
+            ResultSheet next = types == 0 ? empty : BbsSheet(byType: types);
+
+            ResultSheetPlan plan = PlanWith(next, extended).Plan;
+
+            Assert.Null(plan.Refusal);
+            Assert.Equal(last.LastRow, plan.OldStamp.ResultsLastRow);
+            Assert.Empty(plan.TablesToDelete);
+            KeptTable kept = plan.KeptTables.Last();
+            Assert.Equal(last.Name, kept.Name);
+            Assert.Equal(last.LastRow + extraRows, kept.OldLastRow);
+            Assert.Equal(plan.Layout.LastRow, kept.NewLastRow);
+            Assert.Equal(kept.OldLastRow > kept.NewLastRow, kept.ResizeBeforeRowChanges);
+            Assert.Empty(plan.RowChanges);
+        }
+
+        [Fact]
+        public void A_formula_under_the_empty_table_can_turn_totals_on_without_moving_the_table()
+        {
+            ResultSheet empty = EmptyTypes();
+            ExistingSheet written = Written(empty);
+            ExistingTable last = written.Tables.Last();
+            ExistingSheet WithTotal(bool blank, int extraRows)
+            {
+                var extended = new ExistingTable(last.Name, last.HeaderRow, 1, last.Headers, last.LastRow + extraRows,
+                                                 showsTotalRow: true, firstBodyRowBlank: blank);
+                return new ExistingSheet(written.Name, written.StampValue2,
+                                         written.Tables.Take(written.Tables.Count - 1).Append(extended).ToList(), extended.LastRow);
+            }
+
+            // Excel treats a formula immediately below the table as a total, even after it absorbed other rows.
+            foreach (int extra in new[] { 1, 3 })
+            {
+                foreach (ResultSheet next in new[] { empty, BbsSheet(byType: 1) })
+                {
+                    ResultSheetPlan plan = PlanWith(next, WithTotal(true, extra)).Plan;
+                    Assert.Null(plan.Refusal);
+                    Assert.False(plan.KeptTables.Last().KeepsTotalRow);
+                    Assert.Empty(plan.RowChanges);
+                }
+                RefusedMoved(PlanWith(empty, WithTotal(false, extra)).Plan, last.Name);
+            }
+        }
+
+        [Fact]
+        public void Restoring_pile_types_uses_the_extra_body_row_before_inserting_rows()
+        {
+            ExistingSheet written = Written(EmptyTypes(), below: 5);
+            ExistingTable last = written.Tables.Last();
+            ExistingSheet extended = Moved(written, last.Name, last.HeaderRow, last.LastRow + 1);
+
+            ResultSheetPlan plan = PlanWith(BbsSheet(byType: 3), extended).Plan;
+
+            // The two body rows already there take two types. Only the third and the total need space.
+            Assert.Null(plan.Refusal);
+            Assert.Equal(new[] { RowChange.Insert(last.LastRow + 2, 2) }, plan.RowChanges);
+        }
+
+        [Fact]
+        public void A_shifted_or_widened_empty_last_table_is_still_refused()
+        {
+            ExistingSheet written = Written(EmptyTypes());
+            ExistingTable last = written.Tables.Last();
+            RefusedMoved(PlanWith(BbsSheet(), Shifted(written, last.Name, 1)).Plan, last.Name);
+            RefusedMoved(PlanWith(BbsSheet(), Moved(written, last.Name, last.HeaderRow, last.LastRow + 1, firstColumn: 2)).Plan, last.Name);
+            ExistingSheet wider = Moved(written, last.Name, last.HeaderRow, last.LastRow + 1, headers: new[] { "Member", "Mass", "Extra" });
+            RefusedMoved(PlanWith(BbsSheet(), wider).Plan, last.Name);
+        }
+
         [Fact]
         public void A_module_table_the_user_moved_down_column_A_is_refused_and_no_row_of_theirs_goes()
         {

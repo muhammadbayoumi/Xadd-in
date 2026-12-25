@@ -195,7 +195,15 @@ namespace mbiXaddin.PlatformBridge
                         bool showsHeaders = listObject.ShowHeaders;
                         IReadOnlyList<string> headers = showsHeaders ? HeaderTexts(listObject, columns) : ColumnNames(listObject, columns);
                         if (!showsHeaders) headerRowHidden.Add(name);
-                        tables.Add(new ExistingTable(name, firstRow, range.Column, headers, firstRow + rows - 1, listObject.ShowTotals));
+                        // A formula typed just below an empty table can turn its total row on (#1855).
+                        // Read only the first body row to distinguish it from a populated table that moved.
+                        int firstColumn = range.Column;
+                        bool showsTotals = listObject.ShowTotals;
+                        bool blank = false;
+                        if (showsHeaders && showsTotals && rows >= 3)
+                            WorksheetRenderer.WithRange(worksheet, firstRow + 1, firstColumn, firstRow + 1, firstColumn + columns - 1,
+                                r => blank = ExcelValues.ToGrid((object)r.Value2, 1, columns).Cast<object>().All(cell => cell == null));
+                        tables.Add(new ExistingTable(name, firstRow, firstColumn, headers, firstRow + rows - 1, showsTotals, blank));
                     }
                     finally { ComInterop.Release(range, listObject); }
                 }

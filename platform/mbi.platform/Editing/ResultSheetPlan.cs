@@ -15,7 +15,9 @@ namespace mbi.platform.editing
         /// <param name="headers">Its header row's texts, as Excel shows them, from its first column on.</param>
         /// <param name="lastRow">Its last row, the total row included.</param>
         /// <param name="showsTotalRow">Whether its last row is a total row.</param>
-        public ExistingTable(string name, int headerRow, int firstColumn, IReadOnlyList<string> headers, int lastRow, bool showsTotalRow = false)
+        /// <param name="firstBodyRowBlank">Whether the host verified that the first body row is blank.</param>
+        public ExistingTable(string name, int headerRow, int firstColumn, IReadOnlyList<string> headers, int lastRow,
+                             bool showsTotalRow = false, bool firstBodyRowBlank = false)
         {
             if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A table name is required.", nameof(name));
             if (headers == null || headers.Count == 0 || headers.Any(h => h == null))
@@ -32,6 +34,7 @@ namespace mbi.platform.editing
             Headers = Array.AsReadOnly(headerCopy);
             LastRow = lastRow;
             ShowsTotalRow = showsTotalRow;
+            FirstBodyRowBlank = firstBodyRowBlank;
         }
 
         /// <summary>The Excel table's name.</summary>
@@ -54,6 +57,9 @@ namespace mbi.platform.editing
 
         /// <summary>Whether its last row is a total row.</summary>
         public bool ShowsTotalRow { get; }
+
+        /// <summary>True only for a first body row the host checked and found blank.</summary>
+        public bool FirstBodyRowBlank { get; }
     }
 
     /// <summary>A table of the module's that a rewrite in place keeps (design 4.6 rule 3).</summary>
@@ -94,7 +100,7 @@ namespace mbi.platform.editing
         public int NewLastRow { get; }
 
         /// <summary>
-        /// Whether it shows a total row and the module's table has one. Its total row then stays on, and the row changes
+        /// Whether the previous and new results both have a total row. Its total row then stays on, and the row changes
         /// inside it, right above the total row, give it its new height: it is never resized. Excel leaves on, with no error,
         /// a total row that a formula elsewhere refers to, and turning one off moves the cells under it (#1767).
         /// </summary>
@@ -620,6 +626,8 @@ namespace mbi.platform.editing
         /// Once the module's sheet is rewritten, a table of the module's on it that is not where the module wrote it, off
         /// column A, in the stamp's rows, out of the blocks' order or below the old results' last row, refuses
         /// <see cref="ResultSheetRefusalKind.TablesMoved"/> before any other refusal of the rewrite, whatever the user agreed.
+        /// Extra rows Excel added below the empty last table do not count as a move when the header is still one row
+        /// above the stamped end and the columns match. A total also requires the original body row to be blank.
         /// Before any plan is carried out, every name it gives a table is checked against the workbook's defined names, and
         /// a match refuses <see cref="ResultSheetRefusalKind.NameTaken"/>.
         /// </summary>
@@ -829,17 +837,31 @@ namespace mbi.platform.editing
 
             // The tables the user moved, which nothing lifts: off column A, or in the stamp's rows; a block's table also
             // above the closest earlier block's table that was found and did not move, so out of the blocks' order, and not
-            // itself an earlier table for the next. Where the stamp read, a table below its results row moved too, since
-            // the module's last write ended there; a stamp that does not read says nothing about that row.
+            // itself an earlier table for the next. A table below the stamped end normally moved too.
             var moved = new HashSet<ExistingTable>();
+            ExistingTable extended = null;
             int stampRows = ResultStampRead.Rows;
             int above = stampRows;
             for (int i = 0; i < sheet.Blocks.Count; i++)
             {
                 ExistingTable old = oldOf[i];
                 if (old == null) continue;
-                if (old.FirstColumn != 1 || old.HeaderRow <= above || (stamp != null && old.LastRow > stamp.ResultsLastRow)) moved.Add(old);
-                else above = old.LastRow;
+                if (old.FirstColumn != 1 || old.HeaderRow <= above)
+                {
+                    moved.Add(old);
+                    continue;
+                }
+                if (stamp != null && old.LastRow > stamp.ResultsLastRow)
+                {
+                    // #1855: Excel can absorb text as body rows or a formula as a total. A populated table
+                    // with a total pushed down into this position must still be refused.
+                    if (i == oldOf.Length - 1 && old.HeaderRow + 1 == stamp.ResultsLastRow
+                        && (!old.ShowsTotalRow || old.FirstBodyRowBlank) && !ColumnsChanged(old, sheet.Blocks[i].Table))
+                        extended = old;
+                    else moved.Add(old);
+                    continue;
+                }
+                above = old.LastRow;
             }
             foreach (ExistingTable old in dropped)
             {
@@ -872,7 +894,7 @@ namespace mbi.platform.editing
                 anchors.Add(new KeyValuePair<ExistingTable, ResultBlockLayout>(old, place));
                 widths.Add(table.Columns.Count);
                 kept.Add(new KeptTable(table.Name, old.Name, old.HeaderRow, old.LastRow, place.HeaderRow, place.LastRow,
-                                       old.ShowsTotalRow && place.TotalRow != 0));
+                                       old != extended && old.ShowsTotalRow && place.TotalRow != 0));
             }
 
             // Deleted, each under its name on the sheet: the blocks' tables not kept, in the blocks' order; then every
@@ -919,7 +941,7 @@ namespace mbi.platform.editing
             }
 
             // With nothing under the old results, rows added at their foot would move nothing.
-            bool nothingBelow = found.LastUsedRow <= oldEnd;
+            bool nothingBelow = found.LastUsedRow <= (extended?.LastRow ?? oldEnd);
             var changes = new List<RowChange>();
             int lowerOld = oldEnd + 1, lowerNew = layout.LastRow + 1;
             for (int k = anchors.Count - 1; k >= 0; k--)
@@ -927,6 +949,12 @@ namespace mbi.platform.editing
                 ExistingTable old = anchors[k].Key;
                 ResultBlockLayout place = anchors[k].Value;
                 int delta = (lowerNew - place.HeaderRow) - (lowerOld - old.HeaderRow);
+                if (old == extended)
+                {
+                    // Only the extended last table can cross the stamp. Resize releases any surplus body rows
+                    // without deleting whole worksheet rows. Insert only for growth beyond the actual table.
+                    delta = Math.Max(0, delta - (old.LastRow - oldEnd));
+                }
                 // A table that keeps its total row takes its own rows inside it, right above that row, and only the rest in the
                 // gap under it.
                 bool keepsTotalRow = kept[k].KeepsTotalRow;
