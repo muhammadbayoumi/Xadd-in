@@ -13,6 +13,18 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableTextCell : DataGridViewTextBoxCell
     {
+        protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                      DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                      DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                      DataGridViewPaintParts paintParts)
+        {
+            if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && DataGridView is TableEditor editor
+                && formattedValue is string text && rowIndex >= 0)
+                formattedValue = editor.KeyForPaint(this, text, cellStyle);
+            base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                       advancedBorderStyle, paintParts);
+        }
+
         /// <inheritdoc cref="TableCellWords.Shown"/>
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                     TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
@@ -446,6 +458,29 @@ namespace mbi.platform.window
         {
             _textAtOpen = Text;
             base.OnDropDown(e);
+        }
+
+        // The drop-down is a separate native window. Reopen it to apply new colours and dimensions
+        // without treating a highlight as a pick, or moving the point Escape returns to.
+        internal void RestyleList(Action apply)
+        {
+            if (!IsHandleCreated || !DroppedDown)
+            {
+                apply();
+                return;
+            }
+            string original = _textAtOpen, text = Text;
+            int index = SelectedIndex, start = SelectionStart, length = SelectionLength;
+            bool typed = Typed;
+            DroppedDown = false;
+            apply();
+            if (IsDisposed || !Visible) return;
+            if (SelectedIndex != index) SelectedIndex = index;
+            if (Text != text) Text = text;
+            Select(start, length);
+            Typed = typed;
+            DroppedDown = true;
+            _textAtOpen = original;
         }
 
         /// <summary>

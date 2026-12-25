@@ -325,7 +325,8 @@ namespace mbi.platform.window
         /// Shows a module's findings on the cells, rows and column headers of this table they name (#870 part 4), in place of
         /// the set shown before, whose marks go. A finding names its places by <see cref="TableEntities"/>' references: a
         /// cell or a row by its row's key (every row of the key, so every row with none for ""), a column by its header; a
-        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. An
+        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. A finding
+        /// that names a cell and its row marks the cell alone where its column shows, so one mistake has one sign (#1887). An
         /// <see cref="Severity.Info"/> marks nothing either: the grid shows errors and warnings. Where findings meet on a place,
         /// with each other or with the read's own problem there, the gravest severity is shown and every message is listed;
         /// a list column's off-list warning gives way, as to <see cref="SetFinding"/>. Excel's refusal of a cell is shown
@@ -356,6 +357,13 @@ namespace mbi.platform.window
             {
                 if (finding.Severity == Severity.Info) continue;
                 var mark = new Mark(finding.Severity, Prefixed(finding.Severity, finding.Title), finding.Title);
+                // The rows whose wrong cell is seen: a finding that names its row too shows one sign, on that cell (#1887).
+                var onACell = new HashSet<string>(TableReading.KeyComparer);
+                foreach (EntityRef subject in finding.Subjects)
+                {
+                    if (TableEntities.TryRead(subject, out string tableId, out string key, out string header) && key != null
+                        && string.Equals(tableId, _schema.TableId, StringComparison.Ordinal) && ColumnOf(header)?.Visible == true) onACell.Add(key);
+                }
                 foreach (EntityRef subject in finding.Subjects)
                 {
                     if (!TableEntities.TryRead(subject, out string tableId, out string key, out string header)
@@ -367,6 +375,7 @@ namespace mbi.platform.window
                         if (column != null) _moduleColumns[column.Name] = Joined(Get(_moduleColumns, column.Name), mark);
                         continue;
                     }
+                    if (header == null && onACell.Contains(key)) continue;
                     if (byKey == null) byKey = ShownRowsByKey();
                     if (!byKey.TryGetValue(key, out List<TableEditorRow> keyed)) continue;
                     foreach (TableEditorRow row in keyed)
@@ -645,8 +654,9 @@ namespace mbi.platform.window
         /// <summary>
         /// Pairs each row of a read with the row the editor held it as, shown or kept off the grid by the window's filter
         /// (<see cref="RowFilter"/>), or with <c>null</c> for a row it did not hold (#147 N1): first by key; then a row added
-        /// in the window that the read holds under the key its values make, so it is never shown twice; then, for a read row
-        /// whose key is blank, a row on the same sheet row whose key was blank too. A read row under another key than the row
+        /// in the window that the read holds under the key its values make, so it is never shown twice; then a row
+        /// whose key was blank, on the same sheet row, where the read's key is blank too or is the one its own values make, so
+        /// a name typed after the row's other values leaves the user on their row (#1925). A read row under another key than the row
         /// the grid showed on its sheet row is another row, such as a pile deleted in Excel and another typed into its row
         /// (#147 S1): the old row's waits go with it.
         /// </summary>
@@ -684,8 +694,9 @@ namespace mbi.platform.window
             }
             for (int i = 0; i < match.Length; i++)
             {
-                if (match[i] == null && keyOf(i).Length == 0 && bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found) && claimed.Add(found))
-                    match[i] = found;
+                if (match[i] != null || !bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found)) continue;
+                if (keyOf(i).Length > 0 && !TableReading.KeyComparer.Equals(keyOf(i), TableReading.KeyOf(_schema, found.Values))) continue;
+                if (claimed.Add(found)) match[i] = found;
             }
             return snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])).ToList();
         }

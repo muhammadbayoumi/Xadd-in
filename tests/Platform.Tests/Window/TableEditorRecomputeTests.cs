@@ -134,7 +134,8 @@ namespace Platform.Tests.Window
         private static void With(Action<TableEditor> act)
         {
             var errors = new List<Exception>();
-            using (var form = new Form { ShowInTaskbar = false, Size = new Size(900, 400) })
+            // Leave room for the manual 300 px width within the key's 30% limit (#1850).
+            using (var form = new Form { ShowInTaskbar = false, ClientSize = new Size(1050, 400) })
             using (var editor = new TableEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight)) { Dock = DockStyle.Fill })
             {
                 editor.DataError += (s, e) =>

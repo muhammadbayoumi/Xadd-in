@@ -164,6 +164,8 @@ namespace mbi.rebarx.ui
                 [PileTables.LapRing] = ("Ring lap", BarDiameters),
                 [PileTables.Projection] = ("Bar projection", BarDiameters),
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
+                [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
+                [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
                 [PileTables.Cover] = ("Cover", Millimetres),
@@ -231,7 +233,7 @@ namespace mbi.rebarx.ui
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Millimetres] = "millimetres",
-            [BarDiameters] = "laps and the projection in bar diameters (d)",
+            [BarDiameters] = "laps in bar diameters (d), bar projection in d or mm",
             [Metres] = "metres",
             [OneIn] = "1:N for the verticality tolerance, typed as N: " + Whole(PilePreferences.DefaultVerticalityTolerance)
                       + " for 1:" + Whole(PilePreferences.DefaultVerticalityTolerance),
@@ -248,7 +250,7 @@ namespace mbi.rebarx.ui
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " and " + Header(PileTables.BottomCover) + " unless it gives its own; a blank "
                                                       + Header(PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
-                                                      + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                                                      + Header(PileTables.Projection) + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
@@ -284,7 +286,10 @@ namespace mbi.rebarx.ui
                 Option<KeyPlanPiles>(PileTables.KeyPlanPiles),
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
                 // on #660 issuecomment-7834487602); the engineer types the project's own, or clears it.
-                Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
+                new Column(PileTables.Projection,
+                    new ColumnSpec(Header(PileTables.Projection), ColumnType.Number, required: false, unit: BarDiameters,
+                        nonNumericWarning: "Enter a number only for Bar projection. Choose d or mm in Bar projection unit. Text stored in the worksheet gives no projection (0 mm)."),
+                    CellValue.FromNumber(PilePreferences.DefaultProjection)),
                 // A new project starts with 100 mm, the owner's answer after the CRSI pile caps guide (#1635 -7967481323).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
                 // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
@@ -328,6 +333,10 @@ namespace mbi.rebarx.ui
                 Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
                 Option<SettingOutPiles>(PileTables.SettingOutPiles, header: "Setting-out piles"),
                 Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
+                Option<ProjectionUnit>(PileTables.ProjectionUnit, u => u == ProjectionUnit.Millimetres ? Millimetres : BarDiameters,
+                                       header: "Bar projection unit"),
+                Number(PileTables.MaxAggregateSize, required: false),
+                Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
                 // The longest cage the crane lifts, blank to start, which the core reads as the stock length (#1222, the words of
                 // -7992574843). Appended last, so every column before it keeps its place.
                 Number(PileTables.MaxLiftedCageLength, required: false),

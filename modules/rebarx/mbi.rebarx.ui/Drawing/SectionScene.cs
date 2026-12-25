@@ -80,10 +80,9 @@ namespace mbi.rebarx.ui.drawing
             var dots = roles.ToDictionary(role => role, role => new List<Primitive>());
             IReadOnlyDictionary<double, string> rolesBySize = PileRoles.BarRolesBySize(type);
             // The bars of a bundle share one place (CageBar.Place, #1501), so a zone of 13×2 bars has 13 of them.
-            List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At))
-                                                 .GroupBy(bar => bar.Place).Select(here => here.ToList()).ToList();
+            var held = PlacesAt(type, cut.At, type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At)));
             for (int k = 0; k < held.Count; k++)
-                AddBars(dots, type, rolesBySize, held[k], Math.PI / 2 - FullTurn * k / held.Count);
+                AddBars(dots, type, rolesBySize, held[k], type.Layout.AngleAt(cut.At, k, held.Count));
 
             int number = 1;
             foreach (string role in roles)
@@ -115,7 +114,7 @@ namespace mbi.rebarx.ui.drawing
             Scene drawn = Draw(type, cut, version);
             var paper = new DetailParts.Paper(ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
-            string name = "SECTION " + cut.Letter + "–" + cut.Letter;
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter + (cut.AtLap ? " · AT LAP" : "");
             (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
             Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
                                                                         SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
@@ -210,6 +209,16 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        // Stopping a line can change the schedule's order. Only the nonuniform layout
+        // assigns a specific angle to a place. Keep the original order on uniform circles.
+        internal static List<List<CageBar>> PlacesAt(PileTypeSchedule type, double at, IEnumerable<CageBar> bars)
+        {
+            var held = bars.GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
+            if (type.Layout.HasFixedPositions(at, held.Count))
+                held.Sort((a, b) => a[0].Place.CompareTo(b[0].Place));
+            return held;
+        }
+
         /// <summary>
         /// Where the bars that share one place round the cage stand, as <see cref="AddBars"/> draws them: each one's distance
         /// from the pile's axis, mm, and its angle. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
@@ -220,7 +229,7 @@ namespace mbi.rebarx.ui.drawing
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];
             for (int i = 0; i < turns.Length; i++)
-                turns[i] = 2 * Math.Asin((here[i].Bar + here[i + 1].Bar) / (4 * radius));
+                turns[i] = CageLayout.ContactAngle(radius, here[i].Bar, here[i + 1].Bar);
 
             double angle = place + turns.Sum() / 2.0;
             for (int i = 0; i < here.Count; i++)

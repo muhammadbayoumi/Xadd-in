@@ -29,7 +29,10 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="snapshot"/> is null.</exception>
         /// <exception cref="OperationCanceledException"><paramref name="cancellation"/> was cancelled.</exception>
-        public static FindingSet Of(WorkbookSnapshot snapshot, CancellationToken cancellation)
+        public static FindingSet Of(WorkbookSnapshot snapshot, CancellationToken cancellation) => Of(snapshot, cancellation, null);
+
+        /// <summary>The same, with the blank cells of the new row the user is typing as information (<see cref="TypedRow"/>).</summary>
+        internal static FindingSet Of(WorkbookSnapshot snapshot, CancellationToken cancellation, TypedRow typed)
         {
             if (snapshot == null) throw new ArgumentNullException(nameof(snapshot));
             PileInput input = PileInput.Read(snapshot);
@@ -37,7 +40,7 @@ namespace mbi.rebarx.ui.results
             PileSchedule schedule = PileSchedule.Build(input.Project);
             cancellation.ThrowIfCancellationRequested();
             // The core counts no passed checks, and the validator puts the snapshot's fingerprint on the set it shows.
-            return new FindingSet(Of(input, schedule).Select(f => f.Finding).ToList(), 0, "");
+            return new FindingSet(TypedRow.Quiet(Of(input, schedule), snapshot, typed).Select(f => f.Finding).ToList(), 0, "");
         }
 
         /// <summary>The same findings from an input already read and its schedule, each with every issue it was made of.</summary>
@@ -52,16 +55,17 @@ namespace mbi.rebarx.ui.results
             var told = new Dictionary<int, Told>();
             Func<string, bool> drawn = PileScenes.DrawnOf(schedule);
             // The zones past a type's cage that add up to one total are one finding, which names each kind and its cells (#1839).
-            var past = new Dictionary<(string Type, double Total), (int At, List<string> Roles)>();
+            var past = new Dictionary<(string Type, double Total, string PastToe), (int At, List<string> Roles)>();
             foreach (Issue issue in schedule.Issues)
             {
                 if (IssueWords.Past(issue, input.Project, out double total, out double cage))
                 {
                     string type = issue.Data["type"], role = issue.Data["role"];
                     Finding one = Of(issue, input, schedule.Preferences.BarShapeReference, drawn, out _);
-                    if (!past.TryGetValue((type, total), out (int At, List<string> Roles) group))
+                    issue.Data.TryGetValue("pastToe", out string pastToe);
+                    if (!past.TryGetValue((type, total, pastToe), out (int At, List<string> Roles) group))
                     {
-                        past.Add((type, total), (findings.Count, new List<string> { role }));
+                        past.Add((type, total, pastToe), (findings.Count, new List<string> { role }));
                         findings.Add((one, issue));
                         issues.Add(new List<Issue> { issue });
                         continue;
@@ -70,7 +74,7 @@ namespace mbi.rebarx.ui.results
                     if (!group.Roles.Contains(role)) group.Roles.Add(role);
                     Finding first = findings[group.At].Finding;
                     findings[group.At] = (new Finding(first.RuleId, first.Severity, FindingWords.PastTitle(type, group.Roles, total, cage),
-                                                      FindingWords.PastTheCage(group.Roles.ToArray()), first.SectionId,
+                                                      FindingWords.ZoneDifference(new IssueWords.Reader(issue), total, cage, group.Roles.ToArray()), first.SectionId,
                                                       first.Subjects.Concat(one.Subjects).Distinct().ToList(), null, first.Blocks), findings[group.At].Issue);
                     continue;
                 }
@@ -89,6 +93,7 @@ namespace mbi.rebarx.ui.results
             }
             foreach (KeyValuePair<int, Told> merged in told)
                 findings[merged.Key] = (merged.Value.Merged(IsOnPiles(findings[merged.Key].Issue) ? MostOfPiles : int.MaxValue), findings[merged.Key].Issue);
+            CellFaults.Join(findings, input, issues);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
             return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i])).ToList();
         }
@@ -230,11 +235,11 @@ namespace mbi.rebarx.ui.results
         /// <summary>Whether a finding is on the Cover a pile type may take, its own or Settings'.</summary>
         internal static bool IsOnTheCoverOf(Finding finding, string mark)
             => IsOn(finding, mark, PileTables.Cover)
-               || finding.RuleId == PileRules.ValueImpossible
+               || CellFaults.IsOnAValue(finding)
                   && finding.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", RebarXTables.HeaderOf(PileTables.Settings, PileTables.Cover)));
 
         private static bool IsOn(Finding finding, string mark, string column)
-            => finding.RuleId == PileRules.ValueImpossible
+            => CellFaults.IsOnAValue(finding)
                && finding.Subjects.Contains(TableEntities.Cell(PileTables.Types, mark, RebarXTables.HeaderOf(PileTables.Types, column)));
 
         /// <summary>Whether an Error stops a pile type's drawings because its bars run into each other (#1839).</summary>

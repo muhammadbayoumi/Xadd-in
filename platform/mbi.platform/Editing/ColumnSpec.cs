@@ -85,14 +85,18 @@ namespace mbi.platform.editing
         /// <param name="keepsTyped">Whether the sheet keeps what is typed in the column as typed (<see cref="KeepsTyped"/>); only a text column with no number format may.</param>
         /// <param name="longText">Whether the values are sentences or lines (<see cref="LongText"/>); only a text column's may be.</param>
         /// <param name="lines">Whether a value holds one item to a line (<see cref="Lines"/>); only a long text may.</param>
+        /// <param name="nonNumericWarning">For an optional number with a defined fallback, explain what a non-number does.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
                           ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false,
-                          bool longText = false, bool lines = false)
+                          bool longText = false, bool lines = false, string nonNumericWarning = null)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
             if (!Enum.IsDefined(typeof(ColumnSide), side)) throw new ArgumentOutOfRangeException(nameof(side));
+            if (nonNumericWarning != null && (type != ColumnType.Number || required || string.IsNullOrWhiteSpace(nonNumericWarning)))
+                throw new ArgumentException("Only an optional number can specify a non-numeric warning.", nameof(nonNumericWarning));
+            NonNumericWarning = nonNumericWarning;
 
             // Spelled as what is accepted: a NaN fails both comparisons, so "below 1 or above 255" would let it through.
             if (width.HasValue && !(width.Value >= 1 && width.Value <= 255))
@@ -140,6 +144,9 @@ namespace mbi.platform.editing
 
         /// <summary>The kind of value.</summary>
         public ColumnType Type { get; }
+
+        /// <summary>Optional explanation of the fallback used for a non-numeric entry.</summary>
+        public string NonNumericWarning { get; }
 
         /// <summary>Whether every row must have a value.</summary>
         public bool Required { get; }

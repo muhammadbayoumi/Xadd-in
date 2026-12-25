@@ -28,15 +28,13 @@ namespace RebarX.UI.Tests
         [InlineData(PileTables.Settings, PileTables.MaxLiftedCageLength, 250000, "Maximum lifted cage length is 250,000 mm; the stock length is used, as for a blank cell.", "It must be 0 to 200,000 mm. Correct Maximum lifted cage length in Settings.")]
         [InlineData(PileTables.Settings, PileTables.StockLength, 12030, "Stock length is 12,030 mm; 12,025 mm is used.", "It goes in steps of 25 mm. Correct Stock length in Settings.")]
         [InlineData(PileTables.Settings, PileTables.StockLength, 0, "Stock length is 0 mm; 12,000 mm is used.", "It must be 1,000 to 30,000 mm. Correct Stock length in Settings.")]
-        [InlineData(PileTables.Settings, PileTables.StockLength, null, "Stock length is blank or not a number; 12,000 mm is used.", "It must be 1,000 to 30,000 mm. Correct Stock length in Settings.")]
-        [InlineData(PileTables.Settings, PileTables.BarShapeReference, "Another", "Bar shape reference holds none of its choices; BS 8666:2020 is used.", "It is what a blank cell takes. Correct Bar shape reference in Settings.")]
         public void A_value_that_is_replaced_is_named_beside_the_one_used(string table, string column, object typed, string title, string detail)
             => Assert.Equal(new[] { Warning(title.Replace("-", Minus), detail) }, Of(PileRules.ValueImpossible, Put(table, 0, column, typed)));
 
         // A value nothing takes the place of: the words say what is left out.
         [Theory]
         [InlineData(PileTables.Rings, PileTables.Bar, 0, "Bar is 0 mm; it must be 4 to 60 mm.", "P1's rings are left out. Correct Bar in Ring zones.")]
-        [InlineData(PileTables.Types, PileTables.Diameter, null, "Diameter is blank or not a number; it must be more than 0 and at most 10,000 mm.",
+        [InlineData(PileTables.Types, PileTables.Diameter, 0, "Diameter is 0 mm; it must be more than 0 and at most 10,000 mm.",
                     "P1's bars are left out. Correct Diameter in Pile types.")]
         public void A_value_nothing_takes_the_place_of_says_what_is_left_out(string table, string column, object typed, string title, string detail)
             => Assert.Equal(new[] { Warning(title, detail) }, Of(PileRules.ValueImpossible, Put(table, 0, column, typed)));
@@ -70,6 +68,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_small_spacing_shortfall_does_not_read_as_145_under_145()
+        {
+            var pairs = new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                new[] { Sheet.Row("P1", 1, 18000, 28, 32, 2) });
+            string[] checks = Of(PileRules.ClearSpacing, pairs, Put(PileTables.Settings, 0, PileTables.MinClearSpacing, 145),
+                Put(PileTables.Types, 0, PileTables.Cover, 100), Put(PileTables.Spiral, 0, PileTables.Bar, 16),
+                Put(PileTables.Spiral, 1, PileTables.Bar, 16));
+            Assert.Contains(checks, text => text.Contains("bundles are 144.96 mm apart") && text.Contains("under the least, 145 mm"));
+        }
+
+        [Fact]
         public void A_cage_with_no_room_stops_the_drawings()
         {
             string words = Assert.Single(Of(PileRules.NoRoom, Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)));
@@ -82,16 +91,12 @@ namespace RebarX.UI.Tests
             => Assert.Equal(new[] { Warning("P1 has no spiral zones.", "P1's spiral is left out. No row says which bars to use. Add a row for P1 to Spiral zones.") }, Of(PileRules.NoZones, Without(PileTables.Spiral)));
 
         [Fact]
-        public void A_cage_that_ends_before_the_first_turn_names_its_length_and_what_is_missing()
-            => Assert.Equal(new[]
-            {
-                Warning("P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down.",
-                        "P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down. Correct Cage length in Pile types."),
-            }, Of(PileRules.NoZones, Put(PileTables.Types, 0, PileTables.CageLength, 9)));
+        public void A_short_cage_does_not_discard_the_spiral_and_rings_in_longer_zones()
+            => Assert.Empty(Of(PileRules.NoZones, Put(PileTables.Types, 0, PileTables.CageLength, 9)));
 
         [Fact]
         public void A_cage_shorter_than_its_pile_is_wide_names_both_and_the_unit()
-            => Assert.Equal(new[] { Warning("P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm.", "It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types.") },
+            => Assert.Equal(new[] { Warning("P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm.", "It looks typed in metres. Bar lengths follow the zones. Type it in mm: Cage length in Pile types.") },
                             Of(PileRules.CageShorterThanDiameter, Put(PileTables.Types, 0, PileTables.CageLength, 9)));
 
         [Fact]
@@ -102,12 +107,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_short_cage_of_no_length_in_metres_is_not_said_to_be_in_metres()
             => Assert.Equal(new[] { Warning("P1's cage is 900 mm long, shorter than the pile is wide, 1,200 mm.",
-                                            "Its bars are made for the length typed. Check Cage length in Pile types.") },
+                                            "Bar lengths follow the zones. Check Cage length in Pile types.") },
                             Of(PileRules.CageShorterThanDiameter, Put(PileTables.Types, 0, PileTables.CageLength, 900)));
 
         [Fact]
-        public void Zones_past_the_cage_give_both_lengths_and_what_is_left_out()
-            => Assert.Equal(new[] { Warning("P1's spiral zones add up to 19,000 mm, but its cage is 18,000 mm long.", "What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Spiral zones.") },
+        public void Zones_past_the_cage_give_both_lengths_and_the_distance_past_the_toe()
+            => Assert.Equal(new[] { Warning("P1's spiral zones add up to 19,000 mm, but its cage is 18,000 mm long.", "RebarX kept the zone lengths as entered, ending 1,000 mm past the cage bottom. The bars extend 1,000 mm past the toe of the shortest pile. Either length could be wrong. Check Cage length in Pile types and Length in Spiral zones.") },
                             Of(PileRules.ZonesDoNotCover, Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)));
 
         [Fact]

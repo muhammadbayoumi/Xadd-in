@@ -342,6 +342,7 @@ namespace RebarX.Core.Tests
         {
             var input = new Input
             {
+                Preferences = Input.With(addedStart: AddedBarsStart.OneLapAbove),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 18000, 2) },
                 Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) },
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) },
@@ -471,12 +472,13 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(3000, 8000, 9000)]      // it runs on to 9,000, 1,000 beside the bar added at 8,000
-        [InlineData(2500, 8000, 8500)]
+        [InlineData(3500, 8000, 9500)]      // an overlap longer than a lap also stays
         public void An_overlap_of_a_line_that_stops_and_comes_back_is_sized_by_no_bar(double pastLength, double from, double to)
         {
             // 1,000 is one lap of the T25 bars, but it is what a typed length leaves, not a lap: no bar sizes it (#1583).
             Input input = Pile18000().WithLongitudinal(0, 6000, 20, 25, 6000, 9000, 10, 25, 9000, 18000, 20, 25);
-            input.Preferences = Input.With(pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: pastLength);
+            input.Preferences = Input.With(addedStart: AddedBarsStart.OneLapAbove, pastChange: BarsPastZoneChange.TypedLength,
+                                           pastChangeLength: pastLength);
 
             PileTypeSchedule p1 = Expect.Type(input.Build(), "P1");
 

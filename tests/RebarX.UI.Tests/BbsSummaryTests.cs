@@ -87,16 +87,16 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_without_two_of_its_bars_lists_both_rules()
+        public void A_short_spiral_is_reported_but_only_missing_rings_are_left_out()
         {
             // P1's ring zone has no size (V-01), and its spiral zones cover 3000 of its 18000 mm cage (Z-01).
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100));
 
             IReadOnlyList<string> lines = Lines(rings, spiral);
-            Assert.Contains("P1 is written without its spiral and rings: V-01, Z-01.", lines);
-            // Z-01 has words (#1769), and its line names the type and the rule, as the line above does.
-            Assert.Contains("RebarX_SpiralZones row 5, Length: P1 Z-01: Spiral zones cover 3 m of the 18 m cage", lines);
+            Assert.Contains("P1 is written without its rings: V-01.", lines);
+            Assert.Contains(lines, line => line.StartsWith("RebarX_SpiralZones row 5, Length: Spiral zones cover 3 m of the 18 m cage.")
+                                          && line.Contains("15,000 mm short of the cage bottom"));
         }
 
         [Fact]
@@ -188,8 +188,9 @@ namespace RebarX.UI.Tests
         public void A_setting_that_is_replaced_names_both_values_and_leaves_every_type_complete()
         {
             // A stock length of 0 (V-01): 12000 is used (#1839).
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
-                                                                "Pair as one bar", "From top with bottom ring", "One and a half"));
+            object[] row = Example.SettingsRow();
+            row[0] = 0;
+            TableSnapshot settings = Example.Settings(row);
 
             Assert.Equal(new[]
             {
@@ -212,7 +213,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(settings);
 
-            Assert.Contains(lines, l => l.Contains("Stock length is blank or not a number; 12,000 mm is used."));
+            Assert.Contains(lines, l => l.EndsWith(": Stock length is empty; 12,000 mm is used. Type it in Settings", StringComparison.Ordinal));
         }
 
         [Fact]

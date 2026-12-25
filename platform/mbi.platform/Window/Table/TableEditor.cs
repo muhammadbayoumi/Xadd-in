@@ -983,6 +983,7 @@ namespace mbi.platform.window
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
+            SizeKeyColumns();
             DataGridViewColumn filling = Columns.Cast<DataGridViewColumn>()
                                                 .FirstOrDefault(c => c.Visible && c.InheritedAutoSizeMode == DataGridViewAutoSizeColumnMode.Fill);
             if (filling == null) return;
@@ -1035,6 +1036,7 @@ namespace mbi.platform.window
                 if (RowHeadersVisible == shown) return;
                 RowHeadersVisible = shown;
                 ApplySizes();
+                SizeKeyColumns();
                 Invalidate();
             }
         }
@@ -1094,7 +1096,8 @@ namespace mbi.platform.window
         private void Restore(Kept kept)
         {
             if (kept.FirstRow >= 0 && kept.FirstRow < Rows.Count) FirstDisplayedScrollingRowIndex = kept.FirstRow;
-            if (kept.FirstColumn >= 0 && kept.FirstColumn < Columns.Count && Columns[kept.FirstColumn].Visible && !Columns[kept.FirstColumn].Frozen)
+            if (kept.FirstColumn >= 0 && kept.FirstColumn < Columns.Count && Columns[kept.FirstColumn].Visible
+                && !Columns[kept.FirstColumn].Frozen && HasScrollingRoom())
                 FirstDisplayedScrollingColumnIndex = kept.FirstColumn;
             if (kept.Column == null) return;
 
@@ -1406,7 +1409,7 @@ namespace mbi.platform.window
         /// <summary>
         /// Lays the columns out on screen in the collection's order, a derived column right after the column it follows,
         /// and the × last, at the row's end as in concept v26 (the owner's answer 3 on #1698, -7980693728, in place of #147
-        /// -7768873517's «(a) After the key, fixed»). The key columns stay in view at every width. The whole order is set each
+        /// -7768873517's «(a) After the key, fixed»). The key columns start pinned. The whole order is set each
         /// time: a column inserted after the × was moved puts its index and its place on screen apart (#147 third review).
         /// </summary>
         private void PlaceDelete()
@@ -1419,7 +1422,8 @@ namespace mbi.platform.window
             foreach (DataGridViewColumn column in order) column.Frozen = false;
             for (int i = 0; i < order.Count; i++) order[i].DisplayIndex = i;
             // Freezing a column freezes every column before it on screen.
-            if (lastKey != null) lastKey.Frozen = true;
+            _lastKey = lastKey;
+            if (lastKey != null && _keysPinned) lastKey.Frozen = true;
         }
 
         /// <summary>
@@ -1523,8 +1527,9 @@ namespace mbi.platform.window
         /// task 3, record row 13). Its least width is its header's and its widest value's. A column the grid scrolls fills the
         /// grid's width with the others, as Supabase's table does (`w-full`, packages/ui/src/components/shadcn/ui/table.tsx@86c813ec:18):
         /// each takes a share of the room in proportion to its least width, as the approved mock does (#1377 stage 4, round 2),
-        /// and never less than that width; the grid scrolls instead. A frozen column, a key's, keeps its least width, and the ×
-        /// its own. The column leaves the fill while it is laid out: a filling column given a least width wider than it is
+        /// and never less than that width. The grid scrolls beyond that point. The × keeps its own width.
+        /// The key columns together take at most 30% of the available width (#1850).
+        /// The column leaves the fill while it is laid out: a filling column given a least width wider than it is
         /// takes the room from the filling columns after it, as a drag does, and Windows lowers their weights for good, so a
         /// recompute that fits the derived columns alone would leave the others narrower each time (#1665's gate).
         /// <para>No column is laid out wider than Windows takes (<see cref="MostWidth"/>): a text of some thousands of
@@ -1538,11 +1543,10 @@ namespace mbi.platform.window
             RoomForColumn(column, takeBack: true);
             DataGridViewAutoSizeColumnMode measured = _rows.Count == 0 ? DataGridViewAutoSizeColumnMode.ColumnHeader : DataGridViewAutoSizeColumnMode.AllCells;
             int least = Math.Min(MostWidth, Math.Max(LeastWidth, column.GetPreferredWidth(measured, true)));
-            if (column.Frozen)
+            if (InKeyBand(column))
             {
-                // Windows fills no frozen column.
-                column.MinimumWidth = LeastWidth;
-                column.Width = least;
+                _keyWidths[column.Name] = least;
+                SizeKeyColumns();
                 return;
             }
             column.MinimumWidth = least;

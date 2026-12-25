@@ -50,7 +50,7 @@ namespace mbiXaddin.PlatformBridge
                     ExistingSheet existing = ExcelResultSheetReader.Inspect(workbook, name, hidden);
                     found[name] = existing;
                     return existing;
-                }, agreed);
+                }, agreed, hasher);
 
                 if (plan.Refusal != null)
                     return new ExcelResultWriteResult(ExcelResultWriteStatus.Refused, sheetName: plan.SheetName, plan: plan);

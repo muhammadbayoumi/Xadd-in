@@ -73,7 +73,7 @@ namespace mbi.rebarx.ui.results
                 new ResultBlock(ScheduleTitle, new[] { Units }, bbs.Table),
                 new ResultBlock(BySizeTitle, null, masses.BySize),
                 new ResultBlock(ByTypeTitle, null, masses.ByType),
-            });
+            }, clearBlockingArrays: true);
             return new ResultSheetSet(stamp, new[] { sheet });
         }
     }

@@ -30,10 +30,12 @@ namespace RebarX.UI.Tests.Drawing
         // One pile type of one run of 26 main bars, for the inputs Type does not take: the head's embedment, mm, the bars' size,
         // whose projection is 40 diameters, how many of them are bundled, and the spiral's first zone, mm.
         private static PileTypeSchedule Other(double diameter, double cage, double? cap, double embedment, double bar, double perBundle = 1, double spiral = 0,
-                                              double first = 0)
+                                              double first = 0, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters,
+                                              double stock = 12000)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage),
+                new PilePreferences(stock, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: projection, embedment: embedment,
+                                    maxLiftedCageLength: Example.AnyCage, projectionUnit: unit),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
                 first > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, first, 26, bar), new LongitudinalZoneRow(1, "P1", first, cage, 13, bar) }
                           : new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 26, bar, barsPerBundle: perBundle) },
@@ -58,6 +60,22 @@ namespace RebarX.UI.Tests.Drawing
         private static string[] Texts(Viewport detail) => Drawn<Label>(detail, "head.texts").Select(l => l.Text).ToArray();
 
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - 1e-6, expected + 1e-6);
+
+        [Fact]
+        public void The_head_shows_both_sizes_and_the_longest_projection_when_a_size_lap_reaches_cut_off()
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 40, 48, 48, 35, projection: double.NaN, embedment: 150),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 400, 12, 20), new LongitudinalZoneRow(1, "P1", 400, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2200) });
+            PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
+            Viewport detail = Detail(type);
+            Assert.Contains("1743", Drawn<Dimension>(detail, "head.texts").Select(d => d.Text));
+            Assert.Contains(Texts(detail), s => s.Contains("12 H20"));
+            Assert.Contains(Texts(detail), s => s.Contains("12 H25"));
+        }
 
         [Theory]
         [InlineData(600.0, -12.0)] [InlineData(600.0, 612.5)] [InlineData(600.0, -112.0)]
@@ -287,6 +305,45 @@ namespace RebarX.UI.Tests.Drawing
             // Both lines stand left of what they measure: 8 mm of paper out of the break and 10 out of the bars, at 1:20.
             Near(-8 * 0.02, dims[0].Offset);
             Near(-10 * 0.02, dims[1].Offset);
+        }
+
+        [Theory]
+        [InlineData(75, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(100, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(150, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(75, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(100, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(150, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(75, ProjectionUnit.BarDiameters, double.NaN, 1128)]
+        [InlineData(150, ProjectionUnit.Millimetres, double.NaN, 1128)]
+        public void Embedment_moves_the_soffit_but_never_the_bar_tip_or_its_dimension(double embedment, ProjectionUnit unit,
+                                                                                    double value, double expected)
+        {
+            PileTypeSchedule type = Other(1200, 9000, 1500, embedment, 25, projection: value, unit: unit);
+            Viewport detail = Detail(type);
+            var dims = Drawn<Dimension>(detail, "head.texts").ToArray();
+            Near(-embedment / 1000, dims[0].To.Y);
+            Near((1500 - embedment) / 1000, dims[0].From.Y);
+            Near(0, dims[1].To.Y);
+            Near(expected / 1000, dims[1].From.Y);
+            Near((expected + embedment) / 1000, dims[1].From.Y - dims[0].To.Y);
+            Near(expected / 1000, Drawn<Polyline>(detail, "head.bar.").Max(b => b.Points[0].Y));
+            Assert.Equal(-2.5, type.CutOff);
+            Assert.All(type.Bars.Where(b => b.Role == BarRole.Longitudinal), b => Near(9000 + expected, b.Length));
+        }
+
+        [Fact]
+        public void The_head_dimension_reaches_the_tip_even_when_a_lap_is_above_cut_off()
+        {
+            var type = Other(1200, 9000, 3600, 100, 20, projection: 3200, unit: ProjectionUnit.Millimetres, stock: 3000);
+            Assert.Contains(type.Lines.SelectMany(line => line.Bars), b => b.To < 0);
+            var plan = HeadDetailScene.PlanOf(type, 177.88, 114.25);
+            var scene = HeadDetailScene.Draw(type, plan, "v1");
+            var dimension = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().ElementAt(1);
+            Near(0, dimension.To.Y);
+            Near(3.2, dimension.From.Y);
+            Near(3.2, scene.Layers.Where(l => l.Id.StartsWith("head.bar.", StringComparison.Ordinal))
+                           .SelectMany(l => l.Primitives).OfType<Polyline>().Max(b => b.Points[0].Y));
         }
 
         [Fact]

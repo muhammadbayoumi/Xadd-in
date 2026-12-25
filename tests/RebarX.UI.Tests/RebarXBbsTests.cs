@@ -41,6 +41,8 @@ namespace RebarX.UI.Tests
             ResultSheet sheet = Assert.Single(RebarXBbs.Of(bbs, Pressed, "Piles.xlsx").Sheets);
 
             Assert.Equal("RebarX BBS", sheet.Name);
+            Assert.True(sheet.ClearBlockingArrays);
+            Assert.False(new ResultSheet("Other", sheet.Blocks).ClearBlockingArrays);
             Assert.Equal(new[] { "Summary", "Bar bending schedule", "Mass by bar size", "Mass by pile type" }, sheet.Blocks.Select(b => b.Title));
             Assert.Equal(BbsSummary.Lines(bbs), sheet.Blocks[0].Lines);
             Assert.Null(sheet.Blocks[0].Table);

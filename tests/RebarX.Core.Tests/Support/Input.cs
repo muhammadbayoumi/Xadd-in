@@ -60,7 +60,7 @@ namespace RebarX.Core.Tests.Support
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
                                         bool? roundAsCode = PilePreferences.DefaultRoundAsCode,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
-                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
+                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = 0,
                                         double embedment = double.NaN,
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
                                         double pastChangeLength = double.NaN,
@@ -210,7 +210,17 @@ namespace RebarX.Core.Tests.Support
             {
                 double from = Number(issue, "from"), to = Number(issue, "to");
                 CageZone zone = type.Zones.Single(z => z.Table == PileTables.Longitudinal && z.Row == issue.Cells[0].Row
-                                                       && z.From == from && z.To == to);
+                                                       && z.From <= from && from < to && to <= z.To);
+                // A bundle change or an early start can put the tightest gap on only part of this zone.
+                if (zone.From != from || zone.To != to)
+                {
+                    double at = (from + to) / 2;
+                    int actual = type.Lines.SelectMany(l => l.Bars).Count(b => b.From < at && at < b.To);
+                    Assert.Equal(Number(issue, "count"), (double)actual);
+                    if (actual == type.LongitudinalZones.Single(z => z.Row == zone.Row).Count)
+                        Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.BundleChange
+                            && i.Data["type"] == type.Mark && i.Data["problem"] == "places");
+                }
                 Assert.True(zone.ClearSpacing == Number(issue, "clear"),
                             type.Mark + ": S-01 warns at " + issue.Data["clear"] + " mm, the zone carries " + zone.ClearSpacing + ".");
             }

@@ -105,13 +105,13 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(null)]
-        [InlineData(-3.0)]
-        [InlineData(1.5)]
-        public void A_number_of_piles_refused_gives_one_piles_bars_and_no_total(double? piles)
+        [InlineData(null, IssueSeverity.Info)]     // #1915: Piles holds no pile yet
+        [InlineData(-3.0, IssueSeverity.Warning)]
+        [InlineData(1.5, IssueSeverity.Warning)]
+        public void A_number_of_piles_refused_gives_one_piles_bars_and_no_total(double? piles, IssueSeverity severity)
         {
             PileSchedule schedule = new Pile { Piles = piles }.Build();
-            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.ValueImpossible).Severity);
+            Assert.Equal(severity, Expect.Single(schedule, PileRules.ValueImpossible).Severity);
             Assert.Equal(700.0, Kg(schedule), 1);
             Assert.All(schedule.Types[0].Bars, b => Assert.Equal(0, b.Total));
         }
@@ -214,7 +214,7 @@ namespace RebarX.Core.Tests
         public void A_number_that_is_none_is_read_as_blank()
         {
             Replaced(new Pile { Embedment = -5 }.Build(), PileTables.Embedment, "-5", "blank");
-            Replaced(new Pile { Projection = -5 }.Build(), PileTables.Projection, "-5", "blank");
+            Replaced(new Pile { Projection = -5 }.Build(), PileTables.Projection, "-5", "0");
             Replaced(new Pile { Minimum = -5 }.Build(), PileTables.MinClearSpacing, "-5", "100");
             PileSchedule lap = new Pile { Cage = 18000, LapLong = -5 }.Build();
             Replaced(lap, PileTables.LapLongitudinal, "-5", "blank");
@@ -300,13 +300,14 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_zone_past_the_cages_end_is_cut_there()
+        public void A_zone_past_the_cages_end_counts_its_whole_length()
         {
             PileSchedule schedule = new Pile { To = 9500 }.Build();
             Issue beyond = Expect.Single(schedule, PileRules.ZonesDoNotCover);
             Assert.Equal((IssueSeverity.Warning, "beyond", "9000", "9500"),
                          (beyond.Severity, beyond.Data["problem"], beyond.Data["from"], beyond.Data["to"]));
-            Assert.Equal(700.0, Kg(schedule), 1);
+            Assert.Equal(9500, schedule.Types[0].LongitudinalZones.Single().To);
+            Assert.Equal(723.1, Kg(schedule), 1);
         }
 
         [Fact]
@@ -347,16 +348,22 @@ namespace RebarX.Core.Tests
             Assert.Empty(Expect.Type(schedule, "P1").Bars);
         }
 
-        /// <summary>The coordinator on #1886: a type with no zones yet has no count to miss either; a count typed wrong still warns.</summary>
+        /// <summary>
+        /// The coordinator on #1915: a blank count is not wrong while Piles holds no pile, zones or not; once it holds one that
+        /// names another type, or none, this type was missed. A count typed wrong always warns.
+        /// </summary>
         [Theory]
-        [InlineData(false, null, IssueSeverity.Info)]
-        [InlineData(true, null, IssueSeverity.Warning)]
-        [InlineData(false, 2.5, IssueSeverity.Warning)]
-        public void A_blank_pile_count_is_information_until_the_type_has_a_zone(bool ring, double? count, IssueSeverity severity)
+        [InlineData(false, null, null, IssueSeverity.Info)]
+        [InlineData(true, null, null, IssueSeverity.Info)]
+        [InlineData(true, null, "P9", IssueSeverity.Warning)]
+        [InlineData(false, null, "", IssueSeverity.Warning)]
+        [InlineData(false, 2.5, null, IssueSeverity.Warning)]
+        public void A_blank_pile_count_is_information_until_Piles_holds_a_pile(bool ring, double? count, string pileOf, IssueSeverity severity)
         {
             var input = new Input();
             input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, count);
             input.Piles.Clear();
+            if (pileOf != null) input.Piles.Add(new PileRow(0, "A1", pileOf, null, null, null, null));
             input.Longitudinal.Clear();
             input.Spiral.Clear();
             if (!ring) input.Rings.Clear();
@@ -415,14 +422,24 @@ namespace RebarX.Core.Tests
             Assert.Empty(Expect.Bars(schedule.Types[0], BarRole.Ring));
         }
 
-        /// <summary>A zone wholly past the cage's end is dropped whole: Z-01 says so, and nothing in it is judged.</summary>
         [Fact]
-        public void A_zone_past_the_cages_end_is_dropped_whatever_it_holds()
+        public void A_zone_wholly_past_the_cage_and_its_lap_are_kept()
         {
-            Input input = new Input().WithLongitudinal(0, 12000, 16, 20, 13000, 14000, 7.5, Blank);
-            PileSchedule schedule = input.Build();
-            Expect.Only(schedule, PileRules.ZonesDoNotCover);
-            Assert.Equal(new Input().WithLongitudinal(0, 12000, 16, 20).Build().KgTotal, schedule.KgTotal);
+            var schedule = new Input().WithLongitudinal(0, 12000, 16, 25, 12000, 14000, 16, 20).Build();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.ZonesDoNotCover).Severity);
+            Assert.All(schedule.Types[0].Lines, line =>
+            {
+                Assert.Contains(line.Bars, b => b.Bar == 25 && b.To > 12000);
+                Assert.Contains(line.Bars, b => b.Bar == 20 && b.From == 12000 && b.To == 14000);
+            });
+        }
+
+        [Fact]
+        public void A_zone_wholly_past_the_cage_still_has_its_values_checked()
+        {
+            var schedule = new Input().WithLongitudinal(0, 12000, 16, 20, 12000, 14000, 7.5, Blank).Build();
+            Assert.Contains(schedule.Issues, i => i.Data.TryGetValue("field", out string field) && field == PileTables.Bar);
+            Assert.Contains(schedule.Issues, i => i.Data.TryGetValue("field", out string field) && field == PileTables.Count);
         }
 
         /// <summary>One main bar size left blank: the rings sit inside the other, which is known.</summary>

@@ -183,7 +183,7 @@ namespace RebarX.UI.Tests
             string[] words = Covered.Select(c => c.Substring(c.IndexOf(' ') + 1)).ToArray();
             Assert.Empty(RebarXTables.StartingSettingsRow().Keys.Intersect(words));
             Assert.Equal(RebarXTables.Settings.Columns.Select(c => c.Header).OrderBy(h => h, StringComparer.Ordinal),
-                         Rows().Select(r => r.Header).OrderBy(h => h, StringComparer.Ordinal));
+                         Rows().SelectMany(r => new[] { r.Header, r.UnitHeader }).Where(h => h != null).OrderBy(h => h, StringComparer.Ordinal));
             foreach (TableSchema table in RebarXTables.All)
                 Assert.DoesNotContain(words.Concat(new[] { "CSL", "1:N" }), w => table.Layout.Description.Contains(w));
             // Pile types' italic values: the count has no column to stand in.

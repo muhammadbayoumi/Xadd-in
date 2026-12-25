@@ -91,11 +91,13 @@ namespace RebarX.UI.Tests
 
             Finding platform = Assert.Single(TableFindings.Of(settings, null));
             Finding core = RebarXFindings.Of(workbook, CancellationToken.None).Findings
-                .Single(f => f.RuleId == PileRules.ValueImpossible && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
+                .Single(f => f.Severity != Severity.Info && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
 
-            Assert.Equal(platform.Subjects[0], Assert.Single(core.Subjects));
-            // A stock length the core cannot use is replaced, and stops nothing (#1839).
-            Assert.Equal(Severity.Warning, core.Severity);
+            // One finding of both (#334), so it takes the platform's place in the set.
+            Assert.Equal(platform.Key, core.Key);
+            Assert.Equal(platform.Subjects, core.Subjects);
+            // A stock length the core cannot use is replaced, and stops nothing (#1839); the text in its cell is the table's Error.
+            Assert.Equal(Severity.Error, core.Severity);
             Assert.Empty(core.Blocks);
         }
 
@@ -209,7 +211,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Findings_FollowTheCoresOrder()
         {
-            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.SpiralZones), Example.Settings(Sheet.Row("long", 60, 60, 60, -5)));
+            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.SpiralZones), Example.Settings(Sheet.Row(500, 60, 60, 60, -5)));
             IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(workbook).Project).Issues;
 
             FindingSet set = RebarXFindings.Of(workbook, CancellationToken.None);

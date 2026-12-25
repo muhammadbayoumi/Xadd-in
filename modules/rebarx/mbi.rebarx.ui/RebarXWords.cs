@@ -68,9 +68,6 @@ namespace mbi.rebarx.ui
             return tableId != null && Tables.TryGetValue(tableId, out words) ? words : null;
         }
 
-        /// <summary>The id of a table's Add action, in its empty state.</summary>
-        internal static string AddActionId(string tableId) => "rebarx.add." + tableId;
-
         /// <summary>The banner after the window's first write in a workbook (Q3), its words and its one action.</summary>
         internal const string UndoNoticeId = "rebarx.undo-notice";
 

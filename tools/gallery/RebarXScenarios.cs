@@ -395,13 +395,31 @@ namespace mbi.gallery
                         form.Shown += (sender, e) => TypeFirstType(form, last == 2);
                     });
             }
+            // The first type with its Cage length still blank (#1916): the cursor on it, with nothing red; and the row left
+            // so, which is then one Error, on the Issues tab too.
+            foreach (bool left in new[] { false, true })
+            {
+                yield return new Scenario(Surface, pack + "-first-pile-" + (left ? "left" : "typing"), IssueSizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run, undoNotice: true), form => Found(form, left ? Severity.Error : Severity.Info),
+                    Markers, form =>
+                    {
+                        OpenIssues(form);
+                        Pick(form, RebarXContent.CagePage);
+                        form.Shown += (sender, e) => TypeFirstType(form, false, whole: false, stay: !left);
+                    });
+            }
         }
 
-        private static void TypeFirstType(Form form, bool goOn)
+        // The checks have run on what was typed: they found the blank cell, as an error or as information.
+        private static bool Found(Form form, Severity severity) =>
+            Checked(form) && Contents.TryGetValue(form, out RebarXContent content) && content.Findings.Current.Findings.Any(f => f.RuleId == TableRuleIds.MissingValue && f.Severity == severity);
+
+        private static void TypeFirstType(Form form, bool goOn, bool whole = true, bool stay = false)
         {
             Descendants(form).OfType<Button>().Single(b => b.Visible && b.Text == RebarXWords.Of(PileTables.Types).Add).PerformClick();
             TableEditor types = Descendants(form).OfType<TableEditor>().Single(g => g.Visible && g.Schema.TableId == PileTables.Types);
-            foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") })
+            foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") }
+                                                      .Take(whole ? 4 : 3))
             {
                 types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, column)];
                 if (!types.BeginEdit(true)) throw new InvalidOperationException("Pile types would not open the editor.");
@@ -409,7 +427,17 @@ namespace mbi.gallery
                 types.NotifyCurrentCellDirty(true);
                 if (!types.EndEdit()) throw new InvalidOperationException("Pile types would not take " + column + ".");
             }
-            ((TableView)types.Parent).GoToNewRowLine();
+            if (stay)
+            {
+                types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.CageLength)];
+                return;
+            }
+            // The first edit now uses the only «*» row. Let the table post its replacement before leaving
+            // the typed row, just as the message loop does between typing and moving to the next row.
+            Application.DoEvents();
+            var table = (TableView)types.Parent;
+            table.GoToNewRowLine();
+            if (!table.CursorOnNewRowLine) throw new InvalidOperationException("Pile types did not move to the next row.");
             if (!goOn) return;
             // The content follows the new type from its message queue first, as it has when a user presses.
             Application.DoEvents();

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using Xunit;
@@ -122,7 +123,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(25, read);     // #1132: the test pile title, the setting-out piles and the coordinate grid; #1558: one size-change option in place of two; #1555: BS 8666:2020 beside 2005; #1556: the rounding is a box, not a choice
+            Assert.Equal(26, read);     // Includes all three choices for Added bars start.
         }
 
         /// <summary>
@@ -571,23 +572,142 @@ namespace RebarX.UI.Tests
 
         /// <summary>
         /// The bars' projection into the pile cap (#788): typed, it reaches the core as typed, and the example's bars that
-        /// reach the cut-off start 40 bar diameters above it; blank, it reaches the core as NaN, and none projects.
+        /// reach the cut-off start 40 bar diameters above it. A blank passes NaN for the calculated Ld.
         /// </summary>
         [Fact]
-        public void The_projection_typed_in_settings_reaches_the_core_and_a_blank_one_projects_nothing()
+        public void A_typed_projection_reaches_the_core_and_a_blank_uses_development_length()
         {
             int column = RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Projection);
             object[] typed = Example.SettingsRow();
             typed[column] = 40;
             PileInput projected = PileInput.Read(Example.Workbook(Example.Settings(typed)));
-            PileInput blank = PileInput.Read(Example.Workbook());
+            object[] empty = Example.SettingsRow();
+            empty[column] = null;
+            PileInput blank = PileInput.Read(Example.Workbook(Example.Settings(empty)));
 
             Assert.Equal(40, projected.Project.Preferences.Projection);
             Assert.True(double.IsNaN(blank.Project.Preferences.Projection));
             Assert.All(PileSchedule.Build(projected.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
                        bar => Assert.Equal(-1000.0, bar.From));
-            Assert.All(PileSchedule.Build(blank.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
-                       bar => Assert.Equal(0.0, bar.From));
+            var automatic = PileSchedule.Build(blank.Project);
+            Assert.Equal(-1128, automatic.Types.Single().Lines.First().Bars.First().From);
+            Assert.Equal("1128", Assert.Single(automatic.Issues, i => i.RuleId == PileRules.AutomaticProjection).Data["length"]);
+        }
+
+        [Theory]
+        [InlineData("mm", 750, 750)]
+        [InlineData("d", 40, 1000)]
+        [InlineData(null, 40, 1000)]
+        public void Projection_units_are_separate_from_the_number(string unit, double value, double extension)
+        {
+            object[] row = Example.SettingsRow();
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.Projection)] = value;
+            row[fields.IndexOf(PileTables.ProjectionUnit)] = unit;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(row)));
+            var schedule = PileSchedule.Build(input.Project);
+            Assert.Equal(-extension, schedule.Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+        }
+
+        [Theory]
+        [InlineData("At lower cage start", 8800, 1, 67.3)]
+        [InlineData("At zone top", 10000, 1, 67.3)]
+        [InlineData("One lap above", 8080, 2, 51.4)]
+        public void Added_bars_can_match_the_lower_cage_from_settings(string option, double start, int pieces, double lapGap)
+        {
+            object[] row = Example.SettingsRow();
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            row[fields.IndexOf(PileTables.AddedBarsStart)] = option;
+            row[fields.IndexOf(PileTables.Projection)] = 40;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(row),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1000, 100, 18000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 10, 32), Sheet.Row("P1", 2, 8000, 14, 32)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 16, 150))));
+            var schedule = PileSchedule.Build(input.Project);
+            var type = Assert.Single(schedule.Types);
+            Assert.Equal(10000, type.LongitudinalZones[1].From);
+            Assert.Equal(14, type.Lines.Count);
+            Assert.All(type.Lines.Skip(10), line =>
+            {
+                Assert.Equal(pieces, line.Bars.Count);
+                Assert.Equal(start, line.Bars.First().From);
+                Assert.Equal(18000, line.Bars.Last().To);
+            });
+            var lap = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+            Assert.Equal(lapGap, double.Parse(lap.Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            if (option == "At lower cage start")
+            {
+                Assert.All(type.Lines, line => Assert.Equal(9200, line.Bars.Last().To - line.Bars.Last().From));
+                Assert.Equal(9760, Assert.Single(mbi.rebarx.ui.drawing.PileSections.CutsOf(type), c => c.AtLap).At);
+            }
+        }
+
+        [Theory]
+        [InlineData(null, 3)]
+        [InlineData(true, 3)]
+        [InlineData(false, 2)]
+        public void Lap_detail_switch_only_changes_the_drawing(bool? enabled, int sections)
+        {
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Assert.Contains(PileTables.ShowLapSections, fields);
+            object[] row = Example.SettingsRow();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.ShowLapSections)] = enabled;
+            row[fields.IndexOf(PileTables.AddedBarsStart)] = "At zone top";
+            row[fields.IndexOf(PileTables.Projection)] = 40;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(row),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1000, 100, 18000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 10000, 10, 32), Sheet.Row("P1", 2, 8000, 14, 32)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 16, 150))));
+            var schedule = PileSchedule.Build(input.Project);
+            var type = Assert.Single(schedule.Types);
+            Assert.Equal(24, type.Lines.Sum(l => l.Bars.Count));
+            Assert.Equal(2, schedule.Issues.Count(i => i.RuleId == PileRules.ClearSpacing));
+            Assert.Equal(sections, mbi.rebarx.ui.drawing.PileSections.CutsOf(type).Count);
+        }
+
+        [Theory]
+        [InlineData(null, 100, true)]
+        [InlineData(20, 100, false)]
+        [InlineData(25, 100, true)]
+        [InlineData(20, 105, true)]
+        [InlineData(0, 100, true)]
+        public void Maximum_aggregate_size_relaxes_only_the_default_minimum_at_a_lap(int? aggregate, int minimum, bool warns)
+        {
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Assert.Contains(PileTables.MaxAggregateSize, fields);
+            object[] row = Example.SettingsRow();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.MaxAggregateSize)] = aggregate;
+            row[fields.IndexOf(PileTables.MinClearSpacing)] = minimum;
+            row[fields.IndexOf(PileTables.Projection)] = 40;
+            var input = PileInput.Read(Example.Workbook(Example.Settings(row),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 100, 18000, 24)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, 20, 25))));
+            var schedule = PileSchedule.Build(input.Project);
+            Assert.Equal(123.8, schedule.Types.Single().Zones[0].ClearSpacing.Value, 1);
+            var findings = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
+            Assert.Equal(warns ? 1 : 0, findings.Count);
+            if (warns) Assert.Equal("pairs", findings.Single().Data["lap"]);
+        }
+
+        [Theory]
+        [InlineData("40d")]
+        [InlineData("40Ø")]
+        [InlineData("750 mm")]
+        public void Text_in_projection_warns_without_parsing_the_suffix(string typed)
+        {
+            object[] row = Example.SettingsRow();
+            row[RebarXTables.CoreColumns(PileTables.Settings).ToList().IndexOf(PileTables.Projection)] = typed;
+            TableSnapshot settings = Example.Settings(row);
+            var problem = Assert.Single(settings.Problems);
+            Assert.True(problem.IsWarning);
+            Assert.Equal(Severity.Warning, Assert.Single(TableFindings.Of(settings, null)).Severity);
+            Assert.Contains("0 mm", problem.Message);
+            var input = PileInput.Read(Example.Workbook(settings));
+            Assert.Equal(0, input.Project.Preferences.Projection);
+            Assert.Equal(0, PileSchedule.Build(input.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
         }
 
         /// <summary>
@@ -927,9 +1047,16 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.TestPileTitle),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SettingOutPiles),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxAggregateSize),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(26, settings.Problems.Count);
+            Assert.Equal(29, settings.Problems.Count);
+            Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
+            Assert.True(input.Project.Preferences.ShowLapSections);
+            Assert.True(double.IsNaN(input.Project.Preferences.MaxAggregateSize));
+            Assert.Equal(ProjectionUnit.BarDiameters, input.Project.Preferences.ProjectionUnit);
             Assert.All(settings.Problems, p => Assert.True(PileInput.IsWarning(p), p.ToString()));
         }
 
