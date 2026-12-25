@@ -35,7 +35,7 @@ Since each pile is made in cages (#1222), the laps of a pair are level at the jo
 
 Section A shows 13 touching pairs and says 13×2H32; section B shows 13 bars and says 13H32. The laps stand at two levels only, −10.900 and −21.500.
 
-RebarX warns of the first joint twice: K-15, both bars of a pair lap at one place there, and S-01, the bars are 48.1 mm apart along that lap, under the 80 typed. Neither is raised at the second joint, where one bar of each pair ends.
+RebarX warns of the first joint twice: K-15, both bars of a pair lap at one place there, and S-01, the bars are 49.7 mm apart along that lap, under the 80 typed. Neither is raised at the second joint, where one bar of each pair ends.
 
 | On the sheet | Issue |
 |---|---|
@@ -51,4 +51,4 @@ Case 01's open problems are here too.
 
 - **Clear distance of at least 127 mm (AASHTO 5.12.9.5.2):** 112 mm between the pairs. The input's own choice.
 
-At the first joint four bars stand side by side and the clear distance falls to 48.1 mm; at the second, three, and 80.1 mm. The review does not measure those; RebarX checks them against the 80 typed here.
+At the first joint four bars stand side by side in each group. The clear distance is 49.7 mm. At the second joint there are three bars per group and 81.4 mm clear. Measure between the faces of the two nearest bars on the 736 mm pitch circle (#1946). The owner confirmed this measurement for both joints on 25 December 2026. Only the first falls below the 80 mm minimum entered here.

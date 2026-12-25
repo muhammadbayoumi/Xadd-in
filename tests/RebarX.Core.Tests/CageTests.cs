@@ -262,11 +262,12 @@ namespace RebarX.Core.Tests
             Assert.Contains(BarRole.Spiral, schedule.Types[0].Blocked);
         }
 
-        // #1222, comment 7991898669. Raising the minimum exposes the second joint's clearance too.
+        // #1222, case 16. At 81 mm the second joint clears on the circle (#1946), but not by subtracting the bundle width.
         [Theory]
         [InlineData(80, 1)]
+        [InlineData(81, 1)]
         [InlineData(100, 2)]
-        public void Case16_checks_the_width_of_the_bars_at_each_cage_joint(double minimum, int warnings)
+        public void Case16_checks_the_gap_between_facing_bars_at_each_cage_joint(double minimum, int warnings)
         {
             var input = Pile(24900);
             input.Preferences = new PilePreferences(12000, 43.75, 50, 48, minimum, projection: 53.125, cover: 100);
@@ -279,9 +280,9 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { 12000.0, 12000.0, 5400.0 }, schedule.Types.Single().Cages.Select(c => c.To - c.From));
             var gaps = Of(schedule, PileRules.ClearSpacing).Where(i => i.Data.ContainsKey("lap")).ToList();
             Assert.Equal(warnings, gaps.Count);
-            Assert.Equal(48.1, double.Parse(gaps[0].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            Assert.Equal(49.7, double.Parse(gaps[0].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
             if (warnings == 2)
-                Assert.Equal(80.1, double.Parse(gaps[1].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+                Assert.Equal(81.4, double.Parse(gaps[1].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
             Assert.Single(Of(schedule, PileRules.BundleLapsLevel));
             Assert.Empty(Of(schedule, PileRules.BundleStaggerShort));
             Assert.All(gaps, issue => Assert.Empty(issue.Blocks));

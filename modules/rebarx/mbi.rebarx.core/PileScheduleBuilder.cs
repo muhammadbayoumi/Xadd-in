@@ -1573,12 +1573,6 @@ namespace mbi.rebarx.core
                 int count = pairs ? pieces.Count : bars;
                 double real = measured ?? double.PositiveInfinity;
                 double clear = pairs || count < 2 ? real : Math.Min(real, (inner - largest) * Math.Sin(Math.PI / count) - largest);
-                // At a joint of uniform bundles compare the free width between places with the full
-                // width of the bars meeting there (#1222, case 16). Only the actual gap can block a drawing.
-                if (pairs && turns == null && count > 1 && bars > 2 * count &&
-                    pieces.Values.All(group => group.Count * count == bars && group.All(d => d == largest)) &&
-                    arrangement.Cages.Skip(1).Where((c, j) => c.From < middle && Math.Abs(arrangement.Cages[j].To - ends[i]) <= Tol).Any())
-                    clear = Math.Min(real, (inner - largest) * Math.Sin(Math.PI / count) - largest * (bars / count));
                 if (lap == null)
                 {
                     laps.Add(lap = new LapStretch(ends[i - 1], clear, count, pieces.Count));

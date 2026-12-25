@@ -47,7 +47,7 @@
 
 ## RebarX's findings
 
-- Warning S-01: TP1's main bars are 48.1 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
+- Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm. The H32 bars run 26,600 mm with 12,000 mm stock bars.
 - Info K-06: Bars TP1-03 and TP1-04 lap from 8,900 to 10,300 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
 - Info K-11: TP1's cage is made in 3, 12,000, 12,000 and 5,400 mm long. One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.

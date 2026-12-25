@@ -1109,7 +1109,7 @@ def gap_between_places(turns, inside, groups):
     return min(distances)
 
 
-def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, layouts=None, changed_places=False, joints=(), cages=()):
+def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, layouts=None, changed_places=False, joints=()):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
     more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
     stopped), they are lapped. Over
@@ -1172,11 +1172,6 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
         stands = gap
         n = len(at) if pairs else n_bars
         clear = stands if pairs else min(stands, (Di - largest) * math.sin(math.pi / n) - largest)
-        # At uniform bundle joints compare with the combined width, retaining the actual gap for clashes.
-        if (pairs and not positions and n > 1 and n_bars > 2 * n
-                and all(len(group) * n == n_bars and min(group) == largest for group in at.values())
-                and any(lower[0] < middle and abs(upper[1] - b) <= TOL for upper, lower in zip(cages, cages[1:]))):
-            clear = min(stands, (Di - largest) * math.sin(math.pi / n) - largest * (n_bars // n))
         if lap is None:
             lap = [a, b, clear, n, stands]
         else:
@@ -1846,7 +1841,7 @@ def schedule(case, suggest=True, rise=None):
             live = int(zones["longitudinal"][-1]["count"])
             section_lines = chains[live:] + chains[:live]
             laps_found = lap_spacing(section_lines, Di, stock, main, lap_limit, s["lapClearSpacing"], mark,
-                                     occupied, layouts, changed_places, level_joints(cages, chains, stock, main), cages)
+                                     occupied, layouts, changed_places, level_joints(cages, chains, stock, main))
         # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
         # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds). A bundled zone's
         # spacing is between its places, less the bundle's width (#1501).
