@@ -119,7 +119,28 @@ namespace RebarX.UI.Tests.Drawing
             bool outside = ends != SpiralEndTurns.None;
             Assert.Contains(words, l => l.Entity.Key == bars[0].Mark && l.Text.EndsWith(outside ? "AT TOP & JOINT" : "AT JOINT", StringComparison.Ordinal));
             Assert.Contains(words, l => l.Entity.Key == bars[1].Mark && l.Text.EndsWith(outside ? "AT JOINT & TOE" : "AT JOINT", StringComparison.Ordinal));
-            Assert.Contains(Details(type, 0, "details.texts").Cast<Label>(), l => l.Text.EndsWith("AT JOINT", StringComparison.Ordinal));
+            Assert.EndsWith("+1.5 TURNS AT JOINT", DetailText(type, 0));
+        }
+
+        // Read through a wrapped line break, keeping the printed count with its location.
+        private static string DetailText(PileTypeSchedule type, int zone)
+            => string.Join(" ", Details(type, zone, "details.texts").Cast<Label>().Select(l => l.Text));
+
+        [Theory]
+        [InlineData(SpiralAtCageJoint.ClosingTurns)]
+        [InlineData(SpiralAtCageJoint.LapAndClosingTurns)]
+        public void A_short_spiral_labels_unequal_counts_at_the_upper_and_lower_joints(SpiralAtCageJoint joint)
+        {
+            // Z-01 still draws. At the lower joint the short spiral also takes its own toe turns.
+            PileTypeSchedule WithSpiralTo(double end) => AtJoints(30000, SpiralEndTurns.OneAndAHalf, 1200, 75, joint, (0, end, 12, 150));
+            double secondJoint = WithSpiralTo(30000).Cages[1].To;
+            PileTypeSchedule type = WithSpiralTo(secondJoint);
+            ScheduleBar middle = PileScenes.SpiralStretches(type).Last().Bar;
+            Viewport view = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation");
+            Label[] labels = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                .Where(l => l.Entity.Key == middle.Mark).OrderByDescending(l => l.Anchor.Y).ToArray();
+            Assert.EndsWith("+1.5 TURNS AT UPPER JOINT +3 TURNS AT LOWER JOINT", string.Join(" ", labels.Select(l => l.Text)));
+            Assert.All(labels, l => Assert.True(view.Transform.ToPaper(l.Anchor).X + DetailParts.Width(l.Text) <= view.Paper.MaxX));
         }
 
         [Fact]
@@ -134,6 +155,7 @@ namespace RebarX.UI.Tests.Drawing
             var middle = SpiralWinding.Of(type, bars[2]);
             Assert.All(middle.Take(3).Concat(middle.Skip(middle.Count - 3)), h => Assert.Equal(24, h.To - h.From, 6));
             Assert.Null(SpiralWinding.Within(type, bars[2], bars[2].From + 500, bars[2].To - 500));
+            Assert.EndsWith("+1.5 TURNS AT EACH JOINT", DetailText(type, 1));
         }
 
         [Theory]

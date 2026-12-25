@@ -112,8 +112,10 @@ namespace mbi.rebarx.ui.drawing
             bool top = upper != null && upper == zone.TopTurns, toe = lower != null && lower == zone.ToeTurns;
             if ((upper == null || top) && (lower == null || toe)) return Words(upper, lower);
             if (upper == null || lower == null) return At((upper ?? lower).Turns, "JOINT");
+            // On a short spiral the toe turns can coincide with the lower joint (Z-01).
+            // Identify both locations when the same bar is called out with two different counts.
             if (upper.Turns != lower.Turns)
-                return At(upper.Turns, top ? "TOP" : "JOINT") + "\n" + At(lower.Turns, "JOINT");
+                return At(upper.Turns, top ? "TOP" : "UPPER JOINT") + "\n" + At(lower.Turns, top ? "JOINT" : "LOWER JOINT");
             return At(upper.Turns, top ? "TOP & JOINT" : toe ? "JOINT & TOE" : "BOTH JOINTS");
         }
 
