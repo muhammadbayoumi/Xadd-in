@@ -341,6 +341,48 @@ namespace mbi.platform.editing
         /// <summary><paramref name="count"/> rows deleted from <paramref name="row"/> down.</summary>
         public static RowChange Delete(int row, int count) => new RowChange(RowChangeKind.Delete, row, count);
 
+        /// <summary>
+        /// Whole arrays split by this change (#1867). Each boundary is the first row below a cut. An insert
+        /// has one cut, a deletion has two. An array wholly inside the deleted rows needs no separate clear.
+        /// </summary>
+        /// <param name="lastColumn">The last used column on the result sheet.</param>
+        /// <param name="hasArray">Whether any cell from the left to the right column of a row belongs to an array.</param>
+        /// <param name="arrayAt">The full array containing a cell, given its row and column.</param>
+        public IEnumerable<SheetRange> SplitArrays(int lastColumn, Func<int, int, int, bool> hasArray,
+                                                   Func<int, int, SheetRange> arrayAt)
+        {
+            foreach (int boundary in Boundaries())
+            {
+                int first = 1;
+                while (first <= lastColumn && hasArray(boundary, first, lastColumn))
+                {
+                    // Find the first array by halves (at most 14 probes), then skip its entire width.
+                    int last = lastColumn;
+                    while (first < last)
+                    {
+                        int middle = (first + last) / 2;
+                        if (hasArray(boundary, first, middle)) last = middle;
+                        else first = middle + 1;
+                    }
+
+                    SheetRange array = arrayAt(boundary, first);
+                    if (array.FirstColumn > first || array.LastColumn < first ||
+                        array.FirstRow > boundary || array.LastRow < boundary)
+                        throw new InvalidOperationException("The array does not contain the cell queried.");
+                    // An array crossing both edges of a deletion was already found at the upper edge.
+                    if (array.FirstRow < boundary && (boundary == Row || array.FirstRow >= Row))
+                        yield return array;
+                    first = array.LastColumn + 1;
+                }
+            }
+        }
+
+        private IEnumerable<int> Boundaries()
+        {
+            if (Row > 1) yield return Row;
+            if (Kind == RowChangeKind.Delete && Count <= RawTable.LastSheetRow - Row) yield return Row + Count;
+        }
+
         /// <summary>The same kind, row and count.</summary>
         public bool Equals(RowChange other) => Kind == other.Kind && Row == other.Row && Count == other.Count;
 

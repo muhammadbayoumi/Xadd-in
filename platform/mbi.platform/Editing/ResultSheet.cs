@@ -217,8 +217,9 @@ namespace mbi.platform.editing
         /// <param name="blocks">Its blocks, in order, the last one with a table.</param>
         /// <param name="pageSetup">How it prints; portrait, one page wide, when <c>null</c>.</param>
         /// <param name="droppedTables">The names of tables an earlier table layout wrote on this sheet and this one no longer writes. A table found under one is deleted with the old results, and the user is told (answer 5).</param>
+        /// <param name="clearBlockingArrays">Whether a rewrite may clear array formulas that a whole-row change would split.</param>
         public ResultSheet(string name, IReadOnlyList<ResultBlock> blocks, ResultPageSetup pageSetup = null,
-                           IReadOnlyList<string> droppedTables = null)
+                           IReadOnlyList<string> droppedTables = null, bool clearBlockingArrays = false)
         {
             ExcelNames.CheckSheetName(name, nameof(name));
             if (blocks == null || blocks.Count == 0) throw new ArgumentException("A result sheet needs at least one block.", nameof(blocks));
@@ -261,7 +262,11 @@ namespace mbi.platform.editing
             Blocks = blocks.ToList().AsReadOnly();
             PageSetup = pageSetup;
             DroppedTables = Array.AsReadOnly(dropped);
+            ClearBlockingArrays = clearBlockingArrays;
         }
+
+        /// <summary>Whether a rewrite may clear whole array formulas split by a row change on this result sheet.</summary>
+        public bool ClearBlockingArrays { get; }
 
         /// <summary>The sheet's name.</summary>
         public string Name { get; }
