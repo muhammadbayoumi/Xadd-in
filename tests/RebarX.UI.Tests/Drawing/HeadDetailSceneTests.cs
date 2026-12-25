@@ -309,6 +309,42 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(Detail(wide).Transform.Ratio > RebarXSheet2.ElevationRatioOf(wide));
         }
 
+        [Theory]
+        [InlineData(2617)]
+        [InlineData(2618)]
+        [InlineData(2650)]
+        public void Wrapping_the_toe_words_gives_the_head_room_without_reducing_the_toe_scale(int diameter)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25), new LongitudinalZoneRow(1, "P1", 9000, 18000, 18, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, 2500);
+            PlatformSheet sheet = Sheet(type);
+            Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            AssertStandsInside(head);
+            Assert.True(head.Transform.Ratio <= 25 + 1e-6, "Head at 1:" + head.Transform.Ratio);
+            Assert.Equal(20, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
+        }
+
+        [Theory]
+        [InlineData(19400, true)]
+        [InlineData(19408, true)]
+        [InlineData(19409, false)]
+        public void A_small_difference_in_scale_stays_visible_in_the_warning(int cage, bool smaller)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 24, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) }, 2500);
+            PlatformSheet sheet = Sheet(type);
+            Assert.Equal(50, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
+            string warning = RebarXSheet2.ScaleWarning(type, sheet);
+            if (!smaller) Assert.Null(warning);
+            else
+            {
+                Assert.Contains("head detail at 1:50", warning);
+                Assert.Contains("elevation's 1:49.", warning);
+            }
+        }
+
         // #1893: two lines of toe callouts on a wide pile can require one scale step more.
         [Fact]
         public void The_scale_warning_also_names_a_smaller_toe()
@@ -344,6 +380,11 @@ namespace RebarX.UI.Tests.Drawing
             double Mm(double metres) => metres * 1000 / detail.Transform.Ratio;
             Bounds[] cap = Drawn<Polygon>(detail, "head.concrete").Select(p => p.Bounds).Where(b => b.Width > 1.01).OrderBy(b => b.MinY).ToArray();
             Assert.Equal(2, cap.Length);
+            // Both edges of the gap need their zigzag, even if the concrete fill is already split.
+            foreach (double edge in new[] { cap[0].MaxY, cap[1].MinY })
+                Assert.Contains(Drawn<Polyline>(detail, "head.concrete"), line =>
+                    line.Points.Count == 6 && Math.Abs(line.Points[0].Y - edge) < 1e-9
+                    && line.Bounds.MinY < edge && line.Bounds.MaxY > edge && line.Bounds.Width > cap[0].Width);
             Near(3, Mm(cap[1].MinY - cap[0].MaxY));
             double bars = Drawn<Polyline>(detail, "head.bar").Max(l => l.Bounds.MaxY);
             Assert.True(Mm(cap[0].MaxY - bars) >= 3 - 1e-6, "The break stands clear of the bars.");

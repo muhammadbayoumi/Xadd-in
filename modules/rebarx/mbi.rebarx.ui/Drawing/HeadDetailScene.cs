@@ -83,26 +83,25 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The slot the detail asks for, no smaller than the one given, mm: the first that <see cref="PlanOf"/> would fill at a
-        /// scale no smaller than the elevation's with the cap whole; with none, the tallest for a cap with a break line; and where
-        /// neither fits, the slot given.
+        /// Candidate head slots in print order. The toe may need to keep some of the width, so the
+        /// caller can try the next scale. Prefer a whole cap, then a break through its plain part.
         /// </summary>
-        internal static (double Width, double Height) SlotOf(PileTypeSchedule type, double widthMm, double heightMm, double mostWidth, double mostHeight)
+        internal static IEnumerable<(double Width, double Height)> Slots(PileTypeSchedule type, double widthMm, double heightMm,
+                                                                        double mostWidth, double mostHeight)
         {
             double levels = DetailParts.LevelsWidth(Levels(type, 1));
             foreach (double ratio in Kept(type))
             {
-                if (At(type, ratio, widthMm, heightMm) != null) return (widthMm, heightMm);
+                if (At(type, ratio, widthMm, heightMm) != null) yield break;
                 double width = Math.Max(widthMm, LeftMm + 2 * LeastHalf(type, ratio) + levels);
                 Plan plan = width > mostWidth ? null : At(type, ratio, width, mostHeight);
-                if (plan != null) return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + TopMm));
+                if (plan != null) yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + TopMm));
             }
             foreach (double ratio in Kept(type).Reverse())
             {
                 double width = Math.Max(widthMm, LeftMm + 2 * LeastHalf(type, ratio) + levels);
-                if (width <= mostWidth && At(type, ratio, width, mostHeight, cut: true) != null) return (width, mostHeight);
+                if (width <= mostWidth && At(type, ratio, width, mostHeight, cut: true) != null) yield return (width, mostHeight);
             }
-            return (widthMm, heightMm);
         }
 
         // The scales no smaller than the elevation's, finest first. The finest is 1:20, which no elevation passes.

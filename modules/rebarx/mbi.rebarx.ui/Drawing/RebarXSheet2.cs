@@ -288,18 +288,23 @@ namespace mbi.rebarx.ui.drawing
         internal static string ScaleWarning(PileTypeSchedule type, Sheet sheet)
         {
             double elevation = ElevationRatioOf(type);
+            string shown = elevation.ToString("0.#", CultureInfo.InvariantCulture);
             var smaller = new List<string>();
             void Check(string id, string name)
             {
                 double ratio = sheet.Find(id).Transform.Ratio;
-                if (ratio > elevation + 1e-9)
-                    smaller.Add(name + " detail at 1:" + ratio.ToString("0.#", CultureInfo.InvariantCulture));
+                if (ratio <= elevation + 1e-9) return;
+                string scale = ratio.ToString("0.#", CultureInfo.InvariantCulture);
+                // Do not round the two scales to the same number in a warning about their difference.
+                for (int digits = 2; shown == scale && digits <= 9; digits++)
+                    shown = elevation.ToString("0." + new string('#', digits), CultureInfo.InvariantCulture);
+                smaller.Add(name + " detail at 1:" + scale);
             }
             Check(HeadDetailSlot, "head");
             Check(ToeDetailSlot, "toe");
             if (smaller.Count == 0) return null;
             return "Sheet 2 shows the " + string.Join(" and the ", smaller)
-                   + ". The sheet has no room at the elevation's 1:" + elevation.ToString("0.#", CultureInfo.InvariantCulture)
+                   + ". The sheet has no room at the elevation's 1:" + shown
                    + " for this pile diameter and its callouts.";
         }
 
@@ -940,13 +945,25 @@ namespace mbi.rebarx.ui.drawing
             // to the blocks. The step's own sections and details keep their scale.
             private static Layout Roomier(Layout step, PileTypeSchedule type, Bounds inside, Func<(double Width, double Height), double, Layout> place)
             {
-                double across = BlocksColumn.MinX - ToeGap - step.ToeDetail.MaxX;
+                // The toe can wrap its callouts without changing scale. Give the head that width too,
+                // but try the next scale if using it would shrink the toe or lose the sheet.
+                // A broken shaft also has the UNREINFORCED dimension. Keep its measured width
+                // so that wrapping the steel callouts never pushes that dimension past the edge.
+                double reserved = PileBottom.Broken(type) ? step.ToeDetail.Width : ToeWidth;
+                double across = BlocksColumn.MinX - ToeGap - step.ToeDetail.MinX - reserved;
                 double down = inside.Height - 2 * SheetFrame.CentringMarkReachMm - step.Stack;
-                (double Width, double Height) head = HeadDetailScene.SlotOf(type, HeadWidth, HeadHeight, HeadWidth + Math.Max(0, across), HeadHeight + Math.Max(0, down));
-                if (head.Width <= HeadWidth && head.Height <= HeadHeight) return step;
-                // The final size changes the position of CAP TOP. Check the mark again at that size.
-                Layout roomier = OffTheMark(type, inside, aside => place(head, aside));
-                return roomier.Refusal(inside) == null ? roomier : step;
+                double ToeRatio(Layout layout) => ToeDetailScene.PlanOf(type, layout.ToeDetail.Width, layout.ToeDetail.Height).Ratio;
+                foreach (var head in HeadDetailScene.Slots(type, HeadWidth, HeadHeight,
+                                                          HeadWidth + Math.Max(0, across), HeadHeight + Math.Max(0, down)))
+                {
+                    if (head.Width <= HeadWidth && head.Height <= HeadHeight) return step;
+                    // The final size changes the position of CAP TOP. Check the mark again at that size.
+                    Layout roomier = OffTheMark(type, inside, aside => place(head, aside));
+                    if (roomier.Refusal(inside) != null) continue;
+                    if (roomier.ToeDetail.Width < step.ToeDetail.Width && ToeRatio(roomier) > ToeRatio(step)) continue;
+                    return roomier;
+                }
+                return step;
             }
 
             // A step with its middle column moved right where the frame's top centring mark would run through the cap's top level in

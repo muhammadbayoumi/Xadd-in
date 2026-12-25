@@ -1025,7 +1025,7 @@ namespace RebarX.UI.Tests
             Assert.Contains(Squeezed("Warning"), text);
             Assert.Contains(Squeezed("head detail at 1:50"), text);
             Assert.Contains(Squeezed("no room at the elevation's 1:34.1"), text);
-            Assert.Contains(Squeezed("Diameter"), text);
+            Assert.Contains(Squeezed("Pile types · P1 · Diameter"), text);
         }
 
         [Theory]
