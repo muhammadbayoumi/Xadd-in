@@ -69,13 +69,10 @@ namespace mbi.rebarx.ui.drawing
         // session's own.
         private const double BesideMm = 2.5;
 
-        // On paper, the lowest a callout's last line may stand from the toe, by what is written under it: over the diameter's figure,
-        // whose top is 1.4 mm down (DiameterUnderMm less FigureRoomMm), or over the elevation's name, whose capitals start 6.9 mm down.
-        private const double OverDiameterMm = -0.5, OverNameMm = 5.2;
-
-        // Where a callout's line would meet the toe detail's leader, 2.2 mm under the toe (ToeDetailScene.OnElevation): from its capitals'
-        // foot on the leader to their top on it, and a quarter of a millimetre clear of it both ways.
-        private const double OnLeaderFromMm = 0.2, OnLeaderToMm = 4.2;
+        // The diameter's figure starts 1.4 mm below the toe. Otherwise keep the capitals a quarter
+        // of a millimetre above the leader at 2.2 mm. Its short leg and the name occupy the next
+        // line too, so no callout can pass under the long leg (#1874, q216).
+        private const double OverDiameterMm = -0.5, OverLeaderMm = 0.2;
 
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
         private const double FigureWidth = 0.85;
@@ -677,16 +674,12 @@ namespace mbi.rebarx.ui.drawing
 
             // Only where the column would run into what stands under the toe, the diameter, the toe detail's leader or the elevation's name, do its
             // callouts leave one another room over the foot: that can slope a leader that would run level (the review of #1874).
+            double bottomLimit = toe + (nameDown ? OverDiameterMm : OverLeaderMm) * down;
             List<Primitive> Column(bool tight)
                 => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
-                          toe + (nameDown ? OverDiameterMm : OnLeaderFromMm) * down, across, down, tight);
-            bool Meets(Label line)
-            {
-                double under = (-line.Anchor.Y * 1000 - toe) / down;      // mm of paper under the toe
-                return under > (nameDown ? OverDiameterMm : OverNameMm) || under > OnLeaderFromMm && under < OnLeaderToMm;
-            }
+                          bottomLimit, across, down, tight);
             List<Primitive> column = Column(false);
-            return column.OfType<Label>().Any(Meets) ? Column(true) : column;
+            return column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack) ? Column(true) : column;
         }
 
         /// <summary>
@@ -784,10 +777,22 @@ namespace mbi.rebarx.ui.drawing
                                                    .OrderBy(place => Math.Abs(place.At - wanted)).First();
                 }
 
+                // If the slope would pass a section letter, finish the slope between the face
+                // and the letter. Its level leg is already clear of every letter and cut.
+                double elbow = bend;
+                double letterX = face + 15 * (2 * face / PageWidth);
+                if (dotAt != textAt && letterX < bend && dotX < bend)
+                {
+                    double AtX(double x) => dotAt + (textAt - dotAt) * (x - dotX) / (bend - dotX);
+                    double start = AtX(Math.Max(dotX, letterX)), end = AtX(Math.Min(bend, letterX + CalloutMm * across));
+                    double margin = (CalloutMm / 2 + LeaderMm) * down;
+                    if (cuts.Any(cut => cut >= Math.Min(start, end) - margin && cut <= Math.Max(start, end) + margin))
+                        elbow = face + Math.Min(CalloutBendInMm * across, 10 * face / PageWidth);
+                }
                 primitives.Add(new Marker(callout.Entity, Place(dotX, dotAt), MarkerKind.Dot, DotMm, SizeUnit.Paper, PileRoles.Annotation));
                 primitives.Add(new Polyline(callout.Entity, dotAt == textAt
                                                 ? new[] { Place(dotX, dotAt), Place(leaderEnd, textAt) }
-                                                : new[] { Place(dotX, dotAt), Place(bend, textAt), Place(leaderEnd, textAt) }, false, leader));
+                                                : new[] { Place(dotX, dotAt), Place(elbow, textAt), Place(leaderEnd, textAt) }, false, leader));
                 for (int i = 0; i < lines; i++)
                     primitives.Add(new Label(callout.Entity, Place(text, textAt + i * pitch), callout.Lines[i], CalloutMm, SizeUnit.Paper,
                                              LabelAlignment.MiddleLeft, 0, PileRoles.Annotation));

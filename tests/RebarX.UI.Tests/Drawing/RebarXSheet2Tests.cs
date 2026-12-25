@@ -942,6 +942,77 @@ namespace RebarX.UI.Tests.Drawing
                        l => AssertClearOfToeLeader(view, l));
         }
 
+        private static PileTypeSchedule SplitType(int diameter, int stock, int? cap, BarPastSizeChange past,
+                                                  int[] zones, int bottom = 100, double bundle = double.NaN)
+        {
+            int cage = zones[zones.Length - 3];
+            var main = Enumerable.Range(0, zones.Length / 3).Select(i => new LongitudinalZoneRow(i, "P1",
+                i == 0 ? 0 : zones[3 * i - 3], zones[3 * i], zones[3 * i + 1], zones[3 * i + 2], bundle));
+            var project = new PileProject(
+                new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 25, past, AddedBarsStart.OneLapAbove,
+                                    roundAsCode: true, cover: 100, projection: 40, embedment: 75, bottomCover: bottom),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, main,
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -2 - (cage + bottom) / 1000.0, cap: cap.HasValue ? "C" : null) },
+                cap.HasValue ? new[] { new PileCapRow(0, "C", cap.Value) } : null);
+            return PileSchedule.Build(project).Types.Single();
+        }
+
+        [Theory]
+        [InlineData(1200, 12000, BarPastSizeChange.Larger, "B", 59000, 16, 32, 60000, 16, 25)]
+        [InlineData(800, 12000, BarPastSizeChange.Larger, "G", 59000, 24, 32, 60000, 12, 25)]
+        [InlineData(800, 9000, BarPastSizeChange.Smaller, "C", 30000, 24, 32, 58000, 12, 32, 60000, 12, 25)]
+        public void Sheet2_SplitCage_LeaderMissesTheSectionLetter(int diameter, int stock, BarPastSizeChange past,
+                                                                   string letter, params int[] zones)
+        {
+            var type = SplitType(diameter, stock, 800, past, zones);
+            var view = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.ElevationId));
+            var all = view.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+            var label = all.OfType<Label>().Single(l => l.Text == letter && l.Alignment == LabelAlignment.MiddleLeft);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Bounds box = OnPaper(view, label, font);
+            var lines = all.OfType<Polyline>().Where(l => l.Points.Count == 3 && l.Points[1].Y == l.Points[2].Y).ToList();
+            Assert.NotEmpty(lines);
+            foreach (var line in lines)
+            {
+                var a = view.Transform.ToPaper(line.Points[0]);
+                var b = view.Transform.ToPaper(line.Points[1]);
+                double left = Math.Max(a.X, box.MinX), right = Math.Min(b.X, box.MaxX);
+                if (right <= left) continue;
+                double Y(double x) => a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X);
+                Assert.True(Math.Max(Y(left), Y(right)) < box.MinY || Math.Min(Y(left), Y(right)) > box.MaxY,
+                            "A sloping leader crosses section " + letter);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Sheet2_SplitCage_SixMetreStockKeepsLapLengthsInsideTheFrame(bool bundled)
+        {
+            var type = bundled
+                ? SplitType(2500, 6000, 800, BarPastSizeChange.Smaller, new[] { 38000, 18, 25, 55000, 12, 32 }, bundle: 3)
+                : SplitType(1200, 6000, null, BarPastSizeChange.Larger, new[] { 45000, 16, 40 });
+            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
+            Assert.Empty(MainBarsFaults(bars));
+            Assert.Contains(bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Sheet2_SplitCage_TheLastBarsWordsStandBesideItsShortPiece()
+        {
+            var type = SplitType(1200, 12000, null, BarPastSizeChange.Larger, new[] { 47500, 16, 32, 48000, 16, 25 }, bottom: 300);
+            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
+            var piece = MainBars(bars).OrderBy(p => Math.Abs(p.Points[0].Y - p.Points[1].Y)).First();
+            var label = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Single(l => l.Entity.Key == piece.Entity.Key);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Bounds words = OnPaper(bars, label, font);
+            var ys = piece.Points.Select(p => bars.Transform.ToPaper(p).Y);
+            Assert.True(words.MinY < ys.Max() && words.MaxY > ys.Min(), label.Text + " misses its 500 mm bar.");
+            Assert.Empty(MainBarsFaults(bars));
+        }
+
         // The six multi-cage prints from #1874's third review, with the stock and the cap from each print.
         [Theory]
         [InlineData(800, 12000, null, BarPastSizeChange.Larger, 15000, 24, 32, 28000, 12, 32, 30000, 12, 25)] // y056
@@ -953,18 +1024,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet2_BottomCover_ClearsTheToeLeaderOnSplitCages(int diameter, int stock, int? cap,
                                                                       BarPastSizeChange past, params int[] zones)
         {
-            int cage = zones[zones.Length - 3];
-            var main = Enumerable.Range(0, zones.Length / 3).Select(i => new LongitudinalZoneRow(i, "P1",
-                i == 0 ? 0 : zones[3 * i - 3], zones[3 * i], zones[3 * i + 1], zones[3 * i + 2], double.NaN));
-            var project = new PileProject(
-                new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 25, past, AddedBarsStart.OneLapAbove,
-                                    roundAsCode: true, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
-                new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, main,
-                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
-                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000.0, cap: cap.HasValue ? "C" : null) },
-                cap.HasValue ? new[] { new PileCapRow(0, "C", cap.Value) } : null);
-            var type = PileSchedule.Build(project).Types.Single();
+            var type = SplitType(diameter, stock, cap, past, zones);
             Assert.True(type.Cages.Count > 1);
             var view = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.ElevationId));
             var cover = Assert.Single(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
@@ -974,9 +1034,14 @@ namespace RebarX.UI.Tests.Drawing
 
         private static void AssertClearOfToeLeader(Viewport view, Label cover)
         {
-            double leader = view.Scene.Layers.Single(l => l.Id == "detail-box.toe").Primitives.OfType<Polyline>().Last().Points.Select(p => view.Transform.ToPaper(p).Y).Max();
-            Assert.True(Math.Abs(view.Transform.ToPaper(cover.Anchor).Y - leader) > RebarXSheet2.TextMm / 2,
-                        "The toe detail's leader runs through " + cover.Text + ".");
+            // The leader slopes down to the name. The cover can miss its long leg and still
+            // print across the short leg and the first letters of DETAIL: PILE TOE (#1874, q216).
+            var toe = view.Scene.Layers.Single(l => l.Id == "detail-box.toe");
+            double centre = view.Transform.ToPaper(cover.Anchor).Y;
+            double caption = view.Transform.ToPaper(toe.Primitives.OfType<Label>().Single().Anchor).Y;
+            double leader = toe.Primitives.OfType<Polyline>().Last().Points.Max(p => view.Transform.ToPaper(p).Y);
+            Assert.True(centre - caption > RebarXSheet2.TextMm, cover.Text + " meets the toe detail's name.");
+            Assert.True(centre - leader > RebarXSheet2.TextMm / 2, "The toe detail's leader runs through " + cover.Text + ".");
         }
 
         [Fact]
