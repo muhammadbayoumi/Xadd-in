@@ -64,6 +64,25 @@ namespace Sync.Tests
             Assert.Contains("finally{ComInterop.Release(original,header);}", body);
         }
 
+        // #1867: each row change uses the sheet as left by the previous one. The host must clear the whole
+        // array before the row operation. The bounds are tested in RowChangeArrayTests, COM in real Excel.
+        [Fact]
+        public void BlockingArraysAreClearedBeforeBothKindsOfRowChange()
+        {
+            string steps = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", "ExcelResultSheetSteps.cs"));
+            string prepare = SourceTextGuard.Body(steps, "publicstaticvoidPrepare(");
+            string loop = SourceTextGuard.Body(prepare, "foreach(RowChangechangeinplan.RowChanges)");
+            int clear = loop.IndexOf("if(resultSheet.ClearBlockingArrays)ClearBlockingArrays(sheet,change,", StringComparison.Ordinal);
+            Assert.True(clear >= 0, "A multi-cell formula beside a mass table can block a whole-row change (#1867).");
+            Assert.True(clear < loop.IndexOf("InsertRows(", StringComparison.Ordinal));
+            Assert.True(clear < loop.IndexOf("rows.Delete(", StringComparison.Ordinal));
+            string body = SourceTextGuard.Body(steps, "privatestaticvoidClearBlockingArrays(");
+            Assert.Contains("cell.CurrentArray", body);
+            Assert.Contains("!Equals(range.HasArray,false)", body);
+            Assert.Contains("foreach(SheetRangearrayinchange.SplitArrays(", body);
+            Assert.Contains("array.FirstRow,array.FirstColumn,array.LastRow,array.LastColumn,r=>r.ClearContents()", body);
+        }
+
         // Turning a total row off moves the cells under it, and Excel leaves on, with no error, one that a formula refers to: a
         // table that keeps its total row is neither turned off nor resized (probed 2026-12-23, #1767).
         [Fact]
