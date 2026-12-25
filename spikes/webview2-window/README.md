@@ -33,6 +33,7 @@ Written on 2026-12-25, before any code. "Lost" and "wrong" are found by comparin
 | 7 | Two monitors with different scaling, and 32-bit Excel | Not tested unless available. See "The machine" |
 | 8 | Office sets browser arguments itself ([#5770](https://github.com/MicrosoftEdge/WebView2Feedback/issues/5770)) | With that same variable set inside the running Excel, before and after the first opening, the window still opens. A second Excel process with a different value also opens it |
 | 9 | Time to the first usable table, and memory | **Report only.** The owner accepts a slower and heavier window |
+| 10 | Added download size | **Report only.** The WebView2 files and the web pages apart, raw and zipped, against the 1.0.1.89 package (6,447,911 bytes) and the cap in `tools/release-g12.ps1` (7,415,097 bytes). The test's page is smaller than a finished one would be, so its size is a floor, not a forecast |
 
 A failure is tried again only after a change that explains it. The first result stays in the table beside the new one.
 
@@ -70,6 +71,6 @@ There is **one window for all open projects**, by the [owner's decision of 2026-
 - [x] Machine checked
 - [ ] Owner's answer on the time limit. **Nothing is built before it**
 - [ ] Test add-in and page
-- [ ] Checks 1 to 9
+- [ ] Checks 1 to 10
 - [ ] Registration removed and shown to be gone
 - [ ] Results on PR #1955, and a short report for the owner in Arabic
