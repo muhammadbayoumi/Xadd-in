@@ -16,6 +16,10 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX measures clear spacing between the facing bars of evenly spaced bundles and lap groups. Warnings show extra decimal places when rounding would hide a shortfall.
+- In RebarX Settings, choose **At lower cage start** under **Added bars start** to extend added bars to match a lower cage bar of the same size. Where there is no matching cage, the bars start at the zone top. The default remains **At zone top**.
+- When a pile gains single bars, RebarX keeps the existing bars in place and fits new ones into the gaps. Sections and spacing warnings use the same positions. With **Minimum clear spacing** at 100 mm, entering **Maximum aggregate size** up to 20 mm allows 80 mm along laps. Leave it blank to keep 100 mm throughout.
+- RebarX keeps ordinary cross-sections clear of laps where possible. **Show lap sections** is on by default in Settings. It adds a section marked **AT LAP** at the tightest gap if the lap fails the spacing check or the number of bar positions changes within it. Turning it off leaves quantities and spacing warnings unchanged.
 - In RebarX, long pile names now take up to 30% of the table. Select a row to see the full name below it. Right-click a column header or row to unpin or pin the name. Refreshing a narrow table keeps the other columns accessible.
 - RebarX now calculates the tension development length of straight bars above pile cut-off when **Bar projection** is blank, including in existing workbooks. Check the material grades in the notice and verify the cover and bar spacing in the cap. Enter 0 for no projection. Existing lengths in d or mm still take precedence.
 - RebarX starts added main bars at the zone top in new projects and blank settings. Existing “One lap above” selections are kept. When same-size bars would stop and return less than one lap apart, they continue through the zone. A notice shows the entered and actual counts.

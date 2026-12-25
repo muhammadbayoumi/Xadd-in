@@ -136,16 +136,16 @@ namespace RebarX.Core.Tests
                 { "bundle-from-the-top-beside-a-size-lap", 184 },
                 { "bundle-beside-a-bar-that-comes-back", 200 },     // #1716: the third bars now continue
                 { "bundle-beside-a-bar-back-after-a-gap", 198 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 305 },     // a bar's own laps do not count against it
+                { "bundle-comes-back-beside-itself", 300 },     // a bar's own laps do not count against it
                 { "bundle-first-bar-all-lap", 222 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 222 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 184 },
                 { "bundle-of-three-to-two", 203 },
                 { "counts-and-levels", 261 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 94 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 190 },
+                { "rising-count", 191 },
                 { "size-change", 158 },
-                { "size-change-options", 216 },
+                { "size-change-options", 217 },
                 { "laps-and-spacing", 404 },
                 { "laps-each-bar-alone", 404 },
                 { "rings-even", 229 },
@@ -220,9 +220,9 @@ namespace RebarX.Core.Tests
                 { "warned-lap-rise", 306 },
                 { "warned-stock-0", 143 },
                 { "warned-stock-off-step", 143 },
-                { "cages-added", 174 },
-                { "cages-added-in-joint", 158 },
-                { "cages-added-long", 223 },
+                { "cages-added", 176 },
+                { "cages-added-in-joint", 160 },
+                { "cages-added-long", 226 },
                 { "cages-gap", 37 },
                 { "cages-gap-one", 77 },
                 { "cages-just-over", 141 },
@@ -248,9 +248,9 @@ namespace RebarX.Core.Tests
                 { "warned-thin-spiral", 94 },
                 { "return-AtZoneTop-500-1", 111 },
                 { "return-AtZoneTop-500-2", 143 },
-                { "return-AtZoneTop-1000-1", 142 },
+                { "return-AtZoneTop-1000-1", 141 },
                 { "return-AtZoneTop-1000-2", 190 },
-                { "return-AtZoneTop-1500-1", 142 },
+                { "return-AtZoneTop-1500-1", 141 },
                 { "return-AtZoneTop-1500-2", 190 },
                 { "return-OneLapAbove-500-1", 111 },
                 { "return-OneLapAbove-500-2", 143 },
@@ -258,7 +258,7 @@ namespace RebarX.Core.Tests
                 { "return-OneLapAbove-1000-2", 143 },
                 { "return-OneLapAbove-1500-1", 111 },
                 { "return-OneLapAbove-1500-2", 143 },
-                { "return-OneLapAbove-2000-1", 142 },
+                { "return-OneLapAbove-2000-1", 141 },
                 { "return-OneLapAbove-2000-2", 190 },
                 { "return-third-bar", 209 },
                 { "projection-automatic", 93 },
@@ -270,6 +270,12 @@ namespace RebarX.Core.Tests
                 { "projection-head-overlap", 110 },
                 { "projection-head-return", 94 },
                 { "projection-head-third", 93 },
+                { "spacing-10-14", 177 },
+                { "spacing-lower-cage", 160 },
+                { "spacing-10-21", 177 },
+                { "spacing-13-20", 177 },
+                { "spacing-aggregate-20", 142 },
+                { "spacing-aggregate-25", 143 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -351,7 +357,8 @@ namespace RebarX.Core.Tests
                                             bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps),
                                             maxLiftedCageLength: Number(s, "maxLiftedCageLength"),
                                             spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap),
-                                            projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters));
+                                            projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters),
+                                            maxAggregateSize: Number(s, "maxAggregateSize"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

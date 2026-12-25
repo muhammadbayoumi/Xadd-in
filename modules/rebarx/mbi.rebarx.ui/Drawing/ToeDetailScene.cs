@@ -288,15 +288,25 @@ namespace mbi.rebarx.ui.drawing
             double steelEnd = length + PileBottom.SteelBelowCage(type);
             List<List<CageBar>> places = type.Lines.Select(line => line.Bars.Where(b => b.To > from + BarCutting.Tolerance && b.From < steelEnd - BarCutting.Tolerance).ToList())
                                                    .Where(line => line.Count > 0).GroupBy(line => line[0].Place).Select(here => here.SelectMany(line => line).ToList()).ToList();
-            int n = places.Count, kept = places.Count(here => here.Any(Ends)), k = 0;
-            var round = new List<CageBar>[n];
-            foreach (List<CageBar> here in places.Where(here => here.Any(Ends))) round[k++ * n / kept] = here;
-            // Those that stop at one depth are spread among those that stop at another, too.
-            var stopped = new Queue<List<CageBar>>(places.Where(here => !here.Any(Ends)).GroupBy(here => here.Max(b => b.To))
-                .SelectMany(g => g.Select((here, i) => (Here: here, Share: (i + 0.5) / g.Count()))).OrderBy(p => p.Share).Select(p => p.Here));
-            List<(CageBar Bar, double X)> bars = round.Select(here => here ?? stopped.Dequeue())
-                .SelectMany((here, at) => SectionScene.Around(type, here, Math.PI / 2 - 2 * Math.PI * at / n)).Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
+            int n = places.Count;
+            // A stopped line may be first in the schedule. Preserve its actual place when bars
+            // were inserted, just as in the transverse section at the top of this detail.
+            var ordered = type.Layout.HasFixedPositions(length, n)
+                ? places.OrderBy(p => p[0].Place) : SpreadStops(places, Ends);
+            List<(CageBar Bar, double X)> bars = ordered
+                .SelectMany((here, at) => SectionScene.Around(type, here, type.Layout.AngleAt(length, at, n))).Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
             return (bars.Where(b => Ends(b.Bar)).ToList(), bars.Where(b => !Ends(b.Bar)).ToList());
+        }
+
+        private static IEnumerable<List<CageBar>> SpreadStops(List<List<CageBar>> places, Func<CageBar, bool> ends)
+        {
+            int n = places.Count, kept = places.Count(here => here.Any(ends)), k = 0;
+            var round = new List<CageBar>[n];
+            foreach (List<CageBar> here in places.Where(here => here.Any(ends))) round[k++ * n / kept] = here;
+            // Those that stop at one depth are spread among those that stop at another, too.
+            var stopped = new Queue<List<CageBar>>(places.Where(here => !here.Any(ends)).GroupBy(here => here.Max(b => b.To))
+                .SelectMany(g => g.Select((here, i) => (Here: here, Share: (i + 0.5) / g.Count()))).OrderBy(p => p.Share).Select(p => p.Here));
+            return round.Select(here => here ?? stopped.Dequeue());
         }
 
         // The callouts, top first: the main bars' over the spiral's and the rings' (s2:450-453).

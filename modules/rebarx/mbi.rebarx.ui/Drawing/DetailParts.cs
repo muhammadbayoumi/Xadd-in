@@ -205,10 +205,10 @@ namespace mbi.rebarx.ui.drawing
         {
             // Two different runs on a line can both reach cut-off. A stock splice within one run
             // still counts once, even if both its pieces cross the section.
-            List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars.Where(b => b.From <= at && at <= b.To)
-                                                      .GroupBy(b => b.Run).Select(run => run.First()))
-                                                 .GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
-            return held.SelectMany((here, k) => SectionScene.Around(type, here, Math.PI / 2 - 2 * Math.PI * k / held.Count))
+            var bars = type.Lines.SelectMany(line => line.Bars.Where(b => b.From <= at && at <= b.To)
+                                                 .GroupBy(b => b.Run).Select(run => run.First()));
+            var held = SectionScene.PlacesAt(type, at, bars);
+            return held.SelectMany((here, k) => SectionScene.Around(type, here, type.Layout.AngleAt(at, k, held.Count)))
                        .Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
         }
 

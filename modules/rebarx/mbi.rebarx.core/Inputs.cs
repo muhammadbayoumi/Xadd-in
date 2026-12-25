@@ -90,6 +90,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: the minimum clear spacing of the longitudinal bars, mm.</summary>
         public const string MinClearSpacing = "MinClearSpacing";
 
+        /// <summary>Optional maximum aggregate size, mm, used for the default limit at a lap.</summary>
+        public const string MaxAggregateSize = "MaxAggregateSize";
+
+        /// <summary>Whether to show additional cross-sections at critical laps.</summary>
+        public const string ShowLapSections = "ShowLapSections";
+
         /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
         public const string BarPastSizeChange = "BarPastSizeChange";
 
@@ -421,6 +427,9 @@ namespace mbi.rebarx.core
 
         /// <summary>One lap above the top of the zone that needs them.</summary>
         OneLapAbove = 1,
+
+        /// <summary>Extend added bars up to the start of a matching lower cage, otherwise keep the zone top.</summary>
+        AtLowerCageStart = 2,
     }
 
     /// <summary>
@@ -767,6 +776,8 @@ namespace mbi.rebarx.core
         /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
+        /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
+        /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -791,13 +802,16 @@ namespace mbi.rebarx.core
                                BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps,
                                double maxLiftedCageLength = double.NaN,
                                SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
-                               ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters)
+                               ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
+                               bool showLapSections = DefaultShowLapSections)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
             LapSpiral = lapSpiral;
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
+            MaxAggregateSize = maxAggregateSize;
+            ShowLapSections = showLapSections;
             BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
@@ -855,6 +869,20 @@ namespace mbi.rebarx.core
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
         public double MinClearSpacing { get; internal set; }
+
+        /// <summary>Maximum aggregate size, mm. NaN means unknown.</summary>
+        public double MaxAggregateSize { get; }
+
+        /// <summary>Show additional sections at critical laps in new projects and where the setting is blank.</summary>
+        public const bool DefaultShowLapSections = true;
+
+        /// <summary>Whether to show additional sections at critical laps.</summary>
+        public bool ShowLapSections { get; }
+
+        // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
+        // The project treats 100 as the default. Any other specified minimum holds everywhere.
+        internal double LapMinimumSpacing => MinClearSpacing == DefaultMinClearSpacing && MaxAggregateSize > 0 && MaxAggregateSize <= 20
+            ? 80 : MinClearSpacing;
 
         /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
         public double Cover { get; }

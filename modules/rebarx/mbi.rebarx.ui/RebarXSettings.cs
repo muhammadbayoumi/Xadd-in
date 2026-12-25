@@ -147,7 +147,7 @@ namespace mbi.rebarx.ui
                 // The engineer's wording in place of v26's "decided, #310" (#1022, the coordinator's ruling B1).
                 Row(PileTables.Cover, "The engineer; a pile type may give its own"),
                 Row(PileTables.BottomCover, "The engineer; a pile type may give its own; blank = 75 mm"),
-                Row(PileTables.MinClearSpacing, "Default: MNL-66 drilled pier detail"),
+                Row(PileTables.MinClearSpacing, "At 100 mm, laps allow 80 mm with aggregate up to 20 mm. Other limits apply everywhere."),
                 Row(PileTables.LapClearSpacing),
                 Row(PileTables.SpiralEndTurns),
                 RecordRow.Column(RebarXTables.HeaderOf(PileTables.Settings, PileTables.Projection),
@@ -162,6 +162,7 @@ namespace mbi.rebarx.ui
                 // #1132's: the materials and the method, the specification's figures, then the testing.
                 Row(PileTables.ConcreteGrade, Engineer),
                 Row(PileTables.Slump, Engineer),
+                Row(PileTables.MaxAggregateSize, "Leave blank to keep the minimum clear spacing at laps."),
                 Row(PileTables.SteelGrade, Engineer),
                 Row(PileTables.ConcreteMethod),
                 Row(PileTables.OverCasting, "Blank = " + Number(PileLevels.DefaultOverCasting) + " mm"),
@@ -175,7 +176,7 @@ namespace mbi.rebarx.ui
             new RecordSection(DetailingTitle, DetailingLine, Shown(
                 Row(PileTables.StockLength, "The supplier"),
                 Row(PileTables.BarPastSizeChange, BarPastSizeChangeSource),
-                Row(PileTables.AddedBarsStart, "Default: the design drawing's zone top"),
+                Row(PileTables.AddedBarsStart, "Default is the zone top. At lower cage start extends matching bars only."),
                 Row(PileTables.RingDistribution),
                 // The cage's supports, which the detailer shows (#1132).
                 Row(PileTables.SpacerFewest, Blank(Detailer, Spacers.DefaultFewestPerLevel, string.Empty)),
@@ -184,6 +185,7 @@ namespace mbi.rebarx.ui
             // join when they land.
             new RecordSection(SheetTitle, SheetLine, Shown(
                 Row(PileTables.KeyPlanPiles),
+                Row(PileTables.ShowLapSections, "Show the tightest gap where spacing fails or the bar count changes within a lap."),
                 // What the sheet prints of #1132's, after Key plan piles and, as it, with no Source. The section's line stays as
                 // it is until the sheet prints them.
                 Row(PileTables.TestPileTitle),

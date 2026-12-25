@@ -42,10 +42,10 @@ The rules of v0.1, as this model and the core both apply them:
   §8.9.3(3), the default) or one lap (ACI 318-19 §25.6.1.7) (the BundleLapStagger option); where such a bar starts
   below the top, its first stock bar ends where the bars of its rank end, counted from the top of the run of the
   bundle's first bar, more than a lap below its own top;
-- S-01 checks each zone's clear spacing with its own count and bar, between its places, less a bundle's width, and
+- S-01 checks the gaps left when added singles fill existing spaces (#1692), each zone's bar or bundle width, and
   every lap, where a bar line's pieces overlap (a stock-length lap, or the lap where the bar size changes), with
   every bar there: each place's bars as one bar as wide as they are together, or each bar alone (the LapClearSpacing
-  option);
+  option). With the default minimum of 100 mm, a known maximum aggregate size up to 20 mm allows 80 mm along laps;
 - the first ring and the first spiral turn sit 75 mm below the pile head (#1561, the owner's answer
   issuecomment-7965409129; ACI MNL-66(20), FND-150 item 9), a fixed rule: the zones stay typed from 0, where Z-01 checks
   them, and are read from 75 down for their rings and turns; a zone that ends there or above makes no turn, and one that
@@ -895,6 +895,7 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     counts = [int(z["count"]) for z in entered]
     places = [counts[j] // bundle_of(z) for j, z in enumerate(entered)]
     chains, spans, ends = [], [], []                # spans[i]: line i's runs as (start, its first zone, its last)
+    additions = []
 
     def ending(reach, zone, how):
         return (len(zones) - 1, "bottom") if reach >= bottom - TOL else (zone, how)
@@ -915,6 +916,8 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
                 start = max(0.0, zones[j]["from"] - lap_of.zone(entered[j]))
             else:
                 start = zones[j]["from"]
+                if s.get("addedBarsStart") == "AtLowerCageStart":
+                    additions.append((i, len(line)))
             chain, top, chain_ends = [], j, []
             for q in range(j + 1, m):
                 above, below = zones[q - 1]["bar"], zones[q]["bar"]
@@ -963,6 +966,20 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
                 chains[i][j] = (*chains[i][j][:4], first)
         cages = cages_of(zones, chains[0], s, stock)
         if len(cages) > 1:
+            if additions:
+                # An added line can extend up to a matching, single-bar lower cage.
+                refs = {(a, b, bar) for start, end, bar, _, first in chains[0]
+                        for a, b in stock_pieces(start, end, stock, lap_of.on(bar, start, end), first)}
+                for i, j in additions:
+                    a, b, bar, place, first = chains[i][j]
+                    lower = next((c for c in reversed(cages[1:]) if c[0] <= a + TOL), None)
+                    if lower is None:
+                        continue
+                    top, foot = lower
+                    if (top <= TOL or not top + TOL < a < foot - TOL or b < foot - TOL or (top, foot, bar) not in refs
+                            or (j and top - chains[i][j - 1][1] < lap_of.ending(bar, top) - TOL)):
+                        continue
+                    chains[i][j] = top, b, bar, place, first
             split = [split_at_joints(line, line_ends, cages, lap_of, stock) for line, line_ends in zip(chains, ends)]
             chains, ends = [line for line, _ in split], [line_ends for _, line_ends in split]
     groups = []
@@ -976,7 +993,47 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
     return (groups, chains, ends) if with_ends else (groups, chains)
 
 
-def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None):
+def fill_gaps(held, count):
+    """Existing places stay put. Divide the remaining bar lines among the open arcs."""
+    circle = sorted(held)
+    arcs = [b - a for a, b in zip(circle, circle[1:] + [circle[0] + 1])]
+    base, left = divmod(count - len(held), len(held))
+    extra = set()
+    by_width = {}
+    for k, arc in enumerate(arcs):
+        by_width.setdefault(round(arc, 12), []).append(k)
+    for width in sorted(by_width, reverse=True):
+        ties = by_width[width]
+        n = min(left, len(ties))
+        extra.update(ties[j * len(ties) // n] for j in range(n))
+        left -= n
+    result = list(held)
+    for k, arc in enumerate(arcs):
+        divisions = 1 + base + (k in extra)
+        result.extend(circle[k] + j * arc / divisions for j in range(1, divisions))
+    return result
+
+
+def gap_between_places(turns, inside, groups):
+    """Measure the chord between the outermost bars of adjacent groups from their centres."""
+    edges = []
+    for turn, sizes in sorted(zip(turns, groups)):
+        r = (inside - max(sizes)) / 2
+        if r <= 0 or any(x + y > 4 * r for x, y in zip(sizes, sizes[1:])):
+            return 0.0
+        span = sum(math.asin((x + y) / (4 * r)) for x, y in zip(sizes, sizes[1:]))
+        edges.append((turn * 2 * math.pi, span, r, sizes[0], sizes[-1]))
+    distances = []
+    for i, (angle, span, r, _, end) in enumerate(edges):
+        nxt, half, radius, start, _ = edges[(i + 1) % len(edges)]
+        a = angle + span
+        b = nxt - half + (2 * math.pi if i + 1 == len(edges) else 0)
+        distance = math.hypot(r * math.cos(a) - radius * math.cos(b), r * math.sin(a) - radius * math.sin(b)) if b > a else 0
+        distances.append(distance - (end + start) / 2)
+    return min(distances)
+
+
+def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, layouts=None, changed_places=False):
     """S-01 at the laps. Each bar line's runs are cut as the bars are, full stock bars from each run's top; where two or
     more of one line's pieces overlap (a stock-length lap, the lap where the bar size changes, or a bar added where one
     stopped), they are lapped. Over
@@ -995,33 +1052,49 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None):
         if not cuts or x - cuts[-1] >= TOL:
             cuts.append(x)
     pairs = mode == "PairAsOneBar"
+    previous, positions = 0, None
     laps, lap = [], None                        # [from, to, smallest clear, its count]
     for a, b in zip(cuts, cuts[1:]):
         middle = (a + b) / 2
         at, n_bars, largest, lapped = {}, 0, 0.0, False        # at: each place's bars there (#1501)
+        active = 0
         for parts in lines:
             here = [p for p in parts if p[0] < middle < p[1]]
             if not here:
                 continue
+            active += 1
             n_bars += len(here)
             largest = max(largest, max(p[2] for p in here))
             lapped = lapped or len(here) > 1
             for p in here:
                 at.setdefault(p[3], []).append(p[2])
+        n = len(at)
+        if b > TOL and n != previous:
+            if 0 < previous < n == active:
+                positions = fill_gaps(positions or [k / previous for k in range(previous)], n)
+            elif positions and 0 < n < previous:
+                positions = positions[:n]
+            else:
+                positions = None
+            if layouts is not None:
+                layouts.setdefault(n, []).append((a, positions))
+            previous = n
+        gap = math.inf
+        if n >= 2 and (positions or lapped or (changed_places and n < n_bars)):
+            if positions and len(positions) == n:
+                gap = gap_between_places(positions, Di, [at[k] for k in sorted(at)])
+            else:
+                gap = gap_between_places([k / n for k in range(n)], Di, list(at.values()))
         if not lapped:
-            if occupied is not None and 2 <= len(at) < n_bars:
-                widths = [sum(bars) for bars in at.values()]
-                pair = max(x + y for x, y in zip(widths, widths[1:] + widths[:1]))
-                occupied.append((a, b, (Di - largest) * math.sin(math.pi / len(widths)) - pair / 2))
+            if occupied is not None and gap != math.inf:
+                occupied.append((a, b, gap, n_bars))
             if lap:
                 laps.append(lap)
             lap = None
             continue
-        widest = max(sum(bars) for bars in at.values())
+        stands = gap
         n = len(at) if pairs else n_bars
-        clear = (Di - largest) * math.sin(math.pi / n) - (widest if pairs else largest) if n >= 2 else math.inf
-        # the bars as they stand, each place's side by side, whatever the option counts: at 0 they run into each other (#1839)
-        stands = (Di - largest) * math.sin(math.pi / len(at)) - widest if len(at) >= 2 else math.inf
+        clear = stands if pairs else min(stands, (Di - largest) * math.sin(math.pi / n) - largest)
         if lap is None:
             lap = [a, b, clear, n, stands]
         else:
@@ -1620,11 +1693,17 @@ def schedule(case, suggest=True, rise=None):
                                 if "longitudinal" not in blocked else (None, None, None))
         cages = full_length(cages_of(zones["longitudinal"], chains[0], s, stock), chains, s, zones["longitudinal"], stock) \
             if chains is not None else []
-        occupied, laps_found = [], []
+        occupied, laps_found, layouts = [], [], {}
         if chains is not None:
             changed_places = any(change["data"]["problem"] == "places" for change in changes)
-            laps_found = lap_spacing(chains, Di, stock, main, minimum, s["lapClearSpacing"], mark,
-                                     occupied if changed_places else None)
+            aggregate = s.get("maxAggregateSize") or 0
+            lap_limit = 80 if minimum == 100 and 0 < aggregate <= 20 else minimum
+            # The section lists lines that stopped above the foot first, then the lines
+            # still present there. Within a place this determines which size faces out.
+            live = int(zones["longitudinal"][-1]["count"])
+            section_lines = chains[live:] + chains[:live]
+            laps_found = lap_spacing(section_lines, Di, stock, main, lap_limit, s["lapClearSpacing"], mark,
+                                     occupied, layouts, changed_places)
         # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
         # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds). A bundled zone's
         # spacing is between its places, less the bundle's width (#1501).
@@ -1633,12 +1712,20 @@ def schedule(case, suggest=True, rise=None):
                 n, bundle = int(z["count"]), bundle_of(z)
                 if n // bundle < 2:
                     continue
-                clear = (Di - z["bar"]) * math.sin(math.pi / (n // bundle)) - bundle * z["bar"]
+                places = n // bundle
+                clear = (Di - z["bar"]) * math.sin(math.pi / places) - z["bar"]
+                if bundle > 1:
+                    clear = gap_between_places([k / places for k in range(places)], Di, [[z["bar"]] * bundle] * places)
+                if bundle == 1 and n in layouts:
+                    options = layouts[n]
+                    turns = next((angles for depth, angles in reversed(options) if depth <= z["from"] + TOL), options[0][1])
+                    if turns:
+                        clear = gap_between_places(turns, Di, [[z["bar"]]] * n)
                 first, last = z["from"], z["to"]
-                for start, stop, actual in occupied:
+                for start, stop, actual, count in occupied:
                     a, b = max(z["from"], start), min(z["to"], stop)
                     if a < b - TOL and actual < clear - TOL:
-                        clear, first, last = actual, a, b
+                        clear, first, last, n = actual, a, b, count
                 if clear < minimum - TOL or clear <= TOL:
                     issues.append(issue("S-01", "Warning" if clear > TOL else "Error", type=mark, count=n, clear=clear, minimum=minimum,
                                         **({"bundle": bundle} if bundle > 1 else {}),
@@ -2912,11 +2999,27 @@ def projection_cases():
         yield dict(id="projection-head-" + name, note="Automatic Ld for all bars crossing cut-off.", input=p)
 
 
+def added_spacing_cases():
+    p = warned_pile(cage=18000, diameter=1000, count=10, bar=32, spiral=16, added="AtLowerCageStart")
+    head = p["longitudinal"][0]
+    p["longitudinal"] = [dict(head, to=10000), {**head, "from": 10000, "count": 14}]
+    yield dict(id="spacing-lower-cage", note="Four added H32 bars match the lower cage at 9200 mm each.", input=p)
+    for first, count in [(10, 14), (13, 20), (10, 21)]:
+        p = warned_pile(cage=18000, diameter=1000, count=first, bar=32, spiral=16, added="OneLapAbove")
+        head = p["longitudinal"][0]
+        p["longitudinal"] = [dict(head, to=10000), {**head, "from": 10000, "count": count}]
+        yield dict(id=f"spacing-{first}-{count}", note="#1692: actual gaps beside added singles and their laps.", input=p)
+    for size in (20, 25):
+        p = warned_pile(cage=18000, count=20)
+        p["preferences"]["maxAggregateSize"] = size
+        yield dict(id=f"spacing-aggregate-{size}", note="#1222: default minimum along a cage joint.", input=p)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()):
         case["expect"] = schedule(case["input"])
         out.append(case)
     return {"schema": SCHEMA, "generator": "tools/rebarx/pile_model.py", "units": "mm", "cases": out}
