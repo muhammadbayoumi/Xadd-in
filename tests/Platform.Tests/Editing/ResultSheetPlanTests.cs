@@ -743,7 +743,9 @@ namespace Platform.Tests.Editing
             Assert.Equal(last.Name, kept.Name);
             Assert.Equal(last.LastRow + extraRows, kept.OldLastRow);
             Assert.Equal(plan.Layout.LastRow, kept.NewLastRow);
+            Assert.True(kept.RestoreEmptyBody);
             Assert.False(kept.ResizeBeforeRowChanges);
+            Assert.All(plan.KeptTables.Take(2), t => Assert.False(t.RestoreEmptyBody));
             Assert.Empty(plan.RowChanges);
         }
 

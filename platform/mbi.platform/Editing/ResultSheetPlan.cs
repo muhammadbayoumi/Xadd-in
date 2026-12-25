@@ -70,6 +70,7 @@ namespace mbi.platform.editing
             NewHeaderRow = newHeaderRow;
             NewLastRow = newLastRow;
             KeepsTotalRow = keepsTotalRow;
+            RestoreEmptyBody = extended;
             ResizeBeforeRowChanges = !extended && !keepsTotalRow && newLastRow - newHeaderRow < oldLastRow - oldHeaderRow;
         }
 
@@ -100,6 +101,9 @@ namespace mbi.platform.editing
         /// a total row that a formula elsewhere refers to, and turning one off moves the cells under it (#1767).
         /// </summary>
         public bool KeepsTotalRow { get; }
+
+        /// <summary>Resize to the original header and single empty body row before inserting rows, then to the final size.</summary>
+        public bool RestoreEmptyBody { get; }
 
         /// <summary>
         /// Whether it shrinks, and so is resized to its new height at its old header row before the row changes. One
@@ -517,6 +521,7 @@ namespace mbi.platform.editing
     /// <item><description>rename the kept tables found under another name (<see cref="KeptTable.FoundName"/>);</description></item>
     /// <item><description>delete <see cref="TablesToDelete"/>;</description></item>
     /// <item><description>turn off the total row of every kept table without <see cref="KeptTable.KeepsTotalRow"/>;</description></item>
+    /// <item><description>restore the previous empty extent of a table Excel extended below the results;</description></item>
     /// <item><description>resize the kept tables that shrink (<see cref="KeptTable.ResizeBeforeRowChanges"/>);</description></item>
     /// <item><description>make <see cref="RowChanges"/>, in order;</description></item>
     /// <item><description>resize the other kept tables without <see cref="KeptTable.KeepsTotalRow"/>;</description></item>

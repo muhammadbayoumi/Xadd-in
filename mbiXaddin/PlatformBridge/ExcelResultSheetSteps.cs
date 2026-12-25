@@ -112,6 +112,11 @@ namespace mbiXaddin.PlatformBridge
             foreach (KeptTable kept in plan.KeptTables.Where(k => !k.KeepsTotalRow))
                 WithTable(sheet, kept.Name, table => TotalRowOff(sheet, table));
 
+            // Excel refuses a whole-row insert through a table body alongside another table's header (#1855).
+            // Release the extra rows before the insert. Step 5 gives the table its final size.
+            foreach (KeptTable kept in plan.KeptTables.Where(k => k.RestoreEmptyBody))
+                WithTable(sheet, kept.Name, RestoreEmptyBody);
+
             // Step 3: the tables that shrink, at their old header row, before the rows under them go.
             foreach (KeptTable kept in plan.KeptTables.Where(k => k.ResizeBeforeRowChanges))
                 Resize(sheet, resultSheet, kept, kept.OldHeaderRow);
@@ -130,6 +135,18 @@ namespace mbiXaddin.PlatformBridge
             // Step 6: the cells the old results held that the new ones do not cover: values and formats (#303 lane call 7).
             foreach (SheetRange clear in plan.ClearRanges)
                 WorksheetRenderer.WithRange(sheet, clear.FirstRow, clear.FirstColumn, clear.LastRow, clear.LastColumn, r => r.Clear());
+        }
+
+        private static void RestoreEmptyBody(Excel.ListObject table)
+        {
+            Excel.Range header = null, original = null;
+            try
+            {
+                header = table.HeaderRowRange;
+                original = header.Resize[2, Type.Missing];
+                table.Resize(original);
+            }
+            finally { ComInterop.Release(original, header); }
         }
 
         // Clears the choices of the table's filter, if any hides rows; its buttons stay.

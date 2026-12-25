@@ -49,6 +49,21 @@ namespace Sync.Tests
             Assert.Contains("if(filter!=null&&filter.FilterMode)filter.ShowAllData();", SourceTextGuard.Body(steps, "privatestaticvoidShowAllRows("));
         }
 
+        // In Excel an insert through an auto-expanded body beside another table's header fails (#1855).
+        [Fact]
+        public void AnExtensionReleasesItsRowsAfterTotalsAndBeforeAnySheetRowsMove()
+        {
+            string steps = SourceTextGuard.Dense(SourceTextGuard.ReadScrubbed("mbiXaddin", "PlatformBridge", "ExcelResultSheetSteps.cs"));
+            string prepare = SourceTextGuard.Body(steps, "publicstaticvoidPrepare(");
+            int off = prepare.IndexOf("TotalRowOff(sheet,table)", StringComparison.Ordinal);
+            int restore = prepare.IndexOf("Where(k=>k.RestoreEmptyBody))WithTable(sheet,kept.Name,RestoreEmptyBody);", StringComparison.Ordinal);
+            int move = prepare.IndexOf("foreach(RowChangechangeinplan.RowChanges)", StringComparison.Ordinal);
+            Assert.True(off >= 0 && off < restore && restore < move);
+            string body = SourceTextGuard.Body(steps, "privatestaticvoidRestoreEmptyBody(");
+            Assert.Contains("original=header.Resize[2,Type.Missing];table.Resize(original);", body);
+            Assert.Contains("finally{ComInterop.Release(original,header);}", body);
+        }
+
         // Turning a total row off moves the cells under it, and Excel leaves on, with no error, one that a formula refers to: a
         // table that keeps its total row is neither turned off nor resized (probed 2026-12-23, #1767).
         [Fact]
