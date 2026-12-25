@@ -184,11 +184,13 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // Case 21. Both bars of every pair continue through the change of size (#1579).
-        [Fact]
-        public void ZoneWarning_draws_the_bundle_size_change_and_keeps_the_lap()
+        [Theory]
+        [InlineData(Example.AnyCage, 39)]
+        [InlineData(double.NaN, 52)]
+        public void ZoneWarning_draws_the_bundle_size_change_and_keeps_the_lap(double limit, int fullBars)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: limit),
                 new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
                 new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
                 new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
@@ -206,7 +208,7 @@ namespace RebarX.UI.Tests.Drawing
                 Assert.Contains(line.Bars, b => b.Bar == 32 && b.To == 22300);
                 Assert.Contains(line.Bars, b => b.Bar == 25 && b.From == 20900 && b.To == 24900);
             });
-            Assert.Equal(39, type.Bars.Where(b => b.Bar == 32 && b.Length == 12000).Sum(b => b.PerPile));
+            Assert.Equal(fullBars, type.Bars.Where(b => b.Bar == 32 && b.Length == 12000).Sum(b => b.PerPile));
             Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Severity == IssueSeverity.Warning);
             Assert.Contains(type.Bars, b => b.Role == BarRole.Ring);
             Assert.False(type.DrawingStops);
