@@ -47,6 +47,19 @@ namespace RebarX.UI.Tests
                     Assert.Contains(option.Label, box.Text);
                     Assert.Equal(option.Conditional, box.Text.Contains("check applicability"));
                     var pixels = Drawing(picker, bottom);
+                    if (option.Id == "mechanical" || option.Id == "welded")
+                    {
+                        // The sleeve has a hollow center. The weld has a solid cross there in both views.
+                        // Sample the core of the stroke, away from its antialiased edges.
+                        float scale = System.Math.Min(width / 220f, bottom / 100f);
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            int x = (int)System.Math.Round(width / 2f + side * 54 * scale);
+                            int center = pixels[(bottom / 2) * width + x];
+                            Color expected = option.Id == "mechanical" ? theme.Page.Card : theme.Focus;
+                            Assert.Equal(expected.ToArgb(), center);
+                        }
+                    }
                     // Either view could keep drawing the unresolved marker while the other changes.
                     foreach (var old in drawings)
                     {
