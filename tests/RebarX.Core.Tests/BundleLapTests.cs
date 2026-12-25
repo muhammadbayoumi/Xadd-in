@@ -31,6 +31,56 @@ namespace RebarX.Core.Tests
         private static List<CageLineLap> Laps(PileSchedule schedule) =>
             Expect.Type(schedule, "P1").Lines.SelectMany(l => l.Laps).OrderBy(l => l.From).ToList();
 
+        // #1846. The last two laps used to start at 35,660 and 38,272, only 2,612 mm apart.
+        [Theory]
+        [InlineData(1, 2, 3, false)]
+        [InlineData(1, 2, 3, true)]
+        [InlineData(3, 2, 1, false)]
+        [InlineData(3, 2, 1, true)]
+        [InlineData(3, 2, 3, false)]
+        [InlineData(3, 2, 3, true)]
+        public void Final_bundle_laps_clear_each_other_in_every_place(int top, int middle, int bottom, bool round)
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 13 * top, 32, top,
+                               13700, 30100, 13 * middle, 32, middle, 30100, 42500, 13 * bottom, 32, bottom);
+            input.Preferences = Input.With(lapLong: Blank, addedStart: AddedBarsStart.AtZoneTop, projection: 40, roundAsCode: round);
+            PileSchedule schedule = input.Build();
+            var lines = Expect.Type(schedule, "P1").Lines;
+            Assert.Equal(39, lines.Count);
+            Assert.All(lines.SelectMany(l => l.Bars), bar => Assert.InRange(bar.To - bar.From, 1, 12000));
+            var places = Laps(schedule).GroupBy(l => l.Below.Place).ToList();
+            Assert.Equal(13, places.Count);
+            foreach (var place in places)
+            {
+                var laps = place.ToList();
+                Assert.True(laps.Count >= 8);
+                if (bottom == 1 && !round)
+                    Assert.Equal(new double[] { 2424, 5420, 8416, 15500, 18496, 25580, 28576, 38656 }, laps.Select(l => l.From));
+                for (int i = 1; i < laps.Count; i++)
+                {
+                    CageLineLap upper = laps[i - 1], lower = laps[i];
+                    double needed = upper.Length + 0.3 * Math.Max(upper.Length, lower.Length);
+                    Assert.True(lower.From - upper.From >= needed - 1e-6,
+                                $"{upper.From} to {lower.From}: {lower.From - upper.From} mm, need {needed} mm");
+                }
+            }
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.BundleStaggerShort);
+        }
+
+        [Fact]
+        public void Final_bundle_stagger_shortfall_is_a_warning_and_keeps_the_bars()
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 30000, 24, 32, 3);
+            input.Preferences = Input.With(stock: 9000, lapLong: Blank);
+            PileSchedule schedule = input.Build();
+            Assert.NotEmpty(Laps(schedule));
+            Issue warning = Expect.Single(schedule, PileRules.BundleStaggerShort);
+            Assert.Equal(IssueSeverity.Warning, warning.Severity);
+            Assert.Empty(warning.Blocks);
+            Assert.Equal("0", warning.Data["actual"]);
+            Assert.Equal("2995.2", warning.Data["required"]);
+        }
+
         [Theory]
         [InlineData(1, Blank, BundleLapStagger.OnePointThreeLaps, 1920)]
         [InlineData(2, Blank, BundleLapStagger.OnePointThreeLaps, 1920)]

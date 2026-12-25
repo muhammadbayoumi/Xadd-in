@@ -115,6 +115,13 @@ namespace mbi.rebarx.ui.results
                     detail = Sentences(LeftOut(issue), "No row says which bars to use. Add a row for " + data.Text("type") + " to "
                                                        + RebarXTables.Words(ZonesOf(data.Text("role"))) + ".");
                     return true;
+                case PileRules.BundleStaggerShort:
+                    title = data.Text("type") + "'s bundle lap starts are " + Number(data.Number("actual"))
+                          + " mm apart. The selected stagger requires at least " + Number(data.Number("required")) + " mm.";
+                    detail = "Check " + data.Text("upper") + " and " + data.Text("lower") + " at "
+                           + Number(data.Number("from")) + " and " + Number(data.Number("to"))
+                           + " mm from cut-off. Review the cuts or stock length. The bars remain scheduled and drawn.";
+                    return true;
                 case PileRules.LapTooLong:
                     LapTooLong(issue, data, out title, out detail);
                     return true;

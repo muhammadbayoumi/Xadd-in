@@ -298,6 +298,10 @@ namespace mbi.rebarx.core
         /// A warning when it reaches the top of the thinnest known cap, with its available depth.</summary>
         public const string AutomaticProjection = "K-13";
 
+        /// <summary>K-14, Warning: the worst shortfall between finished lap starts on different bars of one
+        /// bundle. Depths, actual and required distances are in mm. Neither the schedule nor drawing is blocked.</summary>
+        public const string BundleStaggerShort = "K-14";
+
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:

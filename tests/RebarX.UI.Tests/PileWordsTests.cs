@@ -243,6 +243,10 @@ namespace RebarX.UI.Tests
             [PileRules.SteelGradeUnknown] = () => Grades("S400", null),
             [PileRules.ConcreteGradeUnusable] = () => Grades(null, "C250"),
             [PileRules.ConcreteGradeAsCube] = () => Grades(null, "C40"),
+            [PileRules.BundleStaggerShort] = () => new PileProject(
+                new PilePreferences(9000, double.NaN, 60, 40, 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 30000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 24, 32, 3) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new RingZoneRow[0], new PileRow[0]),
             [PileRules.BundleLapShort] = () => new PileProject(
                 new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap),
                 new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },

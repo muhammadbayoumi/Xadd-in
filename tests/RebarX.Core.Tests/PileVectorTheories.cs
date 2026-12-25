@@ -136,7 +136,7 @@ namespace RebarX.Core.Tests
                 { "bundle-from-the-top-beside-a-size-lap", 184 },
                 { "bundle-beside-a-bar-that-comes-back", 200 },     // #1716: the third bars now continue
                 { "bundle-beside-a-bar-back-after-a-gap", 198 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 300 },     // a bar's own laps do not count against it
+                { "bundle-comes-back-beside-itself", 301 },     // K-14 for the two different bars that return together
                 { "bundle-first-bar-all-lap", 222 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 222 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 184 },
@@ -189,6 +189,7 @@ namespace RebarX.Core.Tests
                 { "blank-laps-low", 298 },
                 { "blank-laps-strong", 297 },
                 { "bundle-lap-blank", 238 },     // #1580: a blank lap in a bundle of three
+                { "bundle-lap-refit-middle", 223 },     // #1846: refit the middle bar to clear the third
                 { "bundle-lap-blank-one-lap", 234 },
                 { "bundle-lap-blank-to-pairs", 205 },
                 { "bundle-lap-blank-added", 221 },
@@ -210,7 +211,7 @@ namespace RebarX.Core.Tests
                 { "warned-lap-short", 93 },
                 { "warned-lap-stock", 144 },
                 { "warned-no-zones", 22 },     // #1886: an Info
-                { "warned-one-level", 110 },
+                { "warned-one-level", 111 },     // K-14 measures the final zero spacing
                 { "warned-past-the-end", 93 },
                 { "warned-pile", 92 },
                 { "warned-cage-in-metres", 39 },

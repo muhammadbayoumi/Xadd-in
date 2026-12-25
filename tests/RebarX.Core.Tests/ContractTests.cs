@@ -138,6 +138,7 @@ namespace RebarX.Core.Tests
                 { "CageSplitByStock", "K-11" },
                 { "CageOverLimit", "K-12" },
                 { "AutomaticProjection", "K-13" },
+                { "BundleStaggerShort", "K-14" },
                 { "CageShorterThanDiameter", "V-06" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
