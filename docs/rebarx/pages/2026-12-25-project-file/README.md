@@ -42,7 +42,7 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 
 | Moment | Every host | What the Excel add-in adds |
 |---|---|---|
-| **Open in Excel** | Save if something changed, open the file in Excel, minimize the window. A project with no file asks for its name and place first, once. | The file is opened in this Excel if it is not open yet, its cells are read and joined, and only the window's changes are written to them. The file is not rewritten, so its other sheets stay. |
+| **Open in Excel** | Save if something changed, open the file in Excel, minimize the window. A project with no file asks for its name and place first, once. | **It does not save first.** The file is opened in this Excel if it is not open yet, its cells are read and joined, and only the window's changes are written to them. The file is not rewritten, so its other sheets stay, and the project stays unsaved. |
 | **Back to the window** | Read the file again if it changed since. | Read the open workbook's cells, saved or not. |
 | **Save** | Write the file (4.3). | If the workbook is open in this Excel, write the changes and the result sheets to it, then `Workbook.Save`. No lock, and every other sheet stays. A workbook that never had a file gets the name the user gives, through Excel, so it stays one project. |
 | **Open** | A chosen file. | Also a workbook open in this Excel, or all of them. |
@@ -51,9 +51,11 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 
 **What is being typed is finished first.** Save, Open in Excel and closing all start by asking the page to finish the open cell and the "New pile type" row, as Calculate and Export do today (`EndTypedRow`). A row that cannot be finished stops the action and says why.
 
-**Two versions are remembered, not one:** what the file held when it was last read or written, and what the open workbook was last given. A file is compared with the first only, a workbook with the second only. So a workbook closed in Excel without saving takes nothing from the window: the project keeps what it holds and stays unsaved. **When Excel saves that workbook** (`WorkbookAfterSave`), the file now descends from what the workbook was given, so the first version becomes the second. A row deleted in Excel and saved there therefore stays deleted.
+**Two versions are remembered, not one:** what the file held when it was last read or written, and what the open workbook held when the window last read it or wrote to it. A file is compared with the first only, a workbook with the second only. So a workbook closed in Excel without saving takes nothing from the window: the project keeps what it holds and stays unsaved. **When Excel saves that workbook** (`WorkbookAfterSave`), the file now descends from what the workbook held, so the first version becomes the second. A row deleted in Excel and saved there therefore stays deleted.
 
-The second version moves forward table by table, as each one is written. When Excel refuses one, the rest wait, `Workbook.Save` is not called, and the banner says which.
+The second version moves forward with every read and every write, table by table, so a value read from Excel and then changed back in the window is the window's change. It is dropped when the workbook closes: a workbook opened again is compared with the file's version, like any newly opened file.
+
+When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and the banner says which.
 
 `Workbook.Save` also saves whatever else the user changed in that workbook. The window says so: "Excel saved Tower A.xlsx with everything changed in it."
 
@@ -390,7 +392,7 @@ Run on 2026-12-25 with the files in [study/](study).
 | Excel's save keeps `RebarX.FileFormat` | Yes |
 | Locks, and minimizing with two workbooks open | In 4.3 and 4.5 |
 
-**Not measured:** a file on OneDrive or a network drive (task 5 starts with it), the window's own taskbar button inside Excel (task 9), and a project of several hundred piles (task 12).
+**Not measured:** a file on OneDrive or a network drive (task 5 starts with it), the window's own taskbar button inside Excel (task 9), and a project of several hundred piles (task 13).
 
 ## 9. What is left for the owner
 
@@ -407,27 +409,28 @@ Each task is one PR. Nothing starts before the owner approves, and #328 decides 
 
 **Part A: the project and its file.** No screen, so it holds whichever window the test picks. Nothing the user sees changes.
 
-1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the four types they need: `IContentHasher`, `IModuleLog`, `IUiDispatcher` and `ResultSheetsWrite`. `Validator` takes `IUiDispatcher` in place of `IShellDispatcher`, which already extends it. Nothing else changes. Check: every test passes on both.
+1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the six files they need: `IContentHasher`, `IModuleLog`, `IUiDispatcher`, `ResultSheetsWrite`, `EntityRef` and `TableEntities`. `Validator` takes `IUiDispatcher` in place of `IShellDispatcher`, which already extends it. Nothing else changes. These files were compiled alone for this study, on both frameworks, with no error. Check: every test passes on both.
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version and the result sheets. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
 5. **Saving**: 4.3, with each failure and its reason, the file changed meanwhile, and the count of other content. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice. #1193's join with the project's key goes here.
-7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, and a row deleted and a value put back in Excel, saved and closed there.
+7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with no question and no screen.
 
 **Part B: RebarX without Excel.** It waits for the typing test. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
 
 9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. `ShellHost` is not touched.
 10. **The host's places**: New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, and the work that comes back.
-11. **RebarX takes a project, and its button opens the new window.** `mbi.rebarx.project` takes RebarX's half with no UI, the views stay in `ui`, and RebarX's old path goes in the same change (`RebarXCreate`, the recognize page, its workbook services), with the guard test. There is one switch and no bridge between the two windows. This is the largest task: its first PR moves the files with nothing changed, its second switches.
+11. **RebarX's half with no UI moves** to `mbi.rebarx.project`: the files of `mbi.rebarx.ui` that name no window part and no workbook, unchanged. Check: every test passes, and it builds on net8.0.
+12. **RebarX takes a project, and its button opens the new window.** What draws stays in `ui`. RebarX's old path goes in the same change (`RebarXCreate`, the recognize page, its workbook services), with the guard test. There is one switch and no bridge between the two windows. This is the largest task.
 
-Until task 13, a workbook open in Excel is opened by its last save, and has to be closed there before the window can save it. The owner is the only user until launch, so nobody else meets this.
+Until task 14, a workbook open in Excel is opened by its last save, and has to be closed there before the window can save it. The owner is the only user until launch, so nobody else meets this.
 
 **Part C: to Excel and back.** At its end the owner's whole flow works.
 
-12. **Open in Excel, and minimizing**: the hand-over through the open workbook, and through the file for the hosts to come. It starts by measuring a project of several hundred piles.
-13. **Reading back**: the banners of the join, saving into the open workbook, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and the user's line in `RELEASE_NOTES.md`.
+13. **Open in Excel, and minimizing**: the hand-over through the open workbook, and through the file for the hosts to come. It starts by measuring a project of several hundred piles.
+14. **Reading back**: the banners of the join, saving into the open workbook, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and the user's line in `RELEASE_NOTES.md`.
 
 **When it starts** is the owner's. The coordinator's order (#328, 2026-12-25) puts the build after this design and the typing test, with sheet 2 ahead of both. My recommendation: start Part A once this is approved, one task at a time beside sheet 2, because the test cannot change it. Part B waits for the test. A CAD host is not built until the owner asks for it.
 
@@ -443,7 +446,7 @@ A reviewer who had only the pictures, this sheet, the skill and the profile read
 - The contract had no change signal, hasher or result type, and drew with WinForms inside the part said to hold for a web page (5).
 - Two build tasks could not merge alone (10).
 
-The second pass closed 15 of the 20 and found five new points, all accepted: the version a file is compared with after Excel saves it, the zones' silent case, the result sheets in an open workbook, who creates the view, and the temporary bridge, which is gone. Closing Excel without a question became the owner's choice.
+The second pass closed 15 of the 20 and found five new points, all accepted: the version a file is compared with after Excel saves it, the zones' silent case, the result sheets in an open workbook, who creates the view, and the temporary bridge, which is gone. Closing Excel without a question became the owner's choice. A closing check by another reviewer found four more, also fixed: what the second version follows, the files of task 1, Open in Excel not saving first, and task 11 in two.
 
 ## 12. The files here
 
