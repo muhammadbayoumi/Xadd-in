@@ -35,9 +35,19 @@ Written on 2026-12-25, before any code. "Lost" and "wrong" are found by comparin
 
 A failure is tried again only after a change that explains it. The first result stays in the table beside the new one.
 
+## Order
+
+1. Check 1, typing in the table. If it fails with no sound fix, stop and report.
+2. Check 4, clicking between Excel and the window. It is recorded early because it is the best-known fault, but it does not decide the answer: the owner's flow switches with a button.
+3. Checks 3, 5 and 2, then the rest.
+
+There is **one window for all open projects**, by the [owner's decision of 2026-12-25](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8067072874). It replaced one window per workbook (#1189).
+
 ## Safety
 
 - Blank and sample workbooks only. An Excel that the owner has open is never closed, minimized or restarted.
+- Other sessions also start Excel on this PC. The test records the process id of each Excel it starts and touches no other.
+- Tell the coordinator session when the test is finished with Excel. It holds back the refresh of the owner's add-in until then.
 - Before the test, save the list of Excel add-ins, their load settings and Excel's list of disabled add-ins. Compare them after it. The crash check must not leave the owner's own add-in disabled.
 - **Register and check from the user's own terminal.** This session's app may keep a private copy of registry changes, so reading them back here proves nothing.
 - At the end, remove the test add-in's registration and its trust entry, and show that both are gone.
