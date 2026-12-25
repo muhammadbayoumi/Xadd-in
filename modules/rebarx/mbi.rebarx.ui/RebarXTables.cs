@@ -339,7 +339,7 @@ namespace mbi.rebarx.ui
                 Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
                 // Keep existing workbook columns in place. A missing joint column gives the original lap (#1222, #1936).
                 Number(PileTables.MaxLiftedCageLength, required: false),
-                Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint"),
+                Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint", warnOnInvalidChoice: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
@@ -711,13 +711,14 @@ namespace mbi.rebarx.ui
         /// <paramref name="required"/> option is a row's key, such as a party's Role (#1264): a blank cell is a finding, and
         /// it has no starting value. A <paramref name="header"/> takes the place of the name in words, where the owner gave one.
         /// </summary>
-        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false, string header = null) where T : struct, Enum
+        private static Column Option<T>(string core, Func<T, string> name = null, bool required = false, string header = null,
+                                        bool warnOnInvalidChoice = false) where T : struct, Enum
         {
             Func<T, string> text = name ?? (v => Words(v.ToString()));
             var choices = Enum.GetValues(typeof(T)).Cast<T>()
                               .ToDictionary(text, v => Convert.ToInt32(v, CultureInfo.InvariantCulture), StringComparer.Ordinal);
             string[] words = choices.OrderBy(c => c.Value).Select(c => c.Key).ToArray();
-            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words);
+            var spec = new ColumnSpec(header ?? Words(core), ColumnType.Choice, required, choices: words, warnOnInvalidChoice: warnOnInvalidChoice);
             CellValue start = required ? CellValue.Empty : CellValue.FromText(words.First(w => choices[w] == 0));
             return new Column(core, spec, start, choices);
         }

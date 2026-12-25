@@ -123,7 +123,7 @@ namespace mbi.platform.editing
         public int SheetRow { get; }
 
         /// <summary>
-        /// Whether the problem is a warning. A missing optional header or a declared numeric fallback allows the read to continue.
+        /// A missing optional header or a declared fallback for a number or choice gives a warning.
         /// </summary>
         public bool IsWarning { get; }
     }
