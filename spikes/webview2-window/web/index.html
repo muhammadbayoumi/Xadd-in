@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title></title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<!-- The empty shell: a title, a side list and a page area. It names no product; shell.js loads the one the host asks for. -->
+<header><h1 id="title"></h1><div id="actions"></div></header>
+<main><nav id="side" aria-label="Contents"></nav><section id="page"><div id="notice" role="status" hidden></div><div id="content"></div></section></main>
+<footer id="status"></footer>
+<script type="module" src="shell.js"></script>
+</body>
+</html>

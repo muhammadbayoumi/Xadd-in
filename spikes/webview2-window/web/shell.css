@@ -1,0 +1,34 @@
+/* Oxygen's colours come from tokens.css. The sizes are this test's own. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font: 13px/1.4 "Segoe UI", sans-serif; user-select: none; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+h1 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; }
+#actions { display: flex; gap: 8px; }
+button { font: inherit; color: var(--foreground); background: var(--control-raised); border: 1px solid var(--input); border-radius: 6px; padding: 5px 12px; }
+button:hover { border-color: var(--border-control-hover); }
+button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+button.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+main { flex: 1; display: flex; min-height: 0; }
+nav { width: 220px; border-right: 1px solid var(--border); padding: 12px 8px; overflow: auto; }
+nav h2 { font-size: 12px; font-weight: 600; color: var(--muted-foreground); margin: 12px 8px 4px; }
+nav .item { display: block; width: 100%; text-align: start; border: 0; background: none; border-radius: 6px; padding: 6px 8px; }
+nav .item:hover { background: var(--accent); }
+nav .item[aria-current="true"] { background: var(--tertiary); font-weight: 600; }
+nav .item small { display: block; font-weight: 400; color: var(--muted-foreground); }
+#page { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 12px 16px; gap: 8px; }
+#content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#notice { border: 1px solid var(--border-warning); border-radius: 6px; padding: 6px 10px; }
+footer { border-top: 1px solid var(--border); padding: 4px 16px; color: var(--muted-foreground); min-height: 27px; }
+.grid { position: relative; flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.grid table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; }
+.grid th, .grid td { height: 26px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0 6px; overflow: hidden; white-space: nowrap; font-weight: 400; }
+.grid th { position: sticky; top: 0; z-index: 2; background: var(--background); color: var(--muted-foreground); font-weight: 600; text-align: start; }
+.grid td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.grid .rowhead { position: sticky; left: 0; background: var(--background); color: var(--muted-foreground); text-align: center; }
+.grid td.sel { background: var(--tertiary); }
+.grid input { position: absolute; z-index: 1; margin: 0; padding: 0 5px; font: inherit; color: var(--foreground); background: var(--field); border: 2px solid var(--primary); border-radius: 0; outline: 0; }
+.grid input.idle { background: transparent; color: transparent; caret-color: transparent; }
+.fields { display: grid; grid-template-columns: max-content 160px; gap: 10px 16px; align-items: center; }
+.fields input { font: inherit; color: var(--foreground); background: var(--field); border: 1px solid var(--input); border-radius: 6px; padding: 5px 8px; }
+.fields output { font-weight: 600; }
