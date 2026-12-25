@@ -2011,10 +2011,14 @@ namespace mbi.rebarx.core
         {
             var groups = new List<Group>();
             var firsts = new Dictionary<PlacedRun, double>();
+            List<PlacedRun> previous = null;
+            List<double> cut = null;
             foreach (IGrouping<int, PlacedRun> place in ended.GroupBy(p => p.Line.Places[p.Run]))
             {
                 List<PlacedRun> runs = place.OrderBy(p => p.Line.Index).ThenBy(p => p.Run).ToList();
-                List<double> cut = CutPlace(runs);
+                if (previous == null || !SameCutInputs(previous, runs))
+                    cut = CutPlace(runs);
+                previous = runs;
                 for (int i = 0; i < runs.Count; i++) firsts[runs[i]] = cut[i];
             }
             foreach (PlacedRun placed in ended)
@@ -2023,6 +2027,22 @@ namespace mbi.rebarx.core
                 placed.Line.Groups.Add(AddRun(groups, run.From, run.To, run.Bar, firsts[placed], placed.Line.Zones[placed.Run]));
             }
             return groups;
+        }
+
+        // Neighbouring places often have identical cuts. Compare the full inputs to CutPlace within this
+        // type, including the line boundaries (runs are in line order) and NaN for an unrestricted first cut.
+        private static bool SameCutInputs(List<PlacedRun> left, List<PlacedRun> right)
+        {
+            if (left.Count != right.Count) return false;
+            for (int i = 0; i < left.Count; i++)
+            {
+                PlacedRun a = left[i], b = right[i];
+                Piece x = a.Line.Runs[a.Run], y = b.Line.Runs[b.Run];
+                if (x.From != y.From || x.To != y.To || x.Bar != y.Bar ||
+                    !a.Line.Grids[a.Run].Equals(b.Line.Grids[b.Run])) return false;
+                if (i > 0 && (a.Line == left[i - 1].Line) != (b.Line == right[i - 1].Line)) return false;
+            }
+            return true;
         }
 
         /// <summary>
@@ -2228,7 +2248,9 @@ namespace mbi.rebarx.core
                 // The same ends, each as far above an end of the bundle's first bar, whose laps differ (#1580).
                 double above = stock - FirstStockBar(line.Rank, lap), at = line.Anchor + stock;
                 while (at - above <= start + LapEnding(line.Bar, at - above) + Tol) at += stock - LapEnding(line.Bar, at);
-                return at - above - start;
+                // The anchor can advance by a short lap's pitch while this bar still needs the longer lap.
+                // In that gap the next grid point is out of stock. Let CutPlace try full stock and shorter cuts.
+                return Math.Min(stock, at - above - start);
             }
             double pitch = stock - lap;
             double ends = line.Anchor + FirstStockBar(line.Rank, lap);

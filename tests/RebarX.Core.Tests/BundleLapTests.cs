@@ -67,6 +67,35 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.BundleStaggerShort);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void First_cut_stays_within_stock_when_the_anchor_lap_gets_shorter(bool round)
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 5450, 8, 32, 1,
+                               5450, 8000, 24, 32, 3, 8000, 17500, 16, 32, 2, 17500, 55000, 24, 32, 3);
+            input.Preferences = Input.With(lapLong: Blank, addedStart: AddedBarsStart.AtZoneTop, projection: 40, roundAsCode: round);
+            PileSchedule schedule = input.Build();
+            var type = Expect.Type(schedule, "P1");
+            Assert.Contains(type.Lines.SelectMany(l => l.Bars), bar => bar.From == 5450);
+            Assert.All(type.Lines.SelectMany(l => l.Bars), bar => Assert.InRange(bar.To - bar.From, 1, 12000));
+        }
+
+        [Fact]
+        public void Final_bundle_warning_reports_the_worst_nonzero_shortfall_once()
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 13, 32, 1,
+                               13700, 30100, 26, 32, 2, 30100, 42500, 39, 32, 3);
+            input.Preferences = Input.With(stock: 9000, lapLong: Blank, addedStart: AddedBarsStart.AtZoneTop, projection: 40);
+            Issue warning = Expect.Single(input.Build(), PileRules.BundleStaggerShort);
+            Assert.Equal("820", warning.Data["actual"]);
+            Assert.Equal("2995.2", warning.Data["required"]);
+            Assert.Equal("33736", warning.Data["from"]);
+            Assert.Equal("34556", warning.Data["to"]);
+            Assert.Equal("P1-02", warning.Data["upper"]);
+            Assert.Equal("P1-04", warning.Data["lower"]);
+        }
+
         [Fact]
         public void Final_bundle_stagger_shortfall_is_a_warning_and_keeps_the_bars()
         {

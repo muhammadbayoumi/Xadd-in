@@ -219,7 +219,8 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
         above, end = float(stock) - firsts[rank], anchor + stock
         while end - above <= a + lap_at(end - above) + TOL:
             end += stock - lap_at(end)
-        return end - above - a
+        # The anchor's pitch can be longer than this run's when the lap length changes.
+        return min(float(stock), end - above - a)
     n = math.floor((a + lap - end + TOL) / p) + 1
     return end + n * p - a
 

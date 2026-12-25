@@ -194,6 +194,25 @@ namespace RebarX.UI.Tests
             Assert.Equal((title, detail), (saysTitle, saysDetail));
         }
 
+        [Fact]
+        public void A_short_bundle_stagger_names_both_bars_and_distinguishes_actual_from_required()
+        {
+            var project = new PileProject(
+                new PilePreferences(9000, double.NaN, 60, 40, 100, projection: 40,
+                                    addedBarsStart: AddedBarsStart.AtZoneTop, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1600, 75, 42500, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 13700, 13, 32, 1),
+                        new LongitudinalZoneRow(1, "P1", 13700, 30100, 26, 32, 2),
+                        new LongitudinalZoneRow(2, "P1", 30100, 42500, 39, 32, 3) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 42500, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.BundleStaggerShort);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains("820 mm apart", title);
+            Assert.Contains("at least 2,995.2 mm", title);
+            Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
+            Assert.Contains("remain scheduled and drawn", detail);
+        }
+
         /// <summary>
         /// Every rule of the core, each with a project that raises it. A rule with none here fails, so a new one gets its words
         /// and its place in this list together.
