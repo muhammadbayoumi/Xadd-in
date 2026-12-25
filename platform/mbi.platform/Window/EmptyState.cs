@@ -76,7 +76,7 @@ namespace mbi.platform.window
                 // F4 opens it as a combo box does (stage 5 round 1, S7).
                 var button = new PageButton(theme, dpi, choice.Emphasis)
                 {
-                    Text = choice.Label + "  ▾", Name = "C1.choice",
+                    Text = choice.Label.EndsWith("…") ? choice.Label : choice.Label + "  ▾", Name = "C1.choice",
                     AccessibleName = choice.Label, AccessibleRole = AccessibleRole.ButtonDropDown,
                 };
                 if (Bidi.IsRightToLeft(choice.Label)) button.RightToLeft = RightToLeft.Yes;

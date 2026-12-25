@@ -42,7 +42,7 @@ namespace mbi.gallery
                         Banner = new PageBanner("mock.blocked", "Tower A.xlsx is open in Excel. Close it there to save here.", BannerKind.Warning,
                             new[] { ProjectMock.Do("mock.retry", "Save again"), ProjectMock.Do("mock.copy", "Save as\u2026") }) });
                     yield return Project(n + "09-back" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
-                        Banner = new PageBanner("mock.back", "Read from Excel: 2 rows added, 5 values changed.") });
+                        Banner = new PageBanner("mock.back", "Read from Excel: 12 values changed in Piles.") });
                     yield return Project(n + "10-back-both" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
                         Banner = new PageBanner("mock.both", "P2, Diameter: 900 from Excel replaced 1000 typed here.", BannerKind.Warning,
                             new[] { ProjectMock.Do("mock.mine", "Use 1000") }) });
@@ -53,19 +53,24 @@ namespace mbi.gallery
                     yield return Project(n + "13-close-one" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
                         Card = new[] { "Save the changes to Tower A?", "If you don\u2019t save them, they are lost.", "Save", "Don\u2019t save" } });
                     yield return Project(n + "14-close-two" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true, Others = 2,
-                        Card = new[] { "Save the changes to 2 projects?", "Tower A and Ramp have changes that are not saved. If you don\u2019t save them, they are lost.", "Save both", "Don\u2019t save" } });
+                        Card = new[] { "Save the changes to 2 projects?", "Tower A and Ramp have changes that are not saved. Ramp has no file yet, so you name it next. If you don\u2019t save them, they are lost.", "Save both", "Don\u2019t save" } });
                     yield return Project(n + "15-other-content" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
-                        Card = new[] { "Save without the other sheets?", "Tower A.xlsx also holds 2 sheets and 1 chart that this project doesn\u2019t keep. Saving here removes them from the file.", "Save", "Save as\u2026" } });
+                        Card = new[] { "Save without the other sheets?", "Tower A.xlsx also holds 2 sheets and 1 chart that this project doesn\u2019t keep. Saving here removes them from the file.", "Save without them", "Save as\u2026" }, Removes = true });
                     yield return Project(n + "16-recovered" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
-                        Banner = new PageBanner("mock.recovered", "The window closed at 10:42 before these changes were saved.", BannerKind.Warning,
-                            new[] { ProjectMock.Do("mock.keep", "Save") }) });
+                        Banner = new PageBanner("mock.recovered", "Tower A has unsaved changes from 10:42.", BannerKind.Warning,
+                            new[] { ProjectMock.Do("mock.keep", "Save"), ProjectMock.Do("mock.drop", "Discard\u2026") }) });
                     yield return Project(n + "17-newer" + w, theme, size, new State { Status = "Read-only", ReadOnly = true,
-                        Banner = new PageBanner("mock.newer", "A newer RebarX saved this file, so it is read-only here. Update RebarX to change it.", BannerKind.StopsWork) });
+                        Banner = new PageBanner("mock.newer", "A newer version saved this file, so it is read-only here. Update the add-in to change it.", BannerKind.StopsWork) });
                     yield return Projects(n + "18-projects" + w, theme, size, null);
                     yield return Projects(n + "19-not-a-project" + w, theme, size,
                         new PageBanner("mock.none", "Budget.xlsx holds no RebarX tables, so there is no project to open in it.", BannerKind.Warning));
                     // The made-up product in Revit, where no Excel is installed: its own page action, and no way to Excel.
                     yield return Duct(n + "20-other-product" + w, theme, size);
+                    yield return Project(n + "21-many-both" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
+                        Banner = new PageBanner("mock.many", "5 values from Excel replaced values typed here: P2, Diameter; P2, Cover; P3, Diameter and 2 more.", BannerKind.Warning,
+                            new[] { ProjectMock.Do("mock.typed", "Use the typed values") }) });
+                    yield return Project(n + "22-same-names" + w, theme, size, new State { Name = "Tower A (Zone 2)", Status = "Unsaved changes", Dirty = true, Others = 2,
+                        Names = new[] { "King Road interchange, ramp C, west approach", "Tower A (Zone 1)" } });
                 }
             }
         }
@@ -73,10 +78,10 @@ namespace mbi.gallery
         private sealed class State
         {
             public string Name = "Tower A", Status, Menu;
-            public bool New, Dirty, Cad, ReadOnly;
+            public bool New, Dirty, Cad, ReadOnly, Removes;
             public int Others;
             public PageBanner Banner;
-            public string[] Card;
+            public string[] Card, Names;
         }
 
         private static ButtonAction Host(string id) => id == WindowButtons.NewId || id == WindowButtons.ProjectsId ? new ButtonAction((Action)(() => { })) : null;
@@ -105,7 +110,7 @@ namespace mbi.gallery
                     emptyText: "Start or open a project",
                     emptyDetail: "Each project is saved as one .xlsx file.",
                     emptyAction: ProjectMock.Do("mock.new", "New project", primary: true),
-                    emptyChoice: excel ? OpenChoice(true) : new PageChoice("mock.open", "Open", null, new[] { ProjectMock.Do("mock.open.file", "Project file\u2026") }));
+                    emptyChoice: excel ? OpenChoice(true) : new PageChoice("mock.open", "Open\u2026", null, new[] { ProjectMock.Do("mock.open.file", "Project file\u2026") }));
                 var content = new WindowContent(new[] { new PageGroup("host.projects", "Projects", PageGroupKind.Tools, new[] { new PageElement("start", "Start", new[] { page }) }) });
                 return RebarXScenarios.MockOpen(theme, view => new ProjectMock(null, content), "RebarX", Host);
             }), form => form.Visible, OneMarker, form => { if (menu) Press(form, "C1.choice"); });
@@ -137,16 +142,16 @@ namespace mbi.gallery
                     RebarXScenarios.MockPick(form, RebarXContent.PileTypesPage);
                     foreach (TreeNode n in Descendants(form).OfType<TreeView>().First().Nodes) if (n.Name.StartsWith("fold.")) n.Collapse();
                     if (s.Menu != null) form.Shown += (x, e) => form.BeginInvoke((Action)(() => opened[0] = ((WindowView)form.Tag).ShowMenu(s.Menu, stayOpen: true)));
-                    if (s.Card != null) form.Shown += (x, e) => form.BeginInvoke((Action)(() => Ask(form, theme, s.Card, card)));
+                    if (s.Card != null) form.Shown += (x, e) => form.BeginInvoke((Action)(() => Ask(form, theme, s.Card, card, s.Removes)));
                 });
         }
 
         // The window's own card, as AlertCard.AskOver places it over the dimmed window, with its second answer.
-        private static void Ask(Form form, WindowTheme theme, string[] words, Form[] kept)
+        private static void Ask(Form form, WindowTheme theme, string[] words, Form[] kept, bool removes)
         {
             Rectangle client = form.RectangleToScreen(form.ClientRectangle);
             var dim = new Form { FormBorderStyle = FormBorderStyle.None, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Bounds = client, BackColor = Color.Black, Opacity = 0.4, Owner = form };
-            var card = new AlertCard(theme, ((ShellWindow)form).Dpi, words[0], words[1], words[2], ButtonEmphasis.Primary, words[3], NativeWindowFrameApi.Instance, client.Height);
+            var card = new AlertCard(theme, ((ShellWindow)form).Dpi, words[0], words[1], words[2], removes ? ButtonEmphasis.Destructive : ButtonEmphasis.Primary, words[3], NativeWindowFrameApi.Instance, client.Height);
             dim.Show();
             dim.Bounds = client;
             card.Location = new Point(client.Left + (client.Width - card.Width) / 2, client.Top + (client.Height - card.Height) / 2);
@@ -172,7 +177,7 @@ namespace mbi.gallery
                 return page;
             }
             var groups = new List<PageGroup>();
-            string[] names = { "Bridge piers", "Ramp" };
+            string[] names = s.Names ?? new[] { "Bridge piers", "Ramp" };
             for (int i = 0; i < s.Others; i++)
             {
                 string id = "fold.p" + (i + 2);
@@ -183,7 +188,8 @@ namespace mbi.gallery
             {
                 s.Dirty ? new StatusItem("mock.state", (wide ? "" : s.Name + " \u00b7 ") + s.Status, StatusTone.Warning, action: new ButtonAction((Action)(() => { }))) : new StatusItem("mock.state", (wide ? "" : s.Name + " \u00b7 ") + s.Status),
             };
-            items.AddRange(inner.Content.StatusItems);
+            // Save calculates first, so a saved project and an opened one never say that the inputs changed.
+            items.AddRange(s.Dirty ? inner.Content.StatusItems : new[] { new StatusItem("mock.calc", "Calculated") });
             return new ProjectMock(inner, new WindowContent(groups, inner.Content.Tabs, items));
         }
 
@@ -203,7 +209,7 @@ namespace mbi.gallery
                     new[] { T("Ramp"), T("RebarX"), CellValue.Empty, T("Not saved yet") },
                     new[] { T("Tower A"), T("RebarX"), T(@"D:\Jobs\Tower\Tower A.xlsx"), T("Unsaved changes") },
                 };
-                var page = new WindowPage(ProjectMock.ProjectsPage, "Projects", new[] { ProjectMock.Do("mock.open.file", "Open\u2026", primary: true) });
+                var page = new WindowPage(ProjectMock.ProjectsPage, "Projects", new[] { ProjectMock.Do("mock.open.file", "Open  \u25BE", primary: true) });
                 if (banner != null) page.Show(banner);
                 PageGroup Other(string id, string name) => new PageGroup("fold." + id, name, PageGroupKind.Module, new[] { new PageElement(id + "-e", "Piles", new[] { new WindowPage(id + "-types", "Pile types") }) }, "rebarx");
                 var content = new WindowContent(new[]
