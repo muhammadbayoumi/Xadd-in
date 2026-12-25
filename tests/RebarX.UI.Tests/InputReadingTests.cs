@@ -123,7 +123,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(26, read);     // Includes all three choices for Added bars start.
+            Assert.Equal(29, read);     // Includes the three ways of joining cage spirals.
         }
 
         /// <summary>
@@ -1050,9 +1050,11 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxAggregateSize),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(29, settings.Problems.Count);
+            Assert.Equal(30, settings.Problems.Count);
+            Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
             Assert.True(input.Project.Preferences.ShowLapSections);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxAggregateSize));

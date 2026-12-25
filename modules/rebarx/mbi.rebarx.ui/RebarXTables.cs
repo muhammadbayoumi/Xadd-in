@@ -337,9 +337,9 @@ namespace mbi.rebarx.ui
                                        header: "Bar projection unit"),
                 Number(PileTables.MaxAggregateSize, required: false),
                 Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
-                // The longest cage the crane lifts, blank to start, which the core reads as the stock length (#1222, the words of
-                // -7992574843). Appended last, so every column before it keeps its place.
+                // Keep existing workbook columns in place. A missing joint column gives the original lap (#1222, #1936).
                 Number(PileTables.MaxLiftedCageLength, required: false),
+                Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint"),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

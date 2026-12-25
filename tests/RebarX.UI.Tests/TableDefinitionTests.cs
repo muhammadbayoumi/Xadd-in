@@ -105,6 +105,7 @@ namespace RebarX.UI.Tests
                     "Maximum aggregate size | Number | optional | mm",
                     "Show lap sections | Boolean | optional | ",
                     "Maximum lifted cage length | Number | optional | mm",
+                    "Spiral at a cage joint | Choice | optional |  | Lap; Closing turns; Lap and closing turns",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -294,14 +295,9 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
-                .Except(NotReadYet)
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
-
-        // #1222's choice of what joins two cages' spirals: its Settings row waits for sheet 2 to draw the closing turns (#1936),
-        // and takes this list away.
-        private static readonly string[] NotReadYet = { PileTables.SpiralAtCageJoint };
 
         [Fact]
         public void A_header_is_found_from_the_cores_names_and_nothing_else()
@@ -370,6 +366,7 @@ namespace RebarX.UI.Tests
                 CellValue.Empty,   // Maximum aggregate size
                 CellValue.FromBoolean(true),   // Show lap sections
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
+                CellValue.FromText("Lap"),     // the spiral at a joint between cages
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
