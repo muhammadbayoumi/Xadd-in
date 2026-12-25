@@ -147,8 +147,15 @@ namespace mbi.rebarx.ui.results
                 {
                     // Which cage, as two can be as long. A blank limit is the stock length, which nobody typed as the crane's.
                     bool typed = issue.Cells.Any(c => c.Table == PileTables.Settings && c.Column == PileTables.MaxLiftedCageLength);
+                    string length = data.Mm(CageKeys.Length), limit = data.Mm(CageKeys.Limit);
+                    // A tenth can hide the excess. Keep enough places to show the difference the core found.
+                    if (length == limit)
+                    {
+                        length = data.Number(CageKeys.Length).ToString("#,0.######", CultureInfo.InvariantCulture);
+                        limit = data.Number(CageKeys.Limit).ToString("#,0.######", CultureInfo.InvariantCulture);
+                    }
                     title = data.Text(CageKeys.Type) + "'s cage from " + Number(data.Number(CageKeys.From)) + " to " + Number(data.Number(CageKeys.To))
-                            + " mm is " + data.Mm(CageKeys.Length) + " mm long, longer than the " + data.Mm(CageKeys.Limit)
+                            + " mm is " + length + " mm long, longer than the " + limit
                             + (typed ? " mm the crane lifts." : " mm stock bar.");
                     detail = "It is still made and drawn, as no bar is cut short to suit a cage. "
                              + (typed ? "Correct " + MaxLifted + ", or for shorter bars " + LongerStock + "."

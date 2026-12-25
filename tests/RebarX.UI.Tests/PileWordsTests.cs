@@ -189,6 +189,9 @@ namespace RebarX.UI.Tests
         [InlineData(9000, 8000, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 8,000 mm the crane lifts.",
                     "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
                     + " or for shorter bars Stock length in Settings.")]
+        [InlineData(9000, 9999.99, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 9,999.99 mm the crane lifts.",
+                    "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
+                    + " or for shorter bars Stock length in Settings.")]
         public void The_cages_a_pile_is_made_in_are_told_in_words(double length, double lifted, string rule, string title, string detail)
         {
             Issue issue = PileSchedule.Build(Cage(length, lifted)).Issues.Single(i => i.RuleId == rule);
