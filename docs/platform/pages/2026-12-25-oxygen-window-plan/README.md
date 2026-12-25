@@ -46,7 +46,29 @@ For example, a navigation row stays selected while the pointer moves over it. Ar
 
 - No separate MBI desktop executable, background service, localhost web server or Node installation on the user's computer. Ship compiled web assets with each add-in. Excel keeps a signed [VSTO ClickOnce manifest](https://learn.microsoft.com/en-us/visualstudio/vsto/deploying-an-office-solution-by-using-clickonce?view=vs-2022). Opening the manifest directly assumes its prerequisites are installed.
 - For Autodesk, plan a signed .bundle containing the compatible DLLs and local assets. Detect installed products and exact runtime versions. Test per-user ApplicationPlugins and IT-managed distribution with normal trust policy. Keep SECURELOAD unchanged and document any trust or administrator prompts.
-- For ScrapeX, package local JS/CSS in the [Manifest V3 extension](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy). Websites use their normal build and deployment. Existing engine installation is outside scope. [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) is a runtime and can require separate installation or IT approval. Its existing processes are distinct from distributing a new MBI launcher.
+- For ScrapeX, package local JS/CSS in the [Manifest V3 extension](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy). Websites use their normal build and deployment. Existing engine installation is outside scope.
+
+### When WebView2 is missing
+
+**Owner-approved flow for Excel, AutoCAD and Civil 3D.** Check for a usable Microsoft Edge WebView2 Runtime when the user asks to open MBI Window. If available, open the requested page immediately, including offline. Only a missing runtime triggers the following dialog. Render it with native host controls so it works before WebView2 starts.
+
+> **Microsoft Edge WebView2 is required**
+>
+> MBI Window requires Microsoft Edge WebView2 Runtime to display its interface.
+>
+> Download and install it from Microsoft's official website, then try again.
+>
+> **Download from Microsoft**　 **Retry**　 **Cancel**
+
+| Action | Expected behavior |
+|---|---|
+| Download from Microsoft | Open the [official Microsoft download page](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) in the default browser. Direct the user to **Evergreen Bootstrapper**. The user chooses whether to run Microsoft's installer. Keep the dialog available for Retry. |
+| Retry | Check again without opening the browser. If the runtime is available, close the dialog and open the requested page once, provided the original document is still available. Otherwise keep the dialog open. |
+| Cancel, Escape or close | Dismiss the dialog and return focus to the host. Leave the workbook or drawing unchanged and keep unrelated commands available. |
+
+The add-in ships no installer executable, requests no elevation and never downloads or runs an installer automatically. Microsoft's [Evergreen Bootstrapper](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) requires internet access and selects the device architecture. It supports per-user installation. If installation is blocked by policy or the machine is offline, direct the user to IT for deployment and allow a later retry. Report other initialization errors separately to avoid an unnecessary installation loop.
+
+**Stage 3 acceptance tests, pending on each host.** Use a standard account. Verify offline startup with the runtime present, the native dialog when absent, the exact Microsoft destination, Retry before and after installation, Cancel and reopen, and a blocked download. Verify that changing or closing the document while installing cannot redirect the request to another document. The earlier Excel test covered an installed runtime only.
 
 ## Evidence from the local feasibility study
 
@@ -70,7 +92,7 @@ For each desktop rerun, record the host product and build, exact runtime, payloa
 | 0a · Shared component | Prove the Oxygen implementation works with React, plain JS and a permission-free MV3 fixture | One selected row, keyboard and pointer parity. Observe a deliberate regression fail |
 | 1 · Host feasibility | One offline web payload identified by its hash, a signed development VSTO host, one managed Autodesk command and a Civil API check | For each host, native identity, UI handshake, module switch, preference round trip, screenshot and clean close. Build alone is insufficient |
 | 2 · Lifecycle | Real ribbon/commands reopen the same window. Test document change, focus return, close and reopen, two workbooks and two drawings | Keyboard focus, no stale state or writes, no leaks, no host hang or leftover registrations |
-| 3 · Distribution | Separate packages by installed host and supported runtime. Signed per-user install and rollback | Standard account on a clean machine, WebView2 missing and present, offline launch, IT policy, x86 Excel if supported. Never relax host security |
+| 3 · Distribution | Separate packages by installed host and supported runtime. Signed per-user install and rollback | Run the [WebView2 checks](#when-webview2-is-missing) on a clean machine. Cover IT policy and x86 Excel if supported. Never relax host security |
 | 4 · Shell | Oxygen controls in React, sidebar, title bar, optional contextual inspector, settings and search. Implement native frame behaviors | Approve visual comparisons at minimum and normal size, 100/125/150/200% DPI, keyboard, screen reader, high contrast, both packs and both modes |
 | 5 · Two clients | RebarX Cage joints read-only and a small StationX page inside the same shell | Both consume the package with no module condition inside it. The same preference carries over and the project values stay isolated |
 | 6 · Pilot | Replace one route behind a switch, retain existing native route during pilot | Tests, rollback, review, pilot sign-off, then migrate by page. Keep a tested fallback |
