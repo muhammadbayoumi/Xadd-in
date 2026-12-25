@@ -987,16 +987,25 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void Sheet2_SplitCage_SixMetreStockKeepsLapLengthsInsideTheFrame(bool bundled)
+        [InlineData(false, 45000)]
+        [InlineData(false, 60000)]
+        [InlineData(false, 66000)]
+        [InlineData(true, 55000)]
+        public void Sheet2_SplitCage_SixMetreStockKeepsLapLengthsInsideTheFrame(bool bundled, int length)
         {
             var type = bundled
-                ? SplitType(2500, 6000, 800, BarPastSizeChange.Smaller, new[] { 38000, 18, 25, 55000, 12, 32 }, bundle: 3)
-                : SplitType(1200, 6000, null, BarPastSizeChange.Larger, new[] { 45000, 16, 40 });
+                ? SplitType(2500, 6000, 800, BarPastSizeChange.Smaller, new[] { 38000, 18, 25, length, 12, 32 }, bundle: 3)
+                : SplitType(1200, 6000, null, BarPastSizeChange.Larger, new[] { length, 16, 40 });
             var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
             Assert.Empty(MainBarsFaults(bars));
-            Assert.Contains(bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text.StartsWith("LAP", StringComparison.Ordinal));
+            var laps = bars.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                           .Where(l => l.Text.StartsWith("LAP", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(laps);
+            if (!bundled)
+            {
+                Assert.Equal((int)Math.Ceiling((length + 1600 - 6000) / 3600.0), laps.Count);
+                Assert.All(laps, l => Assert.Equal("LAP 2400 mm (60d)", l.Text.Replace('\n', ' ')));
+            }
         }
 
         [Fact]

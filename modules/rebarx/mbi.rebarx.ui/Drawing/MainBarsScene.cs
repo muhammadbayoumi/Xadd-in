@@ -140,7 +140,7 @@ namespace mbi.rebarx.ui.drawing
                     double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, high = Metres(-lap.From), low = Metres(-lap.To);
                     texts.Add(new Polyline(pile, new[] { new Point2(x1, high), new Point2(x2, high), new Point2(x2, low), new Point2(x1, low) },
                                            false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
-                    texts.Add(new Label(pile, new Point2(x + LapTextOffMm * across, -at * up), lap.Words,
+                    texts.Add(new Label(pile, new Point2(x + (LapTextOffMm + column.ExtraMm / 2) * across, -at * up), column.LapText(lap),
                                         column.LapMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
                 }
             }
@@ -178,7 +178,7 @@ namespace mbi.rebarx.ui.drawing
         {
             IReadOnlyList<Column> columns = Columns(type);
             if (columns.Count == 0) return 0;
-            double right = columns.Max(column => column.X + (column.Laps.Count > 0 ? LapEdgeMm : BarEdgeMm));
+            double right = columns.Max(column => column.X + (column.Laps.Count > 0 ? LapEdgeMm + column.ExtraMm : BarEdgeMm));
             return heading ? Math.Max(right, TitleWidthMm - TitleOffMm) : right;
         }
 
@@ -195,6 +195,10 @@ namespace mbi.rebarx.ui.drawing
         private sealed class Column
         {
             internal double WordMm = TextMm, LapMm = TextMm;
+            internal bool TwoLines;
+            internal double ExtraMm => TwoLines ? 4.5 : 0;
+            internal string LapText(BarLap lap) => TwoLines ? lap.Words.Replace(" mm ", "\nmm ") : lap.Words;
+            internal double LapWidth(BarLap lap) => DetailParts.Width(LapText(lap)) * LapMm / TextMm;
             internal double X, Gap;                    // Gap: how far left of the line the lapped bars stand
             internal List<Piece> Pieces;
             internal List<BarLap> Laps;
@@ -257,7 +261,12 @@ namespace mbi.rebarx.ui.drawing
             {
                 double height = column.Pieces.Max(piece => piece.To) - column.Pieces.Min(piece => piece.From);
                 if (column.Laps.Sum(lap => DetailParts.Width(lap.Words) + ApartMm) - ApartMm > height)
+                {
                     column.LapMm = SmallMm;
+                    // If even the small text would overrun the frame, wrap at the units.
+                    // Both the drawing and its reserved width include the second line.
+                    column.TwoLines = column.Laps.Sum(column.LapWidth) + (column.Laps.Count - 1) * ApartMm > height;
+                }
                 var words = PlacedWords(column.Pieces, column.Gap, column == columns[0] ? mark : double.NaN);
                 if (words.Select((w, i) => words.Skip(i + 1).Any(v => w.Piece.Left == v.Piece.Left &&
                     Math.Abs(w.At - v.At) < (DetailParts.Width(w.Piece.Words) + DetailParts.Width(v.Piece.Words)) / 2)).Any(overlap => overlap))
@@ -316,8 +325,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 Column before = columns[i - 1], column = columns[i];
                 var words = PlacedWords(column.Pieces, column.Gap, double.NaN, column.WordMm).Select(w => (w.At, Half: DetailParts.Width(w.Piece.Words) / 2)).ToList();
-                bool level = PlacedLaps(before, down).Any(lap => words.Any(w => Math.Abs(w.At - lap.At) < w.Half + DetailParts.Width(lap.Lap.Words) / 2 + ApartMm));
-                column.X = before.X + (before.Laps.Count == 0 ? AfterBarMm : LapReachMm + (level ? beside : AfterLapMm)) + WordsReachMm
+                bool level = PlacedLaps(before, down).Any(lap => words.Any(w => Math.Abs(w.At - lap.At) < w.Half + before.LapWidth(lap.Lap) / 2 + ApartMm));
+                column.X = before.X + (before.Laps.Count == 0 ? AfterBarMm : LapReachMm + before.ExtraMm + (level ? beside : AfterLapMm)) + WordsReachMm
                            + (column.Pieces.Any(piece => piece.Left) ? column.Gap : 0);
             }
         }
@@ -326,7 +335,7 @@ namespace mbi.rebarx.ui.drawing
         // nearer than they are long, or the heading is, which can stand under the foot (#1707).
         private static IReadOnlyList<(BarLap Lap, double At)> PlacedLaps(Column column, double down)
         {
-            double[] half = column.Laps.Select(lap => DetailParts.Width(lap.Words) * column.LapMm / TextMm / 2).ToArray();
+            double[] half = column.Laps.Select(lap => column.LapWidth(lap) / 2).ToArray();
             double[] at = column.Laps.Select(lap => (lap.From + lap.To) / 2 / down).ToArray();
             double low = column.Pieces.Max(piece => piece.To) + FootTitleMm - TitleLineMm;
             for (int i = at.Length - 1; i >= 0; i--)
@@ -374,7 +383,12 @@ namespace mbi.rebarx.ui.drawing
                 // The width estimate counts spaces as digits. At an open end that excess
                 // can leave an entire short piece beyond the printed letters.
                 else if (piece.Top) low = Math.Max(low, high += open ? 0.8 * half : half);
-                else if (piece.Foot) high = Math.Min(high, low -= open ? 0.8 * half : half);
+                else if (piece.Foot)
+                {
+                    double extent = open ? 0.8 * half : half;
+                    if (open && size == SmallMm) extent -= FootTitleMm - TitleLineMm - 1;
+                    high = Math.Min(high, low -= extent);
+                }
                 double wanted = Math.Min(Math.Max(middle, high), low);
 
                 // There, or the nearest place just over or under what is in the way. DetailParts.Width gives these words about a quarter

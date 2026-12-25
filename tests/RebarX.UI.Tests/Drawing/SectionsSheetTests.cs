@@ -684,8 +684,17 @@ namespace RebarX.UI.Tests.Drawing
             Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
             double at = view.Transform.ToPaper(cover.Anchor).Y;
             Assert.InRange(cover.Anchor.Y, -1.5, 0);
-            // The others' depths, m, as they stand with no cover called out (main at 788f1878).
-            Assert.Equal(new[] { -0.1375, -0.27, -0.425, -0.75, -1.5, -1.5283 }, lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
+            // In the narrower elevation the old rows at 1.500 and 1.5283 m put the spiral
+            // pitch over DETAIL: PILE TOE. Fit both above the leader before finding room for COVER.
+            var toe = view.Scene.Layers.Single(l => l.Id == "detail-box.toe");
+            double caption = view.Transform.ToPaper(toe.Primitives.OfType<Label>().Single().Anchor).Y;
+            double leader = toe.Primitives.OfType<Polyline>().Last().Points.Max(p => view.Transform.ToPaper(p).Y);
+            Assert.All(lines, line =>
+            {
+                double centre = view.Transform.ToPaper(line.Anchor).Y;
+                Assert.True(centre - caption > RebarXSheet2.TextMm && centre - leader > RebarXSheet2.TextMm / 2, line.Text);
+            });
+            Assert.Equal(new[] { -0.1375, -0.27, -0.425, -0.75, -0.7783, -1.0 }, lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
 
