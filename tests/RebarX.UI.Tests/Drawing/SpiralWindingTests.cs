@@ -16,9 +16,13 @@ namespace RebarX.UI.Tests.Drawing
             => Type(cage, ends, 1200, 75, spiral);
 
         private static PileTypeSchedule Type(double cage, SpiralEndTurns ends, double diameter, double cover, params (double From, double To, double Bar, double Pitch)[] spiral)
+            => AtJoints(cage, ends, diameter, cover, SpiralAtCageJoint.Lap, spiral);
+
+        private static PileTypeSchedule AtJoints(double cage, SpiralEndTurns ends, double diameter, double cover, SpiralAtCageJoint joint,
+                                                params (double From, double To, double Bar, double Pitch)[] spiral)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, double.NaN, 30, 100, cover: cover, projection: 40, embedment: 75, bottomCover: 100, spiralEndTurns: ends),
+                new PilePreferences(12000, 60, double.NaN, 30, 100, cover: cover, projection: 40, embedment: 75, bottomCover: 100, spiralEndTurns: ends, spiralAtCageJoint: joint),
                 new[] { new PileTypeRow(0, "P1", diameter, cover, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 6, 16) },
                 spiral.Select((z, i) => new SpiralZoneRow(i, "P1", z.From, z.To, z.Bar, z.Pitch)).ToArray(),
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) }, new PileRow[0]);
@@ -83,6 +87,86 @@ namespace RebarX.UI.Tests.Drawing
                 .Where(l => l.Text.Contains(" TURNS")).OrderByDescending(l => l.Anchor.Y);
             Assert.Equal(new[] { (stretches[0].Mark, "+1.5 TURNS AT TOP"), (stretches[1].Mark, "+1.5 TURNS AT TOE") },
                 labels.Select(l => (l.Entity.Key, l.Text)));
+        }
+
+        [Theory]
+        [InlineData(SpiralAtCageJoint.ClosingTurns, SpiralEndTurns.None)]
+        [InlineData(SpiralAtCageJoint.LapAndClosingTurns, SpiralEndTurns.None)]
+        [InlineData(SpiralAtCageJoint.ClosingTurns, SpiralEndTurns.OneAndAHalf)]
+        [InlineData(SpiralAtCageJoint.LapAndClosingTurns, SpiralEndTurns.OneAndAHalf)]
+        public void Both_spirals_close_at_the_same_joint_on_the_printed_elevation(SpiralAtCageJoint joint, SpiralEndTurns ends)
+        {
+            PileTypeSchedule type = AtJoints(18000, ends, 1200, 75, joint, (0, 18000, 12, 150));
+            ScheduleBar[] bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
+            Assert.Equal(2, bars.Length);
+            double at = type.Cages[0].To / 1000;
+            Viewport elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation");
+            Polyline[] lines = elevation.Scene.Layers.Single(l => l.Id == "spiral").Primitives.OfType<Polyline>().ToArray();
+            var above = lines.Where(l => l.Entity.Key == bars[0].Mark).Reverse().Take(4).ToArray();
+            var below = lines.Where(l => l.Entity.Key == bars[1].Mark).Take(4).ToArray();
+            Assert.Equal(-at, above[0].Points.Last().Y, 6);
+            Assert.Equal(-at, below[0].Points.First().Y, 6);
+            // Three short half turns on both sides, followed by a longer half turn.
+            double Drop(Polyline l) => l.Points.First().Y - l.Points.Last().Y;
+            foreach (var group in new[] { above, below })
+            {
+                Assert.Equal(4, group.Length);
+                Assert.All(group.Take(3), half => Assert.InRange(Drop(half), 0.001, 0.037501));
+                Assert.True(Drop(group[3]) > 0.0375);
+            }
+
+            Label[] words = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains("JOINT")).ToArray();
+            bool outside = ends != SpiralEndTurns.None;
+            Assert.Contains(words, l => l.Entity.Key == bars[0].Mark && l.Text.EndsWith(outside ? "AT TOP & JOINT" : "AT JOINT", StringComparison.Ordinal));
+            Assert.Contains(words, l => l.Entity.Key == bars[1].Mark && l.Text.EndsWith(outside ? "AT JOINT & TOE" : "AT JOINT", StringComparison.Ordinal));
+            Assert.Contains(Details(type, 0, "details.texts").Cast<Label>(), l => l.Text.EndsWith("AT JOINT", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Middle_cage_closes_at_both_joints_and_pitch_change_is_plain()
+        {
+            PileTypeSchedule type = AtJoints(30000, SpiralEndTurns.None, 1200, 75, SpiralAtCageJoint.ClosingTurns,
+                                             (0, 2500, 12, 100), (2500, 30000, 12, 150));
+            ScheduleBar[] bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
+            Assert.Equal(new string[] { null, "+1.5 TURNS AT JOINT", "+1.5 TURNS AT BOTH JOINTS", "+1.5 TURNS AT JOINT" },
+                         bars.Select(b => SpiralWinding.Words(type, b)));
+            Assert.All(SpiralWinding.Of(type, bars[0]), h => Assert.True(h.AtPitch));
+            var middle = SpiralWinding.Of(type, bars[2]);
+            Assert.All(middle.Take(3).Concat(middle.Skip(middle.Count - 3)), h => Assert.Equal(24, h.To - h.From, 6));
+            Assert.Null(SpiralWinding.Within(type, bars[2], bars[2].From + 500, bars[2].To - 500));
+        }
+
+        [Theory]
+        [InlineData(600, 18000)]
+        [InlineData(1200, 30000)]
+        [InlineData(1400, 18000)]
+        [InlineData(2000, 18000)]
+        public void Closing_turn_labels_fit_the_printed_views(double diameter, double length)
+        {
+            PileTypeSchedule type = AtJoints(length, SpiralEndTurns.OneAndAHalf, diameter, 75, SpiralAtCageJoint.LapAndClosingTurns,
+                                            (0, length, 12, 150));
+            int seen = 0;
+            foreach (Viewport view in PileBottomTests.Sheet(type).Viewports.Where(v => v.Id == "elevation" || v.Id.StartsWith("details-", StringComparison.Ordinal)))
+            foreach (Label line in view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.Contains("JOINT") && l.Text != "CAGE JOINT"))
+            {
+                double right = view.Transform.ToPaper(line.Anchor).X + DetailParts.Width(line.Text);
+                Assert.True(right <= view.Paper.MaxX, $"{line.Text} in {view.Id} reaches {right}, past {view.Paper.MaxX}");
+                if (view.Id == "elevation") seen++;
+            }
+            Assert.Equal(type.Cages.Count, seen);
+        }
+
+        [Theory]
+        [InlineData(9120)]
+        [InlineData(9160)]
+        public void Without_end_turns_the_last_partial_turn_beyond_the_cage_still_reaches_its_end(double end)
+        {
+            PileTypeSchedule type = AtJoints(9000, SpiralEndTurns.None, 1200, 75, SpiralAtCageJoint.ClosingTurns, (0, end, 12, 150));
+            ScheduleBar bar = PileScenes.SpiralStretches(type).Single().Bar;
+            Assert.Null(SpiralWinding.Words(type, bar));
+            SpiralHalf last = SpiralWinding.Of(type, bar).Last();
+            Assert.False(last.AtPitch);
+            Assert.Equal(-end, last.Points.Last().Y, 6);
         }
 
         private sealed class Close : IEqualityComparer<(double, double)>

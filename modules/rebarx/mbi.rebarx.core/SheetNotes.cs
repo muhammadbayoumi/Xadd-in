@@ -154,7 +154,11 @@ namespace mbi.rebarx.core
                 return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps }
                     .Concat(turns > 0 ? new[] { apart } : new string[0]);
             var lines = new List<string> { turns > 0 ? ends + "IS NOT AN END." : ends };
-            if (turns > 0) lines.Add(apart);
+            if (joint)
+                lines.Add(turns > 0
+                    ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.");
+            else if (turns > 0) lines.Add(apart);
             if (!joint) return lines;
             lines.Add(" AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
                       + (preferences.SpiralLapsAtJoint ? "AND" : "WITH NO LAP."));

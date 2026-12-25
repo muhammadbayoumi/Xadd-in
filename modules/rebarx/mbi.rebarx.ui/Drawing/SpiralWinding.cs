@@ -30,11 +30,8 @@ namespace mbi.rebarx.ui.drawing
     }
 
     /// <summary>
-    /// How a spiral stretch, a zone's bars in one cage (<see cref="PileScenes.SpiralStretches"/>), is wound, for every drawing that shows it from the side (#1892): the true helix at the zone's pitch
-    /// (<see cref="Helix"/>), and at the spiral's two ends the extra turns the schedule gives there
-    /// (<see cref="CageZone.TopTurns"/>, <see cref="CageZone.ToeTurns"/>), lying flat and close together: never where two cages meet (#1222). The first starts where
-    /// the spiral does and the last ends where the cage does. A stretch without them is wound from its start, half turn by half
-    /// turn, while one ends inside it.
+    /// A spiral stretch in one cage as seen from the side. Its scheduled upper and lower turns
+    /// lie flat and close together at a pile end or cage joint (#1892, #1936).
     /// </summary>
     internal static class SpiralWinding
     {
@@ -51,8 +48,8 @@ namespace mbi.rebarx.ui.drawing
         internal static IReadOnlyList<SpiralHalf> Of(PileTypeSchedule type, ScheduleBar bar, double down = 1)
         {
             double radius = PileScenes.SpiralRadius(type, bar), step = bar.B.Value / 2, end = bar.To;      // mm
-            (SpiralExtraTurns Top, SpiralExtraTurns Toe) ends = Ends(type, bar);
-            int top = Halves(ends.Top), toe = Halves(ends.Toe);
+            SpiralStretch stretch = Stretch(type, bar).Part;
+            int top = Halves(stretch.UpperTurns), toe = Halves(stretch.LowerTurns);
             // The flat turns never stand further apart than half the pitch, and a zone too short for them closes them up.
             double flat = Math.Min(Math.Min(bar.Bar * ApartInBars * down, bar.B.Value / 2) / 2, (end - bar.From) / (top + toe + 2));
             var halves = new List<SpiralHalf>();
@@ -107,11 +104,34 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static string Words(CageZone zone) => Words(zone.TopTurns, zone.ToeTurns);
 
-        /// <summary>The same words for the turns one stretch of its zone holds, null where it holds neither end.</summary>
+        /// <summary>Name only the ends on this stretch. A zone may continue through several cages.</summary>
         internal static string Words(PileTypeSchedule type, ScheduleBar bar)
         {
-            (SpiralExtraTurns top, SpiralExtraTurns toe) = Ends(type, bar);
-            return Words(top, toe);
+            (CageZone zone, SpiralStretch part) = Stretch(type, bar);
+            SpiralExtraTurns upper = part.UpperTurns, lower = part.LowerTurns;
+            bool top = upper != null && upper == zone.TopTurns, toe = lower != null && lower == zone.ToeTurns;
+            if ((upper == null || top) && (lower == null || toe)) return Words(upper, lower);
+            if (upper == null || lower == null) return At((upper ?? lower).Turns, "JOINT");
+            if (upper.Turns != lower.Turns)
+                return At(upper.Turns, top ? "TOP" : "JOINT") + "\n" + At(lower.Turns, "JOINT");
+            return At(upper.Turns, top ? "TOP & JOINT" : toe ? "JOINT & TOE" : "BOTH JOINTS");
+        }
+
+        /// <summary>The spiral detail lists the ends and any joint closing turns once for the whole zone.</summary>
+        internal static string[] DetailLines(CageZone zone, double room)
+        {
+            string[] ends = Lines(Words(zone), room);
+            var joints = new Dictionary<double, double>();
+            foreach (SpiralStretch part in zone.SpiralStretches)
+            {
+                if (part.UpperTurns != null && part.UpperTurns != zone.TopTurns) joints[part.From] = part.UpperTurns.Turns;
+                if (part.LowerTurns != null && part.LowerTurns != zone.ToeTurns)
+                {
+                    double toe = zone.ToeTurns?.To == part.To ? zone.ToeTurns.Turns : 0;
+                    joints[part.To] = part.LowerTurns.Turns - toe;
+                }
+            }
+            return joints.Count == 0 ? ends : ends.Concat(Lines(At(joints.First().Value, joints.Count == 1 ? "JOINT" : "EACH JOINT"), room)).ToArray();
         }
 
         /// <summary>
@@ -120,15 +140,17 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static string Within(PileTypeSchedule type, ScheduleBar bar, double from, double to)
         {
-            (SpiralExtraTurns top, SpiralExtraTurns toe) = Ends(type, bar);
-            string words = Words(top != null && top.From >= from - BarCutting.Tolerance ? top : null, toe != null && toe.To <= to + BarCutting.Tolerance ? toe : null);
-            return words == null ? null : Lines(words, 0)[0];
+            SpiralStretch part = Stretch(type, bar).Part;
+            SpiralExtraTurns turns = part.UpperTurns != null && part.From >= from - BarCutting.Tolerance ? part.UpperTurns
+                : part.To <= to + BarCutting.Tolerance ? part.LowerTurns : null;
+            return turns == null ? null : Count(turns.Turns);
         }
 
         /// <summary>The words on one line, or on two where a line has less room, mm of paper: «+1.5 TURNS» over «AT TOP AND TOE».</summary>
         internal static string[] Lines(string words, double room)
         {
             if (words == null) return new string[0];
+            if (words.Contains("\n")) return words.Split('\n').SelectMany(line => Lines(line, room)).ToArray();
             int at = words.IndexOf(" AT ", StringComparison.Ordinal);
             return DetailParts.Width(words) <= room ? new[] { words } : new[] { words.Substring(0, at), words.Substring(at + 1) };
         }
@@ -138,15 +160,18 @@ namespace mbi.rebarx.ui.drawing
             SpiralExtraTurns turns = top ?? toe;
             if (turns == null) return null;
             string ends = top == null ? "TOE" : toe == null ? "TOP" : "TOP AND TOE";
-            return "+" + turns.Turns.ToString("0.##", CultureInfo.InvariantCulture) + " TURNS AT " + ends;
+            return At(turns.Turns, ends);
         }
 
-        // The extra turns of the zone's that stand at this stretch's own ends: a zone in two cages has two stretches (#1222).
-        private static (SpiralExtraTurns Top, SpiralExtraTurns Toe) Ends(PileTypeSchedule type, ScheduleBar bar)
+        private static string Count(double turns) => "+" + turns.ToString("0.##", CultureInfo.InvariantCulture) + " TURNS";
+
+        private static string At(double turns, string where) => Count(turns) + " AT " + where;
+
+        private static (CageZone Zone, SpiralStretch Part) Stretch(PileTypeSchedule type, ScheduleBar bar)
         {
             CageZone zone = type.Zones.First(z => z.Table == PileTables.Spiral && z.Marks != null && z.Marks.Contains(bar.Mark));
-            bool At(double? level, double end) => level.HasValue && Math.Abs(level.Value - end) <= BarCutting.Tolerance;
-            return (At(zone.TopTurns?.From, bar.From) ? zone.TopTurns : null, At(zone.ToeTurns?.To, bar.To) ? zone.ToeTurns : null);
+            // The schedule creates both records from the same bounds. The splice length never moves an end.
+            return (zone, zone.SpiralStretches.Single(s => s.From == bar.From && s.To == bar.To));
         }
 
         private static int Halves(SpiralExtraTurns turns) => turns == null ? 0 : (int)Math.Round(2 * turns.Turns);

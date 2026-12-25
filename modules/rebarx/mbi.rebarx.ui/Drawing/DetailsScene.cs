@@ -225,7 +225,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The extra turns' words, on two lines where the details' box is narrower than one: its edge would cut them.
         private static string[] Turns(PileTypeSchedule type, CageZone zone, double ratio)
-            => SpiralWinding.Lines(SpiralWinding.Words(zone), SectionUnits.DetailsWidth(type, ratio));
+            => SpiralWinding.DetailLines(zone, SectionUnits.DetailsWidth(type, ratio));
 
         private static CageZone ZoneOf(PileTypeSchedule type, SpiralZoneRow zone) => type.Zones.First(z => z.Table == PileTables.Spiral && z.Row == zone.Row);
 
