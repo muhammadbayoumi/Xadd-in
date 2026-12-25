@@ -42,7 +42,7 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 
 | Moment | Every host | What the Excel add-in adds |
 |---|---|---|
-| **Open in Excel** | Save the file, open it in Excel, minimize the window. A project with no file asks for its name and place first, once. | If the workbook is already open in this Excel, the window's changes are written to its cells instead. |
+| **Open in Excel** | Save the file, open it in Excel, minimize the window. A project with no file asks for its name and place first, once. | The workbook is opened in this Excel if it is not open yet, and the window's changes are written to its cells. The file itself is not rewritten, so its other sheets stay. |
 | **Back to the window** | Read the file again if it changed since. | Read the open workbook's cells, saved or not. |
 | **Save** | Write the file (4.3). | If the workbook is open in this Excel, write the changes to its cells, then `Workbook.Save`. No lock, and every other sheet stays. |
 | **Open** | A chosen file. | Also a workbook open in this Excel, or all of them. |
@@ -55,7 +55,9 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 - The same cell changed on both sides: Excel's value is used, and a banner names the cell and both values, with a button that puts the typed one back. The owner's rule is that no value changes silently (#1839).
 - A row deleted on one side and changed on the other: the changed row stays, and the banner says so.
 
-Both sides can change only if the user goes around the button, for example from the taskbar, so this is rare.
+Both sides can change only if the user goes around the button, for example from the taskbar, so this is rare. Two programs with the same project open, such as Excel and Civil 3D, meet the same rule at their next save (4.3).
+
+What a hand-over brings in is treated as `EditService` treats a change made by hand in Excel today: Undo in the window still undoes the window's own steps, and it refuses a step whose cells changed since.
 
 *Sources:* the owner's -8067749715 and -8067807415. `Workbook.Save`: [Microsoft](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.save).
 
@@ -172,7 +174,7 @@ public interface IProject
 }
 ```
 
-`IShellContext.Workbook` goes away. The other parts of `IShellContext` and `IShellContent` stay.
+`Open` gets the project beside today's `IShellContext`, whose dispatcher, dialogs, log, tables and canvases stay as they are. `IShellContext.Workbook` stays only for StationX until its own turn, and RebarX stops reading it. Until then the Excel add-in gives StationX a project over its open workbook, with `Format` null, so it appears in the list under the workbook's name and gets no Save.
 
 What a host supplies, and may leave out:
 
@@ -298,7 +300,7 @@ Each task is one PR. Nothing starts before the owner approves, and #328 decides 
 4. **The writer** and the format version. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
 5. **Saving**: temporary file and replace, each refusal with its reason, the count of other content, the file changed meanwhile. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file opened twice. #1193's join with the project's key goes here.
-7. **RebarX takes its project** in its four files, with the guard test. Today's window goes on working through an `IProject` over the open workbook, so nothing breaks between tasks 7 and 11.
+7. **RebarX takes its project** in its four files, with the guard test. Today's window goes on working through an `IProject` over the open workbook, so nothing breaks between tasks 7 and 11. The sentences that say "this workbook" (three in `EditService.cs`, one in `InMemoryTableStore.cs`, five in `RebarXContent.cs`) speak of the project instead, and "Recognize this workbook" becomes a choice in the Open menu.
 8. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`. It starts by measuring the button inside Excel.
 9. **The host's places**: New, Projects, Save, the project's name and the status item.
 10. **The Projects page**, New, Open…, Save as…, and Close with its question.
