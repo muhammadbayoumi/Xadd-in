@@ -2,6 +2,37 @@
 
 **For review · 25 December 2026.** This proposal covers shared UI across websites, browser extensions and desktop add-ins. It does not authorize migration or change any shipped product. Excel passed the local smoke test. Civil 3D and standalone AutoCAD still need runtime verification.
 
+## Ten principles for review
+
+Use these principles when reviewing each [affected change](#incremental-work-in-every-affected-pr). They guide design today. Building an additional platform requires a separate decision.
+
+<div dir="rtl" lang="ar">
+
+### ما الذي يجب أن نأخذه في الحسبان من الآن؟
+
+أوصي بإضافة المبادئ التالية للخطة قبل اعتمادها النهائي.
+
+- استقلال كل مشروع عن البرنامج الذي يستضيفه.
+- استقلال كل مشروع عن المشاريع الأخرى، مع إمكانية تجميعها.
+- منع محركات الحسابات من الاعتماد على Windows أو Excel أو Autodesk.
+- فصل بيانات المشروع عن طريقة تخزينها.
+- توفير نموذج بيانات موحّد قابل للإصدار والترقية.
+- فصل MBI UI المشترك عن خصائص MBI Window الخاصة بسطح المكتب.
+- تصميم الواجهات بصورة Responsive من البداية.
+- دعم اختلاف إمكانيات كل منصة، بحيث تظهر الوظائف المتاحة فقط.
+- اختبار إمكانية تشغيل المحركات خارج Excel ضمن اختبارات المشروع.
+- عدم فرض وجود سيرفر أو إنترنت على نسخة سطح المكتب.
+
+### رأيي النهائي
+
+لو أنا ببني المشروع من البداية برؤيتك الحالية، هعتبر **RebarX وStationX منتجات مستقلة، وExcel وAutoCAD وRevit والويب منصات لتشغيلها، وOxygen نظام التصميم الموحد بينها.**
+
+كده لما تقرر بعد سنتين تعمل RebarX Web، يكون الجزء الأكبر من العمل متعلقًا بتوصيله بالمنصة الجديدة وتجربة الاستخدام المناسبة لها، مع الاحتفاظ بالمحرك ومنطق العمل والمكونات المشتركة.
+
+مش مطلوب نبني أي منصة إضافية حاليًا. المطلوب إن قراراتنا النهارده تحافظ على إمكانية إضافتها مستقبلًا.
+
+</div>
+
 ## Portability scope
 
 **Owner-approved direction, for architecture review.** Apply the boundaries below to new work from the start. The current feasibility study covers only the shared window in Excel, AutoCAD and Civil 3D. A successful window test would establish that the host can display it. It would leave product integration, editing and distribution to separate decisions.
