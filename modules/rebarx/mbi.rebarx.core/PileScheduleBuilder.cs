@@ -1402,11 +1402,22 @@ namespace mbi.rebarx.core
             return LapLength(BarRole.Longitudinal, run.Bar) * (BesideThree(run.From, run.To) ? PilePreferences.BundleOfThreeLap : 1);
         }
 
-        /// <summary>Whether a longitudinal run can be cut, as <see cref="Cuts"/>, by its longest lap (#1580).</summary>
-        private bool RunCuts(Piece run)
+        // A run's last piece can enter threes after its last lap. Where the longer
+        // lap could stop the cut, check only the feet that actually need a next bar.
+        private double UncuttableLap(Piece run)
         {
-            return Cuts(LongestLap(run));
+            double stock = _preferences.StockLength;
+            if (run.To - run.From <= stock + Tol || Cuts(LongestLap(run))) return 0;
+            for (double foot = run.From + stock; foot < run.To - Tol;)
+            {
+                double lap = LapEnding(run.Bar, foot);
+                if (!Cuts(lap)) return lap;
+                foot += stock - lap;
+            }
+            return 0;
         }
+
+        private bool RunCuts(Piece run) => UncuttableLap(run) == 0;
 
         /// <summary>
         /// K-10 (#1580): a typed lap shorter than ACI asks of a bundle of three, where the stagger is ACI's one lap. ACI's is the
@@ -1900,9 +1911,8 @@ namespace mbi.rebarx.core
             // Check before the first stock or cage walk, where a full-stock lap cannot advance.
             if (_threes.Count > 0)
             {
-                double longest = every.SelectMany(line => line.Runs).Where(r => r.To - r.From > _preferences.StockLength + Tol)
-                                      .Select(LongestLap).DefaultIfEmpty(0).Max();
-                if (longest > 0 && !Cuts(longest))
+                double longest = every.SelectMany(line => line.Runs).Select(UncuttableLap).DefaultIfEmpty(0).Max();
+                if (longest > 0)
                 {
                     // Replace the preliminary per-zone K-01 for these bars with the actual limiting lap.
                     _issues.RemoveAll(i => i.RuleId == PileRules.LapTooLong && i.Data["type"] == type.Mark

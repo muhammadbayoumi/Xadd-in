@@ -1018,12 +1018,21 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
         ends.append(line_ends)
     cages = []
     if stock is not None:
-        # A bar can extend into threes of a different size. Its own longest lap must
-        # still leave room for the next piece to advance.
+        # A last piece may enter threes without a stock lap there.
         if lap_of.threes:
-            longest = max((getattr(lap, "longest", lap) for line in chains for a, b, d, *_ in line
-                           if b - a > stock + TOL for lap in [lap_of.on(d, a, b)]), default=0)
-            if longest and not cuts(s, longest):
+            def uncuttable(a, b, d):
+                lap = lap_of.on(d, a, b)
+                if not callable(lap) or cuts(s, lap.longest):
+                    return 0
+                foot = a + stock
+                while foot < b - TOL:
+                    length = lap(foot)
+                    if not cuts(s, length):
+                        return length
+                    foot += stock - length
+                return 0
+            longest = max((uncuttable(a, b, d) for line in chains for a, b, d, *_ in line), default=0)
+            if longest:
                 if uncut is not None:
                     uncut.append(longest)
                 return (None, None, None, []) if with_ends else (None, None)

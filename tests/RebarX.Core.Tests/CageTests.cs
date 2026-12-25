@@ -312,6 +312,24 @@ namespace RebarX.Core.Tests
             Assert.Equal((-120.0, 2800.0), (type.Cages[1].From, type.Cages[1].To));
         }
 
+        [Theory]
+        [InlineData(3299, true)]
+        [InlineData(3300, false)]
+        [InlineData(3400, false)]
+        [InlineData(3500, false)]
+        public void Threes_at_the_tail_only_change_a_lap_they_reach(int start, bool impossible)
+        {
+            var input = Pile(9000);
+            input.Preferences = new PilePreferences(1800, double.NaN, 48, 48, 80, projection: 0, bottomCover: 100,
+                barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 2000);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 1500, 12, 25, 2),
+                new LongitudinalZoneRow(1, "P1", 1500, start, 6, 16), new LongitudinalZoneRow(2, "P1", start, 9000, 18, 16, 3) };
+            var type = input.Build().Types.Single();
+            // Six H25 laps at 300 mm advances. The last ends at 3,300. The tail to 3,500 is a single piece.
+            Assert.Equal(impossible, type.Blocked.Contains(BarRole.Longitudinal));
+            if (!impossible) Assert.Equal(18, type.Lines.Count);
+        }
+
         // #1222, case 16. At 81 mm the second joint clears on the circle (#1946), but not by subtracting the bundle width.
         [Theory]
         [InlineData(80, 1)]

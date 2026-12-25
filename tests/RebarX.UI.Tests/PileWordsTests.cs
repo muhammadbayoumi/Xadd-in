@@ -215,7 +215,7 @@ namespace RebarX.UI.Tests
                               new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
             var (where, why) = Says(mixed, PileRules.BundleLapsLevel);
             Assert.Contains("9,500 to 11,000 and 20,000 to 21,500", where);
-            Assert.DoesNotContain("all 3 bars", why);
+            Assert.Contains("the bars of each bundle that continue across the joint", why);
             Assert.Contains("Bars per bundle in Longitudinal zones", why);
             // The spacing along the same laps names the same joint and reason: the second lap has as many bars, so it warns too.
             PileProject paired = Bundled(800);
