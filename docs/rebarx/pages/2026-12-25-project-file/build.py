@@ -88,8 +88,8 @@ SMALL = "".join(f"<figure>{pic(n, a)}<figcaption>{a}</figcaption></figure>" for 
 
 ORDER = [
     ("الملف نفسه", "8 خطوات: قراية ملف المشروع وكتابته وحفظه بأمان، ونسخة احتياطية. مفيش حاجة بتتغير قدامك."),
-    ("RebarX من غير Excel", "3 خطوات: النافذة الجديدة، تبدأ وتكتب وتحسب وتطبع وتحفظ وتفتح. بزرار تجربة، والنافذة الحالية زي ما هي."),
-    ("Excel رايح جاي", "3 خطوات: Open in Excel، والرجوع وقراية اللي اتكتب، وبعدها زرار RebarX يفتح النافذة الجديدة."),
+    ("RebarX من غير Excel", "3 خطوات: النافذة الجديدة، وفي آخرها زرار RebarX بيفتحها: تبدأ وتكتب وتحسب وتطبع وتحفظ وتفتح ملف."),
+    ("Excel رايح جاي", "خطوتين: Open in Excel، والرجوع وقراية اللي اتكتب من المصنف المفتوح."),
 ]
 ORDERS = "".join(f"<li><b>{a}</b><span>{b}</span></li>" for a, b in ORDER)
 
@@ -135,16 +135,21 @@ footer{padding-block:26px 40px;color:var(--soft);font-size:15px}a{color:inherit}
 </style></head><body>
 <header><div class="in"><div class="text"><h1>ملف مشروع RebarX</h1>
 <p>تشتغل في نافذة RebarX لوحدها، وكل مشروع بيتحفظ في ملف Excel واحد. Excel بيفتح بس لما تطلبه، والبيانات بتتنقل لما تبدّل بينهم.</p>
-<p>ده تصميم لسه. مفيش حاجة هتتبني قبل موافقتك، والمطلوب منك في آخر الصفحة.</p></div><div>@HERO@</div></div></header>
+<p>ده تصميم لسه. مفيش حاجة هتتبني قبل موافقتك، والأسئلة المطلوب ردك عليها في آخر الصفحة.</p></div><div>@HERO@</div></div></header>
 <main><div class="in">@STEPS@@EXCEL@@AFTER@</div>
 <div class="band"><div class="in"><h2>لو حصلت مشكلة، النافذة بتقولك السبب</h2><div class="grid">@TROUBLES@</div></div></div>
 <div class="in">@OTHER@
 <section><div class="say"><h2>في أصغر مقاس للنافذة</h2><p>الزراير اللي مالهاش مكان بتدخل قايمة ⋯، واسم المشروع بيتكتب تحت.</p></div><div class="grid three">@SMALL@</div></section></div>
-<div class="band"><div class="in"><h2>محتاج رأيك: ملف فيه حاجات تانية غير جداول RebarX</h2>
+<div class="band"><div class="in"><h2>سؤال ١: ملف فيه حاجات تانية غير جداول RebarX</h2>
 <p>إنت قلت إن RebarX مش لازم يحافظ على أي حاجة برّه جداوله. ده بيحصل بس لما النافذة هي اللي تكتب الملف. لو الحفظ من Excel نفسه، كل الشيتات بتفضل زي ما هي.</p>
 <div class="figs one">@ASK@</div>
 <div class="pick"><div class="rec"><h3>ينبّهك الأول<span class="tag">الموصى به</span></h3><p>قبل ما يمسح شيتات تانية يسألك: تحفظ من غيرها، ولا تحفظ باسم تاني. ضغطة زيادة، بس في الملفات اللي فيها حاجات تانية.</p></div>
-<div><h3>يحفظ على طول</h3><p>من غير سؤال. أسرع، بس لو ضفت شيت حسابات أو رسم بياني في الملف هيتمسح من غير ما تعرف.</p></div></div></div></div>
+<div><h3>يحفظ على طول</h3><p>من غير سؤال. أسرع، بس لو ضفت شيت حسابات أو رسم بياني في الملف هيتمسح من غير ما تعرف.</p></div></div>
+<h2 style="margin-top:clamp(36px,5vw,64px)">سؤال ٢: قفلت Excel وفيه مشروع ماتحفظش</h2>
+<p>النافذة بتشتغل جوه Excel، فلما Excel يقفل بتقفل معاه.</p>
+<div class="figs one">@BACK@</div>
+<div class="pick"><div class="rec"><h3>يقفل من غير سؤال، وشغلك يرجع<span class="tag">الموصى به</span></h3><p>أول ما تفتح RebarX تاني تلاقي المشروع زي ما سبته ومكتوب إنه لسه ماتحفظش. خد بالك: لو بعت الملف لحد قبل ما تفتح RebarX، هيبقى ناقص آخر تغييرات.</p></div>
+<div><h3>يسألك قبل ما Excel يقفل</h3><p>السؤال بيظهر لما تقفل آخر مصنف. ساعات هيظهر من غير لازمة، لأن Excel ممكن يفضل مفتوح بعدها.</p></div></div></div></div>
 <div class="in"><section style="display:block"><h2>الجديد في شكل النافذة، ومحتاج موافقتك</h2><p>زرارين فوق: <b dir=ltr>Open in Excel</b> و <b dir=ltr>Save</b>. وعلى الشمال <b dir=ltr>New</b> بيعمل مشروع جديد و <b dir=ltr>Projects</b> بيفتح صفحة المشاريع. واسم المشروع بيتكتب قبل اسم الصفحة، وحالة الحفظ بتتكتب تحت.</p></section><section style="display:block"><h2>هيتبني على تلات مراحل</h2><ol>@ORDERS@</ol>
 <p>المرحلة الأولى بتنفع سواء النافذة فضلت زي ما هي أو بقت صفحة ويب، فممكن تبدأ بدري. المرحلتين التانيين يستنوا تجربة نافذة الويب، علشان مايتبنوش مرتين.</p></section></div></main>
 <footer class="in">الصور من نافذة RebarX نفسها في المعرض، ببيانات تجريبية، والشاشات الجديدة مرسومة فوقها. جدول Excel والمنتج DuctX توضيحيين.</footer>
@@ -155,6 +160,7 @@ page = PAGE
 for key, value in {
     "HERO": pic("05-unsaved", "نافذة RebarX ومشروع مفتوح فيها"), "STEPS": STEPS, "EXCEL": EXCEL, "AFTER": AFTER, "TROUBLES": TROUBLES,
     "OTHER": OTHER, "SMALL": SMALL, "ORDERS": ORDERS,
+    "BACK": f"<figure>{pic('16-recovered', 'المشروع لما يرجع في المرة الجاية')}<figcaption>المشروع لما يرجع في المرة الجاية</figcaption></figure>",
     "ASK": f"<figure>{pic('15-other-content', 'التنبيه قبل ما الحفظ يمسح شيتات تانية')}<figcaption>التنبيه قبل ما الحفظ يمسح شيتات تانية</figcaption></figure>",
 }.items():
     assert page.count(f"@{key}@") == 1, key

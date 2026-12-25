@@ -44,14 +44,16 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 |---|---|---|
 | **Open in Excel** | Save if something changed, open the file in Excel, minimize the window. A project with no file asks for its name and place first, once. | The file is opened in this Excel if it is not open yet, its cells are read and joined, and only the window's changes are written to them. The file is not rewritten, so its other sheets stay. |
 | **Back to the window** | Read the file again if it changed since. | Read the open workbook's cells, saved or not. |
-| **Save** | Write the file (4.3). | If the workbook is open in this Excel, write the changes to its cells, then `Workbook.Save`. No lock, and every other sheet stays. |
+| **Save** | Write the file (4.3). | If the workbook is open in this Excel, write the changes and the result sheets to it, then `Workbook.Save`. No lock, and every other sheet stays. A workbook that never had a file gets the name the user gives, through Excel, so it stays one project. |
 | **Open** | A chosen file. | Also a workbook open in this Excel, or all of them. |
 
 **The window minimizes to its own taskbar button; it does not disappear.** The owner asked for the window to be hidden and to come back from the RebarX button. Minimizing gives both. In Civil 3D or Revit the user is then in Excel, which has no RebarX button there, so the taskbar button is the way back. The data is read whenever the window comes back in front, whichever way it came.
 
 **What is being typed is finished first.** Save, Open in Excel and closing all start by asking the page to finish the open cell and the "New pile type" row, as Calculate and Export do today (`EndTypedRow`). A row that cannot be finished stops the action and says why.
 
-**Two versions are remembered, not one:** what the file held when it was last read or written, and what the open workbook was last given. A file is compared with the first only, a workbook with the second only. So a workbook closed in Excel without saving takes nothing from the window: the project keeps what it holds and stays unsaved. The second version moves forward table by table, as each one is written. When Excel refuses one, the rest wait, `Workbook.Save` is not called, and the banner says which.
+**Two versions are remembered, not one:** what the file held when it was last read or written, and what the open workbook was last given. A file is compared with the first only, a workbook with the second only. So a workbook closed in Excel without saving takes nothing from the window: the project keeps what it holds and stays unsaved. **When Excel saves that workbook** (`WorkbookAfterSave`), the file now descends from what the workbook was given, so the first version becomes the second. A row deleted in Excel and saved there therefore stays deleted.
+
+The second version moves forward table by table, as each one is written. When Excel refuses one, the rest wait, `Workbook.Save` is not called, and the banner says which.
 
 `Workbook.Save` also saves whatever else the user changed in that workbook. The window says so: "Excel saved Tower A.xlsx with everything changed in it."
 
@@ -65,7 +67,7 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 | A renamed key (`Rekeyed`) | It is taken, and the other side's changes to that row follow it | Two different names: Excel's, named in the banner |
 | A blank or repeated key | The table is taken from the side that changed | Excel's table, with the window's changed rows added after it and named |
 
-**Zone tables are joined by type, not by row.** A zone's key is its type and its number, and a zone inserted at the top renumbers the rest. So when one side changed how many zones a type has, that type's zones are taken from it whole. When both did, Excel's are used and the banner names the type.
+**Zone tables are joined by type, not by row.** A zone's key is its type and its number, and a zone inserted at the top renumbers the rest. So when one side changed which zones a type has, or their order, that type's zones are taken from it whole. If the other side had changed anything in that type, the banner names the type and what was dropped. When both changed which zones there are, Excel's are used, with the same banner.
 
 No value changes silently: the owner's rule (#1839). Both sides can change only if the user goes around the button, for example from the taskbar, so a conflict is rare. Two programs with the same project open, such as Excel and Civil 3D, meet the same rule at their next save.
 
@@ -76,7 +78,7 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 ### 4.2 What the file holds
 
 - **The ten input tables**, one sheet each, laid out as `TableSheetLayout` lays them out today: title in A1, description in A2, headers in row 4. Tables are found by their table name, ignoring case, as `ExcelTableStore.Find` does now. So the files of today, and the 21 case workbooks, open as they are.
-- **The result sheets** (`RebarX_BBS` and its two mass tables) with their stamp, written as output and never read as input. **Save calculates first**, so a saved file never holds an old bar schedule. If the project cannot be calculated, the sheet is written with the reason in place of the rows, and the inputs are saved all the same. Opening a file calculates in memory, and writes nothing.
+- **The result sheets** (`RebarX_BBS` and its two mass tables) with their stamp, written as output and never read as input. **Save calculates first**, so a saved file never holds an old bar schedule. If the project cannot be calculated, the sheet is written with the reason in place of the rows, and the inputs are saved all the same. In an open workbook the sheets go through today's result-sheet writer, with its refusals for a sheet the user has changed: the inputs are then saved, and a banner says that the bar schedule was not, and why. A save made in Excel itself does not calculate, so the sheet's stamp shows the earlier time until the window saves again. Opening a file calculates in memory, and writes nothing.
 - **The format version**, in the custom document property `RebarX.FileFormat` = 1. Excel keeps it through its own save (measured).
 
 | The file | What happens |
@@ -124,9 +126,9 @@ All three files must be on one volume (the same page), which is why they share t
 
 ### 4.4 Unsaved work
 
-- **Closing the window or a project** asks **Save**, **Don't save** or **Cancel**. With several unsaved projects it asks once and names them. A project with no file asks for its name next, and cancelling that keeps the window open with that project still unsaved. Enter saves, since that loses nothing, and Escape cancels.
-- **A recovery copy** of each unsaved project is written to the add-in's own local folder, 2 seconds after the last change. The 2 seconds is this study's own number; writing a case took 3 to 6 ms. With it are kept the path of its file, both remembered versions (4.1), the time, and the process that owns it. A copy whose process is still running is left alone. It is deleted after a save, and after Don't save.
-- **Excel closing asks nothing.** The add-in's window ends with Excel, so the copy is written at once and the projects come back, still unsaved, the next time the window opens. A question there cannot be trusted: Excel tells an add-in that a workbook is closing before it asks its own save question ([Microsoft](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.beforeclose)), so the user can still cancel and stay, and closing the last workbook does not always close Excel. A crash and a shutdown of Windows take the same path.
+- **Closing the window or a project** asks **Save**, **Don't save** or **Cancel**. With several unsaved projects it asks once and names them. A project with no file asks for its name next, and cancelling that keeps the window open with that project still unsaved. Cancel is the first focus and the default, as in every card (Q6 6A, #778).
+- **A recovery copy** of each unsaved project is written to the add-in's own local folder, 2 seconds after the last change. The 2 seconds is this study's own number; writing a case took 3 to 6 ms. With it are kept the path of its file, both remembered versions (4.1), the time, and the owning process with its start time, since Windows uses a process number again. A copy whose process is still running is left alone. It is deleted after a save, and after Don't save.
+- **Excel closing asks nothing** (recommended; the owner's choice, section 9). The add-in's window ends with Excel, so the copy is written at once and the projects come back, still unsaved, the next time the window opens. A question there cannot be trusted: Excel tells an add-in that a workbook is closing before it asks its own save question ([Microsoft](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.beforeclose)), so the user can still cancel and stay, and closing the last workbook does not always close Excel. A crash and a shutdown of Windows take the same path.
 - **What comes back** is shown with its changes, and a banner: "Tower A has unsaved changes from 10:42.", with **Save** and **Discard…**. Discard asks once, then shows the file as it was saved. If the file changed meanwhile, it is joined by 4.1.
 - **The same file opened twice** goes to the project that is already open.
 
@@ -181,10 +183,11 @@ mbi.project.core    net48 + net8.0   new. Editing/ and Validation/ moved unchang
 mbi.platform        net48            the window in WinForms.
 mbiXaddin           net48            Excel's side: the hand-over, the open workbooks, minimizing, which products this host has.
 modules/rebarx      core             the calculations. Unchanged.
-                    ui               RebarX's pages. Takes a project, and no workbook.
+                    project          new, net48 + net8.0. RebarX's half with no UI: its tables, results, checks and pages as data.
+                    ui               what draws them.
 ```
 
-**If the window becomes a web page**, `mbi.platform`'s window is replaced, and so are the parts of `mbi.rebarx.ui` that make its controls (`RebarXContent`, `RebarXDrawingTab`, `RebarXIssuesTab`: 3,526 lines hold them today). `mbi.project.core`, the calculations and the file stay. That is why nothing that draws is built before the test.
+**If the window becomes a web page**, `mbi.platform`'s window is replaced, and so are the parts of `mbi.rebarx.ui` that make its controls (`RebarXContent`, `RebarXDrawingTab` and `RebarXIssuesTab`, 3,526 lines, hold most of them today; 41 of that assembly's 49 files name no window part). `mbi.project.core`, `mbi.rebarx.project`, the calculations and the file stay. That is why nothing that draws is built before the test.
 
 The assembly's name is an engineering name and can change.
 
@@ -193,14 +196,14 @@ The assembly's name is an engineering name and can change.
 It has two halves. The first has no UI, so it holds for either window.
 
 ```csharp
-// mbi.project.core
+// mbi.project.core. RebarX's half of it is mbi.rebarx.project.
 public interface IProduct
 {
     string Id { get; }                 // "rebarx"
     string Name { get; }
     string Glyph { get; }
     ProjectFormat Format { get; }      // the tables, their starting rows, the version; null where it keeps no file
-    IProductProject Open(IProject project, IModuleLog log);
+    IProductProject Open(IProject project, IModuleLog log, IUiDispatcher dispatcher);
 }
 
 public interface IProject
@@ -218,6 +221,7 @@ public interface IProject
 public interface IProductProject : IDisposable
 {
     WindowContent Content { get; }                                  // pages, actions, banners and status items, as data
+    event Action ContentChanged;                                    // the window draws it again
     Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation);
     string Calculate();                                             // before every save; null, or why there is no result
 }
@@ -227,6 +231,12 @@ The second half draws. This is its WinForms form, and a web window has its own:
 
 ```csharp
 // mbi.platform
+public interface IWindowProduct                                     // what a host lists: a product, and who draws it
+{
+    IProduct Product { get; }
+    IProductView CreateView(IProductProject project, IShellContext context);
+}
+
 public interface IProductView : IDisposable
 {
     Control CreatePageBody(string pageId);
@@ -243,17 +253,20 @@ public interface IProjectHost
     ISpreadsheetHandover Spreadsheet { get; }  // null: no Open in Excel button
     IOpenWorkbooks OpenWorkbooks { get; }      // null outside Excel: Open… goes straight to the file dialog
     IHostWindow Window { get; }                // null: nothing to minimize
-    IReadOnlyList<IProduct> Products { get; }
+    IReadOnlyList<IWindowProduct> Products { get; }
 }
 
 public interface ISpreadsheetHandover
 {
-    HandoverResult Open(string path, IReadOnlyList<TableChange> changes);   // changes: written to the open cells; empty: only open
-    HandoverResult Read(string path);                                       // the tables, and where they came from: open cells, or the file
-    HandoverResult Save(string path, IReadOnlyList<TableChange> changes);   // NotOpenHere: the window writes the file itself
+    // The book is a file's path, or an open workbook's own key: a workbook never saved has no path.
+    HandoverResult Open(BookRef book, IReadOnlyList<TableChange> changes);  // changes: written to the open cells; empty: only open
+    HandoverResult Read(BookRef book);                                      // the tables, and where from: open cells, or the file
+    HandoverResult Save(BookRef book, IReadOnlyList<TableChange> changes, ResultSheetSet results, string newPath);
+                                                                            // NotOpenHere: the window writes the file itself
+    event Action<BookRef> Saved;                                            // Excel saved it: the file's version moves forward (4.1)
 }
 
-public interface IOpenWorkbooks { IReadOnlyList<OpenWorkbook> WithTablesOf(IReadOnlyList<IProduct> products); }
+public interface IOpenWorkbooks { IReadOnlyList<OpenWorkbook> WithTablesOf(IReadOnlyList<IWindowProduct> products); }   // key, name, path or null
 public interface IHostWindow    { void Minimize(); void Restore(); }
 ```
 
@@ -264,11 +277,11 @@ public interface IHostWindow    { void Minimize(); void Restore(); }
 | `ITableReader`, `IWorkbookTableStore.StoreFor(workbook)` | `Tables` |
 | `WatchChanges(workbook, tables, TablesChanged)` | `WatchChanges`. It fires after a hand-over and a join, so `EditService`, the pages and the checks read again. |
 | `IContentHasher` | `Hasher` |
-| `IResultSheets.Write(workbook, set, fingerprint, agreements)` | `WriteResults`. The agreements go: nobody else edits the sheet of a project in memory. |
+| `IResultSheets.Write(workbook, set, fingerprint, agreements)` | `WriteResults`, into the project. `ISpreadsheetHandover.Save` takes them to an open workbook, with today's agreements and refusals. |
 | `ReadBbs` through the reader | `ReadResults` |
 | `WorkbookRef.DisplayName` in Calculate and the PDF's name | `Name` |
 | `IWorkbookTableCreation`, `RebarXCreate`, "Recognize this workbook", the undo notice for a workbook | Not needed. New makes the tables, and Open reads them. |
-| `IShellContext`: dispatcher, dialogs, log, redraw, tabs, pages, findings, validation | Unchanged, without `Workbook` |
+| `IShellContext`: dialogs, redraw, tabs, pages, tables, canvases, scheduler | `CreateView`'s context, as today. RebarX no longer reads its `Workbook`, which stays for StationX. |
 
 **The proof on paper.** DuctX is made up: duct sizes in Revit, on a computer with no Excel.
 
@@ -384,8 +397,9 @@ Run on 2026-12-25 with the files in [study/](study).
 One at a time, on the drawn page:
 
 1. When the window saves a file that holds other sheets: warn first (recommended), or remove them without a word.
-2. The approval of the screens, with the new uses and places marked **D** in section 7.
-3. When the build starts.
+2. When Excel is closed while a project is unsaved: close without a question and bring the work back next time (recommended), or ask at the close of the last workbook, which can also appear when Excel stays open. With the first, a file sent on before RebarX opens again lacks the last changes.
+3. The approval of the screens, with the new uses and places marked **D** in section 7.
+4. When the build starts.
 
 ## 10. The build, in order
 
@@ -393,26 +407,27 @@ Each task is one PR. Nothing starts before the owner approves, and #328 decides 
 
 **Part A: the project and its file.** No screen, so it holds whichever window the test picks. Nothing the user sees changes.
 
-1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), changing only the project files. Check: every test passes on both.
+1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the four types they need: `IContentHasher`, `IModuleLog`, `IUiDispatcher` and `ResultSheetsWrite`. `Validator` takes `IUiDispatcher` in place of `IShellDispatcher`, which already extends it. Nothing else changes. Check: every test passes on both.
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version and the result sheets. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
 5. **Saving**: 4.3, with each failure and its reason, the file changed meanwhile, and the count of other content. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice. #1193's join with the project's key goes here.
-7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, and one for the zones.
+7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, and a row deleted and a value put back in Excel, saved and closed there.
 8. **The recovery copy**: 4.4, with no question and no screen.
 
-**Part B: RebarX without Excel.** It waits for the typing test. At its end the user starts, types, calculates, prints, saves and opens a project in the window, from a Developer-only button. Today's window stays as it is beside it.
+**Part B: RebarX without Excel.** It waits for the typing test. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
 
-9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It starts by measuring the button inside Excel. `ShellHost` is not touched.
-10. **The host's places**: New, Projects, Save, Open…, Save as…, the project's name, the status item, and the closing question.
-11. **RebarX takes a project**: section 5's contract, its five files, the guard test, what comes back after a close, and a made-up test product in the gallery.
+9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. `ShellHost` is not touched.
+10. **The host's places**: New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, and the work that comes back.
+11. **RebarX takes a project, and its button opens the new window.** `mbi.rebarx.project` takes RebarX's half with no UI, the views stay in `ui`, and RebarX's old path goes in the same change (`RebarXCreate`, the recognize page, its workbook services), with the guard test. There is one switch and no bridge between the two windows. This is the largest task: its first PR moves the files with nothing changed, its second switches.
+
+Until task 13, a workbook open in Excel is opened by its last save, and has to be closed there before the window can save it. The owner is the only user until launch, so nobody else meets this.
 
 **Part C: to Excel and back.** At its end the owner's whole flow works.
 
 12. **Open in Excel, and minimizing**: the hand-over through the open workbook, and through the file for the hosts to come. It starts by measuring a project of several hundred piles.
-13. **Reading back**: the banners of the join, the open workbooks in the Open menu, and which project a press shows.
-14. **The switch**: RebarX's button opens the new window for everyone, and RebarX's old path goes (`RebarXCreate`, the recognize page, its workbook services). D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and the user's line in `RELEASE_NOTES.md`.
+13. **Reading back**: the banners of the join, saving into the open workbook, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and the user's line in `RELEASE_NOTES.md`.
 
 **When it starts** is the owner's. The coordinator's order (#328, 2026-12-25) puts the build after this design and the typing test, with sheet 2 ahead of both. My recommendation: start Part A once this is approved, one task at a time beside sheet 2, because the test cannot change it. Part B waits for the test. A CAD host is not built until the owner asks for it.
 
@@ -427,6 +442,8 @@ A reviewer who had only the pictures, this sheet, the skill and the profile read
 - A row still being typed would have been lost (4.1).
 - The contract had no change signal, hasher or result type, and drew with WinForms inside the part said to hold for a web page (5).
 - Two build tasks could not merge alone (10).
+
+The second pass closed 15 of the 20 and found five new points, all accepted: the version a file is compared with after Excel saves it, the zones' silent case, the result sheets in an open workbook, who creates the view, and the temporary bridge, which is gone. Closing Excel without a question became the owner's choice.
 
 ## 12. The files here
 
