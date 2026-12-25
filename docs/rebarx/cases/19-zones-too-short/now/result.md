@@ -64,7 +64,7 @@ Parameter name: type
 
 ## RebarX's findings
 
-- Error Z-01: Longitudinal zones cover 8 m of the 9 m cage. 
+- Error Z-01: Longitudinal zones cover 8 m of the 9 m cage.
 
 ## Bar bending schedule
 

@@ -90,6 +90,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: the minimum clear spacing of the longitudinal bars, mm.</summary>
         public const string MinClearSpacing = "MinClearSpacing";
 
+        /// <summary>Optional maximum aggregate size, mm, used for the default limit at a lap.</summary>
+        public const string MaxAggregateSize = "MaxAggregateSize";
+
+        /// <summary>Whether to show additional cross-sections at critical laps.</summary>
+        public const string ShowLapSections = "ShowLapSections";
+
         /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
         public const string BarPastSizeChange = "BarPastSizeChange";
 
@@ -141,10 +147,12 @@ namespace mbi.rebarx.core
         public const string KeyPlanPiles = "KeyPlanPiles";
 
         /// <summary>
-        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters
+        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in the selected unit
         /// (#788 item 3).
         /// </summary>
         public const string Projection = "Projection";
+        /// <summary>The unit selected for the main bars' projection into the cap.</summary>
+        public const string ProjectionUnit = "ProjectionUnit";
 
         /// <summary>
         /// Column: how far every pile's head enters its cap, mm, typed once in Settings: the cap's soffit is the cut-off less
@@ -414,11 +422,14 @@ namespace mbi.rebarx.core
     /// <summary>Where the longitudinal bars added going down start (#231 issuecomment-7517656844).</summary>
     public enum AddedBarsStart
     {
-        /// <summary>One lap above the top of the zone that needs them: the default, the recommended choice.</summary>
-        OneLapAbove = 0,
+        /// <summary>At the top of that zone, as entered. The default for new and blank settings (#1511).</summary>
+        AtZoneTop = 0,
 
-        /// <summary>At the top of that zone, as entered.</summary>
-        AtZoneTop = 1,
+        /// <summary>One lap above the top of the zone that needs them.</summary>
+        OneLapAbove = 1,
+
+        /// <summary>Extend added bars up to the start of a matching lower cage, otherwise keep the zone top.</summary>
+        AtLowerCageStart = 2,
     }
 
     /// <summary>
@@ -486,6 +497,15 @@ namespace mbi.rebarx.core
 
         /// <summary>From the zone's top at its spacing alone.</summary>
         FromTop = 2,
+    }
+
+    /// <summary>How the projection of a main bar into the pile cap is measured.</summary>
+    public enum ProjectionUnit
+    {
+        /// <summary>A multiple of each bar's diameter, including in older workbooks.</summary>
+        BarDiameters = 0,
+        /// <summary>A fixed length for every diameter.</summary>
+        Millimetres = 1,
     }
 
     /// <summary>
@@ -717,8 +737,8 @@ namespace mbi.rebarx.core
         /// takes it.
         /// </param>
         /// <param name="projection">
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters; NaN when
-        /// blank, which projects nothing.
+        /// Main bar length above cut-off, in the selected unit. An empty worksheet cell passes NaN for automatic
+        /// development length. An explicit zero or a code caller omitting this argument projects nothing.
         /// </param>
         /// <param name="embedment">
         /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
@@ -755,16 +775,19 @@ namespace mbi.rebarx.core
         /// </param>
         /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
+        /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
+        /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
+        /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
-                               AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
+                               AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                bool? roundAsCode = DefaultRoundAsCode,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN, double embedment = double.NaN,
+                               double projection = 0, double embedment = double.NaN,
                                double bottomCover = 0, double cslTubeDiameter = double.NaN,
                                double cslAboveCutOff = double.NaN, double spacerFewest = double.NaN,
                                double spacerSpacing = double.NaN, double overCasting = double.NaN,
@@ -778,13 +801,17 @@ namespace mbi.rebarx.core
                                double barsPastZoneChangeLength = double.NaN,
                                BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps,
                                double maxLiftedCageLength = double.NaN,
-                               SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap)
+                               SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
+                               ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
+                               bool showLapSections = DefaultShowLapSections)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
             LapSpiral = lapSpiral;
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
+            MaxAggregateSize = maxAggregateSize;
+            ShowLapSections = showLapSections;
             BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
@@ -795,6 +822,7 @@ namespace mbi.rebarx.core
             KeyPlanPiles = keyPlanPiles;
             Cover = cover;
             Projection = projection;
+            ProjectionUnit = projectionUnit;
             Embedment = embedment;
             BottomCover = bottomCover;
             CslTubeDiameter = cslTubeDiameter;
@@ -841,6 +869,20 @@ namespace mbi.rebarx.core
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
         public double MinClearSpacing { get; internal set; }
+
+        /// <summary>Maximum aggregate size, mm. NaN means unknown.</summary>
+        public double MaxAggregateSize { get; }
+
+        /// <summary>Show additional sections at critical laps in new projects and where the setting is blank.</summary>
+        public const bool DefaultShowLapSections = true;
+
+        /// <summary>Whether to show additional sections at critical laps.</summary>
+        public bool ShowLapSections { get; }
+
+        // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
+        // The project treats 100 as the default. Any other specified minimum holds everywhere.
+        internal double LapMinimumSpacing => MinClearSpacing == DefaultMinClearSpacing && MaxAggregateSize > 0 && MaxAggregateSize <= 20
+            ? 80 : MinClearSpacing;
 
         /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
         public double Cover { get; }
@@ -997,12 +1039,17 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
-        /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
-        /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
-        /// bars again (#344).
+        /// Projection above cut-off in the selected unit. A blank (NaN) uses the bar's tension development length.
         /// </summary>
         public double Projection { get; internal set; }
+
+        /// <summary>The project-wide unit for the main bars' projection.</summary>
+        public ProjectionUnit ProjectionUnit { get; internal set; }
+
+        /// <summary>Extension in mm for a bar reaching the cut-off, before stock cutting or rounding.</summary>
+        internal double ProjectionInMm(double diameter, bool spaced, int bundle) =>
+            diameter <= 0 ? 0 : double.IsNaN(Projection) ? LapGrades.DevelopmentMm(diameter, spaced, bundle) :
+            ProjectionUnit == ProjectionUnit.Millimetres ? Projection : Projection * diameter;
 
         /// <summary>
         /// How far every pile's head enters its cap, mm (#788, issuecomment-7836615841): the cap's soffit is the cut-off less
@@ -1225,9 +1272,6 @@ namespace mbi.rebarx.core
         internal abstract BarRole Role { get; }
 
         internal abstract string Table { get; }
-
-        /// <summary>The same row with its zone ending higher, at the cage's end (Z-01, #1839).</summary>
-        internal abstract PileZoneRow EndingAt(double to);
     }
 
     /// <summary>A longitudinal zone: how many bars of which size.</summary>
@@ -1266,8 +1310,6 @@ namespace mbi.rebarx.core
             get { return BarRole.Longitudinal; }
         }
 
-        internal override PileZoneRow EndingAt(double to) => new LongitudinalZoneRow(Row, Type, From, to, Count, Bar, BarsPerBundle);
-
         internal override string Table
         {
             get { return PileTables.Longitudinal; }
@@ -1298,8 +1340,6 @@ namespace mbi.rebarx.core
             get { return BarRole.Spiral; }
         }
 
-        internal override PileZoneRow EndingAt(double to) => new SpiralZoneRow(Row, Type, From, to, Bar, Pitch);
-
         internal override string Table
         {
             get { return PileTables.Spiral; }
@@ -1329,8 +1369,6 @@ namespace mbi.rebarx.core
         {
             get { return BarRole.Ring; }
         }
-
-        internal override PileZoneRow EndingAt(double to) => new RingZoneRow(Row, Type, From, to, Bar, Spacing);
 
         internal override string Table
         {

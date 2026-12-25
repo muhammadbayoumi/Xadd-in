@@ -901,7 +901,8 @@ namespace RebarX.UI.Tests
         private static void AssertDraws(PileTypeDrawing type, DrawingCanvas[] canvases)
         {
             Assert.Equal(1 + type.Sections.Count, canvases.Length);
-            Assert.Equal(new[] { "Elevation, " + type.Mark }.Concat(type.Sections.Select(s => "Section " + s.Cut.Letter + ", " + type.Mark)),
+            Assert.Equal(new[] { "Elevation, " + type.Mark }.Concat(type.Sections.Select(s =>
+                            "Section " + s.Cut.Letter + ", " + type.Mark + (s.Cut.AtLap ? ", at lap" : ""))),
                          canvases.Select(c => c.AccessibleName));
             AssertSame(type.Elevation, canvases[0].Scene);
             for (int i = 0; i < type.Sections.Count; i++) AssertSame(type.Sections[i].Scene, canvases[i + 1].Scene);

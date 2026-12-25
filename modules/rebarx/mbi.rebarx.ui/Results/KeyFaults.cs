@@ -90,6 +90,24 @@ namespace mbi.rebarx.ui.results
             return Title(issue, issue.Cells.Select(input.Find).Where(c => c != null).Select(c => c.SheetRow).Distinct().OrderBy(r => r).ToList());
         }
 
+        /// <summary>
+        /// What the row says when Excel is not given a name because another row of <paramref name="table"/> has it (#1897): the
+        /// name in the table's own words, where it is, and what to do. Null for any other refusal, and for a zone, whose No. is
+        /// not a name; the platform's words stay then.
+        /// </summary>
+        internal static string Refused(EditTicket ticket, TableSnapshot table)
+        {
+            string key = ticket.Refusal == EditRefusal.DuplicateKey ? ticket.Problems.Select(p => p.Key).FirstOrDefault(k => !string.IsNullOrEmpty(k)) : null;
+            string noun = table.TableId == PileTables.Types ? "Type " : table.TableId == PileTables.Piles ? "Pile "
+                        : table.TableId == PileTables.Caps ? "Cap " : null;
+            if (key == null || noun == null) return null;
+            RowSnapshot held = table.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Key, key));
+            string name = noun + TableReading.DisplayKey(key);
+            return held == null ? name + " is typed on more than one row. Type a different name on each."
+                                : name + " is already on row " + held.SheetRow.ToString(CultureInfo.InvariantCulture) + " of "
+                                  + RebarXTables.Words(table.TableId) + ". Type another name.";
+        }
+
         private static List<int> Rows(TableSnapshot table, string rule, string key) =>
             table.Problems.Where(p => p.RuleId == rule && p.Key != null && TableReading.KeyComparer.Equals(p.Key, key))
                           .Select(p => p.SheetRow).Distinct().OrderBy(r => r).ToList();

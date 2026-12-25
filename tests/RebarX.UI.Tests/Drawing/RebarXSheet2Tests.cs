@@ -74,6 +74,145 @@ namespace RebarX.UI.Tests.Drawing
         // Sheet 2 of a type, under this class's title block and notes.
         internal static PlatformSheet SheetOf(PileTypeSchedule type) => RebarXSheet2.Of(type, Title, Notes, 3, "v1");
 
+        // Cases 19 and 20. The four piles have a toe at 9,100 mm and a cage length of 9,000 mm.
+        [Theory]
+        [InlineData(8000)]
+        [InlineData(10000)]
+        public void ZoneWarning_keeps_the_typed_end_and_makes_sheet_2(int end)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 4) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, end, 12, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                Enumerable.Range(0, 4).Select(i => new PileRow(i, "P" + i, "P1", 1000 + 3.6 * (i % 2), 2000 + 3.6 * (i / 2), -2, -11.1, cap: "PC1")),
+                new[] { new PileCapRow(0, "PC1", 1500) });
+            var schedule = PileSchedule.Build(project);
+            var type = schedule.Types.Single();
+            var warning = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ZonesDoNotCover);
+            Assert.Equal(IssueSeverity.Warning, warning.Severity);
+            Assert.Empty(warning.Blocks);
+            if (end > 9100) Near(900, double.Parse(warning.Data["pastToe"], CultureInfo.InvariantCulture));
+            else Assert.False(warning.Data.ContainsKey("pastToe"));
+            Assert.Equal(9000, type.Row.CageLength);
+            Assert.Equal(end, type.LongitudinalZones.Last().To);
+            var bars = type.Bars.Where(b => b.Role == BarRole.Longitudinal).OrderByDescending(b => b.Bar).ToList();
+            Assert.Equal(new[] { 7500, end - 5000 }, bars.Select(b => b.Length));
+            Assert.All(bars, b => Assert.Equal(12, b.PerPile));
+            Assert.Equal(end, bars.Last().To);
+            Assert.False(type.DrawingStops);
+            var sheet = SheetOf(type);
+            var elevation = sheet.Find(RebarXSheet2.ElevationId);
+            var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
+            double Bottom(Viewport view, string id) => view.Scene.Layers.Single(l => l.Id == id).Primitives
+                .OfType<Polyline>().SelectMany(p => p.Points).Min(p => p.Y);
+            var lower = elevation.Scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal))
+                .SelectMany(l => l.Primitives).OfType<Polyline>().Where(p => p.Entity.Key == bars.Last().Mark);
+            Near(-end / 1000.0, lower.SelectMany(p => p.Points).Min(p => p.Y));
+            Near(-end / 1000.0, Bottom(toe, "toe.bar.20"));
+            Near(-9.1, Bottom(toe, "toe.concrete"));
+            Assert.True(Bottom(elevation, "detail-box.toe") < -Math.Max(end, 9100) / 1000.0);
+        }
+
+        [Theory]
+        [InlineData(8700)]
+        [InlineData(9750)]
+        public void ZoneWarning_spiral_and_rings_keep_their_own_depth_in_the_toe_detail(int end)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, end, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1) });
+            var schedule = PileSchedule.Build(project);
+            Assert.Equal(2, schedule.Issues.Count(i => i.RuleId == PileRules.ZonesDoNotCover && i.Severity == IssueSeverity.Warning));
+            var toe = SheetOf(schedule.Types.Single()).Find(RebarXSheet2.ToeDetailSlot);
+            double Bottom(string id) => toe.Scene.Layers.Single(l => l.Id == id).Primitives
+                .OfType<Polyline>().SelectMany(p => p.Points).Min(p => p.Y);
+            Near(-end / 1000.0, Bottom("toe.spiral"));
+            Near(-end / 1000.0, Bottom("toe.ring"));
+            Near(-9.0, Bottom("toe.bar.25"));
+            Near(-9.1, Bottom("toe.concrete"));
+        }
+
+        [Theory]
+        [InlineData(9120, false)]
+        [InlineData(9140, true)]
+        public void ZoneWarning_shows_a_partial_last_half_turn_past_the_toe(int end, bool separate)
+        {
+            var zones = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, separate ? 9000 : end, 12, 150) };
+            if (separate) zones.Add(new SpiralZoneRow(1, "P1", 9000, end, 16, 400));
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, zones,
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1) });
+            var type = PileSchedule.Build(project).Types.Single();
+            var sheet = SheetOf(type);
+            double Bottom(string view, string id) => sheet.Find(view).Scene.Layers.Single(l => l.Id == id)
+                .Primitives.OfType<Polyline>().SelectMany(p => p.Points).Min(p => p.Y);
+            Near(-end / 1000.0, Bottom(RebarXSheet2.ElevationId, "spiral"));
+            Near(-end / 1000.0, Bottom(RebarXSheet2.ToeDetailSlot, "toe.spiral"));
+        }
+
+        [Theory]
+        [InlineData(1, 3, 12000)]
+        [InlineData(3, 1, 12000)]
+        [InlineData(3, 1, 9000)]
+        public void Bundle_stagger_review_keeps_the_elevation_and_bars_drawable(int top, int bottom, int stock)
+        {
+            var project = new PileProject(
+                new PilePreferences(stock, double.NaN, 60, 40, 100, roundAsCode: false, projection: 40,
+                                    maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1600, 75, 42500, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 13700, 13 * top, 32, top),
+                        new LongitudinalZoneRow(1, "P1", 13700, 30100, 26, 32, 2),
+                        new LongitudinalZoneRow(2, "P1", 30100, 42500, 13 * bottom, 32, bottom) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 42500, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 42500, 20, 2000) },
+                new[] { new PileRow(0, "P-1", "P1", 100, 100, 0, -42.5) });
+            var schedule = PileSchedule.Build(project);
+            var sheet = SheetOf(schedule.Types.Single());
+            Assert.NotNull(sheet.Find(RebarXSheet2.ElevationId));
+            Assert.NotNull(sheet.Find(RebarXSheet2.MainBarsSlot));
+            Assert.True(sheet.Find(RebarXSheet2.ToeDetailSlot).Paper.MaxX <= RebarXSheet2.BlocksColumn.MinX);
+            Assert.Equal(stock == 9000, schedule.Issues.Any(i => i.RuleId == PileRules.BundleStaggerShort));
+        }
+
+        // Case 21. Both bars of every pair continue through the change of size (#1579).
+        [Fact]
+        public void ZoneWarning_draws_the_bundle_size_change_and_keeps_the_lap()
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
+                new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
+                new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
+                new[] { new RingZoneRow(0, "TP1", 0, 24900, 20, 2000) },
+                new[] { new PileRow(0, "P1", "TP1", 1000, 2000, -2, -27, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", 2500) });
+            var schedule = PileSchedule.Build(project);
+            var type = schedule.Types.Single();
+            var warning = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.BundleChange);
+            Assert.Equal(IssueSeverity.Warning, warning.Severity);
+            Assert.Empty(warning.Blocks);
+            Assert.Equal(26, type.Lines.Count);
+            Assert.All(type.Lines, line =>
+            {
+                Assert.Contains(line.Bars, b => b.Bar == 32 && b.To == 22300);
+                Assert.Contains(line.Bars, b => b.Bar == 25 && b.From == 20900 && b.To == 24900);
+            });
+            Assert.Equal(39, type.Bars.Where(b => b.Bar == 32 && b.Length == 12000).Sum(b => b.PerPile));
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Severity == IssueSeverity.Warning);
+            Assert.Contains(type.Bars, b => b.Role == BarRole.Ring);
+            Assert.False(type.DrawingStops);
+            Assert.NotNull(SheetOf(type).Find(RebarXSheet2.ElevationId));
+        }
+
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - Tolerance, expected + Tolerance);
 
         // To within a millionth of a millimetre on paper.
@@ -535,13 +674,14 @@ namespace RebarX.UI.Tests.Drawing
         // A type built like P1 with the values a test changes: its diameter, its cage, its zones and its cap (75 mm
         // embedment, step 10's at docs/rebarx/pages/2026-12-18-drawing-sheet-by-sheet/build.py:79; 40 diameters' projection, :80).
         // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
+        // These sheet-fit fixtures need exactly the ordinary zone cuts, without optional lap details.
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
                                               RingZoneRow[] rings = null, double stock = 12000, double below = 0)
         {
             var project = new PileProject(
                 new PilePreferences(stock, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75, bottomCover: below,
-                                    maxLiftedCageLength: Example.AnyCage),
+                                    maxLiftedCageLength: Example.AnyCage, showLapSections: false),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
@@ -795,9 +935,45 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(callouts, l => Assert.True(l.Anchor.Y * 1000 >= -cage - 1, l.Text + " stands under the cage's foot."));
             double[] levels = callouts.Select(l => view.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
             Assert.All(levels.Zip(levels.Skip(1), (low, high) => high - low), gap => Assert.True(gap > 1.4 * RebarXSheet2.TextMm, "Two callouts' lines meet."));
-            double leader = view.Scene.Layers.Single(l => l.Id == "detail-box.toe").Primitives.OfType<Polyline>().Last().Points.Select(p => view.Transform.ToPaper(p).Y).Max();
             Assert.All(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.StartsWith("BOTTOM", StringComparison.Ordinal)),
-                       l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - leader) > RebarXSheet2.TextMm / 2, "The toe detail's leader runs through " + l.Text + "."));
+                       l => AssertClearOfToeLeader(view, l));
+        }
+
+        // The six multi-cage prints from #1874's third review, with the stock and the cap from each print.
+        [Theory]
+        [InlineData(800, 12000, null, BarPastSizeChange.Larger, 15000, 24, 32, 28000, 12, 32, 30000, 12, 25)] // y056
+        [InlineData(1500, 12000, null, BarPastSizeChange.Larger, 15000, 24, 32, 28000, 12, 32, 30000, 12, 25)] // y068
+        [InlineData(800, 9000, null, BarPastSizeChange.Smaller, 47000, 24, 32, 48000, 12, 25)] // y103
+        [InlineData(1500, 9000, null, BarPastSizeChange.Smaller, 47000, 24, 32, 48000, 12, 25)] // y115
+        [InlineData(800, 11500, null, BarPastSizeChange.Larger, 57000, 12, 40, 66000, 12, 40)] // q188
+        [InlineData(800, 12000, 2000, BarPastSizeChange.Larger, 14000, 6, 32, 45000, 6, 40, 48000, 6, 25)] // q216
+        public void Sheet2_BottomCover_ClearsTheToeLeaderOnSplitCages(int diameter, int stock, int? cap,
+                                                                      BarPastSizeChange past, params int[] zones)
+        {
+            int cage = zones[zones.Length - 3];
+            var main = Enumerable.Range(0, zones.Length / 3).Select(i => new LongitudinalZoneRow(i, "P1",
+                i == 0 ? 0 : zones[3 * i - 3], zones[3 * i], zones[3 * i + 1], zones[3 * i + 2], double.NaN));
+            var project = new PileProject(
+                new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 25, past, AddedBarsStart.OneLapAbove,
+                                    roundAsCode: true, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, main,
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000.0, cap: cap.HasValue ? "C" : null) },
+                cap.HasValue ? new[] { new PileCapRow(0, "C", cap.Value) } : null);
+            var type = PileSchedule.Build(project).Types.Single();
+            Assert.True(type.Cages.Count > 1);
+            var view = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.ElevationId));
+            var cover = Assert.Single(view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                                          .Where(l => l.Text == "BOTTOM COVER 100"));
+            AssertClearOfToeLeader(view, cover);
+        }
+
+        private static void AssertClearOfToeLeader(Viewport view, Label cover)
+        {
+            double leader = view.Scene.Layers.Single(l => l.Id == "detail-box.toe").Primitives.OfType<Polyline>().Last().Points.Select(p => view.Transform.ToPaper(p).Y).Max();
+            Assert.True(Math.Abs(view.Transform.ToPaper(cover.Anchor).Y - leader) > RebarXSheet2.TextMm / 2,
+                        "The toe detail's leader runs through " + cover.Text + ".");
         }
 
         [Fact]

@@ -472,12 +472,33 @@ namespace RebarX.UI.Tests
             Finding finding = Single(Covering(cage, table, length), PileRules.ZonesDoNotCover, title.Substring(0, 5));
 
             Assert.Equal(title, finding.Title);
-            // Zones past the cage are cut at its end and warn; zones that fall short of it are still an Error (#1839).
-            bool past = length > cage;
-            Assert.Equal(past ? "What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones." : "", finding.Detail ?? "");
-            Assert.Equal(past ? Severity.Warning : Severity.Error, finding.Severity);
+            string difference = Math.Abs(length - cage).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Contains(difference + (length > cage ? " mm past" : " mm short of") + " the cage bottom.", finding.Detail);
+            Assert.Contains("Either length could be wrong. Check Cage length in Pile types and Length in ", finding.Detail);
+            Assert.Equal(Severity.Warning, finding.Severity);
             // The words do not name the rule, so the Issues list's place line does.
             Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
+        }
+
+        [Fact]
+        public void ZoneWarning_keeps_different_toe_overruns_separate_for_equal_zone_lengths()
+        {
+            var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, "From top")),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 19000, 12, 25)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)));
+            var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == PileRules.ZonesDoNotCover).ToList();
+            Assert.Equal(2, warnings.Count);
+            Assert.Contains(warnings, f => f.Title.Contains("longitudinal") && f.Detail.Contains("extend 1,000 mm past the toe"));
+            Assert.Contains(warnings, f => f.Title.Contains("ring zones") && f.Detail.Contains("extend 75 mm past the toe"));
+        }
+
+        [Fact]
+        public void ZoneWarning_submillimetre_shortfall_keeps_the_correction()
+        {
+            var finding = Single(Covering(9000, PileTables.Longitudinal, 8999.75), PileRules.ZonesDoNotCover, "P1's longitudinal");
+            Assert.Contains("8,999.75 mm", finding.Title);
+            Assert.Contains("0.25 mm short", finding.Detail);
+            Assert.Contains("Length in Longitudinal zones", finding.Detail);
         }
 
         [Fact]
@@ -504,7 +525,7 @@ namespace RebarX.UI.Tests
             };
             Finding all = Single(Example.Workbook(Of(9000)), PileRules.ZonesDoNotCover);
             Assert.Equal("P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long.", all.Title);
-            Assert.Equal("What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones, Spiral zones and Ring zones.", all.Detail);
+            Assert.Equal("RebarX kept the zone lengths as entered, ending 8,991 mm past the cage bottom. Either length could be wrong. Check Cage length in Pile types and Length in Longitudinal zones, Spiral zones and Ring zones.", all.Detail);
             Assert.Equal(4, all.Subjects.Count);
 
             Assert.Equal(new[]
@@ -536,8 +557,8 @@ namespace RebarX.UI.Tests
             Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
 
             Assert.Equal("P1's longitudinal zones add up to 20,500 mm, but its cage is 18,000 mm long.", finding.Title);
-            Assert.StartsWith("What is past the cage is left out, as the bars end where it does.", finding.Detail);
-            Assert.Equal(finding.Detail.IndexOf("What is past", StringComparison.Ordinal), finding.Detail.LastIndexOf("What is past", StringComparison.Ordinal));
+            Assert.StartsWith("RebarX kept the zone lengths as entered, ending 2,500 mm past the cage bottom.", finding.Detail);
+            Assert.Equal(finding.Detail.IndexOf("RebarX kept", StringComparison.Ordinal), finding.Detail.LastIndexOf("RebarX kept", StringComparison.Ordinal));
         }
 
         [Fact]

@@ -7,24 +7,16 @@
 | Cage length | 9000 | **9** |
 | Zones | 9,000 mm | 9,000 mm, unchanged |
 
-## What the print shows
+## Expected result
 
-[before/](before/) is the print of 2026-12-23, with the code of main `57431699`. [now/](now/) is the print with #1839.
+RebarX keeps the 9,000 mm zones for all three types of steel. The schedule matches [case 01](../01-simple-pile/README.md), including the 1,000 mm projection on each H25 bar.
 
-The columns are in mm, so a 9 typed for 9 m is a 9 mm cage. Before #1839 RebarX refused it: three errors, no schedule and no sheet.
+- V-06 flags the 9 mm cage as shorter than the 1,200 mm diameter and suggests checking the units.
+- Z-01 reports the 8,991 mm difference. The window combines the three zone warnings into one finding with links to all four cells.
+- The spiral and rings have enough length for the first turn and ring, so Z-02 does not apply. [Case 18](../18-all-in-metres/README.md) covers zones entered as 9 mm too.
 
-Since #1839 a finding warns and the bars are still made. The zones are cut at the cage's end, 9 mm, and the schedule lists 12 bars of 1,025 mm: 9 mm and the 40Ø above the cut-off, up to 25 mm.
+Sheet 2 still has too little room for the labels of a 9 mm cage. The warnings page lists this pile type before those with sheets. The bar schedule remains available.
 
-**The user now reads what is wrong:**
+## Earlier prints
 
-- V-06: "P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types."
-- Z-01, once for the three bar types: "P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long. What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones, Spiral zones and Ring zones."
-- Z-02: "P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down." and the same for the rings. Both are on the Cage length cell, so the window shows them as one.
-
-**The sheet is still refused,** and no finding refuses it. The bars stand 1,000 mm above a 9 mm cage, and at the stretch that shows such a cage they pass the space sheet 2 has for the elevation. The window and the export say: "P1 has no Sheet 2: its Cage length, 9 mm, is too short to draw. Lengths are in mm." In a project with other pile types, the warnings page lists this one before those with sheets.
-
-The limit of V-06, a cage shorter than the pile's diameter, is this project's own. No code gives one.
-
-## Clauses that fail
-
-The two that fail are measured on the 9 mm cage, so they say nothing about the pile.
+[before/](before/) shows the original refusal. [now/](now/) at `6febfa19` shows the earlier behaviour that cut each zone at 9 mm.

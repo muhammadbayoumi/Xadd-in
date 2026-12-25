@@ -95,7 +95,7 @@ namespace RebarX.UI.Tests
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
-                                                          true, "BS 8666:2005", "Type", null, null);
+                                                          true, "BS 8666:2005", "Type", 0, null);
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()

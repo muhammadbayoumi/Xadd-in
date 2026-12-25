@@ -174,10 +174,9 @@ namespace mbi.rebarx.core
         public const string CageShorterThanDiameter = "V-06";
 
         /// <summary>
-        /// Z-01, Error: a bar type's zones leave part of the cage uncovered or overlap, until the owner answers (#1839);
-        /// a Warning where they run past the cage bottom, and are cut there (data:
-        /// problem = uncovered, overlap or beyond; from; to). One of the two checks the v0.1 draft lists (#231,
-        /// issuecomment-7507302329).
+        /// Z-01 warns when a role's zones end short of or past the cage. Keep the entered lengths (#1839).
+        /// Data gives the interval (from, to), problem = uncovered or beyond, and pastToe in mm where known.
+        /// Explicit spans that overlap or leave a gap before another zone are still an Error.
         /// </summary>
         public const string ZonesDoNotCover = "Z-01";
 
@@ -186,15 +185,16 @@ namespace mbi.rebarx.core
         public const string NoZones = "Z-02";
 
         /// <summary>
-        /// Z-03, Error: where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes on would
+        /// Z-03, Warning: where two neighbouring longitudinal zones meet and either bundles its bars, a bar that goes on would
         /// change its place, or the bar size changes (data: problem = places or size; from, where the zone below starts;
-        /// above and below, the two counts; aboveBundle and belowBundle, their bars per bundle). A bundle stands for one bar
-        /// (EN 1992-1-1 §8.9.1), so a bar that goes on stays in its bundle: the two zones have as many places, or only the
-        /// first bar of each bundle goes on. A size change laps every bar that goes on at one section, which a bundle's bars
-        /// are not (§8.9.3(3)) where more than one of them goes on; every size change at a bundle is refused, as a caution,
-        /// which #1579 puts to the owner. It stops the longitudinal bars' arrangement. The session's own rule (#1501).
+        /// above and below, the two counts; aboveBundle and belowBundle, their bars per bundle). Continuing bars keep
+        /// their places and lap at size changes. Spacing and physical clashes are checked separately (#1579).
         /// </summary>
         public const string BundleChange = "Z-03";
+
+        /// <summary>Z-04, Info: same-size bars continue through a short zone (#1618, #1716).
+        /// Data: type, from, to, typed count and actual count. The source is the zone's Count.</summary>
+        public const string BarsContinue = "Z-04";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -207,7 +207,7 @@ namespace mbi.rebarx.core
         /// blank's is (data: type, role, lap, stock, used; #1839). The bars are left out only where that cannot be cut. Or, in
         /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to keep each of its
         /// next laps a stagger or more below the lap of the bundle's first bar above it (data: bundle; stagger, the laps'
-        /// stagger, mm; #1501), so the bundle laps at one level.
+        /// stagger, mm; #1501), so the bars are cut without staggering. K-14 reports any actual shortfall.
         /// </summary>
         public const string LapTooLong = "K-01";
 
@@ -252,21 +252,21 @@ namespace mbi.rebarx.core
         public const string RunOverStock = "K-06";
 
         /// <summary>
-        /// K-07, Warning: a lap is blank and RebarX has no laps for the project's steel grade, so the blank laps are those of
+        /// K-07, Warning: the steel grade is unknown. Automatic development length and blank laps use
         /// 420 steel (data: grade, as typed; steel, the yield strength used, MPa; #1527).
         /// </summary>
         public const string SteelGradeUnknown = "K-07";
 
         /// <summary>
-        /// K-08, Warning: a lap is blank and the project's concrete grade cannot be used as it is (data: grade, as typed;
+        /// K-08, Warning: a lap or projection is blank and the concrete grade needs checking (data: grade, as typed;
         /// problem; concrete, the cylinder strength used, MPa). "unread": it gives no strength, or one over 100 MPa, so
-        /// the laps are those of 30 MPa. "low": it is under <see cref="LapGrades.LeastConcrete"/>, ACI 318-25's least (data
+        /// automatic lengths use 30 MPa. "low": it is under <see cref="LapGrades.LeastConcrete"/>, ACI 318-25's least (data
         /// also: least, that least; cube, whether one number was read as a cube's strength), and is used as read (#1800).
         /// </summary>
         public const string ConcreteGradeUnusable = "K-08";
 
         /// <summary>
-        /// K-09, Info: a lap is blank and the concrete grade is one number, which does not say whether it is a cylinder's or a
+        /// K-09, Info: a lap or projection is blank and the concrete grade is one number, which may be a cylinder's or a
         /// cube's strength: it is read as a cube's, the lower (data: grade, as typed; concrete, the cylinder strength used,
         /// MPa; the owner's answer on #1800).
         /// </summary>
@@ -293,6 +293,14 @@ namespace mbi.rebarx.core
         /// <see cref="CageKeys"/>: type; length; limit; from, to). The pile is still cut and drawn (#1222).
         /// </summary>
         public const string CageOverLimit = "K-12";
+
+        /// <summary>K-13, automatic projection above cut-off. The longest Ld, bar and grades used.
+        /// A warning when it reaches the top of the thinnest known cap, with its available depth.</summary>
+        public const string AutomaticProjection = "K-13";
+
+        /// <summary>K-14, Warning: the worst shortfall between finished lap starts on different bars of one
+        /// bundle. Depths, actual and required distances are in mm. Neither the schedule nor drawing is blocked.</summary>
+        public const string BundleStaggerShort = "K-14";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,

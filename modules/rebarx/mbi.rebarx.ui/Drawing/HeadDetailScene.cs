@@ -153,13 +153,15 @@ namespace mbi.rebarx.ui.drawing
             (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below);
             (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
+            var pieces = HeadPieces(type, bars);
             var layers = new List<Layer> { new Layer("head.concrete", PileRoles.Concrete, concrete, 0) };
             if (spiral.Count > 0) layers.Add(new Layer("head.spiral", PileRoles.Spiral, spiral, 1));
             if (rings.Count > 0) layers.Add(new Layer("head.ring", PileRoles.Ring, rings, 1));
-            foreach (IGrouping<double, (CageBar Bar, double X)> size in bars.GroupBy(b => b.Bar.Bar))
+            foreach (IGrouping<double, (CageBar Bar, double X)> size in pieces.GroupBy(b => b.Bar.Bar))
             {
                 string role = PileRoles.Bar(type, size.Key);
-                layers.Add(new Layer("head.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => Math.Round(b.X, 3)).Select(b => b.First()).Select(b =>
+                var visible = size.GroupBy(b => (Math.Round(b.X, 3), Math.Min(0, b.Bar.To))).Select(g => g.First());
+                layers.Add(new Layer("head.bar." + DetailParts.Length(size.Key), role, visible.Select(b =>
                     (Primitive)new Polyline(new EntityRef(PileEntities.Bar, b.Bar.Mark),
                                             new[] { paper.M(b.X, -b.Bar.From), paper.M(b.X, -Math.Min(b.Bar.To, plan.Below)) }, false,
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
@@ -170,7 +172,7 @@ namespace mbi.rebarx.ui.drawing
             var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit));
             notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
 
-            double projection = Projection(type);
+            double projection = Projection(pieces);
             if (type.Cap != null)
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
@@ -184,7 +186,7 @@ namespace mbi.rebarx.ui.drawing
             }
             if (projection > 0)
             {
-                (CageBar highest, double x) = bars.Where(b => -b.Bar.From >= projection - BarCutting.Tolerance).OrderBy(b => b.X).First();
+                (CageBar highest, double x) = pieces.Where(b => -b.Bar.From >= projection - BarCutting.Tolerance).OrderBy(b => b.X).First();
                 notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, projection / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
             }
             (string mark, double radius, double first) = FirstTie(type);
@@ -250,8 +252,26 @@ namespace mbi.rebarx.ui.drawing
             return bars > cap || type.Cap == null ? bars * exaggeration / ratio + 3 : cap * exaggeration / ratio;
         }
 
-        /// <summary>How far the bars at the cut-off stand up over it, mm: the furthest one's start, as the core cut it.</summary>
-        private static double Projection(PileTypeSchedule type) => Math.Max(0, -DetailParts.BarsAt(type, 0).Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+        // A lap can lie entirely above the cut-off. Draw the upper pieces on the same line, keeping the
+        // bar count and the callouts based on the section at the cut-off.
+        private static List<(CageBar Bar, double X)> HeadPieces(PileTypeSchedule type, List<(CageBar Bar, double X)> atCutOff)
+        {
+            var pieces = new List<(CageBar Bar, double X)>(atCutOff);
+            var positions = atCutOff.ToDictionary(b => b.Bar, b => b.X);
+            foreach (CageLine line in type.Lines)
+            {
+                if (!line.Bars.Any(b => b.To < 0)) continue;
+                var byRun = line.Bars.Where(positions.ContainsKey).ToDictionary(b => b.Run, b => positions[b]);
+                foreach (CageBar bar in line.Bars)
+                    if (bar.To < 0 && byRun.TryGetValue(bar.Run, out double x)) pieces.Add((bar, x));
+            }
+            return pieces;
+        }
+
+        private static double Projection(PileTypeSchedule type) => Projection(HeadPieces(type, DetailParts.BarsAt(type, 0)));
+
+        private static double Projection(IEnumerable<(CageBar Bar, double X)> pieces) =>
+            Math.Max(0, -pieces.Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
 
         // Whether the cap is drawn too thin at 1:ratio for PILE CAP on two lines, 11.4 mm of letters.
         private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && type.Cap.Thickness / ratio < 12;

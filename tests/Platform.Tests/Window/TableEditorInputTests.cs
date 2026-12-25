@@ -365,7 +365,7 @@ namespace Platform.Tests.Window
             With(editor =>
             {
                 editor.PrepareMenu(1);
-                Assert.Equal(new[] { "Delete row", "Show in sheet" }, editor.RowMenu.Items.Cast<ToolStripItem>().Select(i => i.Text));
+                Assert.Equal(new[] { "Delete row", "Show in sheet", "Unpin Pile" }, editor.RowMenu.Items.Cast<ToolStripItem>().Select(i => i.Text));
                 Assert.True(editor.RowMenu.Items.Cast<ToolStripItem>().All(i => i.Enabled));
                 editor.RowMenu.Items[0].PerformClick();
                 editor.RowMenu.Items[1].PerformClick();

@@ -647,7 +647,7 @@ namespace RebarX.UI.Tests
                 TableView page = Assert.Single(rig.Open(RebarXContent.PileTypesPage));
                 Assert.True(page.ShowsEmpty);
                 Assert.Contains("No pile types yet.", Descendants(page).OfType<Label>().Select(l => l.Text));
-                Assert.Equal(2, Descendants(page).OfType<Button>().Count(b => b.Text == "Add pile type"));
+                Assert.Single(Descendants(page).OfType<Button>(), b => b.Text == "Add pile type");
                 Assert.Equal(1, Grid(page).RowCount);
                 Assert.Equal("*", Grid(page).Rows[0].HeaderCell.Value);
             });

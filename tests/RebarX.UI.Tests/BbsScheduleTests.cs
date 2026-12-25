@@ -252,11 +252,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_stopped_by_two_rules_lists_them_in_the_order_of_the_core_issues()
         {
-            // P1 has no Diameter (V-01), and its spiral zone stops at 6000 of a 12000 cage (Z-01). P2 is whole.
+            // P1 has no Diameter (V-01), and its spiral zone has a gap at the top (Z-01). P2 is whole.
             PileSchedule schedule = Schedule(1,
                 new[] { new PileTypeRow(0, "P1", double.NaN, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 6000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
+                new[] { new SpiralZoneRow(0, "P1", 500, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
             string[] order = schedule.Issues.Where(i => i.Blocks.Count > 0).Select(i => i.RuleId).Distinct().ToArray();
             Assert.Equal(2, order.Length);

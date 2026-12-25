@@ -28,6 +28,33 @@ namespace RebarX.Core.Tests
             return input.WithLongitudinal(zones.Length > 0 ? zones : new double[] { 0, cage, 12, 25 });
         }
 
+        [Theory]
+        [InlineData(20, ProjectionUnit.BarDiameters, 40, 800)]
+        [InlineData(25, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(20, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(25, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(32, ProjectionUnit.Millimetres, 743, 743)]
+        [InlineData(25, ProjectionUnit.Millimetres, 0, 0)]
+        public void Projection_is_applied_before_cutting_in_the_selected_unit(double diameter, ProjectionUnit unit, double value, double expected)
+        {
+            Input pile = Pile(9000, zones: new double[] { 0, 9000, 12, diameter });
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: value, projectionUnit: unit);
+            var schedule = pile.Build();
+            Assert.Equal(-expected, schedule.Types.Single().Cages.First().From);
+            Assert.All(Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal), b => Assert.Equal(-expected, b.From));
+            Assert.Equal(9000 + System.Math.Ceiling(expected / 25) * 25, Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal).Single().Length);
+        }
+
+        [Fact]
+        public void A_fixed_projection_crosses_the_lift_limit_at_its_actual_length()
+        {
+            Input pile = Pile(11500);
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 500, projectionUnit: ProjectionUnit.Millimetres);
+            Assert.Single(pile.Build().Types.Single().Cages);
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 750, projectionUnit: ProjectionUnit.Millimetres);
+            Assert.Equal(2, pile.Build().Types.Single().Cages.Count);
+        }
+
         private static string[] Rows(PileSchedule schedule, BarRole role) =>
             Expect.Bars(schedule.Types[0], role).Select(b => b.PerPile + "x" + b.Length).ToArray();
 

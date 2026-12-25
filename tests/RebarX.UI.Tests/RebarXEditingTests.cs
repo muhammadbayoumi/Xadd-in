@@ -66,16 +66,15 @@ namespace RebarX.UI.Tests
                     TableView view = rig.Open(page).Single(v => Grid(v).Schema.TableId == table);
                     Assert.True(view.ShowsEmpty, table);
                     Assert.Contains(forP1.TryGetValue(table, out string named) ? named : empty, Descendants(view).OfType<Label>().Select(l => l.Text));
-                    // The Add above the grid, and the empty state's own, both say the table's words.
-                    Button[] buttons = Descendants(view).OfType<Button>().Where(b => b.Text == add).ToArray();
-                    Assert.Equal(2, buttons.Length);
-                    Assert.Single(buttons, b => b.Name == "table.add");
-                    // The «*» row is there, under the empty state.
+                    // One Add, above the grid (#1887), in the table's words.
+                    Button button = Assert.Single(Descendants(view).OfType<Button>(), b => b.Text == add);
+                    Assert.Equal("table.add", button.Name);
+                    // The «*» row is there, over the words.
                     Assert.Equal(1, Grid(view).RowCount);
                     Assert.Equal("*", Grid(view).Rows[0].HeaderCell.Value);
 
-                    // The empty state's Add makes a row: the empty state goes, and nothing is sent yet.
-                    Press(buttons.Single(b => b.Name != "table.add"));
+                    // Add makes a row: the empty state goes, and nothing is sent yet.
+                    Press(button);
                     Assert.False(view.ShowsEmpty, table);
                     Assert.Equal(2, Grid(view).RowCount);
                     Assert.True(Grid(view).EditorRows[0].IsNew);
@@ -162,6 +161,30 @@ namespace RebarX.UI.Tests
                 Application.DoEvents();
                 Assert.Equal(1, grid.RowCount);
                 Assert.Equal(CellValue.FromNumber(11000), rig.Content.Reads[RebarXTables.Settings].Snapshot.Rows[0][stock]);
+            });
+        }
+
+        [Fact]
+        public void Typing_a_projection_with_its_unit_warns_and_leaves_the_stored_number_unchanged()
+        {
+            var store = new Store();
+            store.Tables.SetCell(PileTables.Settings, Sheet.HeaderRow + 1, "Bar projection", CellValue.FromNumber(40));
+            With(store, rig =>
+            {
+                TableView settings = rig.Open(RebarXContent.SettingsPage).Single();
+                DataGridViewRow row = Descendants(settings).OfType<DataGridView>().Where(g => g != Grid(settings))
+                    .SelectMany(g => g.Rows.Cast<DataGridViewRow>()).Single(r => (string)r.Cells["Column"].Value == "Bar projection");
+                DataGridView grid = row.DataGridView;
+                grid.CurrentCell = row.Cells["Value"];
+                Assert.True(grid.BeginEdit(true));
+                grid.EditingControl.Text = "40d";
+                grid.NotifyCurrentCellDirty(true);
+                grid.CurrentCell = row.Cells["Unit"];
+                Assert.Same(row.Cells["Unit"], grid.CurrentCell);
+                Assert.Contains("Choose d or mm", row.Cells["Value"].ToolTipText);
+                Assert.Equal("40", row.Cells["Value"].Value);
+                Assert.Equal(CellValue.FromNumber(40), store.Tables.Read(RebarXTables.Settings).Snapshot.Rows[0]["Bar projection"]);
+                Assert.Equal(0, store.Tables.Calls);
             });
         }
 
@@ -518,18 +541,18 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void ReadOnlyTable_ItsEmptyStateAdd_AddsNothing()
+        public void ReadOnlyTable_ItsAdd_AddsNothing()
         {
-            // #1318's gate, tests SHOULD-4: the empty state's Add asks the view whether a row can be added now.
+            // #1318's gate, tests SHOULD-4: a table's Add asks the view whether a row can be added now.
             var store = new Store(PileTables.Caps);
             With(store, rig =>
             {
                 TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
-                Button empty = Descendants(caps).OfType<Button>().Single(b => b.Text == "Add pile cap" && b.Name != "table.add");
+                Button add = Descendants(caps).OfType<Button>().Single(b => b.Text == "Add pile cap");
                 Grid(caps).SetReadOnly("The workbook is read-only.");
                 Assert.Equal(0, Grid(caps).RowCount);
 
-                Press(empty);
+                Press(add);
                 Assert.Equal(0, Grid(caps).RowCount);
                 Assert.True(caps.ShowsEmpty);
                 Assert.Equal(0, store.Tables.Calls);
@@ -837,7 +860,7 @@ namespace RebarX.UI.Tests
         public bool WithoutDispatcher { get; set; }
 
         public IShellDispatcher Dispatcher => WithoutDispatcher ? null : this;
-        public IDialogs Dialogs => null;
+        public IDialogs Dialogs { get; set; }
         /// <summary>A context with no log, as the test host's is (#870 part 3's gate, SHOULD-1).</summary>
         public bool WithoutLog { get; set; }
 
