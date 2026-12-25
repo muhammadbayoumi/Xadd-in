@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<settings version="1">
+  <field id="joint" decision="D1.7" status="approved" label="Joint detail"
+         ifBlank="No default" source="Detail support" help="Select a detail to update the preview.">
+    <option id="lap" label="Lap" applicability="supported" />
+    <option id="turns" label="Closing turns" applicability="supported" />
+    <option id="both" label="Lap + closing turns" applicability="supported" />
+    <option id="mechanical" label="Mechanical" applicability="conditional" />
+    <option id="welded" label="Welded" applicability="conditional" />
+  </field>
+</settings>
