@@ -552,7 +552,7 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.BarPastSizeChange),
+                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.BarPastSizeChange),
                     H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                     H(PileTables.SpacerFewest), H(PileTables.SpacerSpacing),
                 }, Column(sections[1]));
@@ -648,6 +648,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.AddedBarsStart), "Default is the zone top. At lower cage start extends matching bars only." },
                     { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
                     { H(PileTables.StockLength), "The supplier" },
+                    { H(PileTables.MaxLiftedCageLength), "The crane; blank = the stock length" },
                     // #1132's: who decides, and what a blank takes.
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },

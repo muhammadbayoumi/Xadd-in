@@ -16,7 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- In RebarX, the pile head detail on sheet 2 is no longer smaller than the elevation: it takes the sheet's free room, and a very thick cap is drawn with a break line.
+- RebarX uses the free space on sheet 2 to enlarge the pile head detail and draws a break in a deep cap where needed. If a head or toe detail still needs a smaller scale than the elevation, the sheet prints and the warnings page gives both scales.
+- RebarX's Settings now have a Maximum lifted cage length: the longest cage the crane lifts. Leave it blank and RebarX takes the stock length.
 - In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. In a pile with bars in pairs or threes, the bars of a bundle lap level where two cages meet, so that each cage can be made alone, and stay staggered inside a cage. RebarX warns where that happens, and where a change of spiral size stands so close to a joint that its lap would pass it.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
 

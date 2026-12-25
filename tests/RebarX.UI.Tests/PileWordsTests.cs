@@ -179,12 +179,17 @@ namespace RebarX.UI.Tests
         }
 
         [Theory]
-        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 8,500 mm long.",
-                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.")]
-        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 2,000 mm long.",
-                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. The last one is mostly lap:"
-                    + " one cage in place of the last two would be 12,500 mm long.")]
-        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1 has a cage 10,000 mm long, more than the crane lifts, 8,000 mm.",
+        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1 is made in 2 cages, 12,000 and 8,500 mm long.",
+                    "With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has"
+                    + " its own spiral. If the crane lifts a longer or a shorter one, type its length there.")]
+        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1 is made in 2 cages, 12,000 and 2,000 mm long.",
+                    "With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has"
+                    + " its own spiral. The last one is mostly lap: one cage in place of the last two would be 12,500 mm long."
+                    + " If the crane lifts a longer or a shorter one, type its length there.")]
+        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 8,000 mm the crane lifts.",
+                    "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
+                    + " or for shorter bars Stock length in Settings.")]
+        [InlineData(9000, 9999.99, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 9,999.99 mm the crane lifts.",
                     "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
                     + " or for shorter bars Stock length in Settings.")]
         public void The_cages_a_pile_is_made_in_are_told_in_words(double length, double lifted, string rule, string title, string detail)
@@ -253,6 +258,39 @@ namespace RebarX.UI.Tests
             Assert.Contains("at least 2,995.2 mm", title);
             Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
             Assert.Contains("This warning alone does not prevent scheduling or drawing", detail);
+        }
+
+        /// <summary>With #1926's joint at 11,200 the next cage starts at 9,500. Both are exactly one stock bar.</summary>
+        [Fact]
+        public void The_new_joint_keeps_the_blank_limit_without_an_overlength_warning()
+        {
+            var pile = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, barPastSizeChange: BarPastSizeChange.Smaller),
+                                       new[] { new PileTypeRow(0, "P1", 1200, 100, 25500, 1) },
+                                       new[] { new LongitudinalZoneRow(0, "P1", 0, 9500, 8, 20), new LongitudinalZoneRow(1, "P1", 9500, 25500, 16, 32) },
+                                       new[] { new SpiralZoneRow(0, "P1", 0, 25500, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            PileSchedule schedule = PileSchedule.Build(pile);
+            Assert.Equal(new[] { (-800d, 11200d), (9500d, 21500d), (19580d, 25500d) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.CageOverLimit);
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.CageSplitByStock);
+        }
+
+        /// <summary>With the H32 bar projecting 1,280, the first cage reaches 30 mm past a stock bar. No crane limit was typed.</summary>
+        [Fact]
+        public void A_cage_past_a_blank_limit_is_told_against_the_stock_bar()
+        {
+            var pile = new PileProject(new PilePreferences(3000, 60, 48, 48, 100, projection: 40, bottomCover: 75, barPastSizeChange: BarPastSizeChange.Larger),
+                                       new[] { new PileTypeRow(0, "P1", 1200, 100, 2600, 1) },
+                                       new[] { new LongitudinalZoneRow(0, "P1", 0, 1750, 8, 20), new LongitudinalZoneRow(1, "P1", 1750, 2600, 16, 32) },
+                                       new[] { new SpiralZoneRow(0, "P1", 0, 2600, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            PileSchedule schedule = PileSchedule.Build(pile);
+            Assert.False(schedule.Types[0].DrawingStops);
+            Issue blank = schedule.Issues.Single(i => i.RuleId == PileRules.CageOverLimit);
+            Assert.Equal(IssueSeverity.Warning, blank.Severity);
+            Assert.Empty(blank.Blocks);
+            Assert.True(IssueWords.TryWord(blank, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's cage from \u22121,280 to 1,750 mm is 3,030 mm long, longer than the 3,000 mm stock bar.", title);
+            Assert.Equal("It is still made and drawn, as no bar is cut short to suit a cage. If the crane lifts it, type its length:"
+                         + " Maximum lifted cage length in Settings. For shorter bars, correct Stock length in Settings.", detail);
         }
 
         /// <summary>

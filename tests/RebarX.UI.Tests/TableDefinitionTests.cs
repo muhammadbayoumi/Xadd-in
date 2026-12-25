@@ -104,6 +104,7 @@ namespace RebarX.UI.Tests
                     "Bar projection unit | Choice | optional |  | d; mm",
                     "Maximum aggregate size | Number | optional | mm",
                     "Show lap sections | Boolean | optional | ",
+                    "Maximum lifted cage length | Number | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -227,7 +228,8 @@ namespace RebarX.UI.Tests
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.CheckedBy) + " and "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.ApprovedBy) + ". Each line of "
                     + RebarXTables.HeaderOf(PileTables.Settings, RebarXTables.Notes)
-                    + " prints as one note under the sheet's own notes. The CSL tubes run CSL tube projection above the cut-off, and the "
+                    + " prints as one note under the sheet's own notes. Maximum lifted cage length is the longest cage the crane "
+                    + "lifts; a blank one takes the Stock length. The CSL tubes run CSL tube projection above the cut-off, and the "
                     + "concrete is cast Over-casting above it. A blank CSL tube diameter, CSL tube projection, Minimum spacers per level, "
                     + "Maximum spacer level spacing, Over-casting, Position tolerance or Verticality tolerance takes the value a new project "
                     + "starts with. Units: millimetres; laps in bar diameters (d), bar projection in d or mm; 1:N for the verticality tolerance, "
@@ -297,9 +299,9 @@ namespace RebarX.UI.Tests
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
 
-        // #1222's two inputs the core holds before the workbook gives them: their Settings rows come in a PR of its own, which
-        // takes this list away.
-        private static readonly string[] NotReadYet = { PileTables.SpiralAtCageJoint, PileTables.MaxLiftedCageLength };
+        // #1222's choice of what joins two cages' spirals: its Settings row waits for sheet 2 to draw the closing turns (#1936),
+        // and takes this list away.
+        private static readonly string[] NotReadYet = { PileTables.SpiralAtCageJoint };
 
         [Fact]
         public void A_header_is_found_from_the_cores_names_and_nothing_else()
@@ -367,6 +369,7 @@ namespace RebarX.UI.Tests
                 CellValue.FromText("d"),
                 CellValue.Empty,   // Maximum aggregate size
                 CellValue.FromBoolean(true),   // Show lap sections
+                CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

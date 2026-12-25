@@ -309,6 +309,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(Detail(wide).Transform.Ratio > RebarXSheet2.ElevationRatioOf(wide));
         }
 
+        // #1893: two lines of toe callouts on a wide pile can require one scale step more.
+        [Fact]
+        public void The_scale_warning_also_names_a_smaller_toe()
+        {
+            var runs = Enumerable.Range(0, 5).Select(i =>
+                new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i % 2 == 0 ? 25 : 20)).ToArray();
+            PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
+            PlatformSheet sheet = Sheet(type);
+            Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Contains("head detail at 1:50 and the toe detail at 1:30", RebarXSheet2.ScaleWarning(type, sheet));
+        }
+
         private static PileTypeSchedule Wide()
             => RebarXSheet2Tests.Type(3000, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25), new LongitudinalZoneRow(1, "P1", 9000, 18000, 18, 25) },
                                       new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, null);
