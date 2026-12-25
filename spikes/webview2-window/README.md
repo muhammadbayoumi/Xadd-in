@@ -69,7 +69,7 @@ There is **one window for all open projects**, by the [owner's decision of 2026-
 
 - [x] Pass criteria written
 - [x] Machine checked
-- [ ] Owner's answer on the time limit. **Nothing is built before it**
+- [x] The owner agreed on 2026-12-25 («موافق»): at most 3 hours, starting after the weekly limit renews at 23:00 UTC. About one hour of it types on their PC, unlocked and with nobody using it. The test add-in's registration and trust entry are temporary. If an Excel is open at the start, the typing part waits for their answer
 - [ ] Test add-in and page
 - [ ] Checks 1 to 10
 - [ ] Registration removed and shown to be gone
