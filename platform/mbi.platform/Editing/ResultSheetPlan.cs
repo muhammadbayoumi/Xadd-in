@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform.hosting;
 
 namespace mbi.platform.editing
 {
@@ -60,7 +61,7 @@ namespace mbi.platform.editing
     public sealed class KeptTable
     {
         internal KeptTable(string name, string foundName, int oldHeaderRow, int oldLastRow,
-                           int newHeaderRow, int newLastRow, bool keepsTotalRow)
+                           int newHeaderRow, int newLastRow, bool keepsTotalRow, bool extended)
         {
             Name = name;
             FoundName = foundName;
@@ -69,7 +70,8 @@ namespace mbi.platform.editing
             NewHeaderRow = newHeaderRow;
             NewLastRow = newLastRow;
             KeepsTotalRow = keepsTotalRow;
-            ResizeBeforeRowChanges = !keepsTotalRow && newLastRow - newHeaderRow < oldLastRow - oldHeaderRow;
+            RestoreEmptyBody = extended;
+            ResizeBeforeRowChanges = !extended && !keepsTotalRow && newLastRow - newHeaderRow < oldLastRow - oldHeaderRow;
         }
 
         /// <summary>The module's name for it.</summary>
@@ -94,15 +96,19 @@ namespace mbi.platform.editing
         public int NewLastRow { get; }
 
         /// <summary>
-        /// Whether it shows a total row and the module's table has one. Its total row then stays on, and the row changes
+        /// Whether the previous and new results both have a total row. Its total row then stays on, and the row changes
         /// inside it, right above the total row, give it its new height: it is never resized. Excel leaves on, with no error,
         /// a total row that a formula elsewhere refers to, and turning one off moves the cells under it (#1767).
         /// </summary>
         public bool KeepsTotalRow { get; }
 
+        /// <summary>Resize to the original header and single empty body row before inserting rows, then to the final size.</summary>
+        public bool RestoreEmptyBody { get; }
+
         /// <summary>
         /// Whether it shrinks, and so is resized to its new height at its old header row before the row changes. One
-        /// that grows or keeps its height is resized after them, at its new place. Never true with <see cref="KeepsTotalRow"/>.
+        /// that grows, keeps its height or has extra rows beyond the stamp is resized after them, at its new place.
+        /// Never true with <see cref="KeepsTotalRow"/>.
         /// </summary>
         public bool ResizeBeforeRowChanges { get; }
     }
@@ -508,13 +514,14 @@ namespace mbi.platform.editing
     /// How a result sheet is written (design 4.6, rewrite rules 2 and 3): to which sheet; whether it is created; and, for
     /// a rewrite in place, the module's tables deleted first, the whole rows then inserted or deleted, and the tables
     /// kept and resized. After the row changes every kept table's header sits on its row in <see cref="Layout"/>, and
-    /// whatever lies under the old results lies under the new ones. The rows change in the gaps between the tables,
-    /// never through one (rule 3), except right above the total row of a table that keeps it
+    /// edits outside the inputs can be overwritten. The rows change in the gaps between the tables, in extra rows
+    /// absorbed below the old results, or right above the total row of a table that keeps it
     /// (<see cref="KeptTable.KeepsTotalRow"/>), as long as the host carries a rewrite in place out in this order:
     /// <list type="number">
     /// <item><description>rename the kept tables found under another name (<see cref="KeptTable.FoundName"/>);</description></item>
     /// <item><description>delete <see cref="TablesToDelete"/>;</description></item>
     /// <item><description>turn off the total row of every kept table without <see cref="KeptTable.KeepsTotalRow"/>;</description></item>
+    /// <item><description>restore the previous empty extent of a table Excel extended below the results;</description></item>
     /// <item><description>resize the kept tables that shrink (<see cref="KeptTable.ResizeBeforeRowChanges"/>);</description></item>
     /// <item><description>make <see cref="RowChanges"/>, in order;</description></item>
     /// <item><description>resize the other kept tables without <see cref="KeptTable.KeepsTotalRow"/>;</description></item>
@@ -620,6 +627,8 @@ namespace mbi.platform.editing
         /// Once the module's sheet is rewritten, a table of the module's on it that is not where the module wrote it, off
         /// column A, in the stamp's rows, out of the blocks' order or below the old results' last row, refuses
         /// <see cref="ResultSheetRefusalKind.TablesMoved"/> before any other refusal of the rewrite, whatever the user agreed.
+        /// When the stamp confirms the previous output was empty, the last table may have extra rows below the
+        /// stamped end if its header is still in place and its columns match.
         /// Before any plan is carried out, every name it gives a table is checked against the workbook's defined names, and
         /// a match refuses <see cref="ResultSheetRefusalKind.NameTaken"/>.
         /// </summary>
@@ -628,8 +637,10 @@ namespace mbi.platform.editing
         /// <param name="workbook">The workbook's sheets, tables and defined names.</param>
         /// <param name="inspect">Reads the sheet with a name, on Excel's thread; asked only for names in <see cref="WorkbookNames.SheetNames"/>, under their spelling there.</param>
         /// <param name="agreed">What the user agreed to, each lifting the refusal its member of <see cref="ResultSheetAgreements"/> names. Without an agreement, that refusal stands.</param>
+        /// <param name="hasher">Verifies a previous empty output. Without it a table beyond the stamp is refused.</param>
         public static ResultSheetPlan Plan(ResultStamp stamp, ResultSheet sheet, WorkbookNames workbook,
-                                           Func<string, ExistingSheet> inspect, ResultSheetAgreements agreed = ResultSheetAgreements.None)
+                                           Func<string, ExistingSheet> inspect, ResultSheetAgreements agreed = ResultSheetAgreements.None,
+                                           IContentHasher hasher = null)
         {
             if (stamp == null) throw new ArgumentNullException(nameof(stamp));
             if (sheet == null) throw new ArgumentNullException(nameof(sheet));
@@ -682,7 +693,7 @@ namespace mbi.platform.editing
                                                                          Enumerable.Empty<WorkbookTable>(), Enumerable.Empty<string>()));
                 }
 
-                ResultSheetPlan plan = Rewrite(sheet, layout, found, holderSpelling, !ExcelNames.Comparer.Equals(holderSpelling, sheet.Name), read, agreed);
+                ResultSheetPlan plan = Rewrite(sheet, layout, found, holderSpelling, !ExcelNames.Comparer.Equals(holderSpelling, sheet.Name), read, agreed, hasher);
                 return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
             }
 
@@ -700,7 +711,7 @@ namespace mbi.platform.editing
                 ResultStampRead read = ResultStampRead.TryRead(found.StampValue2, stamp.Title, out bool owned);
                 if (read != null || (owned && agreed.HasFlag(ResultSheetAgreements.RewriteUnreadableStamp)))
                 {
-                    ResultSheetPlan plan = Rewrite(sheet, layout, found, spelling, number > 1, read, agreed);
+                    ResultSheetPlan plan = Rewrite(sheet, layout, found, spelling, number > 1, read, agreed, hasher);
                     return plan.Refusal != null ? plan : CheckDefinedNames(sheet, layout, workbook, plan);
                 }
 
@@ -787,6 +798,21 @@ namespace mbi.platform.editing
             return false;
         }
 
+        // #1855: Excel can absorb text into a table or turn a formula into its total row. Current cells cannot tell
+        // whether the table was empty before the edit. Compare the stored output with one blank row per table.
+        private static bool WasEmpty(ResultSheet sheet, ResultStampRead stamp, IContentHasher hasher)
+        {
+            if (hasher == null) return false;
+            var empty = new List<ResultTableCells>();
+            foreach (ResultTable table in sheet.Tables)
+            {
+                var cells = new object[2, table.Columns.Count];
+                for (int c = 0; c < table.Columns.Count; c++) cells[0, c] = table.Columns[c].Header;
+                empty.Add(new ResultTableCells(table.Name, 2, table.Columns.Count, cells));
+            }
+            return ResultFingerprints.Of(empty, hasher) == stamp.OutputFingerprint;
+        }
+
         // The plan for rewriting the module's sheet in place, or a refusal: TablesMoved when a table of the module's is not
         // where the module wrote it, whatever the user agreed; UserTableAmongResults when a table of someone else's sits in
         // the rows the results fill; ColumnsDiffer or NoModuleTables when the user did not agree. Each block's table is the
@@ -794,7 +820,7 @@ namespace mbi.platform.editing
         // when it has the columns the module writes now. The rows are then inserted or deleted segment by segment from the
         // bottom up, so each change leaves the rows above it where they are, and the stamp's first seven rows never move.
         private static ResultSheetPlan Rewrite(ResultSheet sheet, ResultSheetLayout layout, ExistingSheet found, string sheetName,
-                                               bool diverted, ResultStampRead stamp, ResultSheetAgreements agreed)
+                                               bool diverted, ResultStampRead stamp, ResultSheetAgreements agreed, IContentHasher hasher)
         {
             var onSheet = found.Tables.ToDictionary(t => t.Name, ExcelNames.Comparer);
             var moduleNames = new HashSet<string>(ModuleNames(sheet), ExcelNames.Comparer);
@@ -829,17 +855,29 @@ namespace mbi.platform.editing
 
             // The tables the user moved, which nothing lifts: off column A, or in the stamp's rows; a block's table also
             // above the closest earlier block's table that was found and did not move, so out of the blocks' order, and not
-            // itself an earlier table for the next. Where the stamp read, a table below its results row moved too, since
-            // the module's last write ended there; a stamp that does not read says nothing about that row.
+            // itself an earlier table for the next. A table below the stamped end normally moved too.
             var moved = new HashSet<ExistingTable>();
+            ExistingTable extended = null;
             int stampRows = ResultStampRead.Rows;
             int above = stampRows;
             for (int i = 0; i < sheet.Blocks.Count; i++)
             {
                 ExistingTable old = oldOf[i];
                 if (old == null) continue;
-                if (old.FirstColumn != 1 || old.HeaderRow <= above || (stamp != null && old.LastRow > stamp.ResultsLastRow)) moved.Add(old);
-                else above = old.LastRow;
+                if (old.FirstColumn != 1 || old.HeaderRow <= above)
+                {
+                    moved.Add(old);
+                    continue;
+                }
+                if (stamp != null && old.LastRow > stamp.ResultsLastRow)
+                {
+                    if (i == oldOf.Length - 1 && old.HeaderRow + 1 == stamp.ResultsLastRow
+                        && !ColumnsChanged(old, sheet.Blocks[i].Table) && WasEmpty(sheet, stamp, hasher))
+                        extended = old;
+                    else moved.Add(old);
+                    continue;
+                }
+                above = old.LastRow;
             }
             foreach (ExistingTable old in dropped)
             {
@@ -872,7 +910,7 @@ namespace mbi.platform.editing
                 anchors.Add(new KeyValuePair<ExistingTable, ResultBlockLayout>(old, place));
                 widths.Add(table.Columns.Count);
                 kept.Add(new KeptTable(table.Name, old.Name, old.HeaderRow, old.LastRow, place.HeaderRow, place.LastRow,
-                                       old.ShowsTotalRow && place.TotalRow != 0));
+                                       old != extended && old.ShowsTotalRow && place.TotalRow != 0, old == extended));
             }
 
             // Deleted, each under its name on the sheet: the blocks' tables not kept, in the blocks' order; then every
@@ -918,21 +956,29 @@ namespace mbi.platform.editing
                                                                      changed.Select(t => new WorkbookTable(t.Name, sheetName)), Enumerable.Empty<string>()));
             }
 
-            // With nothing under the old results, rows added at their foot would move nothing.
-            bool nothingBelow = found.LastUsedRow <= oldEnd;
+            // An extension can share rows with a neighboring table. Leave its header below the new results
+            // or the next press would refuse UserTableAmongResults. Resize the extension after the inserts.
+            int foot = oldEnd;
+            if (extended != null)
+                foot = found.Tables.Where(t => t.HeaderRow > oldEnd).Select(t => t.HeaderRow - 1)
+                            .Append(extended.LastRow).Min();
+            bool nothingBelow = found.LastUsedRow <= foot;
             var changes = new List<RowChange>();
-            int lowerOld = oldEnd + 1, lowerNew = layout.LastRow + 1;
+            int lowerOld = foot + 1, lowerNew = layout.LastRow + 1;
             for (int k = anchors.Count - 1; k >= 0; k--)
             {
                 ExistingTable old = anchors[k].Key;
                 ResultBlockLayout place = anchors[k].Value;
                 int delta = (lowerNew - place.HeaderRow) - (lowerOld - old.HeaderRow);
+                // Resize releases surplus rows outside the stamp without deleting whole worksheet rows.
+                if (old == extended) delta = Math.Max(0, delta);
                 // A table that keeps its total row takes its own rows inside it, right above that row, and only the rest in the
                 // gap under it.
                 bool keepsTotalRow = kept[k].KeepsTotalRow;
                 int inside = keepsTotalRow ? (place.LastRow - place.HeaderRow) - (old.LastRow - old.HeaderRow) : 0;
                 delta -= inside;
-                if (delta > 0 && !(k == anchors.Count - 1 && nothingBelow)) changes.Add(RowChange.Insert(old.LastRow + 1, delta));
+                if (delta > 0 && !(k == anchors.Count - 1 && nothingBelow))
+                    changes.Add(RowChange.Insert((old == extended ? foot : old.LastRow) + 1, delta));
                 else if (delta < 0)
                     changes.Add(RowChange.Delete(keepsTotalRow ? old.LastRow + 1 : old.HeaderRow + place.LastRow - place.HeaderRow + 1, -delta));
                 if (inside > 0) changes.Add(RowChange.Insert(old.LastRow, inside));
