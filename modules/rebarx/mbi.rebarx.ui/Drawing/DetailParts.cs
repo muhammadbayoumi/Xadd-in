@@ -124,49 +124,37 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// The spiral's stretches between two depths, mm, as true helixes about x = 0 with the cut-off at y = 0
         /// (<see cref="Helix"/>): each half turn that ends inside, its front at the bar's width at the scale and its back
-        /// dashed; and each stretch's callout, its dots where a front half ends.
+        /// dashed; and each stretch's callout, its dots where a front half ends. With <paramref name="turns"/>, a callout also names
+        /// the extra turns drawn in its stretch.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Spiral(PileTypeSchedule type, Paper paper, double from, double to, bool turns = false)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
             foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                double radius = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value, end = Math.Min(bar.To, to) + BarCutting.Tolerance;
+                double dot = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
-                int turns = (int)Math.Floor((end - bar.From) / pitch) + 1;
-                if (turns < 1) continue;
-                (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -bar.From, pitch, turns);
-                for (int half = 0; half < 2 * turns; half++)
+                foreach (SpiralHalf half in SpiralWinding.Of(type, bar))
                 {
-                    double starts = bar.From + half * pitch / 2, ends = starts + pitch / 2;
-                    if (starts < from - BarCutting.Tolerance || ends > end) continue;
-                    bool isFront = half % 2 == 0;
-                    lines.Add(new Polyline(entity, (isFront ? front : back)[half / 2].Select(p => paper.M(p.X, p.Y)).ToArray(), false,
-                                           new StrokeStyle(PileRoles.Spiral, isFront ? LineKind.Solid : LineKind.Dashed,
-                                                           bar.Bar / paper.Ratio * (isFront ? 1 : Helix.BackShare), SizeUnit.Paper)));
-                    if (isFront) places.Add((-ends / paper.Ratio, -ends / paper.Ratio));
-                }
-                double dot = radius;
-                if (bar.To <= end)
-                {
-                    var last = Helix.LastPart(radius, bar.From, bar.To, pitch, type.Row.CageLength);
-                    if (last.Length > 0 && -last[0].Y >= from - BarCutting.Tolerance)
+                    if (half.From < from - BarCutting.Tolerance || half.To > to + BarCutting.Tolerance) continue;
+                    lines.Add(new Polyline(entity, half.Points.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
+                                           new StrokeStyle(PileRoles.Spiral, half.Front ? LineKind.Solid : LineKind.Dashed,
+                                                           bar.Bar / paper.Ratio * (half.Front ? 1 : Helix.BackShare), SizeUnit.Paper)));
+                    if (half.Front && (places.Count == 0 || half.Points.Last().X == dot))
                     {
-                        bool frontPart = last[0].X < 0;
-                        lines.Add(new Polyline(entity, last.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
-                                               new StrokeStyle(PileRoles.Spiral, frontPart ? LineKind.Solid : LineKind.Dashed,
-                                                               bar.Bar / paper.Ratio * (frontPart ? 1 : Helix.BackShare), SizeUnit.Paper)));
-                        if (places.Count == 0)
-                        {
-                            dot = last.Last().X;
-                            places.Add((-bar.To / paper.Ratio, -bar.To / paper.Ratio));
-                        }
+                        // A short stretch can show only a partial turn. Use its real end for the leader.
+                        dot = half.Points.Last().X;
+                        places.Add((-half.To / paper.Ratio, -half.To / paper.Ratio));
                     }
                 }
                 if (places.Count > 0)
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), dot / paper.Ratio, places));
+                {
+                    string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
+                                                   dot / paper.Ratio, places));
+                }
             }
             return (lines, callouts);
         }

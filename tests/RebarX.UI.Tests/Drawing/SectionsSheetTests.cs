@@ -163,7 +163,8 @@ namespace RebarX.UI.Tests.Drawing
                                                            new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) });
             IReadOnlyList<IReadOnlyList<DetailItem>> details = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(2, details[2].Count);
-            double last = DetailsScene.Height(type, details[2], 20) + 2 * 3;
+            // The spirals in one and a half turns, the last step before the details are left out.
+            double last = DetailsScene.Height(type, details[2].Select(i => i.With(3)).ToList(), 20) + 2 * 3;
             Assert.True(last > 150.25, last + " mm");
             double with = 114.25 + 2 * (2 + 150.25) + 2 + last;
             Assert.Equal("The spiral and ring details do not fit the middle column at 1:20 (" + with.ToString("0.##", CultureInfo.InvariantCulture)
@@ -299,7 +300,7 @@ namespace RebarX.UI.Tests.Drawing
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(new[] { 1, 1, 1, 2 }, assigned.Select(items => items.Count));
             double grown = SectionUnits.HeightWith(type, assigned[3], 10);
-            Assert.InRange(grown, 196.624 - 1e-3, 196.624 + 1e-3);
+            Assert.InRange(grown, 207.324 - 1e-3, 207.324 + 1e-3);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
@@ -316,20 +317,20 @@ namespace RebarX.UI.Tests.Drawing
         public void Sheet3_AUnitItsSpiralGrows_PushesTheNextUnitDownByItsGrownHeight()
         {
             // A spiral at a 300 mm pitch on an 800 mm pile: its detail, three turns of 30 mm and its two marks' labels, is
-            // 9 + 90 + 7 + 9.5 + 2 x 5.2 - 2 = 123.9 mm tall, 129.9 with its 3 mm above and below, and grows B's unit past the
-            // 30.25 + 80 = 110.25 mm of the others. The four stand in one column, 3 x 110.25 + 129.9 + 3 x 2 = 466.65 mm of the
+            // 9 + 5.5 + 90 + 7 + 9.5 + 2 x 5.2 - 2 = 129.4 mm tall with its splice's row, 135.4 with its 3 mm above and below, and grows B's unit past the
+            // 30.25 + 80 = 110.25 mm of the others. The four stand in one column, 3 x 110.25 + 135.4 + 3 x 2 = 472.15 mm of the
             // room's 574, and C starts B's grown height and 2 mm under B's top.
             PileTypeSchedule type = RebarXSheet2Tests.Type(800, 18000, TwoRuns(),
                 new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 300), Spiral(2, 15000, 18000, 100) });
-            Assert.InRange(SectionUnits.HeightWith(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[1], 10), 129.9 - 1e-6, 129.9 + 1e-6);
+            Assert.InRange(SectionUnits.HeightWith(type, RebarXSheet2.Assign(PileSections.CutsOf(type))[1], 10), 135.4 - 1e-6, 135.4 + 1e-6);
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
             // One column, 127.04 + 6 + 650 / 10 + 20 = 218.04 mm wide, centred in the room.
-            double left = 10 + (671 - 218.04) / 2, top = 584 - (574 - 466.65) / 2, b = top - 110.25 - 2;
+            double left = 10 + (671 - 218.04) / 2, top = 584 - (574 - 472.15) / 2, b = top - 110.25 - 2;
             Box(left, b - 110.25, left + 127.04, b, sections[1].Paper);
-            Box(left + 133.04, b - 129.9, left + 218.04, b, details[1].Paper);
-            Box(left, b - 129.9 - 2 - 110.25, left + 127.04, b - 129.9 - 2, sections[2].Paper);
+            Box(left + 133.04, b - 135.4, left + 218.04, b, details[1].Paper);
+            Box(left, b - 135.4 - 2 - 110.25, left + 127.04, b - 135.4 - 2, sections[2].Paper);
         }
 
         [Fact]
@@ -694,7 +695,10 @@ namespace RebarX.UI.Tests.Drawing
                 double centre = view.Transform.ToPaper(line.Anchor).Y;
                 Assert.True(centre - caption > RebarXSheet2.TextMm && centre - leader > RebarXSheet2.TextMm / 2, line.Text);
             });
-            Assert.Equal(new[] { -0.1375, -0.27, -0.425, -0.75, -0.7783, -1.0 }, lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
+            // Both ends now have a row. Each spiral points to a turn at its own pitch.
+            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, lines.Where(l => l.Text.StartsWith("+", StringComparison.Ordinal)).Select(l => l.Text));
+            Assert.Equal(new[] { -0.1951, -0.2234, -0.27, -0.425, -0.75, -0.7783, -0.9799, -1.0082 },
+                         lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
 
@@ -734,9 +738,9 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(1)]
         public void Sheet3_AGrownUnit_CountsAtItsGrownHeight_WhereTheColumnBreaks(int grown)
         {
-            // Five cuts of an 800 mm pile, one spiral zone at a 300 mm pitch: its unit grows to 129.9 mm (as in
+            // Five cuts of an 800 mm pile, one spiral zone at a 300 mm pitch: its unit grows to 135.4 mm (as in
             // Sheet3_AUnitItsSpiralGrows_PushesTheNextUnitDownByItsGrownHeight) and the others are 110.25. A to D take
-            // 3 x 110.25 + 129.9 + 3 x 2 = 466.65 mm of the room's 574, and E with its 2 mm would make 578.9, so E starts a
+            // 3 x 110.25 + 135.4 + 3 x 2 = 472.15 mm of the room's 574 (5.2 more where it is A, with the turns at the top), and E with its 2 mm would make 584.4, so E starts a
             // second column, whether the grown unit starts the first column (A) or stands in it (B). Counted at 110.25, the
             // grown unit would leave room for E, and the column would pass the frame.
             double[] pitches = { 100, 100 };
@@ -745,12 +749,13 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { Spiral(0, 0, 3000, pitches[0]), Spiral(1, 3000, 6000, pitches[1]), Spiral(2, 6000, 15000, 150), Spiral(3, 15000, 18000, 100) });
             IReadOnlyList<IReadOnlyList<DetailItem>> assigned = RebarXSheet2.Assign(PileSections.CutsOf(type));
             Assert.Equal(5, assigned.Count);
-            Assert.InRange(SectionUnits.HeightWith(type, assigned[grown], 10), 129.9 - 1e-6, 129.9 + 1e-6);
+            double turns = grown == 0 ? 5.2 : 0;
+            Assert.InRange(SectionUnits.HeightWith(type, assigned[grown], 10), 135.4 + turns - 1e-6, 135.4 + turns + 1e-6);
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             // Two columns, each 127.04 + 6 + 85 = 218.04 mm wide, take 442.08 mm of the room's 671; the first is the taller.
-            double left = 10 + (671 - 442.08) / 2, top = 584 - (574 - 466.65) / 2, second = left + 218.04 + 6;
+            double left = 10 + (671 - 442.08) / 2, top = 584 - (574 - 472.15 - turns) / 2, second = left + 218.04 + 6;
             Box(second, top - 110.25, second + 127.04, top, Named(sheet, "section-")[4].Paper);
         }
 
@@ -792,6 +797,24 @@ namespace RebarX.UI.Tests.Drawing
             double left = 10 + (671 - 215.54) / 2, top = 584 - (574 - 427) / 2.0;
             for (int i = 0; i < 4; i++)
                 Box(left, top - i * 107.25 - 105.25, left + 122.04, top - i * 107.25, sections[i].Paper);
+        }
+
+        // Six cuts of a 2650 mm pile, whose spirals' details at three turns pass the sheet even at 1:20: sheet 3 draws them in fewer
+        // turns, as sheet 2 does, and is not refused (#1892).
+        [Fact]
+        public void Sheet3_ShortOfRoom_DrawsItsSpiralsInFewerTurns()
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(2650, 18000,
+                Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", i * 3000, (i + 1) * 3000, 40 - i, 25)).ToArray(),
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 340), Spiral(2, 6000, 15000, 330), Spiral(3, 15000, 18000, 340) }, null,
+                Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 20, 2000)).ToArray());
+            Assert.Equal(6, PileSections.CutsOf(type).Count);
+            PlatformSheet sheet = Sheet3(type);
+            Near(20, RebarXSheet3.SectionRatioOf(type));
+            int[] halves = Named(sheet, "details-").SelectMany(v => v.Scene.Layers.Single(l => l.Id == "details").Primitives.OfType<Polyline>()
+                .GroupBy(l => l.Entity)).Where(g => g.Any(l => l.Stroke.Kind == LineKind.Dashed)).Select(g => g.Count() - 1).ToArray();
+            Assert.Equal(4, halves.Length);
+            Assert.All(halves, n => Assert.InRange(n, 3, 4));      // and the splice
         }
 
         [Fact]

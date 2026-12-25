@@ -65,6 +65,9 @@ namespace mbi.rebarx.ui.drawing
 
             /// <summary>How far the slot's foot stands under the cut-off, mm of paper.</summary>
             internal double Foot;
+
+            /// <summary>Whether the spiral's callout says its extra turns, on a line more.</summary>
+            internal bool Turns;
         }
 
         /// <summary>
@@ -77,9 +80,11 @@ namespace mbi.rebarx.ui.drawing
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
         {
             double[] kept = Kept(type);
-            return kept.Select(ratio => At(type, ratio, widthMm, heightMm)).FirstOrDefault(plan => plan != null)
+            Plan bare = kept.Select(ratio => At(type, ratio, widthMm, heightMm)).FirstOrDefault(plan => plan != null)
                    ?? kept.Reverse().Select(ratio => At(type, ratio, widthMm, heightMm, cut: true)).FirstOrDefault(plan => plan != null)
                    ?? Ratios.Select(ratio => At(type, ratio, widthMm, heightMm, last: ratio == Ratios[Ratios.Length - 1])).First(plan => plan != null);
+            // Name the turns at the chosen scale only if their row fits. Keep a whole cap whole.
+            return At(type, bare.Ratio, widthMm, heightMm, cut: bare.Cut > 0, turns: true) ?? bare;
         }
 
         /// <summary>
@@ -92,10 +97,15 @@ namespace mbi.rebarx.ui.drawing
             double levels = DetailParts.LevelsWidth(Levels(type, 1));
             foreach (double ratio in Kept(type))
             {
-                if (At(type, ratio, widthMm, heightMm) != null) yield break;
+                if (At(type, ratio, widthMm, heightMm, turns: true) != null) yield break;
                 double width = Math.Max(widthMm, LeftMm + 2 * LeastHalf(type, ratio) + levels);
-                Plan plan = width > mostWidth ? null : At(type, ratio, width, mostHeight);
-                if (plan != null) yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + TopMm));
+                if (width > mostWidth) continue;
+                // Try the extra row for the turns first, then the same scale without it.
+                foreach (bool turns in new[] { true, false })
+                {
+                    Plan plan = At(type, ratio, width, mostHeight, turns: turns);
+                    if (plan != null) yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + TopMm));
+                }
             }
             foreach (double ratio in Kept(type).Reverse())
             {
@@ -116,7 +126,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The plan at one scale, or null where the slot does not hold it. With cut, the cap's plain part gives what the height lacks.
         // The last scale is always taken.
-        private static Plan At(PileTypeSchedule type, double ratio, double widthMm, double heightMm, bool cut = false, bool last = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double widthMm, double heightMm, bool cut = false, bool last = false, bool turns = false)
         {
             double over = Over(type) / ratio;                            // mm of paper
             // The bars drawn are the first zone's: the detail stops where it does, or where the cage does with no main bars (#1839).
@@ -129,7 +139,7 @@ namespace mbi.rebarx.ui.drawing
             if (cut)
             {
                 // What the least of the pile and its callouts lack, out of what the cap has over the bars and PlainMm.
-                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutCount(type, ratio, least) - 1) * DetailParts.RowMm + 1) - heightMm;
+                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns) - 1) * DetailParts.RowMm + 1) - heightMm;
                 if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;
                 over -= taken;
             }
@@ -139,7 +149,7 @@ namespace mbi.rebarx.ui.drawing
             double drawn = least, callouts;
             for (int count = 0; ; )
             {
-                int now = CalloutCount(type, ratio, drawn);
+                int now = CalloutLines(type, ratio, drawn, turns);
                 callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
                 if (now == count) break;
                 count = now;
@@ -147,14 +157,14 @@ namespace mbi.rebarx.ui.drawing
             }
             double foot = Math.Max(drawn / ratio, callouts) + FootMm;
             if (foot + over + TopMm > heightMm + 1e-6 && !last) return null;
-            return new Plan { Ratio = ratio, Half = half, Below = drawn, Foot = foot, Cut = taken };
+            return new Plan { Ratio = ratio, Half = half, Below = drawn, Foot = foot, Cut = taken, Turns = turns };
         }
 
-        // How many callouts the detail has with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
-        private static int CalloutCount(PileTypeSchedule type, double ratio, double below)
+        // How many lines the detail's callouts take with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
+        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns)
         {
             var paper = new DetailParts.Paper(ratio);
-            return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below).Callouts.Count
+            return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
                    + DetailParts.BarsAt(type, 0).Select(b => b.Bar.Bar).Distinct().Count();
         }
 
@@ -214,7 +224,7 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below);
+            (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below, plan.Turns);
             (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
             var pieces = HeadPieces(type, bars);

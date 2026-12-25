@@ -105,17 +105,19 @@ namespace RebarX.Core.Tests
         [Theory]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR"
-                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.")]
+        [InlineData(9000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
+                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.")]
         [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.ClosingTurns,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
                     + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
                     + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND| THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
         [InlineData(9000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
-                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.")]
+                    "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.")]
         public void The_note_on_end_turns_says_what_the_spirals_do_at_a_joint(double cage, SpiralEndTurns ends, SpiralAtCageJoint joint, string note)
         {
             Input input = Pile(cage);

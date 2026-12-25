@@ -557,8 +557,8 @@ namespace RebarX.UI.Tests
         [InlineData(200, 1, "the References table")]
         [InlineData(1, 200, "Project notes in Settings")]
         [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
-        // 32 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
-        [InlineData(32, 37, "the References table or Project notes in Settings")]
+        // 31 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
+        [InlineData(31, 37, "the References table or Project notes in Settings")]
         [InlineData(100, 100, "the References table and Project notes in Settings")]
         public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
         {
@@ -899,7 +899,7 @@ namespace RebarX.UI.Tests
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
                 Assert.Equal("RebarX drew sheet 2 of pile type P4 without its spiral and ring details. The spiral and ring details do "
-                             + "not fit the middle column (622.34 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
+                             + "not fit the middle column (618.04 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
             }
         }
 

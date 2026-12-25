@@ -181,6 +181,9 @@ namespace mbi.rebarx.ui.drawing
         // 51 mm, "LAP 1400 mm (43.75d)" 50). On the other side the cap's words fit beside a pile of this width. The session's own (#1261); the elevation says it is not to scale.
         private const double WidestPileMm = 88;
 
+        /// <summary>The room a line of the elevation's callouts has beside the widest pile, mm of paper (<see cref="WidestPileMm"/>).</summary>
+        internal const double CalloutRoomMm = 55;
+
         /// <summary>
         /// The elevation's scale across on sheet 2, as 1:this: 1:<see cref="ElevationRatio"/>, unless that would draw the pile
         /// wider than its cap is drawn thick; then just small enough that the two are equal, max(20, D / t), t being the
@@ -535,6 +538,10 @@ namespace mbi.rebarx.ui.drawing
         }
 
         private static StrokeStyle Light(StrokeStyle stroke) => new StrokeStyle(stroke.Role, stroke.Kind, HelixMm, SizeUnit.Paper);
+
+        /// <summary>The details with every spiral's helix drawn in so many half turns (<see cref="DetailItem.HalfTurnSteps"/>).</summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> With(IReadOnlyList<IReadOnlyList<DetailItem>> details, int halves)
+            => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.With(halves)).ToList()).ToList();
 
         /// <summary>
         /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
@@ -895,7 +902,7 @@ namespace mbi.rebarx.ui.drawing
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
-            // beside them at 1:10; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // beside them at 1:10, the spirals in fewer turns where that makes them fit; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
@@ -922,9 +929,15 @@ namespace mbi.rebarx.ui.drawing
                 // heading: so no pile that printed is refused for its heading.
                 foreach ((bool heading, double ratio) in new[] { true, false }.SelectMany(h => SectionUnits.Ratios.Select(r => (h, r))))
                 {
-                    Layout with = OffTheMark(type, inside, aside => Place(type, cuts, details, ratio, inside, heading: heading, aside: aside));
-                    if ((refusal = with.Refusal(inside)) == null)
-                        return Roomier(with, type, inside, (head, aside) => Place(type, cuts, details, ratio, inside, heading: heading, aside: aside, head: head));
+                    Layout with = null;
+                    // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        var reduced = With(details, halves);
+                        with = OffTheMark(type, inside, aside => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside));
+                        if ((refusal = with.Refusal(inside)) == null)
+                            return Roomier(with, type, inside, (head, aside) => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside, head: head));
+                    }
                     if (details.All(items => items.Count == 0)) continue;
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and

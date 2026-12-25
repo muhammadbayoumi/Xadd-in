@@ -146,11 +146,15 @@ namespace mbi.rebarx.core
             string ends = turns > 0
                 ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH "
                 : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
+            // Sheet 2 spreads them, as turns that touch print as one thick line (#1892).
+            const string apart = " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.";
             const string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.";
             // Broken here, as the notes block holds about 100 characters on a line and does not wrap them.
             if (joint && closing == 0)
-                return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps };
+                return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps }
+                    .Concat(turns > 0 ? new[] { apart } : new string[0]);
             var lines = new List<string> { turns > 0 ? ends + "IS NOT AN END." : ends };
+            if (turns > 0) lines.Add(apart);
             if (!joint) return lines;
             lines.Add(" AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
                       + (preferences.SpiralLapsAtJoint ? "AND" : "WITH NO LAP."));

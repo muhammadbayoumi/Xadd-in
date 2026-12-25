@@ -181,7 +181,7 @@ namespace mbi.rebarx.ui.drawing
             // Read once for the type: the spiral's stretches, which its turns and its texts are both drawn from, and the cuts.
             IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
-            List<Primitive> turns = Turns(stretches, type);
+            List<Primitive> turns = Turns(stretches, type, exaggeration);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
             // The longitudinal bars, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
@@ -353,56 +353,34 @@ namespace mbi.rebarx.ui.drawing
         /// The spiral's half turns, stretch by stretch then half turn by half turn, each a half of the true helix
         /// (<see cref="Helix"/>; the owner's decision 1 on #1313, -7905884133: the spiral is drawn as it really is, in the
         /// elevation too, and a straight zigzag is not accepted). A stretch is wound on the circle of
-        /// <see cref="PileScenes.SpiralRadius"/>, at its true pitch, its first turn starting at the stretch's start: each turn's
+        /// <see cref="PileScenes.SpiralRadius"/>, at its true pitch, from the stretch's start: each turn's
         /// front half runs from the left of the pile to the right while the bar drops half a pitch, solid, and its back half
         /// returns behind it, dashed. A front half is drawn at the bar's width at the scale across (<see cref="SizeUnit.World"/>)
         /// and a back half at <see cref="Helix.BackShare"/> of it, as the spiral's detail draws its helix (s2:406,
-        /// <see cref="DetailsScene"/>). Draw complete half turns and, for a zone past the cage, its final partial turn.
+        /// <see cref="DetailsScene"/>). The spiral's two ends take their extra turns, flat and close together, and which half
+        /// turns are drawn is <see cref="SpiralWinding"/>'s (#1892).
         /// </summary>
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
-        private static List<Primitive> Turns(IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, PileTypeSchedule type)
+        /// <param name="exaggeration">The scene's vertical exaggeration.</param>
+        private static List<Primitive> Turns(IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, PileTypeSchedule type, double exaggeration)
         {
             var turns = new List<Primitive>();
             foreach (ScheduleBar stretch in stretches.Select(s => s.Bar))
             {
-                double radius = PileScenes.SpiralRadius(type, stretch);      // mm
-                double pitch = stretch.B.Value;                             // mm
-                int halves = Halves(stretch);
-                Point2[] last = Helix.LastPart(radius, stretch.From, stretch.To, pitch, type.Row.CageLength);
-                if (halves == 0 && last.Length == 0) continue;
-
-                // The helix in the model's mm, y up from the top of the cage, so a depth is drawn negative: whole turns, of which
-                // the halves the stretch holds are drawn, front and back in turn.
-                (IReadOnlyList<Point2[]> front, IReadOnlyList<Point2[]> back) = Helix.Of(-radius, radius, -stretch.From, pitch, Math.Max(1, (halves + 1) / 2));
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
                 var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar), SizeUnit.World);
                 var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar) * Helix.BackShare, SizeUnit.World);
-                for (int k = 0; k < halves + (last.Length > 0 ? 1 : 0); k++)
-                {
-                    Point2[] points = k == halves ? last : k % 2 == 0 ? front[k / 2] : back[k / 2];
-                    turns.Add(new Polyline(spiral, points.Select(p => new Point2(Metres(p.X), Metres(p.Y))).ToArray(), false,
-                                           k % 2 == 0 ? solid : dashed));
-                }
+                foreach (SpiralHalf half in Winding(type, stretch, exaggeration))
+                    turns.Add(new Polyline(spiral, half.Points.Select(p => new Point2(Metres(p.X), Metres(p.Y))).ToArray(), false, half.Front ? solid : dashed));
             }
 
             return turns;
         }
 
-        /// <summary>
-        /// How many of a stretch's half turns are drawn: each that ends no further than the stretch's end, within the core's
-        /// tolerance (<see cref="BarCutting.Tolerance"/>), so one that ends at the end in floating point is drawn and one that
-        /// would end past it is not (<see cref="Turns"/>). Half turn k ends half a pitch further down than it starts, at
-        /// k + 1 half pitches from the stretch's start; an even k is a front half, which ends on the helix's right edge.
-        /// </summary>
-        /// <param name="stretch">A spiral stretch (<see cref="PileScenes.SpiralStretches"/>), its pitch in B, mm.</param>
-        private static int Halves(ScheduleBar stretch)
-        {
-            double half = stretch.B.Value / 2;                          // mm
-            int halves = 0;
-            while (stretch.From + (halves + 1) * half <= stretch.To + BarCutting.Tolerance) halves++;
-            return halves;
-        }
+        // A stretch's half turns (SpiralWinding), its flat turns as far apart on the drawing as the bar's width makes them.
+        private static IReadOnlyList<SpiralHalf> Winding(PileTypeSchedule type, ScheduleBar stretch, double exaggeration)
+            => SpiralWinding.Of(type, stretch, 1 / exaggeration);
 
         /// <summary>
         /// Each cut's two marks at its depth (<see cref="PileSections.Cuts"/>), outside the pile's faces: from 12 to 4 of the
@@ -555,9 +533,9 @@ namespace mbi.rebarx.ui.drawing
         /// and tracks, anywhere along that bar. It would stand at the bar's middle in the outermost pattern and 0.3 of the
         /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines that hold the mark,
         /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
-        /// <item>a spiral stretch names its zone's marks (<see cref="CageZone.Marks"/>; <see cref="PileScenes.SpiralStretches"/>), and its
-        /// dot is on the helix's right edge, where a drawn front half ends (<see cref="Halves"/>), nearest the stretch's
-        /// middle. A stretch too short to hold a whole front half has no callout.</item>
+        /// <item>a spiral stretch names its zone's marks in its cage (<see cref="PileScenes.SpiralStretches"/>), and its
+        /// dot is on the helix's right edge, where a drawn front half ends (<see cref="Winding"/>), nearest the stretch's
+        /// middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
         /// <item>a ring zone names the marks of the rings the core placed in it (<see cref="CageZone.Marks"/>, #1532), so a
         /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the zone's spacing.
         /// Its dot is on one of those rings' right end, nearest the zone's middle. Every ring zone that holds a ring has one,
@@ -573,8 +551,6 @@ namespace mbi.rebarx.ui.drawing
         /// The cover to the spiral is called out too (#1412), «COVER 75», where the schedule has one: its dot is on the pile's
         /// right face, 750 mm over the cage's foot or at the middle of a shorter cage, or at the nearest depth the other callouts
         /// leave free, and a line runs from it in over the cover.
-        /// A spiral's «+1.5 TURNS AT TOP» line is not written here: #1374 brings the spiral's end turns, which the
-        /// schedule gives (<see cref="CageZone.TopTurns"/>, #1841), to sheet 2.
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
@@ -583,9 +559,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
         /// <param name="nameDown">Whether the pile's diameter, or a toe's range on two lines, stands right under the toe.</param>
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
-                                                double toe, double reach, double across, double down, bool nameDown)
+                                                double toe, double reach, double across, double down, bool nameDown, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             var callouts = new List<Callout>();
@@ -609,22 +586,14 @@ namespace mbi.rebarx.ui.drawing
 
             foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
             {
-                double radius = PileScenes.SpiralRadius(type, stretch), half = stretch.B.Value / 2;      // mm
-                var places = new List<(double First, double Last, double X)>();
-                for (int k = 0; k < Halves(stretch); k += 2)
-                {
-                    double at = stretch.From + (k + 1) * half;
-                    places.Add((at, at, radius));
-                }
-                if (places.Count == 0)
-                {
-                    var last = Helix.LastPart(radius, stretch.From, stretch.To, stretch.B.Value, type.Row.CageLength);
-                    if (last.Length == 0) continue;
-                    places.Add((stretch.To, stretch.To, last.Last().X));
-                }
+                SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
+                // It names the pitch, so it points at a turn that has it, where the stretch holds one.
+                (double First, double Last, double X)[] places = (front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch) : front)
+                    .Select(half => (half.To, half.To, half.Points.Last().X)).ToArray();
+                if (places.Length == 0) continue;
+                string name = BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
-                                         new[] { BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null) },
-                                         places.ToArray(), (stretch.From + stretch.To) / 2));
+                                         new[] { name }.Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
             foreach (RingZoneRow zone in type.RingZones)
@@ -679,7 +648,11 @@ namespace mbi.rebarx.ui.drawing
                 => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
                           bottomLimit, across, down, tight);
             List<Primitive> column = Column(false);
-            return column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack) ? Column(true) : column;
+            if (column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack))
+                column = Column(true);
+            // Keep the toe and the cover clear on a short cage. The spiral detail still says the extra turns.
+            return turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0)
+                ? Callouts(type, stretches, cuts, toe, reach, across, down, nameDown, false) : column;
         }
 
         /// <summary>
