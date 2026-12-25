@@ -16,4 +16,4 @@ By the owner's answer on #1839, the bars are drawn as the table says, with a War
 
 ## What the print shows
 
-[before/](before/), at main `45462443`: Z-01 is an Error, and there is no schedule and no sheet. The case fails until #1839's build.
+[before/](before/), at main `45462443`: Z-01 is an Error, and there is no schedule and no sheet. With #1839 the sheet shows the unreinforced gap in the main bars. The spiral and rings continue to 9,000 mm.

@@ -5,6 +5,7 @@ using System.Xml;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Platform.Tests.Drawing;
 using Xunit;
@@ -54,6 +55,232 @@ namespace RebarX.UI.Tests
             AssertDot(bars[4], 0.405, 0, 0.02, Bar1, "bar", "P1-01");
             AssertDot(bars[8], 0, -0.405, 0.02, Bar1, "bar", "P1-01");
             AssertDot(bars[12], -0.405, 0, 0.02, Bar1, "bar", "P1-01");
+        }
+
+        private static PileSchedule RisingCount(double spiralChange = 0, AddedBarsStart start = AddedBarsStart.OneLapAbove,
+                                               double minimum = 100, bool show = true)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 40, minimum, addedBarsStart: start, projection: 40, showLapSections: show),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, 18000, 14, 32) },
+                spiralChange > 0 ? new[] { new SpiralZoneRow(0, "P1", 0, spiralChange, 16, 150),
+                                           new SpiralZoneRow(1, "P1", spiralChange, 18000, 16, 125) }
+                                 : new[] { new SpiralZoneRow(0, "P1", 0, 18000, 16, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>());
+            return PileSchedule.Build(project);
+        }
+
+        private static double[] MeasuredGaps(Marker[] bars)
+        {
+            var ordered = bars.OrderBy(m => Math.Atan2(m.Point.Y, m.Point.X)).ToArray();
+            return ordered.Zip(ordered.Skip(1).Concat(ordered.Take(1)), (a, b) =>
+                1000 * (Math.Sqrt(Math.Pow(a.Point.X - b.Point.X, 2) + Math.Pow(a.Point.Y - b.Point.Y, 2)) - (a.Size + b.Size) / 2)).ToArray();
+        }
+
+        [Fact]
+        public void Lap_detail_shows_the_tightest_stretch_after_the_four_singles_start_without_a_short_bar()
+        {
+            var schedule = RisingCount(start: AddedBarsStart.AtZoneTop);
+            var type = Assert.Single(schedule.Types);
+            Assert.All(type.Lines.Skip(10), line =>
+            {
+                var bar = Assert.Single(line.Bars);
+                Assert.Equal(10000, bar.From);
+                Assert.Equal(18000, bar.To);
+            });
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(3, cuts.Count);
+            At(cuts, 0, "A", 5000);
+            var lap = At(cuts, 1, "B", 10360);
+            At(cuts, 2, "C", 14000);
+            var drawn = SectionScene.OnSheet(type, lap, 10, "v1");
+            var dots = Dots(drawn, "bar.1");
+            Assert.Equal(24, dots.Length);
+            var gaps = MeasuredGaps(dots);
+            Assert.Equal(10, gaps.Count(g => Math.Abs(g) < 1e-6));
+            var warning = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+            Assert.Equal(gaps.Where(g => g > 1e-6).Min(), double.Parse(warning.Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 6);
+            Assert.Contains(drawn.Layers.Single(l => l.Id == "title").Primitives.OfType<Label>(), l => l.Text.Contains("AT LAP"));
+        }
+
+        [Fact]
+        public void Lap_detail_does_not_duplicate_a_cut_in_a_zone_wholly_inside_the_lap()
+        {
+            var type = RisingCount(10720).Types.Single();
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(3, cuts.Count);
+            Assert.True(Assert.Single(cuts, c => c.At > 8800 && c.At < 10720).AtLap);
+            Assert.True(Assert.Single(PileSections.CutsOf(RisingCount(10720, show: false).Types.Single()),
+                c => c.At > 8800 && c.At < 10720).AtLap);
+        }
+
+        [Fact]
+        public void A_bundle_inheriting_uneven_places_checks_the_gap_drawn_between_pairs()
+        {
+            var schedule = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 10000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 10, 32), new LongitudinalZoneRow(1, "P1", 3000, 6000, 14, 32),
+                        new LongitudinalZoneRow(2, "P1", 6000, 10000, 28, 32, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10000, 16, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 10000, 20, 2000) }, Array.Empty<PileRow>()));
+            var type = schedule.Types.Single();
+            var cut = PileSections.CutsOf(type).Last();
+            var gaps = MeasuredGaps(Dots(SectionScene.Draw(type, cut, "v1"), "bar.1"));
+            Assert.Equal(14, gaps.Count(g => Math.Abs(g) < 1e-6));
+            double gap = gaps.Where(g => g > 1e-6).Min();
+            Assert.Equal(82.7, gap, 1);
+            Assert.Equal(gap, type.Zones[2].ClearSpacing.Value, 6);
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data["from"] == "6000");
+        }
+
+        private static PileTypeSchedule RiseThenFall(double stop)
+        {
+            return PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 10, 32), new LongitudinalZoneRow(1, "P1", 10000, stop, 14, 32),
+                        new LongitudinalZoneRow(2, "P1", stop, 18000, 10, 32) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 16, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>())).Types.Single();
+        }
+
+        [Fact]
+        public void Stopping_added_lines_later_keeps_the_earlier_lap_pairs_in_place()
+        {
+            var type = RiseThenFall(14000);
+            var cut = Assert.Single(PileSections.CutsOf(type), c => c.AtLap);
+            var bars = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
+            Assert.Equal(67.3, MeasuredGaps(bars).Where(g => g > 1e-6).Min(), 1);
+            // The detail collapses stock laps on a single run. Compare the four added lines
+            // with their positions at the same depth when they continue to the toe.
+            var control = RisingCount(start: AddedBarsStart.AtZoneTop).Types.Single();
+            double[] Added(PileTypeSchedule pile) => DetailParts.BarsAt(pile, cut.At)
+                .Where(b => b.Bar.From == 10000).Select(b => b.X).OrderBy(x => x).ToArray();
+            Assert.Equal(4, Added(control).Length);
+            Assert.Equal(Added(control), Added(type));
+        }
+
+        [Fact]
+        public void Toe_bars_that_reach_the_bottom_keep_their_section_coordinates()
+        {
+            var type = RiseThenFall(17600);
+            var bottom = Dots(SectionScene.Draw(type, PileSections.CutsOf(type).Last(), "v1"), "bar.1");
+            Scene toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
+            var bars = Layer(toe, "toe.bar.32").Primitives.OfType<Polyline>().Where(p => p.Points.Last().Y == -18);
+            Assert.Equal(bottom.Select(b => Math.Round(b.Point.X, 6)).Distinct().OrderBy(x => x),
+                         bars.Select(b => Math.Round(b.Points.Last().X, 6)).Distinct().OrderBy(x => x));
+        }
+
+        [Fact]
+        public void Close_lap_and_ordinary_letters_stay_legible_on_both_sides_of_the_elevation()
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10710, 10, 32), new LongitudinalZoneRow(1, "P1", 10710, 18000, 14, 32) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10800, 16, 150), new SpiralZoneRow(1, "P1", 10800, 18000, 16, 125) },
+                new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) }, Array.Empty<PileRow>())).Types.Single();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), up = RebarXSheet2.ElevationExaggeration(type);
+            Scene scene = ElevationScene.Draw(type, "v1", up, null, ratio);
+            var letters = Layer(scene, "annotation").Primitives.OfType<Label>().Where(l => l.Text == "B" || l.Text == "C").ToList();
+            Assert.Equal(4, letters.Count);
+            foreach (var side in letters.GroupBy(l => l.Alignment))
+                Assert.True((side.Max(t => t.Anchor.Y) - side.Min(t => t.Anchor.Y)) * 1000 * up / ratio >= 3.5);
+            foreach (double level in new[] { 10710d, 10800d })
+                Assert.All(letters, l => Assert.True(Math.Abs(l.Anchor.Y * 1000 + level) * up / ratio >= 3.5));
+            Assert.Equal(new[] { 10715d, 10755d }, PileSections.CutsOf(type).Skip(1).Take(2).Select(c => c.At));
+        }
+
+        [Fact]
+        public void A_forced_cut_before_added_bars_does_not_hide_the_tightest_lap_detail()
+        {
+            var type = RisingCount(9000, AddedBarsStart.AtZoneTop).Types.Single();
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(new[] { 4500d, 9500d, 10360d, 14000d }, cuts.Select(c => c.At));
+            var forced = At(cuts, 1, "B", 9500);
+            var detail = At(cuts, 2, "C", 10360);
+            Assert.True(forced.AtLap && detail.AtLap);
+            Assert.Equal(20, Dots(SectionScene.Draw(type, forced, "v1"), "bar.1").Length);
+            var markers = Dots(SectionScene.Draw(type, detail, "v1"), "bar.1");
+            Assert.Equal(24, markers.Length);
+            Assert.Equal(67.3, MeasuredGaps(markers).Where(g => g > 1e-6).Min(), 1);
+        }
+
+        [Theory]
+        [InlineData(AddedBarsStart.AtZoneTop, 40, true)]
+        [InlineData(AddedBarsStart.OneLapAbove, 40, false)]
+        [InlineData(AddedBarsStart.OneLapAbove, 100, true)]
+        public void Lap_detail_needs_a_change_in_places_or_a_spacing_warning(AddedBarsStart start, double minimum, bool detail)
+        {
+            var type = RisingCount(0, start, minimum).Types.Single();
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(detail ? 3 : 2, cuts.Count);
+            Assert.Equal(detail, cuts.Any(c => c.AtLap));
+            if (detail)
+            {
+                double at = start == AddedBarsStart.AtZoneTop ? 10360 : 9760;
+                Assert.Equal(at, Assert.Single(cuts, c => c.AtLap).At);
+                var elevation = ElevationScene.Draw(type, "v1");
+                var lines = Layer(elevation, "section-cut").Primitives.OfType<Polyline>();
+                Assert.Equal(2, lines.Count(p => p.Points.All(v => Math.Abs(v.Y + at / 1000) < 1e-8)));
+            }
+        }
+
+        [Fact]
+        public void A_section_inside_the_lap_matches_the_smallest_measured_gap_between_pairs()
+        {
+            var schedule = RisingCount(10720);
+            var type = schedule.Types.Single();
+            var cut = Assert.Single(PileSections.CutsOf(type), c => c.At == 10360);
+            var markers = Dots(SectionScene.Draw(type, cut, "v1"), "bar.1");
+            Assert.Equal(28, markers.Length);
+            double[] gaps = MeasuredGaps(markers);
+            Assert.Equal(14, gaps.Count(g => Math.Abs(g) < 1e-6));
+            Issue warning = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
+            Assert.Equal(gaps.Where(g => g > 1e-6).Min(), double.Parse(warning.Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 6);
+        }
+
+        [Fact]
+        public void Added_bars_keep_the_original_coordinates_and_the_drawn_clearance_matches_S01()
+        {
+            var type = RisingCount().Types.Single();
+            var cuts = Cuts(type);
+            Marker[] upper = Dots(SectionScene.Draw(type, At(cuts, 0, "A", 5000), "v1"), "bar.1");
+            Marker[] lower = Dots(SectionScene.Draw(type, At(cuts, 1, "B", 14000), "v1"), "bar.1");
+            Assert.Equal(10, upper.Length);
+            Assert.Equal(14, lower.Length);
+            foreach (Marker original in upper)
+                Assert.Contains(lower, m => Math.Abs(m.Point.X - original.Point.X) < 1e-8 && Math.Abs(m.Point.Y - original.Point.Y) < 1e-8);
+            // The four additions bisect separate gaps, alternately two and three spaces apart.
+            var angles = lower.Select(m => (Math.Atan2(m.Point.X, m.Point.Y) * 180 / Math.PI + 360) % 360);
+            Assert.Equal(new[] { 18, 90, 198, 270 }, angles.Select(a => (int)Math.Round(a)).Where(a => a % 36 != 0).OrderBy(a => a));
+            var gaps = MeasuredGaps(lower);
+            Assert.Equal(8, gaps.Count(g => Math.Round(g, 1) == 83.1));
+            Assert.Equal(6, gaps.Count(g => Math.Round(g, 1) == 195.4));
+            Assert.Equal(type.Zones[1].ClearSpacing.Value, gaps.Min(), 6);
+        }
+
+        [Theory]
+        [InlineData(Example.AnyCage, 4)]
+        [InlineData(double.NaN, 6)]
+        public void A_short_zone_keeps_the_third_bar_in_the_section_and_its_label(double limit, int barsAtEachPlace)
+        {
+            // #1716. Change the spiral pitch to take a section halfway through the short zone.
+            var project = new PileProject(
+                new PilePreferences(12000, 50, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
+                                    bundleLapStagger: BundleLapStagger.OneLap, maxLiftedCageLength: limit),
+                new[] { new PileTypeRow(0, "P1", 1600, 100, 23700, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10200, 39, 32, 3), new LongitudinalZoneRow(1, "P1", 10200, 11500, 26, 32, 2),
+                        new LongitudinalZoneRow(2, "P1", 11500, 23700, 39, 32, 3) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10200, 12, 150), new SpiralZoneRow(1, "P1", 10200, 11500, 12, 100),
+                        new SpiralZoneRow(2, "P1", 11500, 23700, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 23700, 20, 2000) }, Array.Empty<PileRow>());
+            var type = PileSchedule.Build(project).Types.Single();
+            var scene = SectionScene.Draw(type, At(Cuts(type), 1, "B", 10850), "v1");
+            // One stock lap in a single cage, or all three bars lapping at the joint, 10,400-12,000.
+            Assert.Equal(13 * barsAtEachPlace, Dots(scene, "bar.1").Length);
+            var label = scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>().Single();
+            Assert.Equal("13\u00D73H32", label.Text);
         }
 
         [Fact]
@@ -207,9 +434,12 @@ namespace RebarX.UI.Tests
         {
             // 12T20 over the first 6 m, then 16T25: the T25 lines start one lap above 6 m, at 5.00 m, so the rings
             // inside the T20, P1-07, end at 5.00 m and those inside the T25, P1-08, start there. Cut B falls at 5.00 m.
-            (PileTypeSchedule largerBelow, IReadOnlyList<SectionCut> belowCuts) = Sectioned(Schedule(Pile,
+            PileSchedule schedule = Schedule(Pile,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings));
+                new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings);
+            Assert.Equal(new[] { "S-01", "S-01" }, Cutting.ButNotices(schedule.Issues).Select(i => i.RuleId));
+            PileTypeSchedule largerBelow = Assert.Single(schedule.Types);
+            var belowCuts = Cuts(largerBelow);
             AssertCircle(Circle(SectionScene.Draw(largerBelow, At(belowCuts, 1, "B", 5000), "v1"), "ring"), 764 / 2000.0, PileRoles.Ring, 1.6,
                 "bar", "P1-08");
 
@@ -430,7 +660,8 @@ namespace RebarX.UI.Tests
         private static PileSchedule Schedule(PileTypeRow type, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
+                                                             maxLiftedCageLength: Example.AnyCage), new[] { type }, longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, toe), new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, toe) });
             return PileSchedule.Build(project);
         }

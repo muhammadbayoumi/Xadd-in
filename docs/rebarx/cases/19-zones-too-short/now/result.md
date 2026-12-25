@@ -1,25 +1,21 @@
-# 19-zones-too-short: printed by RebarX at `45462443`
+# 19-zones-too-short: printed by RebarX at `5566d11d`
 
-**Against expected.json: 58 differences**
+**Against expected.json: 54 differences**
 
 - refused sheets: expected [], got ['P1 - Sheet 2']
-- bar marks: expected ['P1-01', 'P1-02', 'P1-03', 'P1-04', 'P1-05', 'P1-06'], got []
-- P1-01 Bar mark: expected P1-01, got None
-- P1-01 Type and size: expected H25, got None
-- P1-01 No. of members: expected 4, got None
-- P1-01 No. in each: expected 12, got None
-- P1-01 Total no.: expected 48, got None
-- P1-01 Length: expected 7500, got None
-- P1-01 Shape code: expected 00, got None
-- P1-01 Mass: expected 1387.2, got None
-- P1-02 Bar mark: expected P1-02, got None
-- P1-02 Type and size: expected H20, got None
-- P1-02 No. of members: expected 4, got None
-- P1-02 No. in each: expected 12, got None
-- P1-02 Total no.: expected 48, got None
-- P1-02 Length: expected 3000, got None
-- P1-02 Shape code: expected 00, got None
-- P1-02 Mass: expected 355.1, got None
+- bar marks: expected ['P1-01', 'P1-02', 'P1-03', 'P1-04', 'P1-05', 'P1-06'], got ['P1-01', 'P1-02']
+- P1-01 Type and size: expected H25, got H12
+- P1-01 No. in each: expected 12, got 16
+- P1-01 Total no.: expected 48, got 64
+- P1-01 Length: expected 7500, got 12000
+- P1-01 Shape code: expected 00, got 77
+- P1-01 Mass: expected 1387.2, got 681.8
+- P1-02 Type and size: expected H20, got H12
+- P1-02 No. in each: expected 12, got 1
+- P1-02 Total no.: expected 48, got 4
+- P1-02 Length: expected 3000, got 11450
+- P1-02 Shape code: expected 00, got 77
+- P1-02 Mass: expected 355.1, got 40.7
 - P1-03 Bar mark: expected P1-03, got None
 - P1-03 Type and size: expected H12, got None
 - P1-03 No. of members: expected 4, got None
@@ -63,12 +59,12 @@
 
 ## Sheets
 
-- P1 - Sheet 2: refused, ArgumentException: The pile type has no notes: an Error stopped a bar type of it.
+- P1 - Sheet 2: refused, ArgumentException: The pile type has no notes: its drawing stops.
 Parameter name: type
 
 ## RebarX's findings
 
-- Error Z-01: Longitudinal zones cover 8 m of the 9 m cage.. 
+- Error Z-01: Longitudinal zones cover 8 m of the 9 m cage.
 
 ## Bar bending schedule
 
@@ -76,6 +72,8 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| P1 | P1-01 | H12 | 4 | 16 | 64 | 12000 | 77 | 1000 | 150 | 3.861605332 | 681.8 |
+| P1 | P1-02 | H12 | 4 | 1 | 4 | 11450 | 77 | 1000 | 150 | 3.684615088 | 40.7 |
 
 ## Clauses
 

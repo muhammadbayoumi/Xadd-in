@@ -87,16 +87,16 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_without_two_of_its_bars_lists_both_rules()
+        public void A_short_spiral_is_reported_but_only_missing_rings_are_left_out()
         {
             // P1's ring zone has no size (V-01), and its spiral zones cover 3000 of its 18000 mm cage (Z-01).
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot spiral = Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100));
 
             IReadOnlyList<string> lines = Lines(rings, spiral);
-            Assert.Contains("P1 is written without its spiral and rings: V-01, Z-01.", lines);
-            // Z-01 has words (#1769), and its line names the type and the rule, as the line above does.
-            Assert.Contains("RebarX_SpiralZones row 5, Length: P1 Z-01: Spiral zones cover 3 m of the 18 m cage", lines);
+            Assert.Contains("P1 is written without its rings: V-01.", lines);
+            Assert.Contains(lines, line => line.StartsWith("RebarX_SpiralZones row 5, Length: Spiral zones cover 3 m of the 18 m cage.")
+                                          && line.Contains("15,000 mm short of the cage bottom"));
         }
 
         [Fact]
@@ -165,7 +165,7 @@ namespace RebarX.UI.Tests
         public void A_missing_optional_column_counts_as_a_warning_on_its_column()
         {
             // The types table has no Pile count column.
-            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, new object[] { "Type", "Diameter", "Cover", "Cage length", "Bottom cover" },
+            TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, new object[] { "Type", "Diameter", "Cover", "Cage length", "Bottom cover", "CSL tube count", "Test pile" },
                                                   Sheet.Row("P1", 1200, 75, 18000));
 
             Assert.Equal(new[]
@@ -188,8 +188,9 @@ namespace RebarX.UI.Tests
         public void A_setting_that_is_replaced_names_both_values_and_leaves_every_type_complete()
         {
             // A stock length of 0 (V-01): 12000 is used (#1839).
-            TableSnapshot settings = Example.Settings(Sheet.Row(0, 60, 60, 60, 100, 75, "Larger", "One lap above",
-                                                                "Pair as one bar", "From top with bottom ring", "One and a half"));
+            object[] row = Example.SettingsRow();
+            row[0] = 0;
+            TableSnapshot settings = Example.Settings(row);
 
             Assert.Equal(new[]
             {
@@ -212,7 +213,7 @@ namespace RebarX.UI.Tests
 
             IReadOnlyList<string> lines = Lines(settings);
 
-            Assert.Contains(lines, l => l.Contains("Stock length is blank or not a number; 12,000 mm is used."));
+            Assert.Contains(lines, l => l.EndsWith(": Stock length is empty; 12,000 mm is used. Type it in Settings", StringComparison.Ordinal));
         }
 
         [Fact]
@@ -272,8 +273,9 @@ namespace RebarX.UI.Tests
         private const string ExampleLap = "RebarX_LongitudinalZones row 6, Length: " + ExampleLapWords;
 
         /// <summary>The example's cage split in two (K-11, #1222), under the cage's length.</summary>
-        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1's cage is made in 2, 12,000 and 7,500 mm long."
-                                           + " One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral";
+        private const string ExampleCage = "RebarX_PileTypes row 5, Cage length: P1 is made in 2 cages, 12,000 and 7,500 mm long."
+                                           + " With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm,"
+                                           + " and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there";
 
         private const string CountAdvice = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles";
 

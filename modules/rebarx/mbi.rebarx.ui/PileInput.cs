@@ -149,7 +149,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// Whether a platform finding is a Warning, as the platform decides it (<see cref="TableFindings.SeverityOf"/>, #853):
-        /// only a missing optional column is; every other finding is an Error.
+        /// includes a missing optional column and an invalid projection with a defined fallback.
         /// </summary>
         public static bool IsWarning(TableProblem problem) => TableFindings.SeverityOf(problem) == Severity.Warning;
 
@@ -186,15 +186,38 @@ namespace mbi.rebarx.ui
                     Option<BarShapeReference>(PileTables.BarShapeReference, setting),
                     Option<KeyPlanPiles>(PileTables.KeyPlanPiles, setting),
                     Number(setting(PileTables.Cover)),
-                    Number(setting(PileTables.Projection)),
+                    Projection(setting(PileTables.Projection)),
                     Number(setting(PileTables.Embedment)),
                     Number(setting(PileTables.BottomCover)),
                     barsPastZoneChange: Option<BarsPastZoneChange>(PileTables.BarsPastZoneChange, setting),
                     barsPastZoneChangeLength: Number(setting(PileTables.BarsPastZoneChangeLength)),
-                    bundleLapStagger: Option<BundleLapStagger>(PileTables.BundleLapStagger, setting)),
+                    bundleLapStagger: Option<BundleLapStagger>(PileTables.BundleLapStagger, setting),
+                    // #1132's inputs; a blank number takes the core's own default.
+                    cslTubeDiameter: Number(setting(PileTables.CslTubeDiameter)),
+                    cslAboveCutOff: Number(setting(PileTables.CslAboveCutOff)),
+                    spacerFewest: Number(setting(PileTables.SpacerFewest)),
+                    spacerSpacing: Number(setting(PileTables.SpacerSpacing)),
+                    overCasting: Number(setting(PileTables.OverCasting)),
+                    positionTolerance: Number(setting(PileTables.PositionTolerance)),
+                    verticalityTolerance: Number(setting(PileTables.VerticalityTolerance)),
+                    concreteGrade: Text(setting(PileTables.ConcreteGrade)),
+                    slump: Text(setting(PileTables.Slump)),
+                    concreteMethod: Text(setting(PileTables.ConcreteMethod)),
+                    concreteTests: Text(setting(PileTables.ConcreteTests)),
+                    steelGrade: Text(setting(PileTables.SteelGrade)),
+                    testPileTitle: Option<TestPileTitle>(PileTables.TestPileTitle, setting),
+                    settingOutPiles: Option<SettingOutPiles>(PileTables.SettingOutPiles, setting),
+                    coordinateGrid: Option<CoordinateGrid>(PileTables.CoordinateGrid, setting),
+                    projectionUnit: Option<ProjectionUnit>(PileTables.ProjectionUnit, setting),
+                    maxAggregateSize: Number(setting(PileTables.MaxAggregateSize)),
+                    showLapSections: Flag(PileTables.ShowLapSections, setting, blank: PilePreferences.DefaultShowLapSections)
+                                     ?? PilePreferences.DefaultShowLapSections,
+                    // The cages a long pile is made in (#1222): a blank length is the stock length.
+                    maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength))),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
-                    Optional(cell(PileTables.BottomCover)))),
+                    Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
+                    Option<TestPile>(PileTables.Types, PileTables.TestPile, cell))),
                 Zones(tables, PileTables.Longitudinal, before, (i, from, to, cell) => new LongitudinalZoneRow(i, Mark(cell(PileTables.Type)),
                     from, to, Number(cell(PileTables.Count)), Number(cell(PileTables.Bar)), Bundle(cell(PileTables.BarsPerBundle)))),
                 Zones(tables, PileTables.Spiral, before, (i, from, to, cell) => new SpiralZoneRow(i, Mark(cell(PileTables.Type)),
@@ -203,7 +226,8 @@ namespace mbi.rebarx.ui
                     from, to, Number(cell(PileTables.Bar)), Number(cell(PileTables.Spacing)))),
                 Map(tables, PileTables.Piles, (i, cell) => new PileRow(i, Mark(cell(PileTables.Pile)), Mark(cell(PileTables.Type)),
                     Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)),
-                    Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)))),
+                    Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)),
+                    Optional(cell(PileTables.Platform)))),
                 Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))));
 
             // Without a Settings row the cell is blank, which gives no notes.
@@ -272,7 +296,7 @@ namespace mbi.rebarx.ui
         /// A text cell of the sheet's blocks' tables, as Settings' text columns are read (<see cref="Mark"/>): a number as its
         /// text, an error as blank; then trimmed.
         /// </summary>
-        private static string Text(CellValue cell) => Mark(cell).Trim();
+        internal static string Text(CellValue cell) => Mark(cell).Trim();
 
         /// <summary>
         /// A revision's Date as the sheet prints it: a number is an OLE Automation date, as Excel keeps a date, printed
@@ -322,7 +346,9 @@ namespace mbi.rebarx.ui
 
             TableSchema schema = RebarXTables.Find(source.Table);
             if (schema == null) throw new KeyNotFoundException("RebarX has no table '" + source.Table + "'.");
-            string header = source.Column == null ? null : RebarXTables.HeaderOf(source.Table, source.Column);
+            // A column this build leaves out has no cell to name: its row stands for it.
+            string header = source.Column == null || RebarXTables.IsLeftOut(source.Table, source.Column)
+                ? null : RebarXTables.HeaderOf(source.Table, source.Column);
 
             TableSnapshot table;
             _tables.TryGetValue(schema.TableId, out table);
@@ -450,9 +476,14 @@ namespace mbi.rebarx.ui
             }
         }
 
-        private static CellValue Cell(RowSnapshot row, string table, string column) => row[RebarXTables.HeaderOf(table, column)];
+        // A column this build leaves out reads as blank, whatever a workbook made by a Developer build holds in it.
+        private static CellValue Cell(RowSnapshot row, string table, string column) =>
+            RebarXTables.IsLeftOut(table, column) ? CellValue.Empty : row[RebarXTables.HeaderOf(table, column)];
 
         private static double Number(CellValue cell) => cell.Kind == CellKind.Number ? cell.Number : double.NaN;
+
+        // A real blank requests Ld. A rejected text entry has its own warning and a zero fallback (#1900).
+        private static double Projection(CellValue cell) => cell.IsBlank ? double.NaN : cell.Kind == CellKind.Number ? cell.Number : 0;
 
         // Bars per bundle: a blank is single bars, which the core reads as NaN; a cell that is no number is 0, which V-01 refuses.
         private static double Bundle(CellValue cell) => cell.IsBlank ? double.NaN : cell.Kind == CellKind.Number ? cell.Number : 0;

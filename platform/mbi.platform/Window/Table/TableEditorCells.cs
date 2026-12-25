@@ -13,6 +13,18 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableTextCell : DataGridViewTextBoxCell
     {
+        protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                      DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                      DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                      DataGridViewPaintParts paintParts)
+        {
+            if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && DataGridView is TableEditor editor
+                && formattedValue is string text && rowIndex >= 0)
+                formattedValue = editor.KeyForPaint(this, text, cellStyle);
+            base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                       advancedBorderStyle, paintParts);
+        }
+
         /// <inheritdoc cref="TableCellWords.Shown"/>
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                     TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
@@ -23,7 +35,18 @@ namespace mbi.platform.window
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
-            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            Rectangle icon = base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            return editor == null ? icon : editor.SignBounds(icon);
+        }
+
+        /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                    DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                    bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            RingRoom.Take((DataGridView as TableEditor)?.RingRoomOf(this) ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                        singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
         }
 
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
@@ -46,6 +69,27 @@ namespace mbi.platform.window
                 get => TableCellWords.Value(Owner) ?? base.Value;
                 set { } // changes nothing: see TableCellWords.Value
             }
+        }
+    }
+
+    /// <summary>The room a selected cell's ring takes from the box a value is typed in (#1887).</summary>
+    internal static class RingRoom
+    {
+        /// <summary>
+        /// Takes <paramref name="room"/> off the cell the box is laid out in, and off the style's padding, so that the typed
+        /// value stands where the cell shows it.
+        /// </summary>
+        internal static void Take(Padding room, ref Rectangle cell, ref Rectangle clip, ref DataGridViewCellStyle style)
+        {
+            if (room == Padding.Empty) return;
+            cell = new Rectangle(cell.X + room.Left, cell.Y + room.Top, Math.Max(0, cell.Width - room.Horizontal), Math.Max(0, cell.Height - room.Vertical));
+            clip = Rectangle.Intersect(clip, cell);
+            Padding old = style.Padding;
+            style = new DataGridViewCellStyle(style)
+            {
+                Padding = new Padding(Math.Max(0, old.Left - room.Left), Math.Max(0, old.Top - room.Top),
+                                      Math.Max(0, old.Right - room.Right), Math.Max(0, old.Bottom - room.Bottom))
+            };
         }
     }
 
@@ -192,7 +236,18 @@ namespace mbi.platform.window
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
-            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            Rectangle icon = base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            return editor == null ? icon : editor.SignBounds(icon);
+        }
+
+        /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                    DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                    bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            RingRoom.Take((DataGridView as TableEditor)?.RingRoomOf(this) ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                        singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
         }
 
         /// <summary>Whether the cell shows Windows' drop-down arrow on the given row: always, or on the current cell only.</summary>
@@ -403,6 +458,29 @@ namespace mbi.platform.window
         {
             _textAtOpen = Text;
             base.OnDropDown(e);
+        }
+
+        // The drop-down is a separate native window. Reopen it to apply new colours and dimensions
+        // without treating a highlight as a pick, or moving the point Escape returns to.
+        internal void RestyleList(Action apply)
+        {
+            if (!IsHandleCreated || !DroppedDown)
+            {
+                apply();
+                return;
+            }
+            string original = _textAtOpen, text = Text;
+            int index = SelectedIndex, start = SelectionStart, length = SelectionLength;
+            bool typed = Typed;
+            DroppedDown = false;
+            apply();
+            if (IsDisposed || !Visible) return;
+            if (SelectedIndex != index) SelectedIndex = index;
+            if (Text != text) Text = text;
+            Select(start, length);
+            Typed = typed;
+            DroppedDown = true;
+            _textAtOpen = original;
         }
 
         /// <summary>

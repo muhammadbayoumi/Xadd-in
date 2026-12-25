@@ -96,6 +96,11 @@ namespace mbi.gallery
                 yield return Make(pack.Item1 + "-settings-blank-options", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: true))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-problems", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: false))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-long-text", () => Open(theme, Samples(all: true, settingsRows: SettingsLong())), RebarXContent.SettingsPage, after: ToEnd);
+                // A new project's row: its blank laps' Sources name B500B's lap; then #1132's rows of Design and code.
+                yield return Make(pack.Item1 + "-settings-new-project", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-grades", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToGrades);
+                // Detailing and fabrication from Stock length down: #1222's longest cage lifted.
+                yield return Make(pack.Item1 + "-settings-cages", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToCages);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
@@ -390,13 +395,31 @@ namespace mbi.gallery
                         form.Shown += (sender, e) => TypeFirstType(form, last == 2);
                     });
             }
+            // The first type with its Cage length still blank (#1916): the cursor on it, with nothing red; and the row left
+            // so, which is then one Error, on the Issues tab too.
+            foreach (bool left in new[] { false, true })
+            {
+                yield return new Scenario(Surface, pack + "-first-pile-" + (left ? "left" : "typing"), IssueSizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run, undoNotice: true), form => Found(form, left ? Severity.Error : Severity.Info),
+                    Markers, form =>
+                    {
+                        OpenIssues(form);
+                        Pick(form, RebarXContent.CagePage);
+                        form.Shown += (sender, e) => TypeFirstType(form, false, whole: false, stay: !left);
+                    });
+            }
         }
 
-        private static void TypeFirstType(Form form, bool goOn)
+        // The checks have run on what was typed: they found the blank cell, as an error or as information.
+        private static bool Found(Form form, Severity severity) =>
+            Checked(form) && Contents.TryGetValue(form, out RebarXContent content) && content.Findings.Current.Findings.Any(f => f.RuleId == TableRuleIds.MissingValue && f.Severity == severity);
+
+        private static void TypeFirstType(Form form, bool goOn, bool whole = true, bool stay = false)
         {
             Descendants(form).OfType<Button>().Single(b => b.Visible && b.Text == RebarXWords.Of(PileTables.Types).Add).PerformClick();
             TableEditor types = Descendants(form).OfType<TableEditor>().Single(g => g.Visible && g.Schema.TableId == PileTables.Types);
-            foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") })
+            foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") }
+                                                      .Take(whole ? 4 : 3))
             {
                 types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, column)];
                 if (!types.BeginEdit(true)) throw new InvalidOperationException("Pile types would not open the editor.");
@@ -404,7 +427,17 @@ namespace mbi.gallery
                 types.NotifyCurrentCellDirty(true);
                 if (!types.EndEdit()) throw new InvalidOperationException("Pile types would not take " + column + ".");
             }
-            ((TableView)types.Parent).GoToNewRowLine();
+            if (stay)
+            {
+                types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.CageLength)];
+                return;
+            }
+            // The first edit now uses the only «*» row. Let the table post its replacement before leaving
+            // the typed row, just as the message loop does between typing and moving to the next row.
+            Application.DoEvents();
+            var table = (TableView)types.Parent;
+            table.GoToNewRowLine();
+            if (!table.CursorOnNewRowLine) throw new InvalidOperationException("Pile types did not move to the next row.");
             if (!goOn) return;
             // The content follows the new type from its message queue first, as it has when a user presses.
             Application.DoEvents();
@@ -555,6 +588,32 @@ namespace mbi.gallery
                 if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.StockLength)) row[i] = CellValue.Empty;
             }
             return new[] { row };
+        }
+
+        // Settings' row as creation writes it.
+        private static IReadOnlyList<CellValue[]> SettingsNew()
+        {
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            return new[] { RebarXTables.Settings.Columns.Select(c => start[c.Header]).ToArray() };
+        }
+
+        // Concrete grade is the first of #1132's rows.
+        private static void ToGrades(Form form) => ToRow(form, "Design and code", PileTables.ConcreteGrade);
+
+        private static void ToCages(Form form) => ToRow(form, "Detailing and fabrication", PileTables.StockLength);
+
+        // Scrolls Settings' record until the column's row is its top row.
+        private static void ToRow(Form form, string section, string column)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            ScrollableControl record = Descendants(view).OfType<ScrollableControl>().Single(c => c.AutoScroll);
+            DataGridView grid = Descendants(view).OfType<DataGridView>().Single(g => g.AccessibleName == section);
+            string header = RebarXTables.HeaderOf(PileTables.Settings, column);
+            int row = grid.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Cells["Column"].Value == header).Index;
+            // Summed, as Windows gives no rectangle for a row out of sight.
+            int above = grid.ColumnHeadersHeight + grid.Rows.Cast<DataGridViewRow>().Take(row).Sum(r => r.Height);
+            int top = record.PointToClient(grid.PointToScreen(new System.Drawing.Point(0, above))).Y;
+            record.AutoScrollPosition = new System.Drawing.Point(0, top - record.AutoScrollPosition.Y);
         }
 
         // Settings with a long project title and notes on three lines (#1504): both wrap, and no column moves.

@@ -16,7 +16,7 @@ namespace Platform.Tests.Window
     /// <summary>
     /// The TableEditor's read view (W-S7 part 1b, #147): its columns and the × after the key, a read shown and found again,
     /// numbers in the column's format, derived and italic values, a choice cell, the ×'s request and words, the skeleton,
-    /// and the contrast-theme path. No window is shown: a form's handle is made, and nothing is drawn on screen.
+    /// and the contrast-theme path. The scrolling and selection tests need a laid-out grid.
     /// </summary>
     public class TableEditorReadViewTests
     {
@@ -83,6 +83,9 @@ namespace Platform.Tests.Window
 
             public void ClickCell(int column, int row) => OnCellContentClick(new DataGridViewCellEventArgs(column, row));
 
+            public void RightClickHeader(int column) =>
+                OnCellMouseUp(new DataGridViewCellMouseEventArgs(column, -1, 8, 8, new MouseEventArgs(MouseButtons.Right, 1, 8, 8, 0)));
+
             /// <summary>The tooltip Windows shows on a cell: the cell's own words, or <c>null</c> for none.</summary>
             public string Tip(int column, int row)
             {
@@ -102,6 +105,182 @@ namespace Platform.Tests.Window
 
         private static List<string> OnScreen(TableEditor editor) =>
             editor.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList();
+
+        // A long name was wider than the grid (#1850). A previously scrollable table then threw on Restore (#1859).
+        [Theory]
+        [InlineData(600, 144, 45, false)]
+        [InlineData(600, 144, 45, true)]
+        [InlineData(900, 96, 300, false)]
+        [InlineData(900, 96, 300, true)]
+        public void A_long_pile_key_leaves_room_to_scroll_and_read_again(int width, int dpi, int length, bool shortFirst)
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, ClientSize = new Size(width, 360) })
+                using (var grid = new TestEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight)) { Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(grid);
+                    form.Show();
+                    grid.ApplyDpi(dpi);
+                    string name = new string('W', length - 4) + "0142";
+                    TableSnapshot data = Read(Piles, new[] { T(name), T("P1"), N(512340.5), N(12) });
+                    grid.Bind(shortFirst ? PilesRead() : data);
+                    grid.Bind(data);
+                    Assert.True(grid.Columns["Pile"].Frozen);
+                    Assert.InRange(grid.Columns["Pile"].Width, 1, grid.ClientSize.Width * 3 / 10);
+                    Assert.Equal(name, grid.Shows(0, "Pile"));
+                    grid.CurrentCell = grid.Rows[0].Cells["Length"];
+                    Assert.True(grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, 0, true).Width > 0);
+                    Assert.Empty(grid.DataErrors);
+                }
+            });
+        }
+
+        [Fact]
+        public void The_selected_pile_is_shown_whole_and_only_the_painted_name_is_shortened()
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, ClientSize = new Size(600, 360) })
+                using (var table = new TableView(Piles, WindowTheme.From(PackRegistry.ClayLight), 144, null) { Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(table);
+                    form.Show();
+                    const string name = "TOWER-A-NORTH-FOUNDATION-PILE-GROUP-03-P-0142";
+                    string other = new string('W', 296) + "0143";
+                    table.Bind(Read(Piles,
+                        new[] { T(name), T("P1"), N(12), N(7) },
+                        new[] { T(other), T("P2"), N(14), N(9) },
+                        new[] { T("P-3"), T("P1"), N(16), N(12) }));
+                    TableEditor grid = table.Editor;
+                    DataGridViewCell pile = grid.Rows[0].Cells["Pile"];
+                    grid.CurrentCell = pile;
+                    Application.DoEvents();
+                    string painted = grid.KeyForPaint(pile, name, pile.InheritedStyle);
+                    Assert.StartsWith("T", painted);
+                    Assert.Contains("…", painted);
+                    Assert.EndsWith("0142", painted);
+                    Assert.Equal(name, pile.FormattedValue);
+                    Assert.Equal(name, pile.AccessibilityObject.Value);
+                    Assert.Equal(name, grid.GetClipboardContent().GetText());
+                    Assert.True(grid.BeginEdit(false));
+                    Assert.Equal(name, grid.EditingControl.Text);
+                    grid.CancelEdit();
+                    TextBox full = table.Controls.OfType<TextBox>().Single(t => t.Visible);
+                    Assert.True(full.ReadOnly);
+                    Assert.Equal(name, full.Text);
+                    Assert.True(full.Top >= grid.Bottom);
+                    grid.CurrentCell = grid.Rows[1].Cells["Length"];
+                    Application.DoEvents();
+                    Assert.Equal(other, full.Text);
+                    Assert.True(full.Bottom <= table.ClientSize.Height);
+                    Assert.True(full.GetLineFromCharIndex(other.Length - 1) > 0);
+                    Assert.True(grid.CurrentRow.Displayed);
+                    Assert.Equal(ScrollBars.Vertical, full.ScrollBars);
+                    table.ApplyDpi(96);
+                    table.ApplyTheme(WindowTheme.From(PackRegistry.ClayDark));
+                    Application.DoEvents();
+                    Assert.Equal(other, full.Text);
+                    grid.CurrentCell = grid.Rows[2].Cells["Type"];
+                    Application.DoEvents();
+                    Assert.False(full.Visible);
+                    table.Bind(PilesRead());
+                    Application.DoEvents();
+                    Assert.False(full.Visible);
+                }
+            });
+        }
+
+        [Fact]
+        public void Pinning_is_reversible_and_the_view_keeps_the_scroll_position_when_read_again()
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, ClientSize = new Size(260, 320) })
+                using (var grid = new TestEditor(Piles, TableEditorColours.From(PackRegistry.ClayLight)) { Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(grid);
+                    form.Show();
+                    grid.ApplyDpi(144);
+                    TableSnapshot data = Read(Piles, new[] { T(new string('W', 300)), T("P1"), N(512340.5), N(12) });
+                    grid.Bind(data);
+                    var key = grid.Columns["Pile"];
+                    grid.CurrentCell = grid.Rows[0].Cells["Length"];
+                    int first = grid.FirstDisplayedScrollingColumnIndex;
+                    Assert.True(first > grid.Columns["Type"].Index);
+                    grid.Bind(data);
+                    Assert.Equal(first, grid.FirstDisplayedScrollingColumnIndex);
+                    Assert.True(grid.PrepareMenu(0));
+                    ToolStripItem pin = grid.RowMenu.Items[2];
+                    Assert.Equal("Unpin Pile", pin.Text);
+                    pin.PerformClick();
+                    Assert.False(key.Frozen);
+                    grid.Bind(data);
+                    Assert.False(key.Frozen);
+                    grid.CurrentCell = grid.Rows[0].Cells["Length"];
+                    Assert.True(grid.PrepareMenu(0));
+                    Assert.Equal("Pin Pile", pin.Text);
+                    pin.PerformClick();
+                    Assert.True(key.Frozen);
+                    Assert.Same(grid.Rows[0].Cells["Length"], grid.CurrentCell);
+                    Assert.True(grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, 0, true).Width > 0);
+                    Assert.True(grid.GetCellDisplayRectangle(key.Index, 0, true).Width > 0);
+                    form.ClientSize = new Size(900, 320);
+                    Assert.Equal(270, key.Width);
+                    form.ClientSize = new Size(500, 320);
+                    Assert.Equal(150, key.Width);
+                    key.Width = 750;
+                    Assert.Equal(150, key.Width);
+                    Assert.Empty(grid.DataErrors);
+                }
+            });
+        }
+
+        [Fact]
+        public void Composite_keys_share_the_budget_and_the_header_menu_works_before_the_first_row()
+        {
+            var piles = new TableSchema("groups", "Groups", new[] { "Group", "Pile" }, new[]
+            {
+                new ColumnSpec("Group", ColumnType.Text, true),
+                new ColumnSpec("Pile", ColumnType.Text, true),
+                new ColumnSpec("Length", ColumnType.Number, false)
+            }, new TableSheetLayout("Groups"));
+            Sta.Run(() =>
+            {
+                using (var form = new Form { ShowInTaskbar = false, ClientSize = new Size(600, 360) })
+                using (var grid = new TestEditor(piles, TableEditorColours.From(PackRegistry.ClayLight)) { Dock = DockStyle.Fill })
+                {
+                    form.Controls.Add(grid);
+                    form.Show();
+                    grid.ShowsRowMarks = true;
+                    grid.RightClickHeader(0);
+                    var pin = Assert.Single(grid.RowMenu.Items.Cast<ToolStripItem>().Where(i => i.Available));
+                    Assert.Equal("Unpin Group, Pile", pin.Text);
+                    pin.PerformClick();
+                    grid.RowMenu.Close();
+                    string longKey = new string('W', 300);
+                    TableSnapshot data = Read(piles, new[] { T(longKey), T(longKey), N(12) });
+                    grid.Bind(data);
+                    var group = grid.Columns["Group"];
+                    var pile = grid.Columns["Pile"];
+                    Assert.False(group.Frozen || pile.Frozen);
+                    grid.ApplyDpi(144);
+                    Assert.Equal((grid.ClientSize.Width - grid.RowHeadersWidth) * 3 / 10, group.Width + pile.Width);
+                    Assert.True(grid.PrepareMenu(0));
+                    Assert.All(grid.RowMenu.Items.Cast<ToolStripItem>(), item => Assert.True(item.Available));
+                    pin.PerformClick();
+                    Assert.True(group.Frozen && pile.Frozen);
+                    // A docked grid can briefly be narrower than its row header during layout.
+                    grid.Dock = DockStyle.None;
+                    grid.Width = grid.RowHeadersWidth - 1;
+                    grid.Bind(data);
+                    grid.Width = 600;
+                    grid.CurrentCell = grid.Rows[0].Cells["Length"];
+                    Assert.True(grid.GetCellDisplayRectangle(grid.CurrentCell.ColumnIndex, 0, true).Width > 0);
+                    Assert.Empty(grid.DataErrors);
+                }
+            });
+        }
 
         [Fact]
         public void The_delete_column_stands_at_the_row_s_end_and_the_key_stays_in_view()
@@ -362,7 +541,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(light.Foreground, editor.DefaultCellStyle.ForeColor);
                 Assert.False(editor.EnableHeadersVisualStyles);
                 Assert.Equal(light.HeaderBack.Value, editor.ColumnHeadersDefaultCellStyle.BackColor);
-                Assert.Equal(SystemColors.Highlight, editor.DefaultCellStyle.SelectionBackColor);
+                Assert.Equal(light.SelectionFill.Value, editor.DefaultCellStyle.SelectionBackColor);
 
                 TableEditorColours dark = TableEditorColours.From(PackRegistry.ClayDark);
                 editor.Colours = dark;

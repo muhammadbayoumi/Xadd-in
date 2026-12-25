@@ -133,7 +133,7 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<DetailCallout>();
             foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                double radius = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value;
+                double dot = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
                 foreach (SpiralHalf half in SpiralWinding.Of(type, bar))
@@ -142,13 +142,18 @@ namespace mbi.rebarx.ui.drawing
                     lines.Add(new Polyline(entity, half.Points.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
                                            new StrokeStyle(PileRoles.Spiral, half.Front ? LineKind.Solid : LineKind.Dashed,
                                                            bar.Bar / paper.Ratio * (half.Front ? 1 : Helix.BackShare), SizeUnit.Paper)));
-                    if (half.Front) places.Add((-half.To / paper.Ratio, -half.To / paper.Ratio));
+                    if (half.Front && (places.Count == 0 || half.Points.Last().X == dot))
+                    {
+                        // A short stretch can show only a partial turn. Use its real end for the leader.
+                        dot = half.Points.Last().X;
+                        places.Add((-half.To / paper.Ratio, -half.To / paper.Ratio));
+                    }
                 }
                 if (places.Count > 0)
                 {
                     string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
                     callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
-                                                   radius / paper.Ratio, places));
+                                                   dot / paper.Ratio, places));
                 }
             }
             return (lines, callouts);
@@ -186,9 +191,12 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static List<(CageBar Bar, double X)> BarsAt(PileTypeSchedule type, double at)
         {
-            List<List<CageBar>> held = type.Lines.Select(line => line.Bars.FirstOrDefault(b => b.From <= at && at <= b.To)).Where(b => b != null)
-                                                 .GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
-            return held.SelectMany((here, k) => SectionScene.Around(type, here, Math.PI / 2 - 2 * Math.PI * k / held.Count))
+            // Two different runs on a line can both reach cut-off. A stock splice within one run
+            // still counts once, even if both its pieces cross the section.
+            var bars = type.Lines.SelectMany(line => line.Bars.Where(b => b.From <= at && at <= b.To)
+                                                 .GroupBy(b => b.Run).Select(run => run.First()));
+            var held = SectionScene.PlacesAt(type, at, bars);
+            return held.SelectMany((here, k) => SectionScene.Around(type, here, type.Layout.AngleAt(at, k, held.Count)))
                        .Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
         }
 

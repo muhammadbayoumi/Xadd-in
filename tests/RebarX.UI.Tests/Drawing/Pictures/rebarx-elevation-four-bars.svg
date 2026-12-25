@@ -338,10 +338,14 @@
 <text x="28" y="828" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0.35em">18.00</tspan></text>
 <text x="31.64" y="283.56" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="31.64" dy="0.35em">A</tspan></text>
 <text x="286.18" y="283.56" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="286.18" dy="0.35em">A</tspan></text>
-<text x="31.64" y="548" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="31.64" dy="0.35em">B</tspan></text>
-<text x="286.18" y="548" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="286.18" dy="0.35em">B</tspan></text>
-<text x="31.64" y="559.11" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="31.64" dy="0.35em">C</tspan></text>
-<text x="286.18" y="559.11" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="286.18" dy="0.35em">C</tspan></text>
+<polyline points="37.09,548 33.45,519.11" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<polyline points="280.73,548 284.36,519.11" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="31.64" y="519.11" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="31.64" dy="0.35em">B</tspan></text>
+<text x="286.18" y="519.11" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="286.18" dy="0.35em">B</tspan></text>
+<polyline points="37.09,559.11 33.45,581.33" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<polyline points="280.73,559.11 284.36,581.33" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="31.64" y="581.33" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="31.64" dy="0.35em">C</tspan></text>
+<text x="286.18" y="581.33" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="286.18" dy="0.35em">C</tspan></text>
 <text x="31.64" y="694.67" font-size="11" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="31.64" dy="0.35em">D</tspan></text>
 <text x="286.18" y="694.67" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="286.18" dy="0.35em">D</tspan></text>
 <text x="313.45" y="283.56" font-size="11" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="313.45" dy="0.35em">12H25</tspan></text>
@@ -666,6 +670,10 @@
 <rect x="33.45" y="556.89" width="25.45" height="0"/>
 <rect x="33.45" y="561.33" width="25.45" height="0"/>
 <rect x="33.45" y="828" width="25.45" height="0"/>
+<rect x="33.45" y="519.11" width="3.64" height="28.89"/>
+<rect x="280.73" y="519.11" width="3.64" height="28.89"/>
+<rect x="33.45" y="559.11" width="3.64" height="22.22"/>
+<rect x="280.73" y="559.11" width="3.64" height="22.22"/>
 </g>
 <text x="28" y="923.82" font-size="12" fill="#2b2b2b">P1&apos;s elevation: H25, H20 and H16, four bars of each</text>
 <text x="28" y="939.82" font-size="12" fill="#2b2b2b">line at 11.900 m</text>

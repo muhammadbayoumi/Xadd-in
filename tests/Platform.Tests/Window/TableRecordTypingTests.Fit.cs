@@ -118,6 +118,107 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void The_row_grows_as_a_long_text_is_typed_and_Escape_gives_its_height_back()
+        {
+            With(1000, (store, table) =>
+            {
+                table.FindForm().Show();
+                DataGridView grid = Grid(table);
+                int plain = grid.Rows[Tests].Height;
+                TextBox box = Open(table, Tests);
+                box.Text = "Short";
+                Assert.Equal(plain, grid.Rows[Tests].Height);
+                box.Text = string.Join(" ", Enumerable.Repeat("A long project name that goes past one line", 2));
+                Assert.True(grid.Rows[Tests].Height > plain);
+                // The last character's line stands whole in the box, and the first line is still in it.
+                Point last = box.GetPositionFromCharIndex(box.TextLength - 1);
+                int lines = box.GetLineFromCharIndex(box.TextLength - 1);
+                Assert.True(lines > 1, "the text did not wrap");
+                int one = (last.Y - box.GetPositionFromCharIndex(0).Y) / lines;
+                Assert.True(last.Y + one <= box.ClientSize.Height, last.Y + " and " + one + " in " + box.ClientSize.Height);
+                Assert.InRange(box.GetPositionFromCharIndex(0).Y, 0, box.Font.Height);
+                grid.CancelEdit();
+                grid.EndEdit();
+                Assert.Equal(plain, grid.Rows[Tests].Height);
+            });
+        }
+
+        [Fact]
+        public void A_saved_text_opened_again_shows_its_last_line_whatever_its_length()
+        {
+            var cut = new System.Collections.Generic.List<string>();
+            const string words = "A long project name that goes past the width of one line in Settings and on to a few more of them";
+            foreach (int length in new[] { 32, 48, 64, 80 })
+            {
+                string text = words.Substring(0, length).Trim();
+                With(1000, (store, table) =>
+                {
+                    table.FindForm().Show();
+                    TextBox box = Open(table, Notes);
+                    Assert.Equal(text, box.Text);
+                    int lines = box.GetLineFromCharIndex(box.TextLength - 1);
+                    if (lines == 0) return;
+                    int first = box.GetPositionFromCharIndex(0).Y, last = box.GetPositionFromCharIndex(box.TextLength - 1).Y;
+                    if (first < 0 || last + (last - first) / lines > box.ClientSize.Height) cut.Add(length + ": " + first + " to " + last + " in " + box.ClientSize.Height);
+                    Grid(table).CancelEdit();
+                    Grid(table).EndEdit();
+                }, (Notes, text));
+            }
+            Assert.True(cut.Count == 0, string.Join("; ", cut));
+        }
+
+        [Fact]
+        public void The_page_follows_the_caret_when_lines_are_pasted_at_once_and_as_a_key_moves_it()
+        {
+            With(1000, (store, table) =>
+            {
+                table.FindForm().Show();
+                table.FindForm().Height = 260;
+                Application.DoEvents();
+                TableRecord page = table.Record;
+                Assert.True(page.VerticalScroll.Visible, "the page is short enough to scroll");
+                TextBox box = Open(table, Notes);
+                box.Text = "One\r\nTwo\r\nThree\r\nFour";
+                box.Select(box.TextLength, 0);
+                page.ReadClipboard = () => "\nFive\nSix\nSeven\nEight";
+                Paste(box);
+                Assert.EndsWith("Eight", box.Text);
+                AssertInSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal));
+
+                // A key that grows no row brings the caret's line back too.
+                page.AutoScrollPosition = Point.Empty;
+                Application.DoEvents();
+                Assert.False(InSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal)), "the test scrolls it away");
+                SendMessage(box.Handle, WmKeyDown, (IntPtr)(int)Keys.Left, IntPtr.Zero);
+                AssertInSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal));
+            });
+        }
+
+        private const int WmKeyDown = 0x0100;
+
+        private static bool InSight(TableRecord page, TextBox box, int index)
+        {
+            int top = page.PointToClient(box.PointToScreen(box.GetPositionFromCharIndex(index))).Y;
+            return top >= 0 && top + box.Font.Height - 1 <= page.ClientSize.Height;
+        }
+
+        private static void AssertInSight(TableRecord page, TextBox box, int index) =>
+            Assert.True(InSight(page, box, index), page.PointToClient(box.PointToScreen(box.GetPositionFromCharIndex(index))) + " in " + page.ClientSize
+                                                   + " scrolled " + page.AutoScrollPosition + " of " + page.DisplayRectangle);
+
+        [Fact]
+        public void A_row_typed_in_grows_no_taller_than_the_page()
+        {
+            With(1000, (store, table) =>
+            {
+                table.FindForm().Show();
+                TextBox box = Open(table, Notes);
+                box.Text = string.Join("\r\n", Enumerable.Repeat("A line", 500));
+                Assert.InRange(Grid(table).Rows[Notes].Height, table.Record.ClientSize.Height - 20, table.Record.ClientSize.Height);
+            });
+        }
+
+        [Fact]
         public void Notes_of_thousands_of_lines_still_open()
         {
             // A cell holds up to 32,767 characters, so its lines can stand taller than Windows lets a row be (65,536 pixels).

@@ -76,6 +76,13 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(SpiralWinding.Of(type, stretches[1])[2].AtPitch);     // the lower one starts at its pitch, after the turn that takes the leftover
             Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, stretches.Select(b => SpiralWinding.Words(type, b)));
             Assert.Equal("+1.5 TURNS AT TOP AND TOE", SpiralWinding.Words(Zones(type).Single()));
+
+            // On the printed elevation each stretch names only the end that belongs to it.
+            Scene elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation").Scene;
+            var labels = elevation.Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                .Where(l => l.Text.Contains(" TURNS")).OrderByDescending(l => l.Anchor.Y);
+            Assert.Equal(new[] { (stretches[0].Mark, "+1.5 TURNS AT TOP"), (stretches[1].Mark, "+1.5 TURNS AT TOE") },
+                labels.Select(l => (l.Entity.Key, l.Text)));
         }
 
         private sealed class Close : IEqualityComparer<(double, double)>
@@ -194,12 +201,15 @@ namespace RebarX.UI.Tests.Drawing
 
         // The steps a column short of room takes: the helix, A's line under it and the height the layout keeps all follow the turns drawn.
         [Theory]
-        [InlineData(6)]
-        [InlineData(4)]
-        [InlineData(3)]
-        public void ASpiralsDetail_InFewerTurns_EndsWithThem(int halves)
+        [InlineData(6, 1200)]
+        [InlineData(4, 1200)]
+        [InlineData(3, 1200)]
+        [InlineData(6, 600)]
+        [InlineData(4, 600)]
+        [InlineData(3, 600)]
+        public void ASpiralsDetail_InFewerTurns_EndsWithThem(int halves, double diameter)
         {
-            PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, (0, 9000, 12, 150));
+            PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, diameter, 75, (0, 9000, 12, 150));
             DetailItem[] items = { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 1000, halves) };
             Scene scene = DetailsScene.Draw(type, items, 10, "v1");
             Polyline[] lines = scene.Layers.Single(l => l.Id == "details").Primitives.Cast<Polyline>().ToArray();
@@ -209,7 +219,14 @@ namespace RebarX.UI.Tests.Drawing
             Dimension a = scene.Layers.Single(l => l.Id == "details.dims").Primitives.OfType<Dimension>().Single(d => d.Text.StartsWith("A = ", StringComparison.Ordinal));
             Assert.Equal((foot, foot), (a.From.Y, a.To.Y), new Close());
             // The room under the last words is a line's step less 2 mm, 3.2 mm of paper, however many turns stand over them.
-            double last = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().Min(l => l.Anchor.Y);
+            Label[] labels = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
+            double last = labels.Min(l => l.Anchor.Y);
+            if (diameter == 600)
+            {
+                Label turns = labels.Single(l => l.Text == "+1.5 TURNS");
+                Assert.Equal(last, labels.Single(l => l.Text == "AT TOP AND TOE").Anchor.Y);
+                Assert.Equal(0.052, turns.Anchor.Y - last, 6);
+            }
             Assert.Equal(DetailsScene.Height(type, items, 10), -last / 0.01 + 3.2, 6);
         }
 

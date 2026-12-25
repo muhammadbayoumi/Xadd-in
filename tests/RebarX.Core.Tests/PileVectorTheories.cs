@@ -127,27 +127,27 @@ namespace RebarX.Core.Tests
                 { "bundle-of-three-added-25-mm", 204 },
                 { "bundle-of-three-longest-first", 204 },     // #1624: two first bars clear, the longer is cut
                 { "bundle-of-three-nothing-clears", 221 },     // #1624: no first bar clears both: the place on the grid
-                { "bundle-refused", 40 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-changes", 397 },     // #1501: Z-03, places for D1000 and size for E1000
                 { "bundle-first-bar-whole", 172 },     // #1624: a plain cut just a stagger clear, all whole bars
                 { "bundle-first-bar-whole-25-mm", 172 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
                 { "bundle-first-bar-whole-then-last", 169 },     // with no whole bar after it, it keeps its own mark
                 { "bundle-first-bar-whole-run-over-stock", 173 },   // K-06 on a folded run: first with the whole bars, no full
                 { "bundle-beside-a-size-lap", 185 },     // #1709's review: the first bars' lap at a size change counts
                 { "bundle-from-the-top-beside-a-size-lap", 184 },
-                { "bundle-beside-a-bar-that-comes-back", 214 },     // and the third bars' lap where they come back
+                { "bundle-beside-a-bar-that-comes-back", 200 },     // #1716: the third bars now continue
                 { "bundle-beside-a-bar-back-after-a-gap", 198 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 305 },     // a bar's own laps do not count against it
+                { "bundle-comes-back-beside-itself", 301 },     // K-14 for the two different bars that return together
                 { "bundle-first-bar-all-lap", 222 },     // no first bar shorter than its lap
                 { "bundle-grid-first-bar-one-lap-long", 222 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 184 },
                 { "bundle-of-three-to-two", 203 },
                 { "counts-and-levels", 261 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 94 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 190 },
+                { "rising-count", 191 },
                 { "size-change", 158 },
-                { "size-change-options", 216 },
-                { "laps-and-spacing", 436 },
-                { "laps-each-bar-alone", 436 },
+                { "size-change-options", 217 },
+                { "laps-and-spacing", 404 },
+                { "laps-each-bar-alone", 404 },
                 { "rings-even", 229 },
                 { "rings-from-top", 229 },
                 { "head-zones-in-the-top-75", 326 },     // #1561: a first zone that ends above, at and just below 75
@@ -189,6 +189,7 @@ namespace RebarX.Core.Tests
                 { "blank-laps-low", 298 },
                 { "blank-laps-strong", 297 },
                 { "bundle-lap-blank", 238 },     // #1580: a blank lap in a bundle of three
+                { "bundle-lap-refit-middle", 223 },     // #1846: refit the middle bar to clear the third
                 { "bundle-lap-blank-one-lap", 234 },
                 { "bundle-lap-blank-to-pairs", 205 },
                 { "bundle-lap-blank-added", 221 },
@@ -210,7 +211,7 @@ namespace RebarX.Core.Tests
                 { "warned-lap-short", 93 },
                 { "warned-lap-stock", 144 },
                 { "warned-no-zones", 22 },     // #1886: an Info
-                { "warned-one-level", 110 },
+                { "warned-one-level", 111 },     // K-14 measures the final zero spacing
                 { "warned-past-the-end", 93 },
                 { "warned-pile", 92 },
                 { "warned-cage-in-metres", 39 },
@@ -220,9 +221,9 @@ namespace RebarX.Core.Tests
                 { "warned-lap-rise", 306 },
                 { "warned-stock-0", 143 },
                 { "warned-stock-off-step", 143 },
-                { "cages-added", 174 },
-                { "cages-added-in-joint", 158 },
-                { "cages-added-long", 223 },
+                { "cages-added", 176 },
+                { "cages-added-in-joint", 160 },
+                { "cages-added-long", 226 },
                 { "cages-gap", 37 },
                 { "cages-gap-one", 77 },
                 { "cages-just-over", 141 },
@@ -245,7 +246,49 @@ namespace RebarX.Core.Tests
                 { "cages-added-larger", 271 },
                 { "cages-short-zone", 222 },
                 { "cages-short-zone-low-limit", 190 },
+                { "cages-spiral-lap-crosses", 167 },
+                { "cages-spiral-lap-crosses-up", 167 },
+                { "cages-lap-rise", 175 },
+                { "cages-pairs", 175 },
+                { "cages-pairs-added", 224 },
+                { "cages-pairs-end-at-joint", 158 },
+                { "cages-pairs-two-bars", 257 },
+                { "cages-threes-two-bars", 340 },
+                { "cages-pairs-end-at-two-bar-joint", 223 },
+                { "cages-pairs-many-bars", 355 },
+                { "cages-under-stock-order", 175 },
+                { "cages-pairs-close", 178 },
                 { "warned-thin-spiral", 94 },
+                { "return-AtZoneTop-500-1", 111 },
+                { "return-AtZoneTop-500-2", 143 },
+                { "return-AtZoneTop-1000-1", 141 },
+                { "return-AtZoneTop-1000-2", 190 },
+                { "return-AtZoneTop-1500-1", 141 },
+                { "return-AtZoneTop-1500-2", 190 },
+                { "return-OneLapAbove-500-1", 111 },
+                { "return-OneLapAbove-500-2", 143 },
+                { "return-OneLapAbove-1000-1", 111 },
+                { "return-OneLapAbove-1000-2", 143 },
+                { "return-OneLapAbove-1500-1", 111 },
+                { "return-OneLapAbove-1500-2", 143 },
+                { "return-OneLapAbove-2000-1", 141 },
+                { "return-OneLapAbove-2000-2", 190 },
+                { "return-third-bar", 209 },
+                { "projection-automatic", 93 },
+                { "projection-fixed", 92 },
+                { "projection-grades", 93 },
+                { "projection-zero", 92 },
+                { "projection-head-extra", 94 },
+                { "projection-head-mixed", 109 },
+                { "projection-head-overlap", 110 },
+                { "projection-head-return", 94 },
+                { "projection-head-third", 93 },
+                { "spacing-10-14", 177 },
+                { "spacing-lower-cage", 160 },
+                { "spacing-10-21", 177 },
+                { "spacing-13-20", 177 },
+                { "spacing-aggregate-20", 142 },
+                { "spacing-aggregate-25", 143 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -326,7 +369,9 @@ namespace RebarX.Core.Tests
                                             barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"),
                                             bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps),
                                             maxLiftedCageLength: Number(s, "maxLiftedCageLength"),
-                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap));
+                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap),
+                                            projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters),
+                                            maxAggregateSize: Number(s, "maxAggregateSize"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],

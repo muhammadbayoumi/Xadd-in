@@ -24,4 +24,4 @@ By the owner's answer on #1579, the bars are drawn, with a Warning.
 
 ## What the print shows
 
-[before/](before/), at main `45462443`: Z-03 is an Error, and there is no schedule and no sheet. The case fails until #1839's build.
+[before/](before/), at main `45462443`: Z-03 is an Error, and there is no schedule and no sheet. With #1579 the schedule and sheet include both sizes. The quantities match the hand calculation by size, shape and length. The 39 full-length H32 bars still appear under separate marks for 26 and 13 bars (#1459).

@@ -108,7 +108,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Pile B is on rows 6, 7 of Piles. | Correct Pile in Piles, or delete the extra rows.",
                          Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), unknown, unknown)));
             Assert.EndsWith(" | Correct Cap in Piles, or add the cap to Pile caps.",
-                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, "PC9"))));
+                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, null, "PC9"))));
             Assert.EndsWith(" | Only the first row counts, and its Thickness can't be used. Correct Cap in Pile caps, or delete the extra rows.",
                             Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", null), Sheet.Row("PC1", 1800))));
         }
@@ -140,23 +140,56 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Bundles_that_do_not_go_on()
+        public void Short_zone_reports_the_actual_count_and_keeps_the_workbook_values()
+        {
+            var rows = Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25), Sheet.Row("P1", 3, 11500, 20, 25));
+            Assert.Equal("P1 has 20 main bars from 6,000 to 6,500 mm. You entered 10."
+                         + " | The returning bars continue through this zone because their ends would be less than one lap apart. "
+                         + "The schedule and drawing use the actual count. Your entries are unchanged.", Of(PileRules.BarsContinue, rows));
+            var project = With(rows);
+            var type = PileSchedule.Build(project).Types.Single();
+            Assert.Equal(10, project.Longitudinal[1].Count);
+            Assert.Equal(20, type.LongitudinalZones[1].Count);
+        }
+
+        [Theory]
+        [InlineData(null, AddedBarsStart.AtZoneTop)]
+        [InlineData("At zone top", AddedBarsStart.AtZoneTop)]
+        [InlineData("One lap above", AddedBarsStart.OneLapAbove)]
+        [InlineData("At lower cage start", AddedBarsStart.AtLowerCageStart)]
+        public void Added_bars_start_reads_the_workbook_words(string value, AddedBarsStart expected)
+        {
+            var settings = Put(PileTables.Settings, 0, PileTables.AddedBarsStart, value);
+            var project = With(settings, Zones(Sheet.Row("P1", 1, 7000, 10, 25), Sheet.Row("P1", 2, 11000, 20, 25)));
+            Assert.Equal(expected, project.Preferences.AddedBarsStart);
+            // At 7 m the lower cage has not started yet. The added bars cannot be shortened to its start.
+            double start = expected == AddedBarsStart.OneLapAbove ? 5500 : 7000;
+            Assert.Contains(PileSchedule.Build(project).Types.Single().Lines, l => l.Bars[0].From == start);
+        }
+
+        [Fact]
+        public void Bundles_warn_about_the_change_and_explain_how_bars_continue()
         {
             Assert.Equal("P1's bundles do not line up at 10,000 mm: 10 bundles of 2 above and 12 single bars below."
-                         + " | P1's main bars are left out. Change the Count or Bars per bundle so that both zones have as many bundles.",
+                         + " | RebarX kept the bar counts and reused the positions of continuing bars. Some positions may have more bars than others. Check Count and Bars per bundle in Longitudinal zones.",
                          Of(PileRules.BundleChange, Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))));
             Assert.Equal("P1's main bars change size at 10,000 mm, where they are in bundles."
-                         + " | P1's main bars and rings are left out. Use one Bar size above and below, or single bars in both zones.",
+                         + " | RebarX kept both sizes and lapped the bars at the change. The laps can crowd the bundles. Check Bar size and Bars per bundle in Longitudinal zones.",
                          Of(PileRules.BundleChange, Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 20, 20, 2))));
         }
 
         [Theory]
-        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 8,500 mm long.",
-                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.")]
-        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1's cage is made in 2, 12,000 and 2,000 mm long.",
-                    "One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. The last one is mostly lap:"
-                    + " one cage in place of the last two would be 12,500 mm long.")]
-        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1 has a cage 10,000 mm long, more than the crane lifts, 8,000 mm.",
+        [InlineData(18000, double.NaN, PileRules.CageSplitByStock, "P1 is made in 2 cages, 12,000 and 8,500 mm long.",
+                    "With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has"
+                    + " its own spiral. If the crane lifts a longer or a shorter one, type its length there.")]
+        [InlineData(11500, double.NaN, PileRules.CageSplitByStock, "P1 is made in 2 cages, 12,000 and 2,000 mm long.",
+                    "With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has"
+                    + " its own spiral. The last one is mostly lap: one cage in place of the last two would be 12,500 mm long."
+                    + " If the crane lifts a longer or a shorter one, type its length there.")]
+        [InlineData(9000, 8000, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 8,000 mm the crane lifts.",
+                    "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
+                    + " or for shorter bars Stock length in Settings.")]
+        [InlineData(9000, 9999.99, PileRules.CageOverLimit, "P1's cage from " + "\u2212" + "1,000 to 9,000 mm is 10,000 mm long, longer than the 9,999.99 mm the crane lifts.",
                     "It is still made and drawn, as no bar is cut short to suit a cage. Correct Maximum lifted cage length in Settings,"
                     + " or for shorter bars Stock length in Settings.")]
         public void The_cages_a_pile_is_made_in_are_told_in_words(double length, double lifted, string rule, string title, string detail)
@@ -164,6 +197,100 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(Cage(length, lifted)).Issues.Single(i => i.RuleId == rule);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string saysTitle, out string saysDetail));
             Assert.Equal((title, detail), (saysTitle, saysDetail));
+        }
+
+        /// <summary>The two warnings at a cage joint (#1222): what stands there, why, and the cells to correct.</summary>
+        [Fact]
+        public void The_laps_at_a_cage_joint_are_told_in_words()
+        {
+            (string, string) Says(PileProject project, string rule)
+            {
+                Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == rule);
+                Assert.Equal(IssueSeverity.Warning, issue.Severity);
+                Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+                return (title, detail);
+            }
+
+            Assert.Equal(("P1's bundled bars lap at one place where two cages meet, from 9,500 to 11,000 and 20,000 to 21,500 mm.",
+                          "Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not"
+                          + " overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones,"
+                          + " or for fewer joints Maximum lifted cage length in Settings."), Says(Bundled(), PileRules.BundleLapsLevel));
+            var mixed = Caged(30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 13000, 24, 25, 2),
+                                               new LongitudinalZoneRow(1, "P1", 13000, 30000, 36, 25, 3) },
+                              new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
+            var (where, why) = Says(mixed, PileRules.BundleLapsLevel);
+            Assert.Contains("9,500 to 11,000 and 20,000 to 21,500", where);
+            Assert.Contains("the bars of each bundle that continue across the joint", why);
+            Assert.Contains("Bars per bundle in Longitudinal zones", why);
+            // The spacing along the same laps names the same joint and reason: the second lap has as many bars, so it warns too.
+            PileProject paired = Bundled(800);
+            Issue[] close = PileSchedule.Build(paired).Issues.Where(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap")).ToArray();
+            Assert.Equal(new[] { "9500", "20000" }, close.Select(i => i.Data["from"]));
+            Assert.True(IssueWords.TryWord(close[0], BarShapeReference.Bs8666Of2020, out _, out string says));
+            Assert.Equal("Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed,"
+                         + " but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing"
+                         + " in Settings.", says);
+            Assert.Equal(("P1's spiral changes size at 10,980 mm, and its lap there reaches past the joint of two cages at 11,000 mm.",
+                          "It is cut with its whole lap, but each cage has its own spiral, so the lap belongs inside one cage. Move the change of size"
+                          + " away from the joint: correct Length in Spiral zones."), Says(SpiralSizes(), PileRules.SpiralLapPastJoint));
+        }
+
+        [Fact]
+        public void A_short_bundle_stagger_names_both_bars_and_distinguishes_actual_from_required()
+        {
+            var project = new PileProject(
+                new PilePreferences(9000, double.NaN, 60, 40, 100, projection: 40,
+                                    addedBarsStart: AddedBarsStart.AtZoneTop, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1600, 75, 42500, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 13700, 13, 32, 1),
+                        new LongitudinalZoneRow(1, "P1", 13700, 30100, 26, 32, 2),
+                        new LongitudinalZoneRow(2, "P1", 30100, 42500, 39, 32, 3) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 42500, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            var issues = PileSchedule.Build(project).Issues;
+            Issue stock = issues.Single(i => i.RuleId == PileRules.LapTooLong);
+            Assert.True(IssueWords.TryWord(stock, BarShapeReference.Bs8666Of2020, out string stockTitle, out string stockDetail));
+            Assert.Contains("selected stagger", stockTitle);
+            Assert.Contains("may coincide", stockDetail);
+            Assert.DoesNotContain("They lap at one level", stockDetail);
+            Issue issue = issues.Single(i => i.RuleId == PileRules.BundleStaggerShort);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains("820 mm apart", title);
+            Assert.Contains("at least 2,995.2 mm", title);
+            Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
+            Assert.Contains("This warning alone does not prevent scheduling or drawing", detail);
+        }
+
+        /// <summary>With #1926's joint at 11,200 the next cage starts at 9,500. Both are exactly one stock bar.</summary>
+        [Fact]
+        public void The_new_joint_keeps_the_blank_limit_without_an_overlength_warning()
+        {
+            var pile = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, barPastSizeChange: BarPastSizeChange.Smaller),
+                                       new[] { new PileTypeRow(0, "P1", 1200, 100, 25500, 1) },
+                                       new[] { new LongitudinalZoneRow(0, "P1", 0, 9500, 8, 20), new LongitudinalZoneRow(1, "P1", 9500, 25500, 16, 32) },
+                                       new[] { new SpiralZoneRow(0, "P1", 0, 25500, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            PileSchedule schedule = PileSchedule.Build(pile);
+            Assert.Equal(new[] { (-800d, 11200d), (9500d, 21500d), (19580d, 25500d) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.CageOverLimit);
+            Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.CageSplitByStock);
+        }
+
+        /// <summary>With the H32 bar projecting 1,280, the first cage reaches 30 mm past a stock bar. No crane limit was typed.</summary>
+        [Fact]
+        public void A_cage_past_a_blank_limit_is_told_against_the_stock_bar()
+        {
+            var pile = new PileProject(new PilePreferences(3000, 60, 48, 48, 100, projection: 40, bottomCover: 75, barPastSizeChange: BarPastSizeChange.Larger),
+                                       new[] { new PileTypeRow(0, "P1", 1200, 100, 2600, 1) },
+                                       new[] { new LongitudinalZoneRow(0, "P1", 0, 1750, 8, 20), new LongitudinalZoneRow(1, "P1", 1750, 2600, 16, 32) },
+                                       new[] { new SpiralZoneRow(0, "P1", 0, 2600, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            PileSchedule schedule = PileSchedule.Build(pile);
+            Assert.False(schedule.Types[0].DrawingStops);
+            Issue blank = schedule.Issues.Single(i => i.RuleId == PileRules.CageOverLimit);
+            Assert.Equal(IssueSeverity.Warning, blank.Severity);
+            Assert.Empty(blank.Blocks);
+            Assert.True(IssueWords.TryWord(blank, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's cage from \u22121,280 to 1,750 mm is 3,030 mm long, longer than the 3,000 mm stock bar.", title);
+            Assert.Equal("It is still made and drawn, as no bar is cut short to suit a cage. If the crane lifts it, type its length:"
+                         + " Maximum lifted cage length in Settings. For shorter bars, correct Stock length in Settings.", detail);
         }
 
         /// <summary>
@@ -203,6 +330,8 @@ namespace RebarX.UI.Tests
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
+            [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
+                                                       Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),
             [PileRules.LapTooLong] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3000)),
             [PileRules.RingLongerThanStock] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3500)),
@@ -213,6 +342,10 @@ namespace RebarX.UI.Tests
             [PileRules.SteelGradeUnknown] = () => Grades("S400", null),
             [PileRules.ConcreteGradeUnusable] = () => Grades(null, "C250"),
             [PileRules.ConcreteGradeAsCube] = () => Grades(null, "C40"),
+            [PileRules.BundleStaggerShort] = () => new PileProject(
+                new PilePreferences(9000, double.NaN, 60, 40, 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 30000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 24, 32, 3) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new RingZoneRow[0], new PileRow[0]),
             [PileRules.BundleLapShort] = () => new PileProject(
                 new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap),
                 new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
@@ -220,6 +353,9 @@ namespace RebarX.UI.Tests
             [PileRules.ClearSpacing] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 40)),
             [PileRules.CageSplitByStock] = () => Cage(18000, double.NaN),
             [PileRules.CageOverLimit] = () => Cage(9000, 8000),
+            [PileRules.BundleLapsLevel] = () => Bundled(),
+            [PileRules.SpiralLapPastJoint] = () => SpiralSizes(),
+            [PileRules.AutomaticProjection] = () => With(Put(PileTables.Settings, 0, PileTables.Projection, null)),
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),
@@ -238,6 +374,18 @@ namespace RebarX.UI.Tests
             => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+
+        // 30 m of paired H25: three cages, and both bars of each pair go on past both joints (#1222).
+        private static PileProject Bundled(double diameter = 1200) => Caged(30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 24, 25, 2) },
+                                                      new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, diameter);
+
+        // 18 m whose spiral changes from H16 to H12 20 mm above the joint, so the H16's lap runs on past it (#1222).
+        private static PileProject SpiralSizes() => Caged(18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, 25) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 10980, 16, 150), new SpiralZoneRow(1, "P1", 10980, 18000, 12, 150) });
+
+        private static PileProject Caged(double length, LongitudinalZoneRow[] main, SpiralZoneRow[] spiral, double diameter = 1200)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75),
+                               new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) }, main, spiral, new RingZoneRow[0], new PileRow[0]);
 
         private static PileProject Grades(string steel, string concrete)
             => new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
@@ -262,6 +410,6 @@ namespace RebarX.UI.Tests
 
         private static KeyValuePair<string, object[][]> Piles(params object[][] rows) => Table(PileTables.Piles, rows);
 
-        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, cap);
+        private static object[] Pile(string name, double toe = -20.5, string cap = null) => Sheet.Row(name, "P1", 1000, 2000, -2.5, toe, null, null, cap);
     }
 }

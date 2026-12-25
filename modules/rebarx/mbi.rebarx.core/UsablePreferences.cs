@@ -38,11 +38,20 @@ namespace mbi.rebarx.core
             used.LapRing = read.Lap(PileTables.LapRing, typed.LapRing, null, used);
             used.MinClearSpacing = read.Number(PileTables.MinClearSpacing, typed.MinClearSpacing, PileScheduleBuilder.MaxMinSpacing,
                                                PilePreferences.DefaultMinClearSpacing);
-            used.Projection = read.Blankable(PileTables.Projection, typed.Projection, PileScheduleBuilder.MaxProjection);
+            used.ProjectionUnit = read.Option(PileTables.ProjectionUnit, typed.ProjectionUnit, ProjectionUnit.BarDiameters);
+            // Preserve the existing maximum physical reach (200 diameters of the largest supported bar).
+            double maximum = PileScheduleBuilder.MaxProjection * (used.ProjectionUnit == ProjectionUnit.Millimetres ? PileTables.MaxBar : 1);
+            // Only an empty cell opts in to development length. Invalid numbers retain the established zero fallback.
+            if (!double.IsNaN(typed.Projection) && !(typed.Projection >= 0 && typed.Projection <= maximum))
+            {
+                read.Refuse(PileTables.Projection, typed.Projection, 0, maximum, 0,
+                            millimetres: used.ProjectionUnit == ProjectionUnit.Millimetres);
+                used.Projection = 0;
+            }
             used.MaxLiftedCageLength = read.Blankable(PileTables.MaxLiftedCageLength, typed.MaxLiftedCageLength, PileTables.MaxCageLength);
             used.Embedment = read.Blankable(PileTables.Embedment, typed.Embedment, PileScheduleBuilder.MaxEmbedment);
             used.BarPastSizeChange = read.Option(PileTables.BarPastSizeChange, typed.BarPastSizeChange, BarPastSizeChange.Larger);
-            used.AddedBarsStart = read.Option(PileTables.AddedBarsStart, typed.AddedBarsStart, AddedBarsStart.OneLapAbove);
+            used.AddedBarsStart = read.Option(PileTables.AddedBarsStart, typed.AddedBarsStart, AddedBarsStart.AtZoneTop);
             used.BarsPastZoneChange = read.Option(PileTables.BarsPastZoneChange, typed.BarsPastZoneChange, BarsPastZoneChange.None);
             used.BundleLapStagger = read.Option(PileTables.BundleLapStagger, typed.BundleLapStagger, BundleLapStagger.OnePointThreeLaps);
             used.LapClearSpacing = read.Option(PileTables.LapClearSpacing, typed.LapClearSpacing, LapClearSpacing.PairAsOneBar);
@@ -97,9 +106,11 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>A number from 0 that a blank leaves out.</summary>
-        private double Blankable(string column, double typed, double max)
+        private double Blankable(string column, double typed, double max, bool millimetres = false)
         {
-            return double.IsNaN(typed) ? typed : Number(column, typed, max, double.NaN);
+            if (double.IsNaN(typed) || (typed >= 0 && typed <= max)) return typed;
+            Refuse(column, typed, 0, max, double.NaN, millimetres: millimetres);
+            return double.NaN;
         }
 
         private double Number(string column, double typed, double max, double otherwise)
@@ -119,7 +130,7 @@ namespace mbi.rebarx.core
             return otherwise;
         }
 
-        private void Refuse(string column, double typed, double min, double max, double used, bool whole = false)
+        private void Refuse(string column, double typed, double min, double max, double used, bool whole = false, bool millimetres = false)
         {
             var data = new List<KeyValuePair<string, string>>
             {
@@ -128,6 +139,7 @@ namespace mbi.rebarx.core
                 double.IsNaN(used) ? IssueText.Pair(UsedKey, Blank) : IssueText.Pair(UsedKey, used),
             };
             if (whole) data.Add(IssueText.Pair("whole", "true"));
+            if (millimetres) data.Add(IssueText.Pair("unit", "mm"));
             Add(column, data.ToArray());
         }
 

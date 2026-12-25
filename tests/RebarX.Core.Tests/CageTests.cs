@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using mbi.rebarx.core;
@@ -26,6 +27,33 @@ namespace RebarX.Core.Tests
                 Piles = new List<PileRow>(),
             };
             return input.WithLongitudinal(zones.Length > 0 ? zones : new double[] { 0, cage, 12, 25 });
+        }
+
+        [Theory]
+        [InlineData(20, ProjectionUnit.BarDiameters, 40, 800)]
+        [InlineData(25, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(20, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(25, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(32, ProjectionUnit.Millimetres, 743, 743)]
+        [InlineData(25, ProjectionUnit.Millimetres, 0, 0)]
+        public void Projection_is_applied_before_cutting_in_the_selected_unit(double diameter, ProjectionUnit unit, double value, double expected)
+        {
+            Input pile = Pile(9000, zones: new double[] { 0, 9000, 12, diameter });
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: value, projectionUnit: unit);
+            var schedule = pile.Build();
+            Assert.Equal(-expected, schedule.Types.Single().Cages.First().From);
+            Assert.All(Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal), b => Assert.Equal(-expected, b.From));
+            Assert.Equal(9000 + System.Math.Ceiling(expected / 25) * 25, Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal).Single().Length);
+        }
+
+        [Fact]
+        public void A_fixed_projection_crosses_the_lift_limit_at_its_actual_length()
+        {
+            Input pile = Pile(11500);
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 500, projectionUnit: ProjectionUnit.Millimetres);
+            Assert.Single(pile.Build().Types.Single().Cages);
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 750, projectionUnit: ProjectionUnit.Millimetres);
+            Assert.Equal(2, pile.Build().Types.Single().Cages.Count);
         }
 
         private static string[] Rows(PileSchedule schedule, BarRole role) =>
@@ -78,6 +106,8 @@ namespace RebarX.Core.Tests
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR"
                     + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.")]
+        [InlineData(9000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
+                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.")]
         [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.ClosingTurns,
@@ -232,6 +262,258 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = Pile(11500, double.NaN, AddedBarsStart.OneLapAbove, 0, 5000, 12, 25, 6000, 11500, 12, 25).Build();
             Assert.Contains(BarRole.Spiral, schedule.Types[0].Blocked);
+        }
+
+        [Theory]
+        [InlineData(1800, 3, true)]
+        [InlineData(1775, 3, true)]
+        [InlineData(1800, 2, false)]
+        [InlineData(2400, 3, false)]
+        public void A_run_crossing_threes_must_advance_after_its_actual_lap(int stock, int bundle, bool impossible)
+        {
+            // A blank lap on H25 is 1,500 mm in its own zone but 1,800 where it enters the threes.
+            var input = Pile(9000);
+            input.Preferences = new PilePreferences(stock, double.NaN, 48, 48, 80, projection: 0, bottomCover: 75);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 1500, 12, 25, 2),
+                new LongitudinalZoneRow(1, "P1", 1500, 9000, 6 * bundle, 16, bundle) };
+            var schedule = input.Build();
+            var type = schedule.Types.Single();
+            Assert.Equal(impossible, type.Blocked.Contains(BarRole.Longitudinal));
+            Assert.Contains(type.Bars, b => b.Role == BarRole.Spiral);
+            if (!impossible) return;
+            var finding = Assert.Single(Of(schedule, PileRules.LapTooLong), i => i.Data["role"] == "longitudinal");
+            Assert.Equal("1800", finding.Data["lap"]);
+            Assert.Equal(IssueSeverity.Warning, finding.Severity);
+            Assert.NotEmpty(finding.Cells);
+        }
+
+        [Fact]
+        public void A_joint_raised_out_of_threes_takes_the_lap_at_its_new_foot()
+        {
+            var input = Pile(40000);
+            input.Preferences = new PilePreferences(12000, double.NaN, 48, 48, 100, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 22400);
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1600, 100, 40000, 1) };
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2),
+                new LongitudinalZoneRow(1, "P1", 20500, 40000, 36, 25, 3) };
+            var schedule = input.Build();
+            // The raised foot is in the pairs, so the next cage begins 1,500 above it, not 1,800.
+            Assert.Equal(new[] { (-1000.0, 19150.0), (17650.0, 40000.0) }, schedule.Types.Single().Cages.Select(c => (c.From, c.To)));
+            Assert.Equal("1", Assert.Single(Of(schedule, PileRules.BundleLapsLevel)).Data["joints"]);
+        }
+
+        [Fact]
+        public void The_next_cage_starts_at_its_highest_bar_after_the_size_change_is_split()
+        {
+            var input = Pile(9000);
+            input.Preferences = new PilePreferences(3000, double.NaN, 48, 48, 80, projection: 40, bottomCover: 75);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 1800, 12, 16, 2),
+                new LongitudinalZoneRow(1, "P1", 1800, 9000, 12, 32, 2) };
+            var type = input.Build().Types.Single();
+            // The piece starting at -200 ends in the upper cage. No lower bar reaches that high.
+            Assert.Equal((-120.0, 2800.0), (type.Cages[1].From, type.Cages[1].To));
+        }
+
+        [Theory]
+        [InlineData(3299, true)]
+        [InlineData(3300, false)]
+        [InlineData(3400, false)]
+        [InlineData(3500, false)]
+        public void Threes_at_the_tail_only_change_a_lap_they_reach(int start, bool impossible)
+        {
+            var input = Pile(9000);
+            input.Preferences = new PilePreferences(1800, double.NaN, 48, 48, 80, projection: 0, bottomCover: 100,
+                barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 2000);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 1500, 12, 25, 2),
+                new LongitudinalZoneRow(1, "P1", 1500, start, 6, 16), new LongitudinalZoneRow(2, "P1", start, 9000, 18, 16, 3) };
+            var type = input.Build().Types.Single();
+            // Six H25 laps at 300 mm advances. The last ends at 3,300. The tail to 3,500 is a single piece.
+            Assert.Equal(impossible, type.Blocked.Contains(BarRole.Longitudinal));
+            if (!impossible) Assert.Equal(18, type.Lines.Count);
+        }
+
+        // #1222, case 16. At 81 mm the second joint clears on the circle (#1946), but not by subtracting the bundle width.
+        [Theory]
+        [InlineData(80, 1)]
+        [InlineData(81, 1)]
+        [InlineData(100, 2)]
+        public void Case16_checks_the_gap_between_facing_bars_at_each_cage_joint(double minimum, int warnings)
+        {
+            var input = Pile(24900);
+            input.Preferences = new PilePreferences(12000, 43.75, 50, 48, minimum, projection: 53.125, cover: 100);
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 100, 24900, 4) };
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2),
+                new LongitudinalZoneRow(1, "P1", 20900, 24900, 13, 32, 1) };
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 20900, 16, 150),
+                new SpiralZoneRow(1, "P1", 20900, 24900, 12, 150) };
+            var schedule = input.Build();
+            Assert.Equal(new[] { 12000.0, 12000.0, 5400.0 }, schedule.Types.Single().Cages.Select(c => c.To - c.From));
+            var gaps = Of(schedule, PileRules.ClearSpacing).Where(i => i.Data.ContainsKey("lap")).ToList();
+            Assert.Equal(warnings, gaps.Count);
+            Assert.Equal(49.7, double.Parse(gaps[0].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            if (warnings == 2)
+                Assert.Equal(81.4, double.Parse(gaps[1].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            Assert.Single(Of(schedule, PileRules.BundleLapsLevel));
+            Assert.Empty(Of(schedule, PileRules.BundleStaggerShort));
+            Assert.All(gaps, issue => Assert.Empty(issue.Blocks));
+        }
+
+        /// <summary>The test pile with H25 bars in bundles, its zones given.</summary>
+        private static PileSchedule Paired(double cage, double lifted, params double[] zones)       // from, to, count, per bundle
+        {
+            Input input = Pile(cage, lifted);
+            input.Longitudinal = Enumerable.Range(0, zones.Length / 4)
+                .Select(i => new LongitudinalZoneRow(i, "P1", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], 25, (int)zones[4 * i + 3])).ToList();
+            return input.Build();
+        }
+
+        private static List<(double From, double To)>[] Cut(PileSchedule schedule) =>
+            schedule.Types[0].Lines.Select(l => l.Bars.Select(b => (b.From, b.To)).ToList()).ToArray();
+
+        /// <summary>
+        /// Paired bars in cages of one stock bar each lap level at every joint, like single bars, and K-15 names each lap. One
+        /// line of the 24 has the bars -1,000 to 11,000, 9,500 to 21,500 and 20,000 to 30,000.
+        /// </summary>
+        [Fact]
+        public void The_bars_of_a_bundle_lap_level_at_a_cage_joint()
+        {
+            PileSchedule schedule = Paired(30000, double.NaN, 0, 30000, 24, 2);
+            Assert.All(Cut(schedule), bars => Assert.Equal(new[] { (-1000.0, 11000.0), (9500.0, 21500.0), (20000.0, 30000.0) }, bars));
+            Issue level = Expect.Single(schedule, PileRules.BundleLapsLevel);
+            Assert.Equal(IssueSeverity.Warning, level.Severity);
+            Assert.Empty(level.Blocks);
+            Assert.Equal(("2", "2", "9500", "11000", "20000", "21500"),
+                         (level.Data["bundle"], level.Data["joints"], level.Data["from1"], level.Data["to1"], level.Data["from2"], level.Data["to2"]));
+        }
+
+        /// <summary>
+        /// With two stock bars to a cage the laps inside it stay 1.3 laps, 1,950 mm, apart, and the bars still end level at the
+        /// joint: 12,000 + 10,050 for the first of a pair and 10,050 + 12,000 for the second, both down to 19,550.
+        /// </summary>
+        [Fact]
+        public void The_laps_of_a_bundle_inside_a_cage_stay_staggered()
+        {
+            PileSchedule schedule = Paired(40000, 24000, 0, 40000, 24, 2);
+            Assert.Equal(new[] { (-1000.0, 19550.0), (18050.0, 40000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            var cut = Cut(schedule).GroupBy(l => string.Join(" ", l)).ToDictionary(g => g.First(), g => g.Count());
+            Assert.Equal(new[] { 12, 12 }, cut.Values);
+            Assert.All(cut.Keys, bars => { Assert.Contains(bars, b => b.To == 19550); Assert.Contains(bars, b => b.From == 18050); });
+            Assert.Equal(new[] { (-1000.0, 9050.0), (-1000.0, 11000.0) }, cut.Keys.Select(bars => bars[0]).OrderBy(b => b.Item2));
+            Assert.Single(Of(schedule, PileRules.BundleLapsLevel));
+        }
+
+        /// <summary>No warning where the pairs' second bars end at the joint, 11,000: only one bar of each place laps there.</summary>
+        [Fact]
+        public void A_bundle_whose_second_bars_end_at_the_joint_gets_no_warning()
+        {
+            PileSchedule schedule = Paired(18000, double.NaN, 0, 11000, 24, 2, 11000, 18000, 12, 1);
+            Assert.Equal(new[] { (-1000.0, 11000.0), (9500.0, 18000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            Assert.Empty(Of(schedule, PileRules.BundleLapsLevel));
+        }
+
+        /// <summary>
+        /// The spiral's size changes near the joint at 11,000. Its H16 lap, 768 mm along the bar, is a quarter turn, 37 mm deep:
+        /// it passes the joint from 10,980 with the H16 above it, and not from 10,900, nor from below the joint.
+        /// </summary>
+        [Theory]
+        [InlineData(10968, 16, 12, true, 80)] // only the H16 lap at its own 150 mm pitch reaches the joint
+        [InlineData(10980, 16, 12, true)]
+        [InlineData(10900, 16, 12, false)]
+        [InlineData(11000, 16, 12, false)]      // the change is the joint: the cages' own lap
+        [InlineData(11020, 16, 12, false)]      // the H16 above runs on down, away from it
+        [InlineData(11020, 12, 16, true)]       // the H16 below runs on up, over it
+        [InlineData(11100, 12, 16, false)]
+        public void A_size_change_whose_lap_passes_a_joint_warns(double at, double above, double below, bool warns, int lowerPitch = 150)
+        {
+            Input input = Pile(18000);
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, at, above, 150), new SpiralZoneRow(1, "P1", at, 18000, below, lowerPitch) };
+            Issue[] found = Of(input.Build(), PileRules.SpiralLapPastJoint);
+            Assert.Equal(warns ? 1 : 0, found.Length);
+            if (warns) Assert.Equal((IssueSeverity.Warning, at.ToString(), "11000"), (found[0].Severity, found[0].Data["at"], found[0].Data["joint"]));
+        }
+
+        /// <summary>
+        /// The H25 of 12 bars run past their change to H20 at 10,400 by a 1,500 lap, 12,900 from their top, so K-04
+        /// raises the lap by the 900 mm over a stock bar; the lap now ends at the existing joint and the cage lengths are given.
+        /// </summary>
+        [Fact]
+        public void A_lap_K04_would_raise_gives_the_cages_then()
+        {
+            Input input = Pile(18000);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 10400, 12, 25), new LongitudinalZoneRow(1, "P1", 10400, 18000, 12, 20) };
+            Issue half = Expect.Single(input.Build(), PileRules.LastBarHalfLap);
+            Assert.Equal(("900", "2", "12000", "8500"),
+                         (half.Data[CuttingKeys.Rise], half.Data[CuttingKeys.Cages], half.Data[CuttingKeys.Cage(1)], half.Data[CuttingKeys.Cage(2)]));
+        }
+
+        /// <summary>
+        /// Limits under the stock bar (#1922): a bar that would start above the cage before it is in that cage, so no cage
+        /// starts above the one before, and the spiral is cut at the joints the bars are.
+        /// </summary>
+        [Theory]
+        [InlineData(500)]
+        [InlineData(2000)]
+        [InlineData(6000)]
+        public void A_limit_under_the_stock_bar_keeps_the_cages_in_order(double lifted)
+        {
+            for (double change = 500; change < 11500; change += 250)
+            {
+                Input input = Pile(12000, lifted);
+                input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, change, 12, 12), new LongitudinalZoneRow(1, "P1", change, 12000, 12, 32) };
+                PileTypeSchedule type = input.Build().Types[0];
+                for (int i = 1; i < type.Cages.Count; i++)
+                    Assert.True(type.Cages[i].From >= type.Cages[i - 1].From - 1e-6 && type.Cages[i].To > type.Cages[i - 1].To, "Change at " + change);
+                Assert.All(type.Cages, c => Assert.True(c.To > c.From));
+                List<double> feet = type.Cages.Take(type.Cages.Count - 1).Select(c => c.To).ToList();
+                Assert.All(feet, foot => Assert.Contains(Expect.Bars(type, BarRole.Spiral), b => b.To == foot));
+            }
+        }
+
+        /// <summary>
+        /// The second bars end at 21,500, where the cage's second stock bar does, so nothing is cut shorter to level them: the
+        /// cage runs to 21,500, not 19,550.
+        /// </summary>
+        [Fact]
+        public void Nothing_is_cut_shorter_where_the_second_bars_end_at_the_joint()
+        {
+            PileSchedule schedule = Paired(40000, 24000, 0, 21500, 24, 2, 21500, 40000, 12, 1);
+            Assert.Equal(new[] { (-1000.0, 21500.0), (20000.0, 40000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            Assert.Empty(Of(schedule, PileRules.BundleLapsLevel));
+        }
+
+        /// <summary>H16 to 1,300, H20 to 1,500 and H32 below, each lapping up or down past its neighbour: the cages stay in order.</summary>
+        [Fact]
+        public void A_cage_that_would_start_above_the_one_before_it_is_one_with_it()
+        {
+            Input input = Pile(12000, 500);
+            input.Longitudinal = new List<LongitudinalZoneRow>
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 1300, 12, 16), new LongitudinalZoneRow(1, "P1", 1300, 1500, 12, 20), new LongitudinalZoneRow(2, "P1", 1500, 12000, 12, 32),
+            };
+            IReadOnlyList<PileCage> cages = input.Build().Types[0].Cages;
+            for (int i = 1; i < cages.Count; i++) Assert.True(cages[i].From >= cages[i - 1].From, i + ": " + cages[i].From + " above " + cages[i - 1].From);
+        }
+
+        /// <summary>
+        /// Pairs of 3,000 stock bars in cages of up to 8,000: at each joint both bars of a pair end and start at one level, and
+        /// inside a cage no two of their laps start within 1.3 laps, 975 mm.
+        /// </summary>
+        [Fact]
+        public void Pairs_of_many_bars_are_staggered_in_each_cage_and_level_at_each_joint()
+        {
+            Input input = Pile(18000, 8000);
+            input.Preferences = new PilePreferences(3000, 30, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 8000);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 18000, 24, 25, 2) };
+            PileSchedule schedule = input.Build();
+            List<double> feet = schedule.Types[0].Cages.Take(schedule.Types[0].Cages.Count - 1).Select(c => c.To).ToList();
+            Assert.Equal(2, feet.Count);
+            List<List<(double From, double To)>> pair = Cut(schedule).GroupBy(l => string.Join(" ", l)).Select(g => g.First()).ToList();
+            Assert.Equal(2, pair.Count);
+            foreach (double foot in feet) Assert.All(pair, bars => Assert.Contains(bars, b => Math.Abs(b.To - foot) < 1e-6));
+            List<double>[] inside = pair.Select(bars => bars.Skip(1).Where((b, i) => !feet.Any(f => Math.Abs(bars[i].To - f) < 1e-6)).Select(b => b.From).ToList()).ToArray();
+            Assert.All(inside, laps => Assert.NotEmpty(laps));
+            foreach (double one in inside[0])
+                Assert.All(inside[1], other => Assert.True(Math.Abs(one - other) >= 975 - 1e-6, one + " and " + other));
         }
     }
 }

@@ -91,11 +91,13 @@ namespace RebarX.UI.Tests
 
             Finding platform = Assert.Single(TableFindings.Of(settings, null));
             Finding core = RebarXFindings.Of(workbook, CancellationToken.None).Findings
-                .Single(f => f.RuleId == PileRules.ValueImpossible && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
+                .Single(f => f.Severity != Severity.Info && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
 
-            Assert.Equal(platform.Subjects[0], Assert.Single(core.Subjects));
-            // A stock length the core cannot use is replaced, and stops nothing (#1839).
-            Assert.Equal(Severity.Warning, core.Severity);
+            // One finding of both (#334), so it takes the platform's place in the set.
+            Assert.Equal(platform.Key, core.Key);
+            Assert.Equal(platform.Subjects, core.Subjects);
+            // A stock length the core cannot use is replaced, and stops nothing (#1839); the text in its cell is the table's Error.
+            Assert.Equal(Severity.Error, core.Severity);
             Assert.Empty(core.Blocks);
         }
 
@@ -137,7 +139,7 @@ namespace RebarX.UI.Tests
         {
             // Both cite the Pile cell of a row with no key, so both have one key, and the set would refuse the second.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, "PC1"));
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, null, "PC1"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Count(i => i.RuleId == PileRules.PileWithoutMark));
 
@@ -178,7 +180,7 @@ namespace RebarX.UI.Tests
         public void Severities_Map()
         {
             // A pile under a cap Pile caps does not hold: the core's Warning, which blocks nothing.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC9"));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC9"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.UnknownCap);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
@@ -209,7 +211,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Findings_FollowTheCoresOrder()
         {
-            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.SpiralZones), Example.Settings(Sheet.Row("long", 60, 60, 60, -5)));
+            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.SpiralZones), Example.Settings(Sheet.Row(500, 60, 60, 60, -5)));
             IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(workbook).Project).Issues;
 
             FindingSet set = RebarXFindings.Of(workbook, CancellationToken.None);

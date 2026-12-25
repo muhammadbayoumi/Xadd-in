@@ -165,6 +165,9 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal Action<string> ShowWhatStops { get; set; }
 
+        /// <summary>Called first by an export: the new row being typed is judged in full, as the files say what is wrong (#1916).</summary>
+        internal Action Exporting { get; set; }
+
         /// <summary>The status line's item that says which file was saved last, for a few seconds after; null otherwise.</summary>
         internal StatusItem Saved { get; private set; }
 
@@ -777,6 +780,12 @@ namespace mbi.rebarx.ui
                                               project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
                 if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
+                string smaller = RebarXSheet2.ScaleWarning(type, sheet);
+                if (smaller != null)
+                {
+                    project.ScaleWarnings[type.Mark] = smaller;
+                    _context?.Log?.Warning("Pile types, " + type.Mark + ", Diameter. " + smaller);
+                }
                 return sheet;
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
@@ -890,6 +899,7 @@ namespace mbi.rebarx.ui
         // that fails shows the error and leaves no file; one that ends says so in the status line, never in a dialog.
         private void Run(bool cad)
         {
+            Exporting?.Invoke();
             string title = cad ? ExportCadTitle : ExportPdfTitle;
             string mark = ChosenMark();
             Sheet sheet = SheetOf(mark);
@@ -902,7 +912,7 @@ namespace mbi.rebarx.ui
             // Of the read the sheets were made of, so before the dialog.
             TabRead project = Current(ReadsShown());
             if (project == null) return;
-            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, NoSheets(project));
+            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, NoSheets(project), project.ScaleWarnings);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;
@@ -1176,6 +1186,9 @@ namespace mbi.rebarx.ui
             // Why each drawn type with no sheet has none, once an export asked (RebarXDrawingTab.NoSheets).
             internal IReadOnlyDictionary<string, string> NoSheets { get; set; }
 
+            // Recorded by Compose for this read only, once per mark even after repeated previews.
+            internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
+
             // The type the tab shows first: the first PileDrawings.Draw draws, by its own rule, that has a cage, or else the first.
             internal string FirstDrawn => (Drawings.Types.FirstOrDefault(t => !WaitsForItsCage(t.Mark)) ?? Drawings.Types.FirstOrDefault())?.Mark;
 
@@ -1183,6 +1196,7 @@ namespace mbi.rebarx.ui
             internal bool WaitsForItsCage(string mark) => Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark))?.Zones.Count == 0;
         }
 
-        internal static string SectionCaption(PileSectionDrawing section, string mark) => "Section " + section.Cut.Letter + ", " + mark;
+        internal static string SectionCaption(PileSectionDrawing section, string mark) =>
+            "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
     }
 }

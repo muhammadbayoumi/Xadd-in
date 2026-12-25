@@ -510,13 +510,11 @@ namespace RebarX.Core.Tests
                 new[] { (PileTables.Spiral, 0, PileTables.To), (PileTables.Spiral, 1, PileTables.From) } };
             yield return new object[] { "nested", BarRole.Spiral, new[] { 0.0, 12000.0, 2000.0, 3000.0 }, "overlap", 2000.0, 3000.0,
                 new[] { (PileTables.Spiral, 0, PileTables.To), (PileTables.Spiral, 1, PileTables.From) } };
-            yield return new object[] { "bottom", BarRole.Longitudinal, new[] { 0.0, 11000.0 }, "uncovered", 11000.0, 12000.0,
-                new[] { (PileTables.Longitudinal, 0, PileTables.To), (PileTables.Types, 0, PileTables.CageLength) } };
         }
 
         [Theory]
         [MemberData(nameof(Covers))]
-        public void Zones_that_do_not_cover_the_cage_stop_their_bar_type_alone(string name, BarRole role, double[] zones,
+        public void Explicit_gaps_and_overlaps_stop_their_bar_type_alone(string name, BarRole role, double[] zones,
             string problem, double from, double to, (string Table, int Row, string Column)[] cells)
         {
             var input = new Input();
@@ -547,29 +545,38 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(BarRole.Longitudinal)]
-        [InlineData(BarRole.Spiral)]
-        [InlineData(BarRole.Ring)]
-        public void A_zone_past_the_cage_bottom_is_cut_there(BarRole role)
+        [InlineData(BarRole.Longitudinal, 11000)]
+        [InlineData(BarRole.Spiral, 11000)]
+        [InlineData(BarRole.Ring, 11000)]
+        [InlineData(BarRole.Longitudinal, 12500)]
+        [InlineData(BarRole.Spiral, 12500)]
+        [InlineData(BarRole.Ring, 12500)]
+        public void A_different_zone_total_warns_and_keeps_the_end(BarRole role, double end)
         {
             var input = new Input();
-            if (role == BarRole.Longitudinal) input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12500, 16, 20);
-            if (role == BarRole.Spiral) input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 12500, 10, 150);
-            if (role == BarRole.Ring) input.Rings[0] = new RingZoneRow(0, "P1", 0, 12500, 16, 2500);
+            if (role == BarRole.Longitudinal) input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, end, 16, 20);
+            if (role == BarRole.Spiral) input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, end, 10, 150);
+            if (role == BarRole.Ring) input.Rings[0] = new RingZoneRow(0, "P1", 0, end, 16, 2500);
 
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ZonesDoNotCover);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
-            Assert.Equal("beyond", issue.Data["problem"]);
-            Assert.Equal(12000.0, Number(issue, "from"));
-            Assert.Equal(12500.0, Number(issue, "to"));
+            Assert.Equal(end > 12000 ? "beyond" : "uncovered", issue.Data["problem"]);
+            Assert.Equal(Math.Min(12000, end), Number(issue, "from"));
+            Assert.Equal(Math.Max(12000, end), Number(issue, "to"));
+            if (end > 12000) Assert.Equal(500, Number(issue, "pastToe"));
+            else Assert.False(issue.Data.ContainsKey("pastToe"));
             Assert.Equal(2, issue.Cells.Count);
             string table = role == BarRole.Longitudinal ? PileTables.Longitudinal : role == BarRole.Spiral ? PileTables.Spiral : PileTables.Rings;
             Expect.Cell(issue.Cells[0], table, 0, PileTables.To);
             Expect.Cell(issue.Cells[1], PileTables.Types, 0, PileTables.CageLength);
             Assert.Empty(issue.Blocks);
-            Expect.BuiltAs(new Input().Build(), schedule, PileRules.ZonesDoNotCover);
+            var type = Expect.Type(schedule, "P1");
+            Assert.Equal(12000, type.Row.CageLength);
+            Assert.Equal(end, Expect.Bars(type, role).Max(b => b.To));
+            if (role == BarRole.Ring) Assert.Equal(end, type.Rings.Max(r => r.At));
+            Assert.Empty(type.Blocked);
         }
 
         [Fact]
@@ -755,7 +762,10 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.True(schedule.IsComplete, Expect.Describe(schedule));
-            Assert.Empty(schedule.Issues);
+            var warnings = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToArray();
+            Assert.Equal(from < 6000 ? new[] { (from, 6000d), (6000d, 12000d) } : new[] { (6000d, 12000d) },
+                         warnings.Select(i => (Number(i, "from"), Number(i, "to"))));
+            Assert.All(warnings, i => Assert.Equal(810 * Math.Sin(Math.PI / 24) - 20, Number(i, "clear"), 9));
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)(12000 - from), 4, from, 12000.0) }, Lines(schedule));
             Assert.Equal(new[] { (6, 0.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
@@ -763,13 +773,13 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_bars_added_last_are_the_first_to_stop()
         {
-            // 10 bars, 6 added from 3200 for the zone at 4000, 4 of those 6 stopping at 9000, their zone's end (#1494).
+            // 10 bars, 6 added at the zone top (#1511), 4 of those 6 stopping at 9000, their zone's end (#1494).
             var input = new Input().WithLongitudinal(0, 4000, 10, 20, 4000, 9000, 16, 20, 9000, 12000, 12, 20);
 
             PileSchedule schedule = input.Build();
 
             Assert.Empty(schedule.Issues);
-            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8800, 2, 3200.0, 12000.0), (20.0, 5800, 4, 3200.0, 9000.0) },
+            Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8000, 2, 4000.0, 12000.0), (20.0, 5000, 4, 4000.0, 9000.0) },
                          Lines(schedule));
         }
 
@@ -816,7 +826,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Assert.Equal(89.8, Number(Expect.Single(schedule, PileRules.ClearSpacing), "clear"), 1);
             Assert.Equal(new[] { (20.0, 7000, 10, 0.0, 7000.0), (25.0, 7000, 6, 5000.0, 12000.0), (25.0, 6000, 10, 6000.0, 12000.0) },
                          Lines(schedule));
             Assert.Equal(new[] { (2, 0.0, 5000.0, RingLength(20)), (4, 5000.0, 12000.0, RingLength(25)) }, Rings(schedule));
@@ -914,17 +924,17 @@ namespace RebarX.Core.Tests
             double[] dropping = { 0, 6000, 16, 20, 6000, 12000, 12, 20 };
             double[] both = { 0, 6000, 10, 20, 6000, 12000, 16, 25 };
             PilePreferences larger = Input.With(pastSize: BarPastSizeChange.Larger),
-                            above = Input.With(addedStart: AddedBarsStart.OneLapAbove);
+                            atTop = Input.With(addedStart: AddedBarsStart.AtZoneTop);
             yield return new object[] { "bar past a size change, the size changes", Input.With(pastSize: (BarPastSizeChange)2), larger,
                                         sizes, PileTables.BarPastSizeChange, "2", "0", "1" };
             yield return new object[] { "bar past a size change, one size", Input.With(pastSize: (BarPastSizeChange)(-1)), larger,
                                         rising, PileTables.BarPastSizeChange, "-1", "0", "1" };
-            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)2), above, rising,
-                                        PileTables.AddedBarsStart, "2", "0", "1" };
-            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)2), above, sizes,
-                                        PileTables.AddedBarsStart, "2", "0", "1" };
-            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)2), above, both,
-                                        PileTables.AddedBarsStart, "2", "0", "1" };
+            yield return new object[] { "added bars, the count rises", Input.With(addedStart: (AddedBarsStart)3), atTop, rising,
+                                        PileTables.AddedBarsStart, "3", "0", "2" };
+            yield return new object[] { "added bars, the count stays", Input.With(addedStart: (AddedBarsStart)3), atTop, sizes,
+                                        PileTables.AddedBarsStart, "3", "0", "2" };
+            yield return new object[] { "added bars, both", Input.With(addedStart: (AddedBarsStart)3), atTop, both,
+                                        PileTables.AddedBarsStart, "3", "0", "2" };
             yield return new object[] { "bars past a zone change", Input.With(pastChange: (BarsPastZoneChange)3),
                                         Input.With(pastChange: BarsPastZoneChange.None), dropping, PileTables.BarsPastZoneChange, "3", "0", "2" };
             yield return new object[] { "ring spread", Input.With(rings: (RingDistribution)3),
@@ -1771,14 +1781,14 @@ namespace RebarX.Core.Tests
                                         PileRules.ZonesDoNotCover, true, new[] { sixteen, sixteen } };
             // 200 x 20 = 4000, half an 8 m stock bar: used, so each bar laps once, 40 wide.
             yield return new object[] { "lap", Input.With(stock: 8000, lapLong: 200, minimum: 150), new[] { 0.0, 12000, 16 },
-                                        PileRules.LapTooLong, false, new[] { sixteen, sixteen - 20 } };
+                                        PileRules.LapTooLong, false, new[] { sixteen, SectionGap(16, 20, 20) } };
             yield return new object[] { "option", Input.With(minimum: 150, addedStart: (AddedBarsStart)5),
-                                        new[] { 0.0, 6000, 12, 6000, 12000, 16 }, PileRules.ValueImpossible, false, new[] { sixteen } };
+                                        new[] { 0.0, 6000, 12, 6000, 12000, 16 }, PileRules.ValueImpossible, false, new[] { 810 * Math.Sin(Math.PI / 24) - 20 } };
             // 12 m stock and 12 m bars, with no lap.
             yield return new object[] { "stock", Input.With(stock: double.NaN, minimum: 150), new[] { 0.0, 12000, 16 },
                                         PileRules.ValueImpossible, false, new[] { sixteen } };
             yield return new object[] { "count", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 16.5 },
-                                        PileRules.ValueImpossible, false, new[] { sixteen, 810 * Math.Sin(Math.PI / 17) - 20 } };
+                                        PileRules.ValueImpossible, false, new[] { 810 * Math.Sin(Math.PI / 32) - 20, 810 * Math.Sin(Math.PI / 32) - 20 } };
             yield return new object[] { "count refused", Input.With(minimum: 150), new[] { 0.0, 6000, 16, 6000, 12000, 0 },
                                         PileRules.ValueImpossible, true, new[] { sixteen } };
             yield return new object[] { "lap refused", Input.With(lapLong: 250, minimum: 150), new[] { 0.0, 12000, 16 },
@@ -1841,6 +1851,17 @@ namespace RebarX.Core.Tests
             return input;
         }
 
+        // Two adjacent identical groups centred on the 830 mm spiral. Project the facing
+        // bar centre onto the bisector normal, then deduct the two surface radii.
+        private static double SectionGap(int places, params double[] sizes)
+        {
+            double diameter = 830 - sizes.Max();
+            double angle = Math.PI / places;
+            for (int i = 1; i < sizes.Length; i++)
+                angle -= Math.Asin((sizes[i - 1] + sizes[i]) / (2 * diameter));
+            return diameter * Math.Sin(angle) - (sizes[0] + sizes.Last()) / 2;
+        }
+
         [Theory]
         [InlineData(LapClearSpacing.PairAsOneBar, 16, 50.0, "pairs")]     // each lapped pair one bar, 25 + 25 wide
         [InlineData(LapClearSpacing.EachBarAlone, 32, 25.0, "bars")]
@@ -1857,7 +1878,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(11000.0, Number(issue, "from"));
             Assert.Equal(12000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
+            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
             Assert.Equal(110.0, Number(issue, "minimum"));
             Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 0, PileTables.Count);
             Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
@@ -1866,7 +1887,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_lap_warning_starts_just_under_the_minimum()
         {
-            double clear = (830 - 25) * Math.Sin(Math.PI / 16) - 50;
+            double clear = SectionGap(16, 25, 25);
 
             PileSchedule at = Cage(18000, Input.With(minimum: clear + 5e-7), 0, 18000, 16, 25).Build();     // within the tolerance
             PileSchedule under = Cage(18000, Input.With(minimum: clear + 0.01), 0, 18000, 16, 25).Build();
@@ -1887,7 +1908,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 45, Number(issue, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 20), Number(issue, "clear"), 9);
             Assert.Equal(2, issue.Cells.Count);
             Expect.Cell(issue.Cells[0], PileTables.Longitudinal, 0, PileTables.Count);
             Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 1, PileTables.Count);
@@ -1910,7 +1931,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
+            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
         }
 
         [Theory]
@@ -1919,31 +1940,32 @@ namespace RebarX.Core.Tests
         public void A_bar_added_where_one_stopped_stands_beside_it(LapClearSpacing lapSpacing, int count, double width,
                                                                     string lap)
         {
-            // 20T25 to 6 m, 12T25 to 7.5 m, then 20T25 (#231 issuecomment-7564656022): the 8 bars that stop run their lap to
-            // 7 m (BarsPastZoneChange OneLap), and the 8 added start a lap above 7.5 m, at 6.5 m, in the places of those that
-            // stopped. Each zone alone has 100.9 mm or more.
-            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing, pastChange: BarsPastZoneChange.OneLap) }
-                .WithLongitudinal(0, 6000, 20, 25, 6000, 7500, 12, 25, 7500, 12000, 20, 25);
+            // The eight returning bars start at 6 m and the stopped bars end at 7 m. A full lap stays (#1618).
+            var input = new Input { Preferences = Input.With(lapSpacing: lapSpacing, pastChange: BarsPastZoneChange.OneLap,
+                                                            addedStart: AddedBarsStart.OneLapAbove) }
+                .WithLongitudinal(0, 6000, 20, 25, 6000, 7000, 12, 25, 7000, 12000, 20, 25);
 
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(lap, issue.Data["lap"]);
-            Assert.Equal(6500.0, Number(issue, "from"));
+            Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
-            Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
+            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
+            Assert.Equal(new[] { 0, 1, 2 }, issue.Cells.Select(c => c.Row));
+            Assert.All(issue.Cells, cell => Expect.Cell(cell, PileTables.Longitudinal, cell.Row, PileTables.Count));
             Expect.Only(schedule, PileRules.ClearSpacing);
         }
 
         [Fact]
         public void Bars_added_where_bars_stopped_are_pairs_in_those_places()
         {
-            // 16T25 to 6 m, 10T25 to 6.5 m, then 16T25 (#282 issuecomment-7562896065): the 6 bars that stop end at 6 m, their
-            // zone's end (#1494), and the 6 added start at 5.5 m in their places. As pairs, 16 places leave
+            // The six bars that stop extend 500 mm to 6.5 m and the six added start at 5.5 m. As pairs, 16 places leave
             // (830 - 25) sin(pi/16) - 50 = 107.05 mm, over 100.
-            var input = new Input { Preferences = Input.With() }.WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
+            var input = new Input { Preferences = Input.With(addedStart: AddedBarsStart.OneLapAbove,
+                                                            pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 500) }
+                .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
             Assert.Empty(input.Build().Issues);
         }
@@ -1951,13 +1973,14 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Bars_added_where_bars_stopped_are_counted_with_every_bar_there_alone()
         {
-            // The same cage, each bar alone: the 22 bars from 5.5 to 6 m leave 89.56 mm.
-            var input = new Input { Preferences = Input.With(lapSpacing: LapClearSpacing.EachBarAlone) }
+            // The same cage, each bar alone: the 22 bars from 5.5 to 6.5 m leave 89.56 mm.
+            var input = new Input { Preferences = Input.With(lapSpacing: LapClearSpacing.EachBarAlone, addedStart: AddedBarsStart.OneLapAbove,
+                                                            pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 500) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
             Issue issue = Expect.Single(input.Build(), PileRules.ClearSpacing);
             Assert.Equal(5500.0, Number(issue, "from"));
-            Assert.Equal(6000.0, Number(issue, "to"));
+            Assert.Equal(6500.0, Number(issue, "to"));
             Assert.Equal("22", issue.Data["count"]);
             Assert.Equal((830 - 25) * Math.Sin(Math.PI / 22) - 25, Number(issue, "clear"), 9);
         }
@@ -1972,8 +1995,8 @@ namespace RebarX.Core.Tests
 
             var laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
             Assert.Equal(new[] { (2000.0, 3280.0), (13200.0, 14000.0) }, laps.Select(i => (Number(i, "from"), Number(i, "to"))));
-            Assert.Equal((830 - 32) * Math.Sin(Math.PI / 16) - 52, Number(laps[0], "clear"), 9);
-            Assert.Equal((830 - 20) * Math.Sin(Math.PI / 16) - 40, Number(laps[1], "clear"), 9);
+            Assert.Equal(SectionGap(16, 32, 20), Number(laps[0], "clear"), 9);
+            Assert.Equal(SectionGap(16, 20, 20), Number(laps[1], "clear"), 9);
             Expect.Cell(laps[1].Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
             Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
         }
@@ -1989,7 +2012,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(11000.0, Number(issue, "from"));
             Assert.Equal(12500.0, Number(issue, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 70, Number(issue, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25, 20), Number(issue, "clear"), 9);
             Expect.Replaced(schedule, PileTables.StockLength, "NaN", "12000");
         }
 
@@ -2004,7 +2027,7 @@ namespace RebarX.Core.Tests
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(3000.0, Number(lap, "from"));
             Assert.Equal(17000.0, Number(lap, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 75, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25, 25), Number(lap, "clear"), 9);
         }
 
         [Fact]
@@ -2012,8 +2035,8 @@ namespace RebarX.Core.Tests
         {
             // #298 item 1. On 6 m stock at 100 bar diameters, the T32 lap is 3200, over half a stock bar (K-01), and used: the T32
             // run, 0 to 8200, is cut 0 to 6000 and 2800 to 8200. The T25 lap is 2500: the T25 run, 5000 to 12000, is cut 5000 to
-            // 11000 and 8500 to 12000. Its 16 lapped pairs there leave (830 - 25) sin(pi / 16) - 50 = 107 mm, under 120. From
-            // 2800 to 8200 there is a lap throughout, two T32 beside a T25 from 5 m to 6 m, (830 - 32) sin(pi / 16) - 89 = 67 mm.
+            // 11000 and 8500 to 12000. Its 16 lapped pairs there leave 107.45 mm, under 120. From
+            // 2800 to 8200 there is a lap throughout, two T32 beside a T25 from 5 m to 6 m, 67.44 mm.
             var input = new Input { Preferences = Input.With(stock: 6000, lapLong: 100, minimum: 120) }
                 .WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
 
@@ -2026,8 +2049,8 @@ namespace RebarX.Core.Tests
             Expect.Cell(tooLong.Cells.Last(), PileTables.Longitudinal, 0, PileTables.Bar);
             var laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).OrderBy(i => Number(i, "from")).ToList();
             Assert.Equal(new[] { (2800.0, 8200.0), (8500.0, 11000.0) }, laps.Select(i => (Number(i, "from"), Number(i, "to"))));
-            Assert.Equal((830 - 32) * Math.Sin(Math.PI / 16) - 89, Number(laps[0], "clear"), 9);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 50, Number(laps[1], "clear"), 9);
+            Assert.Equal(SectionGap(16, 32, 32, 25), Number(laps[0], "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25), Number(laps[1], "clear"), 9);
             Expect.Cell(laps[1].Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
         }
 
@@ -2035,21 +2058,21 @@ namespace RebarX.Core.Tests
         public void A_stock_length_out_of_range_cuts_its_runs_from_12_m()
         {
             // 31000 is past the longest stock bar V-01 takes, and read as 12 m: the 40 m run laps every 11 m, and the 16 lapped
-            // pairs of each lap leave (830 - 25) sin(pi / 16) - 50 = 107 mm, under 120.
+            // pairs of each lap leave 107.45 mm, under 120.
             PileSchedule schedule = Cage(40000, Input.With(stock: 31000, minimum: 120), 0, 40000, 16, 25).Build();
 
             Expect.Replaced(schedule, PileTables.StockLength, "31000", "12000");
             List<Issue> laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
             Assert.Equal(new[] { (11000.0, 12000.0), (22000.0, 23000.0), (33000.0, 34000.0) },
                          laps.Select(i => (Number(i, "from"), Number(i, "to"))));
-            Assert.All(laps, i => Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 50, Number(i, "clear"), 9));
+            Assert.All(laps, i => Assert.Equal(SectionGap(16, 25, 25), Number(i, "clear"), 9));
         }
 
         [Fact]
         public void A_lap_of_half_a_stock_bar_is_checked_with_the_lap_where_the_size_changes()
         {
             // 200 x 25 = 5000, over half an 8 m stock bar (K-01), and used: the T25 bars run 5000 past 6 m to 11 m, cut 0 to 8000
-            // and 3000 to 11000, so from 6 m to 8 m two T25 stand beside a T20: (830 - 25) sin(pi / 16) - 70 = 87 mm.
+            // and 3000 to 11000, so from 6 m to 8 m two T25 stand beside a T20: 87.71 mm clear.
             var input = new Input { Preferences = Input.With(stock: 8000, lapLong: 200, minimum: 120) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
 
@@ -2058,7 +2081,7 @@ namespace RebarX.Core.Tests
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(3000.0, Number(lap, "from"));
             Assert.Equal(11000.0, Number(lap, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 70, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25, 20), Number(lap, "clear"), 9);
             Assert.Empty(Expect.Single(schedule, PileRules.LapTooLong).Blocks);
         }
 
@@ -2075,7 +2098,7 @@ namespace RebarX.Core.Tests
             Expect.Single(schedule, PileRules.LapTooShort);
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal((6000.0, 6350.0), (Number(lap, "from"), Number(lap, "to")));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 45, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 20), Number(lap, "clear"), 9);
             Expect.Only(schedule, PileRules.LapTooShort, PileRules.ClearSpacing);
         }
 
@@ -3265,9 +3288,9 @@ namespace RebarX.Core.Tests
         // ---- The projection into the pile cap (#788) -------------------------------------------------------------
 
         [Fact]
-        public void A_blank_projection_projects_nothing()
+        public void An_explicit_zero_projects_nothing()
         {
-            PileSchedule schedule = new Input().Build();
+            PileSchedule schedule = new Input { Preferences = Input.With(projection: 0) }.Build();
 
             Assert.Empty(schedule.Issues);
             Assert.All(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
@@ -3317,7 +3340,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(projection: projection) }.Build();
 
-            Issue issue = Expect.Replaced(schedule, PileTables.Projection, projection.ToString(CultureInfo.InvariantCulture), "blank");
+            Issue issue = Expect.Replaced(schedule, PileTables.Projection, projection.ToString(CultureInfo.InvariantCulture), "0");
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Projection);
             Expect.BuiltAs(new Input().Build(), schedule);
         }
@@ -3328,7 +3351,7 @@ namespace RebarX.Core.Tests
             double[] zones = { 0, 6000, 16, 25, 6000, 12000, 16, 20 };
             PileSchedule schedule = new Input { Preferences = Input.With(projection: double.PositiveInfinity) }.WithLongitudinal(zones).Build();
 
-            Assert.Equal("blank", Expect.Single(schedule, PileRules.ValueImpossible).Data["used"]);
+            Assert.Equal("0", Expect.Single(schedule, PileRules.ValueImpossible).Data["used"]);
             Expect.BuiltAs(new Input().WithLongitudinal(zones).Build(), schedule);
         }
 
@@ -3403,8 +3426,53 @@ namespace RebarX.Core.Tests
             Expect.BuiltAs(whole.Build(), schedule);
         }
 
+        [Theory]
+        [InlineData(600, true)]
+        [InlineData(800, false)]
+        public void ZoneWarning_checks_the_actual_places_even_without_a_splice(int diameter, bool clash)
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 60) };
+            input.Types[0] = new PileTypeRow(0, "P1", diameter, 100, 9000, 2);
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 5000, 20, 32);
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P1", 5000, 9000, 26, 32, 2));
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 9000, 12, 150);
+            input.Rings.Clear();
+            var schedule = input.Build();
+            var type = schedule.Types.Single();
+            Assert.Equal(IssueSeverity.Warning, Expect.Single(schedule, PileRules.BundleChange).Severity);
+            var places = type.Lines.SelectMany(l => l.Bars).Where(b => b.To == 9000).GroupBy(b => b.Place).ToList();
+            Assert.Equal(20, places.Count);
+            Assert.Equal(6, places.Count(p => p.Count() == 2));
+            Assert.Equal(clash, type.BarsCollide);
+            Assert.Equal(clash, type.DrawingStops);
+            var limits = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).OrderBy(i => Number(i, "from")).ToList();
+            Assert.Equal(new[] { 3080.0, 5000.0 }, limits.Select(i => Number(i, "from")));
+            Assert.Equal(new[] { 5000.0, 9000.0 }, limits.Select(i => Number(i, "to")));
+            Assert.Equal(clash, schedule.Issues.Any(i => i.RuleId == PileRules.ClearSpacing && i.Severity == IssueSeverity.Error));
+            Assert.Empty(type.Laps);
+        }
+
+        [Theory]
+        [InlineData(9750, 8075)]
+        [InlineData(11800, 10075)]
+        public void ZoneWarning_measures_overrun_at_the_last_placed_ring(int end, int last)
+        {
+            var input = new Input { Preferences = Input.With(rings: RingDistribution.FromTop) };
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 100, 9000, 1);
+            input.Piles = new List<PileRow> { new PileRow(0, "P-01", "P1", 1000, 2000, -2, -11.1) };
+            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 9000, 12, 150);
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, end, 20, 2000);
+            var schedule = input.Build();
+            var issue = Expect.Single(schedule, PileRules.ZonesDoNotCover);
+            Assert.Equal(end, Number(issue, "to"));
+            Assert.Equal(last, schedule.Types.Single().Rings.Max(r => r.At));
+            if (last > 9100) Assert.Equal(last - 9100, Number(issue, "pastToe"), 6);
+            else Assert.False(issue.Data.ContainsKey("pastToe"));
+        }
+
         [Fact]
-        public void Bundles_that_change_their_places_stop_the_arrangement()
+        public void Bundles_that_change_their_places_keep_the_continuing_bars()
         {
             // 8 bundles of 2T20 to 6 m, then 12T20: 12 places below the 8 above, and more bars go on than the 8 first bars.
             var input = new Input();
@@ -3415,7 +3483,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Issue issue = Expect.Single(schedule, PileRules.BundleChange);
-            Assert.Equal(IssueSeverity.Error, issue.Severity);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Equal("P1", issue.Data["type"]);
             Assert.Equal("places", issue.Data["problem"]);
             Assert.Equal("16", issue.Data["above"]);
@@ -3428,9 +3496,11 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
             Expect.Cell(issue.Cells[2], PileTables.Longitudinal, 1, PileTables.Count);
             Expect.Cell(issue.Cells[3], PileTables.Longitudinal, 1, PileTables.BarsPerBundle);
-            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"));
+            Assert.Empty(issue.Blocks);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Empty(Expect.Bars(p1, BarRole.Longitudinal));
+            var continuing = p1.Lines.SelectMany(l => l.Bars).Where(b => b.To == 12000).ToList();
+            Assert.Equal(12, continuing.Count);
+            Assert.Equal(new[] { 1, 1, 1, 1, 2, 2, 2, 2 }, continuing.GroupBy(b => b.Place).Select(g => g.Count()).OrderBy(n => n));
             Assert.NotEmpty(Expect.Bars(p1, BarRole.Ring));
             Expect.Only(schedule, PileRules.BundleChange);
         }
@@ -3458,7 +3528,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void Bundles_added_where_single_bars_stood_in_fewer_places_stop_the_arrangement()
+        public void Bundles_added_where_single_bars_stood_in_fewer_places_warn()
         {
             // 12T20, then 8 bundles of 2T20: 8 places below the 12 above, and 12 bars would go on.
             var input = new Input();
@@ -3468,13 +3538,15 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(input.Build(), PileRules.BundleChange);
 
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
             Assert.Equal("places", issue.Data["problem"]);
             Assert.Equal("1", issue.Data["aboveBundle"]);
             Assert.Equal("2", issue.Data["belowBundle"]);
         }
 
         [Fact]
-        public void A_bundle_whose_bar_size_changes_stops_the_arrangement_and_the_rings()
+        public void A_bundle_whose_bar_size_changes_keeps_the_arrangement_and_the_rings()
         {
             var input = new Input();
             input.Longitudinal.Clear();
@@ -3490,8 +3562,12 @@ namespace RebarX.Core.Tests
             Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 0, PileTables.BarsPerBundle);
             Expect.Cell(issue.Cells[2], PileTables.Longitudinal, 1, PileTables.Bar);
             Expect.Cell(issue.Cells[3], PileTables.Longitudinal, 1, PileTables.BarsPerBundle);
-            Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.RingBars, "P1"));
-            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, Expect.Type(schedule, "P1").Blocked);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            var type = Expect.Type(schedule, "P1");
+            Assert.Empty(type.Blocked);
+            Assert.Contains(type.Bars, b => b.Bar == 20 && b.PerPile == 8 && b.To == 12000);
+            Assert.NotEmpty(type.Rings);
         }
 
         [Fact]
@@ -3578,13 +3654,13 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(staggered, schedule.Issues.All(i => i.RuleId != PileRules.LapTooLong));
             Issue lap = schedule.Issues.First(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
-            Assert.Equal(798 * Math.Sin(Math.PI / 14) - wide, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(14, Enumerable.Repeat(32.0, (int)wide / 32).ToArray()), Number(lap, "clear"), 9);
         }
 
         [Fact]
         public void A_bundles_clear_spacing_is_between_bundles()
         {
-            // 20 bundles of 2T20 on the circle 830: 810 sin(pi/20) - 2 x 20 = 86.7 mm, under 100; 40 single bars leave 43.6.
+            // 20 bundles of 2T20 on the circle 830: 86.92 mm between the outer bars, under 100; 40 single bars leave 43.6.
             var bundled = new Input();
             bundled.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 40, 20, 2);
             var single = new Input();
@@ -3593,7 +3669,7 @@ namespace RebarX.Core.Tests
             Issue between = Expect.Single(bundled.Build(), PileRules.ClearSpacing);
             Issue apart = Expect.Single(single.Build(), PileRules.ClearSpacing);
 
-            Assert.Equal(810 * Math.Sin(Math.PI / 20) - 40, Number(between, "clear"), 9);
+            Assert.Equal(SectionGap(20, 20, 20), Number(between, "clear"), 9);
             Assert.Equal("40", between.Data["count"]);
             Assert.Equal("2", between.Data["bundle"]);
             Assert.Equal(810 * Math.Sin(Math.PI / 40) - 20, Number(apart, "clear"), 9);

@@ -502,11 +502,22 @@ namespace mbi.rebarx.core
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
     public sealed class CageLap
     {
-        internal CageLap(double from, double to)
+        private readonly double _tightestFrom, _tightestTo;
+
+        internal CageLap(double from, double to, double tightestFrom, double tightestTo, bool detail)
         {
             From = from;
             To = to;
+            _tightestFrom = tightestFrom;
+            _tightestTo = tightestTo;
+            if (detail && tightestTo > tightestFrom) SectionAt = (tightestFrom + tightestTo) / 2;
         }
+
+        /// <summary>True where a forced cut already shows the same bars as the requested detail.</summary>
+        public bool ShowsTightestGap(double at) => _tightestFrom < at && at < _tightestTo;
+
+        /// <summary>Depth of the tightest stretch to detail, mm below cut-off. Null for a lap without a detail.</summary>
+        public double? SectionAt { get; }
 
         /// <summary>Where the lap starts, mm down from the top of the cage.</summary>
         public double From { get; }
@@ -676,8 +687,10 @@ namespace mbi.rebarx.core
                                   IEnumerable<CageLine> lines, IEnumerable<CageLap> laps, IEnumerable<PileCage> cages,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut,
+                                  CageLayout layout)
         {
+            Layout = layout;
             Row = row;
             BarsCollide = barsCollide;
             DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
@@ -711,6 +724,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The type's row as read.</summary>
         public PileTypeRow Row { get; }
+
+        /// <summary>The bar positions used for both the clear spacing check and the drawn sections.</summary>
+        public CageLayout Layout { get; }
 
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }
@@ -775,7 +791,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Where each longitudinal bar stands: every bar line, each with its stock bars top down, as the bars are cut. First the
         /// bar lines that stop above the last zone, by their place among the lines, each ending where Settings' Bars past zone
-        /// change says, at its zone's end by default (#1494, #1500), but never past the cage bottom; then the last zone's bar
+        /// change says, at its zone's end by default (#1494, #1500), but never past the last zone's end; then the last zone's bar
         /// lines, in their order. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLine> Lines { get; }
@@ -788,8 +804,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The cages the pile is made in, top down (#1222): one, or more where it is longer than the crane lifts. Two meet at the
-        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out, or where
-        /// they stand in pairs or bundles, whose cages the core does not make yet.
+        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out.
         /// </summary>
         public IReadOnlyList<PileCage> Cages { get; }
 
@@ -800,8 +815,8 @@ namespace mbi.rebarx.core
         public IReadOnlyList<CageRing> Rings { get; }
 
         /// <summary>
-        /// The type's longitudinal zones: every row the core gave to this type, sorted by where it starts, then by
-        /// where it ends, then by row.
+        /// The longitudinal zones as laid, including bars that continue through a short zone (#1618), sorted
+        /// by start, end and row. The project retains the counts as entered.
         /// </summary>
         public IReadOnlyList<LongitudinalZoneRow> LongitudinalZones { get; }
 

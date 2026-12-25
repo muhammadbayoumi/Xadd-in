@@ -867,8 +867,8 @@ namespace RebarX.UI.Tests
             yield return Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 16, p2RingSpacing) }).ToArray());
             yield return Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
             {
-                Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, "PC1"),
-                Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, "PC1"),
+                Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, null, "PC1"),
+                Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, null, "PC1"),
             }).ToArray());
             yield return Example.Table(PileTables.Settings);
             yield return Example.Table(PileTables.Caps);
@@ -901,7 +901,8 @@ namespace RebarX.UI.Tests
         private static void AssertDraws(PileTypeDrawing type, DrawingCanvas[] canvases)
         {
             Assert.Equal(1 + type.Sections.Count, canvases.Length);
-            Assert.Equal(new[] { "Elevation, " + type.Mark }.Concat(type.Sections.Select(s => "Section " + s.Cut.Letter + ", " + type.Mark)),
+            Assert.Equal(new[] { "Elevation, " + type.Mark }.Concat(type.Sections.Select(s =>
+                            "Section " + s.Cut.Letter + ", " + type.Mark + (s.Cut.AtLap ? ", at lap" : ""))),
                          canvases.Select(c => c.AccessibleName));
             AssertSame(type.Elevation, canvases[0].Scene);
             for (int i = 0; i < type.Sections.Count; i++) AssertSame(type.Sections[i].Scene, canvases[i + 1].Scene);
