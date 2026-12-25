@@ -881,7 +881,9 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(2000.0, 1000.0, "3500 18 25, 26500 14 25, 28500 14 20", 1, 12000)]
         [InlineData(1600.0, null, "14000 20 20, 26000 18 16, 27500 18 16", 1, 12000)]
         [InlineData(1300.0, null, "14500 30 20, 16000 30 16", 1, 12000)]
-        [InlineData(1100.0, null, "4000 30 20, 4500 30 25, 5000 34 25, 6000 34 32", 1, 12000)]
+        // With these short zones at Ø1100 the lap overlaps the next place by 10.7 mm (#1946).
+        // Keep the same runs and size changes on a circle that actually fits them.
+        [InlineData(1500.0, null, "4000 30 20, 4500 30 25, 5000 34 25, 6000 34 32", 1, 12000)]
         [InlineData(1400.0, null, "9000 26 20, 14000 18 16, 23500 18 16", 1, 9000)]
         [InlineData(900.0, 600.0, "29000 18 32", 1, 9000)]
         [InlineData(1200.0, 1500.0, "60000 24 25", 1, 9000)]
@@ -898,6 +900,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(diameter, rows.Last()[0],
                 rows.Select((z, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : rows[i - 1][0], z[0], (int)z[1], z[2], bundle > 1 ? bundle : double.NaN)).ToArray(),
                 new[] { new SpiralZoneRow(0, "P1", 0, rows.Last()[0], 12, 150) }, cap, stock: stock);
+            Assert.False(type.DrawingStops);
             Viewport bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
             Assert.Empty(MainBarsFaults(bars));
             // Every bar of every run is there, with its words.
