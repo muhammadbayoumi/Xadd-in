@@ -16,6 +16,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
+
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
 - RebarX can calculate again after Excel expands the empty mass by pile type table when you type just below it.
 - RebarX measures clear spacing between the facing bars of evenly spaced bundles and lap groups. Warnings show extra decimal places when rounding would hide a shortfall.

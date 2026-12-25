@@ -219,7 +219,8 @@ def first_piece(a, b, anchor, rank, stock, lap, stagger, step):
         above, end = float(stock) - firsts[rank], anchor + stock
         while end - above <= a + lap_at(end - above) + TOL:
             end += stock - lap_at(end)
-        return end - above - a
+        # The anchor's pitch can be longer than this run's when the lap length changes.
+        return min(float(stock), end - above - a)
     n = math.floor((a + lap - end + TOL) / p) + 1
     return end + n * p - a
 
@@ -230,12 +231,9 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
     `bars` are the place's runs as (line, a, b, bar, grid), the bundle's first bar first, `grid` their first_piece. Each
     is cut in turn so that its laps start a stagger or more from every lap of the bars before it in the bundle, as they
     are cut, and from every lap between two runs of another of its bars, where that bar changes size or comes back, which
-    no cut moves (#1709's review): plainly, else on its rank's grid, else with the longest first bar, on the step, that keeps the stagger. The
-    grid can fail only beside a bar cut plainly or a lap between runs; where no first bar clears either, the whole place is cut on the grid,
-    whose ranks K-01 keeps a stagger apart. Where the laps of a run differ (MainLaps.on) the grid alone does not, so the place
-    is cut a second time first, with `plain` False: each bar on its grid, else the longest first bar that clears (#1580)."""
-    firsts = []
-    laid = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
+    no cut moves. When lap lengths change, try a grid-first pass and then refit the suffix with one
+    earlier choice changed (#1846)."""
+    fixed = [(line, [(a, 0.0)]) for (before, _, end, *_), (line, a, *_) in zip(bars, bars[1:])
             if line == before and a + TOL < end]    # (line, its laps as (top, length)); a join's 0: only the lap beside it counts
 
     def apart(upper, lower):
@@ -248,43 +246,74 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True):
         cut = stock_pieces(a, b, stock, lap, first)
         return [(below[0], above[1] - below[0]) for above, below in zip(cut, cut[1:])]
 
-    for line, a, b, d, grid in bars:
-        lap, first = lap_of.on(d, a, b), grid
-        if grid is not None:
-            others = [y for other, ys in laid if other != line for y in ys]
+    def options(run, laid):
+        line, a, b, d, grid = run
+        if grid is None:
+            yield None
+            return
+        lap = lap_of.on(d, a, b)
+        others = [y for other, ys in laid if other != line for y in ys]
 
-            def clears(length):
-                return all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
-                           for x, own in tops(a, b, lap, length) for y, other in others)
+        def clears(length):
+            return all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
+                       for x, own in tops(a, b, lap, length) for y, other in others)
 
-            if plain and clears(None):
-                first = None
-            elif not clears(grid):
-                # The longest that clears has a lap just a stagger above one of theirs.
-                if callable(lap):       # back up the run from that lap, each lap as long as it is where it stands (#1580)
-                    near, tried = set(), [(y - apart(own, other), own) for y, other in others for own in lap.lengths]
-                    tried += lap.jumps(step)
-                    while tried:
-                        top, own = tried.pop()
-                        end = top + own
-                        if end <= a or lap(end) != own:
-                            continue
-                        near.add(float(floor_mm(end - a, step)))
-                        tried += [(end - stock, above) for above in lap.lengths]
-                    near = {x for x in near if x > lap(a + x) + TOL}
-                else:
-                    p = stock - lap
-                    near = {float(floor_mm(y - apart(lap, other) + lap - a - n * p, step))
-                            for y, other in others for n in range(math.ceil((b - a) / p) + 1)}
-                    near = {x for x in near if x > lap + TOL}
-                first = next((x for x in sorted(near, reverse=True) if x < stock and clears(x)), None)
-                if first is None:
-                    if plain and any(callable(lap_of.on(bar, a, b)) for _, a, b, bar, _ in bars):
-                        return bundle_firsts(bars, stock, lap_of, stagger, step, plain=False)
-                    return [bar[4] for bar in bars]
-        firsts.append(first)
-        laid.append((line, tops(a, b, lap, first)))
-    return firsts
+        if plain and clears(None):
+            yield None
+        if clears(grid):
+            yield grid
+        # The longest that clears has a lap just a stagger above one of theirs.
+        if callable(lap):       # back up the run from that lap, each lap as long as it is where it stands (#1580)
+            near, tried = set(), [(y - apart(own, other), own) for y, other in others for own in lap.lengths]
+            tried += lap.jumps(step)
+            while tried:
+                top, own = tried.pop()
+                end = top + own
+                if end <= a or lap(end) != own:
+                    continue
+                near.add(float(floor_mm(end - a, step)))
+                tried += [(end - stock, above) for above in lap.lengths]
+            near = {x for x in near if x > lap(a + x) + TOL}
+        else:
+            p = stock - lap
+            near = {float(floor_mm(y - apart(lap, other) + lap - a - n * p, step))
+                    for y, other in others for n in range(math.ceil((b - a) / p) + 1)}
+            near = {x for x in near if x > lap + TOL}
+        yield from (x for x in sorted(near, reverse=True) if x < stock and x != grid and clears(x))
+
+    def choose(prefix):
+        laid, selected = list(fixed), []
+        for i, run in enumerate(bars):
+            line, a, b, d, _ = run
+            if i < len(prefix):
+                first = prefix[i]
+            else:
+                choices = options(run, list(laid))
+                first = next(choices, False)
+                if first is False:
+                    break
+                if not prefix:
+                    remaining.append(choices)
+            selected.append(first)
+            laid.append((line, tops(a, b, lap_of.on(d, a, b), first)))
+        return selected
+
+    remaining = []
+    cuts = choose([])
+    if len(cuts) == len(bars):
+        return cuts
+    if plain:
+        if any(callable(lap_of.on(d, a, b)) for _, a, b, d, _ in bars):
+            return bundle_firsts(bars, stock, lap_of, stagger, step, plain=False)
+    else:
+        for i in reversed(range(len(cuts))):
+            if bars[i][0] == bars[len(cuts)][0]:
+                continue
+            for other in remaining[i]:
+                changed = choose(cuts[:i] + [other])
+                if len(changed) == len(bars):
+                    return changed
+    return [bar[4] for bar in bars]
 
 
 def own_first(first, full, stock, step):
@@ -683,7 +712,7 @@ def bundle_lap_issues(s, zones, mark):
 
 def unstaggered(s, zones, mark, issues):
     """K-01 for a bundle (#1501): the bar sizes whose bundles' laps do not fit a stock bar a stagger apart, the last bar's
-    first piece less its lap being under a stagger. A Warning, and those bars lap at one level (#1839)."""
+    first piece less its lap being under a stagger. Warn and cut without staggering (#1839)."""
     stock, step = s["stockLength"], steps(s)[0]
     ratio = 1.0 if s.get("bundleLapStagger") == "OneLap" else 1.3
     quiet = any(raw_lap_mm(s, "longitudinal", z["bar"]) * in_bundle(s, z, typed=True) >= stock / 2 for z in zones)    # said for the lap itself
@@ -1169,7 +1198,7 @@ def longitudinal_bars(groups, stock, lap_of, step):
 
 
 def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=None):
-    """K-04, K-05 and K-06 for one type (#1447). `bars` are its longitudinal bars, marked, in longitudinal_bars' order:
+    """K-04, K-05, K-06 and K-14 for one type. `bars` are its longitudinal bars, marked, in longitudinal_bars' order:
     each run gives its staggered first bar's mark, when it has one of its own (own_first), a full stock bar's mark, when
     it takes one, then its last bar's. Each bar line's runs are cut again as the bars are, each stock bar taking its run's
     last mark when it is the last, its second for a whole stock bar after a first bar with a mark of its own (#1501), and
@@ -1197,15 +1226,23 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
         return one[2] < other[2]
 
     beside = {}         # mark: (from, to, the third bar's place in mark order, the bar lapped, the third bar)
-    for chain in chains:
+    # K-14. Read the overlaps back from the finished cuts, including joins between runs.
+    by_place = {}
+    for index, chain in enumerate(chains):
         line = []       # (from, to, mark, place in its run, whether it is the run's last bar)
-        for a, b, d, _, first in chain:
+        previous = None
+        for a, b, d, place, first in chain:
             own = run_of(a, b, d, first)[5]
             cut = stock_pieces(a, b, stock, lap_of.on(d, a, b), first)
             for j, (top, bottom) in enumerate(cut):
                 is_last = j == len(cut) - 1
                 cut_as = own[-1] if is_last else own[1] if j > 0 and len(own) == 3 else own[0]
                 line.append((top, bottom, cut_as["mark"], j, is_last))
+                if previous:
+                    lo, hi = max(previous[0], top), min(previous[1], bottom if j else b)
+                    if hi > lo + TOL:
+                        by_place.setdefault(place, []).append((lo, hi - lo, index, cut_as["mark"]))
+                previous = (a if is_last else top, bottom)
         for k, (top, _, m, j, is_last) in enumerate(line):
             if j == 0 or not is_last:
                 continue
@@ -1220,6 +1257,23 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
                         beside[m] = found
 
     notices = []
+    ratio = BUNDLE_STAGGER[lap_of.s.get("bundleLapStagger") or "OnePointThreeLaps"]
+    worst, warning = TOL, None
+    for place in sorted(by_place):
+        # At a shared start use the longer overlap, then break ties by bar mark.
+        ordered = sorted(by_place[place], key=lambda o: (o[0], -o[1], o[3]))
+        longest = max(lap[1] for lap in ordered)
+        for k, (x, a, i, m) in enumerate(ordered):
+            for y, b, j, n in ordered[k + 1:]:
+                if y - x >= a + (ratio - 1) * longest - TOL:
+                    break
+                need = a + (ratio - 1) * max(a, b)
+                if i != j and need - (y - x) > worst:
+                    worst = need - (y - x)
+                    warning = issue("K-14", "Warning", type=mark, upper=m, lower=n, actual=y-x, required=need,
+                                    **{"from": x, "to": y})
+    if warning:
+        notices.append(warning)
     for start, end, d, first, n, own in runs_cut:
         cut = stock_pieces(start, end, stock, lap_of.on(d, start, end), first)      # lap j joins piece j - 1 to piece j
         if n > 1:
@@ -2569,6 +2623,10 @@ def bundle_lap_cases():
         return dict(inp, preferences=dict(inp["preferences"], lapLongitudinal=lap, **changed))
 
     three = [(0.0, 20900.0, 39, 32.0, 3), (20900.0, 24900.0, 13, 32.0, 1)]
+    yield dict(id="bundle-lap-refit-middle",
+               note="#1846: the last two H32 laps must start at least 2,995.2 mm apart. Refit the middle bar at 35,276.",
+               input=pile([(0.0, 13700.0, 13, 32.0, 1), (13700.0, 30100.0, 26, 32.0, 2), (30100.0, 42500.0, 39, 32.0, 3)],
+                          projection=40.0, addedBarsStart="AtZoneTop"))
     for name, note, inp in (
             ("blank", "3T32 a bundle, the lap blank: 72 bars, 2,304, where one bar takes 1,920; the laps 2,995 apart.", pile(three)),
             ("blank-one-lap", "The same with the stagger One lap: 2,304 long and 2,304 apart.", pile(three, bundleLapStagger="OneLap")),

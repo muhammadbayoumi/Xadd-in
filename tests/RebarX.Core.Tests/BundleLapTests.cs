@@ -31,6 +31,106 @@ namespace RebarX.Core.Tests
         private static List<CageLineLap> Laps(PileSchedule schedule) =>
             Expect.Type(schedule, "P1").Lines.SelectMany(l => l.Laps).OrderBy(l => l.From).ToList();
 
+        // #1846. The last two laps used to start at 35,660 and 38,272, only 2,612 mm apart.
+        [Theory]
+        [InlineData(1, 2, 3, false)]
+        [InlineData(1, 2, 3, true)]
+        [InlineData(3, 2, 1, false)]
+        [InlineData(3, 2, 1, true)]
+        [InlineData(3, 2, 3, false)]
+        [InlineData(3, 2, 3, true)]
+        public void Final_bundle_laps_clear_each_other_in_every_place(int top, int middle, int bottom, bool round)
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 13 * top, 32, top,
+                               13700, 30100, 13 * middle, 32, middle, 30100, 42500, 13 * bottom, 32, bottom);
+            input.Preferences = Input.With(lapLong: Blank, addedStart: AddedBarsStart.AtZoneTop, projection: 40, roundAsCode: round);
+            PileSchedule schedule = input.Build();
+            var lines = Expect.Type(schedule, "P1").Lines;
+            Assert.Equal(39, lines.Count);
+            Assert.All(lines.SelectMany(l => l.Bars), bar => Assert.InRange(bar.To - bar.From, 1, 12000));
+            var places = Laps(schedule).GroupBy(l => l.Below.Place).ToList();
+            Assert.Equal(13, places.Count);
+            foreach (var place in places)
+            {
+                var laps = place.ToList();
+                Assert.True(laps.Count >= 8);
+                if (bottom == 1 && !round)
+                    Assert.Equal(new double[] { 2424, 5420, 8416, 15500, 18496, 25580, 28576, 38656 }, laps.Select(l => l.From));
+                for (int i = 1; i < laps.Count; i++)
+                {
+                    CageLineLap upper = laps[i - 1], lower = laps[i];
+                    double needed = upper.Length + 0.3 * Math.Max(upper.Length, lower.Length);
+                    Assert.True(lower.From - upper.From >= needed - 1e-6,
+                                $"{upper.From} to {lower.From}: {lower.From - upper.From} mm, need {needed} mm");
+                }
+            }
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.BundleStaggerShort);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void First_cut_stays_within_stock_when_the_anchor_lap_gets_shorter(bool round)
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 5450, 8, 32, 1,
+                               5450, 8000, 24, 32, 3, 8000, 17500, 16, 32, 2, 17500, 55000, 24, 32, 3);
+            input.Preferences = Input.With(lapLong: Blank, addedStart: AddedBarsStart.AtZoneTop, projection: 40, roundAsCode: round);
+            PileSchedule schedule = input.Build();
+            var type = Expect.Type(schedule, "P1");
+            Assert.Contains(type.Lines.SelectMany(l => l.Bars), bar => bar.From == 5450);
+            Assert.All(type.Lines.SelectMany(l => l.Bars), bar => Assert.InRange(bar.To - bar.From, 1, 12000));
+        }
+
+        [Theory]
+        [InlineData(false, "13700", "2496", "P1-05", "P1-07")]
+        [InlineData(true, "5416", "2995.2", "P1-01", "P1-03")]
+        public void Coincident_laps_use_the_longer_overlap_then_the_mark(bool equalLengths, string depth,
+                                                                       string required, string upper, string lower)
+        {
+            Input input = equalLengths
+                ? Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 39, 32, 3,
+                       13700, 30100, 26, 32, 2, 30100, 42500, 13, 32, 1)
+                : Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 26, 32, 2,
+                       13700, 14500, 26, 20, 2, 14500, 42500, 13, 20, 1);
+            input.Preferences = Input.With(stock: equalLengths ? 9000 : 12000, lapLong: Blank,
+                                           addedStart: AddedBarsStart.AtZoneTop, projection: 40);
+            Issue warning = Expect.Single(input.Build(), PileRules.BundleStaggerShort);
+            Assert.Equal(depth, warning.Data["from"]);
+            Assert.Equal(depth, warning.Data["to"]);
+            Assert.Equal(required, warning.Data["required"]);
+            Assert.Equal(upper, warning.Data["upper"]);
+            Assert.Equal(lower, warning.Data["lower"]);
+        }
+
+        [Fact]
+        public void Final_bundle_warning_reports_the_worst_nonzero_shortfall_once()
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 13, 32, 1,
+                               13700, 30100, 26, 32, 2, 30100, 42500, 39, 32, 3);
+            input.Preferences = Input.With(stock: 9000, lapLong: Blank, addedStart: AddedBarsStart.AtZoneTop, projection: 40);
+            Issue warning = Expect.Single(input.Build(), PileRules.BundleStaggerShort);
+            Assert.Equal("820", warning.Data["actual"]);
+            Assert.Equal("2995.2", warning.Data["required"]);
+            Assert.Equal("33736", warning.Data["from"]);
+            Assert.Equal("34556", warning.Data["to"]);
+            Assert.Equal("P1-02", warning.Data["upper"]);
+            Assert.Equal("P1-04", warning.Data["lower"]);
+        }
+
+        [Fact]
+        public void Final_bundle_stagger_shortfall_is_a_warning_and_keeps_the_bars()
+        {
+            Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 30000, 24, 32, 3);
+            input.Preferences = Input.With(stock: 9000, lapLong: Blank);
+            PileSchedule schedule = input.Build();
+            Assert.NotEmpty(Laps(schedule));
+            Issue warning = Expect.Single(schedule, PileRules.BundleStaggerShort);
+            Assert.Equal(IssueSeverity.Warning, warning.Severity);
+            Assert.Empty(warning.Blocks);
+            Assert.Equal("0", warning.Data["actual"]);
+            Assert.Equal("2995.2", warning.Data["required"]);
+        }
+
         [Theory]
         [InlineData(1, Blank, BundleLapStagger.OnePointThreeLaps, 1920)]
         [InlineData(2, Blank, BundleLapStagger.OnePointThreeLaps, 1920)]

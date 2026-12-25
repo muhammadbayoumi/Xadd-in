@@ -159,6 +159,30 @@ namespace RebarX.UI.Tests.Drawing
             Near(-end / 1000.0, Bottom(RebarXSheet2.ToeDetailSlot, "toe.spiral"));
         }
 
+        [Theory]
+        [InlineData(1, 3, 12000)]
+        [InlineData(3, 1, 12000)]
+        [InlineData(3, 1, 9000)]
+        public void Bundle_stagger_review_keeps_the_elevation_and_bars_drawable(int top, int bottom, int stock)
+        {
+            var project = new PileProject(
+                new PilePreferences(stock, double.NaN, 60, 40, 100, roundAsCode: false, projection: 40,
+                                    maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1600, 75, 42500, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 13700, 13 * top, 32, top),
+                        new LongitudinalZoneRow(1, "P1", 13700, 30100, 26, 32, 2),
+                        new LongitudinalZoneRow(2, "P1", 30100, 42500, 13 * bottom, 32, bottom) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 42500, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 42500, 20, 2000) },
+                new[] { new PileRow(0, "P-1", "P1", 100, 100, 0, -42.5) });
+            var schedule = PileSchedule.Build(project);
+            var sheet = SheetOf(schedule.Types.Single());
+            Assert.NotNull(sheet.Find(RebarXSheet2.ElevationId));
+            Assert.NotNull(sheet.Find(RebarXSheet2.MainBarsSlot));
+            Assert.True(sheet.Find(RebarXSheet2.ToeDetailSlot).Paper.MaxX <= RebarXSheet2.BlocksColumn.MinX);
+            Assert.Equal(stock == 9000, schedule.Issues.Any(i => i.RuleId == PileRules.BundleStaggerShort));
+        }
+
         // Case 21. Both bars of every pair continue through the change of size (#1579).
         [Fact]
         public void ZoneWarning_draws_the_bundle_size_change_and_keeps_the_lap()

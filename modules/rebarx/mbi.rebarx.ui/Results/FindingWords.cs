@@ -115,6 +115,13 @@ namespace mbi.rebarx.ui.results
                     detail = Sentences(LeftOut(issue), "No row says which bars to use. Add a row for " + data.Text("type") + " to "
                                                        + RebarXTables.Words(ZonesOf(data.Text("role"))) + ".");
                     return true;
+                case PileRules.BundleStaggerShort:
+                    title = data.Text("type") + "'s bundle lap starts are " + Number(data.Number("actual"))
+                          + " mm apart. The selected stagger requires at least " + Number(data.Number("required")) + " mm.";
+                    detail = "Check " + data.Text("upper") + " and " + data.Text("lower") + " at "
+                           + Number(data.Number("from")) + " and " + Number(data.Number("to"))
+                           + " mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.";
+                    return true;
                 case PileRules.LapTooLong:
                     LapTooLong(issue, data, out title, out detail);
                     return true;
@@ -206,8 +213,9 @@ namespace mbi.rebarx.ui.results
             string type = data.Text("type"), lap = data.Mm("lap") + " mm", stock = data.Mm("stock") + " mm stock bar";
             if (data.Has("bundle"))
             {
-                title = type + "'s bundles of " + data.Text("bundle") + " can't stagger their " + lap + " laps in a " + stock + ".";
-                detail = "They lap at one level, as the bar is too short for more. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
+                title = type + "'s " + stock + " is too short for the selected stagger of " + lap
+                      + " laps in bundles of " + data.Text("bundle") + ".";
+                detail = "Lap starts may coincide or be too close together. Check " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
                 return;
             }
             title = type + "'s " + Lap(data.Text("role")) + " is " + lap;

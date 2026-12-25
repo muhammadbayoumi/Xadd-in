@@ -942,7 +942,12 @@ namespace mbi.rebarx.ui.drawing
                 double y = Margin + (inside.Height - stack) / 2;
 
                 // A wide pile's toe takes the free room up to the blocks, for a scale no smaller than the elevation's (#1893).
-                double toeWidth = ToeDetailScene.WidthOf(type, ToeWidth, ToeHeight, BlocksColumn.MinX - ToeGap - (middleX + HeadWidth + ToeGap));
+                // With three lapped runs the toe crosses the blocks by 3.68 mm. Take that from the 6 mm
+                // gap beside the head, preserving the toe's width and scale. Wider rows still fail Check.
+                double toeLeft = middleX + HeadWidth + ToeGap;
+                if (toeLeft + ToeWidth > BlocksColumn.MinX && middleX + HeadWidth + ToeWidth < BlocksColumn.MinX)
+                    toeLeft = BlocksColumn.MinX - ToeWidth;
+                double toeWidth = ToeDetailScene.WidthOf(type, ToeWidth, ToeHeight, BlocksColumn.MinX - ToeGap - toeLeft);
 
                 var layout = new Layout
                 {
@@ -958,7 +963,7 @@ namespace mbi.rebarx.ui.drawing
                     Units = units,
                     HeadDetail = new Bounds(middleX, Up(y + RowHeight), middleX + HeadWidth, Up(y + RowHeight - HeadHeight)),
                     Stack = stack,
-                    ToeDetail = new Bounds(middleX + HeadWidth + ToeGap, Up(y + RowHeight), middleX + HeadWidth + ToeGap + toeWidth, Up(y + RowHeight - ToeHeight)),
+                    ToeDetail = new Bounds(toeLeft, Up(y + RowHeight), toeLeft + toeWidth, Up(y + RowHeight - ToeHeight)),
                     Slots = new List<SheetSlot>(),
                 };
 

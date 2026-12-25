@@ -74,7 +74,7 @@ namespace mbi.rebarx.core
         private readonly int _riseAt = -1;      // the zone below whose end the lap rises, by its place in the type's zones
         private readonly double _rise;          // mm the lap rises there
         private Arrangement _priced;
-        // The main bar sizes whose bundles cannot stagger their laps in the type being scheduled: they lap at one level (K-01).
+        // The main bar sizes cut without a stagger (K-01). Runs starting at different depths can still have distinct laps.
         private HashSet<double> _level = new HashSet<double>();
 
         internal PileScheduleBuilder(PileProject project) : this(project, true)
@@ -963,6 +963,7 @@ namespace mbi.rebarx.core
             {
                 Dictionary<Group, List<ScheduleBar>> barsOf = BarsOf(bars, schedule);
                 cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
+                CheckBundleStagger(type, longZones, cageLines);
                 if (double.IsNaN(_preferences.Projection)) ProjectionNotice(type, cageLines, cap);
                 CuttingNotices(type, arrangement, bars, barsOf, entered, schedule.Sum(b => b.KgEach * b.PerPile));
                 CageFindings(type, arrangement.Cages);
@@ -1206,8 +1207,8 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-01 for a bundle's laps (#1501): a zone whose bundles <see cref="StaggerCuts"/> refuses laps its bars at one level (data, of
-        /// the zone with the longest lap: bundle; stagger).
+        /// K-01 for a bundle's laps (#1501). Where <see cref="StaggerCuts"/> refuses the selected stagger,
+        /// report the bundle and stagger of the zone with the longest lap. K-14 checks the resulting depths.
         /// </summary>
         private void BundleLapCheck(TypeState type, List<PileZoneRow> zones, Lap lap)
         {
@@ -2010,10 +2011,14 @@ namespace mbi.rebarx.core
         {
             var groups = new List<Group>();
             var firsts = new Dictionary<PlacedRun, double>();
+            List<PlacedRun> previous = null;
+            List<double> cut = null;
             foreach (IGrouping<int, PlacedRun> place in ended.GroupBy(p => p.Line.Places[p.Run]))
             {
                 List<PlacedRun> runs = place.OrderBy(p => p.Line.Index).ThenBy(p => p.Run).ToList();
-                List<double> cut = CutPlace(runs);
+                if (previous == null || !SameCutInputs(previous, runs))
+                    cut = CutPlace(runs);
+                previous = runs;
                 for (int i = 0; i < runs.Count; i++) firsts[runs[i]] = cut[i];
             }
             foreach (PlacedRun placed in ended)
@@ -2024,51 +2029,103 @@ namespace mbi.rebarx.core
             return groups;
         }
 
-        /// <summary>
-        /// The first stock bar of each of <paramref name="runs"/>, the runs at one place, the bundle's first bar first, or NaN
-        /// where the run is cut plainly, a whole stock bar first (#1624, the owner's «A · نقطّعه عادي (موصى به)» and
-        /// «A · نقصّر أول قطعة في التالت (موصى به)»). Each is cut in turn so that its laps start a stagger or more from every
-        /// lap of the bars before it in the bundle, as they are cut, and from every lap between two runs of another of its bars,
-        /// where that bar changes size or comes back, which no cut moves (#1709's review): plainly, else on its rank's grid
-        /// (<see cref="StaggeredFirst"/>), else with the longest first bar, on the step, that keeps the stagger. The grid can
-        /// fail only beside a bar cut plainly or a lap between runs; where no first bar clears either, the whole place is cut
-        /// on the grid, whose ranks K-01 keeps a stagger apart. Where the laps of a run differ in length (#1580) the grid alone
-        /// does not, so the place is first cut a second time without <paramref name="plain"/>: each on its grid, else with the
-        /// longest first bar that clears.
-        /// </summary>
-        private List<double> CutPlace(List<PlacedRun> runs, bool plain = true)
+        // Neighbouring places often have identical cuts. Compare the full inputs to CutPlace within this
+        // type, including the line boundaries (runs are in line order) and NaN for an unrestricted first cut.
+        private static bool SameCutInputs(List<PlacedRun> left, List<PlacedRun> right)
         {
-            var firsts = new List<double>(runs.Count);
-            // each lap laid here, its top and length, and its bar line: first the laps between a line's runs, whose own length
-            // counts for nothing: 0, as long as the lap beside it
-            List<KeyValuePair<Line, LaidLap>> laid = runs.Skip(1)
+            if (left.Count != right.Count) return false;
+            for (int i = 0; i < left.Count; i++)
+            {
+                PlacedRun a = left[i], b = right[i];
+                Piece x = a.Line.Runs[a.Run], y = b.Line.Runs[b.Run];
+                if (x.From != y.From || x.To != y.To || x.Bar != y.Bar ||
+                    !a.Line.Grids[a.Run].Equals(b.Line.Grids[b.Run])) return false;
+                if (i > 0 && (a.Line == left[i - 1].Line) != (b.Line == right[i - 1].Line)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The first stock bar of each run at one place, in line order. Prefer whole stock (#1624), then the
+        /// rank's grid, then the longest first piece that clears. Where lap lengths vary (#1580), retry without
+        /// the preference for whole stock. If the third member still cannot fit, revisit the earlier cut (#1846).
+        /// </summary>
+        private List<double> CutPlace(List<PlacedRun> runs)
+        {
+            var firsts = runs.Select(p => p.Line.Grids[p.Run]).ToList();
+            if (firsts.All(double.IsNaN)) return firsts;
+            // Joints between runs cannot move. A zero length here takes the neighbouring lap's length.
+            var laid = runs.Skip(1)
                 .Where((next, i) => runs[i].Line == next.Line
                                     && next.Line.Runs[next.Run].From + Tol < runs[i].Line.Runs[runs[i].Run].To)
-                .Select(next => new KeyValuePair<Line, LaidLap>(next.Line, new LaidLap(next.Line.Runs[next.Run].From, 0))).ToList();
-            foreach (PlacedRun placed in runs)
+                .Select(next => (next.Line, lap: new LaidLap(next.Line.Runs[next.Run].From, 0))).ToList();
+            var before = new int[runs.Count];
+            int joints = laid.Count;
+            if (Fit(0, true) == runs.Count) return firsts;
+            if (runs.Any(p => BesideThree(p.Line.Runs[p.Run].From, p.Line.Runs[p.Run].To)))
             {
-                Piece run = placed.Line.Runs[placed.Run];
-                double grid = placed.Line.Grids[placed.Run], first = grid;
-                if (!double.IsNaN(grid))
+                Trim(joints);
+                int failed = Fit(0, false);
+                if (failed == runs.Count) return firsts;
+
+                // Only change one earlier choice at a time, most recent first. Refit the remaining runs,
+                // including the third bar, on the cutting step. No recursive search over chains of zones.
+                for (int i = failed - 1; i >= 0; i--)
                 {
-                    List<LaidLap> others = laid.Where(l => l.Key != placed.Line).Select(l => l.Value).ToList();
-                    bool Clears(double length) =>
-                        LapsOf(run, length).All(x => others.All(y => Clear(x, y)));
-                    if (plain && Clears(double.NaN)) first = double.NaN;
-                    else if (!Clears(grid))
+                    PlacedRun p = runs[i];
+                    Trim(before[i]);
+                    if (p.Line == runs[failed].Line || double.IsNaN(p.Line.Grids[p.Run])) continue;
+                    foreach (double alternative in Choices(p, false).Skip(1))
                     {
-                        first = LongestFirst(run, others).Where(Clears).DefaultIfEmpty(double.NaN).First();
-                        if (double.IsNaN(first) && plain
-                            && runs.Any(p => BesideThree(p.Line.Runs[p.Run].From, p.Line.Runs[p.Run].To)))
-                            return CutPlace(runs, false);
-                        if (double.IsNaN(first)) return runs.Select(p => p.Line.Grids[p.Run]).ToList();
+                        Trim(before[i]);
+                        Lay(i, alternative);
+                        if (Fit(i + 1, false) == runs.Count) return firsts;
                     }
                 }
-                firsts.Add(first);
-                if (RunCuts(run))
-                    laid.AddRange(LapsOf(run, first).Select(lap => new KeyValuePair<Line, LaidLap>(placed.Line, lap)));
             }
-            return firsts;
+            // Keep the bars drawable even when no candidate clears. K-14 checks the actual final laps.
+            return runs.Select(p => p.Line.Grids[p.Run]).ToList();
+
+            void Trim(int count) => laid.RemoveRange(count, laid.Count - count);
+
+            void Lay(int i, double first)
+            {
+                PlacedRun p = runs[i];
+                firsts[i] = first;
+                Piece run = p.Line.Runs[p.Run];
+                if (RunCuts(run)) laid.AddRange(LapsOf(run, first).Select(lap => (p.Line, lap)));
+            }
+
+            int Fit(int start, bool plain)
+            {
+                for (int i = start; i < runs.Count; i++)
+                {
+                    before[i] = laid.Count;
+                    using (var choices = Choices(runs[i], plain).GetEnumerator())
+                    {
+                        if (!choices.MoveNext()) return i;
+                        Lay(i, choices.Current);
+                    }
+                }
+                return runs.Count;
+            }
+
+            IEnumerable<double> Choices(PlacedRun p, bool plain)
+            {
+                double grid = p.Line.Grids[p.Run];
+                if (double.IsNaN(grid))
+                {
+                    yield return double.NaN;
+                    yield break;
+                }
+                Piece run = p.Line.Runs[p.Run];
+                var others = laid.Where(x => x.Line != p.Line).Select(x => x.lap).ToList();
+                bool Clears(double first) => LapsOf(run, first).All(x => others.All(y => Clear(x, y)));
+                if (plain && Clears(double.NaN)) yield return double.NaN;
+                if (Clears(grid)) yield return grid;
+                foreach (double first in LongestFirst(run, others))
+                    if (!SameFirst(grid, first) && Clears(first)) yield return first;
+            }
         }
 
         /// <summary>
@@ -2124,6 +2181,51 @@ namespace mbi.rebarx.core
             return pieces.Skip(1).Select((p, i) => new LaidLap(p.From, pieces[i].To - p.From)).ToList();
         }
 
+        // K-14 uses the actual overlaps, including joints between runs. K-01 checks stock before cutting and
+        // cannot see a shortfall caused by a change of lap length. Report the worst pair once per pile type.
+        private void CheckBundleStagger(TypeState type, List<PileZoneRow> zones, List<CageLine> lines)
+        {
+            if (!zones.Any(z => ((LongitudinalZoneRow)z).BarsPerBundle > 1)) return;
+            CageLineLap upper = null, lower = null;
+            double worst = Tol;
+            var laps = lines.SelectMany(line => line.Laps.Select(lap => (line, lap)));
+            foreach (var place in laps.GroupBy(x => x.lap.Below.Place).OrderBy(group => group.Key))
+            {
+                // Coincident starts have no upper bar. Take the longer overlap for the required stagger,
+                // then use the mark so that the line ending first cannot change the reported pair.
+                var ordered = place.OrderBy(x => x.lap.From).ThenByDescending(x => x.lap.Length)
+                                   .ThenBy(x => x.lap.Below.Mark, StringComparer.Ordinal).ToList();
+                double longest = ordered.Max(x => x.lap.Length);
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    var a = ordered[i].lap;
+                    double limit = Apart(a.Length, longest);
+                    for (int j = i + 1; j < ordered.Count; j++)
+                    {
+                        var b = ordered[j].lap;
+                        double distance = b.From - a.From;
+                        if (distance >= limit - Tol) break;
+                        if (ordered[i].line == ordered[j].line) continue;
+                        double shortfall = Apart(a.Length, b.Length) - distance;
+                        if (shortfall <= worst) continue;
+                        upper = a;
+                        lower = b;
+                        worst = shortfall;
+                    }
+                }
+            }
+            if (upper == null) return;
+            var cells = new List<SourceRef> { Cell(PileTables.Settings, 0, PileTables.BundleLapStagger),
+                                              Cell(PileTables.Settings, 0, PileTables.StockLength) };
+            cells.AddRange(zones.Where(z => ((LongitudinalZoneRow)z).BarsPerBundle > 1)
+                                .Select(z => Cell(z.Table, z.Row, PileTables.BarsPerBundle)));
+            Add(PileRules.BundleStaggerShort, IssueSeverity.Warning, cells, null,
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("upper", upper.Below.Mark),
+                        IssueText.Pair("lower", lower.Below.Mark), IssueText.Computed("from", upper.From),
+                        IssueText.Computed("to", lower.From), IssueText.Computed("actual", lower.From - upper.From),
+                        IssueText.Computed("required", Apart(upper.Length, lower.Length)) });
+        }
+
         /// <summary>Whether two laps of a bundle are a stagger apart or more (<see cref="Apart"/>).</summary>
         private bool Clear(LaidLap one, LaidLap other)
         {
@@ -2149,7 +2251,9 @@ namespace mbi.rebarx.core
                 // The same ends, each as far above an end of the bundle's first bar, whose laps differ (#1580).
                 double above = stock - FirstStockBar(line.Rank, lap), at = line.Anchor + stock;
                 while (at - above <= start + LapEnding(line.Bar, at - above) + Tol) at += stock - LapEnding(line.Bar, at);
-                return at - above - start;
+                // The anchor can advance by a short lap's pitch while this bar still needs the longer lap.
+                // In that gap the next grid point is out of stock. Let CutPlace try full stock and shorter cuts.
+                return Math.Min(stock, at - above - start);
             }
             double pitch = stock - lap;
             double ends = line.Anchor + FirstStockBar(line.Rank, lap);

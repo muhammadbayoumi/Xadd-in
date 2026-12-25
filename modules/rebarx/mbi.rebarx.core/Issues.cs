@@ -207,7 +207,7 @@ namespace mbi.rebarx.core
         /// blank's is (data: type, role, lap, stock, used; #1839). The bars are left out only where that cannot be cut. Or, in
         /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to keep each of its
         /// next laps a stagger or more below the lap of the bundle's first bar above it (data: bundle; stagger, the laps'
-        /// stagger, mm; #1501), so the bundle laps at one level.
+        /// stagger, mm; #1501), so the bars are cut without staggering. K-14 reports any actual shortfall.
         /// </summary>
         public const string LapTooLong = "K-01";
 
@@ -297,6 +297,10 @@ namespace mbi.rebarx.core
         /// <summary>K-13, automatic projection above cut-off. The longest Ld, bar and grades used.
         /// A warning when it reaches the top of the thinnest known cap, with its available depth.</summary>
         public const string AutomaticProjection = "K-13";
+
+        /// <summary>K-14, Warning: the worst shortfall between finished lap starts on different bars of one
+        /// bundle. Depths, actual and required distances are in mm. Neither the schedule nor drawing is blocked.</summary>
+        public const string BundleStaggerShort = "K-14";
 
         /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
