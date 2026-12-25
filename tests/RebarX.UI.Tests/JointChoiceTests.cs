@@ -47,7 +47,12 @@ namespace RebarX.UI.Tests
                     Assert.Contains(option.Label, box.Text);
                     Assert.Equal(option.Conditional, box.Text.Contains("check applicability"));
                     var pixels = Drawing(picker, bottom);
-                    Assert.DoesNotContain(drawings, old => old.SequenceEqual(pixels));
+                    // Either view could keep drawing the unresolved marker while the other changes.
+                    foreach (var old in drawings)
+                    {
+                        Assert.True(Different(old, pixels, width, 0));
+                        Assert.True(Different(old, pixels, width, width / 2));
+                    }
                     drawings.Add(pixels);
                 }
                 Assert.Equal(field.Options.Select(o => o.Id), changed);
@@ -108,7 +113,15 @@ namespace RebarX.UI.Tests
             }
         }
 
-        // Read only the illustration. A different label in the list cannot make this check pass.
+        private static bool Different(int[] first, int[] second, int width, int offset)
+        {
+            for (int row = offset; row < first.Length; row += width)
+                for (int i = row; i < row + width / 2; i++)
+                    if (first[i] != second[i]) return true;
+            return false;
+        }
+
+        // Read only the illustration. A different caption or list label cannot make this check pass.
         private static int[] Drawing(JointChoice picker, int bottom)
         {
             using (var image = new Bitmap(picker.Width, picker.Height))
