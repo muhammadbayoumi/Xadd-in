@@ -21,7 +21,7 @@ namespace Platform.Tests.Editing
             {
                 asked.Add(name);
                 return byName[name];
-            }, agreed);
+            }, agreed, Sha256Hasher.Instance);
             return (plan, asked);
         }
 
@@ -59,6 +59,7 @@ namespace Platform.Tests.Editing
         // The plan refuses <paramref name="tables"/>, which the user moved: nothing is deleted, changed, kept or cleared.
         private static void RefusedMoved(ResultSheetPlan plan, params string[] tables)
         {
+            Assert.NotNull(plan.Refusal);
             Assert.Equal(ResultSheetRefusalKind.TablesMoved, plan.Refusal.Kind);
             Assert.Equal("RebarX BBS", plan.Refusal.SheetName);
             Assert.Equal("RebarX BBS", plan.SheetName);
@@ -703,12 +704,21 @@ namespace Platform.Tests.Editing
             Assert.Equal(48, Follow(46, under.RowChanges));
         }
 
-        // With no pile types the last table has just its header and an empty body row, without a total.
-        private static ResultSheet EmptyTypes()
+        // Keep the earlier blocks empty to isolate row changes at the last table.
+        private static ResultSheet TypesOnly(int types = 0) => new ResultSheet("RebarX BBS", new[]
         {
-            ResultSheet sheet = BbsSheet();
-            return new ResultSheet(sheet.Name, sheet.Blocks.Take(3).Append(
-                new ResultBlock("Mass by pile type", null, Table("RebarX_MassByType", 0))).ToList());
+            new ResultBlock("Schedule", null, Table("RebarX_BBS", 0)),
+            new ResultBlock("Mass by bar size", null, Table("RebarX_MassBySize", 0)),
+            new ResultBlock("Mass by pile type", null, Table("RebarX_MassByType", types, total: types > 0)),
+        });
+
+        private static ExistingSheet EmptyOutput(int below = 0, params ExistingTable[] userTables)
+        {
+            ExistingSheet written = Written(TypesOnly(), below: below, userTables: userTables);
+            var cells = TypesOnly().Tables.Select(t => new ResultTableCells(t.Name, 2, 2,
+                new object[,] { { "Member", "Mass" }, { null, null } })).ToList();
+            return Stamped(written, StampValue2(Stamp(), output: ResultFingerprints.Of(cells, Sha256Hasher.Instance),
+                                               resultsLastRow: written.LastUsedRow - below));
         }
 
         [Theory]
@@ -719,11 +729,10 @@ namespace Platform.Tests.Editing
         public void Calculate_rewrites_the_empty_last_table_Excel_extended_under_the_results(int extraRows, int types)
         {
             // #1855: entering a note just under the table extends its body without moving its header.
-            ResultSheet empty = EmptyTypes();
-            ExistingSheet written = Written(empty);
+            ExistingSheet written = EmptyOutput();
             ExistingTable last = written.Tables.Last();
             ExistingSheet extended = Moved(written, last.Name, last.HeaderRow, last.LastRow + extraRows);
-            ResultSheet next = types == 0 ? empty : BbsSheet(byType: types);
+            ResultSheet next = TypesOnly(types);
 
             ResultSheetPlan plan = PlanWith(next, extended).Plan;
 
@@ -734,20 +743,19 @@ namespace Platform.Tests.Editing
             Assert.Equal(last.Name, kept.Name);
             Assert.Equal(last.LastRow + extraRows, kept.OldLastRow);
             Assert.Equal(plan.Layout.LastRow, kept.NewLastRow);
-            Assert.Equal(kept.OldLastRow > kept.NewLastRow, kept.ResizeBeforeRowChanges);
+            Assert.False(kept.ResizeBeforeRowChanges);
             Assert.Empty(plan.RowChanges);
         }
 
         [Fact]
         public void A_formula_under_the_empty_table_can_turn_totals_on_without_moving_the_table()
         {
-            ResultSheet empty = EmptyTypes();
-            ExistingSheet written = Written(empty);
+            ExistingSheet written = EmptyOutput();
             ExistingTable last = written.Tables.Last();
-            ExistingSheet WithTotal(bool blank, int extraRows)
+            ExistingSheet WithTotal(int extraRows)
             {
                 var extended = new ExistingTable(last.Name, last.HeaderRow, 1, last.Headers, last.LastRow + extraRows,
-                                                 showsTotalRow: true, firstBodyRowBlank: blank);
+                                                 showsTotalRow: true);
                 return new ExistingSheet(written.Name, written.StampValue2,
                                          written.Tables.Take(written.Tables.Count - 1).Append(extended).ToList(), extended.LastRow);
             }
@@ -755,25 +763,56 @@ namespace Platform.Tests.Editing
             // Excel treats a formula immediately below the table as a total, even after it absorbed other rows.
             foreach (int extra in new[] { 1, 3 })
             {
-                foreach (ResultSheet next in new[] { empty, BbsSheet(byType: 1) })
+                foreach (ResultSheet next in new[] { TypesOnly(), TypesOnly(1) })
                 {
-                    ResultSheetPlan plan = PlanWith(next, WithTotal(true, extra)).Plan;
+                    ResultSheetPlan plan = PlanWith(next, WithTotal(extra)).Plan;
                     Assert.Null(plan.Refusal);
                     Assert.False(plan.KeptTables.Last().KeepsTotalRow);
                     Assert.Empty(plan.RowChanges);
                 }
-                RefusedMoved(PlanWith(empty, WithTotal(false, extra)).Plan, last.Name);
             }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_populated_sheet_shifted_to_the_empty_header_position_still_refuses_the_write(bool total)
+        {
+            ExistingSheet shifted = Shifted(Written(BbsSheet()), "RebarX_MassBySize", 3);
+            ExistingTable last = shifted.Tables.Last();
+            var changed = new ExistingTable(last.Name, last.HeaderRow, 1, last.Headers, last.LastRow, showsTotalRow: total);
+            var found = new ExistingSheet(shifted.Name, shifted.StampValue2, shifted.Tables.Take(2).Append(changed).ToList(), last.LastRow);
+            RefusedMoved(PlanWith(BbsSheet(), found).Plan, last.Name);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(3)]
+        public void Restoring_a_type_moves_a_neighboring_table_below_the_new_results_for_the_next_press(int extraRows)
+        {
+            ResultSheet empty = TypesOnly();
+            int end = ResultSheetLayout.Of(Stamp(), empty).LastRow;
+            var notes = new ExistingTable("Notes", end + 1, 16, NoteHeaders, end + 4);
+            ExistingSheet written = EmptyOutput(below: 4, userTables: notes);
+            ExistingTable last = written.Tables.Single(t => t.Name == "RebarX_MassByType");
+            ExistingSheet extended = Moved(written, last.Name, last.HeaderRow, end + extraRows);
+            ResultSheet next = TypesOnly(1);
+            ResultSheetPlan plan = PlanWith(next, extended).Plan;
+            Assert.Null(plan.Refusal);
+            int header = Follow(notes.HeaderRow, plan.RowChanges);
+            Assert.Equal(plan.Layout.LastRow + 1, header);
+            var after = new ExistingTable(notes.Name, header, 16, NoteHeaders, header + 3);
+            Assert.Null(PlanWith(next, Written(next, below: 4, userTables: after)).Plan.Refusal);
         }
 
         [Fact]
         public void Restoring_pile_types_uses_the_extra_body_row_before_inserting_rows()
         {
-            ExistingSheet written = Written(EmptyTypes(), below: 5);
+            ExistingSheet written = EmptyOutput(below: 5);
             ExistingTable last = written.Tables.Last();
             ExistingSheet extended = Moved(written, last.Name, last.HeaderRow, last.LastRow + 1);
 
-            ResultSheetPlan plan = PlanWith(BbsSheet(byType: 3), extended).Plan;
+            ResultSheetPlan plan = PlanWith(TypesOnly(3), extended).Plan;
 
             // The two body rows already there take two types. Only the third and the total need space.
             Assert.Null(plan.Refusal);
@@ -783,12 +822,22 @@ namespace Platform.Tests.Editing
         [Fact]
         public void A_shifted_or_widened_empty_last_table_is_still_refused()
         {
-            ExistingSheet written = Written(EmptyTypes());
+            ExistingSheet written = EmptyOutput();
             ExistingTable last = written.Tables.Last();
             RefusedMoved(PlanWith(BbsSheet(), Shifted(written, last.Name, 1)).Plan, last.Name);
             RefusedMoved(PlanWith(BbsSheet(), Moved(written, last.Name, last.HeaderRow, last.LastRow + 1, firstColumn: 2)).Plan, last.Name);
             ExistingSheet wider = Moved(written, last.Name, last.HeaderRow, last.LastRow + 1, headers: new[] { "Member", "Mass", "Extra" });
             RefusedMoved(PlanWith(BbsSheet(), wider).Plan, last.Name);
+        }
+
+        [Fact]
+        public void Without_proof_of_an_empty_output_the_extension_is_refused()
+        {
+            ExistingSheet written = EmptyOutput();
+            ExistingTable last = written.Tables.Last();
+            ExistingSheet extended = Moved(written, last.Name, last.HeaderRow, last.LastRow + 1);
+            RefusedMoved(ResultSheetPlanner.Plan(Stamp(), TypesOnly(), Workbook(extended), _ => extended), last.Name);
+            RefusedMoved(PlanWith(TypesOnly(), Stamped(extended, StampValue2(Stamp(), resultsLastRow: last.LastRow))).Plan, last.Name);
         }
 
         [Fact]

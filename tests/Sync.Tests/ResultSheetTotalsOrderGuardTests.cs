@@ -59,9 +59,7 @@ namespace Sync.Tests
             Assert.Contains("foreach(KeptTablekeptinplan.KeptTables.Where(k=>!k.KeepsTotalRow))WithTable(sheet,kept.Name,table=>TotalRowOff(sheet,table));", prepare);
             Assert.Contains("foreach(KeptTablekeptinplan.KeptTables.Where(k=>!k.ResizeBeforeRowChanges&&!k.KeepsTotalRow))Resize(", prepare);
             Assert.DoesNotContain("ShowTotals", prepare);
-            string reader = Dense("ExcelResultSheetReader.cs");
-            Assert.Contains("boolshowsTotals=listObject.ShowTotals;", reader);
-            Assert.Contains("firstRow+rows-1,showsTotals,blank));", reader);
+            Assert.Contains("firstRow+rows-1,listObject.ShowTotals));", Dense("ExcelResultSheetReader.cs"));
         }
     }
 }
