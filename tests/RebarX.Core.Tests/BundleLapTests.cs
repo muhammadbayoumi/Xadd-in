@@ -81,6 +81,27 @@ namespace RebarX.Core.Tests
             Assert.All(type.Lines.SelectMany(l => l.Bars), bar => Assert.InRange(bar.To - bar.From, 1, 12000));
         }
 
+        [Theory]
+        [InlineData(false, "13700", "2496", "P1-05", "P1-07")]
+        [InlineData(true, "5416", "2995.2", "P1-01", "P1-03")]
+        public void Coincident_laps_use_the_longer_overlap_then_the_mark(bool equalLengths, string depth,
+                                                                       string required, string upper, string lower)
+        {
+            Input input = equalLengths
+                ? Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 39, 32, 3,
+                       13700, 30100, 26, 32, 2, 30100, 42500, 13, 32, 1)
+                : Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 13700, 26, 32, 2,
+                       13700, 14500, 26, 20, 2, 14500, 42500, 13, 20, 1);
+            input.Preferences = Input.With(stock: equalLengths ? 9000 : 12000, lapLong: Blank,
+                                           addedStart: AddedBarsStart.AtZoneTop, projection: 40);
+            Issue warning = Expect.Single(input.Build(), PileRules.BundleStaggerShort);
+            Assert.Equal(depth, warning.Data["from"]);
+            Assert.Equal(depth, warning.Data["to"]);
+            Assert.Equal(required, warning.Data["required"]);
+            Assert.Equal(upper, warning.Data["upper"]);
+            Assert.Equal(lower, warning.Data["lower"]);
+        }
+
         [Fact]
         public void Final_bundle_warning_reports_the_worst_nonzero_shortfall_once()
         {

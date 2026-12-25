@@ -712,7 +712,7 @@ def bundle_lap_issues(s, zones, mark):
 
 def unstaggered(s, zones, mark, issues):
     """K-01 for a bundle (#1501): the bar sizes whose bundles' laps do not fit a stock bar a stagger apart, the last bar's
-    first piece less its lap being under a stagger. A Warning, and those bars lap at one level (#1839)."""
+    first piece less its lap being under a stagger. Warn and cut without staggering (#1839)."""
     stock, step = s["stockLength"], steps(s)[0]
     ratio = 1.0 if s.get("bundleLapStagger") == "OneLap" else 1.3
     quiet = any(raw_lap_mm(s, "longitudinal", z["bar"]) * in_bundle(s, z, typed=True) >= stock / 2 for z in zones)    # said for the lap itself
@@ -1259,8 +1259,9 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
     notices = []
     ratio = BUNDLE_STAGGER[lap_of.s.get("bundleLapStagger") or "OnePointThreeLaps"]
     worst, warning = TOL, None
-    for overlaps in by_place.values():
-        ordered = sorted(overlaps, key=lambda o: o[0])
+    for place in sorted(by_place):
+        # At a shared start use the longer overlap, then break ties by bar mark.
+        ordered = sorted(by_place[place], key=lambda o: (o[0], -o[1], o[3]))
         longest = max(lap[1] for lap in ordered)
         for k, (x, a, i, m) in enumerate(ordered):
             for y, b, j, n in ordered[k + 1:]:

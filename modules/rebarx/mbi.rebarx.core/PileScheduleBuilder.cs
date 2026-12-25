@@ -74,7 +74,7 @@ namespace mbi.rebarx.core
         private readonly int _riseAt = -1;      // the zone below whose end the lap rises, by its place in the type's zones
         private readonly double _rise;          // mm the lap rises there
         private Arrangement _priced;
-        // The main bar sizes whose bundles cannot stagger their laps in the type being scheduled: they lap at one level (K-01).
+        // The main bar sizes cut without a stagger (K-01). Runs starting at different depths can still have distinct laps.
         private HashSet<double> _level = new HashSet<double>();
 
         internal PileScheduleBuilder(PileProject project) : this(project, true)
@@ -1207,8 +1207,8 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// K-01 for a bundle's laps (#1501): a zone whose bundles <see cref="StaggerCuts"/> refuses laps its bars at one level (data, of
-        /// the zone with the longest lap: bundle; stagger).
+        /// K-01 for a bundle's laps (#1501). Where <see cref="StaggerCuts"/> refuses the selected stagger,
+        /// report the bundle and stagger of the zone with the longest lap. K-14 checks the resulting depths.
         /// </summary>
         private void BundleLapCheck(TypeState type, List<PileZoneRow> zones, Lap lap)
         {
@@ -2189,9 +2189,12 @@ namespace mbi.rebarx.core
             CageLineLap upper = null, lower = null;
             double worst = Tol;
             var laps = lines.SelectMany(line => line.Laps.Select(lap => (line, lap)));
-            foreach (var place in laps.GroupBy(x => x.lap.Below.Place))
+            foreach (var place in laps.GroupBy(x => x.lap.Below.Place).OrderBy(group => group.Key))
             {
-                var ordered = place.OrderBy(x => x.lap.From).ToList();
+                // Coincident starts have no upper bar. Take the longer overlap for the required stagger,
+                // then use the mark so that the line ending first cannot change the reported pair.
+                var ordered = place.OrderBy(x => x.lap.From).ThenByDescending(x => x.lap.Length)
+                                   .ThenBy(x => x.lap.Below.Mark, StringComparer.Ordinal).ToList();
                 double longest = ordered.Max(x => x.lap.Length);
                 for (int i = 0; i < ordered.Count; i++)
                 {

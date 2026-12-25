@@ -205,12 +205,18 @@ namespace RebarX.UI.Tests
                         new LongitudinalZoneRow(1, "P1", 13700, 30100, 26, 32, 2),
                         new LongitudinalZoneRow(2, "P1", 30100, 42500, 39, 32, 3) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 42500, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
-            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.BundleStaggerShort);
+            var issues = PileSchedule.Build(project).Issues;
+            Issue stock = issues.Single(i => i.RuleId == PileRules.LapTooLong);
+            Assert.True(IssueWords.TryWord(stock, BarShapeReference.Bs8666Of2020, out string stockTitle, out string stockDetail));
+            Assert.Contains("selected stagger", stockTitle);
+            Assert.Contains("may coincide", stockDetail);
+            Assert.DoesNotContain("They lap at one level", stockDetail);
+            Issue issue = issues.Single(i => i.RuleId == PileRules.BundleStaggerShort);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Contains("820 mm apart", title);
             Assert.Contains("at least 2,995.2 mm", title);
             Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
-            Assert.Contains("remain scheduled and drawn", detail);
+            Assert.Contains("This warning alone does not prevent scheduling or drawing", detail);
         }
 
         /// <summary>
