@@ -211,6 +211,7 @@ namespace mbi.rebarx.ui
                 [PileTables.CslAboveCutOff] = ("CSL tube projection", Millimetres),
                 [PileTables.SpacerFewest] = ("Minimum spacers per level", null),
                 [PileTables.SpacerSpacing] = ("Maximum spacer level spacing", Millimetres),
+                [PileTables.MaxLiftedCageLength] = ("Maximum lifted cage length", Millimetres),
                 [PileTables.OverCasting] = ("Over-casting", Millimetres),
                 [PileTables.PositionTolerance] = ("Position tolerance", Millimetres),
                 [PileTables.VerticalityTolerance] = ("Verticality tolerance", OneIn),
@@ -253,6 +254,8 @@ namespace mbi.rebarx.ui
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
                                                       + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
+                                                      + " " + Header(PileTables.MaxLiftedCageLength) + " is the longest cage the crane lifts; a blank one takes the "
+                                                      + Header(PileTables.StockLength) + "."
                                                       + (!ShowsUnreadInputs ? string.Empty :
                                                          " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
                                                          + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "
@@ -334,6 +337,9 @@ namespace mbi.rebarx.ui
                                        header: "Bar projection unit"),
                 Number(PileTables.MaxAggregateSize, required: false),
                 Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
+                // The longest cage the crane lifts, blank to start, which the core reads as the stock length (#1222, the words of
+                // -7992574843). Appended last, so every column before it keeps its place.
+                Number(PileTables.MaxLiftedCageLength, required: false),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

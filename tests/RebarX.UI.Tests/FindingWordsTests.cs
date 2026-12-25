@@ -25,6 +25,7 @@ namespace RebarX.UI.Tests
         [InlineData(PileTables.Longitudinal, PileTables.Count, 11.5, "Count is 11.5; 12 is used.", "It must be a whole number from 1 to 1,000. Correct Count in Longitudinal zones.")]
         [InlineData(PileTables.Settings, PileTables.MinClearSpacing, -5, "Minimum clear spacing is -5 mm; 100 mm is used.", "It must be 0 to 1,000 mm. Correct Minimum clear spacing in Settings.")]
         [InlineData(PileTables.Settings, PileTables.LapSpiral, -5, "Spiral lap is -5d; the code's lap is used, as for a blank cell.", "It must be 0 to 200d. Correct Spiral lap in Settings.")]
+        [InlineData(PileTables.Settings, PileTables.MaxLiftedCageLength, 250000, "Maximum lifted cage length is 250,000 mm; the stock length is used, as for a blank cell.", "It must be 0 to 200,000 mm. Correct Maximum lifted cage length in Settings.")]
         [InlineData(PileTables.Settings, PileTables.StockLength, 12030, "Stock length is 12,030 mm; 12,025 mm is used.", "It goes in steps of 25 mm. Correct Stock length in Settings.")]
         [InlineData(PileTables.Settings, PileTables.StockLength, 0, "Stock length is 0 mm; 12,000 mm is used.", "It must be 1,000 to 30,000 mm. Correct Stock length in Settings.")]
         public void A_value_that_is_replaced_is_named_beside_the_one_used(string table, string column, object typed, string title, string detail)

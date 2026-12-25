@@ -1049,9 +1049,11 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.CoordinateGrid),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxAggregateSize),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(28, settings.Problems.Count);
+            Assert.Equal(29, settings.Problems.Count);
+            Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
             Assert.True(input.Project.Preferences.ShowLapSections);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxAggregateSize));
             Assert.Equal(ProjectionUnit.BarDiameters, input.Project.Preferences.ProjectionUnit);
