@@ -1400,7 +1400,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// The clear spacing of each longitudinal zone of 2 places or more whose values are valid, mm: the clear distance
         /// between neighbouring bars, along the chord, its bars on the circle <paramref name="inner"/> − their size; where
-        /// the zone bundles its bars, between neighbouring bundles, each a bundle's bars wide (#1501). S-01 checks these
+        /// the zone bundles its bars, between neighbouring bundles, measured between their facing bars. S-01 checks these
         /// values and the schedule gives them (#1422).
         /// </summary>
         private static Dictionary<PileZoneRow, (double Gap, double From, double To, int Count)> ClearSpacings(TypeState type, IEnumerable<PileZoneRow> zones, double inner)
@@ -1410,7 +1410,7 @@ namespace mbi.rebarx.core
             {
                 int bundle = BarsPerBundle((LongitudinalZoneRow)zone);
                 int places = (int)((LongitudinalZoneRow)zone).Count / bundle;
-                if (places >= 2) clear[zone] = ((inner - zone.Bar) * Math.Sin(Math.PI / places) - bundle * zone.Bar, zone.From, zone.To, places * bundle);
+                if (places >= 2) clear[zone] = (CageLayout.UniformGap(inner, zone.Bar, places, bundle), zone.From, zone.To, places * bundle);
             }
             return clear;
         }
@@ -1443,7 +1443,7 @@ namespace mbi.rebarx.core
         /// S-01 wherever bars stand side by side (#231 issuecomment-7550283817, issuecomment-7564656022): where a bar line's
         /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
         /// one that stopped in its place, every bar there is counted, on the circle <paramref name="inner"/> − the largest bar
-        /// there: the bars at each place, a bundle's and those lapping them (#1501), as one bar as wide as they are together,
+        /// there: the bars at each place, a bundle's and those lapping them (#1501), as one group with its bars touching,
         /// or each bar alone (<see cref="mbi.rebarx.core.LapClearSpacing"/>). Each run whose
         /// own bar's lap cuts it (<see cref="Cuts"/>), is cut as its bars are, full stock bars from
         /// its top, a staggered bundle bar's first bar first; any other run is one bar, and its stock-length laps are not
@@ -1472,7 +1472,7 @@ namespace mbi.rebarx.core
             for (int i = 1; i < ends.Count; i++)
             {
                 double middle = (ends[i - 1] + ends[i]) / 2;
-                var widths = new Dictionary<int, double>();     // each place's bars there, as wide as they are together
+                var pieces = new Dictionary<int, List<double>>();
                 int bars = 0, activeLines = 0;
                 double largest = 0;
                 bool lapped = false;
@@ -1485,41 +1485,26 @@ namespace mbi.rebarx.core
                         if (!(piece.From < middle && middle < piece.To)) continue;
                         here++;
                         largest = Math.Max(largest, piece.Bar);
-                        widths.TryGetValue(placed.Key, out double width);
-                        widths[placed.Key] = width + piece.Bar;
+                        if (!pieces.TryGetValue(placed.Key, out var sizes)) pieces.Add(placed.Key, sizes = new List<double>());
+                        sizes.Add(piece.Bar);
                     }
                     bars += here;
                     if (here > 0) activeLines++;
                     lapped |= here > 1;
                 }
-                if (ends[i] > Tol) layout.Visit(ends[i - 1], widths.Count, widths.Count == activeLines);
+                if (ends[i] > Tol) layout.Visit(ends[i - 1], pieces.Count, pieces.Count == activeLines);
                 // Use the bar positions for the actual stretch, including bars added before the
                 // design change and bundles that inherit uneven places. A nominal count may never occur.
-                double[] turns = layout.TurnsAt(middle, widths.Count);
+                double[] turns = layout.TurnsAt(middle, pieces.Count);
                 double? measured = null;
-                if (turns != null && widths.Count >= 2)
+                if (pieces.Count >= 2 && (turns != null || lapped || (changedPlaces && pieces.Count < bars)))
                 {
-                    var pieces = new Dictionary<int, List<double>>();
-                    foreach (var piece in lines.SelectMany(line => line))
-                    {
-                        if (!(piece.Value.From < middle && middle < piece.Value.To)) continue;
-                        if (!pieces.TryGetValue(piece.Key, out var sizes)) pieces.Add(piece.Key, sizes = new List<double>());
-                        sizes.Add(piece.Value.Bar);
-                    }
-                    measured = CageLayout.MinimumGap(turns, inner, pieces.OrderBy(p => p.Key).Select(p => p.Value).ToArray());
+                    // SectionScene keeps line order for uniform centres and sorts inherited places by key.
+                    var groups = turns == null ? pieces.Values.ToArray() : pieces.OrderBy(p => p.Key).Select(p => p.Value).ToArray();
+                    measured = CageLayout.MinimumGap(turns, inner, groups);
                 }
                 if (!lapped)
                 {
-                    // A continuing bar keeps its place across Z-03. Added bars can share those places
-                    // without a splice on any one line. Check adjacent occupied places in section order.
-                    if (!measured.HasValue && changedPlaces && widths.Count >= 2 && widths.Count < bars)
-                    {
-                        double[] occupied = widths.Values.ToArray();
-                        double widestPair = 0;
-                        for (int k = 0; k < occupied.Length; k++)
-                            widestPair = Math.Max(widestPair, (occupied[k] + occupied[(k + 1) % occupied.Length]) / 2);
-                        measured = (inner - largest) * Math.Sin(Math.PI / occupied.Length) - widestPair;
-                    }
                     if (measured.HasValue)
                     {
                         foreach (PileZoneRow zone in checkedZones)
@@ -1532,22 +1517,12 @@ namespace mbi.rebarx.core
                     lap = null;
                     continue;
                 }
-                double widest = widths.Values.Max();
-                int count = pairs ? widths.Count : bars;
-                double clear = count < 2
-                    ? double.PositiveInfinity
-                    : (inner - largest) * Math.Sin(Math.PI / count) - (pairs ? widest : largest);
-                // The bars as they stand, a lapped pair side by side, whatever the option counts: at 0 they run into each other.
-                double real = widths.Count < 2
-                    ? double.PositiveInfinity : (inner - largest) * Math.Sin(Math.PI / widths.Count) - widest;
-                if (measured.HasValue)
-                {
-                    real = measured.Value;
-                    clear = pairs ? real : Math.Min(clear, real);
-                }
+                int count = pairs ? pieces.Count : bars;
+                double real = measured ?? double.PositiveInfinity;
+                double clear = pairs || count < 2 ? real : Math.Min(real, (inner - largest) * Math.Sin(Math.PI / count) - largest);
                 if (lap == null)
                 {
-                    laps.Add(lap = new LapStretch(ends[i - 1], clear, count, widths.Count));
+                    laps.Add(lap = new LapStretch(ends[i - 1], clear, count, pieces.Count));
                 }
                 else if (clear < lap.Clear)
                 {
@@ -1555,7 +1530,7 @@ namespace mbi.rebarx.core
                     lap.Count = count;
                 }
                 lap.To = ends[i];
-                lap.ChangesPlaces |= lap.FirstPlaces != widths.Count;
+                lap.ChangesPlaces |= lap.FirstPlaces != pieces.Count;
                 // A change can occur inside the lap. Its midpoint may miss the narrowest gap.
                 if (real < lap.Real)
                 {

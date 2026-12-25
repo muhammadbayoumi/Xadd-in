@@ -1781,7 +1781,7 @@ namespace RebarX.Core.Tests
                                         PileRules.ZonesDoNotCover, true, new[] { sixteen, sixteen } };
             // 200 x 20 = 4000, half an 8 m stock bar: used, so each bar laps once, 40 wide.
             yield return new object[] { "lap", Input.With(stock: 8000, lapLong: 200, minimum: 150), new[] { 0.0, 12000, 16 },
-                                        PileRules.LapTooLong, false, new[] { sixteen, sixteen - 20 } };
+                                        PileRules.LapTooLong, false, new[] { sixteen, SectionGap(16, 20, 20) } };
             yield return new object[] { "option", Input.With(minimum: 150, addedStart: (AddedBarsStart)5),
                                         new[] { 0.0, 6000, 12, 6000, 12000, 16 }, PileRules.ValueImpossible, false, new[] { 810 * Math.Sin(Math.PI / 24) - 20 } };
             // 12 m stock and 12 m bars, with no lap.
@@ -1851,6 +1851,17 @@ namespace RebarX.Core.Tests
             return input;
         }
 
+        // Two adjacent identical groups centred on the 830 mm spiral. Project the facing
+        // bar centre onto the bisector normal, then deduct the two surface radii.
+        private static double SectionGap(int places, params double[] sizes)
+        {
+            double diameter = 830 - sizes.Max();
+            double angle = Math.PI / places;
+            for (int i = 1; i < sizes.Length; i++)
+                angle -= Math.Asin((sizes[i - 1] + sizes[i]) / (2 * diameter));
+            return diameter * Math.Sin(angle) - (sizes[0] + sizes.Last()) / 2;
+        }
+
         [Theory]
         [InlineData(LapClearSpacing.PairAsOneBar, 16, 50.0, "pairs")]     // each lapped pair one bar, 25 + 25 wide
         [InlineData(LapClearSpacing.EachBarAlone, 32, 25.0, "bars")]
@@ -1867,7 +1878,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(11000.0, Number(issue, "from"));
             Assert.Equal(12000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
+            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
             Assert.Equal(110.0, Number(issue, "minimum"));
             Expect.Cell(issue.Cells.Single(), PileTables.Longitudinal, 0, PileTables.Count);
             Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
@@ -1876,7 +1887,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void The_lap_warning_starts_just_under_the_minimum()
         {
-            double clear = (830 - 25) * Math.Sin(Math.PI / 16) - 50;
+            double clear = SectionGap(16, 25, 25);
 
             PileSchedule at = Cage(18000, Input.With(minimum: clear + 5e-7), 0, 18000, 16, 25).Build();     // within the tolerance
             PileSchedule under = Cage(18000, Input.With(minimum: clear + 0.01), 0, 18000, 16, 25).Build();
@@ -1897,7 +1908,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 45, Number(issue, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 20), Number(issue, "clear"), 9);
             Assert.Equal(2, issue.Cells.Count);
             Expect.Cell(issue.Cells[0], PileTables.Longitudinal, 0, PileTables.Count);
             Expect.Cell(issue.Cells[1], PileTables.Longitudinal, 1, PileTables.Count);
@@ -1920,7 +1931,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
+            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
         }
 
         [Theory]
@@ -1941,7 +1952,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / count) - width, Number(issue, "clear"), 9);
+            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
             Assert.Equal(new[] { 0, 1, 2 }, issue.Cells.Select(c => c.Row));
             Assert.All(issue.Cells, cell => Expect.Cell(cell, PileTables.Longitudinal, cell.Row, PileTables.Count));
             Expect.Only(schedule, PileRules.ClearSpacing);
@@ -1984,8 +1995,8 @@ namespace RebarX.Core.Tests
 
             var laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
             Assert.Equal(new[] { (2000.0, 3280.0), (13200.0, 14000.0) }, laps.Select(i => (Number(i, "from"), Number(i, "to"))));
-            Assert.Equal((830 - 32) * Math.Sin(Math.PI / 16) - 52, Number(laps[0], "clear"), 9);
-            Assert.Equal((830 - 20) * Math.Sin(Math.PI / 16) - 40, Number(laps[1], "clear"), 9);
+            Assert.Equal(SectionGap(16, 32, 20), Number(laps[0], "clear"), 9);
+            Assert.Equal(SectionGap(16, 20, 20), Number(laps[1], "clear"), 9);
             Expect.Cell(laps[1].Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
             Expect.Only(schedule, PileRules.ClearSpacing, PileRules.RunOverStock);
         }
@@ -2001,7 +2012,7 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(11000.0, Number(issue, "from"));
             Assert.Equal(12500.0, Number(issue, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 70, Number(issue, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25, 20), Number(issue, "clear"), 9);
             Expect.Replaced(schedule, PileTables.StockLength, "NaN", "12000");
         }
 
@@ -2016,7 +2027,7 @@ namespace RebarX.Core.Tests
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(3000.0, Number(lap, "from"));
             Assert.Equal(17000.0, Number(lap, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 75, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25, 25), Number(lap, "clear"), 9);
         }
 
         [Fact]
@@ -2024,8 +2035,8 @@ namespace RebarX.Core.Tests
         {
             // #298 item 1. On 6 m stock at 100 bar diameters, the T32 lap is 3200, over half a stock bar (K-01), and used: the T32
             // run, 0 to 8200, is cut 0 to 6000 and 2800 to 8200. The T25 lap is 2500: the T25 run, 5000 to 12000, is cut 5000 to
-            // 11000 and 8500 to 12000. Its 16 lapped pairs there leave (830 - 25) sin(pi / 16) - 50 = 107 mm, under 120. From
-            // 2800 to 8200 there is a lap throughout, two T32 beside a T25 from 5 m to 6 m, (830 - 32) sin(pi / 16) - 89 = 67 mm.
+            // 11000 and 8500 to 12000. Its 16 lapped pairs there leave 107.45 mm, under 120. From
+            // 2800 to 8200 there is a lap throughout, two T32 beside a T25 from 5 m to 6 m, 67.44 mm.
             var input = new Input { Preferences = Input.With(stock: 6000, lapLong: 100, minimum: 120) }
                 .WithLongitudinal(0, 5000, 16, 32, 5000, 12000, 16, 25);
 
@@ -2038,8 +2049,8 @@ namespace RebarX.Core.Tests
             Expect.Cell(tooLong.Cells.Last(), PileTables.Longitudinal, 0, PileTables.Bar);
             var laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).OrderBy(i => Number(i, "from")).ToList();
             Assert.Equal(new[] { (2800.0, 8200.0), (8500.0, 11000.0) }, laps.Select(i => (Number(i, "from"), Number(i, "to"))));
-            Assert.Equal((830 - 32) * Math.Sin(Math.PI / 16) - 89, Number(laps[0], "clear"), 9);
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 50, Number(laps[1], "clear"), 9);
+            Assert.Equal(SectionGap(16, 32, 32, 25), Number(laps[0], "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25), Number(laps[1], "clear"), 9);
             Expect.Cell(laps[1].Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);
         }
 
@@ -2047,21 +2058,21 @@ namespace RebarX.Core.Tests
         public void A_stock_length_out_of_range_cuts_its_runs_from_12_m()
         {
             // 31000 is past the longest stock bar V-01 takes, and read as 12 m: the 40 m run laps every 11 m, and the 16 lapped
-            // pairs of each lap leave (830 - 25) sin(pi / 16) - 50 = 107 mm, under 120.
+            // pairs of each lap leave 107.45 mm, under 120.
             PileSchedule schedule = Cage(40000, Input.With(stock: 31000, minimum: 120), 0, 40000, 16, 25).Build();
 
             Expect.Replaced(schedule, PileTables.StockLength, "31000", "12000");
             List<Issue> laps = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
             Assert.Equal(new[] { (11000.0, 12000.0), (22000.0, 23000.0), (33000.0, 34000.0) },
                          laps.Select(i => (Number(i, "from"), Number(i, "to"))));
-            Assert.All(laps, i => Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 50, Number(i, "clear"), 9));
+            Assert.All(laps, i => Assert.Equal(SectionGap(16, 25, 25), Number(i, "clear"), 9));
         }
 
         [Fact]
         public void A_lap_of_half_a_stock_bar_is_checked_with_the_lap_where_the_size_changes()
         {
             // 200 x 25 = 5000, over half an 8 m stock bar (K-01), and used: the T25 bars run 5000 past 6 m to 11 m, cut 0 to 8000
-            // and 3000 to 11000, so from 6 m to 8 m two T25 stand beside a T20: (830 - 25) sin(pi / 16) - 70 = 87 mm.
+            // and 3000 to 11000, so from 6 m to 8 m two T25 stand beside a T20: 87.71 mm clear.
             var input = new Input { Preferences = Input.With(stock: 8000, lapLong: 200, minimum: 120) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 12000, 16, 20);
 
@@ -2070,7 +2081,7 @@ namespace RebarX.Core.Tests
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal(3000.0, Number(lap, "from"));
             Assert.Equal(11000.0, Number(lap, "to"));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 70, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 25, 20), Number(lap, "clear"), 9);
             Assert.Empty(Expect.Single(schedule, PileRules.LapTooLong).Blocks);
         }
 
@@ -2087,7 +2098,7 @@ namespace RebarX.Core.Tests
             Expect.Single(schedule, PileRules.LapTooShort);
             Issue lap = Expect.Single(schedule, PileRules.ClearSpacing);
             Assert.Equal((6000.0, 6350.0), (Number(lap, "from"), Number(lap, "to")));
-            Assert.Equal((830 - 25) * Math.Sin(Math.PI / 16) - 45, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(16, 25, 20), Number(lap, "clear"), 9);
             Expect.Only(schedule, PileRules.LapTooShort, PileRules.ClearSpacing);
         }
 
@@ -3643,13 +3654,13 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(staggered, schedule.Issues.All(i => i.RuleId != PileRules.LapTooLong));
             Issue lap = schedule.Issues.First(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap"));
-            Assert.Equal(798 * Math.Sin(Math.PI / 14) - wide, Number(lap, "clear"), 9);
+            Assert.Equal(SectionGap(14, Enumerable.Repeat(32.0, (int)wide / 32).ToArray()), Number(lap, "clear"), 9);
         }
 
         [Fact]
         public void A_bundles_clear_spacing_is_between_bundles()
         {
-            // 20 bundles of 2T20 on the circle 830: 810 sin(pi/20) - 2 x 20 = 86.7 mm, under 100; 40 single bars leave 43.6.
+            // 20 bundles of 2T20 on the circle 830: 86.92 mm between the outer bars, under 100; 40 single bars leave 43.6.
             var bundled = new Input();
             bundled.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 40, 20, 2);
             var single = new Input();
@@ -3658,7 +3669,7 @@ namespace RebarX.Core.Tests
             Issue between = Expect.Single(bundled.Build(), PileRules.ClearSpacing);
             Issue apart = Expect.Single(single.Build(), PileRules.ClearSpacing);
 
-            Assert.Equal(810 * Math.Sin(Math.PI / 20) - 40, Number(between, "clear"), 9);
+            Assert.Equal(SectionGap(20, 20, 20), Number(between, "clear"), 9);
             Assert.Equal("40", between.Data["count"]);
             Assert.Equal("2", between.Data["bundle"]);
             Assert.Equal(810 * Math.Sin(Math.PI / 40) - 20, Number(apart, "clear"), 9);

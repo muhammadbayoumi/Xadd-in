@@ -67,6 +67,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_small_spacing_shortfall_does_not_read_as_145_under_145()
+        {
+            var pairs = new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                new[] { Sheet.Row("P1", 1, 18000, 28, 32, 2) });
+            string[] checks = Of(PileRules.ClearSpacing, pairs, Put(PileTables.Settings, 0, PileTables.MinClearSpacing, 145),
+                Put(PileTables.Types, 0, PileTables.Cover, 100), Put(PileTables.Spiral, 0, PileTables.Bar, 16),
+                Put(PileTables.Spiral, 1, PileTables.Bar, 16));
+            Assert.Contains(checks, text => text.Contains("bundles are 144.96 mm apart") && text.Contains("under the least, 145 mm"));
+        }
+
+        [Fact]
         public void A_cage_with_no_room_stops_the_drawings()
         {
             string words = Assert.Single(Of(PileRules.NoRoom, Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)));

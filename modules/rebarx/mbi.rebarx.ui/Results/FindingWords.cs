@@ -186,7 +186,15 @@ namespace mbi.rebarx.ui.results
                 detail = type + StillListed + " Type fewer or smaller bars: " + Cell(PileTables.Longitudinal, PileTables.Count) + ".";
                 return;
             }
-            title = type + "'s " + bars + " are " + data.Mm("clear") + " mm apart" + where + ", under the least, " + data.Mm("minimum") + " mm.";
+            string clear = data.Mm("clear"), minimum = data.Mm("minimum");
+            // Keep tenths unless rounding hides the shortfall. S-01 compares to 0.000001 mm.
+            for (int digits = 2; clear == minimum && digits <= 6; digits++)
+            {
+                string format = "#,0." + new string('#', digits);
+                clear = data.Number("clear").ToString(format, CultureInfo.InvariantCulture);
+                minimum = data.Number("minimum").ToString(format, CultureInfo.InvariantCulture);
+            }
+            title = type + "'s " + bars + " are " + clear + " mm apart" + where + ", under the least, " + minimum + " mm.";
             detail = "They are made as typed, but concrete may not flow between them. Correct "
                      + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or " + Cell(PileTables.Longitudinal, PileTables.Bar) + ", or "
                      + Cell(PileTables.Settings, PileTables.MinClearSpacing) + ".";

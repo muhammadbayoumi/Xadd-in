@@ -1079,25 +1079,22 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
             if layouts is not None:
                 layouts.setdefault(n, []).append((a, positions))
             previous = n
+        gap = math.inf
+        if n >= 2 and (positions or lapped or (changed_places and n < n_bars)):
+            if positions and len(positions) == n:
+                gap = gap_between_places(positions, Di, [at[k] for k in sorted(at)])
+            else:
+                gap = gap_between_places([k / n for k in range(n)], Di, list(at.values()))
         if not lapped:
-            if occupied is not None and positions and len(positions) == n and n >= 2:
-                occupied.append((a, b, gap_between_places(positions, Di, [at[k] for k in sorted(at)]), n_bars))
-            elif occupied is not None and changed_places and 2 <= len(at) < n_bars:
-                widths = [sum(bars) for bars in at.values()]
-                pair = max(x + y for x, y in zip(widths, widths[1:] + widths[:1]))
-                occupied.append((a, b, (Di - largest) * math.sin(math.pi / len(widths)) - pair / 2, n_bars))
+            if occupied is not None and gap != math.inf:
+                occupied.append((a, b, gap, n_bars))
             if lap:
                 laps.append(lap)
             lap = None
             continue
-        widest = max(sum(bars) for bars in at.values())
+        stands = gap
         n = len(at) if pairs else n_bars
-        clear = (Di - largest) * math.sin(math.pi / n) - (widest if pairs else largest) if n >= 2 else math.inf
-        # the bars as they stand, each place's side by side, whatever the option counts: at 0 they run into each other (#1839)
-        stands = (Di - largest) * math.sin(math.pi / len(at)) - widest if len(at) >= 2 else math.inf
-        if positions and len(at) == len(positions) and len(at) >= 2:
-            stands = gap_between_places(positions, Di, [at[k] for k in sorted(at)])
-            clear = stands if pairs else min(clear, stands)
+        clear = stands if pairs else min(stands, (Di - largest) * math.sin(math.pi / n) - largest)
         if lap is None:
             lap = [a, b, clear, n, stands]
         else:
@@ -1701,7 +1698,11 @@ def schedule(case, suggest=True, rise=None):
             changed_places = any(change["data"]["problem"] == "places" for change in changes)
             aggregate = s.get("maxAggregateSize") or 0
             lap_limit = 80 if minimum == 100 and 0 < aggregate <= 20 else minimum
-            laps_found = lap_spacing(chains, Di, stock, main, lap_limit, s["lapClearSpacing"], mark,
+            # The section lists lines that stopped above the foot first, then the lines
+            # still present there. Within a place this determines which size faces out.
+            live = int(zones["longitudinal"][-1]["count"])
+            section_lines = chains[live:] + chains[:live]
+            laps_found = lap_spacing(section_lines, Di, stock, main, lap_limit, s["lapClearSpacing"], mark,
                                      occupied, layouts, changed_places)
         # S-01 reads the spiral, the minimum and each zone's count and bar, so an Error that stops the longitudinal bars
         # for another reason does not stop it (owner ruling R4: an Error stops only what it feeds). A bundled zone's
@@ -1711,7 +1712,10 @@ def schedule(case, suggest=True, rise=None):
                 n, bundle = int(z["count"]), bundle_of(z)
                 if n // bundle < 2:
                     continue
-                clear = (Di - z["bar"]) * math.sin(math.pi / (n // bundle)) - bundle * z["bar"]
+                places = n // bundle
+                clear = (Di - z["bar"]) * math.sin(math.pi / places) - z["bar"]
+                if bundle > 1:
+                    clear = gap_between_places([k / places for k in range(places)], Di, [[z["bar"]] * bundle] * places)
                 if bundle == 1 and n in layouts:
                     options = layouts[n]
                     turns = next((angles for depth, angles in reversed(options) if depth <= z["from"] + TOL), options[0][1])

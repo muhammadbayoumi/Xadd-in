@@ -99,13 +99,27 @@ namespace mbi.rebarx.core
             return diameter * Math.Sin(Math.PI * gap);
         }
 
+        // For identical bundles the gap between place centres loses one contact angle
+        // per additional bar. Measure the remaining chord between the two facing bars.
+        internal static double UniformGap(double inner, double bar, int places, int bundle)
+        {
+            double diameter = inner - bar;
+            double angle = Math.PI / places;
+            if (bundle > 1)
+            {
+                if (diameter < bar) return 0;
+                angle -= (bundle - 1) * ContactAngle(diameter / 2, bar, bar) / 2;
+            }
+            return diameter * Math.Sin(Math.Max(0, angle)) - bar;
+        }
+
         // Match the section's side-by-side lap pieces. Only adjacent places compete for
         // clearance. Contact within one place is intentional.
         internal static double MinimumGap(double[] turns, double inner, List<double>[] bars)
         {
-            int[] order = Enumerable.Range(0, turns.Length).OrderBy(i => turns[i]).ToArray();
+            int[] order = turns == null ? null : Enumerable.Range(0, turns.Length).OrderBy(i => turns[i]).ToArray();
             var radii = bars.Select(group => (inner - group.Max()) / 2).ToArray();
-            var half = new double[turns.Length];
+            var half = new double[bars.Length];
             for (int i = 0; i < bars.Length; i++)
             {
                 for (int j = 1; j < bars[i].Count; j++)
@@ -115,10 +129,12 @@ namespace mbi.rebarx.core
                 }
             }
             double minimum = double.PositiveInfinity;
-            for (int k = 0; k < order.Length; k++)
+            for (int k = 0; k < bars.Length; k++)
             {
-                int a = order[k], b = order[(k + 1) % order.Length];
-                double delta = 2 * Math.PI * (turns[b] - turns[a] + (b == order[0] ? 1 : 0)) - half[a] - half[b];
+                int next = (k + 1) % bars.Length;
+                int a = order == null ? k : order[k], b = order == null ? next : order[next];
+                double step = turns == null ? 1.0 / bars.Length : turns[b] - turns[a] + (next == 0 ? 1 : 0);
+                double delta = 2 * Math.PI * step - half[a] - half[b];
                 double clearance = (bars[a].Last() + bars[b][0]) / 2;
                 double distance = delta <= 0 ? 0 : Math.Sqrt(Math.Pow(radii[a] - radii[b], 2)
                     + 4 * radii[a] * radii[b] * Math.Pow(Math.Sin(delta / 2), 2));

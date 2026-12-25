@@ -37,6 +37,28 @@ namespace RebarX.Core.Tests
             Assert.Equal(next, type.Lines.Count);
         }
 
+        [Theory]
+        [InlineData(144.5, 0)]
+        [InlineData(145, 2)]
+        public void Uniform_pairs_and_stock_laps_check_the_gap_between_touching_bars(double minimum, int warnings)
+        {
+            // The 14 places each hold two H32s at the stock lap and again in the lower zone.
+            // Measured on the DXF: 144.960145 mm between places (not the 144.280 mm width estimate).
+            var input = Pile(14, 14, AddedBarsStart.AtZoneTop);
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 100, 18000, 1);
+            input.Preferences = new PilePreferences(12000, 60, 60, 40, minimum, projection: 40);
+            input.WithLongitudinal(0, 6000, 14, 32, 6000, 12000, 14, 32, 12000, 18000, 28, 32);
+            input.Longitudinal[2] = new LongitudinalZoneRow(2, "P1", 12000, 18000, 28, 32, 2);
+            var schedule = input.Build();
+            var checks = schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing).ToList();
+            Assert.Equal(warnings, checks.Count);
+            Assert.Equal(144.960145, schedule.Types.Single().Zones[2].ClearSpacing.Value, 6);
+            if (warnings == 0) return;
+            Assert.Single(checks, i => i.Data.ContainsKey("lap"));
+            Assert.Single(checks, i => i.Data.ContainsKey("bundle"));
+            Assert.All(checks, i => Assert.Equal(144.960145, double.Parse(i.Data["clear"], CultureInfo.InvariantCulture), 6));
+        }
+
         [Fact]
         public void A_lap_with_added_bars_checks_the_occupied_gaps()
         {
