@@ -99,6 +99,61 @@ namespace RebarX.Core.Tests
             double turn = zone.SpiralLength.Value / zone.Turns.Value;
             Assert.Equal(17925.0 / 150 + 3 + closing + laps * 576 / turn, zone.Turns.Value, 6);
             Assert.Equal((int)joint == 3, Of(schedule, PileRules.ValueImpossible).Length == 1);
+
+            // Two stretches, regardless of the number of stock pieces. H12 closes in 18 mm each side.
+            var stretches = zone.SpiralStretches;
+            Assert.Equal(2, stretches.Count);
+            double at = schedule.Types[0].Cages[0].To;
+            Assert.Equal((75.0, at, at, 18000.0), (stretches[0].From, stretches[0].To, stretches[1].From, stretches[1].To));
+            Assert.Same(zone.TopTurns, stretches[0].UpperTurns);
+            Assert.Same(zone.ToeTurns, stretches[1].LowerTurns);
+            SpiralExtraTurns above = stretches[0].LowerTurns, below = stretches[1].UpperTurns;
+            if (closing == 0)
+            {
+                Assert.Null(above);
+                Assert.Null(below);
+            }
+            else
+            {
+                Assert.Equal((1.5, at - 18, at), (above.Turns, above.From, above.To));
+                Assert.Equal((1.5, at, at + 18), (below.Turns, below.From, below.To));
+            }
+        }
+
+        [Theory]
+        [InlineData(SpiralEndTurns.None, 0)]
+        [InlineData(SpiralEndTurns.OneAndAHalf, 1.5)]
+        public void A_short_spiral_ending_at_the_joint_keeps_the_scheduled_steel(SpiralEndTurns ends, double extra)
+        {
+            Input input = Pile(18000);
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 11000, 12, 150);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75,
+                spiralEndTurns: ends, spiralAtCageJoint: SpiralAtCageJoint.ClosingTurns);
+            PileSchedule schedule = input.Build();
+            Assert.NotEmpty(Of(schedule, PileRules.ZonesDoNotCover));
+            CageZone zone = schedule.Types.Single().Zones.Single(z => z.Table == PileTables.Spiral);
+            Assert.Equal(10925.0 / 150 + 2 * extra + 1.5, zone.Turns.Value, 6);
+            Assert.Equal(extra, zone.ToeTurns?.Turns ?? 0);
+            SpiralExtraTurns lower = Assert.Single(zone.SpiralStretches).LowerTurns;
+            Assert.Equal((1.5 + extra, 11000 - (1.5 + extra) * 12, 11000.0), (lower.Turns, lower.From, lower.To));
+        }
+
+        [Fact]
+        public void Joint_turns_belong_to_each_stretch_even_without_pile_end_turns()
+        {
+            Input input = Pile(30000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75,
+                spiralEndTurns: SpiralEndTurns.None, spiralAtCageJoint: SpiralAtCageJoint.LapAndClosingTurns);
+            PileTypeSchedule type = input.Build().Types.Single();
+            CageZone zone = type.Zones.Single(z => z.Table == PileTables.Spiral);
+            Assert.Null(zone.TopTurns);
+            Assert.Null(zone.ToeTurns);
+            Assert.All(type.Zones.Where(z => z != zone), z => Assert.Empty(z.SpiralStretches));
+            Assert.Equal(3, zone.SpiralStretches.Count);
+            Assert.Equal(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => (b.From, b.To)).Distinct(),
+                         zone.SpiralStretches.Select(s => (s.From, s.To)));
+            Assert.Equal(new[] { (false, true), (true, true), (true, false) },
+                         zone.SpiralStretches.Select(s => (s.UpperTurns != null, s.LowerTurns != null)));
         }
 
         /// <summary>Sheet 2's note on the spiral's end turns says what happens at the joint, and nothing of one in a single cage.</summary>

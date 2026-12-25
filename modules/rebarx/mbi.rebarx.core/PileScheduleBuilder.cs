@@ -991,7 +991,7 @@ namespace mbi.rebarx.core
                 longZones.Select(z => new CageZone(z, longitudinalOk && clear.ContainsKey(z) ? clear[z].Gap : (double?)null, null, null, null))
                          .Concat(spiralZones.Select(z => helices.TryGetValue(z, out SpiralHelix helix)
                                                              ? new CageZone(z, null, helix.Turns, helix.Length, MarksOf(z, BarRole.Spiral),
-                                                                            helix.Top, helix.Toe, helix.Lap)
+                                                                            helix.Top, helix.Toe, helix.Lap, helix.Stretches)
                                                              : new CageZone(z, null, null, null, MarksOf(z, BarRole.Spiral))))
                          .Concat(ringZones.Select(z => new CageZone(z, null, null, null, MarksOf(z, BarRole.Ring))));
             // A ring's lap in bar diameters takes no size (PilePreferences.LapInBars): the typed lap, or the code's.
@@ -2817,6 +2817,7 @@ namespace mbi.rebarx.core
             public double? Lap;
             public SpiralExtraTurns Top;
             public SpiralExtraTurns Toe;
+            public List<SpiralStretch> Stretches;
         }
 
         /// <summary>
@@ -2860,22 +2861,25 @@ namespace mbi.rebarx.core
                 double ds = zone.Bar;
                 if (i > 0) LapPastJoint(type, parts[i - 1], parts[i], joints, inner);
                 (double outside, double pitch, double perTurn) = Turn(zone, inner);
-                double turns = (to - from) / pitch + (i == 0 ? extra : 0) + (i == parts.Count - 1 ? extra : 0)
-                               + _preferences.SpiralJointTurns * ((i > 0 && AtJoint(joints, from) ? 1 : 0) + (AtJoint(joints, to) ? 1 : 0))
-                               + laps[i] / perTurn;
+                // A change of pitch alone takes no extra turns. Count and locate the same turns on each side of a joint.
+                double upper = i == 0 ? extra : AtJoint(joints, from) ? _preferences.SpiralJointTurns : 0;
+                double toe = i == parts.Count - 1 ? extra : 0;
+                double closing = AtJoint(joints, to) ? _preferences.SpiralJointTurns : 0;
+                // A short final zone can end exactly on a joint (Z-01). Keep both allowances in the steel.
+                var stretch = new SpiralStretch(from, to, ds, upper, toe + closing);
+                double turns = (to - from) / pitch + upper + toe + closing + laps[i] / perTurn;
                 double total = turns * perTurn;
                 double lap = LapLength(BarRole.Spiral, ds);
                 BarRun cut = BarCutting.Cut(total, stock, lap, _step);
-                // The extra turns touch each other, so they stand their number times the bar deep, inside the zone (#1841).
-                double deep = Math.Min(extra * ds, to - from);
                 // A zone in two cages has the turns and the length of both its parts, and the lap where either is in pieces.
-                SpiralHelix helix;
-                results.TryGetValue(zone, out helix);
+                if (!results.TryGetValue(zone, out SpiralHelix helix))
+                    helix.Stretches = new List<SpiralStretch>();
+                helix.Stretches.Add(stretch);
                 helix.Turns += turns;
                 helix.Length += total;
                 if (cut.FullBars > 0) helix.Lap = lap;
-                if (i == 0 && extra > 0) helix.Top = new SpiralExtraTurns(extra, from, from + deep);
-                if (i == parts.Count - 1 && extra > 0) helix.Toe = new SpiralExtraTurns(extra, to - deep, to);
+                if (i == 0) helix.Top = stretch.UpperTurns;
+                if (toe > 0) helix.Toe = closing == 0 ? stretch.LowerTurns : new SpiralExtraTurns(toe, Math.Max(from, to - toe * ds), to);
                 results[zone] = helix;
                 if (cut.FullBars > 0)
                 {
