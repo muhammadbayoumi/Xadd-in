@@ -12,13 +12,13 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/22): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/26): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/22";
+        private const string Schema = "rebarx-pile-vectors/26";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
@@ -88,116 +88,207 @@ namespace RebarX.Core.Tests
         {
             // #1447 added the cutting notices, K-04 to K-06: one comparison more for each a case's runs give.
             // #1544 moved the shared cut-off from the cap to the type: one comparison more for each type without a cap.
+            // #1523 added the toes, the shaft below the cage and the bottom cover: five comparisons more for each type.
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
-                { "workbook-spiral", 62 },
-                { "example-p1", 143 },
-                { "example-p1-one-lap", 143 },     // #1500: the study example as before #1494, #670's case
-                { "example-p1-whole-mm", 143 },
-                { "example-p1-projection", 160 },
-                { "projection-reaches-the-cut-off", 355 },
-                { "caps-example-p1", 144 },      // #788: the pile caps
-                { "caps-new-project-embedment", 144 },     // #1635: caps-example-p1 at a new project's 100 mm
-                { "caps-embedment-refused", 63 },
-                { "caps-checks", 188 },
-                { "caps-cut-offs", 184 },
-                { "stock-off-the-step", 15 },
-                { "stock-off-the-step-size-change", 16 },
-                { "stock-off-the-25-step-at-1-mm", 143 },
-                { "spiral-sizes-and-ring-zones", 267 },
-                { "curtailment-at-the-bottom", 94 },
-                { "long-cage", 95 },
-                { "zones-that-do-not-cover", 74 },
-                { "clear-spacing", 79 },
-                { "count-drop-length-not-read", 148 },     // #1500: the length typed but not read, refused, stops nothing
-                { "count-drop-one-lap", 147 },
-                { "count-drop-typed-length", 147 },
-                { "count-drop-typed-length-blank", 156 },     // #1500: V-01 stops D1000's longitudinal bars, E1000 goes on
-                { "count-drop-typed-length-refused", 156 },
-                { "count-drop-zone-end", 147 },     // #1494: the bars that stop end at their zone
-                { "bundle-count-drop", 164 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
-                { "bundle-count-drop-one-lap", 162 },     // #1501: staggered one lap, K-04 on the 2,800 bar
-                { "bundle-count-drop-each-bar-alone", 164 },
-                { "bundle-count-drop-25-mm", 164 },
-                { "bundle-of-three", 215 },
-                { "bundle-added-below-the-top", 147 },     // #1624: cut plainly, its lap clear of the first bar's
-                { "bundle-added-too-near", 147 },     // #1624: a plain cut would lap within a stagger: on the grid
-                { "bundle-of-three-added", 182 },     // #1624: the third's grid laps beside the second: the longest first bar
-                { "bundle-of-three-added-25-mm", 182 },
-                { "bundle-of-three-longest-first", 182 },     // #1624: two first bars clear, the longer is cut
-                { "bundle-of-three-nothing-clears", 199 },     // #1624: no first bar clears both: the place on the grid
-                { "bundle-refused", 124 },     // #1501: Z-03, places for D1000 and size for E1000
-                { "bundle-first-bar-whole", 150 },     // #1624: a plain cut just a stagger clear, all whole bars
-                { "bundle-first-bar-whole-25-mm", 150 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
-                { "bundle-first-bar-whole-then-last", 147 },     // with no whole bar after it, it keeps its own mark
-                { "bundle-first-bar-whole-run-over-stock", 151 },   // K-06 on a folded run: first with the whole bars, no full
-                { "bundle-beside-a-size-lap", 163 },     // #1709's review: the first bars' lap at a size change counts
-                { "bundle-from-the-top-beside-a-size-lap", 162 },
-                { "bundle-beside-a-bar-that-comes-back", 192 },     // and the third bars' lap where they come back
-                { "bundle-beside-a-bar-back-after-a-gap", 176 },     // with a gap between its runs there is no lap
-                { "bundle-comes-back-beside-itself", 283 },     // a bar's own laps do not count against it
-                { "bundle-first-bar-all-lap", 200 },     // no first bar shorter than its lap
-                { "bundle-grid-first-bar-one-lap-long", 200 },     // nor one just a lap long on the grid
-                { "bundle-comes-back-lower", 162 },
-                { "bundle-of-three-to-two", 181 },
-                { "counts-and-levels", 219 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
-                { "lengths-in-a-type", 80 },      // #592: P-07 beside P-05's toe above the cut-off
-                { "rising-count", 127 },
-                { "size-change", 111 },
-                { "size-change-options", 155 },
-                { "laps-and-spacing", 361 },
-                { "laps-each-bar-alone", 361 },
-                { "rings-even", 201 },
-                { "rings-from-top", 201 },
-                { "head-zones-in-the-top-75", 276 },     // #1561: a first zone that ends above, at and just below 75
-                { "rings-bs8666-2020", 201 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
-                { "bottom-cover", 566 },
-                { "bottom-cover-refused", 144 },
-                { "model-fields", 143 },
-                { "model-fields-high", 143 },
-                { "model-fields-low", 143 },
-                { "model-fields-refused", 152 },
-                { "lap-rise", 194 },      // #1447: K-04 suggests raising the lap where the bar size changes; one run made longer
-                { "lap-rise-lines-that-stop", 192 },      // the run's lines stop: no lap ends them, nothing suggested
-                { "lap-rise-size", 161 },     // the run made longer changes size at its zone's end
-                { "lap-rise-bottom", 129 },       // the run made longer reaches the cage's bottom
-                { "lap-rise-adds-steel", 147 },       // the rise saves the upper bars' last bar but adds more to the lower
-                { "lap-rise-whole-lap", 144 },        // the lap rises all its length, the owner's limit
-                { "lap-rise-past-the-whole-lap", 146 },     // the rise would pass the whole lap: nothing suggested
-                { "lap-rise-lower-bars-run-up", 161 },    // the lap already lies in the upper zone: nothing suggested
-                { "zone-end-past-the-bottom", 95 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
-                { "lap-rise-three-bars", 129 },     // #1595's review: a run of three stock bars, cut as two
-                { "lap-rise-two-to-three", 211 },       // a run two stock bars held, then three
-                { "lap-rise-two-ends", 161 },       // one run made longer, its lines named by how they end
-                { "lap-rise-two-runs", 177 },       // two runs made longer, in mark order
-                { "lap-rise-merged-run", 161 },     // one run made longer, its lines named by the zone they end in
-                { "lap-rise-cut-off", 145 },        // the lap would start above the cut-off: nothing suggested
-                { "lap-rise-bundle-stagger", 178 }, // a bundle's second bars, their stagger raised, take a stock bar more
-                { "lap-rise-other-run-whole", 163 },    // a rise that cuts another run's whole stock bar short: not suggested
-                { "lap-rise-bundle-evens-out", 178 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
-                { "lap-rise-bundle-fewer-bars", 194 },     // a bundle lower down cut from two bars, not three: suggested
-                { "lap-rise-runs-apart", 178 },     // two runs, a bundle's second bars among them, named apart in mark order
-                { "round-as-code", 110 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
-                { "round-as-code-not-ticked", 110 },
-                { "size-change-larger-runs-on", 655 },     // #1558: the larger bar runs on, down or up; both kinds of bar
-                { "size-change-smaller-runs-on", 655 },
-                { "blank-laps-none", 178 },     // #1527, #1800: every lap blank, over the steel and concrete grades
-                { "blank-laps-b500b-c25", 178 },
-                { "blank-laps-b500c-c40-cube", 179 },
-                { "blank-laps-unknown", 180 },
-                { "blank-laps-low", 179 },
-                { "blank-laps-strong", 178 },
-                { "bundle-lap-blank", 216 },     // #1580: a blank lap in a bundle of three
-                { "bundle-lap-blank-one-lap", 212 },
-                { "bundle-lap-blank-to-pairs", 183 },
-                { "bundle-lap-blank-added", 199 },
-                { "bundle-lap-blank-one-two-three", 177 },
-                { "bundle-lap-blank-second-pass", 177 },
-                { "bundle-lap-blank-three-two-three", 192 },
-                { "bundle-lap-blank-upper-shorter", 144 },
-                { "bundle-lap-typed", 213 },
-                { "bundle-lap-typed-enough", 212 },
-                { "spiral-laps-both-ways", 158 },     // #1214: the size changes both ways, then the pitch alone
+                { "workbook-spiral", 77 },
+                { "example-p1", 198 },
+                { "example-p1-one-lap", 198 },     // #1500: the study example as before #1494, #670's case
+                { "example-p1-whole-mm", 198 },
+                { "example-p1-projection", 215 },
+                { "projection-reaches-the-cut-off", 542 },
+                { "caps-example-p1", 199 },      // #788: the pile caps
+                { "caps-new-project-embedment", 199 },     // #1635: caps-example-p1 at a new project's 100 mm
+                { "caps-embedment-refused", 78 },
+                { "caps-checks", 230 },
+                { "caps-cut-offs", 226 },
+                { "stock-off-the-step", 199 },
+                { "stock-off-the-step-size-change", 94 },
+                { "stock-off-the-25-step-at-1-mm", 198 },
+                { "spiral-sizes-and-ring-zones", 369 },
+                { "curtailment-at-the-bottom", 108 },
+                { "long-cage", 174 },
+                { "zones-that-do-not-cover", 124 },
+                { "clear-spacing", 93 },
+                { "count-drop-length-not-read", 203 },     // #1500: the length typed but not read, refused, stops nothing
+                { "count-drop-one-lap", 202 },
+                { "count-drop-typed-length", 202 },
+                { "count-drop-typed-length-blank", 358 },     // #1500, #1839: the run read as none, with a Warning
+                { "count-drop-typed-length-refused", 358 },
+                { "count-drop-zone-end", 202 },     // #1494: the bars that stop end at their zone
+                { "bundle-count-drop", 186 },     // #1501: #1494's pile, 13 pairs of T32 to 20,900, laps staggered 1.3 laps
+                { "bundle-count-drop-one-lap", 184 },     // #1501: staggered one lap, K-04 on the 2,800 bar
+                { "bundle-count-drop-each-bar-alone", 186 },
+                { "bundle-count-drop-25-mm", 186 },
+                { "bundle-of-three", 237 },
+                { "bundle-added-below-the-top", 169 },     // #1624: cut plainly, its lap clear of the first bar's
+                { "bundle-added-too-near", 169 },     // #1624: a plain cut would lap within a stagger: on the grid
+                { "bundle-of-three-added", 204 },     // #1624: the third's grid laps beside the second: the longest first bar
+                { "bundle-of-three-added-25-mm", 204 },
+                { "bundle-of-three-longest-first", 204 },     // #1624: two first bars clear, the longer is cut
+                { "bundle-of-three-nothing-clears", 221 },     // #1624: no first bar clears both: the place on the grid
+                { "bundle-changes", 397 },     // #1501: Z-03, places for D1000 and size for E1000
+                { "bundle-first-bar-whole", 172 },     // #1624: a plain cut just a stagger clear, all whole bars
+                { "bundle-first-bar-whole-25-mm", 172 },     // a 5,990 first bar cut to 6,000: one mark with the whole bars
+                { "bundle-first-bar-whole-then-last", 169 },     // with no whole bar after it, it keeps its own mark
+                { "bundle-first-bar-whole-run-over-stock", 173 },   // K-06 on a folded run: first with the whole bars, no full
+                { "bundle-beside-a-size-lap", 185 },     // #1709's review: the first bars' lap at a size change counts
+                { "bundle-from-the-top-beside-a-size-lap", 184 },
+                { "bundle-beside-a-bar-that-comes-back", 200 },     // #1716: the third bars now continue
+                { "bundle-beside-a-bar-back-after-a-gap", 198 },     // with a gap between its runs there is no lap
+                { "bundle-comes-back-beside-itself", 301 },     // K-14 for the two different bars that return together
+                { "bundle-first-bar-all-lap", 222 },     // no first bar shorter than its lap
+                { "bundle-grid-first-bar-one-lap-long", 222 },     // nor one just a lap long on the grid
+                { "bundle-comes-back-lower", 184 },
+                { "bundle-of-three-to-two", 203 },
+                { "counts-and-levels", 261 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
+                { "lengths-in-a-type", 94 },      // #592: P-07 beside P-05's toe above the cut-off
+                { "rising-count", 191 },
+                { "size-change", 158 },
+                { "size-change-options", 217 },
+                { "laps-and-spacing", 404 },
+                { "laps-each-bar-alone", 404 },
+                { "rings-even", 229 },
+                { "rings-from-top", 229 },
+                { "head-zones-in-the-top-75", 326 },     // #1561: a first zone that ends above, at and just below 75
+                { "rings-bs8666-2020", 229 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
+                { "bottom-cover", 786 },
+                { "bottom-cover-refused", 199 },
+                { "model-fields", 198 },
+                { "model-fields-high", 198 },
+                { "model-fields-low", 198 },
+                { "model-fields-refused", 207 },
+                { "lap-rise", 305 },      // #1447: K-04 suggests raising the lap where the bar size changes; one run made longer
+                { "lap-rise-lines-that-stop", 271 },      // the run's lines stop: no lap ends them, nothing suggested
+                { "lap-rise-size", 272 },     // the run made longer changes size at its zone's end
+                { "lap-rise-bottom", 208 },       // the run made longer reaches the cage's bottom
+                { "lap-rise-adds-steel", 226 },       // the rise saves the upper bars' last bar but adds more to the lower
+                { "lap-rise-whole-lap", 255 },        // the lap rises all its length, the owner's limit
+                { "lap-rise-past-the-whole-lap", 257 },     // the rise would pass the whole lap: nothing suggested
+                { "lap-rise-lower-bars-run-up", 272 },    // the lap already lies in the upper zone: nothing suggested
+                { "zone-end-past-the-bottom", 142 },     // #1547: a run past its zone, to the cage bottom, suggests nothing
+                { "lap-rise-three-bars", 208 },     // #1595's review: a run of three stock bars, cut as two
+                { "lap-rise-two-to-three", 354 },       // a run two stock bars held, then three
+                { "lap-rise-two-ends", 272 },       // one run made longer, its lines named by how they end
+                { "lap-rise-two-runs", 288 },       // two runs made longer, in mark order
+                { "lap-rise-merged-run", 272 },     // one run made longer, its lines named by the zone they end in
+                { "lap-rise-cut-off", 448 },        // the lap would start above the cut-off: nothing suggested
+                { "lap-rise-bundle-stagger", 192 }, // a bundle's second bars, their stagger raised, take a stock bar more
+                { "lap-rise-other-run-whole", 240 },    // a rise that cuts another run's whole stock bar short: not suggested
+                { "lap-rise-bundle-evens-out", 192 },     // a bundle lower down that loses its whole bar, nothing wasted: suggested
+                { "lap-rise-bundle-fewer-bars", 208 },     // a bundle lower down cut from two bars, not three: suggested
+                { "lap-rise-runs-apart", 192 },     // two runs, a bundle's second bars among them, named apart in mark order
+                { "round-as-code", 132 },     // #1556: the box ticked, A and B to 5 mm, lengths up to 25
+                { "round-as-code-not-ticked", 132 },
+                { "size-change-larger-runs-on", 743 },     // #1558: the larger bar runs on, down or up; both kinds of bar
+                { "size-change-smaller-runs-on", 743 },
+                { "blank-laps-none", 297 },     // #1527, #1800: every lap blank, over the steel and concrete grades
+                { "blank-laps-b500b-c25", 297 },
+                { "blank-laps-b500c-c40-cube", 298 },
+                { "blank-laps-unknown", 299 },
+                { "blank-laps-low", 298 },
+                { "blank-laps-strong", 297 },
+                { "bundle-lap-blank", 238 },     // #1580: a blank lap in a bundle of three
+                { "bundle-lap-refit-middle", 223 },     // #1846: refit the middle bar to clear the third
+                { "bundle-lap-blank-one-lap", 234 },
+                { "bundle-lap-blank-to-pairs", 205 },
+                { "bundle-lap-blank-added", 221 },
+                { "bundle-lap-blank-one-two-three", 199 },
+                { "bundle-lap-blank-second-pass", 199 },
+                { "bundle-lap-blank-three-two-three", 214 },
+                { "bundle-lap-blank-upper-shorter", 158 },
+                { "bundle-lap-typed", 235 },
+                { "bundle-lap-typed-enough", 234 },
+                { "spiral-laps-both-ways", 196 },     // #1214: the size changes both ways, then the pitch alone
+                { "warned-bundle", 93 },     // #1839: a finding warns, the bars are made
+                { "warned-bundle-uneven", 93 },
+                { "warned-close", 77 },
+                { "warned-collide", 128 },
+                { "warned-count", 93 },
+                { "warned-cover-negative", 93 },
+                { "warned-cover-over", 94 },
+                { "warned-lap-half", 176 },
+                { "warned-lap-short", 93 },
+                { "warned-lap-stock", 144 },
+                { "warned-no-zones", 22 },     // #1886: an Info
+                { "warned-one-level", 111 },     // K-14 measures the final zero spacing
+                { "warned-past-the-end", 93 },
+                { "warned-pile", 92 },
+                { "warned-cage-in-metres", 39 },
+                { "warned-cage-75", 54 },
+                { "warned-lap-three", 193 },
+                { "warned-lap-none-cuts", 61 },
+                { "warned-lap-rise", 306 },
+                { "warned-stock-0", 143 },
+                { "warned-stock-off-step", 143 },
+                { "cages-added", 176 },
+                { "cages-added-in-joint", 160 },
+                { "cages-added-long", 226 },
+                { "cages-gap", 37 },
+                { "cages-gap-one", 77 },
+                { "cages-just-over", 141 },
+                { "cages-limit-refused", 143 },
+                { "cages-mostly-lap", 142 },
+                { "cages-one-typed", 109 },
+                { "cages-over-limit", 93 },
+                { "cages-size", 175 },
+                { "cages-size-short", 124 },
+                { "cages-size-smaller", 157 },
+                { "cages-spiral-near", 222 },
+                { "cages-spiral-sizes", 150 },
+                { "cages-stops-in-joint", 158 },
+                { "cages-three", 174 },
+                { "cages-two", 142 },
+                { "cages-two-bars", 141 },
+                { "cages-closing-turns", 142 },
+                { "cages-lap-and-closing-turns", 174 },
+                { "cages-size-short-piece", 224 },
+                { "cages-added-larger", 271 },
+                { "cages-short-zone", 222 },
+                { "cages-short-zone-low-limit", 190 },
+                { "cages-spiral-lap-crosses", 167 },
+                { "cages-spiral-lap-crosses-up", 167 },
+                { "cages-lap-rise", 175 },
+                { "cages-pairs", 175 },
+                { "cages-pairs-added", 224 },
+                { "cages-pairs-end-at-joint", 158 },
+                { "cages-pairs-two-bars", 257 },
+                { "cages-threes-two-bars", 340 },
+                { "cages-pairs-end-at-two-bar-joint", 223 },
+                { "cages-pairs-many-bars", 355 },
+                { "cages-under-stock-order", 175 },
+                { "cages-pairs-close", 178 },
+                { "warned-thin-spiral", 94 },
+                { "return-AtZoneTop-500-1", 111 },
+                { "return-AtZoneTop-500-2", 143 },
+                { "return-AtZoneTop-1000-1", 141 },
+                { "return-AtZoneTop-1000-2", 190 },
+                { "return-AtZoneTop-1500-1", 141 },
+                { "return-AtZoneTop-1500-2", 190 },
+                { "return-OneLapAbove-500-1", 111 },
+                { "return-OneLapAbove-500-2", 143 },
+                { "return-OneLapAbove-1000-1", 111 },
+                { "return-OneLapAbove-1000-2", 143 },
+                { "return-OneLapAbove-1500-1", 111 },
+                { "return-OneLapAbove-1500-2", 143 },
+                { "return-OneLapAbove-2000-1", 141 },
+                { "return-OneLapAbove-2000-2", 190 },
+                { "return-third-bar", 209 },
+                { "projection-automatic", 93 },
+                { "projection-fixed", 92 },
+                { "projection-grades", 93 },
+                { "projection-zero", 92 },
+                { "projection-head-extra", 94 },
+                { "projection-head-mixed", 109 },
+                { "projection-head-overlap", 110 },
+                { "projection-head-return", 94 },
+                { "projection-head-third", 93 },
+                { "spacing-10-14", 177 },
+                { "spacing-lower-cage", 160 },
+                { "spacing-10-21", 177 },
+                { "spacing-13-20", 177 },
+                { "spacing-aggregate-20", 142 },
+                { "spacing-aggregate-25", 143 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -276,7 +367,11 @@ namespace RebarX.Core.Tests
                                             coordinateGrid: OptionOr(s, "coordinateGrid", CoordinateGrid.Wgs84UtmZone38N),
                                             barsPastZoneChange: OptionOr(s, "barsPastZoneChange", BarsPastZoneChange.None),
                                             barsPastZoneChangeLength: Number(s, "barsPastZoneChangeLength"),
-                                            bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps));
+                                            bundleLapStagger: OptionOr(s, "bundleLapStagger", BundleLapStagger.OnePointThreeLaps),
+                                            maxLiftedCageLength: Number(s, "maxLiftedCageLength"),
+                                            spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap),
+                                            projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters),
+                                            maxAggregateSize: Number(s, "maxAggregateSize"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
                                                                                 (double?)t["piles"],
@@ -348,9 +443,16 @@ namespace RebarX.Core.Tests
                 check.Exact(at + ".computed.ring", !a.IsBlocked(BarRole.Ring), (bool)computed["ring"]);
                 check.Optional(at + ".spiralInsideDiameter", a.SpiralInsideDiameter, e["spiralInsideDiameter"]);
                 check.Optional(at + ".cutOff", a.CutOff, e["cutOff"]);
+                check.Optional(at + ".toe.least", a.Toe?.Least, e["toe"]["least"]);
+                check.Optional(at + ".toe.most", a.Toe?.Most, e["toe"]["most"]);
+                check.Optional(at + ".belowCage.least", a.BelowCage?.Least, e["belowCage"]["least"]);
+                check.Optional(at + ".belowCage.most", a.BelowCage?.Most, e["belowCage"]["most"]);
+                check.Optional(at + ".bottomCover", a.BottomCover, e["bottomCover"]);
                 CompareCap(a.Cap, e["cap"], at + ".cap", check);
                 check.Number(at + ".kgPerPile", a.KgPerPile, e["kgPerPile"]);
                 check.Number(at + ".kgTotal", a.KgTotal, e["kgTotal"]);
+
+                CompareSpirals(a, (JArray)e["spirals"], at + ".spirals", check);
 
                 var bars = (JArray)e["bars"];
                 check.Exact(at + ".bars.count", a.Bars.Count, bars.Count);
@@ -359,6 +461,25 @@ namespace RebarX.Core.Tests
             }
 
             CompareIssues(actual.Issues, (JArray)expect["issues"], check);
+        }
+
+        /// <summary>The spiral zones that make a turn, top down, with their extra turns and their pieces' lap (#1841).</summary>
+        private static void CompareSpirals(PileTypeSchedule a, JArray e, string at, Check check)
+        {
+            List<CageZone> zones = a.Zones.Where(z => z.Table == PileTables.Spiral && z.Turns > 0).OrderBy(z => z.From).ToList();
+            check.Exact(at + ".count", zones.Count, e.Count);
+            for (int i = 0; i < Math.Min(zones.Count, e.Count); i++)
+            {
+                check.Number(at + "[" + i + "].to", zones[i].To, e[i]["to"]);
+                check.Optional(at + "[" + i + "].lap", zones[i].SpiralLap, e[i]["lap"]);
+                foreach ((string end, SpiralExtraTurns turns) in new[] { ("top", zones[i].TopTurns), ("toe", zones[i].ToeTurns) })
+                {
+                    JToken there = Blank(e[i][end]) ? null : e[i][end];
+                    check.Optional(at + "[" + i + "]." + end + ".turns", turns?.Turns, there?[0]);
+                    check.Optional(at + "[" + i + "]." + end + ".from", turns?.From, there?[1]);
+                    check.Optional(at + "[" + i + "]." + end + ".to", turns?.To, there?[2]);
+                }
+            }
         }
 
         /// <summary>The type's cap (#788): none where the model has none, else its thickness and embedment.</summary>
@@ -413,6 +534,7 @@ namespace RebarX.Core.Tests
                 }
                 left.Remove(match);
             }
+            check.Failures.AddRange(left.Select(i => "issues: more than the model's, " + Describe(i)));
         }
 
         private static bool SameData(Issue issue, JObject data)

@@ -6,9 +6,11 @@ using System.Threading;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using Xunit;
 
@@ -93,10 +95,10 @@ namespace RebarX.UI.Tests
             IReadOnlyList<CellValue> turns = Values(results, PileTables.Spiral, RebarXResults.Turns, reads);
             IReadOnlyList<CellValue> length = Values(results, PileTables.Spiral, RebarXResults.SpiralLength, reads);
             IReadOnlyList<CellValue> bars = Values(results, PileTables.Spiral, RebarXResults.Bars, reads);
-            Assert.Equal(new[] { 30.75, 101.7205597705243 }, turns.Select(v => v.Number));
+            Assert.Equal(new[] { 30.75, 101.94111954104861 }, turns.Select(v => v.Number));
             Assert.Equal(p1.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => CellValue.FromNumber(z.SpiralLength.Value)), length);
-            Assert.Equal(new[] { 100322.0, 332059 }, length.Select(v => Math.Round(v.Number)));
-            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 4950)") }, bars);
+            Assert.Equal(new[] { 100322.0, 332779 }, length.Select(v => Math.Round(v.Number)));
+            Assert.Equal(new[] { CellValue.FromText("9 (last 10100)"), CellValue.FromText("30 (last 5550, 11400)") }, bars);
 
             Assert.Equal(new[] { CellValue.FromNumber(10) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
             Assert.Equal(new[] { CellValue.FromNumber(4225) }, Values(results, PileTables.Rings, RebarXResults.CutLength, reads));
@@ -140,14 +142,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_the_sheet_leaves_out_shows_the_dash_in_its_masses()
         {
-            TableSnapshot spiral = Sheet.Read(RebarXTables.Find(PileTables.Spiral), Sheet.Row("P1", 1, 3000, 12, 0), Sheet.Row("P1", 2, 15000, 12, 150));
-            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(spiral);
+            TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 0, 75, 18000, 24));
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(types);
             Assert.Equal("P1", Assert.Single(BbsSchedule.Of(Schedule(reads)).LeftOut).Mark);
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { Dash }, Values(results, PileTables.Types, RebarXResults.MassPerPile, reads));
             Assert.Equal(new[] { Dash }, Values(results, PileTables.Types, RebarXResults.Mass, reads));
-            Assert.Equal(new[] { CellValue.FromText("1 error") }, Values(results, PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal(new[] { CellValue.FromText("1 warning") }, Values(results, PileTables.Types, RebarXResults.Checks, reads));
         }
 
         [Theory]
@@ -164,9 +166,10 @@ namespace RebarX.UI.Tests
         }
 
         // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, an
-        // Info (P-03) that is not counted. With Settings' Stock length 0, one Error (V-01) stops every type's bars.
+        // Info (P-03) that is not counted. With P2's diameter 0, a Warning (V-01) leaves out P2's
+        // bars and is counted on P2 alone.
         [Fact]
-        public void A_types_Checks_are_the_issues_that_name_it_or_stop_it()
+        public void A_types_Checks_are_the_issues_that_name_it_or_leave_its_bars_out()
         {
             TableSnapshot[] p2 = WithP2(23, 0);
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(p2);
@@ -175,12 +178,149 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.Empty },
                          Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
 
-            object[] noStock = Example.SettingsRow();
-            noStock[0] = 0;
-            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2.Concat(new[] { Example.Settings(noStock) }).ToArray());
-            Assert.Single(Schedule(stopped).Issues, i => i.Severity == IssueSeverity.Error);
-            Assert.Equal(new[] { CellValue.FromText("1 error · 1 warning"), CellValue.FromText("1 error") },
+            p2[p2.Length - 1] = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 0, 75, 18000, 0));
+            IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2);
+            Assert.Single(Schedule(stopped).Issues, i => i.RuleId == PileRules.ValueImpossible && i.Severity == IssueSeverity.Warning);
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("1 warning") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
+        }
+
+        // #1886: with one type, Checks says what the Issues tab, the status bar and an export's warnings page count.
+        [Fact]
+        public void A_type_with_no_zones_yet_is_told_in_words_and_counted_nowhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, 75, 30000), longitudinal: false));
+
+            Assert.Equal(new[] { CellValue.FromText("Cage not entered yet") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((0, 0), Counted(reads));
+            // The warnings page still says why the type has no bars.
+            IReadOnlyList<Finding> told = Assert.Single(Warnings(reads).Types).Findings;
+            Assert.Equal(new[] { Severity.Info, Severity.Info }, told.Select(f => f.Severity));
+            Finding why = Assert.Single(told, f => f.RuleId == PileRules.NoZones);
+            Assert.Equal(("P1's cage isn't entered yet, so it has no bars and no sheet.", "Type its zones in Cage."), (why.Title, why.Detail));
+            // The BBS sheet says it once too, though the core tells it for the main bars and for the spiral.
+            string line = Assert.Single(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(Book(reads)))), l => l.Contains("cage isn't entered yet"));
+            Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(line, "entered yet").Count);
+        }
+
+        // #1915: with no pile in Piles the user has not come to it yet, zones or not; the export says it always.
+        [Fact]
+        public void A_blank_pile_count_is_information_until_Piles_has_a_pile_and_an_export_always_says_it()
+        {
+            TableSnapshot type = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000));
+            IReadOnlyDictionary<TableSchema, ReadResult> before = Reads(type, Sheet.Read(RebarXTables.Piles)),
+                other = Reads(type, Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P9")));
+
+            Assert.Equal((0, 0), Counted(before));
+            ProjectWarnings page = Warnings(before);
+            Finding told = Assert.Single(Assert.Single(page.Types).Findings);
+            Assert.Equal((Severity.Info, "P1's number of piles isn't known, so it has no totals.", "Add its piles in Piles, or type its Pile count in Pile types."),
+                         (told.Severity, told.Title, told.Detail));
+            Assert.StartsWith("1 pile type with no totals", page.Count);
+
+            Assert.Contains(Warnings(other).Types.SelectMany(t => t.Findings), f => f.Severity == Severity.Warning && f.Title == told.Title);
+            Assert.Equal(0, Warnings(other).NoTotals);
+        }
+
+        // Text in the count of a type that Piles names loses no total, so nothing says that it did (#1915).
+        [Fact]
+        public void Text_in_a_pile_count_does_not_say_a_total_is_lost_where_Piles_names_the_type()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, "24 nos")),
+                                                                       Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1")));
+            Assert.Equal(1, Schedule(reads).Types.Single().Piles);
+
+            Finding told = Assert.Single(Warnings(reads).Types.SelectMany(t => t.Findings), f => f.Title.StartsWith("Pile count", StringComparison.Ordinal));
+            Assert.Equal(("Pile count needs a number, not the text '24 nos'.",
+                          "P1 takes its number of piles from Piles; if no pile names it, it has no totals. Correct Pile count in Pile types."), (told.Title, told.Detail));
+        }
+
+        [Fact]
+        public void A_type_with_longitudinal_zones_only_has_one_warning_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, 75, 18000, 24), longitudinal: true));
+
+            Assert.Equal(new[] { CellValue.FromText("1 warning") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((0, 1), Counted(reads));
+            Assert.Equal(1, Warnings(reads).Warnings);
+        }
+
+        // Two issues of one rule on one cell, no turn and no ring in a cage of 50 mm, are one finding.
+        [Fact]
+        public void Issues_made_one_finding_count_once_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 50, 24)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 50, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 50, 20, 2000)));
+            Assert.Equal(2, Schedule(reads).Issues.Count(i => i.RuleId == PileRules.NoZones));
+
+            (int errors, int warnings) = Counted(reads);
+            Assert.Single(RebarXFindings.Of(Book(reads), CancellationToken.None).Findings, f => f.RuleId == PileRules.NoZones);
+            Assert.Equal(new[] { CellValue.FromText(RebarXResults.ChecksWords(errors, warnings)) },
+                         Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((errors, warnings), (Warnings(reads).Errors, Warnings(reads).Warnings));
+        }
+
+        // A name on two rows is one Error, the table's in the core's words, where the core alone gives a Warning.
+        [Fact]
+        public void A_type_name_on_two_rows_is_one_error_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads =
+                Reads(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24), Sheet.Row("P1", 1200, 75, 18000, 24)));
+
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(CellValue.FromText("1 error"), Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads)[0]);
+        }
+
+        // Text in a pile's Easting is an Error of the table's own, which the module's findings do not hold.
+        [Fact]
+        public void A_cell_only_the_table_calls_an_error_is_counted_everywhere()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(OneType(Sheet.Row("P1", 1200, 75, 18000, 1), longitudinal: true)
+                .Where(t => t.TableId != PileTables.Piles).Concat(new[] { Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", "abc", 0, -2.5, -23.0)) }).ToArray());
+
+            Assert.Equal((1, 1), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error · 1 warning") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            Assert.Equal((1, 1), (Warnings(reads).Errors, Warnings(reads).Warnings));
+        }
+
+        // Two piles with no name, one of each type, are one finding, and each type has it.
+        [Fact]
+        public void A_finding_on_piles_of_two_types_counts_on_both()
+        {
+            IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(WithP2(1, 1).Where(t => t.TableId != PileTables.Piles).Concat(new[]
+            {
+                Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 0, 0, -2.5, -23.0), Sheet.Row(null, "P2", 3, 0, -2.5, -23.0)),
+            }).ToArray());
+
+            Assert.Equal((1, 0), Counted(reads));
+            Assert.Equal(new[] { CellValue.FromText("1 error"), CellValue.FromText("1 error") },
+                         Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
+            // The page has it once, as the project's.
+            Assert.Null(Assert.Single(Warnings(reads).Types).Mark);
+        }
+
+        // One type, with the example's longitudinal zones or with none in any table, and no pile.
+        private static TableSnapshot[] OneType(object[] type, bool longitudinal) =>
+            new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings, PileTables.Piles }
+                .Where(t => !longitudinal || t != PileTables.Longitudinal).Select(t => Sheet.Read(RebarXTables.Find(t)))
+                .Concat(new[] { Sheet.Read(RebarXTables.PileTypes, type) }).ToArray();
+
+        private static WorkbookSnapshot Book(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
+
+        private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
+            ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
+
+        // The Errors and Warnings the Issues tab lists and the status bar counts: the tables' own and the module's, one for
+        // each key, as the validator joins them.
+        private static (int Errors, int Warnings) Counted(IReadOnlyDictionary<TableSchema, ReadResult> reads)
+        {
+            var byKey = new Dictionary<string, Finding>(StringComparer.Ordinal);
+            foreach (Finding finding in TableFindings.Of(Book(reads), null).Concat(RebarXFindings.Of(Book(reads), CancellationToken.None).Findings))
+                byKey[finding.Key] = finding;
+            return (byKey.Values.Count(f => f.Severity == Severity.Error), byKey.Values.Count(f => f.Severity == Severity.Warning));
         }
 
         [Fact]

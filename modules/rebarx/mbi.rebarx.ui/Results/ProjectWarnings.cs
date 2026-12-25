@@ -14,12 +14,13 @@ namespace mbi.rebarx.ui.results
     /// <summary>The Errors and Warnings on one pile type, or on the project where <see cref="Mark"/> is null (#1839).</summary>
     internal sealed class TypeWarnings
     {
-        internal TypeWarnings(string mark, bool drawn, string state, IReadOnlyList<Finding> findings)
+        internal TypeWarnings(string mark, bool drawn, string state, IReadOnlyList<Finding> findings, string noSheet = null)
         {
             Mark = mark;
             Drawn = drawn;
             State = state;
             Findings = findings;
+            NoSheet = noSheet;
         }
 
         /// <summary>The pile type's mark; null for what concerns no one type.</summary>
@@ -31,6 +32,9 @@ namespace mbi.rebarx.ui.results
         /// <summary>The sheets the type is on, or why it is not drawn; null for the project.</summary>
         internal string State { get; }
 
+        /// <summary>Why a type that is drawn has no sheet, as its drawings don't fit on one; null where it has its sheets.</summary>
+        internal string NoSheet { get; }
+
         /// <summary>The findings, Errors first.</summary>
         internal IReadOnlyList<Finding> Findings { get; }
     }
@@ -38,7 +42,8 @@ namespace mbi.rebarx.ui.results
     /// <summary>
     /// What an export's warnings page says (the owner's answer on #1839, issuecomment-7992066146): every Error and Warning of
     /// the project, those the Issues tab lists and in its words, by pile type. A type that is not drawn comes first, with the
-    /// reason; an Info stays in the tab. Pure: no COM, no UI.
+    /// reason; an Info stays in the tab, save the one of a type with no zones yet, which has no bars for it (#1886), and the one
+    /// of a type whose number of piles is not known, which has no totals for it (#1915). Pure: no COM, no UI.
     /// </summary>
     internal sealed class ProjectWarnings
     {
@@ -54,14 +59,23 @@ namespace mbi.rebarx.ui.results
             Errors = types.Sum(t => t.Findings.Count(f => f.Severity == Severity.Error));
             Warnings = types.Sum(t => t.Findings.Count(f => f.Severity == Severity.Warning));
             NotDrawn = types.Count(t => !t.Drawn);
+            NoSheet = types.Count(t => t.NoSheet != null);
+            NoTotals = types.Count(t => t.Findings.Any(IsOnNoCount));
         }
 
-        /// <summary>The groups: the types not drawn, the others in the schedule's order, then the project. None is empty, save a type not drawn.</summary>
+        /// <summary>The groups: the types not drawn, those with no sheet, the others in the schedule's order, then the project. None is empty, save a type not drawn or with no sheet.</summary>
         internal IReadOnlyList<TypeWarnings> Types { get; }
 
         internal int Errors { get; }
         internal int Warnings { get; }
         internal int NotDrawn { get; }
+        internal int NoSheet { get; }
+
+        /// <summary>The types that only inform that their number of piles is not known; one that warns of it is in <see cref="Warnings"/>.</summary>
+        internal int NoTotals { get; }
+
+        // The core's one Info on a value: a Pile count left blank while Piles holds no pile (#1915).
+        private static bool IsOnNoCount(Finding finding) => finding.Severity == Severity.Info && finding.RuleId == PileRules.ValueImpossible;
 
         /// <summary>Whether there is nothing to say, so no page.</summary>
         internal bool IsEmpty => Types.Count == 0;
@@ -72,14 +86,20 @@ namespace mbi.rebarx.ui.results
             get
             {
                 string counted = Counts.ErrorsAndWarnings(Errors, Warnings, ", ");
-                if (NotDrawn == 0) return counted;
-                string notDrawn = Counts.Of(NotDrawn, "pile type") + " not drawn";
-                return counted.Length == 0 ? notDrawn : notDrawn + ", " + counted;
+                string notDrawn = NotDrawn == 0 ? "" : Counts.Of(NotDrawn, "pile type") + " not drawn";
+                string noSheet = NoSheet == 0 ? "" : Counts.Of(NoSheet, "pile type") + " with no sheet";
+                string noTotals = NoTotals == 0 ? "" : Counts.Of(NoTotals, "pile type") + " with no totals";
+                return string.Join(", ", new[] { notDrawn, noSheet, noTotals, counted }.Where(words => words.Length > 0));
             }
         }
 
         /// <summary>The project's warnings, from what the core made of its tables and the types its drawings leave out.</summary>
-        internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut)
+        /// <param name="read">What the core made of the tables.</param>
+        /// <param name="leftOut">The types not drawn.</param>
+        /// <param name="noSheets">Why each drawn type that has no sheet has none, by its mark (<see cref="PileMarks.Comparer"/>); null for none.</param>
+        /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
+        internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
+                                           IReadOnlyDictionary<string, string> scaleWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
@@ -88,10 +108,14 @@ namespace mbi.rebarx.ui.results
             foreach (string mark in leftOut.Select(l => l.Mark).Concat(read.Schedule.Types.Select(t => t.Mark)))
                 if (!ofType.ContainsKey(mark)) ofType.Add(mark, new List<Finding>());
             var ofProject = new List<Finding>();
-            foreach ((Finding finding, Issue issue) in FindingsOf(read))
+            foreach ((Finding finding, IReadOnlyList<Issue> issues) in FindingsOf(read))
             {
-                if (finding.Severity == Severity.Info) continue;
-                string mark = TypeOf(finding, issue, read);
+                // A type with no zones yet only informs, and has no bars: an export says why (#1886), as it does of one with no
+                // totals (#1915).
+                if (finding.Severity == Severity.Info && finding.RuleId != PileRules.NoZones && !IsOnNoCount(finding)) continue;
+                // A finding on several types, as on piles of two types that share a mark or have none, is the project's.
+                ISet<string> on = TypesOf(finding, issues, read);
+                string mark = on.Count == 1 ? on.Single() : null;
                 List<Finding> of;
                 (mark != null && ofType.TryGetValue(mark, out of) ? of : ofProject).Add(finding);
             }
@@ -99,11 +123,29 @@ namespace mbi.rebarx.ui.results
             var types = new List<TypeWarnings>();
             foreach (PileLeftOut type in leftOut)
                 types.Add(new TypeWarnings(type.Mark, false, WhyNotDrawn(type), Ordered(ofType[type.Mark])));
-            var notDrawn = new HashSet<string>(leftOut.Select(l => l.Mark), PileMarks.Comparer);
+            // Those already listed.
+            var listed = new HashSet<string>(leftOut.Select(l => l.Mark), PileMarks.Comparer);
             foreach (PileTypeSchedule type in read.Schedule.Types)
-                if (!notDrawn.Contains(type.Mark) && ofType[type.Mark].Count > 0)
+            {
+                string why;
+                if (noSheets == null || listed.Contains(type.Mark) || !noSheets.TryGetValue(type.Mark, out why)) continue;
+                types.Add(new TypeWarnings(type.Mark, true, "No sheet", Ordered(ofType[type.Mark]), why));
+                listed.Add(type.Mark);
+            }
+            foreach (PileTypeSchedule type in read.Schedule.Types)
+            {
+                if (listed.Contains(type.Mark)) continue;
+                if (scaleWarnings != null && scaleWarnings.TryGetValue(type.Mark, out string warning))
+                {
+                    InputCell cell = read.Input.Find(new SourceRef(PileTables.Types, type.Row.Row, PileTables.Diameter));
+                    EntityRef[] subjects = cell == null ? Array.Empty<EntityRef>() : new[] { TableEntities.Cell(cell.TableId, cell.Key, cell.Header) };
+                    ofType[type.Mark].Add(new Finding("Sheet 2 scale", Severity.Warning, warning,
+                                                      cell == null ? "See Diameter in Pile types." : null, null, subjects, null, null));
+                }
+                if (ofType[type.Mark].Count > 0)
                     types.Add(new TypeWarnings(type.Mark, true, RebarXSheet3.Needed(type) ? "Sheets 2 and " + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture) : "Sheet 2",
                                                Ordered(ofType[type.Mark])));
+            }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
             return new ProjectWarnings(types.AsReadOnly());
         }
@@ -115,33 +157,40 @@ namespace mbi.rebarx.ui.results
         private static string WhyNotDrawn(PileLeftOut type)
         {
             if (type.Reason == PileLeftOutReason.Error) return "Not drawn: an error stops it";
+            if (type.Reason != PileLeftOutReason.Proportion) return "Not drawn: " + type.Why;
             return "Not drawn: its cage is too short to draw"
-                   + (type.CageLength.HasValue ? " (" + type.CageLength.Value.ToString("#,0.##", CultureInfo.InvariantCulture) + " mm)" : "");
+                   + (type.CageLength > 0 ? " (" + type.CageLength.ToString("#,0.##", CultureInfo.InvariantCulture) + " mm)" : "");
         }
 
         // The findings the Issues tab lists: the tables' own, then the core's, where one with the key of a table's takes its
         // place (Validator.Merge).
-        private static IEnumerable<(Finding Finding, Issue Issue)> FindingsOf(RebarXRead read)
+        internal static IReadOnlyList<(Finding Finding, IReadOnlyList<Issue> Issues)> FindingsOf(RebarXRead read)
         {
-            List<(Finding Finding, Issue Issue)> findings = TableFindings.Of(read.Snapshot, null).Select(f => (f, (Issue)null)).ToList();
+            List<(Finding Finding, IReadOnlyList<Issue> Issues)> findings =
+                TableFindings.Of(read.Snapshot, null).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0])).ToList();
             var at = new Dictionary<string, int>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++) at[findings[i].Finding.Key] = i;
-            foreach ((Finding Finding, Issue Issue) one in RebarXFindings.Of(read.Input, read.Schedule.Issues))
+            foreach ((Finding Finding, IReadOnlyList<Issue> Issues) one in RebarXFindings.Of(read.Input, read.Schedule))
             {
                 int i;
                 if (at.TryGetValue(one.Finding.Key, out i)) findings[i] = one;
                 else findings.Add(one);
             }
-            return findings;
+            return TypedRow.Quiet(findings, read.Snapshot, read.Typed);
         }
 
-        // The type a finding is on: the one its issue names, else the one type of the rows it is on; null where that is none
-        // or several, as for a pile mark two types share.
-        private static string TypeOf(Finding finding, Issue issue, RebarXRead read)
+        // The types a finding is on: those its issues name, and where one names none, or it has none, those of the rows it is on.
+        internal static ISet<string> TypesOf(Finding finding, IReadOnlyList<Issue> issues, RebarXRead read)
         {
-            string named;
-            if (issue != null && issue.Data.TryGetValue("type", out named) && PileMarks.Normalize(named).Length > 0) return PileMarks.Normalize(named);
             var marks = new HashSet<string>(PileMarks.Comparer);
+            bool all = issues.Count > 0;
+            foreach (Issue issue in issues)
+            {
+                string named;
+                if (issue.Data.TryGetValue("type", out named) && PileMarks.Normalize(named).Length > 0) marks.Add(PileMarks.Normalize(named));
+                else all = false;
+            }
+            if (all) return marks;
             foreach (EntityRef subject in finding.Subjects)
             {
                 string tableId, key, header;
@@ -149,10 +198,10 @@ namespace mbi.rebarx.ui.results
                 if (!TableEntities.TryRead(subject, out tableId, out key, out header) || key == null || !TypedTables.Contains(tableId)
                     || !read.Snapshot.Tables.TryGetValue(tableId, out table)) continue;
                 string typeHeader = RebarXTables.HeaderOf(tableId, PileTables.Type);
-                foreach (RowSnapshot row in table.Rows.Where(r => TableReading.KeyComparer.Equals(r.Key, key)))
+                foreach (RowSnapshot row in read.RowsOf(table, key))
                     marks.Add(PileInput.MarkOf(row[typeHeader]));
             }
-            return marks.Count == 1 ? marks.Single() : null;
+            return marks;
         }
     }
 }

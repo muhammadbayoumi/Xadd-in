@@ -473,6 +473,73 @@ namespace Platform.Tests.Window
             Assert.All(bodies.Made.Values, body => Assert.True(body.IsDisposed));
         }
 
+        [Fact]
+        public void Returning_to_an_initially_empty_page_attaches_its_body_in_the_window_dpi_context()
+        {
+            var dpi = new AlertCardTests.FakeDpiApi();
+            var content = RebarX();
+            WindowPage page = content.Page("rebarx.inputs");
+            page.State = PageState.Empty;
+            var bodies = new PageBodies { Drawn = content };
+            var contexts = new List<IntPtr>();
+            bodies.Making = body =>
+            {
+                if (body.Name != page.Id) return;
+                contexts.Add(dpi.Sets.LastOrDefault());
+                body.ParentChanged += (s, e) =>
+                {
+                    if (body.Parent != null) contexts.Add(dpi.Sets.LastOrDefault());
+                };
+            };
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi(), dpiApi: dpi))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                view.Show(content, bodies, new ShellViewInfo("RebarX", null, "Piles.xlsx"));
+                PageTree tree = SidebarOf(view).Pages;
+                unused = tree.Handle;
+                tree.SelectedNode = tree.Find(page.Id);
+                Assert.DoesNotContain(page.Id, bodies.Asked);
+                tree.SelectedNode = tree.Find("rebarx.schedule");
+                page.State = PageState.Content;
+                tree.SelectedNode = tree.Find(page.Id);
+                Assert.Same(view.PageContent, bodies.Made[page.Id].Parent);
+                Assert.Equal(new[] { AlertCardTests.FakeDpiApi.PerMonitorV2, AlertCardTests.FakeDpiApi.PerMonitorV2 }, contexts);
+                Assert.Equal(AlertCardTests.FakeDpiApi.Old, dpi.Sets.Last());
+            }
+        }
+
+        [Fact]
+        public void Redrawing_an_initially_empty_page_makes_its_body_once_when_it_can_be_shown()
+        {
+            var content = RebarX();
+            WindowPage page = content.Page("rebarx.schedule");
+            page.State = PageState.Empty;
+            var bodies = new PageBodies { Drawn = content };
+            var info = new ShellViewInfo("RebarX", null, "Piles.xlsx");
+            using (var window = new TestWindow())
+            using (var view = new WindowView(window, Dark, new DrawnFrameTests.FakeApi()))
+            {
+                IntPtr unused = window.Handle;
+                window.SetContent(view.Root);
+                view.Show(content, bodies, info);
+                view.Redraw(info);
+                Assert.Empty(bodies.Asked);
+                page.State = PageState.Content;
+                view.Redraw(info);
+                Control body = bodies.Made[page.Id];
+                Assert.Same(view.PageContent, body.Parent);
+                page.State = PageState.Empty;
+                view.Redraw(info);
+                Assert.Null(body.Parent);
+                page.State = PageState.Content;
+                view.Redraw(info);
+                Assert.Same(view.PageContent, body.Parent);
+                Assert.Equal(new[] { page.Id }, bodies.Asked);
+            }
+        }
+
         // NavigationView closes its overlay pane when an item is picked [NV].
         [Fact]
         public void A_page_picked_in_the_sidebar_over_the_page_closes_it()
@@ -1234,6 +1301,7 @@ namespace Platform.Tests.Window
         /// <summary>A body per page, made on asking, in the order asked.</summary>
         private sealed class PageBodies : IShellContent
         {
+            public Action<Control> Making;
             public readonly List<string> Asked = new List<string>();
             public readonly Dictionary<string, Control> Made = new Dictionary<string, Control>();
             // What a redraw reads (IShellContent.Content); the window's open gives its content to Show.
@@ -1248,6 +1316,7 @@ namespace Platform.Tests.Window
             {
                 Asked.Add(pageId);
                 var body = new Panel { Name = pageId };
+                Making?.Invoke(body);
                 Made[pageId] = body;
                 return body;
             }

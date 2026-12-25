@@ -2,11 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using mbi.platform;
 using mbi.platform.editing;
-using mbi.platform.window;
+using mbi.platform.hosting;
+using mbi.platform.modules;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.window.core;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -179,7 +183,7 @@ namespace RebarX.UI.Tests
 
                 // Z-02 (part 2) names the pile type with no spiral zones: its row in Pile types shows it.
                 Finding z02 = rig.Content.Findings.Current.Findings.First(f => f.RuleId == PileRules.NoZones);
-                Assert.Contains(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.Cells[0].ErrorText == "Error: " + z02.Title);
+                Assert.Contains(grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>(), r => r.Cells[0].ErrorText == "Warning: " + z02.Title);
 
                 // A disposed view follows nothing: the next run raises no mark on it, and throws nothing.
                 types.Dispose();
@@ -190,6 +194,88 @@ namespace RebarX.UI.Tests
                 rig.Context.RunPosted();
                 Assert.Equal(2, clock.Started);
                 Assert.Empty(rig.Context.Errors);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // The real presses: each ends the row being typed before it reads the tables (#1916).
+        [Theory]
+        [InlineData("calculate")]
+        [InlineData("export")]
+        public void A_press_that_needs_the_tables_judges_the_row_being_typed(string press)
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.PileTypesPage).Single();
+                rig.Context.RunPosted();
+                Func<int> errors = () => rig.Content.Findings.Current.Findings.Count(f => f.Severity == Severity.Error);
+                int before = errors();
+                view.AddRow();
+                Type(Grid(view), 1, RebarXTables.PileTypes.Columns[0].Header, "P9");
+                for (int i = 0; i < 3; i++) { System.Windows.Forms.Application.DoEvents(); rig.Context.RunPosted(); clock.Elapse(); rig.Context.RunPosted(); }
+                Assert.NotEqual(0, view.TypedRow);
+                Assert.Equal(before, errors());
+
+                if (press == "calculate") Assert.True(rig.Content.Content.StatusItems.Single(i => i.Id == RebarXContent.CalculateAction).Place.Press());
+                else
+                {
+                    string folder = System.IO.Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+                    try
+                    {
+                        rig.Context.Dialogs = new SavingDialogs { Folder = folder };
+                        Press(rig.Content.Content.Page(RebarXContent.PilesPage).Export);
+                        Assert.Contains("2 errors", rig.Content.Content.StatusItems.Single(i => i.Text.StartsWith("Saved", StringComparison.Ordinal)).Text);
+                    }
+                    finally { System.IO.Directory.Delete(folder, true); }
+                }
+
+                rig.Context.RunPosted();
+                Assert.Equal(before + 2, errors());
+            }, make: context =>
+            {
+                ((EditingContext)context).Scheduler = clock;
+                return new RebarXContent(context, store.Counted, new RefusingSheets(), TextHasher.Instance, Workbook, store: store);
+            });
+        }
+
+        private sealed class SavingDialogs : IDialogs
+        {
+            public string Folder;
+            public string SaveFile(string title, string fileName, string filter) => System.IO.Path.Combine(Folder, fileName);
+            public void Inform(string title, string message) { }
+            public void Warn(string title, string message) { }
+            public void Success(string title, string message) { }
+            public bool Confirm(string title, string message, string confirmLabel, ButtonEmphasis emphasis) => false;
+            public void Error(string title, string message) => throw new InvalidOperationException(message);
+            public bool Confirm(string title, string message, string confirmLabel) => false;
+        }
+
+        private sealed class RefusingSheets : IResultSheets
+        {
+            public ResultSheetsWrite Write(WorkbookRef workbook, ResultSheetSet set, string inputFingerprint, ResultSheetAgreements agreed) => throw new InvalidOperationException();
+        }
+
+        // #1897: the mark on a name typed twice is the Issues tab's line, not the table's own about "the key" beside it.
+        [Fact]
+        public void A_repeated_pile_s_mark_reads_as_the_Issues_tab_does()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
+                store.Tables.SetCell(PileTables.Piles, Sheet.HeaderRow + 2, RebarXTables.Piles.Columns[0].Header, CellValue.FromText("P1"));
+                store.Changed(PileTables.Piles);
+                rig.Context.RunPosted();
+                System.Windows.Forms.Application.DoEvents();
+                clock.Elapse();
+                rig.Context.RunPosted();
+
+                string[] marks = grid.Rows.Cast<System.Windows.Forms.DataGridViewRow>().SelectMany(r => r.Cells.Cast<System.Windows.Forms.DataGridViewCell>())
+                                     .Select(c => c.ErrorText).Where(t => t.Length > 0).ToArray();
+                Assert.Contains(marks, m => m.Contains("Pile P1 is on rows 5, 6 of Piles."));
+                Assert.DoesNotContain(marks, m => m.Contains("key"));
             }, make: WithScheduler(store, clock));
         }
 

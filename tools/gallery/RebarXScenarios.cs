@@ -54,6 +54,8 @@ namespace mbi.gallery
         private static readonly ScenarioSize[] SettingsSizes =
         {
             ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo, 480),
+            // The narrowest page beside the tree (#1504): its numbers are whole.
+            ScenarioSize.Logical(WindowSizes.SidebarHiddenUpTo + 1, 480),
         };
 
         // The box beside the code (#1556) at the window's default size and its smallest (WindowSizes), where its row is still
@@ -74,6 +76,7 @@ namespace mbi.gallery
                     yield return Make(pack.Item1 + "-data-" + page, () => OpenTakingData(theme, newWorkbook: false), page);
                 foreach (string page in new[] { RebarXContent.PileTypesPage, RebarXContent.CagePage })
                     yield return Make(pack.Item1 + "-data-new-" + page, () => OpenTakingData(theme, newWorkbook: true), page);
+                foreach (Scenario first in FirstPile(pack.Item1, theme)) yield return first;
                 yield return Make(pack.Item1 + "-data-drawing", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: OpenDrawing);
                 yield return Make(pack.Item1 + "-data-sheet-2", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.PileTypesPage, after: ShowSheet);
                 // The box beside the code (#1556), as the host shows it: ticked, cleared, blank (ticked by its fallback), a
@@ -92,6 +95,10 @@ namespace mbi.gallery
                 // and the read in progress, the values as the skeleton.
                 yield return Make(pack.Item1 + "-settings-blank-options", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: true))), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-problems", () => Open(theme, Samples(all: true, settingsRows: SettingsWith(blankOptions: false))), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-long-text", () => Open(theme, Samples(all: true, settingsRows: SettingsLong())), RebarXContent.SettingsPage, after: ToEnd);
+                // A new project's row: its blank laps' Sources name B500B's lap; then #1132's rows of Design and code.
+                yield return Make(pack.Item1 + "-settings-new-project", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage);
+                yield return Make(pack.Item1 + "-settings-grades", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToGrades);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);
                 yield return Make(pack.Item1 + "-no-element", () => Open(theme, Samples(all: false, none: true)), null);
@@ -181,10 +188,8 @@ namespace mbi.gallery
                 yield return RowState(name + "-types-not-read-and-undo-notice", pack.Item2, null, TypeLength, undoNotice: true);
                 yield return RowState(name + "-types-not-read-and-undo-notice-scrolled", pack.Item2, null,
                                       form => { TypeLength(form); ScrollBannersToEnd(form); }, sizes: new[] { RowSizes[1] }, undoNotice: true);
-                // No type: the table's own empty state says so and adds the first (#1299 part b); no banner repeats it. The
-                // table's caption, blank where its page names it, is not marked.
-                yield return RowState(name + "-no-types", pack.Item2, new CellValue[0][], null,
-                                      form => RowMarkers(form).Concat(Markers(form).Skip(1).Where(m => m.Element.Trim() != "Caption")));
+                // No type: Cage's own page, whose one button goes to Pile types (#1885).
+                yield return RowState(name + "-no-types", pack.Item2, new CellValue[0][], null);
                 // The page at its least, 320 DIP (WindowSizes.PageFloor): the window at its smallest with the Drawing pane open,
                 // as Calculate opens it, where the line takes more lines and a refused table's reason wraps by its words (#1299
                 // stage 5 round 8, reviewer 2's O3).
@@ -371,6 +376,72 @@ namespace mbi.gallery
                 () => OpenChecked(theme, IssueTables(), Checks.Fail), Checked, Markers, OpenIssues);
         }
 
+        // The first pile of an empty workbook (#1885): Cage with no pile type; Pile types with the first type just typed, its
+        // banner leading on under the undo notice the first edit brings; and Cage on that type, the cursor in its first zone.
+        private static IEnumerable<Scenario> FirstPile(string pack, WindowTheme theme)
+        {
+            string[] steps = { "cage", "type", "zones" };
+            for (int i = 0; i < steps.Length; i++)
+            {
+                int last = i;
+                yield return new Scenario(Surface, pack + "-first-pile-" + steps[i], IssueSizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run, undoNotice: true), Checked, Markers, form =>
+                    {
+                        Pick(form, RebarXContent.CagePage);
+                        if (last == 0) return;
+                        // The buttons are pressed and the cells typed in once the window is shown.
+                        form.Shown += (sender, e) => TypeFirstType(form, last == 2);
+                    });
+            }
+            // The first type with its Cage length still blank (#1916): the cursor on it, with nothing red; and the row left
+            // so, which is then one Error, on the Issues tab too.
+            foreach (bool left in new[] { false, true })
+            {
+                yield return new Scenario(Surface, pack + "-first-pile-" + (left ? "left" : "typing"), IssueSizes, ShowMode.Modeless,
+                    () => OpenChecked(theme, Tables(newWorkbook: true), Checks.Run, undoNotice: true), form => Found(form, left ? Severity.Error : Severity.Info),
+                    Markers, form =>
+                    {
+                        OpenIssues(form);
+                        Pick(form, RebarXContent.CagePage);
+                        form.Shown += (sender, e) => TypeFirstType(form, false, whole: false, stay: !left);
+                    });
+            }
+        }
+
+        // The checks have run on what was typed: they found the blank cell, as an error or as information.
+        private static bool Found(Form form, Severity severity) =>
+            Checked(form) && Contents.TryGetValue(form, out RebarXContent content) && content.Findings.Current.Findings.Any(f => f.RuleId == TableRuleIds.MissingValue && f.Severity == severity);
+
+        private static void TypeFirstType(Form form, bool goOn, bool whole = true, bool stay = false)
+        {
+            Descendants(form).OfType<Button>().Single(b => b.Visible && b.Text == RebarXWords.Of(PileTables.Types).Add).PerformClick();
+            TableEditor types = Descendants(form).OfType<TableEditor>().Single(g => g.Visible && g.Schema.TableId == PileTables.Types);
+            foreach ((string column, string value) in new[] { (PileTables.Type, "P1"), (PileTables.Diameter, "1200"), (PileTables.Cover, "75"), (PileTables.CageLength, "18000") }
+                                                      .Take(whole ? 4 : 3))
+            {
+                types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, column)];
+                if (!types.BeginEdit(true)) throw new InvalidOperationException("Pile types would not open the editor.");
+                types.EditingControl.Text = value;
+                types.NotifyCurrentCellDirty(true);
+                if (!types.EndEdit()) throw new InvalidOperationException("Pile types would not take " + column + ".");
+            }
+            if (stay)
+            {
+                types.CurrentCell = types.Rows[0].Cells[RebarXTables.HeaderOf(PileTables.Types, PileTables.CageLength)];
+                return;
+            }
+            // The first edit now uses the only «*» row. Let the table post its replacement before leaving
+            // the typed row, just as the message loop does between typing and moving to the next row.
+            Application.DoEvents();
+            var table = (TableView)types.Parent;
+            table.GoToNewRowLine();
+            if (!table.CursorOnNewRowLine) throw new InvalidOperationException("Pile types did not move to the next row.");
+            if (!goOn) return;
+            // The content follows the new type from its message queue first, as it has when a user presses.
+            Application.DoEvents();
+            Descendants(form).OfType<Button>().Single(b => b.Name == RebarXWords.CageNextActionId).PerformClick();
+        }
+
         private static ScenarioSize[] IssueSizes =>
             new[] { ScenarioSize.Logical(1100, 640), ScenarioSize.Logical(WindowSizes.MinimumWidth, WindowSizes.MinimumHeight) };
 
@@ -514,6 +585,38 @@ namespace mbi.gallery
                 if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.RingDistribution)) row[i] = CellValue.FromText("Diagonal");
                 if (!blankOptions && columns[i].Header == RebarXTables.HeaderOf(PileTables.Settings, PileTables.StockLength)) row[i] = CellValue.Empty;
             }
+            return new[] { row };
+        }
+
+        // Settings' row as creation writes it.
+        private static IReadOnlyList<CellValue[]> SettingsNew()
+        {
+            IReadOnlyDictionary<string, CellValue> start = RebarXTables.StartingSettingsRow();
+            return new[] { RebarXTables.Settings.Columns.Select(c => start[c.Header]).ToArray() };
+        }
+
+        // Scrolls Settings' record until Concrete grade, the first of #1132's rows, is its top row.
+        private static void ToGrades(Form form)
+        {
+            TableView view = Descendants(form).OfType<TableView>().Single();
+            ScrollableControl record = Descendants(view).OfType<ScrollableControl>().Single(c => c.AutoScroll);
+            DataGridView design = Descendants(view).OfType<DataGridView>().Single(g => g.AccessibleName == "Design and code");
+            string grade = RebarXTables.HeaderOf(PileTables.Settings, PileTables.ConcreteGrade);
+            int row = design.Rows.Cast<DataGridViewRow>().Single(r => (string)r.Cells["Column"].Value == grade).Index;
+            // Summed, as Windows gives no rectangle for a row out of sight.
+            int above = design.ColumnHeadersHeight + design.Rows.Cast<DataGridViewRow>().Take(row).Sum(r => r.Height);
+            int top = record.PointToClient(design.PointToScreen(new System.Drawing.Point(0, above))).Y;
+            record.AutoScrollPosition = new System.Drawing.Point(0, top - record.AutoScrollPosition.Y);
+        }
+
+        // Settings with a long project title and notes on three lines (#1504): both wrap, and no column moves.
+        private static IReadOnlyList<CellValue[]> SettingsLong()
+        {
+            CellValue[] row = TableEditorSamples.SettingsRows()[0].ToArray();
+            row[SettingsColumn(RebarXTables.Words(RebarXTables.ProjectName))] = CellValue.FromText(
+                "Replacement of the harbour access viaduct, approach spans 1 to 14 and the two abutments, with the piled foundations of the ramp beside them");
+            row[SettingsColumn(RebarXTables.Words(RebarXTables.Notes))] = CellValue.FromText(
+                "Concrete is placed by tremie.\nThe cage is lifted at its stiffening rings only, never at a spiral.\nCheck the cut-off level before trimming.");
             return new[] { row };
         }
 
@@ -692,17 +795,19 @@ namespace mbi.gallery
 
         // RebarX as the host makes it in Excel with its checks (#870): the window's dispatcher, a log and a scheduler, the
         // host's (ValidationScheduler) or one whose checks never end or fail.
-        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks) =>
+        private static Form OpenChecked(WindowTheme theme, InMemoryTableStore tables, Checks checks, bool undoNotice = false) =>
             Open(theme, view => new RebarXContent(new Context(view, checks), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
-                                                  workbook: Workbook, store: new Store(tables)));
+                                                  workbook: Workbook, store: new Store(tables),
+                                                  claimUndoNotice: undoNotice ? () => true : (Func<bool>)null));
 
         private static InMemoryTableStore IssueTables() => CheckedTables(issues: true);
 
         /// <summary>
         /// The samples with every pile long enough for its type's cage and bottom cover, so RebarX's checks find nothing
         /// (P-05 holds cage + bottom cover against cut-off − toe); with <paramref name="issues"/>, one of each kind besides:
-        /// pile A-03 cut short (P-05 and, as P2's piles then differ in length, P-07: two Warnings), and a type P4 with no
-        /// zones (Z-02, an Error) and a typed pile count of 0 (P-03, an Info).
+        /// pile A-03 cut short (P-05 and, as P2's piles then differ in length, P-07: two Warnings), and a type P4 whose spiral
+        /// turns run into each other (V-01, an Error), with no main bars (Z-02, a Warning) and a typed pile count of 0 (P-03, an
+        /// Info).
         /// </summary>
         /// <param name="stock">A stock length in place of the samples', so long that no run laps (no K-04 to K-06).</param>
         /// <param name="runsEndInOneZone">
@@ -723,6 +828,8 @@ namespace mbi.gallery
             if (issues)
                 types.Add(new[] { CellValue.FromText("P4"), CellValue.FromNumber(800), CellValue.Empty, CellValue.FromNumber(12000), CellValue.FromNumber(0), CellValue.Empty });
             IReadOnlyList<CellValue[]> zones = SampleRows(RebarXTables.LongitudinalZones);
+            IReadOnlyList<CellValue[]> spirals = SampleRows(RebarXTables.SpiralZones);
+            if (issues) spirals = spirals.Concat(new[] { Row("P4", 1, 12000, 10, 10) }).ToList();
             CellValue[] settings = SampleRows(RebarXTables.Settings).Single().ToArray();
             if (stock.HasValue) settings[SettingsColumn("Stock length")] = CellValue.FromNumber(stock.Value);
             if (runsEndInOneZone)
@@ -735,7 +842,7 @@ namespace mbi.gallery
             foreach (TableSchema schema in RebarXTables.All.Concat(new[] { BbsTable.Schema }))
                 tables.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(),
                            schema == RebarXTables.PileTypes ? types : schema == RebarXTables.Piles ? piles
-                           : schema == RebarXTables.LongitudinalZones ? zones : schema == RebarXTables.Settings ? new[] { settings }
+                           : schema == RebarXTables.SpiralZones ? spirals : schema == RebarXTables.LongitudinalZones ? zones : schema == RebarXTables.Settings ? new[] { settings }
                            : SampleRows(schema));
             return tables;
         }

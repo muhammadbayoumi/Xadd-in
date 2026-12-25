@@ -35,27 +35,37 @@ namespace RebarX.UI.Tests
         public void A_row_says_what_happens_if_its_issue_stands_in_concept_v26_s_words()
         {
             // The owner's note 6 on v26 (v26.html:919; #1438 D8), on the checks' own findings from real tables.
-            // The minimum clear spacing at -5: only a check reads it, so no output stops. The stock length at 0 stops every bar.
-            Assert.Equal("Stops no output", Of(Example.Workbook(Example.Settings(Sheet.Row(12000, 60, 60, 60, -5))), PileRules.ValueImpossible));
-            Assert.Equal("Stops the outputs it feeds", Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
+            // A spiral pitch of its bar's size: the bars run into each other, which stops the drawings alone (#1839). Spiral zones
+            // short of the cage explain the actual length in their own words.
+            Assert.Equal("Stops the type's drawings", Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12))),
+                                                         PileRules.ValueImpossible));
+            Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100))),
+                           PileRules.ZonesDoNotCover));
+            // A Warning that replaces a value or leaves bars out never says that every output is still made: its own words say which.
+            Assert.Null(Of(Example.Workbook(Example.Settings(Sheet.Row(0, 60, 60, 60, 25))), PileRules.ValueImpossible));
+            Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones)), PileRules.NoZones));
             Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"))), PileRules.PileWithoutMark));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"))), PileRules.TypedCountDiffers));
             Assert.Equal("For information", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
                                                                 Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
         }
 
         [Fact]
-        public void An_Error_that_names_no_output_it_stops_never_says_it_stops_none_unless_it_is_a_value_out_of_range()
+        public void A_row_left_out_that_names_no_output_never_says_the_outputs_are_still_made()
         {
             // A type with no mark is left out of the schedule, and a zone of a type that does not exist too, though neither names
             // an output; the tables' own checks never name one.
             WorkbookSnapshot noMark = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row(null, 1200, 75, 18000, 0)));
-            Finding left = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.TypeWithoutMark);
+            Finding left = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == TableRuleIds.MissingKey);
             Assert.Empty(left.Blocks);
-            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(left));
+            Assert.Equal(Severity.Error, left.Severity);
+            Assert.Null(RebarXIssuesTab.IfItStands(left));
             Finding unknown = RebarXFindings.Of(noMark, CancellationToken.None).Findings.First(f => f.RuleId == PileRules.UnknownType);
             Assert.Empty(unknown.Blocks);
-            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(unknown));
+            Assert.Null(RebarXIssuesTab.IfItStands(unknown));
+            // An Error says it stops nothing only for a value out of its range.
+            Assert.Equal("Stops no output", RebarXIssuesTab.IfItStands(Found(PileRules.ValueImpossible, "T")));
+            Assert.Equal("Stops the outputs it feeds", RebarXIssuesTab.IfItStands(Found(PileRules.ZonesDoNotCover, "T")));
         }
 
         [Fact]

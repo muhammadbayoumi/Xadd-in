@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace mbi.rebarx.core
 {
-    /// <summary>How RebarX read the project's Concrete grade for the blank laps (#1800).</summary>
+    /// <summary>How RebarX read the concrete grade for development length and blank laps (#1800).</summary>
     public enum ConcreteReading
     {
         /// <summary>No grade: the laps are those of <see cref="LapGrades.DefaultConcrete"/>.</summary>
@@ -22,9 +22,9 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
-    /// The project's steel and concrete as its blank laps read them (#1527 and #1800, the owner's answers of 2026-12-23), and
-    /// the tension lap ACI 318-25 gives for them: a Class B splice, 1.3 times the development length (Table 25.5.2.1), of an
-    /// uncoated deformed vertical bar in normal-weight concrete. A typed lap reads none of this.
+    /// The project's steel and concrete for automatic projection and blank laps (#1527, #1800).
+    /// Straight uncoated vertical deformed bars in normal-weight concrete use tension development length above cut-off.
+    /// Only a Class B splice takes the 1.3 multiplier (ACI 318-25 Table 25.5.2.1).
     /// </summary>
     public sealed class LapGrades
     {
@@ -140,9 +140,25 @@ namespace mbi.rebarx.core
 
         private double ClassBLap(double bar)
         {
-            bool large = !(bar < PilePreferences.LargeBarFrom);
-            double inBars = ClassB * Steel * GradeFactor(Steel) / ((large ? LargeBar : SmallBar) * Math.Min(Math.Sqrt(Concrete), MostRoot));
+            double inBars = ClassB * DevelopmentInBars(bar, true);
             return Math.Ceiling(inBars - 1e-9);     // a whole number stays itself: 420 at f'c 25 is 52
+        }
+
+        // ACI 318-25 SI, Tables 25.4.2.3 and 25.4.2.5. Straight, uncoated vertical bars in normal-weight
+        // concrete. No credit for transverse steel in the cap. Use the other-cases row when spacing or cover falls short.
+        private double DevelopmentInBars(double bar, bool spaced)
+        {
+            bool small = bar < PilePreferences.LargeBarFrom;
+            double divisor = spaced ? (small ? SmallBar : LargeBar) : (small ? 1.4 : 1.1);
+            return Steel * GradeFactor(Steel) / (divisor * Math.Min(Math.Sqrt(Concrete), MostRoot));
+        }
+
+        // §25.4.2.1 and §25.6.1.5: apply the bundle increase to the individual development length.
+        // Round up only the final length in mm. Stock cutting has its own rounding step.
+        internal double DevelopmentMm(double bar, bool spaced, int bundle)
+        {
+            double individual = Math.Max(300, DevelopmentInBars(bar, spaced) * bar);
+            return Math.Ceiling(individual * (bundle == 3 ? PilePreferences.BundleOfThreeLap : 1) - 1e-9);
         }
 
         private static ConcreteReading Read(string grade, out double cylinder)

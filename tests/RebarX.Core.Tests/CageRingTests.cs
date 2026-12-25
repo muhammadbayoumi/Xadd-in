@@ -106,7 +106,8 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Blocked_rings_have_no_rings()
         {
-            var input = new Input { Preferences = Input.With(lapRing: 250) };
+            var input = new Input();
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 16, 0);     // a spacing of 0 places none
 
             PileSchedule schedule = input.Build();
 

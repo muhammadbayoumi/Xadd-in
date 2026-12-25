@@ -12,11 +12,16 @@ namespace RebarX.Core.Tests.Support
     /// spiral at 150 with its end turns, T16 rings at 2.5 m and one at the bottom; two piles listed, each 12 m from cut-off
     /// to toe; laps 40, 60 and 40 bar diameters; 12 m stock bars. It names BS 8666:2005, as <see cref="With"/> does: the
     /// suite's ring lengths were worked out under it, so they hold a 2005 project to the schedule it had before a new
-    /// project moved to 2020 (#1555). EditionTests holds 2020.
+    /// project moved to 2020 (#1555). EditionTests holds 2020. Its crane lifts any cage, so each pile is one cage and its laps
+    /// and turns are the ones the suite's other rules ask for; CageTests and the vectors hold the split (#1222).
     /// </summary>
     internal sealed class Input
     {
-        public PilePreferences Preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005);
+        public PilePreferences Preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005,
+                                                                   maxLiftedCageLength: AnyCage);
+
+        /// <summary>A crane that lifts every cage: the longest RebarX takes.</summary>
+        public const double AnyCage = PileTables.MaxCageLength;
 
         public List<PileTypeRow> Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 12000, 2) };
 
@@ -55,17 +60,17 @@ namespace RebarX.Core.Tests.Support
                                         SpiralEndTurns endTurns = SpiralEndTurns.OneAndAHalf,
                                         bool? roundAsCode = PilePreferences.DefaultRoundAsCode,
                                         BarShapeReference shapes = BarShapeReference.Bs8666Of2005,
-                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = double.NaN,
+                                        KeyPlanPiles keyPlan = KeyPlanPiles.Type, double projection = 0,
                                         double embedment = double.NaN,
                                         BarsPastZoneChange pastChange = BarsPastZoneChange.None,
                                         double pastChangeLength = double.NaN,
                                         BundleLapStagger stagger = BundleLapStagger.OnePointThreeLaps,
-                                        string steel = null, string concrete = null)
+                                        string steel = null, string concrete = null, double lifted = AnyCage)
         {
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, pastSize, addedStart, lapSpacing,
                                     rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
-                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete);
+                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
@@ -96,7 +101,39 @@ namespace RebarX.Core.Tests.Support
         }
 
         /// <summary>
-        /// The schedule obeys its Errors: each type stops exactly the bar types its Errors block, by its mark or for
+        /// The one V-01 of a value replaced (#1839): a Warning on <paramref name="field"/> with the value typed and the one
+        /// used, which leaves nothing out.
+        /// </summary>
+        public static Issue Replaced(PileSchedule schedule, string field, string typed, string used)
+        {
+            Issue issue = Single(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Equal((field, typed, used), (issue.Data["field"], issue.Data["value"], issue.Data["used"]));
+            Assert.Empty(issue.Blocks);
+            Assert.True(schedule.IsComplete, Describe(schedule));
+            return issue;
+        }
+
+        /// <summary>
+        /// The schedule is <paramref name="expected"/>, built from the values used (#1839): the same types, with the same bars,
+        /// and the same issues but V-01 and <paramref name="rule"/>, which tell of the values replaced.
+        /// </summary>
+        public static void BuiltAs(PileSchedule expected, PileSchedule schedule, string rule = null)
+        {
+            string Bar(ScheduleBar b) => string.Join(" | ", b.Mark, b.Role, b.ShapeCode, b.ShapeReference, b.Bar, b.Length, b.PerPile,
+                                                     b.Total, b.A, b.B, b.C, b.From, b.To);
+            string Text(Issue i) => i.RuleId + " " + i.Severity + " {" + string.Join(", ", i.Data.Select(d => d.Key + "=" + d.Value)) + "}";
+            IEnumerable<string> Others(PileSchedule s) =>
+                s.Issues.Where(i => i.RuleId != PileRules.ValueImpossible && i.RuleId != rule).Select(Text);
+
+            Assert.Equal(expected.Types.Select(t => t.Mark), schedule.Types.Select(t => t.Mark));
+            Assert.All(expected.Types, t => Assert.NotEmpty(t.Bars));
+            Assert.Equal(expected.Types.SelectMany(t => t.Bars).Select(Bar), schedule.Types.SelectMany(t => t.Bars).Select(Bar));
+            Assert.Equal(Others(expected), Others(schedule));
+        }
+
+        /// <summary>
+        /// The schedule obeys its issues: each type stops exactly the bar types its issues leave out, by its mark or for
         /// every type; a stopped bar type has no bars; every bar carries its type's number of piles; and each pile belongs
         /// to the scheduled type it names, or to none. The key plan is drawn for every type unless an Error blocks it.
         /// </summary>
@@ -104,8 +141,7 @@ namespace RebarX.Core.Tests.Support
         {
             foreach (PileTypeSchedule type in schedule.Types)
             {
-                var stopped = schedule.Issues.Where(i => i.Severity == IssueSeverity.Error)
-                                             .SelectMany(i => i.Blocks)
+                var stopped = schedule.Issues.SelectMany(i => i.Blocks)
                                              .Where(k => k.Subject == null || k.Subject == type.Mark)
                                              .Where(k => k.Kind != OutputKind.KeyPlan)
                                              .Select(k => Role(k.Kind))
@@ -117,9 +153,8 @@ namespace RebarX.Core.Tests.Support
                     Assert.True(type.Bars.All(b => b.Role != role), type.Mark + ": the stopped " + role + " bars are listed.");
                 Assert.True(type.Bars.All(b => b.Piles == type.Piles && b.Total == (long)b.PerPile * type.Piles),
                             type.Mark + ": a bar does not carry the type's " + type.Piles + " piles.");
-                bool planBlocked = schedule.Issues.Any(i => i.Severity == IssueSeverity.Error
-                                                            && i.Blocks.Any(k => k.Kind == OutputKind.KeyPlan
-                                                                                 && (k.Subject == null || k.Subject == type.Mark)));
+                bool planBlocked = schedule.Issues.Any(i => i.Blocks.Any(k => k.Kind == OutputKind.KeyPlan
+                                                                              && (k.Subject == null || k.Subject == type.Mark)));
                 Assert.True(planBlocked == (schedule.KeyPlan(type) == null),
                             type.Mark + ": the key plan is " + (planBlocked ? "blocked but drawn." : "not blocked but not drawn."));
                 ZonesAgree(schedule, type);
@@ -175,7 +210,17 @@ namespace RebarX.Core.Tests.Support
             {
                 double from = Number(issue, "from"), to = Number(issue, "to");
                 CageZone zone = type.Zones.Single(z => z.Table == PileTables.Longitudinal && z.Row == issue.Cells[0].Row
-                                                       && z.From == from && z.To == to);
+                                                       && z.From <= from && from < to && to <= z.To);
+                // A bundle change or an early start can put the tightest gap on only part of this zone.
+                if (zone.From != from || zone.To != to)
+                {
+                    double at = (from + to) / 2;
+                    int actual = type.Lines.SelectMany(l => l.Bars).Count(b => b.From < at && at < b.To);
+                    Assert.Equal(Number(issue, "count"), (double)actual);
+                    if (actual == type.LongitudinalZones.Single(z => z.Row == zone.Row).Count)
+                        Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.BundleChange
+                            && i.Data["type"] == type.Mark && i.Data["problem"] == "places");
+                }
                 Assert.True(zone.ClearSpacing == Number(issue, "clear"),
                             type.Mark + ": S-01 warns at " + issue.Data["clear"] + " mm, the zone carries " + zone.ClearSpacing + ".");
             }

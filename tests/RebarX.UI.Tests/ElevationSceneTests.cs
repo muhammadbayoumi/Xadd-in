@@ -111,9 +111,11 @@ namespace RebarX.UI.Tests
         {
             // 12T20 over the first 6 m, then 16T25: twelve lines run P1-01 T20 to 6.00 m, and P1-02 T25, the larger,
             // from one lap above, 5.00 m, to the bottom (#1558); the four lines added are P1-02 too.
-            PileTypeSchedule type = One(Schedule(Pile, "P1",
+            var schedule = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 12, 20), new LongitudinalZoneRow(1, "P1", 6000, 12000, 16, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings));
+                new[] { new SpiralZoneRow(0, "P1", 0, 4000, 10, 100), new SpiralZoneRow(1, "P1", 4000, 12000, 10, 150) }, Rings);
+            Assert.Equal(new[] { "S-01", "S-01" }, Cutting.ButNotices(schedule.Issues).Select(i => i.RuleId));
+            PileTypeSchedule type = Assert.Single(schedule.Types);
             Scene scene = ElevationScene.Draw(type, "v1");
 
             AssertLayers(scene, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
@@ -164,9 +166,13 @@ namespace RebarX.UI.Tests
             // 16T20, then 12, then 16 again: four lines stop at 4.00 m and start again a lap above 8 m, at 7.20 m. Both
             // patterns span the cage, so they keep the core's order; the two bars of such a line do not overlap, so both
             // take track 0.
-            PileTypeSchedule two = One(Schedule(Pile, "P1",
+            var returning = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
-                Spiral, Rings));
+                Spiral, Rings);
+            var warnings = Cutting.ButNotices(returning.Issues);
+            Assert.Equal(new[] { "7200", "8000" }, warnings.Select(i => i.Data["from"]));
+            Assert.All(warnings, i => Assert.Equal(PileRules.ClearSpacing, i.RuleId));
+            PileTypeSchedule two = Assert.Single(returning.Types);
             Scene sameSpan = ElevationScene.Draw(two, "v1");
             AssertLayers(sameSpan, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
                 ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2),
@@ -339,6 +345,25 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Each_cage_s_spiral_is_drawn_and_named_by_its_own_marks()
+        {
+            // 18 m with a blank crane limit is two cages, of 12,000 and 6,800, that lap 800: the upper one's spiral is wound to
+            // its bars' foot, 12.00 m, and the lower one's starts there (#1222). The turns above it are P1-03's, the rest P1-05's.
+            PileTypeSchedule type = One(Schedule(EighteenMetres, "P1", new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) }, RingsTo18000, toe: -20.5, lifted: double.NaN));
+            Assert.Equal(new[] { ("P1-03", 75.0, 12000.0), ("P1-04", 75.0, 12000.0), ("P1-05", 12000.0, 18000.0), ("P1-06", 12000.0, 18000.0) },
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To)));
+
+            Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
+            Assert.Equal(new[] { ("P1-03", -0.075, 159), ("P1-05", -12.0, 80) },
+                turns.GroupBy(turn => turn.Entity.Key).Select(g => (g.Key, Math.Round(g.First().Points.First().Y, 6), g.Count())));
+
+            var paper = new DetailParts.Paper(50);
+            Assert.Equal(new[] { "(03, 04)", "(05, 06)" },
+                DetailParts.Spiral(type, paper, 0, 18000).Callouts.Select(callout => callout.Words.Substring(0, 8)));
+        }
+
+        [Fact]
         public void Each_spiral_stretch_is_wound_on_its_own_bar_s_centre_line_in_both_views()
         {
             // T12@100 down to 3.00 m, then T10@175. The core takes the spiral's inside diameter as the pile's diameter less
@@ -393,19 +418,19 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Each_cut_is_marked_outside_both_faces_and_lettered()
         {
-            // The spiral changes pitch at 4.80 m, so a cut falls at 2.40 m and another at 11.40 m. The page draws each cut's
+            // The middle at 11.40 m is in the lap. B stands 200 mm before it at 11.00 m (#1524). The page draws each cut's
             // marks from 4 to 12 of its pixels outside each face, and its letter 15 outside (build.py:157-177).
             PileTypeSchedule type = StockLap();
             Scene scene = ElevationScene.Draw(type, "v2");
             IReadOnlyList<SectionCut> cuts = Cuts(type);
-            Assert.Equal(new[] { ("A", 2400.0), ("B", 11400.0) }, cuts.Select(cut => (cut.Letter, cut.At)));
+            Assert.Equal(new[] { ("A", 2400.0), ("B", 11000.0) }, cuts.Select(cut => (cut.Letter, cut.At)));
             double px = 1.0 / 110;                                      // m: one of the page's pixels across
 
             Polyline[] marks = Lines(scene, "section-cut");
             (double From, double To, double At)[] expected =
             {
                 (-0.5 - 12 * px, -0.5 - 4 * px, -2.4), (0.5 + 4 * px, 0.5 + 12 * px, -2.4),
-                (-0.5 - 12 * px, -0.5 - 4 * px, -11.4), (0.5 + 4 * px, 0.5 + 12 * px, -11.4),
+                (-0.5 - 12 * px, -0.5 - 4 * px, -11), (0.5 + 4 * px, 0.5 + 12 * px, -11),
             };
             Assert.Equal(expected.Length, marks.Length);
             for (int i = 0; i < marks.Length; i++)
@@ -421,8 +446,8 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { "0.00", "4.80", "18.00" }, texts.Take(3).Select(text => text.Text));
             AssertLabel(texts[3], -0.5 - 15 * px, -2.4, "A", LabelAlignment.MiddleRight);
             AssertLabel(texts[4], 0.5 + 15 * px, -2.4, "A", LabelAlignment.MiddleLeft);
-            AssertLabel(texts[5], -0.5 - 15 * px, -11.4, "B", LabelAlignment.MiddleRight);
-            AssertLabel(texts[6], 0.5 + 15 * px, -11.4, "B", LabelAlignment.MiddleLeft);
+            AssertLabel(texts[5], -0.5 - 15 * px, -11, "B", LabelAlignment.MiddleRight);
+            AssertLabel(texts[6], 0.5 + 15 * px, -11, "B", LabelAlignment.MiddleLeft);
         }
 
         [Fact]
@@ -543,13 +568,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_an_Error_stopped_is_not_drawn()
+        public void A_type_whose_bars_run_into_each_other_is_not_drawn()
         {
-            // A ring zone of no size: V-01 stops the rings alone.
-            PileSchedule schedule = Schedule(Pile, "P1", SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500) });
+            // Rings no further apart than their bar's size (V-01): the bars are made, and none is drawn.
+            PileSchedule schedule = Schedule(Pile, "P1", SixteenT20, Spiral, new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 16) });
             PileTypeSchedule type = Assert.Single(schedule.Types);
-            Assert.Equal(new[] { BarRole.Ring }, type.Blocked);
-            Assert.True(type.SpiralInsideDiameter.HasValue);
+            Assert.Empty(type.Blocked);
+            Assert.True(type.BarsCollide);
 
             Assert.Throws<ArgumentException>(() => ElevationScene.Draw(type, "v1"));
         }
@@ -568,16 +593,17 @@ namespace RebarX.UI.Tests
             // At the limit: 4 * 7812.5 / 0.03125 is exactly 1e6, the most a scene takes. The low end, 1e-6, cannot come from
             // the core: V-01 refuses a cage longer than 200000 mm, and below it so long a cage needs a pile narrower than
             // 0.05 mm, in which no cage fits (F-01).
-            PileTypeSchedule at = One(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03125, 2), "P1",
+            // So short a cage is warned of, and has no spiral (V-06, Z-02, #1839).
+            PileTypeSchedule at = Assert.Single(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03125, 2), "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 0.03125, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 0.03125, 10, 150) }, new RingZoneRow[0]));
+                new[] { new SpiralZoneRow(0, "P1", 0, 0.03125, 10, 150) }, new RingZoneRow[0]).Types);
             Assert.Equal(1e6, ElevationScene.Draw(at, "v1").VerticalExaggeration);
 
             // Past it: 4 * 7812.5 / 0.03 is past 1e6. The drawing asks the scene before it builds one, so it refuses with its
             // own exception, not with the ArgumentOutOfRangeException of the scene's constructor.
-            PileTypeSchedule past = One(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03, 2), "P1",
+            PileTypeSchedule past = Assert.Single(Schedule(new PileTypeRow(0, "P1", 7812.5, 75, 0.03, 2), "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 0.03, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 0.03, 10, 150) }, new RingZoneRow[0]));
+                new[] { new SpiralZoneRow(0, "P1", 0, 0.03, 10, 150) }, new RingZoneRow[0]).Types);
             Assert.False(Scene.TakesExaggeration(ElevationScene.Exaggeration(past.Row)));
             Assert.Throws<ArgumentException>(() => ElevationScene.Draw(past, "v1"));
         }
@@ -654,11 +680,11 @@ namespace RebarX.UI.Tests
             IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
 
             // The screen's levels and the cuts' letters (14) come first on both, alike. On the screen the zones' four texts
-            // follow. On paper the callouts take their place (#1328 b3a, tested above): eight, each a dot, a leader and its
-            // lines, 25 primitives in all. Then the name stands in place of the title and the note on the cage's proportion,
+            // follow. On paper the callouts take their place (#1328 b3a, tested above): nine, each a dot, a leader and its
+            // lines, 29 primitives in all with the cover's line. Then the name stands in place of the title and the note on the cage's proportion,
             // and the cap's texts follow, alike.
             Assert.Equal(24, shown.Count);
-            Assert.Equal(44, named.Count);
+            Assert.Equal(49, named.Count);
             // Alike in what they say: on paper they are the sheet's text height, not 11 px (#1458).
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
             Assert.All(named.Take(14).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
@@ -666,16 +692,18 @@ namespace RebarX.UI.Tests
             AssertSamePrimitives(shown.Take(14).Where(p => !(p is Label)).ToList(), named.Take(14).Where(p => !(p is Label)).ToList());
             string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
             Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
-            Assert.Equal(8, named.Skip(14).Take(25).OfType<Marker>().Count());
+            Assert.Equal(9, named.Skip(14).Take(29).OfType<Marker>().Count());
             Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
-            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(40).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
-            Assert.All(named.Skip(40).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
+            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(44).Take(4).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
+            Assert.All(named.Skip(44).Take(4).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
             // The cap's level marks stand at the same depths, and the same way up; only the cap's edge they stand at moves out.
             (Type, EntityRef, double, double, double)[] Marks(IEnumerable<Primitive> all) => all.Where(p => !(p is Label))
                 .Select(p => (p.GetType(), p.Entity, Math.Round(p.Bounds.MinY, 9), Math.Round(p.Bounds.MaxY, 9), Math.Round(p.Bounds.MaxX - p.Bounds.MinX, 9))).ToArray();
             Assert.NotEmpty(Marks(shown.Skip(20)));
-            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(40)));
-            Label name = Assert.IsType<Label>(named[39]);
+            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(44).Take(4)));
+            // Last, the pile's diameter over its top (#1412).
+            Assert.IsType<Dimension>(named[48]);
+            Label name = Assert.IsType<Label>(named[43]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
             Assert.Equal(-(18000 + 13 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
@@ -721,6 +749,7 @@ namespace RebarX.UI.Tests
             //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
             //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
             // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands a line's pitch above it.
+            // - The cover stands 750 mm over the cage's foot, on the pile's face (#1412).
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
@@ -732,6 +761,7 @@ namespace RebarX.UI.Tests
                 ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150", 0.519, -10.425),
                 ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
                 ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 1.45 * 3.5 * down)),
+                ("type:P1", "concrete", "COVER 75", 0.6, -17.25),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
                          callouts.Select(c => (c.Dot.Entity.ToString(), string.Join(" / ", c.Lines.Select(l => l.Text)))));
@@ -771,7 +801,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[]
             {
                 "(08) \u00B7 2 H16 @2000", "(04, 05) \u00B7 H12 @100", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000",
-                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25",
+                "(06, 07) \u00B7 H12 @150", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25", "COVER 75",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
@@ -828,16 +858,16 @@ namespace RebarX.UI.Tests
         public void On_paper_each_lap_the_bars_beside_the_pile_draw_is_called_out_once_in_its_own_bar_size_and_a_bar_counts_its_lines()
         {
             // #1546's gate (architecture MUST-2, requirements MUST-1, tests MUST-1 and MUST-2): the elevation calls out the main
-            // bars' laps (MainBarsScene.Laps), each once: on a bar line, a bar and the bar above it where the two overlap and are
-            // one size, so a lap's Ø is its length over that size. The bars beside the pile draw those of one run.
+            // bars' laps (MainBarsScene.Laps), each once: two bars of a bar line, where they overlap, counted in the bar the
+            // core sizes the lap by (#1583).
             // - FourBars: 01 T25 from 0 to 12.00 m laps 02 T25 from 11.00 m by 1000 mm, 40Ø. 03 T20 over 02 and 04 T16 over 03
-            //   are where a bar line changes size, between two runs, and are not called out (#1583); nor is the 1.70 m stretch
-            //   the three laps make together.
-            // - SizeChange's one lap, T25 over T20, changes size: no lap is called out.
+            //   are where a bar line changes size, between two runs, each 40 of the larger bar. The 1.70 m stretch the three laps
+            //   make together is no lap.
+            // - SizeChange's one lap is T25 over T20: 40Ø of the T25.
             // - ThirtyMetres laps at 11 and at 22 m. Its 01 is counted in its 20 bar lines, though the pile takes 40 of it
             //   (architecture SHOULD-1; s2:615).
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(FourBars()));
-            Assert.Empty(LapCallouts(SizeChange()));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500", "LAP 1000 mm (40d) / TOP \u221214.000", "LAP 800 mm (40d) / TOP \u221214.400" }, LapCallouts(FourBars()));
+            Assert.Equal("LAP 1000 mm (40d)", Assert.Single(LapCallouts(SizeChange())).Split('/')[0].Trim());
 
             PileTypeSchedule thirty = ThirtyMetres();
             Assert.Equal(40, thirty.Bars.First(bar => bar.Role == BarRole.Longitudinal).PerPile);
@@ -864,17 +894,31 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Short_zone_has_no_half_lap_box_or_callout_on_the_elevation()
+        {
+            var schedule = Schedule(Pile, "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 16, 25), new LongitudinalZoneRow(1, "P1", 6000, 6500, 10, 25),
+                        new LongitudinalZoneRow(2, "P1", 6500, 12000, 16, 25) }, Spiral, Rings);
+            Assert.Equal(PileRules.BarsContinue, Assert.Single(schedule.Issues).RuleId);
+            var type = schedule.Types.Single();
+            Assert.Empty(LapCallouts(type));
+            Assert.Empty(type.Laps);
+            Assert.All(type.LongitudinalZones, z => Assert.Equal(16, z.Count));
+            Assert.All(type.Lines, line => Assert.Equal(12000, Assert.Single(line.Bars).To));
+        }
+
+        [Fact]
         public void On_paper_a_lap_between_two_runs_of_one_size_is_called_out_and_the_bars_beside_the_pile_bracket_their_runs_laps()
         {
             // #1546's architecture re-review, SHOULD-2: a bar line that stops at a zone change and is added again lower down laps
             // itself between two runs, 03 over 04 from 8.00 to 9.00 m, and the elevation names that lap with the one inside a
-            // run, 01 over 02 at 11 m. The bars beside the pile draw each run in its own column, so they bracket only the second.
+            // run, 01 over 02 at 11 m. The bars beside the pile bracket both. No lap rule sizes the first, so it has its length alone (#1583).
             // Where 03 stops at the zone change, 6 m, it does not reach 04, and there is no lap.
             string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
-            Assert.Equal(new[] { lap + " / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
+            Assert.Equal(new[] { "LAP 1000 mm / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
             Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));
-            Assert.Equal(new[] { lap }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
+            Assert.Equal(new[] { lap, "LAP 1000 mm" }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
                                               .Where(label => label.Text.StartsWith("LAP ", StringComparison.Ordinal)).Select(label => label.Text));
             Assert.Equal(new[] { lap + " / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
@@ -904,19 +948,17 @@ namespace RebarX.UI.Tests
         [Fact]
         public void On_paper_each_line_of_a_callout_keeps_clear_of_the_cuts_not_only_its_first()
         {
-            // #1546's tests pass, SHOULD-3. The spiral changes pitch again at 12.50 m, so a cut falls at 11.75 m, the middle of
-            // 11.00 to 12.50 m. The lap's two lines would stand from its middle, 11.5 m: the first 250 mm above the cut, more
-            // than a line's pitch (188.1 mm), but the second, as much lower, only 62 mm above it. So the text
-            // stands where its second line is a line's pitch above the cut, and its leader still runs level.
+            // The 11.75 m midpoint is inside the lap. The cut moves to 12.20 m, leaving room for both lines
+            // of the callout at the lap's middle without any shift.
             PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 12500, 12, 150),
                                                           new SpiralZoneRow(2, "P1", 12500, 18000, 12, 100) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
             double down = ratio / exaggeration / 1000;
-            Assert.Contains(Cuts(type), cut => cut.At == 11750);
+            Assert.Contains(Cuts(type), cut => cut.At == 12200);
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             (Marker Dot, Polyline Leader, Label[] Lines) lap = Assert.Single(callouts, c => c.Lines[0].Text.StartsWith("LAP ", StringComparison.Ordinal));
-            Assert.Equal(-(11.75 - 1.45 * 3.5 * down - 1.45 * 3.5 * down), lap.Lines[0].Anchor.Y, 9);
+            Assert.Equal(-11.5, lap.Lines[0].Anchor.Y, 9);
             Assert.Equal(lap.Dot.Point.Y, lap.Lines[0].Anchor.Y, 9);
             AssertCalloutsClear(callouts, type, 0, down);
         }
@@ -940,7 +982,8 @@ namespace RebarX.UI.Tests
             // #1507's tests pass, should fixes 1 and 2: the name carries the type's own mark, here P2 typed « P2 », and a paper
             // ratio is taken when the proportion is the elevation's own (Exaggeration: 4 D / L), not only when the sheet gives
             // one. The 30 m P2 of 1200 mm is drawn at 4 × 1200 / 30000 = 0.16, so at 1:20 a millimetre of paper down is
-            // 20 / 0.16 = 125 of the model's: the name's line stands 13 × 125 = 1625 mm under the cage's foot, 31.625 m down.
+            // 20 / 0.16 = 125 of the model's. Its toe is 1 m under the cage, so 44 mm of broken shaft stand there (#1523): the name's
+            // line stands (44 + 13) × 125 = 7125 mm under the cage's foot, 37.125 m down.
             PileTypeSchedule type = One(Schedule(new PileTypeRow(0, " P2 ", 1200, 75, 30000, 2), "P2",
                 new[] { new LongitudinalZoneRow(0, "P2", 0, 30000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P2", 0, 30000, 12, 150) },
@@ -954,7 +997,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("ELEVATION P2 " + (char)0xB7 + " NTS", name.Text);
             Assert.Equal(new EntityRef("type", "P2"), name.Entity);
             Assert.Equal(0, name.Anchor.X, 9);
-            Assert.Equal(-31.625, name.Anchor.Y, 9);
+            Assert.Equal(-37.125, name.Anchor.Y, 9);
             Assert.DoesNotContain(labels, label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
                                                    || label.Text.StartsWith("P2 " + (char)0xB7, StringComparison.Ordinal));
         }
@@ -1263,7 +1306,7 @@ namespace RebarX.UI.Tests
         /// one lap past their zone as the page drew them before #1494 (Bars past zone change One lap, #1500); T12@100 down
         /// to 3.00 m and T12@150 below; T16 rings at 2 m.
         /// </summary>
-        private static PileTypeSchedule TwoPatterns(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+        private static PileTypeSchedule TwoPatterns(double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                                     double cutOff1 = -2.5, double cutOff2 = -2.5)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
@@ -1289,7 +1332,7 @@ namespace RebarX.UI.Tests
         /// at 0 and 0.1 m, and 3 m apart below. Its bars that stop end where their zone ends, as RebarX draws them by default
         /// since #1500, where TwoPatterns keeps the drawing page's ends, one lap past.
         /// </summary>
-        private static PileTypeSchedule TwoRingZones(double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+        private static PileTypeSchedule TwoRingZones(double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                                      RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
@@ -1462,18 +1505,19 @@ namespace RebarX.UI.Tests
         /// <param name="pastLength">How far past a zone change a bar that stops there runs, mm, where <paramref name="past"/> is a typed length.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
                                              RingZoneRow[] rings, double toe = -14.5,
-                                             double projection = double.NaN, double embedment = double.NaN, double? capThickness = null,
+                                             double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                              double cutOff1 = -2.5, double cutOff2 = -2.5,
                                              BarsPastZoneChange past = BarsPastZoneChange.None,
                                              RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
-                                             double pastLength = double.NaN)
+                                             double pastLength = double.NaN, double lifted = Example.AnyCage)
         {
             string cap = capThickness.HasValue ? "PC1" : null;
             // Not rounded (#1556): the scene draws the schedule's numbers as they come, and these tests work them out unrounded;
             // the rounding is the core's, tested there (CodeRoundingTests).
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: false, projection: projection, embedment: embedment,
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
+                                                             roundAsCode: false, projection: projection, embedment: embedment,
                                                               barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                              ringDistribution: ringDistribution), new[] { type },
+                                                              ringDistribution: ringDistribution, maxLiftedCageLength: lifted), new[] { type },
                                           longitudinal, spiral, rings,
                                           new[] { new PileRow(0, "A1", mark, 1000.0, 2000.0, cutOff1, toe, cap: cap), new PileRow(1, "A2", mark, 1003.6, 2000.0, cutOff2, toe + cutOff2 - cutOff1, cap: cap) },
                                           capThickness.HasValue ? new[] { new PileCapRow(0, "PC1", capThickness.Value) } : null);
@@ -1505,7 +1549,7 @@ namespace RebarX.UI.Tests
         /// <summary>Where the type's cross-sections are cut (R2c), each with its letter.</summary>
         private static IReadOnlyList<SectionCut> Cuts(PileTypeSchedule type)
         {
-            return PileSections.Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+            return PileSections.CutsOf(type);
         }
 
         /// <summary>The labels of a layer, in drawing order; a layer's ticks are left out.</summary>

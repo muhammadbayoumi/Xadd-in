@@ -95,7 +95,7 @@ namespace RebarX.UI.Tests
 
         public static object[] SettingsRow() => Sheet.Row(12000, 60, 60, 60, 100, 75, "Larger", "One lap above",
                                                           "Pair as one bar", "From top with bottom ring", "One and a half",
-                                                          true, "BS 8666:2005", "Type", null, null);
+                                                          true, "BS 8666:2005", "Type", 0, null);
 
         /// <summary>Each table's rows as typed, by table id.</summary>
         public static Dictionary<string, object[][]> Rows()
@@ -149,6 +149,12 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// A crane that lifts every test's cage whole, mm: for a test of another rule on a cage longer than a stock bar, which
+        /// a blank limit makes in more than one (#1222).
+        /// </summary>
+        internal const double AnyCage = 200000;
+
+        /// <summary>
         /// The same project, built in code with the rows' places in the read, on BS 8666:2005 as its Settings row names it
         /// (#1555: a project built in code otherwise takes 2020, a new project's).
         /// </summary>
@@ -164,7 +170,7 @@ namespace RebarX.UI.Tests
                 new[] { new PileCapRow(0, "PC1", 1500) });
         }
 
-        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5, null, "PC1"));
+        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5, null, null, "PC1"));
 
         private static string Mark(int i) => "P" + (i + 1).ToString(CultureInfo.InvariantCulture);
 
@@ -173,7 +179,7 @@ namespace RebarX.UI.Tests
         private static double Y(int i) => 2000 + 3.6 * (i / 6);
     }
 
-    /// <summary>The ten options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
+    /// <summary>The options of the Settings table: the core's name of each column, and the enum it is read as.</summary>
     internal static class Options
     {
         public static readonly IReadOnlyDictionary<string, Type> All = new Dictionary<string, Type>
@@ -186,6 +192,9 @@ namespace RebarX.UI.Tests
             [PileTables.BarShapeReference] = typeof(BarShapeReference),
             [PileTables.KeyPlanPiles] = typeof(KeyPlanPiles),
             [PileTables.BarsPastZoneChange] = typeof(BarsPastZoneChange),
+            [PileTables.TestPileTitle] = typeof(TestPileTitle),
+            [PileTables.SettingOutPiles] = typeof(SettingOutPiles),
+            [PileTables.CoordinateGrid] = typeof(CoordinateGrid),
         };
 
         /// <summary>The value an option holds in the preferences read, as its number.</summary>
@@ -227,7 +236,7 @@ namespace RebarX.UI.Tests
     /// </summary>
     internal static class Cutting
     {
-        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock };
+        private static readonly string[] Rules = { PileRules.LastBarHalfLap, PileRules.LapOnLap, PileRules.RunOverStock, PileRules.CageSplitByStock };
 
         public static bool Notice(Issue issue) => Rules.Contains(issue.RuleId);
 

@@ -1,0 +1,73 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Web.Script.Serialization;
+using mbi.platform.drawing.pdf;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
+using mbi.rebarx.ui.results;
+using Xunit;
+namespace RebarX.UI.Tests
+{
+    public partial class RebarXEditingTests
+    {
+        private const BindingFlags All = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+        [Fact]
+        public void Shot()
+        {
+            string S = @"<folder>\";
+            var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            var cases = json.Deserialize<Dictionary<string, Dictionary<string, Dictionary<string, object>>>>(File.ReadAllText(S + "cases1851.json"));
+            foreach (string name in new[] { "09", "13", "piles" })
+            {
+                var rows = Example.Rows();
+                if (name != "piles")
+                    foreach (TableSchema schema in RebarXTables.All)
+                    {
+                        Dictionary<string, object> t;
+                        if (!cases[name].TryGetValue(schema.DefaultName, out t)) continue;
+                        var heads = ((ArrayList)t["headers"]).Cast<object>().Select(h => (string)h).ToList();
+                        rows[schema.TableId] = ((ArrayList)t["rows"]).Cast<ArrayList>().Select(r => schema.Columns.Select(c =>
+                        {
+                            int at = heads.IndexOf(c.Header);
+                            return at < 0 ? null : r[at] is decimal ? (object)(double)(decimal)r[at] : r[at];
+                        }).ToArray()).ToArray();
+                    }
+                else
+                {
+                    rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, 75, 18000, 24) };
+                    rows[PileTables.Caps] = new[] { Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800), Sheet.Row("PC2", 2000), Sheet.Row(null, 1500) };
+                    rows[PileTables.Piles] = new[]
+                    {
+                        Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1"), Sheet.Row("A2", "P1", 1004, 2000, -2.5, -20, null, "PC2"),
+                        Sheet.Row("A2", "P1", 1008, 2000, -2.5, -20.5, null, "PC2"), Sheet.Row("A3", "P1", null, null, -2.5, -2, null, "PC9"),
+                        Sheet.Row(null, "P1", 1012, 2000, -2.5, -20.5, null, "PC2"),
+                    };
+                }
+                With(new Store(rows), rig =>
+                {
+                    rig.Open(RebarXContent.PilesPage);
+                    object tab = typeof(RebarXContent).GetField("_drawing", All).GetValue(rig.Content);
+                    Type of = tab.GetType();
+                    object read = of.GetMethod("Current", All).Invoke(tab, new[] { of.GetMethod("ReadsShown", All).Invoke(tab, null) });
+                    object core = read.GetType().GetProperty("Read", All)?.GetValue(read) ?? read.GetType().GetField("Read", All).GetValue(read);
+                    var drawings = (PileDrawings)(read.GetType().GetProperty("Drawings", All)?.GetValue(read) ?? read.GetType().GetField("Drawings", All).GetValue(read));
+                    MethodInfo none = of.GetMethod("NoSheets", All), make = typeof(ProjectWarnings).GetMethod("Of", All);
+                    var args = new List<object> { core, drawings.LeftOut };
+                    if (make.GetParameters().Length > 2) args.Add(none?.Invoke(tab, new[] { read }));
+                    var warnings = (ProjectWarnings)make.Invoke(null, args.ToArray());
+                    var place = (Func<Finding, string>)Delegate.CreateDelegate(typeof(Func<Finding, string>), tab, of.GetMethod("PlaceOf", All));
+                    var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+                    string tree = AppDomain.CurrentDomain.BaseDirectory.Contains("wt15") ? "before" : "after";
+                    File.WriteAllBytes(S + @"pg\" + name + "-" + tree + ".pdf", WarningsPdf.Write(warnings, name == "piles" ? "Piles sample" : "Case " + name, place, font));
+                });
+            }
+        }
+    }
+}

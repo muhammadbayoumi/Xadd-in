@@ -631,15 +631,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_NoTypes_ShowsPileTypesEmpty()
+        public void Cage_NoTypes_ShowsItsOwnEmptyState()
         {
             With(new Store(PileTables.Types), rig =>
             {
-                TableView view = Assert.Single(rig.Open(RebarXContent.CagePage));
-
-                Assert.Equal(PileTables.Types, Grid(view).Schema.TableId);
-                Assert.True(view.ShowsEmpty);
-                Assert.Equal("Add pile type", Descendants(view).OfType<Button>().Single(b => b.Name == "table.add").Text);
+                // Never Pile types' table: a page shows its own content (#1885).
+                Assert.DoesNotContain(rig.Open(RebarXContent.CagePage), v => Grid(v).Schema.TableId == PileTables.Types);
+                Assert.Equal(mbi.window.core.PageState.Empty, rig.Content.Content.Page(RebarXContent.CagePage).State);
                 Assert.Null(rig.Content.CageType);
                 // No row of pile types, and no banner repeats the table's empty state (#1299 part c, ruling 6).
                 Assert.Empty(Descendants(rig.Form).OfType<ChoiceRow>());
@@ -649,7 +647,7 @@ namespace RebarX.UI.Tests
                 TableView page = Assert.Single(rig.Open(RebarXContent.PileTypesPage));
                 Assert.True(page.ShowsEmpty);
                 Assert.Contains("No pile types yet.", Descendants(page).OfType<Label>().Select(l => l.Text));
-                Assert.Equal(2, Descendants(page).OfType<Button>().Count(b => b.Text == "Add pile type"));
+                Assert.Single(Descendants(page).OfType<Button>(), b => b.Text == "Add pile type");
                 Assert.Equal(1, Grid(page).RowCount);
                 Assert.Equal("*", Grid(page).Rows[0].HeaderCell.Value);
             });
@@ -704,29 +702,21 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_TypeAddedThere_CageShowsTheZoneTablesAgain()
+        public void Cage_FirstTypeAdded_CageShowsItsZoneTables()
         {
-            // A type typed into the Pile types table Cage shows: the table stays while the type is typed (#1722), and Cage's body is
-            // made again once the type has what it needs and the cursor goes on to the «*» row, from the next turn of the message loop.
+            // The project's first type, typed on Pile types: Cage's body is made again with the type's row and its zones, from the
+            // next turn of the message loop.
             var store = new Store(PileTables.Types);
             With(store, rig =>
             {
-                TableView types = Assert.Single(rig.Open(RebarXContent.CagePage));
+                rig.Open(RebarXContent.CagePage);
                 Panel body = rig.Form.Controls.OfType<Panel>().Single();
-                TableEditor grid = Grid(types);
+                TableEditor grid = Grid(Assert.Single(rig.Open(RebarXContent.PileTypesPage)));
                 Type(grid, grid.RowCount - 1, TypeHeader, "P1");
                 rig.Context.RunPosted();
                 Application.DoEvents();
                 Assert.Equal("P1", rig.Content.CageType);
-                Assert.False(types.IsDisposed);
 
-                foreach ((string core, string value) in new[] { (PileTables.Diameter, "1200"), (PileTables.CageLength, "12000") })
-                    Type(grid, 0, RebarXTables.HeaderOf(PileTables.Types, core), value);
-                types.GoToNewRowLine();
-                rig.Context.RunPosted();
-                Application.DoEvents();
-
-                Assert.True(types.IsDisposed);
                 TableView[] views = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
                 Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
                 // The other tables hold the example's P1 zones, and Type and No. are the page's to fill now.
@@ -736,7 +726,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_LastTypeGoes_CageShowsPileTypes()
+        public void Cage_LastTypeGoes_CageShowsItsEmptyState()
         {
             var store = TwoTypes();
             With(store, rig =>
@@ -751,9 +741,8 @@ namespace RebarX.UI.Tests
 
                 Assert.Null(rig.Content.CageType);
                 Assert.All(views, view => Assert.True(view.IsDisposed));
-                TableView types = Assert.Single(Descendants(body).OfType<TableView>(), v => !v.IsDisposed);
-                Assert.Equal(PileTables.Types, Grid(types).Schema.TableId);
-                Assert.True(types.ShowsEmpty);
+                Assert.DoesNotContain(Descendants(body).OfType<TableView>(), v => Grid(v).Schema.TableId == PileTables.Types);
+                Assert.Equal(mbi.window.core.PageState.Empty, rig.Content.Content.Page(RebarXContent.CagePage).State);
             });
         }
 

@@ -32,6 +32,12 @@ namespace mbi.platform.window
         /// <summary>The row menu's item that selects the row in Excel (design 3.15, the grid's own actions).</summary>
         public string ShowInSheet { get; set; } = "Show in sheet";
 
+        /// <summary>The action before the names of the columns to keep in view while scrolling.</summary>
+        public string Pin { get; set; } = "Pin";
+
+        /// <summary>The action before the names of the columns to scroll with the others.</summary>
+        public string Unpin { get; set; } = "Unpin";
+
         /// <summary>Why a table of one row keeps its row: the turned-off ×'s tooltip.</summary>
         public string OneRowRule { get; set; } = Pending;
 

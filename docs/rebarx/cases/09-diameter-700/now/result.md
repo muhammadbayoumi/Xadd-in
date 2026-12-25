@@ -1,4 +1,4 @@
-# 09-diameter-700: printed by RebarX at `4bcc6add`
+# 09-diameter-700: printed by RebarX at `5566d11d`
 
 **Against expected.json: 1 differences**
 
@@ -6,11 +6,11 @@
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "details-A" (371.72, 155.18)-(441.72, 322.58) does not hold its drawing (371.28, 167.08)-(424.22, 311.58): the pile type does not fit sheet 2.
+- P1 - Sheet 2: refused, InvalidOperationException: The box "details-A" (371.72, 151.18)-(441.72, 318.58) does not hold its drawing (371.28, 163.08)-(424.22, 307.58): the pile type does not fit sheet 2.
 
 ## RebarX's findings
 
-- Warning S-01: S-01 Warning (type P1, from 0, to 9000, count 12, clear 91.727389341236858, minimum 100). 
+- Warning S-01: P1's main bars are 91.7 mm apart from 0 to 9,000 mm, under the least, 100 mm. They are made as typed, but concrete may not flow between them. Correct Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 
 ## Bar bending schedule
 

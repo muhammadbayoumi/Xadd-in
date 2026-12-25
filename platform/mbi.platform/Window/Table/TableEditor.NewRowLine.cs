@@ -125,12 +125,12 @@ namespace mbi.platform.window
             e.Paint(e.ClipBounds, delete ? DataGridViewPaintParts.Background | DataGridViewPaintParts.Border : DataGridViewPaintParts.All);
             e.Handled = true;
             string words = RowHeadersVisible ? _newRowText : (NewRowMark + " " + _newRowText).TrimEnd();
-            DataGridViewColumn first = Columns.GetFirstColumn(DataGridViewElementStates.Visible);
-            if (delete || string.IsNullOrEmpty(words) || first == null) return;
-            if (NewRowWordsCut(e.RowIndex, first, words)) words = RowHeadersVisible ? string.Empty : NewRowMark;
+            if (delete || string.IsNullOrEmpty(words)) return;
+            // The prompt belongs to the whole blank row. Its first column can scroll out of sight when unpinned.
+            int left = (RowHeadersVisible ? RowHeadersWidth : 0) + Side;
+            if (NewRowWordsCut(e.RowIndex, left, words)) words = RowHeadersVisible ? string.Empty : NewRowMark;
             if (words.Length == 0 || (IsCurrentCellInEditMode && CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex))) return;
-            bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
-            int left = GetColumnDisplayRectangle(first.Index, false).Left + Side;
+            bool selected = SelectionFillsAt(e.RowIndex, e.ColumnIndex);
             var all = new Rectangle(left, e.CellBounds.Y, System.Math.Max(0, ClientSize.Width - left), e.CellBounds.Height - 1);
             GraphicsState before = e.Graphics.Save();
             e.Graphics.SetClip(new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width, e.CellBounds.Height - 1), CombineMode.Intersect);
@@ -142,12 +142,12 @@ namespace mbi.platform.window
 
         // Whether something in the line would cut its words, so that a part of them reads as a value beside it: a cell of it is
         // typed in, or the cursor shows on a cell they run over.
-        private bool NewRowWordsCut(int rowIndex, DataGridViewColumn first, string words)
+        private bool NewRowWordsCut(int rowIndex, int left, string words)
         {
             if (CurrentCellAddress.Y != rowIndex) return false;
             if (IsCurrentCellInEditMode) return true;
             if (!SelectionShown) return false;
-            int right = GetColumnDisplayRectangle(first.Index, false).Left + Side + TextRenderer.MeasureText(words, Font).Width;
+            int right = left + TextRenderer.MeasureText(words, Font).Width;
             return GetColumnDisplayRectangle(CurrentCellAddress.X, false).Left < right;
         }
 

@@ -34,11 +34,15 @@ namespace RebarX.Core.Tests
                 { "LapSpiral", "LapSpiral" },
                 { "LapRing", "LapRing" },
                 { "MinClearSpacing", "MinClearSpacing" },
+                { "MaxAggregateSize", "MaxAggregateSize" },
+                { "ShowLapSections", "ShowLapSections" },
                 { "BarPastSizeChange", "BarPastSizeChange" },
                 { "AddedBarsStart", "AddedBarsStart" },
                 { "BarsPastZoneChange", "BarsPastZoneChange" },
                 { "BarsPastZoneChangeLength", "BarsPastZoneChangeLength" },
                 { "BundleLapStagger", "BundleLapStagger" },
+                { "MaxLiftedCageLength", "MaxLiftedCageLength" },
+                { "SpiralAtCageJoint", "SpiralAtCageJoint" },
                 { "LapClearSpacing", "LapClearSpacing" },
                 { "RingDistribution", "RingDistribution" },
                 { "SpiralEndTurns", "SpiralEndTurns" },
@@ -58,6 +62,7 @@ namespace RebarX.Core.Tests
                 { "Bar", "Bar" },
                 { "Pitch", "Pitch" },
                 { "Projection", "Projection" },
+                { "ProjectionUnit", "ProjectionUnit" },
                 { "Spacing", "Spacing" },
                 { "Pile", "Pile" },
                 { "X", "X" },
@@ -118,6 +123,7 @@ namespace RebarX.Core.Tests
                 { "ZonesDoNotCover", "Z-01" },
                 { "NoZones", "Z-02" },
                 { "BundleChange", "Z-03" },
+                { "BarsContinue", "Z-04" },
                 { "NoRoom", "F-01" },
                 { "LapTooLong", "K-01" },
                 { "RingLongerThanStock", "K-02" },
@@ -129,6 +135,13 @@ namespace RebarX.Core.Tests
                 { "ConcreteGradeUnusable", "K-08" },
                 { "ConcreteGradeAsCube", "K-09" },
                 { "BundleLapShort", "K-10" },
+                { "CageSplitByStock", "K-11" },
+                { "CageOverLimit", "K-12" },
+                { "AutomaticProjection", "K-13" },
+                { "BundleStaggerShort", "K-14" },
+                { "BundleLapsLevel", "K-15" },
+                { "SpiralLapPastJoint", "K-16" },
+                { "CageShorterThanDiameter", "V-06" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
                 { "PileWithoutMark", "P-02" },
@@ -144,6 +157,7 @@ namespace RebarX.Core.Tests
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));
+            Assert.Equal(pinned.Count, new HashSet<string>(pinned.Values).Count);
         }
 
         /// <summary>
@@ -158,10 +172,11 @@ namespace RebarX.Core.Tests
             var pinned = new Dictionary<string, string>
             {
                 { "BarPastSizeChange", "Larger=0, Smaller=1" },
-                { "AddedBarsStart", "OneLapAbove=0, AtZoneTop=1" },
+                { "AddedBarsStart", "AtZoneTop=0, OneLapAbove=1, AtLowerCageStart=2" },
                 { "BarsPastZoneChange", "None=0, OneLap=1, TypedLength=2" },
                 { "BundleLapStagger", "OnePointThreeLaps=0, OneLap=1" },
                 { "LapClearSpacing", "PairAsOneBar=0, EachBarAlone=1" },
+                { "ProjectionUnit", "BarDiameters=0, Millimetres=1" },
                 { "RingDistribution", "FromTopWithBottomRing=0, EvenWithBothEnds=1, FromTop=2" },
                 { "SpiralEndTurns", "OneAndAHalf=0, None=1" },
                 { "BarShapeReference", "Bs8666Of2020=0, Bs8666Of2005=1" },     // 2020 a new project's (#1555 -7963703376)
@@ -169,6 +184,7 @@ namespace RebarX.Core.Tests
                 { "TestPileTitle", "TestPileType=0, PileTypeTestPile=1" },
                 { "SettingOutPiles", "KeyPlanPiles=0, Project=1, Type=2" },
                 { "CoordinateGrid", "Wgs84UtmZone38N=0" },
+                { "SpiralAtCageJoint", "Lap=0, ClosingTurns=1, LapAndClosingTurns=2" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

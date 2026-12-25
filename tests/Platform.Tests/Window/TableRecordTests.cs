@@ -99,8 +99,44 @@ namespace Platform.Tests.Window
             table.Record.PerformLayout();
         }
 
+        // The choices as Unit lists them: each held whole, its dot held to it, so a line breaks only after a dot (#1504).
+        private static string Listed(params string[] choices) =>
+            string.Join((char)0xA0 + "· ", choices.Select(c => c.Replace(' ', (char)0xA0)));
+
         private static string Cell(TableView table, int section, int row, string column) =>
             table.Record.Grids[section].Rows[row].Cells[column].Value as string;
+
+        /// <summary>
+        /// A Source that follows the record's other values (<see cref="RecordRow.SourceOf"/>; RebarX's laps name the lap its
+        /// grades give, #1132): from the row's values as read, again at each read, and the one given while there is no row.
+        /// </summary>
+        [Fact]
+        public void A_Source_worked_out_from_the_row_follows_its_values()
+        {
+            With(Light, (view, table) =>
+            {
+                table.ShowAsRecord(new[]
+                {
+                    new RecordSection("Bars", null, new[]
+                    {
+                        RecordRow.Column("Cover", "no note", value => "for " + value("Note")),
+                        RecordRow.Column("Note", null),
+                    }),
+                });
+                Made(table);
+                CellValue[] Row(string note) => new[] { CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty, CellValue.FromText(note) };
+
+                table.Bind(Read());
+                Assert.Equal("no note", Cell(table, 0, 0, "Source"));
+                table.Bind(Read(Row("x")));
+                Assert.Equal("for x", Cell(table, 0, 0, "Source"));
+                table.Bind(Read(Row("y")));
+                Assert.Equal("for y", Cell(table, 0, 0, "Source"));
+                Assert.Equal(string.Empty, Cell(table, 0, 1, "Source"));
+                table.Bind(Read());
+                Assert.Equal("no note", Cell(table, 0, 0, "Source"));
+            });
+        }
 
         [Fact]
         public void The_record_shows_each_section_s_heading_line_and_rows_with_the_four_columns()
@@ -130,17 +166,22 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
-        public void A_value_wider_than_a_column_may_be_gives_the_widest_column_and_the_record_opens()
+        public void A_value_wider_than_a_column_may_be_wraps_inside_the_record_and_the_record_opens()
         {
             With(Light, (view, table) =>
             {
                 table.ShowAsRecord(new[] { new RecordSection("Notes", null, new[] { RecordRow.Column("Note", null) }) });
                 Made(table);
+                var time = System.Diagnostics.Stopwatch.StartNew();
                 table.Bind(Read(new[]
                 {
-                    CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty, CellValue.FromText(new string('W', 32767)),
+                    CellValue.FromNumber(12000), CellValue.Empty, CellValue.Empty, CellValue.FromText(string.Join(" ", Enumerable.Repeat("WWWWWWW", 4000))),
                 }));
-                Assert.Equal(65536, table.Record.Grids[0].Columns[TableRecord.ValueName].Width);
+                DataGridView grid = table.Record.Grids[0];
+                Assert.True(grid.Columns[TableRecord.ValueName].Width <= table.Record.ClientSize.Width / 2);
+                Assert.True(grid.Rows[0].Height > grid.RowTemplate.Height);
+                // Asking Windows for a wrapping column's preferred width took 4.6 minutes here, with Excel waiting.
+                Assert.True(time.Elapsed < TimeSpan.FromSeconds(20), time.Elapsed.ToString());
             });
         }
 
@@ -157,7 +198,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(DataGridViewContentAlignment.MiddleRight, table.Record.Grids[1].Rows[0].Cells[TableRecord.ValueName].Style.Alignment);
                 // A choice shows as the grid shows it, and its Unit cell lists the other choices, matched ignoring case.
                 Assert.Equal("ends first", Cell(table, 0, 1, TableRecord.ValueName));
-                Assert.Equal("Even · Middle first", Cell(table, 0, 1, TableRecord.UnitName));
+                Assert.Equal(Listed("Even", "Middle first"), Cell(table, 0, 1, TableRecord.UnitName));
                 // A blank number shows blank, with its unit.
                 Assert.Equal(string.Empty, Cell(table, 1, 1, TableRecord.ValueName));
                 Assert.Equal("mm", Cell(table, 1, 1, TableRecord.UnitName));
@@ -507,7 +548,7 @@ namespace Platform.Tests.Window
                 Assert.Equal(table.Record.ContentHeight, table.GetPreferredSize(new Size(900, 0)).Height);
                 Assert.Equal(string.Empty, Cell(table, 1, 0, TableRecord.ValueName));
                 // The choices all show when none is chosen.
-                Assert.Equal("Even · Ends first · Middle first", Cell(table, 0, 1, TableRecord.UnitName));
+                Assert.Equal(Listed("Even", "Ends first", "Middle first"), Cell(table, 0, 1, TableRecord.UnitName));
                 table.Bind(OneRow());
                 Assert.False(table.ShowsEmpty);
                 Assert.Equal("ends first", Cell(table, 0, 1, TableRecord.ValueName));
@@ -559,11 +600,16 @@ namespace Platform.Tests.Window
                 table.Bind(OneRow());
                 foreach (DataGridView grid in table.Record.Grids)
                 {
-                    foreach (string name in new[] { TableRecord.ColumnName, TableRecord.ValueName, TableRecord.UnitName })
-                    {
-                        DataGridViewColumn column = grid.Columns[name];
-                        Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name + " " + name);
-                    }
+                    DataGridViewColumn column = grid.Columns[TableRecord.ColumnName];
+                    Assert.True(column.Width >= column.GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true), grid.Name);
+                    // A value that does not wrap, such as a number, stands whole on its line. Windows' preferred width of a
+                    // wrapping one is a search whose answer differs between 32 and 64 bits, so its row's height is asked below.
+                    foreach (DataGridViewCell cell in grid.Rows.Cast<DataGridViewRow>().Select(r => r.Cells[TableRecord.ValueName])
+                                                              .Where(c => c.InheritedStyle.WrapMode != DataGridViewTriState.True))
+                        Assert.True(cell.OwningColumn.Width >= cell.PreferredSize.Width, grid.Name + " " + cell.Value);
+                    // A choice and a list of choices wrap, and their row holds every line of them (#1504).
+                    foreach (DataGridViewRow row in grid.Rows)
+                        Assert.True(row.Height >= row.GetPreferredHeight(row.Index, DataGridViewAutoSizeRowMode.AllCells, true), grid.Name + " " + row.Index);
                     // The sections' columns line up.
                     Assert.Equal(table.Record.Grids[0].Columns[TableRecord.ValueName].Width, grid.Columns[TableRecord.ValueName].Width);
                     Assert.Null(grid.CurrentCell);

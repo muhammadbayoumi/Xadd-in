@@ -1,4 +1,4 @@
-# 21-pairs-change-size: printed by RebarX at `45462443`
+# 21-pairs-change-size: printed by RebarX at `5566d11d`
 
 **Against expected.json: 96 differences**
 
@@ -101,12 +101,12 @@
 
 ## Sheets
 
-- TP1 - Sheet 2: refused, ArgumentException: The pile type has no notes: an Error stopped a bar type of it.
+- TP1 - Sheet 2: refused, ArgumentException: The pile type has no notes: its drawing stops.
 Parameter name: type
 
 ## RebarX's findings
 
-- Error Z-03: Z-03 Error (type TP1, problem size, from 20900, above 26, aboveBundle 2, below 26, belowBundle 2) and 3 more cells. 
+- Error Z-03: TP1's main bars change size at 20,900 mm, where they are in bundles. TP1's main bars and rings are left out. Use one Bar size above and below, or single bars in both zones.
 
 ## Bar bending schedule
 

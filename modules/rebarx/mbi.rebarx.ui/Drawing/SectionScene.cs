@@ -30,22 +30,22 @@ namespace mbi.rebarx.ui.drawing
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
         /// overlaps a size-change lap, and a bundle has two or three (#1501): all are drawn, side by side and touching. Each layer takes a role
-        /// (<see cref="PileRoles"/>). A type an Error stopped is not drawn (the owner's answer 4): its caller skips such a
-        /// type.
+        /// (<see cref="PileRoles"/>). A bar type left out is not drawn (#1839). A type whose drawing stops
+        /// (<see cref="PileTypeSchedule.DrawingStops"/>) is not drawn at all: its caller skips it.
         /// </summary>
         /// <param name="type">The pile type's bars, as the core computed them.</param>
         /// <param name="cut">The cut, from <see cref="PileSections.Cuts"/>.</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="cut"/> is null.</exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped one of the type's bar types, or the spiral's inside diameter is unknown.
+        /// The type's drawing stops (<see cref="PileTypeSchedule.DrawingStops"/>).
         /// </exception>
         public static Scene Draw(PileTypeSchedule type, SectionCut cut, string version)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (cut == null) throw new ArgumentNullException(nameof(cut));
             if (!PileScenes.Drawable(type))
-                throw new ArgumentException("A pile type an Error stopped is not drawn: a bar type of it is blocked, or its section is unknown.", nameof(type));
+                throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
 
             // The pile: a filled disc the full size of its diameter, as the elevation fills its concrete (#1258, choice A), so
             // the two share one role and one wash on screen and on paper; and its outline.
@@ -61,7 +61,9 @@ namespace mbi.rebarx.ui.drawing
             };
 
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
-            ScheduleBar spiral = cut.Spiral == null ? null : PileSections.SpiralBars(type, cut.Spiral).FirstOrDefault();
+            // A zone's spiral has marks of its own in each cage: the one at the cut (#1222).
+            List<ScheduleBar> spirals = cut.Spiral == null ? new List<ScheduleBar>() : PileSections.SpiralBars(type, cut.Spiral).ToList();
+            ScheduleBar spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 
@@ -78,10 +80,9 @@ namespace mbi.rebarx.ui.drawing
             var dots = roles.ToDictionary(role => role, role => new List<Primitive>());
             IReadOnlyDictionary<double, string> rolesBySize = PileRoles.BarRolesBySize(type);
             // The bars of a bundle share one place (CageBar.Place, #1501), so a zone of 13×2 bars has 13 of them.
-            List<List<CageBar>> held = type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At))
-                                                 .GroupBy(bar => bar.Place).Select(here => here.ToList()).ToList();
+            var held = PlacesAt(type, cut.At, type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At)));
             for (int k = 0; k < held.Count; k++)
-                AddBars(dots, type, rolesBySize, held[k], Math.PI / 2 - FullTurn * k / held.Count);
+                AddBars(dots, type, rolesBySize, held[k], type.Layout.AngleAt(cut.At, k, held.Count));
 
             int number = 1;
             foreach (string role in roles)
@@ -92,7 +93,7 @@ namespace mbi.rebarx.ui.drawing
 
             // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
             // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
-            if (type.LongitudinalZones.Any(zone => zone.BarsPerBundle > 1))
+            if (PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
                 layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
                 {
                     new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
@@ -113,7 +114,7 @@ namespace mbi.rebarx.ui.drawing
             Scene drawn = Draw(type, cut, version);
             var paper = new DetailParts.Paper(ratio);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
-            string name = "SECTION " + cut.Letter + "–" + cut.Letter;
+            string name = "SECTION " + cut.Letter + "–" + cut.Letter + (cut.AtLap ? " · AT LAP" : "");
             (double x, double line, double scaleLine) = SectionUnits.TitlePlace(type, ratio, name);
             Label Line(string text, double y, double size) => new Label(pile, paper.P(x, y - Label.DescentPerEm * size / Label.CapHeightPerEm), text, size,
                                                                         SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation);
@@ -208,6 +209,16 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
+        // Stopping a line can change the schedule's order. Only the nonuniform layout
+        // assigns a specific angle to a place. Keep the original order on uniform circles.
+        internal static List<List<CageBar>> PlacesAt(PileTypeSchedule type, double at, IEnumerable<CageBar> bars)
+        {
+            var held = bars.GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
+            if (type.Layout.HasFixedPositions(at, held.Count))
+                held.Sort((a, b) => a[0].Place.CompareTo(b[0].Place));
+            return held;
+        }
+
         /// <summary>
         /// Where the bars that share one place round the cage stand, as <see cref="AddBars"/> draws them: each one's distance
         /// from the pile's axis, mm, and its angle. The pile head's detail stands them there too (<see cref="DetailParts"/>, #1359).
@@ -218,7 +229,7 @@ namespace mbi.rebarx.ui.drawing
             // The turn from each bar to the next, so that they touch: their chord, 2R sin(turn / 2), is half the sum of their sizes.
             var turns = new double[here.Count - 1];
             for (int i = 0; i < turns.Length; i++)
-                turns[i] = 2 * Math.Asin((here[i].Bar + here[i + 1].Bar) / (4 * radius));
+                turns[i] = CageLayout.ContactAngle(radius, here[i].Bar, here[i + 1].Bar);
 
             double angle = place + turns.Sum() / 2.0;
             for (int i = 0; i < here.Count; i++)

@@ -1,16 +1,15 @@
-# 18-all-in-metres: printed by RebarX at `4bcc6add`
+# 18-all-in-metres: printed by RebarX at `5566d11d`
 
-**Against expected.json: 1 differences**
-
-- findings: expected ["cage shorter than the pile's diameter", 'spiral and rings left out'], got []
+**Against expected.json: matches**
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (52, 10)-(246.68, 584) does not hold its drawing (52, 0.81)-(224.91, 560.27): the pile type does not fit sheet 2.
+- P1 - Sheet 2: refused, InvalidOperationException: The cage, 9 mm, is drawn 3.01 mm tall, too short for its texts: the pile type does not fit sheet 2.
 
 ## RebarX's findings
 
-None.
+- Warning V-06: P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Its bars are made for the length typed. Type it in mm: Cage length in Pile types.
+- Warning Z-02: P1 has no spiral: its cage, 9 mm long, ends before the first turn, 75 mm down. P1 has no rings: its cage, 9 mm long, ends before the first ring, 75 mm down. Correct Cage length in Pile types.
 
 ## Bar bending schedule
 

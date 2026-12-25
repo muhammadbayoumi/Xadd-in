@@ -18,7 +18,8 @@ namespace mbi.rebarx.ui.drawing
 
         // s2:148-149, :290-297: a level's text ends 2.4 mm before its mark's point, and stands over its line; the mark is
         // 3.2 mm wide and 2.24 mm tall, 2 mm past the longest text. A text's box is a line of Segoe UI, ascent and descent.
-        private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, Past = 2, OffLine = 0.3, Line = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * TextMm;
+        internal const double Past = 2;
+        private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, OffLine = 0.3, Line = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * TextMm;
 
         // s2:274: levels nearer than this have their texts apart: the lowest one's hangs under its line.
         private const double Close = TextMm + 2.5;
@@ -32,11 +33,36 @@ namespace mbi.rebarx.ui.drawing
                                              LevelLine = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.35, SizeUnit.Paper),
                                              DetailBox = new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, 0.35, SizeUnit.Paper);
 
-        /// <summary>A text's width at most, mm of paper: 0.55 em a character, over Segoe UI's own for a level or a view's name.</summary>
-        internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Length;
+        /// <summary>A text's width at most, mm of paper: 0.55 em a character of its longest line, over Segoe UI's own for a level or a view's name.</summary>
+        internal static double Width(string text) => 0.55 * TextMm / Label.CapHeightPerEm * text.Split('\n').Max(line => line.Length);
 
         /// <summary>How far a column of levels reaches past the edge its lines start at, mm of paper.</summary>
-        internal static double LevelsWidth(IEnumerable<LevelText> levels) => Past + levels.Max(l => Width(l.Text)) + GapMark + HalfMark;
+        internal static double LevelsWidth(IEnumerable<LevelText> levels, double past = Past) => past + levels.Max(l => Width(l.Text)) + GapMark + HalfMark;
+
+        /// <summary>How far under its line the lowest level's text hangs, mm of paper; 0 where it stands over it.</summary>
+        internal static double Hangs(IReadOnlyList<LevelText> levels)
+        {
+            LevelText[] down = levels.OrderByDescending(l => l.Y).ToArray();
+            return Hung(down) ? OffLine + Tall(down[down.Length - 1].Text) : 0;
+        }
+
+        /// <summary>Where the highest level's text ends, mm of paper over the cut-off; negative infinity with no level.</summary>
+        internal static double LevelsTop(IReadOnlyList<LevelText> levels)
+        {
+            LevelText[] down = levels.OrderByDescending(l => l.Y).ToArray();
+            bool hung = Hung(down);
+            double foot = double.NegativeInfinity;
+            for (int i = down.Length - 1; i >= 0; i--)
+                if (!(hung && i == down.Length - 1)) foot = Math.Max(down[i].Y + OffLine, foot) + Tall(down[i].Text);
+            return foot;
+        }
+
+        // Whether the lowest of the levels, highest first, hangs under its line: the one over it is close, by a line more for each more line it has.
+        private static bool Hung(IReadOnlyList<LevelText> down)
+            => down.Count > 1 && down[down.Count - 2].Y - down[down.Count - 1].Y < Close + Tall(down[down.Count - 1].Text) - Line;
+
+        // How tall a text's box is, mm of paper.
+        private static double Tall(string text) => Line * text.Split('\n').Length;
 
         /// <summary>A length as the sheet writes it: whole mm, or to two decimals, no separator (#1560's F).</summary>
         internal static string Length(double mm) => mm.ToString("0.##", CultureInfo.InvariantCulture);
@@ -45,14 +71,15 @@ namespace mbi.rebarx.ui.drawing
         /// The levels, in one column right of <paramref name="edge"/> (the owner's round 2, note 2, #1230 -7905370459; s2:290):
         /// each filled mark's point on its own level and only the texts moved. A text stands over its line; the lowest hangs
         /// under its own where the level over it is close, and a text that would meet the one under it moves up. A hung
-        /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line.
+        /// level's mark, where the two lines are nearer than a mark is tall, points up from under its line. The longest text
+        /// starts <paramref name="past"/> mm past the edge.
         /// </summary>
-        internal static IEnumerable<Primitive> Levels(EntityRef entity, Paper paper, double edge, IEnumerable<LevelText> levels)
+        internal static IEnumerable<Primitive> Levels(EntityRef entity, Paper paper, double edge, IEnumerable<LevelText> levels, double past = Past)
         {
             List<LevelText> down = levels.OrderByDescending(l => l.Y).ToList();
-            double mark = edge + LevelsWidth(down) - HalfMark;
+            double mark = edge + LevelsWidth(down, past) - HalfMark;
             int last = down.Count - 1;
-            bool hung = last > 0 && down[last - 1].Y - down[last].Y < Close;
+            bool hung = Hung(down);
             bool under = hung && down[last - 1].Y - down[last].Y < MarkTall + OffLine;
             double foot = double.NegativeInfinity;      // the lowest a text's foot may stand
             for (int i = last; i >= 0; i--)
@@ -66,13 +93,14 @@ namespace mbi.rebarx.ui.drawing
                 double y = hangs ? level.Y - OffLine : Math.Max(level.Y + OffLine, foot);
                 yield return new Label(entity, paper.P(mark - GapMark, y), level.Text, TextMm, SizeUnit.Paper,
                                        hangs ? LabelAlignment.TopRight : LabelAlignment.BottomRight, 0, PileRoles.Annotation);
-                if (!hangs) foot = y + Line;
+                if (!hangs) foot = y + Tall(level.Text);
             }
         }
 
         /// <summary>
         /// The callouts, one under the other from <paramref name="first"/> down, their texts at <paramref name="text"/> (s2:438-456).
-        /// Each leader runs level where its dot can stand at its text's height, and else slopes from the nearest place for it.
+        /// Each leader runs level where its dot can stand at its text's height, and else slopes from the nearest place for it. Words
+        /// on two lines have it at their first.
         /// </summary>
         internal static IEnumerable<Primitive> Callouts(Paper paper, double text, double first, IEnumerable<DetailCallout> callouts)
         {
@@ -85,8 +113,11 @@ namespace mbi.rebarx.ui.drawing
                 yield return new Polyline(callout.Entity, Math.Abs(dot - row) < 1e-9
                                               ? new[] { paper.P(callout.X, row), paper.P(text - LeaderShort, row) }
                                               : new[] { paper.P(callout.X, dot), paper.P(text - Bend, row), paper.P(text - LeaderShort, row) }, false, Leader);
-                yield return new Label(callout.Entity, paper.P(text, row), callout.Words, TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation);
-                row -= RowMm;
+                foreach (string line in callout.Words.Split('\n'))
+                {
+                    yield return new Label(callout.Entity, paper.P(text, row), line, TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation);
+                    row -= RowMm;
+                }
             }
         }
 
@@ -99,9 +130,8 @@ namespace mbi.rebarx.ui.drawing
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
-            foreach (CageZone zone in type.Zones.Where(z => z.Table == PileTables.Spiral && z.Marks != null && z.Marks.Count > 0))
+            foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                ScheduleBar bar = type.Bars.First(b => b.Mark == zone.Marks[0]);
                 double radius = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value, end = Math.Min(bar.To, to) + BarCutting.Tolerance;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
@@ -118,8 +148,25 @@ namespace mbi.rebarx.ui.drawing
                                                            bar.Bar / paper.Ratio * (isFront ? 1 : Helix.BackShare), SizeUnit.Paper)));
                     if (isFront) places.Add((-ends / paper.Ratio, -ends / paper.Ratio));
                 }
+                double dot = radius;
+                if (bar.To <= end)
+                {
+                    var last = Helix.LastPart(radius, bar.From, bar.To, pitch, type.Row.CageLength);
+                    if (last.Length > 0 && -last[0].Y >= from - BarCutting.Tolerance)
+                    {
+                        bool frontPart = last[0].X < 0;
+                        lines.Add(new Polyline(entity, last.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
+                                               new StrokeStyle(PileRoles.Spiral, frontPart ? LineKind.Solid : LineKind.Dashed,
+                                                               bar.Bar / paper.Ratio * (frontPart ? 1 : Helix.BackShare), SizeUnit.Paper)));
+                        if (places.Count == 0)
+                        {
+                            dot = last.Last().X;
+                            places.Add((-bar.To / paper.Ratio, -bar.To / paper.Ratio));
+                        }
+                    }
+                }
                 if (places.Count > 0)
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(zone.Marks, null, bar.Bar, type.ShapeReference, pitch, null), radius / paper.Ratio, places));
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null), dot / paper.Ratio, places));
             }
             return (lines, callouts);
         }
@@ -156,9 +203,12 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static List<(CageBar Bar, double X)> BarsAt(PileTypeSchedule type, double at)
         {
-            List<List<CageBar>> held = type.Lines.Select(line => line.Bars.FirstOrDefault(b => b.From <= at && at <= b.To)).Where(b => b != null)
-                                                 .GroupBy(b => b.Place).Select(here => here.ToList()).ToList();
-            return held.SelectMany((here, k) => SectionScene.Around(type, here, Math.PI / 2 - 2 * Math.PI * k / held.Count))
+            // Two different runs on a line can both reach cut-off. A stock splice within one run
+            // still counts once, even if both its pieces cross the section.
+            var bars = type.Lines.SelectMany(line => line.Bars.Where(b => b.From <= at && at <= b.To)
+                                                 .GroupBy(b => b.Run).Select(run => run.First()));
+            var held = SectionScene.PlacesAt(type, at, bars);
+            return held.SelectMany((here, k) => SectionScene.Around(type, here, type.Layout.AngleAt(at, k, held.Count)))
                        .Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
         }
 

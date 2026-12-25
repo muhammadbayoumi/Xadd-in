@@ -10,7 +10,7 @@ namespace mbi.rebarx.ui
 {
     /// <summary>
     /// The values RebarX's read views show in italics, which no table holds (#986; the concept, #508 -7748761179): each
-    /// zone's From–to, and a pile type's blank Cover, Bottom cover and Pile count. Each is worked out as the reading works it out
+    /// zone's From–to, and a pile type's blank Cover, Bottom cover, Pile count and CSL tube count. Each is worked out as the reading works it out
     /// (<see cref="PileInput"/>), by the same code, never a copy of it. The window and the gallery's samples both use these.
     /// </summary>
     internal static class RebarXDerived
@@ -48,8 +48,9 @@ namespace mbi.rebarx.ui
         /// <summary>
         /// Pile types' italic values: a blank Cover shows the Cover of Settings' row, as a type takes it; a blank Bottom cover
         /// shows Settings' Bottom cover, or 75 mm where that row's is blank too, as the core takes it (#1304); a blank Pile count
-        /// shows how many rows of Piles name the type, matched as the core matches marks (<see cref="PileMarks"/>). The covers
-        /// are Settings' values as they are, so they look inherited; the count is worked out, so it looks derived (#1377 Q1 A).
+        /// shows how many rows of Piles name the type, matched as the core matches marks (<see cref="PileMarks"/>); a blank CSL
+        /// tube count shows the core's count for the row's Diameter (#1132), where the build shows the column. The covers are
+        /// Settings' values as they are, so they look inherited; the counts are worked out, so they look derived (#1377 Q1 A).
         /// </summary>
         /// <param name="settings">Settings as read, or null where it was not read.</param>
         /// <param name="piles">Piles as read, or null where it was not read.</param>
@@ -65,7 +66,7 @@ namespace mbi.rebarx.ui
             else if (bottomCover.Kind != CellKind.Number) bottomCover = CellValue.Empty;
             Func<CellValue, CellValue> count = TypeCount(piles);
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
-            return new[]
+            var fallbacks = new List<BlankFallback>
             {
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, CoverDescription),
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover), row => bottomCover,
@@ -74,6 +75,19 @@ namespace mbi.rebarx.ui
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row => count(row[typeColumn]),
                                   PileCountDescription, FallbackKind.Derived),
             };
+            if (!RebarXTables.IsLeftOut(PileTables.Types, PileTables.CslTubes))
+            {
+                // By the core's own rule; none where the Diameter is blank, no number, or outside V-01's range.
+                string diameterColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Diameter);
+                fallbacks.Add(new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.CslTubes), row =>
+                {
+                    CellValue diameter = row[diameterColumn];
+                    return diameter.Kind == CellKind.Number && diameter.Number > 0 && diameter.Number <= PileTables.MaxDiameter
+                        ? CellValue.FromNumber(CslTubes.Count(diameter.Number, null))
+                        : CellValue.Empty;
+                }, TableEditorWords.Pending, FallbackKind.Derived));
+            }
+            return fallbacks;
         }
 
         /// <summary>

@@ -38,10 +38,12 @@ namespace mbi.platform.drawing
         /// <param name="textAt">Where the text is placed, hanging level over a leader from the middle of the line; null to stand it along the line, beside it.</param>
         /// <param name="role">The colour role of every part.</param>
         /// <param name="textSide">The side of the line the text stands on, up or down as the text reads. It is not used when <paramref name="textAt"/> is given.</param>
+        /// <param name="halo">Whether the text is drawn over a halo in the paper's colour, which hides what is under it. False for a text on a filled area with no line under it.</param>
         /// <exception cref="ArgumentException">The two points are the same, or so close that the dimension line has no two ends, or the text or the role is null, empty or white space.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of a point passes <see cref="Scene.MostCoordinate"/>, the offset is not finite or passes <see cref="Scene.MostCoordinate"/>, the size is out of range, or the unit or the text side is undefined.</exception>
         public Dimension(EntityRef entity, Point2 from, Point2 to, double offset, string text, double size, SizeUnit unit,
-                         Point2? textAt, string role, DimensionTextSide textSide = DimensionTextSide.Above)
+                         Point2? textAt, string role, DimensionTextSide textSide = DimensionTextSide.Above,
+                         bool halo = true)
             : base(entity, WorldBounds(from, to, offset, text, size, unit, textAt, role))
         {
             From = from;
@@ -53,6 +55,7 @@ namespace mbi.platform.drawing
             TextAt = textAt;
             Role = role;
             TextSide = Require.Defined(textSide, nameof(textSide));
+            Halo = halo;
         }
 
         /// <summary>The first of the two points the distance lies between.</summary>
@@ -84,6 +87,9 @@ namespace mbi.platform.drawing
         /// It is not used when <see cref="TextAt"/> is given.
         /// </summary>
         public DimensionTextSide TextSide { get; }
+
+        /// <summary>Whether the text is drawn over a halo in the paper's colour (<see cref="Label.Halo"/>).</summary>
+        public bool Halo { get; }
 
         /// <summary>The colour role of every part.</summary>
         public string Role { get; }
@@ -118,7 +124,7 @@ namespace mbi.platform.drawing
             double reach = DimensionLayout.OvershootDip * view.Dpi / 96 / Math.Min(view.Scale, view.ScaleUp);
             double far = Math.Max(Math.Max(Far(From), Far(To)), Math.Max(Far(ends.A), Far(ends.B)));
             if (far + reach > Scene.MostCoordinate) return new Primitive[0];
-            return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, TextSide, Role, view);
+            return DimensionLayout.Parts(Entity, From, To, Offset, Text, Size, Unit, TextAt, TextSide, Role, view, Halo);
         }
 
         private static double Far(Point2 point) => Math.Max(Math.Abs(point.X), Math.Abs(point.Y));

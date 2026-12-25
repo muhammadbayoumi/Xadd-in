@@ -99,7 +99,8 @@ namespace RebarX.UI.Tests
             Finding halfLap = Single(workbook, PileRules.LastBarHalfLap);
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", halfLap.Title);
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 10,500 to 12,000 mm (−129.4 kg a pile).", halfLap.Detail);
+                         + " H20 bars by 500 mm, so that it runs from 10,500 to 12,000 mm (−129.4 kg a pile)."
+                         + " With this change the cages are 12,000 and 7,500 mm long.", halfLap.Detail);
         }
 
         [Fact]
@@ -149,15 +150,17 @@ namespace RebarX.UI.Tests
             Finding h25 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-02 ");
             Assert.Equal("Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.", h25.Title);
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
-                         + " 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar.", h25.Detail);
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−101.3 kg a pile). Then the H20 bars on the"
+                         + " 10 lines that stop at zone 2's end run 12,500 mm, longer than one stock bar."
+                         + " With this change the cages are 12,000, 12,000 and 9,700 mm long.", h25.Detail);
 
             // The H20 bars that go on change size at 22,000 and run down a lap, to 13,200 mm; that lap raised 1,200 mm, all of
             // it, cuts them as one bar, and no run grows past a stock bar.
             Finding h20 = Single(workbook, PileRules.LastBarHalfLap, "Bar P1-04 ");
             Assert.Equal("Bar P1-04 adds only 1,200 mm: 1,200 of its 2,400 mm is lap.", h20.Title);
             Assert.Equal("The H20 bars run 13,200 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H18 bars by 1,200 mm, so that it runs from 20,800 to 22,000 mm (−35.1 kg a pile).", h20.Detail);
+                         + " H18 bars by 1,200 mm, so that it runs from 20,800 to 22,000 mm (−35.1 kg a pile)."
+                         + " With this change the cages are 12,000, 2,000, 12,000 and 9,200 mm long.", h20.Detail);
         }
 
         [Fact]
@@ -169,8 +172,9 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−126.4 kg a pile). Then the H20 bar on the"
-                         + " one line that stops at zone 2's end runs 12,500 mm, longer than one stock bar.", finding.Detail);
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−127.9 kg a pile). Then the H20 bar on the"
+                         + " one line that stops at zone 2's end runs 12,500 mm, longer than one stock bar."
+                         + " With this change the cages are 12,000, 12,000 and 9,700 mm long.", finding.Detail);
         }
 
         [Fact]
@@ -183,8 +187,9 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−70.2 kg a pile). Then the H20 bars on the"
-                         + " 20 lines that change size at zone 2's end run 12,500 mm, longer than one stock bar.", finding.Detail);
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−71.7 kg a pile). Then the H20 bars on the"
+                         + " 20 lines that change size at zone 2's end run 12,500 mm, longer than one stock bar."
+                         + " With this change the cages are 12,000, 12,000 and 9,700 mm long.", finding.Detail);
         }
 
         [Fact]
@@ -195,8 +200,9 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−70.2 kg a pile). Then the H20 bars on the"
-                         + " 20 lines that reach the bottom of the cage run 12,500 mm, longer than one stock bar.", finding.Detail);
+                         + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−71.7 kg a pile). Then the H20 bars on the"
+                         + " 20 lines that reach the bottom of the cage run 12,500 mm, longer than one stock bar."
+                         + " With this change the cages are 12,000, 12,000 and 1,700 mm long.", finding.Detail);
         }
 
         [Fact]
@@ -208,7 +214,8 @@ namespace RebarX.UI.Tests
                                      PileRules.LastBarHalfLap, "Bar P1-02 ");
 
             Assert.Equal("The H16 bars run 12,560 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
-                         + " H32 bars by 575 mm, so that it runs from 9,425 to 11,345 mm (+24.1 kg a pile).", finding.Detail);
+                         + " H32 bars by 575 mm, so that it runs from 9,425 to 11,345 mm (+21.1 kg a pile)."
+                         + " With this change the cages are 11,985, 12,000 and 10,495 mm long.", finding.Detail);
         }
 
         [Fact]
@@ -309,7 +316,8 @@ namespace RebarX.UI.Tests
 
             Assert.Equal("The H25 bars run 12,500 mm with 12,000 mm stock bars. To cut them as one bar, raise their lap with the"
                          + " H20 bars by 500 mm, so that it runs from 9,500 to 11,000 mm (−99.8 kg a pile). Then the H20 bars on the"
-                         + " 10 lines that change size at zone 2's end run 23,100 mm, cut from three stock bars instead of two.",
+                         + " 10 lines that change size at zone 2's end run 23,100 mm, cut from three stock bars instead of two."
+                         + " With this change the cages are 12,000, 12,000, 12,000 and 4,900 mm long.",
                          finding.Detail);
         }
 
@@ -457,6 +465,15 @@ namespace RebarX.UI.Tests
             return (Issue)make.Invoke(new object[] { PileRules.LastBarHalfLap, IssueSeverity.Info, null, null, data });
         }
 
+        /// <summary>K-04 gives the cage lengths after the suggested rise, even if the joint stays in place (#1222).</summary>
+        [Fact]
+        public void A_raised_lap_gives_the_cages_it_would_make()
+        {
+            Assert.True(IssueWords.TryWord(HalfLap(CuttingKeys.Cages, "2", CuttingKeys.Cage(1), "12000", CuttingKeys.Cage(2), "8500"),
+                                           BarShapeReference.Bs8666Of2005, out _, out string detail));
+            Assert.EndsWith("(−99.8 kg a pile). With this change the cages are 12,000 and 8,500 mm long.", detail);
+        }
+
         /// <summary>
         /// Z-01 in the owner's words (#1769 -7989192499, concept v26's sentence): what the type's zones of that kind cover, of
         /// its cage, in metres to the millimetre. The first case is the owner's own.
@@ -464,7 +481,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData(PileTables.Longitudinal, 32000, 21700, "Longitudinal zones cover 21.7 m of the 32 m cage.")]
         [InlineData(PileTables.Longitudinal, 21705, 21700, "Longitudinal zones cover 21.7 m of the 21.705 m cage.")]
-        [InlineData(PileTables.Longitudinal, 18000, 20000, "Longitudinal zones cover 20 m of the 18 m cage.")]
+        [InlineData(PileTables.Longitudinal, 18000, 20000, "P1's longitudinal zones add up to 20,000 mm, but its cage is 18,000 mm long.")]
         [InlineData(PileTables.Spiral, 18000, 3000, "Spiral zones cover 3 m of the 18 m cage.")]
         [InlineData(PileTables.Rings, 18000, 17500, "Ring zones cover 17.5 m of the 18 m cage.")]
         public void Zones_that_do_not_cover_the_cage_say_what_they_cover(string table, double cage, double length, string title)
@@ -472,21 +489,68 @@ namespace RebarX.UI.Tests
             Finding finding = Single(Covering(cage, table, length), PileRules.ZonesDoNotCover, title.Substring(0, 5));
 
             Assert.Equal(title, finding.Title);
-            Assert.True(string.IsNullOrEmpty(finding.Detail));
-            Assert.Equal(Severity.Error, finding.Severity);
+            string difference = Math.Abs(length - cage).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.Contains(difference + (length > cage ? " mm past" : " mm short of") + " the cage bottom.", finding.Detail);
+            Assert.Contains("Either length could be wrong. Check Cage length in Pile types and Length in ", finding.Detail);
+            Assert.Equal(Severity.Warning, finding.Severity);
             // The words do not name the rule, so the Issues list's place line does.
             Assert.Equal("Z-01", RebarXIssuesTab.RuleShown(finding));
         }
 
         [Fact]
-        public void Each_zone_past_the_cage_says_all_the_zones_cover()
+        public void ZoneWarning_keeps_different_toe_overruns_separate_for_equal_zone_lengths()
+        {
+            var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, "From top")),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 19000, 12, 25)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)));
+            var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == PileRules.ZonesDoNotCover).ToList();
+            Assert.Equal(2, warnings.Count);
+            Assert.Contains(warnings, f => f.Title.Contains("longitudinal") && f.Detail.Contains("extend 1,000 mm past the toe"));
+            Assert.Contains(warnings, f => f.Title.Contains("ring zones") && f.Detail.Contains("extend 75 mm past the toe"));
+        }
+
+        [Fact]
+        public void ZoneWarning_submillimetre_shortfall_keeps_the_correction()
+        {
+            var finding = Single(Covering(9000, PileTables.Longitudinal, 8999.75), PileRules.ZonesDoNotCover, "P1's longitudinal");
+            Assert.Contains("8,999.75 mm", finding.Title);
+            Assert.Contains("0.25 mm short", finding.Detail);
+            Assert.Contains("Length in Longitudinal zones", finding.Detail);
+        }
+
+        [Fact]
+        public void The_zones_past_the_cage_are_one_finding_on_each_of_their_cells()
         {
             TableSnapshot zones = Sheet.Read(RebarXTables.LongitudinalZones,
                 Sheet.Row("P1", 1, 10000, 20, 25), Sheet.Row("P1", 2, 9000, 20, 25), Sheet.Row("P1", 3, 1000, 20, 25));
 
-            Assert.Equal(new[] { "Longitudinal zones cover 20 m of the 18 m cage.", "Longitudinal zones cover 20 m of the 18 m cage." },
-                         RebarXFindings.Of(Example.Workbook(zones), CancellationToken.None).Findings
-                                       .Where(f => f.RuleId == PileRules.ZonesDoNotCover).Select(f => f.Title));
+            Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
+            Assert.Equal("P1's longitudinal zones add up to 20,000 mm, but its cage is 18,000 mm long.", finding.Title);
+            Assert.Equal(3, finding.Subjects.Count);   // the Lengths of zones 2 and 3, and the cage's
+        }
+
+        [Fact]
+        public void Zone_kinds_past_the_cage_by_one_total_are_one_finding_and_another_total_its_own()
+        {
+            // A cage typed 9 for 9,000 (case 13), then with rings to 8,000 alone.
+            TableSnapshot[] Of(double rings) => new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 9, null)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, rings, 20, 2000)),
+            };
+            Finding all = Single(Example.Workbook(Of(9000)), PileRules.ZonesDoNotCover);
+            Assert.Equal("P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long.", all.Title);
+            Assert.Equal("RebarX kept the zone lengths as entered, ending 8,991 mm past the cage bottom. Either length could be wrong. Check Cage length in Pile types and Length in Longitudinal zones, Spiral zones and Ring zones.", all.Detail);
+            Assert.Equal(4, all.Subjects.Count);
+
+            Assert.Equal(new[]
+            {
+                "P1's longitudinal and spiral zones add up to 9,000 mm, but its cage is 9 mm long.",
+                "P1's ring zones add up to 8,000 mm, but its cage is 9 mm long.",
+            }, RebarXFindings.Of(Example.Workbook(Of(8000)), CancellationToken.None).Findings
+                             .Where(f => f.RuleId == PileRules.ZonesDoNotCover).Select(f => f.Title));
         }
 
         [Fact]
@@ -509,8 +573,9 @@ namespace RebarX.UI.Tests
 
             Finding finding = Single(Example.Workbook(zones), PileRules.ZonesDoNotCover);
 
-            Assert.Equal("Longitudinal zones cover 20.5 m of the 18 m cage.", finding.Title);
-            Assert.True(string.IsNullOrEmpty(finding.Detail));
+            Assert.Equal("P1's longitudinal zones add up to 20,500 mm, but its cage is 18,000 mm long.", finding.Title);
+            Assert.StartsWith("RebarX kept the zone lengths as entered, ending 2,500 mm past the cage bottom.", finding.Detail);
+            Assert.Equal(finding.Detail.IndexOf("RebarX kept", StringComparison.Ordinal), finding.Detail.LastIndexOf("RebarX kept", StringComparison.Ordinal));
         }
 
         [Fact]
@@ -554,18 +619,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Every_other_issue_keeps_its_rule_id_and_data()
+        public void An_issue_without_the_data_its_words_need_has_none()
         {
-            // A type with no pile: the core's P-03, an Info, which has no words yet (#296).
-            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
-                                                         Sheet.Read(RebarXTables.Piles));
-            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutPiles);
+            // K-04 with a length that is no number: the summary then writes its rule id and data (BbsSummaryTests).
+            Issue issue = HalfLap(CuttingKeys.Length, "long");
 
             Assert.False(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out string detail));
             Assert.Null(title);
             Assert.Null(detail);
             Assert.False(IssueWords.TryWord(null, BarShapeReference.Bs8666Of2005, out title, out detail));
-            Assert.Equal("P-03 Info (type P1)", Single(workbook, PileRules.TypeWithoutPiles).Title);
         }
 
         // The window reads neither grade until #1132, so the findings are taken from the core and worded here (#1527, #1800).
@@ -584,7 +646,7 @@ namespace RebarX.UI.Tests
                     "The blank laps are those of f'c 32 MPa. Type a pair, such as C30/37, to give the cylinder's.")]
         public void A_grade_the_blank_laps_could_not_take_as_typed_has_words(string steel, string concrete, string title, string detail)
         {
-            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),
+            var project = new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: Example.AnyCage),
                                           new PileTypeRow[0], new LongitudinalZoneRow[0], new SpiralZoneRow[0], new RingZoneRow[0], new PileRow[0]);
             Issue issue = Assert.Single(PileSchedule.Build(project).Issues);
 
@@ -599,7 +661,7 @@ namespace RebarX.UI.Tests
                              + "Use longer stock, smaller bars or pairs.")]
         public void A_bundle_of_three_s_short_lap_has_words_with_what_to_do(string steel, string expected)
         {
-            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel),
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, bundleLapStagger: BundleLapStagger.OneLap, steelGrade: steel, maxLiftedCageLength: Example.AnyCage),
                                           new[] { new PileTypeRow(0, "P1", 1200, null, 20000, 1) },
                                           new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 24, 32, 3) },
                                           new[] { new SpiralZoneRow(0, "P1", 0, 20000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);

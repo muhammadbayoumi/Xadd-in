@@ -15,22 +15,26 @@ namespace mbi.rebarx.ui.results
     /// with its bar-shapes reference's letter, H25 under BS 8666 (#1386). K-04's line goes on with its suggestion, where the
     /// core gives one (<see cref="Suggestion"/>). K-07 to K-09, on the project's steel and concrete grades, have words too
     /// (#1527, #1800), and so has K-10, on a bundle of three's lap (#1580). Z-01, the zones that do not cover their cage, has
-    /// the owner's sentence (#1769 -7989192499), the one concept v26 shows. Every other issue keeps its rule id and data
-    /// (<see cref="BbsSummary.Item"/>).
+    /// the owner's sentence (#1769 -7989192499), the one concept v26 shows. So have the rules that warn and let the drawing go
+    /// on, or stop it where bars run into each other (#1839; <see cref="FindingWords"/>), and those on piles,
+    /// caps and bundles (#1851; <see cref="PileWords"/>). An issue whose words fail keeps its rule id
+    /// and data (<see cref="BbsSummary.Item"/>).
     /// </summary>
     internal static class IssueWords
     {
         /// <summary>
         /// The issue's title and line, when its rule has words. An issue whose data lacks a value the words need, or holds a
         /// number that does not read, has none, and keeps its rule id and data. Z-01's words need the project the issue is of.
+        /// <paramref name="drawn"/> tells whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.
         /// </summary>
         internal static bool TryWord(Issue issue, BarShapeReference reference, out string title, out string detail,
-                                     PileProject project = null)
+                                     PileProject project = null, Func<string, bool> drawn = null)
         {
             title = null;
             detail = null;
             if (issue == null) return false;
             var data = new Reader(issue);
+            bool autoProjection = project != null && double.IsNaN(project.Preferences.Projection);
             switch (issue.RuleId)
             {
                 case PileRules.LastBarHalfLap:
@@ -72,12 +76,34 @@ namespace mbi.rebarx.ui.results
                     detail = Run(data, reference);
                     break;
                 case PileRules.ZonesDoNotCover:
+                    if (Past(issue, project, out double total, out double whole))
+                    {
+                        title = FindingWords.PastTitle(data.Text("type"), new[] { data.Text("role") }, total, whole);
+                        detail = FindingWords.ZoneDifference(data, total, whole, data.Text("role"));
+                        break;
+                    }
                     title = Covered(data, project);
+                    if (title == null) goto default;
+                    detail = FindingWords.ZoneDifference(data, data.Number("from"), data.Number("to"), data.Text("role"));
+                    break;
+                case PileRules.AutomaticProjection:
+                    title = data.Text("type") + " uses " + data.Mm("length") + " mm above cut-off for " + data.Mm("bar") + " mm bars.";
+                    detail = (data.Has("available") ? "The thinnest cap has only " + data.Mm("available")
+                              + " mm above cut-off. Check the bar end and top cover. " : "")
+                             + "Blank Bar projection uses ACI 318-25 tension Ld with fy " + data.Strength(GradeKeys.Steel)
+                             + " MPa and f'c " + data.Strength(GradeKeys.Concrete)
+                             + " MPa. Check the cap concrete, cover and spacing. This assumes straight uncoated vertical bars in normal-weight concrete and the pile head layout.";
                     break;
                 case PileRules.SteelGradeUnknown:
                     title = "RebarX has no laps for steel grade " + data.Text(GradeKeys.Grade) + ".";
                     detail = "The blank laps are those of fy " + data.Strength(GradeKeys.Steel) + ". Type the laps, or a grade such as "
                              + PilePreferences.DefaultSteelGrade + ".";
+                    if (autoProjection)
+                    {
+                        title = "RebarX cannot read steel grade " + data.Text(GradeKeys.Grade) + ".";
+                        detail = "Automatic development length and any blank laps use fy " + data.Strength(GradeKeys.Steel)
+                                 + " MPa. Check Steel grade in Settings.";
+                    }
                     break;
                 case PileRules.ConcreteGradeUnusable:
                     if (data.Text(GradeKeys.Problem) == GradeKeys.Unread)
@@ -85,16 +111,18 @@ namespace mbi.rebarx.ui.results
                         title = "RebarX cannot read concrete grade " + data.Text(GradeKeys.Grade) + ".";
                         detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
                                  + " MPa. Type the laps, or a grade such as C30/37.";
+                        if (autoProjection) detail = "Automatic development length and any blank laps use f'c "
+                                                     + data.Strength(GradeKeys.Concrete) + " MPa. Check Concrete grade in Settings.";
                         break;
                     }
                     title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is f'c " + data.Strength(GradeKeys.Concrete) + " MPa, under ACI 318-25's least, "
                             + data.Strength(GradeKeys.Least) + ".";
-                    detail = "The blank laps are worked out for it." + (data.Text(GradeKeys.Cube) == "true"
+                    detail = (autoProjection ? "Automatic development length and any blank laps use this strength." : "The blank laps are worked out for it.") + (data.Text(GradeKeys.Cube) == "true"
                              ? " One number is read as a cube's strength; type a pair, such as C20/25, to give the cylinder's." : "");
                     break;
                 case PileRules.ConcreteGradeAsCube:
                     title = "Concrete grade " + data.Text(GradeKeys.Grade) + " is read as a cube's strength.";
-                    detail = "The blank laps are those of f'c " + data.Strength(GradeKeys.Concrete)
+                    detail = (autoProjection ? "Automatic development length and any blank laps use f'c " : "The blank laps are those of f'c ") + data.Strength(GradeKeys.Concrete)
                              + " MPa. Type a pair, such as C30/37, to give the cylinder's.";
                     break;
                 case PileRules.BundleLapShort:
@@ -110,7 +138,8 @@ namespace mbi.rebarx.ui.results
                     break;
                 }
                 default:
-                    return false;
+                    if (!FindingWords.TryWord(issue, data, out title, out detail) && !PileWords.TryWord(issue, data, project, drawn ?? (type => true), out title, out detail)) return false;
+                    break;
             }
             if (data.Failed)
             {
@@ -124,33 +153,45 @@ namespace mbi.rebarx.ui.results
         /// <summary>
         /// Z-01's sentence: how far down the type's zones of the issue's kind reach, of its cage, in metres to the millimetre
         /// (#1769 -7989192499). Zones run from the top with no gap (each starts where the last ends), so their reach is what
-        /// they cover. It fails for what the sentence would tell wrongly: a gap or an overlap between two zones, a type the
-        /// project does not hold once, and a difference under a millimetre.
+        /// they cover. It is null for what the sentence would tell wrongly: a gap or an overlap between two zones, a type the
+        /// project does not hold once. Use millimetres if the lengths round to the same value in metres.
         /// </summary>
         private static string Covered(Reader data, PileProject project)
         {
-            string role = data.Text("role"), problem = data.Text("problem"), mark = PileMarks.Normalize(data.Text("type"));
-            string kind = null;
-            IEnumerable<PileZoneRow> zones = null;
-            if (project != null && role == "longitudinal") { kind = "Longitudinal"; zones = project.Longitudinal; }
-            else if (project != null && role == "spiral") { kind = "Spiral"; zones = project.Spiral; }
-            else if (project != null && role == "ring") { kind = "Ring"; zones = project.Rings; }
+            string role = data.Text("role");
+            if (data.Text("problem") != "uncovered" || !Reach(data.Text("type"), role, project, out double reach, out double cage)) return null;
+            string covered = Metres(reach), whole = Metres(cage);
+            if (reach >= cage || !data.Same("to", cage)) return null;
+            if (covered == whole) return FindingWords.PastTitle(data.Text("type"), new[] { role }, reach, cage);
+            return (role == "longitudinal" ? "Longitudinal" : role == "spiral" ? "Spiral" : "Ring") + " zones cover " + covered + " m of the " + whole + " m cage.";
+        }
+
+        /// <summary>
+        /// Whether a Z-01 says that a type's zones of one kind add up to more than its cage, and the two lengths, mm (#1839). It
+        /// is false where they read the same to the millimetre, and for a type the project does not hold once.
+        /// </summary>
+        internal static bool Past(Issue issue, PileProject project, out double total, out double cage)
+        {
+            total = cage = 0;
+            return issue.RuleId == PileRules.ZonesDoNotCover
+                   && issue.Data.TryGetValue("problem", out string problem) && problem == "beyond"
+                   && issue.Data.TryGetValue("type", out string type) && issue.Data.TryGetValue("role", out string role)
+                   && Reach(type, role, project, out total, out cage) && total > cage && Metres(total) != Metres(cage);
+        }
+
+        // How far down a type's zones of one kind reach, and its cage length, mm.
+        private static bool Reach(string type, string role, PileProject project, out double reach, out double cage)
+        {
+            reach = cage = 0;
+            string mark = PileMarks.Normalize(type);
+            IEnumerable<PileZoneRow> zones = project == null ? null : role == "longitudinal" ? project.Longitudinal
+                : role == "spiral" ? project.Spiral : role == "ring" ? (IEnumerable<PileZoneRow>)project.Rings : null;
             List<PileTypeRow> types = project?.Types.Where(t => PileMarks.Comparer.Equals(PileMarks.Normalize(t.Mark), mark)).ToList();
             List<double> reaches = zones?.Where(z => PileMarks.Comparer.Equals(PileMarks.Normalize(z.Type), mark)).Select(z => z.To).ToList();
-            if (kind == null || types.Count != 1 || reaches.Count == 0)
-            {
-                data.Fail();
-                return null;
-            }
-            double cage = types[0].CageLength, reach = reaches.Max();
-            string covered = Metres(reach), whole = Metres(cage);
-            bool told = problem == "beyond" ? reach > cage : problem == "uncovered" && reach < cage && data.Same("to", cage);
-            if (!told || covered == whole)
-            {
-                data.Fail();
-                return null;
-            }
-            return kind + " zones cover " + covered + " m of the " + whole + " m cage.";
+            if (reaches == null || types.Count != 1 || reaches.Count == 0) return false;
+            cage = types[0].CageLength;
+            reach = reaches.Max();
+            return true;
         }
 
         /// <summary>A length in mm as metres, to the millimetre: 21.7.</summary>
@@ -173,7 +214,8 @@ namespace mbi.rebarx.ui.results
         /// -7958877657). The owner confirmed the words for #1447's two runs (-7965998991), then those for a run cut as more
         /// than one bar, "To cut them as two bars", and for a run two stock bars or more held, "cut from three stock bars
         /// instead of two" (#1595's review, -7979059092); the words for one line, and for lines that change size or reach the
-        /// bottom, are the session's own. None without the core's.
+        /// bottom, are the session's own. None without the core's. In a
+        /// pile made in more than one cage it gives the resulting lengths whether or not the joint moves (#1222).
         /// </summary>
         private static string Suggestion(Reader data, BarShapeReference reference)
         {
@@ -217,6 +259,9 @@ namespace mbi.rebarx.ui.results
                              + (held == 1 ? "longer than one stock bar"
                                           : "cut from " + Spelled(cut) + " stock bars instead of " + Spelled(held)) + ".");
             }
+            if (data.Has(CuttingKeys.Cages))
+                words.Append(" With this change the cages are "
+                             + And(Enumerable.Range(1, data.Count(CuttingKeys.Cages)).Select(j => data.Mm(CuttingKeys.Cage(j))).ToList()) + " mm long.");
             return words.ToString();
         }
 
@@ -233,14 +278,14 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>Parts joined as a sentence lists them: "a", "a and b", "a, b and c".</summary>
-        private static string And(IList<string> parts)
+        internal static string And(IList<string> parts)
         {
             if (parts.Count < 2) return string.Concat(parts);
             return string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[parts.Count - 1];
         }
 
         /// <summary>An issue's data, read for words: a value it lacks, or a number that does not read, fails the words.</summary>
-        private sealed class Reader
+        internal sealed class Reader
         {
             private readonly Issue _issue;
 
@@ -308,6 +353,15 @@ namespace mbi.rebarx.ui.results
                 double value = Number(key);
                 if (Failed || value != Math.Floor(value) || value > int.MaxValue) Failed = true;
                 return Failed ? 0 : (int)value;
+            }
+
+            /// <summary>A number that may be blank (NaN) or without end, as a value typed wrong can be.</summary>
+            internal double Any(string key)
+            {
+                double value;
+                if (double.TryParse(Text(key), NumberStyles.Float, CultureInfo.InvariantCulture, out value)) return value;
+                Failed = true;
+                return 0;
             }
 
             /// <summary>Whether the value is this number, as the core wrote it.</summary>

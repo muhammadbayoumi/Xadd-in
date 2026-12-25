@@ -98,6 +98,50 @@ namespace mbi.rebarx.ui
         public const string DefaultBarSizes = "8, 10, 12, 16, 20, 25, 32, 40";
 
         /// <summary>
+        /// The one switch over #1132's inputs that no output reads yet (the owner's answer of 2026-12-23, «Developer build first
+        /// (Recommended)», #1132 -7983077358): a Developer build shows them, and a release leaves their columns out of the
+        /// tables, the window and the reading. The first output that reads them removes the switch and <see cref="Unread"/>.
+        /// Steel grade and Concrete grade are not under it: the blank laps read both (#1132 -7987883567). The build decides it;
+        /// <see cref="UnreadInputsSwitch"/> set before RebarX is first used decides in its place, for the tests of both sides.
+        /// </summary>
+        internal static readonly bool ShowsUnreadInputs =
+            AppContext.TryGetSwitch(UnreadInputsSwitch, out bool shows) ? shows : ShowsUnreadInputsByBuild;
+
+        /// <summary>The AppContext switch that stands in for the build's answer (<see cref="ShowsUnreadInputs"/>).</summary>
+        internal const string UnreadInputsSwitch = "mbi.rebarx.UnreadInputs";
+
+        /// <summary>What the build itself says: a Developer (Debug) build shows the unread inputs, a release does not.</summary>
+#if DEBUG
+        internal const bool ShowsUnreadInputsByBuild = true;
+#else
+        internal const bool ShowsUnreadInputsByBuild = false;
+#endif
+
+        // The inputs under the switch, by table: sixteen of #1132's eighteen.
+        private static readonly Dictionary<string, HashSet<string>> Unread = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+        {
+            [PileTables.Settings] = new HashSet<string>(StringComparer.Ordinal)
+            {
+                PileTables.CslTubeDiameter, PileTables.CslAboveCutOff, PileTables.SpacerFewest, PileTables.SpacerSpacing,
+                PileTables.OverCasting, PileTables.PositionTolerance, PileTables.VerticalityTolerance, PileTables.Slump,
+                PileTables.ConcreteMethod, PileTables.ConcreteTests, PileTables.TestPileTitle, PileTables.SettingOutPiles,
+                PileTables.CoordinateGrid,
+            },
+            [PileTables.Types] = new HashSet<string>(StringComparer.Ordinal) { PileTables.CslTubes, PileTables.TestPile },
+            [PileTables.Piles] = new HashSet<string>(StringComparer.Ordinal) { PileTables.Platform },
+        };
+
+        /// <summary>
+        /// Whether this build leaves the column out (<see cref="ShowsUnreadInputs"/>). Such a column has no header here
+        /// (<see cref="HeaderOf"/> throws), so whatever names one asks this first; the reading takes it as blank.
+        /// </summary>
+        internal static bool IsLeftOut(string table, string column)
+        {
+            HashSet<string> unread;
+            return !ShowsUnreadInputs && table != null && column != null && Unread.TryGetValue(table, out unread) && unread.Contains(column);
+        }
+
+        /// <summary>
         /// The number formats the input tables' page draws (<c>shown</c> in its template.html): a pile's coordinates in
         /// metres to three decimals, its levels to two. Every other column keeps Excel's General.
         /// </summary>
@@ -120,6 +164,8 @@ namespace mbi.rebarx.ui
                 [PileTables.LapRing] = ("Ring lap", BarDiameters),
                 [PileTables.Projection] = ("Bar projection", BarDiameters),
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
+                [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
+                [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
                 [PileTables.Cover] = ("Cover", Millimetres),
@@ -160,14 +206,36 @@ namespace mbi.rebarx.ui
                 [PileTables.Checked] = ("Checked", null),
                 [PileTables.Approved] = ("Approved", null),
                 [PileTables.Document] = ("Document no.", null),
+                // #1132's inputs, in the words the owner confirmed («As drawn (Recommended)», -7983077358).
+                [PileTables.CslTubeDiameter] = ("CSL tube diameter", Millimetres),
+                [PileTables.CslAboveCutOff] = ("CSL tube projection", Millimetres),
+                [PileTables.SpacerFewest] = ("Minimum spacers per level", null),
+                [PileTables.SpacerSpacing] = ("Maximum spacer level spacing", Millimetres),
+                [PileTables.OverCasting] = ("Over-casting", Millimetres),
+                [PileTables.PositionTolerance] = ("Position tolerance", Millimetres),
+                [PileTables.VerticalityTolerance] = ("Verticality tolerance", OneIn),
+                [PileTables.ConcreteGrade] = ("Concrete grade", null),
+                [PileTables.Slump] = ("Slump", null),
+                [PileTables.ConcreteMethod] = ("Piling method", null),
+                [PileTables.ConcreteTests] = ("Pile tests", null),
+                [PileTables.SteelGrade] = ("Steel grade", null),
+                [PileTables.CslTubes] = ("CSL tube count", null),
+                [PileTables.Platform] = ("Platform", Metres),
             };
+
+        /// <summary>The verticality tolerance's unit: the N of 1:N.</summary>
+        private const string OneIn = "1:N";
+
+        private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         /// <summary>Each unit in the description line's units sentence (the input tables' page).</summary>
         private static readonly Dictionary<string, string> UnitWords = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [Millimetres] = "millimetres",
-            [BarDiameters] = "laps and the projection in bar diameters (d)",
+            [BarDiameters] = "laps in bar diameters (d), bar projection in d or mm",
             [Metres] = "metres",
+            [OneIn] = "1:N for the verticality tolerance, typed as N: " + Whole(PilePreferences.DefaultVerticalityTolerance)
+                      + " for 1:" + Whole(PilePreferences.DefaultVerticalityTolerance),
         };
 
         private static readonly Dictionary<string, Table> ByName = new Dictionary<string, Table>(StringComparer.Ordinal);
@@ -181,10 +249,17 @@ namespace mbi.rebarx.ui
             Settings = Add(PileTables.Settings, "The project's values, one row. A pile type takes its " + Header(PileTables.Cover)
                                                       + " and " + Header(PileTables.BottomCover) + " unless it gives its own; a blank "
                                                       + Header(PileTables.BottomCover) + " is 75 mm, the side cover's default. The longitudinal bars that reach the cut-off run "
-                                                      + Header(PileTables.Projection) + " above it, into the pile cap; a blank one runs none. Every pile's head enters its cap by the "
+                                                      + Header(PileTables.Projection) + " above it, into the pile cap. Blank uses ACI 318-25 tension development length. Enter 0 for none. Every pile's head enters its cap by the "
                                                       + Header(PileTables.Embedment) + "; a blank one by none. The drawing sheets' title block prints "
                                                       + Header(ProjectName) + ", " + Header(DrawnBy) + ", " + Header(CheckedBy) + " and "
-                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes.",
+                                                      + Header(ApprovedBy) + ". Each line of " + Header(Notes) + " prints as one note under the sheet's own notes."
+                                                      + (!ShowsUnreadInputs ? string.Empty :
+                                                         " The CSL tubes run " + Header(PileTables.CslAboveCutOff) + " above the cut-off, and the concrete is cast "
+                                                         + Header(PileTables.OverCasting) + " above it. A blank " + Header(PileTables.CslTubeDiameter) + ", "
+                                                         + Header(PileTables.CslAboveCutOff) + ", " + Header(PileTables.SpacerFewest) + ", "
+                                                         + Header(PileTables.SpacerSpacing) + ", " + Header(PileTables.OverCasting) + ", "
+                                                         + Header(PileTables.PositionTolerance) + " or " + Header(PileTables.VerticalityTolerance)
+                                                         + " takes the value a new project starts with."),
                            new Column[]
             {
                 Number(PileTables.StockLength, CellValue.FromNumber(PilePreferences.DefaultStockLength)),
@@ -208,16 +283,19 @@ namespace mbi.rebarx.ui
                 Option<KeyPlanPiles>(PileTables.KeyPlanPiles),
                 // A new project starts with 40 bar diameters, the example the owner approved (#788 item 3, «اوافق على الموصى»
                 // on #660 issuecomment-7834487602); the engineer types the project's own, or clears it.
-                Number(PileTables.Projection, CellValue.FromNumber(PilePreferences.DefaultProjection), required: false),
+                new Column(PileTables.Projection,
+                    new ColumnSpec(Header(PileTables.Projection), ColumnType.Number, required: false, unit: BarDiameters,
+                        nonNumericWarning: "Enter a number only for Bar projection. Choose d or mm in Bar projection unit. Text stored in the worksheet gives no projection (0 mm)."),
+                    CellValue.FromNumber(PilePreferences.DefaultProjection)),
                 // A new project starts with 100 mm, the owner's answer after the CRSI pile caps guide (#1635 -7967481323).
                 Number(PileTables.Embedment, CellValue.FromNumber(PilePreferences.DefaultEmbedment), required: false),
                 // The drawing sheet's values (#755, #681), typed once for the project, all blank to start; the rest of the sheet's
                 // values are #1106's (its blocks, -7891703007).
-                Text(ProjectName),
+                Text(ProjectName, longText: true),
                 Text(DrawnBy),
                 Text(CheckedBy),
                 Text(ApprovedBy),
-                Text(Notes),
+                Text(Notes, longText: true, lines: true),
                 // The project's bar sizes (#1301, part a): a list separated by commas, which starts with BS 4449's preferred
                 // sizes, each entry checked by V-01 (CheckBarSizes). Appended last, so every column before it keeps its place.
                 Text(BarSizes, CellValue.FromText(DefaultBarSizes), CheckBarSizes),
@@ -234,11 +312,38 @@ namespace mbi.rebarx.ui
                 // How far apart the laps of a bundle's bars are (#1501), in the words of the owner's decision (#1494
                 // -7955087371). Appended last, so every column before it keeps its place.
                 Option<BundleLapStagger>(PileTables.BundleLapStagger, StaggerName, header: "Stagger of the laps in a bundle"),
+                // #1132's inputs, in the core's order, appended last, so every column before them keeps its place. A number
+                // starts with the core's default, which a blank one takes too; the switch leaves all but the grades out of a
+                // release (ShowsUnreadInputs).
+                Number(PileTables.CslTubeDiameter, CellValue.FromNumber(CslTubes.DefaultTubeDiameter), required: false),
+                Number(PileTables.CslAboveCutOff, CellValue.FromNumber(CslTubes.DefaultAboveCutOff), required: false),
+                Number(PileTables.SpacerFewest, CellValue.FromNumber(Spacers.DefaultFewestPerLevel), required: false),
+                Number(PileTables.SpacerSpacing, CellValue.FromNumber(Spacers.DefaultLevelSpacing), required: false),
+                Number(PileTables.OverCasting, CellValue.FromNumber(PileLevels.DefaultOverCasting), required: false),
+                Number(PileTables.PositionTolerance, CellValue.FromNumber(PilePreferences.DefaultPositionTolerance), required: false),
+                Number(PileTables.VerticalityTolerance, CellValue.FromNumber(PilePreferences.DefaultVerticalityTolerance), required: false),
+                Text(PileTables.ConcreteGrade),
+                Text(PileTables.Slump),
+                Text(PileTables.ConcreteMethod),
+                Text(PileTables.ConcreteTests, longText: true),
+                Text(PileTables.SteelGrade, CellValue.FromText(PilePreferences.DefaultSteelGrade)),
+                Option<TestPileTitle>(PileTables.TestPileTitle, TestPileTitleName),
+                Option<SettingOutPiles>(PileTables.SettingOutPiles, header: "Setting-out piles"),
+                Option<CoordinateGrid>(PileTables.CoordinateGrid, CoordinateGrids.Name),
+                Option<ProjectionUnit>(PileTables.ProjectionUnit, u => u == ProjectionUnit.Millimetres ? Millimetres : BarDiameters,
+                                       header: "Bar projection unit"),
+                Number(PileTables.MaxAggregateSize, required: false),
+                Flag(PileTables.ShowLapSections, PilePreferences.DefaultShowLapSections),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "
                                               + Header(PileTables.Cover) + " or " + Header(PileTables.BottomCover) + " takes the one in Settings; a blank " + Header(PileTables.PileCount)
-                                              + " is counted from Piles.", new[]
+                                              + " is counted from Piles."
+                                              + (!ShowsUnreadInputs ? string.Empty :
+                                                 " A blank " + Header(PileTables.CslTubes) + " takes one tube per " + Whole(CslTubes.MillimetresPerTube)
+                                                 + " mm of the " + Header(PileTables.Diameter) + ", at least " + Whole(CslTubes.Fewest) + " and at most "
+                                                 + Whole(CslTubes.Most) + "; a typed count is 0 (none) to " + Whole(PileTables.MaxCslTubes) + ". "
+                                                 + Words(PileTables.TestPile) + " Yes marks a type whose piles are test piles."), new[]
             {
                 Mark(PileTables.Type),
                 Number(PileTables.Diameter),
@@ -246,6 +351,8 @@ namespace mbi.rebarx.ui
                 Number(PileTables.CageLength),
                 Number(PileTables.PileCount, required: false),
                 Number(PileTables.BottomCover, required: false),     // #1304, appended last
+                Number(PileTables.CslTubes, required: false),        // #1132, appended last, with Test pile
+                Option<TestPile>(PileTables.TestPile),
             }, PileTables.Type);
 
             // How many of a zone's bars stand side by side as one bundle (#1501, the owner's «A · حزم بوصلات متخالفة (موصى به)»,
@@ -264,7 +371,10 @@ namespace mbi.rebarx.ui
                             ZoneColumns(Number(PileTables.Bar), Number(PileTables.Spacing)), PileTables.Type, Zone);
 
             Piles = Add(PileTables.Piles, "One row for each pile. Each row is one pile of its type: a type with rows here is counted from them, and one with none takes its "
-                                          + Header(PileTables.PileCount) + ". Its " + Words(PileTables.OnKeyPlan)
+                                          + Header(PileTables.PileCount) + "."
+                                          + (!ShowsUnreadInputs ? string.Empty :
+                                             " Its " + Header(PileTables.Platform) + " is the working platform's level; a blank one, none.")
+                                          + " Its " + Words(PileTables.OnKeyPlan)
                                           + " is Yes for each pile the key plan shows when Settings' " + Words(PileTables.KeyPlanPiles)
                                           + " is " + Words(nameof(KeyPlanPiles.ChosenPiles)) + ". Its " + Header(PileTables.Cap)
                                           + " names the pile cap it stands under, one of RebarX " + Words(PileTables.Caps) + "'; a blank one, none.", new[]
@@ -275,6 +385,8 @@ namespace mbi.rebarx.ui
                 Number(PileTables.Y, required: false, format: Coordinate),
                 Number(PileTables.CutOff, required: false, format: Level),
                 Number(PileTables.Toe, required: false, format: Level),
+                // With the levels, as concept v26 keeps them (the coordinator's ruling, #1132 -7969869990).
+                Number(PileTables.Platform, required: false, format: Level),
                 Option<OnKeyPlan>(PileTables.OnKeyPlan),
                 Mark(PileTables.Cap, required: false),
             }, PileTables.Pile);
@@ -388,7 +500,7 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// The Settings row creation writes, by header: the stock length, the bars' projection into the pile cap, the piles'
-        /// embedment in it, the minimum clear spacing and the cover at the core's defaults, each option at its choice numbered 0, the three laps blank, which the engineer types by
+        /// embedment in it, the minimum clear spacing, the cover and #1132's numbers at the core's defaults, the steel grade at B500B, each option at its choice numbered 0, the three laps blank, which the engineer types by
         /// the project's code (the owner's answer 1 on the input tables' page), and the bar sizes as <see cref="DefaultBarSizes"/>
         /// lists them. No other table gets a row.
         /// </summary>
@@ -413,6 +525,24 @@ namespace mbi.rebarx.ui
             Column option = Get(table).Find(column);
             string choice = option.Spec.FindChoice(cell);
             return choice == null ? (int?)null : option.Choices[choice];
+        }
+
+        /// <summary>
+        /// The words of an option's choice by the core's number of it, the other way round from <see cref="ChoiceNumber"/>: TRUE
+        /// or FALSE for a TRUE or FALSE column. Null for a number that is no choice, and for a column that is no option.
+        /// </summary>
+        internal static string ChoiceText(string table, string column, double number)
+        {
+            Column option = Get(table).Find(column);
+            if (option.Spec.Type == ColumnType.Boolean) return number == 1 ? "TRUE" : number == 0 ? "FALSE" : null;
+            return option.Choices?.Where(c => c.Value == number).Select(c => c.Key).FirstOrDefault();
+        }
+
+        /// <summary>Whether a column of a table is an option, a TRUE or FALSE column included.</summary>
+        internal static bool IsOption(string table, string column)
+        {
+            Column found = Get(table).Find(column);
+            return found.Choices != null || found.Spec.Type == ColumnType.Boolean;
         }
 
         /// <summary>The legal owner's column (<see cref="LegalOwner"/>), which no table holds yet.</summary>
@@ -451,8 +581,9 @@ namespace mbi.rebarx.ui
             return found;
         }
 
-        private static TableSchema Add(string name, string lead, IReadOnlyList<Column> columns, params string[] keys)
+        private static TableSchema Add(string name, string lead, IReadOnlyList<Column> all, params string[] keys)
         {
+            IReadOnlyList<Column> columns = all.Where(c => !IsLeftOut(name, c.Core)).ToArray();
             // The units sentence names each unit once, in the order the columns first use it.
             string[] units = columns.Select(c => c.Spec.Unit).Where(u => u != null).Distinct().Select(u => UnitWords[u]).ToArray();
             string description = units.Length == 0 ? lead : lead + " Units: " + string.Join("; ", units) + ".";
@@ -494,8 +625,9 @@ namespace mbi.rebarx.ui
         /// An optional text column, which creation writes <paramref name="start"/> in (blank by default), with its unit, and the
         /// module's own check (<paramref name="check"/>) when it has one.
         /// </summary>
-        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null)
-            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check), start);
+        private static Column Text(string core, CellValue start = default(CellValue), Func<CellValue, ValueProblem> check = null,
+                                   bool longText = false, bool lines = false)
+            => new Column(core, new ColumnSpec(Header(core), ColumnType.Text, required: false, Named[core].Unit, check: check, longText: longText, lines: lines), start);
 
         /// <summary>
         /// V-01 on a Bar sizes cell (<see cref="BarSizes"/>), the column's own check, which the platform runs on a cell that
@@ -587,6 +719,13 @@ namespace mbi.rebarx.ui
         /// <summary>A bundle's stagger as Settings offers it, "1.3 laps" or "One lap" (#1501): a name has no way to write 1.3.</summary>
         private static string StaggerName(BundleLapStagger stagger) =>
             stagger == BundleLapStagger.OnePointThreeLaps ? "1.3 laps" : Words(stagger.ToString());
+
+        /// <summary>
+        /// The Test pile title's choices in the titles' own words (the owner's answer to #1132's Q1, -7983077358), with the
+        /// type's mark as a placeholder.
+        /// </summary>
+        private static string TestPileTitleName(TestPileTitle title) =>
+            title == TestPileTitle.TestPileType ? "TEST PILE TYPE <type>" : "PILE TYPE <type> (TEST PILE)";
 
         /// <summary>A party's role as its Role cell offers it: the owner's words for his six blocks (#1106 -7891703007, #1264).</summary>
         private static string PartyRoleName(PartyRole role)
