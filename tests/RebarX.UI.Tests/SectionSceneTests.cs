@@ -260,13 +260,15 @@ namespace RebarX.UI.Tests
             Assert.Equal(type.Zones[1].ClearSpacing.Value, gaps.Min(), 6);
         }
 
-        [Fact]
-        public void A_short_zone_keeps_the_third_bar_in_the_section_and_its_label()
+        [Theory]
+        [InlineData(Example.AnyCage, 4)]
+        [InlineData(double.NaN, 6)]
+        public void A_short_zone_keeps_the_third_bar_in_the_section_and_its_label(double limit, int barsAtEachPlace)
         {
             // #1716. Change the spiral pitch to take a section halfway through the short zone.
             var project = new PileProject(
                 new PilePreferences(12000, 50, 60, 40, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
-                                    bundleLapStagger: BundleLapStagger.OneLap),
+                                    bundleLapStagger: BundleLapStagger.OneLap, maxLiftedCageLength: limit),
                 new[] { new PileTypeRow(0, "P1", 1600, 100, 23700, 1) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10200, 39, 32, 3), new LongitudinalZoneRow(1, "P1", 10200, 11500, 26, 32, 2),
                         new LongitudinalZoneRow(2, "P1", 11500, 23700, 39, 32, 3) },
@@ -275,8 +277,8 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 23700, 20, 2000) }, Array.Empty<PileRow>());
             var type = PileSchedule.Build(project).Types.Single();
             var scene = SectionScene.Draw(type, At(Cuts(type), 1, "B", 10850), "v1");
-            // Three bars per bundle plus the first bar's stock lap at 10,400-12,000.
-            Assert.Equal(13 * 4, Dots(scene, "bar.1").Length);
+            // One stock lap in a single cage, or all three bars lapping at the joint, 10,400-12,000.
+            Assert.Equal(13 * barsAtEachPlace, Dots(scene, "bar.1").Length);
             var label = scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>().Single();
             Assert.Equal("13\u00D73H32", label.Text);
         }

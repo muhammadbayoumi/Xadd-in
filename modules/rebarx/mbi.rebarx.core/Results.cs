@@ -804,8 +804,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The cages the pile is made in, top down (#1222): one, or more where it is longer than the crane lifts. Two meet at the
-        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out, or where
-        /// they stand in pairs or bundles, whose cages the core does not make yet.
+        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out.
         /// </summary>
         public IReadOnlyList<PileCage> Cages { get; }
 

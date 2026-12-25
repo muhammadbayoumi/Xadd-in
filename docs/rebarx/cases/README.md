@@ -19,7 +19,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. Sheet 2 cannot fit the 9 mm cage (#1839) |
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
 | [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,785 apart and labelled @2000 (#1746) |
-| [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, the laps in a pair staggered | **Fails:** one bar has two marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note gives the stagger (#1809) |
+| [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, in three cages: a pair laps level at a joint | **Fails:** one bar has three marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note says how a pair's laps stand (#1809) |
 | [17-larger-bars-below](17-larger-bars-below/README.md) | Two longitudinal zones, larger bars below: they run up past the change (#1558) | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
 | [18-all-in-metres](18-all-in-metres/README.md) | Case 13 with the zones typed in metres too | The bars are made, with a Warning that the cage is shorter than the pile is wide, and one that no spiral or ring is made (#1839) |
 | [19-zones-too-short](19-zones-too-short/README.md) | The main bars' zones stop 1,000 short of the cage's end | Main bars end at 8,000 mm. Z-01 reports the 1,000 mm shortfall (#1839) |

@@ -24,7 +24,17 @@ namespace RebarX.UI.Tests
                                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 18000, count, 32, bundle ?? 2)));
 
         private static PileTypeSchedule P1(double stock = 12000, object bundle = null, int count = 26)
-            => PileSchedule.Build(PileInput.Read(Bundled(stock, bundle, count)).Project).Types.Single();
+            => PileSchedule.Build(OneCage(PileInput.Read(Bundled(stock, bundle, count)).Project)).Types.Single();
+
+        // The project with its cages in one piece, however long: a bundle's laps are staggered only inside a cage (#1222), and the
+        // Settings table has no row for the limit yet.
+        private static PileProject OneCage(PileProject read)
+        {
+            PilePreferences p = read.Preferences;
+            return new PileProject(new PilePreferences(p.StockLength, p.LapLongitudinal, p.LapSpiral, p.LapRing, p.MinClearSpacing, projection: p.Projection,
+                                                       embedment: p.Embedment, cover: p.Cover, maxLiftedCageLength: PileTables.MaxCageLength),
+                                   read.Types, read.Longitudinal, read.Spiral, read.Rings, read.Piles, read.Caps);
+        }
 
         [Theory]
         [InlineData(2.0, 2.0)]
@@ -163,7 +173,8 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, cage, 24)),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, cage, 26, 32, 2)));
             // Both runs of the bundle end in one zone, so the second's words follow the first's in one finding (#1447).
-            Assert.Contains(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => (f.Title + " " + f.Detail).Contains(title));
+            Assert.Contains(PileSchedule.Build(OneCage(PileInput.Read(workbook).Project)).Issues,
+                            i => IssueWords.TryWord(i, BarShapeReference.Bs8666Of2020, out string says, out string detail) && (says + " " + detail).Contains(title));
         }
     }
 }
