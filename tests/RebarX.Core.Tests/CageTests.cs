@@ -262,6 +262,56 @@ namespace RebarX.Core.Tests
             Assert.Contains(BarRole.Spiral, schedule.Types[0].Blocked);
         }
 
+        [Theory]
+        [InlineData(1800, 3, true)]
+        [InlineData(1775, 3, true)]
+        [InlineData(1800, 2, false)]
+        [InlineData(2400, 3, false)]
+        public void A_run_crossing_threes_must_advance_after_its_actual_lap(int stock, int bundle, bool impossible)
+        {
+            // A blank lap on H25 is 1,500 mm in its own zone but 1,800 where it enters the threes.
+            var input = Pile(9000);
+            input.Preferences = new PilePreferences(stock, double.NaN, 48, 48, 80, projection: 0, bottomCover: 75);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 1500, 12, 25, 2),
+                new LongitudinalZoneRow(1, "P1", 1500, 9000, 6 * bundle, 16, bundle) };
+            var schedule = input.Build();
+            var type = schedule.Types.Single();
+            Assert.Equal(impossible, type.Blocked.Contains(BarRole.Longitudinal));
+            Assert.Contains(type.Bars, b => b.Role == BarRole.Spiral);
+            if (!impossible) return;
+            var finding = Assert.Single(Of(schedule, PileRules.LapTooLong), i => i.Data["role"] == "longitudinal");
+            Assert.Equal("1800", finding.Data["lap"]);
+            Assert.Equal(IssueSeverity.Warning, finding.Severity);
+            Assert.NotEmpty(finding.Cells);
+        }
+
+        [Fact]
+        public void A_joint_raised_out_of_threes_takes_the_lap_at_its_new_foot()
+        {
+            var input = Pile(40000);
+            input.Preferences = new PilePreferences(12000, double.NaN, 48, 48, 100, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 22400);
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1600, 100, 40000, 1) };
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2),
+                new LongitudinalZoneRow(1, "P1", 20500, 40000, 36, 25, 3) };
+            var schedule = input.Build();
+            // The raised foot is in the pairs, so the next cage begins 1,500 above it, not 1,800.
+            Assert.Equal(new[] { (-1000.0, 19150.0), (17650.0, 40000.0) }, schedule.Types.Single().Cages.Select(c => (c.From, c.To)));
+            Assert.Equal("1", Assert.Single(Of(schedule, PileRules.BundleLapsLevel)).Data["joints"]);
+        }
+
+        [Fact]
+        public void The_next_cage_starts_at_its_highest_bar_after_the_size_change_is_split()
+        {
+            var input = Pile(9000);
+            input.Preferences = new PilePreferences(3000, double.NaN, 48, 48, 80, projection: 40, bottomCover: 75);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 1800, 12, 16, 2),
+                new LongitudinalZoneRow(1, "P1", 1800, 9000, 12, 32, 2) };
+            var type = input.Build().Types.Single();
+            // The piece starting at -200 ends in the upper cage. No lower bar reaches that high.
+            Assert.Equal((-120.0, 2800.0), (type.Cages[1].From, type.Cages[1].To));
+        }
+
         // #1222, case 16. At 81 mm the second joint clears on the circle (#1946), but not by subtracting the bundle width.
         [Theory]
         [InlineData(80, 1)]
@@ -346,16 +396,17 @@ namespace RebarX.Core.Tests
         /// it passes the joint from 10,980 with the H16 above it, and not from 10,900, nor from below the joint.
         /// </summary>
         [Theory]
+        [InlineData(10968, 16, 12, true, 80)] // only the H16 lap at its own 150 mm pitch reaches the joint
         [InlineData(10980, 16, 12, true)]
         [InlineData(10900, 16, 12, false)]
         [InlineData(11000, 16, 12, false)]      // the change is the joint: the cages' own lap
         [InlineData(11020, 16, 12, false)]      // the H16 above runs on down, away from it
         [InlineData(11020, 12, 16, true)]       // the H16 below runs on up, over it
         [InlineData(11100, 12, 16, false)]
-        public void A_size_change_whose_lap_passes_a_joint_warns(double at, double above, double below, bool warns)
+        public void A_size_change_whose_lap_passes_a_joint_warns(double at, double above, double below, bool warns, int lowerPitch = 150)
         {
             Input input = Pile(18000);
-            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, at, above, 150), new SpiralZoneRow(1, "P1", at, 18000, below, 150) };
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, at, above, 150), new SpiralZoneRow(1, "P1", at, 18000, below, lowerPitch) };
             Issue[] found = Of(input.Build(), PileRules.SpiralLapPastJoint);
             Assert.Equal(warns ? 1 : 0, found.Length);
             if (warns) Assert.Equal((IssueSeverity.Warning, at.ToString(), "11000"), (found[0].Severity, found[0].Data["at"], found[0].Data["joint"]));
@@ -363,7 +414,7 @@ namespace RebarX.Core.Tests
 
         /// <summary>
         /// The H25 of 12 bars run past their change to H20 at 10,400 by a 1,500 lap, 12,900 from their top, so K-04
-        /// raises the lap by the 900 mm over a stock bar; the joint then stands where that lap ends and the cages' new lengths are given.
+        /// raises the lap by the 900 mm over a stock bar; the lap now ends at the existing joint and the cage lengths are given.
         /// </summary>
         [Fact]
         public void A_lap_K04_would_raise_gives_the_cages_then()

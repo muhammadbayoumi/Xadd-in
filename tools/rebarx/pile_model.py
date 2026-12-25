@@ -37,7 +37,7 @@ The rules of v0.1, as this model and the core both apply them:
   #1494 -7955087371): its count is still the number of bars, and its places are count / bundle. The bars are placed
   bundle rank by rank: bar line i of a zone with P places is the (i // P)th bar of the bundle at place i % P. Where
   two neighbouring zones meet and either bundles, Z-03 warns if a continuing bar would have to move or change size.
-  Continuing bars keep their places and a size change uses the usual lap (#1579). A bundle's bar after its first is staggered: its run's first stock bar ends one stagger,
+  Continuing bars keep their places and a size change uses the usual lap (#1579). The bars lap level at cage joints. Inside a cage a bundle's bar after its first is staggered when stock allows it: its run's first stock bar ends one stagger,
   rounded down to the step, above where the bar before it in the bundle ends its own, 1.3 laps (EN 1992-1-1
   §8.9.3(3), the default) or one lap (ACI 318-19 §25.6.1.7) (the BundleLapStagger option); where such a bar starts
   below the top, its first stock bar ends where the bars of its rank end, counted from the top of the run of the
@@ -829,7 +829,7 @@ def cages_of(zones, chain, s, stock, step=1, level=()):
                     up = closing(laps[:-1], laps[-1], d, lap)
                     if up:
                         cages[-1][1] -= up
-                        at -= up
+                        at = cages[-1][1] - (lap(cages[-1][1]) if callable(lap) else lap)
                         last = b - at <= stock + TOL
                         foot = b if last else at + stock
                 laps = []
@@ -847,7 +847,7 @@ def full_length(cages, chains, s, zones, stock):
     lap_of = MainLaps(s, zones)
     bars = [p for chain in chains for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
     feet = [float("-inf")] + [foot for _, foot in cages]
-    return [(min([top] + [a for a, b in bars if above + TOL < b <= foot + TOL]), foot) for above, (top, foot) in zip(feet, cages)]
+    return [(min((a for a, b in bars if above + TOL < b <= foot + TOL), default=top), foot) for above, (top, foot) in zip(feet, cages)]
 
 
 def split_at_joints(chain, ends, cages, lap_of, stock, bundled=False):
@@ -941,7 +941,7 @@ def continued_zones(zones, s):
     return laid
 
 
-def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
+def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), uncut=None):
     """The longitudinal runs as [start, end, bar, lines, first], walked bar line by bar line: line i is present in
     every zone with more than i bars, and each stretch of zones it is present in is one run, or more where the bar size
     changes. Also each bar line's runs, top down, as (start, end, bar, place, first), one list for each line: a bar
@@ -1018,6 +1018,15 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=()):
         ends.append(line_ends)
     cages = []
     if stock is not None:
+        # A bar can extend into threes of a different size. Its own longest lap must
+        # still leave room for the next piece to advance.
+        if lap_of.threes:
+            longest = max((getattr(lap, "longest", lap) for line in chains for a, b, d, *_ in line
+                           if b - a > stock + TOL for lap in [lap_of.on(d, a, b)]), default=0)
+            if longest and not cuts(s, longest):
+                if uncut is not None:
+                    uncut.append(longest)
+                return (None, None, None, []) if with_ends else (None, None)
         cages = cages_of(zones, chains[0], s, stock, step, level)
         feet = [foot for _, foot in cages[:-1]]
         if feet:
@@ -1391,7 +1400,7 @@ def level_bundles(joints, mark):
                   **{k + str(i): v for i, (_, a, b) in enumerate(joints, 1) for k, v in (("from", a), ("to", b))})]
 
 
-def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
+def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
     """K-04's suggestion (#1447), the core's LapRise, for `run`, (start, end, bar, first), of type `t` with its sorted
     longitudinal `zones`, its bar lines' `chains` and `ends` (runs' with_ends), the bar types an Error `blocked` and its kg
     a pile. The zones' Lengths are the designer's; the lap where the bar size changes may rise (the owner, -7965792946)
@@ -1449,8 +1458,8 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run):
         return {}
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
-    _, now, now_ends, now_cages = runs(zones, s, stock, step, with_ends=True, rise=(k, rise))
-    if len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in now_cages):
+    _, now, now_ends, now_cages = runs(zones, s, stock, step, with_ends=True, rise=(k, rise), level=level)
+    if now is None or len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in now_cages):
         return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
     longer = []         # [start, end, bar, how, zone, held, bars, lines]: each line's own zone, as the core's Line.Zones
     for was, line, line_ends in zip(chains, now, now_ends):
@@ -1828,9 +1837,15 @@ def schedule(case, suggest=True, rise=None):
 
         bars = []
         # S-01 at the laps reads the bars' arrangement as well, known here wherever the longitudinal bars are not blocked.
+        uncut = []
         groups, chains, ends, cages = (runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise,
-                                     level=level)
+                                     level=level, uncut=uncut)
                                 if "longitudinal" not in blocked else (None, None, None, []))
+        if uncut:
+            issues = [i for i in issues if not (i["rule"] == "K-01" and i["data"]["type"] == mark
+                                                and i["data"]["role"] == "longitudinal")]
+            issues.append(issue("K-01", "Warning", type=mark, role="longitudinal", lap=uncut[0], stock=stock))
+            blocked |= {"longitudinal", "ring"} if sizes_vary else {"longitudinal"}
         occupied, laps_found, layouts = [], [], {}
         if chains is not None:
             changed_places = any(change["data"]["problem"] == "places" for change in changes)
@@ -1896,7 +1911,7 @@ def schedule(case, suggest=True, rise=None):
         if groups is not None:
             hint = None
             if suggest:         # called inside cutting_notices, before this loop moves on
-                hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run)  # noqa: E731
+                hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run, level)  # noqa: E731
             issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint, [c[1] for c in cages[:-1]])
             issues += cage_findings(cages, s, mark)
             issues += level_bundles(level_joints(cages, chains, stock, main), mark)
@@ -3193,7 +3208,7 @@ def vectors():
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
             + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()):
         given = case["input"]
-        if not case["id"].startswith("cages-") and any(bundle_of(z) > 1 for z in given["longitudinal"]):
+        if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)
         case["expect"] = schedule(given)
         out.append(case)

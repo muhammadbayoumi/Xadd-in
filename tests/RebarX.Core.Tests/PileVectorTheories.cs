@@ -218,7 +218,7 @@ namespace RebarX.Core.Tests
                 { "warned-cage-75", 54 },
                 { "warned-lap-three", 193 },
                 { "warned-lap-none-cuts", 61 },
-                { "warned-lap-rise", 209 },
+                { "warned-lap-rise", 306 },
                 { "warned-stock-0", 143 },
                 { "warned-stock-off-step", 143 },
                 { "cages-added", 176 },

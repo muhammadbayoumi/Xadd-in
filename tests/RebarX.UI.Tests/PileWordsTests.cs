@@ -210,6 +210,13 @@ namespace RebarX.UI.Tests
                           "Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not"
                           + " overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones,"
                           + " or for fewer joints Maximum lifted cage length in Settings."), Says(Bundled(), PileRules.BundleLapsLevel));
+            var mixed = Caged(30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 13000, 24, 25, 2),
+                                               new LongitudinalZoneRow(1, "P1", 13000, 30000, 36, 25, 3) },
+                              new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
+            var (where, why) = Says(mixed, PileRules.BundleLapsLevel);
+            Assert.Contains("9,500 to 11,000 and 20,000 to 21,500", where);
+            Assert.DoesNotContain("all 3 bars", why);
+            Assert.Contains("Bars per bundle in Longitudinal zones", why);
             // The spacing along the same laps names the same joint and reason: the second lap has as many bars, so it warns too.
             PileProject paired = Bundled(800);
             Issue[] close = PileSchedule.Build(paired).Issues.Where(i => i.RuleId == PileRules.ClearSpacing && i.Data.ContainsKey("lap")).ToArray();

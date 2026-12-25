@@ -152,7 +152,10 @@ namespace mbi.rebarx.ui.results
                     List<string> laps = Enumerable.Range(1, data.Count(CageKeys.Joints)).Select(i =>
                         data.Mm(CageKeys.From + i.ToString(CultureInfo.InvariantCulture)) + " to " + data.Mm(CageKeys.To + i.ToString(CultureInfo.InvariantCulture))).ToList();
                     title = data.Text(CageKeys.Type) + "'s bundled bars lap at one place where two cages meet, from " + IssueWords.And(laps) + " mm.";
-                    detail = "Each cage is made alone, so " + (data.Count(CageKeys.Bundle) == 2 ? "both" : "all " + data.Text(CageKeys.Bundle)) + " bars of a bundle end level at its joint. The codes ask that laps in a "
+                    string bars = data.Count(CageKeys.Bundle) == 2 ? "both bars of a bundle"
+                        : laps.Count == 1 ? "all " + data.Text(CageKeys.Bundle) + " bars of a bundle"
+                        : "the bars of each bundle that continue across the joint";
+                    detail = "Each cage is made alone, so " + bars + " end level at its joint. The codes ask that laps in a "
                              + "bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct "
                              + Cell(PileTables.Longitudinal, PileTables.BarsPerBundle) + ", or for fewer joints " + MaxLifted + ".";
                     return true;

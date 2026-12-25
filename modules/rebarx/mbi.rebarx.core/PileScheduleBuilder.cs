@@ -864,7 +864,7 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(entered, through, projections);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, through, projections);
             if (!_suggest) _priced = arrangement;
             var layout = new CageLayout();
             var clear = ClearSpacings(type, cageFits ? longZones : Enumerable.Empty<PileZoneRow>(), inner);
@@ -1817,7 +1817,7 @@ namespace mbi.rebarx.core
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
+        private Arrangement LongitudinalRuns(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
                                              Dictionary<PileZoneRow, double> projections)
         {
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
@@ -1895,6 +1895,29 @@ namespace mbi.rebarx.core
                 EndRun(ended, line, bottom, zones, zones[zones.Count - 1], RunEnd.Bottom);
             List<Line> every = stopped.OrderBy(p => p.Key).Select(p => p.Value).ToList();
             every.AddRange(lines);
+            // A larger bar may extend out of a pair into threes. The longer blank lap then
+            // belongs to that bar, not just to the smaller bars entered in the next zone.
+            // Check before the first stock or cage walk, where a full-stock lap cannot advance.
+            if (_threes.Count > 0)
+            {
+                double longest = every.SelectMany(line => line.Runs).Where(r => r.To - r.From > _preferences.StockLength + Tol)
+                                      .Select(LongestLap).DefaultIfEmpty(0).Max();
+                if (longest > 0 && !Cuts(longest))
+                {
+                    // Replace the preliminary per-zone K-01 for these bars with the actual limiting lap.
+                    _issues.RemoveAll(i => i.RuleId == PileRules.LapTooLong && i.Data["type"] == type.Mark
+                                           && i.Data["role"] == RoleName(BarRole.Longitudinal));
+                    var cells = Cells(Cell(PileTables.Settings, 0, _laps[BarRole.Longitudinal].Column),
+                                      Cell(PileTables.Settings, 0, PileTables.StockLength));
+                    Add(PileRules.LapTooLong, IssueSeverity.Warning, cells, ArrangementKeys(type), new[]
+                    {
+                        IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(BarRole.Longitudinal)),
+                        IssueText.Pair("lap", longest), IssueText.Pair("stock", _preferences.StockLength),
+                    });
+                    StopArrangement(type);
+                    return null;
+                }
+            }
             List<Piece> cages = Cages(zones, lines[0]);
             if (align.Count > 0 && cages.Count > 1) AlignAddedBars(align, cages, lines[0]);
             List<double> feet = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
@@ -1945,6 +1968,8 @@ namespace mbi.rebarx.core
             var cages = new List<Piece>();
             foreach (Piece run in first.Runs)
             {
+                bool variable = BesideThree(run.From, run.To);
+                double NextTop(double end) => end - (variable ? LapEnding(run.Bar, end) : LapLength(BarRole.Longitudinal, run.Bar));
                 var laps = new List<double>();      // the feet of this run's stock bars in the cage at hand
                 double at = run.From;
                 while (true)
@@ -1965,7 +1990,8 @@ namespace mbi.rebarx.core
                         if (up > 0)
                         {
                             cages[c] = new Piece(cages[c].From, cages[c].To - up, cages[c].Bar);
-                            at -= up;
+                            // Raising the foot can move the lap out of threes and shorten it.
+                            at = NextTop(cages[c].To);
                             last = run.To - at <= stock + Tol;
                             foot = last ? run.To : at + stock;
                         }
@@ -1974,7 +2000,7 @@ namespace mbi.rebarx.core
                     }
                     if (last) break;
                     laps.Add(foot);
-                    at = foot - (BesideThree(run.From, run.To) ? LapEnding(run.Bar, foot) : LapLength(BarRole.Longitudinal, run.Bar));
+                    at = NextTop(foot);
                 }
             }
             return cages;
@@ -2036,7 +2062,7 @@ namespace mbi.rebarx.core
             List<Piece> bars = lines.SelectMany(line => line.Runs).SelectMany(run => StockPieces(run)).ToList();
             return cages.Select((cage, c) => new Piece(
                 bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
-                    .Concat(new[] { cage.From }).Min(), cage.To, cage.Bar)).ToList();
+                    .DefaultIfEmpty(cage.From).Min(), cage.To, cage.Bar)).ToList();
         }
 
         /// <summary>

@@ -215,7 +215,7 @@ namespace mbi.rebarx.ui.results
         /// than one bar, "To cut them as two bars", and for a run two stock bars or more held, "cut from three stock bars
         /// instead of two" (#1595's review, -7979059092); the words for one line, and for lines that change size or reach the
         /// bottom, are the session's own. None without the core's. In a
-        /// pile made in more than one cage the joint moves with the lap, so it gives the cages' lengths then (#1222).
+        /// pile made in more than one cage it gives the resulting lengths whether or not the joint moves (#1222).
         /// </summary>
         private static string Suggestion(Reader data, BarShapeReference reference)
         {
@@ -260,7 +260,7 @@ namespace mbi.rebarx.ui.results
                                           : "cut from " + Spelled(cut) + " stock bars instead of " + Spelled(held)) + ".");
             }
             if (data.Has(CuttingKeys.Cages))
-                words.Append(" The cages' joint moves with the lap: they are then "
+                words.Append(" With this change the cages are "
                              + And(Enumerable.Range(1, data.Count(CuttingKeys.Cages)).Select(j => data.Mm(CuttingKeys.Cage(j))).ToList()) + " mm long.");
             return words.ToString();
         }
