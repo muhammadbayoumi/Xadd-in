@@ -17,10 +17,14 @@ namespace RebarX.UI.Tests
             Assert.Equal("No default", field.IfBlank);
             Assert.Equal("Detail support", field.Source);
             Assert.Equal("Select a detail to update the preview.", field.Help);
-            Assert.Equal(new[] { "lap", "turns", "both", "mechanical", "welded" }, field.Options.Select(o => o.Id));
-            Assert.Equal(new[] { "Lap", "Closing turns", "Lap + closing turns" },
-                field.Options.Where(o => !o.Conditional).Select(o => o.Label));
-            Assert.Equal(new[] { "Mechanical", "Welded" }, field.Options.Where(o => o.Conditional).Select(o => o.Label));
+            Assert.Equal(new[]
+            {
+                ("lap", "Lap", false),
+                ("turns", "Closing turns", false),
+                ("both", "Lap + closing turns", false),
+                ("mechanical", "Mechanical", true),
+                ("welded", "Welded", true)
+            }, field.Options.Select(o => (o.Id, o.Label, o.Conditional)).ToArray());
         }
 
         private const string Option = "<option id='item' label='Item' applicability='supported'/>";
