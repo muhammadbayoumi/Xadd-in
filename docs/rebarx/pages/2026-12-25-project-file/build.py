@@ -46,7 +46,7 @@ STEPS = "".join([
          ("01-start", "أول ما تفتح RebarX"), ("02-start-open", "اختيارات Open لما يكون في Excel مصنفين مفتوحين")),
     step("تكتب المشروع كله وتحفظه من النافذة",
          "<p>الإدخال والحساب والرسم والطباعة كلهم في النافذة. <b dir=ltr>Save</b> فوق بيحفظ ملف Excel واحد للمشروع. أول مرة بس بيسألك عن الاسم والمكان.</p>"
-         "<p>تحت على اليمين دايماً مكتوب لو فيه تغييرات لسه ماتحفظتش.</p>",
+         "<p>الحفظ بيحسب الأول، فجدول الحديد اللي في الملف دايماً مظبوط على آخر أرقام. وتحت على اليمين مكتوب لو فيه تغييرات لسه ماتحفظتش.</p>",
          ("05-unsaved", "مشروع فيه تغييرات لسه ماتحفظتش"), ("06-saved", "بعد الحفظ")),
 ])
 
@@ -63,11 +63,11 @@ AFTER = "".join([
     step("كل المشاريع في نافذة واحدة",
          "<p>كل مشروع مفتوح ليه سطر على الشمال وتحته صفحاته، واسم المشروع مكتوب فوق جنب اسم الصفحة. صفحة <b dir=ltr>Projects</b> بتعرضهم كلهم وحالة كل واحد.</p>"
          "<p>كل تعديل وحساب وحفظ وطباعة بيروح لمشروعه هو، مهما كان الملف المفتوح في Excel.</p>",
-         ("12-three", "تلات مشاريع مفتوحة"), ("18-projects", "صفحة المشاريع")),
+         ("22-same-names", "تلات مشاريع مفتوحة، اتنين منهم بنفس الاسم فمكتوب جنبهم اسم الفولدر"), ("18-projects", "صفحة المشاريع")),
     step("تقفل من غير ما تخسر شغل",
-         "<p>لو فيه تغييرات ماتحفظتش، النافذة بتسألك قبل ما تقفل. ونفس السؤال لو هتقفل آخر مصنف في Excel، لأن Excel لما يقفل النافذة بتقفل معاه.</p>"
-         "<p>ولو الجهاز فصل فجأة، بتلاقي شغلك مستنيك في المرة الجاية.</p>",
-         ("14-close-two-small", "السؤال لما يكون فيه مشروعين ماتحفظوش"), ("16-recovered-small", "شغل رجع بعد ما Excel قفل فجأة")),
+         "<p>لو قفلت النافذة أو مشروع وفيه تغييرات ماتحفظتش، بتسألك الأول.</p>"
+         "<p>ولو قفلت Excel نفسه، النافذة بتقفل معاه من غير سؤال، وشغلك بيرجعلك زي ما سبته أول ما تفتح RebarX تاني. ونفس الكلام لو الجهاز فصل فجأة.</p>",
+         ("14-close-two-small", "السؤال لما يكون فيه مشروعين ماتحفظوش"), ("16-recovered-small", "شغل رجع بعد ما Excel اتقفل")),
 ])
 
 TROUBLE = [
@@ -87,10 +87,9 @@ SMALL = "".join(f"<figure>{pic(n, a)}<figcaption>{a}</figcaption></figure>" for 
     ("01-start-small", "البداية"), ("07-more-small", "Save و Open in Excel بيدخلوا قايمة ⋯"), ("13-close-one-small", "سؤال القفل")))
 
 ORDER = [
-    ("مشروع من غير Excel", "تبدأ وتكتب وتحسب وتطبع وتحفظ وتفتح، كله في النافذة."),
-    ("Excel رايح جاي", "زرار Open in Excel، والرجوع وقراية اللي اتكتب، وفتح المصنفات المفتوحة."),
-    ("مافيش شغل بيضيع", "نسخة احتياطية بعد كل تغيير، والسؤال قبل ما Excel يقفل."),
-    ("جدول الحديد جوه الملف", "الملف المحفوظ يبقى فيه جدول الحديد (BBS) كمان."),
+    ("الملف نفسه", "8 خطوات: قراية ملف المشروع وكتابته وحفظه بأمان، ونسخة احتياطية. مفيش حاجة بتتغير قدامك."),
+    ("RebarX من غير Excel", "3 خطوات: النافذة الجديدة، تبدأ وتكتب وتحسب وتطبع وتحفظ وتفتح. بزرار تجربة، والنافذة الحالية زي ما هي."),
+    ("Excel رايح جاي", "3 خطوات: Open in Excel، والرجوع وقراية اللي اتكتب، وبعدها زرار RebarX يفتح النافذة الجديدة."),
 ]
 ORDERS = "".join(f"<li><b>{a}</b><span>{b}</span></li>" for a, b in ORDER)
 
@@ -123,7 +122,7 @@ figure{margin:0}figcaption{color:var(--soft);font-size:15px;line-height:1.6;marg
 .pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:18px}
 .pick>div{background:var(--bg);padding:18px 20px;border-radius:8px}.pick h3{margin:0 0 6px;font-size:19px}.pick p{margin:0}
 .rec{outline:3px solid var(--field)}.tag{display:inline-block;background:var(--field);color:var(--on);font-weight:500;font-size:14px;padding:0 10px;border-radius:4px;margin-inline-start:8px}
-ol{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+ol{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
 ol li{padding:16px 18px;border-inline-start:1px solid var(--line)}ol li:first-child{border:0;padding-inline-start:0}ol b{display:block;font-size:18px;line-height:1.4;margin-bottom:6px}ol span{color:var(--soft)}
 .xl{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:light-dark(#fff,#1f1f1e);font:14px/1.5 "Segoe UI",sans-serif}
 .xl .bar{background:#1d6f42;color:#fff;padding:7px 12px;text-align:center}.scroll{overflow-x:auto}
@@ -144,10 +143,10 @@ footer{padding-block:26px 40px;color:var(--soft);font-size:15px}a{color:inherit}
 <div class="band"><div class="in"><h2>محتاج رأيك: ملف فيه حاجات تانية غير جداول RebarX</h2>
 <p>إنت قلت إن RebarX مش لازم يحافظ على أي حاجة برّه جداوله. ده بيحصل بس لما النافذة هي اللي تكتب الملف. لو الحفظ من Excel نفسه، كل الشيتات بتفضل زي ما هي.</p>
 <div class="figs one">@ASK@</div>
-<div class="pick"><div class="rec"><h3>ينبّهك الأول<span class="tag">الموصى به</span></h3><p>قبل ما يمسح شيتات تانية يسألك مرة: تحفظ، ولا تحفظ باسم تاني. ضغطة زيادة، بس في الملفات اللي فيها حاجات تانية.</p></div>
+<div class="pick"><div class="rec"><h3>ينبّهك الأول<span class="tag">الموصى به</span></h3><p>قبل ما يمسح شيتات تانية يسألك: تحفظ من غيرها، ولا تحفظ باسم تاني. ضغطة زيادة، بس في الملفات اللي فيها حاجات تانية.</p></div>
 <div><h3>يحفظ على طول</h3><p>من غير سؤال. أسرع، بس لو ضفت شيت حسابات أو رسم بياني في الملف هيتمسح من غير ما تعرف.</p></div></div></div></div>
-<div class="in"><section style="display:block"><h2>هيتبني على أربع مراحل، وكل مرحلة تجرّبها</h2><ol>@ORDERS@</ol>
-<p>الأساس (قراية الملف وكتابته) بينفع سواء النافذة فضلت زي ما هي أو بقت صفحة ويب. شكل النافذة نفسه يستنى تجربة الكتابة جوه Excel، علشان مايتبنيش مرتين.</p></section></div></main>
+<div class="in"><section style="display:block"><h2>الجديد في شكل النافذة، ومحتاج موافقتك</h2><p>زرارين فوق: <b dir=ltr>Open in Excel</b> و <b dir=ltr>Save</b>. وعلى الشمال <b dir=ltr>New</b> بيعمل مشروع جديد و <b dir=ltr>Projects</b> بيفتح صفحة المشاريع. واسم المشروع بيتكتب قبل اسم الصفحة، وحالة الحفظ بتتكتب تحت.</p></section><section style="display:block"><h2>هيتبني على تلات مراحل</h2><ol>@ORDERS@</ol>
+<p>المرحلة الأولى بتنفع سواء النافذة فضلت زي ما هي أو بقت صفحة ويب، فممكن تبدأ بدري. المرحلتين التانيين يستنوا تجربة نافذة الويب، علشان مايتبنوش مرتين.</p></section></div></main>
 <footer class="in">الصور من نافذة RebarX نفسها في المعرض، ببيانات تجريبية، والشاشات الجديدة مرسومة فوقها. جدول Excel والمنتج DuctX توضيحيين.</footer>
 </body></html>
 """
