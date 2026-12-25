@@ -569,7 +569,7 @@ namespace mbi.rebarx.core
             To = to;
         }
 
-        /// <summary>How many turns, 1.5.</summary>
+        /// <summary>Number of turns at this end, including coincident allowances on a short spiral.</summary>
         public double Turns { get; }
 
         /// <summary>
@@ -583,6 +583,34 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// One spiral zone's run in one cage, in mm down from the head (#1936).
+    /// Its bounds are the scheduled bars' own. A lap beyond a joint adds steel but does not move the joint.
+    /// </summary>
+    public sealed class SpiralStretch
+    {
+        internal SpiralStretch(double from, double to, double bar, double upper, double lower)
+        {
+            From = from;
+            To = to;
+            // Touching turns occupy their number of bar diameters, clipped to this stretch.
+            if (upper > 0) UpperTurns = new SpiralExtraTurns(upper, from, Math.Min(to, from + upper * bar));
+            if (lower > 0) LowerTurns = new SpiralExtraTurns(lower, Math.Max(from, to - lower * bar), to);
+        }
+
+        /// <summary>Start of the stretch, mm.</summary>
+        public double From { get; }
+
+        /// <summary>End of the stretch, mm.</summary>
+        public double To { get; }
+
+        /// <summary>Top or joint turns at the upper end, null where there are none.</summary>
+        public SpiralExtraTurns UpperTurns { get; }
+
+        /// <summary>Toe or joint turns at the lower end, null where there are none.</summary>
+        public SpiralExtraTurns LowerTurns { get; }
+    }
+
+    /// <summary>
     /// One zone row of a pile type, with the results the core computes for it, so a zone table can show them beside the row
     /// (#1422; the owner's «All six», #1378). A value the core cannot compute is null, and so is every value of a bar type
     /// an Error stopped.
@@ -590,8 +618,10 @@ namespace mbi.rebarx.core
     public sealed class CageZone
     {
         internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks,
-                          SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null)
+                          SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null,
+                          IEnumerable<SpiralStretch> spiralStretches = null)
         {
+            SpiralStretches = spiralStretches == null ? (IReadOnlyList<SpiralStretch>)Array.Empty<SpiralStretch>() : Array.AsReadOnly(spiralStretches.ToArray());
             TopTurns = topTurns;
             ToeTurns = toeTurns;
             SpiralLap = spiralLap;
@@ -644,6 +674,9 @@ namespace mbi.rebarx.core
         /// stopped.
         /// </summary>
         public double? SpiralLength { get; }
+
+        /// <summary>One entry per cage this spiral crosses, top down. Empty for other bars and unwound zones.</summary>
+        public IReadOnlyList<SpiralStretch> SpiralStretches { get; }
 
         /// <summary>
         /// The extra turns at the spiral's top end, on the zone that has that end: the first that makes a turn. Null on every

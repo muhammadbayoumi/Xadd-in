@@ -135,7 +135,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/26"
+SCHEMA = "rebarx-pile-vectors/27"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -1613,10 +1613,17 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
         n, full, last = pieces(total, stock, lap_of(ds), step)
         if out is not None:
             part = spiral_ends(z, ds, extra if i == 0 else 0.0, extra if i == len(zones) - 1 else 0.0, lap_of(ds) if full else None)
+            # Keep each cage's actual stretch even when the table row contains several cages.
+            upper = extra if not i else closing * any(abs(z["from"] - at) <= TOL for at in joints)
+            lower = (extra if i == len(zones) - 1 else 0) + closing * any(abs(z["to"] - at) <= TOL for at in joints)
+            stretch = spiral_ends(z, ds, upper, lower, None)
+            del stretch["lap"]
             if i and zones[i - 1]["row"] == z["row"]:
-                part = dict(out.pop(), to=part["to"], toe=part["toe"], lap=part["lap"] or out_lap)
-            out_lap = part["lap"]
-            out.append(part)
+                previous = out[-1]
+                previous.update(to=part["to"], toe=part["toe"], lap=part["lap"] or previous["lap"])
+                previous["stretches"].append(stretch)
+            else:
+                out.append(dict(part, stretches=[stretch]))
         if full:
             L = ceil_mm(stock, step)
             bars.append(dict(role="spiral", shape="helix", bar=ds, length=L, perPile=full,
