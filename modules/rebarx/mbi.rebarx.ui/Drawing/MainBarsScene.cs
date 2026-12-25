@@ -401,6 +401,22 @@ namespace mbi.rebarx.ui.drawing
                                                     .OrderBy(y => Math.Abs(y - wanted)).ToList();
                 placed.Add((piece, free.Count > 0 ? free[0] : wanted));
             }
+            // The last short piece cannot move past the foot. In a crowded column work back up each side
+            // from it, using the same printed extent as at an open end. The bars alternate sides, and in
+            // the wide gap there is no lapped bar in the way. Space still clears the frame's centring mark.
+            if (size == SmallMm && gap > BarGapMm)
+            {
+                double Half(Piece p) => 0.8 * DetailParts.Width(p.Words) * size / TextMm / 2;
+                for (int j = placed.Count - 3; j >= 0; j--)
+                {
+                    var here = placed[j];
+                    var below = placed[j + 2];
+                    double latest = below.At - Half(below.Piece) - 1 - Half(here.Piece);
+                    double earliest = here.Piece.From + (here.Piece.Top ? Half(here.Piece) : 0);
+                    if (latest < here.At)
+                        placed[j] = (here.Piece, Math.Min(here.At, Math.Max(earliest, latest)));
+                }
+            }
             return placed;
         }
 

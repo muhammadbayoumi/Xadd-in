@@ -989,6 +989,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
+        [InlineData(66000, 40, true)]
+        [InlineData(72000, 40, false)]
+        [InlineData(75000, 40, false)]
+        [InlineData(80000, 40, false)]
+        [InlineData(80000, 32, false)]
+        public void Sheet2_SixMetreStockKeepsTheLastBarLabelsApart(int length, int diameter, bool triples)
+        {
+            var type = triples
+                ? SplitType(2500, 6000, 800, BarPastSizeChange.Larger, new[] { length, 18, diameter }, 100, 3)
+                : SplitType(1200, 6000, null, BarPastSizeChange.Larger, new[] { length, 16, diameter });
+            var bars = Assert.IsType<Viewport>(RebarXSheet2.Of(type, Title, Notes, 4, "v1").Find(RebarXSheet2.MainBarsSlot));
+            Assert.Empty(MainBarsFaults(bars));
+        }
+
+        [Theory]
         [InlineData(false, 45000)]
         [InlineData(false, 60000)]
         [InlineData(false, 66000)]
