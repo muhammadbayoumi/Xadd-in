@@ -605,7 +605,7 @@ namespace mbi.platform.window
         internal int DpiNow => _dpi;
 
         /// <summary>A drawn button in the pack's colours.</summary>
-        internal sealed class CardButton : Button
+        internal sealed class CardButton : ThemedButton
         {
             private readonly AlertCard _card;
 
@@ -617,7 +617,6 @@ namespace mbi.platform.window
                 AccessibleName = text;
                 Font = card.ButtonFontNow;
                 if (Bidi.IsRightToLeft(text)) RightToLeft = RightToLeft.Yes;
-                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             }
 
             internal ButtonEmphasis Kind { get; }
@@ -625,34 +624,9 @@ namespace mbi.platform.window
             protected override void OnPaint(PaintEventArgs e)
             {
                 WindowTheme t = _card.Theme;
-                Graphics g = e.Graphics;
-                g.Clear(_card.Fill);
                 Colours(t, out Color fill, out Color edge, out Color words);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                // Pixel i spans i..i+1, so a 1-px edge at n + 0.5 lands on one whole pixel row.
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                int r = _card.Px(6);
-                float inset = _card.Px(RingMargin) + 0.5f;
-                var box = new RectangleF(inset, inset, Width - 2 * inset - 1, Height - 2 * inset - 1);
-                using (GraphicsPath path = Round(box, r))
-                using (var b = new SolidBrush(fill))
-                using (var p = new Pen(edge))
-                {
-                    g.FillPath(b, path);
-                    if (edge != fill) g.DrawPath(p, path);
-                }
-                TextRenderer.DrawText(g, Text, Font, ClientRectangle, words,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-                if (Focused && ShowFocusCues)
-                {
-                    // Claude's measured ring: 1 logical, 2 outside the fill, in the button's own red on a destructive action;
-                    // the pack's focus colour on the others.
-                    Color ring = RingColour(t);
-                    float w = Math.Max(1, _card.Px(1));
-                    using (var pen = new Pen(ring, w))
-                    using (GraphicsPath path = Round(new RectangleF(w / 2, w / 2, Width - w - 1, Height - w - 1), r + _card.Px(2)))
-                        g.DrawPath(pen, path);
-                }
+                if (Lit && !t.IsContrast) Light(_card.Tokens, Kind == ButtonEmphasis.Destructive && !_card.Supabase, ref fill, ref edge);
+                PaintBox(e.Graphics, _card.Fill, fill, edge, words, RingColour(t), null, RingMargin, _card.DpiNow);
             }
 
             /// <summary>The focus ring as drawn: 1 logical, 2 outside the fill, in the button's own red on Clay's destructive
@@ -717,18 +691,6 @@ namespace mbi.platform.window
                         words = t.Foreground;
                         return;
                 }
-            }
-
-            private static GraphicsPath Round(RectangleF b, float r)
-            {
-                var path = new GraphicsPath();
-                float d = r * 2;
-                path.AddArc(b.Left, b.Top, d, d, 180, 90);
-                path.AddArc(b.Right - d, b.Top, d, d, 270, 90);
-                path.AddArc(b.Right - d, b.Bottom - d, d, d, 0, 90);
-                path.AddArc(b.Left, b.Bottom - d, d, d, 90, 90);
-                path.CloseFigure();
-                return path;
             }
         }
     }

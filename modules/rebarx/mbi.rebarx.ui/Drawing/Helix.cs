@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using mbi.platform.drawing;
+using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
 {
@@ -18,6 +19,27 @@ namespace mbi.rebarx.ui.drawing
         /// draws its back halves at this share.
         /// </summary>
         internal const double BackShare = 0.7;
+
+        private const int StepsPerHalf = 12;
+
+        // A spiral outside the cage must reach its entered end even when it finishes part way
+        // through a half turn. Return that last arc in model mm for the elevation and toe detail.
+        internal static Point2[] LastPart(double radius, double from, double to, double pitch, double cage)
+        {
+            if (to <= cage + BarCutting.Tolerance) return Array.Empty<Point2>();
+            double half = pitch / 2;
+            int full = (int)Math.Floor((to - from + BarCutting.Tolerance) / half);
+            double start = from + full * half;
+            if (to <= start + BarCutting.Tolerance) return Array.Empty<Point2>();
+            int steps = Math.Max(2, (int)Math.Ceiling(StepsPerHalf * (to - start) / half));
+            var points = new Point2[steps + 1];
+            for (int i = 0; i <= steps; i++)
+            {
+                double at = start + (to - start) * i / steps;
+                points[i] = new Point2(-radius * Math.Cos(Math.PI * (full % 2 + (at - start) / half)), -at);
+            }
+            return points;
+        }
 
         /// <summary>
         /// The helix's halves, as point lists. Turn k's half h (0 the front, 1 the back) is <paramref name="steps"/> + 1
@@ -37,7 +59,7 @@ namespace mbi.rebarx.ui.drawing
         /// <paramref name="steps"/> is under 2.
         /// </exception>
         internal static (IReadOnlyList<Point2[]> Front, IReadOnlyList<Point2[]> Back) Of(double left, double right, double top, double pitch,
-                                                                                           int turns, int steps = 12)
+                                                                                           int turns, int steps = StepsPerHalf)
         {
             if (!(right > left)) throw new ArgumentOutOfRangeException(nameof(right), right, "The right edge is past the left edge.");
             if (!(pitch > 0)) throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "The pitch is over 0.");

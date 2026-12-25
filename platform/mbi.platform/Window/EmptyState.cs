@@ -72,13 +72,11 @@ namespace mbi.platform.window
                 {
                     foreach (var pair in _items) SlotLook.PutState(pair.Key, pair.Value, pair.Key.Text);
                 };
-                // A Primary choice is drawn as a plain button, as a Secondary one, until the window has a primary role
-                // (A2.2's and D2's main buttons, #900); its emphasis is kept in the choice and in the state's key.
                 // «▾» is drawn, not named: the button's name is the choice's label, its role a drop-down, and Alt+Down or
                 // F4 opens it as a combo box does (stage 5 round 1, S7).
-                var button = new Button
+                var button = new PageButton(theme, dpi, choice.Emphasis)
                 {
-                    Text = choice.Label + "  ▾", FlatStyle = FlatStyle.System, AutoSize = true, Name = "C1.choice",
+                    Text = choice.Label + "  ▾", Name = "C1.choice",
                     AccessibleName = choice.Label, AccessibleRole = AccessibleRole.ButtonDropDown,
                 };
                 if (Bidi.IsRightToLeft(choice.Label)) button.RightToLeft = RightToLeft.Yes;
@@ -94,7 +92,7 @@ namespace mbi.platform.window
             }
             if (action != null)
             {
-                var pressable = new ActionButton(action) { Name = "C1.action" };
+                var pressable = new ActionButton(action, theme, dpi) { Name = "C1.action" };
                 _actions.Add(pressable);
                 _row.Controls.Add(pressable);
             }
@@ -167,6 +165,17 @@ namespace mbi.platform.window
             if (choice != null)
                 for (int i = 0; i < _items.Count && i < choice.Items.Count; i++) _items[i].Value.Put(choice.Items[i]);
             if (_choice != null) _choice.Enabled = _items.Any(pair => pair.Value.State == ButtonState.Active);
+        }
+
+        /// <summary>The height that shows the whole state at a width: its words wrapped, its buttons, and the room round them.</summary>
+        internal int HeightAt(int width)
+        {
+            int gap = DpiScale.ToPixels(WordsGap, _dpi), pad = DpiScale.ToPixels(PageArea.Gap, _dpi);
+            var most = new Size(Math.Max(1, width - 2 * pad), 0);
+            int height = 2 * pad;
+            if (_words != null) height += _words.GetPreferredSize(most).Height + gap;
+            if (_detail != null) height += _detail.GetPreferredSize(most).Height + gap;
+            return height + (_row.Controls.Count == 0 ? 0 : _row.GetPreferredSize(most).Height);
         }
 
         protected override void OnLayout(LayoutEventArgs levent)

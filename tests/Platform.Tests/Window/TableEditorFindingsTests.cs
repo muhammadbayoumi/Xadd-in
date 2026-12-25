@@ -266,6 +266,33 @@ namespace Platform.Tests.Window
             });
         }
 
+        /// <summary>One mistake shows one sign (#1887): a cell's finding names its row too, as <see cref="TableFindings"/> makes it.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ACellsFinding_ThatNamesItsRowToo_StandsOnTheRowOnlyWhereItsCellIsNotSeen(bool seen)
+        {
+            With(editor =>
+            {
+                editor.Columns["Bar"].Visible = seen;
+                editor.ShowFindings(new[] { F("Z-01", Severity.Error, "Bar is empty.", Cell("A-01", "Bar"), TableEntities.Row(Id, "A-01")) });
+
+                Assert.Equal(seen ? string.Empty : "Row error: Bar is empty.", editor.Row("A-01").Cells[0].ErrorText);
+                Assert.Equal("Error: Bar is empty.", editor.Mark("A-01", "Bar"));
+                // The row keeps its edge, 2 px at its start, with a sign of its own or without one; the current row's bar has 3.
+                Padding room = editor.RingRoomOf(editor.Row("A-01").Cells.Cast<DataGridViewCell>().First(c => c.Visible));
+                Assert.Equal(2, room.Left - room.Right);
+
+                // Another finding on the row as a whole keeps its own sign there.
+                editor.ShowFindings(new[]
+                {
+                    F("Z-01", Severity.Error, "Bar is empty.", Cell("A-01", "Bar"), TableEntities.Row(Id, "A-01")),
+                    F("Z-02", Severity.Warning, "No zones.", TableEntities.Row(Id, "A-01")),
+                });
+                Assert.Equal(seen ? "Row warning: No zones." : "Row error: Bar is empty.\nNo zones.", editor.Row("A-01").Cells[0].ErrorText);
+            });
+        }
+
         [Fact]
         public void ARowsReadProblem_AndAModuleFinding_AreJoined()
         {

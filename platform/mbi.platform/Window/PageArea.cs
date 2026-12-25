@@ -373,19 +373,17 @@ namespace mbi.platform.window
     /// it (<see cref="SlotLook"/>, #262). Read again at each show of C (stage 5 round 1, M2). Window.Core refuses an action
     /// that asks first in a banner or an empty state (#903, stage 7), so pressing one never needs the window's confirm.
     /// </summary>
-    internal sealed class ActionButton : Button
+    internal sealed class ActionButton : PageButton
     {
         private readonly ButtonSlot _slot;
 
-        internal ActionButton(PageAction action)
+        internal ActionButton(PageAction action, WindowTheme theme, int dpi, bool small = false, string glyph = null)
+            : base(theme, dpi, EmphasisOf(action), small, glyph)
         {
             _slot = SlotOf(action);
             Name = action.Id;
             Text = action.Label;
             AccessibleName = action.Label;
-            FlatStyle = FlatStyle.System;
-            AutoSize = true;
-            UseVisualStyleBackColor = true;
             if (Bidi.IsRightToLeft(action.Label)) RightToLeft = RightToLeft.Yes;
             Click += (s, e) =>
             {
@@ -415,8 +413,11 @@ namespace mbi.platform.window
         internal void Take(PageAction action)
         {
             _slot.Put(action);
+            Kind = EmphasisOf(action);
             Read();
         }
+
+        private static ButtonEmphasis EmphasisOf(PageAction action) => action.Action?.Emphasis ?? ButtonEmphasis.Secondary;
 
         /// <summary>The place for a product's action in C.</summary>
         internal static ButtonSlot SlotOf(PageAction action) =>
@@ -678,7 +679,7 @@ namespace mbi.platform.window
             int tab = 0;
             foreach (PageAction action in banner.Actions)
             {
-                var button = new ActionButton(action) { TabIndex = tab++ };
+                var button = new ActionButton(action, theme, dpi) { TabIndex = tab++ };
                 _buttons.Add(button);
                 Controls.Add(button);
             }

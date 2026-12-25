@@ -35,7 +35,7 @@ Since each pile is made in cages (#1222), the laps of a pair are level at the jo
 
 Section A shows 13 touching pairs and says 13×2H32; section B shows 13 bars and says 13H32. The laps stand at two levels only, −10.900 and −21.500.
 
-RebarX warns of the first joint twice: K-13, both bars of a pair lap at one place there, and S-01, the bars are 48.1 mm apart along that lap, under the 80 typed. Neither is raised at the second joint, where one bar of each pair ends.
+RebarX warns of the first joint twice: K-15, both bars of a pair lap at one place there, and S-01, the bars are 48.1 mm apart along that lap, under the 80 typed. Neither is raised at the second joint, where one bar of each pair ends.
 
 | On the sheet | Issue |
 |---|---|

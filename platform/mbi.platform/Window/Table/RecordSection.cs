@@ -50,10 +50,11 @@ namespace mbi.platform.window
     public sealed class RecordRow
     {
         private RecordRow(string header, string label, string value, string unit, string source,
-                          Func<Func<string, CellValue>, string> sourceOf = null)
+                          Func<Func<string, CellValue>, string> sourceOf = null, string unitHeader = null)
         {
             SourceOf = sourceOf;
             Header = header;
+            UnitHeader = unitHeader;
             Label = label;
             FixedValue = value;
             FixedUnit = unit;
@@ -68,11 +69,12 @@ namespace mbi.platform.window
         /// the values the record shows, by header, each time one is shown. Null for words that never change, and
         /// <paramref name="source"/> alone is shown while the table has no row.
         /// </param>
+        /// <param name="unitHeader">Optional choice column edited in the same row's Unit cell. The first choice is the default.</param>
         /// <exception cref="ArgumentException">The header is blank.</exception>
-        public static RecordRow Column(string header, string source, Func<Func<string, CellValue>, string> sourceOf = null)
+        public static RecordRow Column(string header, string source, Func<Func<string, CellValue>, string> sourceOf = null, string unitHeader = null)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A row needs its column's header.", nameof(header));
-            return new RecordRow(header.Trim(), null, null, null, source, sourceOf);
+            return new RecordRow(header.Trim(), null, null, null, source, sourceOf, unitHeader);
         }
 
         /// <summary>A row the module gives whole, which no column holds and the user does not change.</summary>
@@ -90,6 +92,9 @@ namespace mbi.platform.window
 
         /// <summary>The column's header, or null for a fixed row.</summary>
         public string Header { get; }
+
+        /// <summary>The choice column behind the Unit cell, or null for a fixed unit.</summary>
+        public string UnitHeader { get; }
 
         /// <summary>A fixed row's words in the Column cell, or null for a column's row.</summary>
         public string Label { get; }

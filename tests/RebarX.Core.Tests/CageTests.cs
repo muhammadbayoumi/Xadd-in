@@ -29,6 +29,33 @@ namespace RebarX.Core.Tests
             return input.WithLongitudinal(zones.Length > 0 ? zones : new double[] { 0, cage, 12, 25 });
         }
 
+        [Theory]
+        [InlineData(20, ProjectionUnit.BarDiameters, 40, 800)]
+        [InlineData(25, ProjectionUnit.BarDiameters, 40, 1000)]
+        [InlineData(20, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(25, ProjectionUnit.Millimetres, 750, 750)]
+        [InlineData(32, ProjectionUnit.Millimetres, 743, 743)]
+        [InlineData(25, ProjectionUnit.Millimetres, 0, 0)]
+        public void Projection_is_applied_before_cutting_in_the_selected_unit(double diameter, ProjectionUnit unit, double value, double expected)
+        {
+            Input pile = Pile(9000, zones: new double[] { 0, 9000, 12, diameter });
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: value, projectionUnit: unit);
+            var schedule = pile.Build();
+            Assert.Equal(-expected, schedule.Types.Single().Cages.First().From);
+            Assert.All(Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal), b => Assert.Equal(-expected, b.From));
+            Assert.Equal(9000 + System.Math.Ceiling(expected / 25) * 25, Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal).Single().Length);
+        }
+
+        [Fact]
+        public void A_fixed_projection_crosses_the_lift_limit_at_its_actual_length()
+        {
+            Input pile = Pile(11500);
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 500, projectionUnit: ProjectionUnit.Millimetres);
+            Assert.Single(pile.Build().Types.Single().Cages);
+            pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 750, projectionUnit: ProjectionUnit.Millimetres);
+            Assert.Equal(2, pile.Build().Types.Single().Cages.Count);
+        }
+
         private static string[] Rows(PileSchedule schedule, BarRole role) =>
             Expect.Bars(schedule.Types[0], role).Select(b => b.PerPile + "x" + b.Length).ToArray();
 
@@ -235,6 +262,31 @@ namespace RebarX.Core.Tests
             Assert.Contains(BarRole.Spiral, schedule.Types[0].Blocked);
         }
 
+        // #1222, comment 7991898669. Raising the minimum exposes the second joint's clearance too.
+        [Theory]
+        [InlineData(80, 1)]
+        [InlineData(100, 2)]
+        public void Case16_checks_the_width_of_the_bars_at_each_cage_joint(double minimum, int warnings)
+        {
+            var input = Pile(24900);
+            input.Preferences = new PilePreferences(12000, 43.75, 50, 48, minimum, projection: 53.125, cover: 100);
+            input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 100, 24900, 4) };
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2),
+                new LongitudinalZoneRow(1, "P1", 20900, 24900, 13, 32, 1) };
+            input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 20900, 16, 150),
+                new SpiralZoneRow(1, "P1", 20900, 24900, 12, 150) };
+            var schedule = input.Build();
+            Assert.Equal(new[] { 12000.0, 12000.0, 5400.0 }, schedule.Types.Single().Cages.Select(c => c.To - c.From));
+            var gaps = Of(schedule, PileRules.ClearSpacing).Where(i => i.Data.ContainsKey("lap")).ToList();
+            Assert.Equal(warnings, gaps.Count);
+            Assert.Equal(48.1, double.Parse(gaps[0].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            if (warnings == 2)
+                Assert.Equal(80.1, double.Parse(gaps[1].Data["clear"], System.Globalization.CultureInfo.InvariantCulture), 1);
+            Assert.Single(Of(schedule, PileRules.BundleLapsLevel));
+            Assert.Empty(Of(schedule, PileRules.BundleStaggerShort));
+            Assert.All(gaps, issue => Assert.Empty(issue.Blocks));
+        }
+
         /// <summary>The test pile with H25 bars in bundles, its zones given.</summary>
         private static PileSchedule Paired(double cage, double lifted, params double[] zones)       // from, to, count, per bundle
         {
@@ -248,7 +300,7 @@ namespace RebarX.Core.Tests
             schedule.Types[0].Lines.Select(l => l.Bars.Select(b => (b.From, b.To)).ToList()).ToArray();
 
         /// <summary>
-        /// Paired bars in cages of one stock bar each lap level at every joint, like single bars, and K-13 names each lap. One
+        /// Paired bars in cages of one stock bar each lap level at every joint, like single bars, and K-15 names each lap. One
         /// line of the 24 has the bars -1,000 to 11,000, 9,500 to 21,500 and 20,000 to 30,000.
         /// </summary>
         [Fact]

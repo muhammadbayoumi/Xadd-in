@@ -92,7 +92,13 @@ namespace mbi.rebarx.ui.results
                     return true;
                 }
                 case PileRules.BundleChange:
-                    Bundles(data, issue, out title, out detail);
+                    Bundles(data, out title, out detail);
+                    return true;
+                case PileRules.BarsContinue:
+                    title = data.Text("type") + " has " + Of(data.Count("actual"), "main bar") + " from " + data.Mm("from")
+                            + " to " + data.Mm("to") + " mm. You entered " + Whole(data.Count("typed")) + ".";
+                    detail = "The returning bars continue through this zone because their ends would be less than one lap apart. "
+                             + "The schedule and drawing use the actual count. Your entries are unchanged.";
                     return true;
                 default:
                     return false;
@@ -141,19 +147,17 @@ namespace mbi.rebarx.ui.results
         }
 
         // Z-03: bars that go on past a zone's end cannot stay in their bundles, or change size there.
-        private static void Bundles(IssueWords.Reader data, Issue issue, out string title, out string detail)
+        private static void Bundles(IssueWords.Reader data, out string title, out string detail)
         {
             string type = data.Text("type"), at = data.Mm("from") + " mm";
-            bool rings = issue.Blocks.Any(k => k.Kind == OutputKind.RingBars);
-            string left = type + "'s main bars" + (rings ? " and rings" : "") + " are left out. ";
             if (data.Text("problem") == "size")
             {
                 title = type + "'s main bars change size at " + at + ", where they are in bundles.";
-                detail = left + "Use one Bar size above and below, or single bars in both zones.";
+                detail = "RebarX kept both sizes and lapped the bars at the change. The laps can crowd the bundles. Check Bar size and Bars per bundle in Longitudinal zones.";
                 return;
             }
             title = type + "'s bundles do not line up at " + at + ": " + Zone(data, "above") + " above and " + Zone(data, "below") + " below.";
-            detail = left + "Change the Count or Bars per bundle so that both zones have as many bundles.";
+            detail = "RebarX kept the bar counts and reused the positions of continuing bars. Some positions may have more bars than others. Check Count and Bars per bundle in Longitudinal zones.";
         }
 
         private static string Zone(IssueWords.Reader data, string side)

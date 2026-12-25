@@ -103,7 +103,7 @@ namespace mbiXaddin.Infrastructure.Engines
 
         /// <summary>
         /// Acquires the rectangular range [r1,c1]:[r2,c2], invokes <paramref name="body"/> with it, then
-        /// releases the range and its two corner cells (3 RCWs) in a finally. The sheet is caller-owned
+        /// releases the range, its two corner cells and the sheet's Cells range in a finally. The sheet is caller-owned
         /// and never released. This is the single COM-safe replacement for the
         /// <c>sheet.Range[(Range)sheet.Cells[..], (Range)sheet.Cells[..]]</c> pattern.
         /// </summary>
@@ -111,11 +111,12 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (sheet == null || body == null) return;
 
-            Excel.Range first = null, last = null, range = null;
+            Excel.Range cells = null, first = null, last = null, range = null;
             try
             {
-                first = (Excel.Range)sheet.Cells[r1, c1];
-                last = (Excel.Range)sheet.Cells[r2, c2];
+                cells = sheet.Cells;
+                first = (Excel.Range)cells[r1, c1];
+                last = (Excel.Range)cells[r2, c2];
                 range = sheet.Range[first, last];
                 body(range);
             }
@@ -124,6 +125,7 @@ namespace mbiXaddin.Infrastructure.Engines
                 ComInterop.Release(range);
                 ComInterop.Release(last);
                 ComInterop.Release(first);
+                ComInterop.Release(cells);
             }
         }
 
@@ -132,9 +134,18 @@ namespace mbiXaddin.Infrastructure.Engines
         {
             if (sheet == null || body == null) return;
 
-            Excel.Range cell = null;
-            try { cell = (Excel.Range)sheet.Cells[row, col]; body(cell); }
-            finally { ComInterop.Release(cell); }
+            Excel.Range cells = null, cell = null;
+            try
+            {
+                cells = sheet.Cells;
+                cell = (Excel.Range)cells[row, col];
+                body(cell);
+            }
+            finally
+            {
+                ComInterop.Release(cell);
+                ComInterop.Release(cells);
+            }
         }
 
         /// <summary>Acquires a whole column, invokes <paramref name="body"/>, releases it.</summary>

@@ -51,7 +51,7 @@
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm. The H32 bars run 26,600 mm with 12,000 mm stock bars.
 - Info K-06: Bars TP1-03 and TP1-04 lap from 8,900 to 10,300 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
 - Info K-11: TP1's cage is made in 3, 12,000, 12,000 and 5,400 mm long. One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.
-- Warning K-13: TP1's bundled bars lap at one place where two cages meet, from 8,900 to 10,300 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
+- Warning K-15: TP1's bundled bars lap at one place where two cages meet, from 8,900 to 10,300 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
 
 ## Bar bending schedule
 

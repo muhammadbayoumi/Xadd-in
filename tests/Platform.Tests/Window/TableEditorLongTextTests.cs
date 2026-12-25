@@ -25,11 +25,11 @@ namespace Platform.Tests.Window
         }, new TableSheetLayout("Piles"));
 
         [Theory]
-        [InlineData("Pile", false)]        // the key's column is frozen, and takes the width itself
+        [InlineData("Pile", false)]        // the key is subject to the viewport limit even at Excel's maximum length
         [InlineData("Type", false)]        // any other fills the grid, and takes it as its least width
         [InlineData("Pile", true)]         // a mark on the cell widens its column by the glyph's room
         [InlineData("Type", true)]
-        public void A_text_wider_than_a_column_may_be_gives_the_widest_column_and_the_table_opens(string column, bool marked)
+        public void Excel_length_text_opens_within_the_key_or_scrolling_column_limit(string column, bool marked)
         {
             CellValue text = CellValue.FromText(new string('W', 32767)), other = CellValue.FromText("A-01");
             var store = new InMemoryTableStore(TextHasher.Instance);
@@ -51,7 +51,8 @@ namespace Platform.Tests.Window
                         editor.Bind(store.Read(Piles).Snapshot);
                     }
 
-                    Assert.Equal(65536, editor.Columns[column].Width);
+                    Assert.Equal(column == "Pile" ? editor.ClientSize.Width * 3 / 10 : 65536, editor.Columns[column].Width);
+                    Assert.Equal(text, editor.Rows[0].Cells[column].Value);
                     Assert.InRange(editor.Columns[column == "Pile" ? "Type" : "Pile"].Width, 40, 900);
                 }
             });

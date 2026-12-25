@@ -81,6 +81,48 @@ namespace Platform.Tests.Window
             });
         }
 
+        // The owner's words on #1887: the new row shows at once, and nothing is cut off. A page sizes a stacked table to its need.
+        [Theory]
+        [InlineData(96, 700)]
+        [InlineData(144, 700)]
+        [InlineData(192, 900)]
+        [InlineData(96, 100)]
+        public void An_empty_table_shows_its_new_row_over_its_words_and_cuts_neither(int dpi, int width)
+        {
+            With(Light, (window, view, table) =>
+            {
+                if (dpi != 96) ChangeDpi(window, dpi);
+                table.Dock = DockStyle.None;
+                table.Bind(Read());
+                table.SetEmpty("No longitudinal zones for this pile type yet.", null, null);
+                table.ShowNewRowLine = true;
+                table.Size = table.GetPreferredSize(new Size(width, 0));
+                table.PerformLayout();
+
+                Assert.True(table.ShowsEmpty);
+                Control empty = table.EmptyStateControl;
+                // The grid is never on screen here, so its rows are placed by their heights.
+                Assert.True(empty.Top >= table.Editor.Top + table.Editor.ColumnHeadersHeight + table.Editor.Rows[0].Height, "the words' panel covers the new row");
+                Control words = empty.Controls["C1.words"];
+                Assert.True(words.Top >= 0 && words.Bottom <= empty.ClientSize.Height, "the words are cut: " + words.Bounds + " in " + empty.ClientSize);
+                bool across = table.Editor.ColumnsNeed() > width - 2;
+                Assert.Equal(width == 100, across);
+                if (across) Assert.True(empty.Bottom <= table.Editor.Bottom - SystemInformation.HorizontalScrollBarHeight, "the words' panel covers the scroll bar");
+
+                // Typed in, the new row is a row: the words go.
+                table.Editor.CurrentCell = table.Editor.Rows[0].Cells[table.Editor.Columns["Pile"].Index];
+                table.GoToNewRowLine();
+                Assert.True(table.ShowsEmpty);
+                Assert.Equal(1, table.Editor.RowCount);
+                Assert.Equal(0, table.Editor.CurrentCell.RowIndex);
+
+                // One that cannot be changed has no new row: the words stand under its headers.
+                table.Editor.SetReadOnly("The workbook is read-only.");
+                table.PerformLayout();
+                Assert.Equal(table.Editor.Top + table.Editor.ColumnHeadersHeight, table.EmptyStateControl.Top);
+            });
+        }
+
         public static TheoryData<string> Packs()
         {
             var packs = new TheoryData<string>();
@@ -374,15 +416,15 @@ namespace Platform.Tests.Window
                 table.FindForm().Controls.Add(other);
                 table.FindForm().Show();
                 TableEditor editor = table.Editor;
-                Assert.True(editor.Focus());
-                Application.DoEvents();
-                Assert.True(editor.SelectionShown);
+                for (int i = 0; i < 40 && !TakeFocus(table); i++) System.Threading.Thread.Sleep(50);
                 int star = editor.RowCount - 1;
                 int first = LeftOf(table, editor.Columns["Pile"]);
                 int second = LeftOf(table, editor.Columns["Length"]);
+                // The cursor is drawn only while the table holds the keys, which another test's window may take (#1934).
+                bool keys = true;
                 bool Words(int from, int to)
                 {
-                    using (Bitmap picture = Drawn(table)) return Inked(picture, table, star, from, to) > 0;
+                    using (Bitmap picture = keys ? DrawnFocused(table) : Drawn(table)) return Inked(picture, table, star, from, to) > 0;
                 }
 
                 editor.CurrentCell = editor.Rows[0].Cells["Pile"];
@@ -393,7 +435,7 @@ namespace Platform.Tests.Window
                 Assert.False(Words(second + 2, second + 40));
 
                 // On the next cell, which they run over: none before it, but the star where no column at the left has it.
-                Assert.True(DrawsTheRow(editor, () => editor.CurrentCell = editor.Rows[star].Cells["Length"]));
+                Assert.True(TakeFocus(table) && DrawsTheRow(editor, () => editor.CurrentCell = editor.Rows[star].Cells["Length"]));
                 Assert.False(Words(first + 30, second - 2));
                 Assert.Equal(!marks, Words(first + 6, first + 25));
 
@@ -403,15 +445,16 @@ namespace Platform.Tests.Window
                 Assert.True(Words(from, first + 40));
                 // Beside the left column's star, the words have none of their own: the one letter ends where it would begin.
                 if (marks) Assert.False(Words(first + 24, first + 40));
-                Assert.True(DrawsTheRow(editor, () => editor.BeginEdit(false)));
+                Assert.True(TakeFocus(table) && DrawsTheRow(editor, () => editor.BeginEdit(false)));
                 Assert.True(editor.IsCurrentCellInEditMode);
                 Assert.False(Words(from, first + 40));
-                Assert.True(DrawsTheRow(editor, () => { editor.CancelEdit(); editor.EndEdit(); }));
+                Assert.True(TakeFocus(table) && DrawsTheRow(editor, () => { editor.CancelEdit(); editor.EndEdit(); }));
                 Assert.True(Words(from, first + 40));
 
                 // Without the keys the cursor is not drawn, so it cuts nothing.
                 table.NewRowText = "New pile with words that run on past its first cell";
                 Assert.False(Words(second + 2, second + 40));
+                keys = false;
                 Assert.True(other.Focus());
                 Application.DoEvents();
                 Assert.False(editor.SelectionShown);
@@ -437,6 +480,37 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.Contains(editor.RowCount - 1, RowsDrawn(editor, () => editor.HorizontalScrollingOffset = 25));
                 Assert.Equal(25, editor.HorizontalScrollingOffset);
+            });
+        }
+
+        [Fact]
+        public void Unpinning_and_scrolling_past_the_key_keeps_the_whole_new_row_prompt()
+        {
+            With(Light, (window, view, table) =>
+            {
+                table.Bind(TwoPiles());
+                table.ShowRowMarks = true;
+                table.NewRowText = "New pile";
+                table.ShowNewRowLine = true;
+                TableEditor editor = table.Editor;
+                DataGridViewColumn wide = editor.Columns["Length"];
+                wide.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+                wide.MinimumWidth = 1200;
+                table.FindForm().Show();
+                Application.DoEvents();
+                int left = LeftOf(table, editor.Columns["Pile"]);
+                int Ink()
+                {
+                    using (Bitmap picture = Drawn(table))
+                        return Inked(picture, table, editor.RowCount - 1, left + 3, left + 100);
+                }
+                int before = Ink();
+                Assert.True(before > 0);
+                Assert.True(editor.PrepareMenu(0));
+                editor.RowMenu.Items[2].PerformClick();
+                editor.HorizontalScrollingOffset = 200;
+                Assert.True(editor.FirstDisplayedScrollingColumnIndex > 0);
+                Assert.Equal(before, Ink());
             });
         }
 
