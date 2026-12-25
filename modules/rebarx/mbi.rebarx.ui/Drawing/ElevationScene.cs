@@ -71,7 +71,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The diameter's figure starts 1.4 mm below the toe. Otherwise keep the capitals a quarter
         // of a millimetre above the leader at 2.2 mm. Its short leg and the name occupy the next
-        // line too, so no callout can pass under the long leg (#1874, q216).
+        // line too. A bottom cover must clear both (#1874, q216).
         private const double OverDiameterMm = -0.5, OverLeaderMm = 0.2;
 
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
@@ -679,7 +679,16 @@ namespace mbi.rebarx.ui.drawing
                 => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
                           bottomLimit, across, down, tight);
             List<Primitive> column = Column(false);
-            return column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack) ? Column(true) : column;
+            bool MeetsToe(Label line)
+            {
+                double depth = -line.Anchor.Y * 1000;
+                if (depth <= bottomLimit + Slack) return false;
+                // With no bottom cover a short callout can fit under the horizontal leg
+                // and beside the name (#1412). Reserve the whole row for a bottom cover.
+                double under = (depth - toe) / down;
+                return bottom != null || nameDown || under < 4.2 || under > 5.2;
+            }
+            return column.OfType<Label>().Any(MeetsToe) ? Column(true) : column;
         }
 
         /// <summary>
