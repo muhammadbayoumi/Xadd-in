@@ -56,6 +56,12 @@ namespace mbi.platform.window
         private readonly ToolStripLabel _title;
         private readonly ToolStrip _a2End;
         private ToolStripButton _main;
+        // MOCK, never merged: the open project before the page's title, and the host's way to Excel.
+        public static string MockProject;
+        public static string MockExcel;
+        private readonly string _mockProject = MockProject;
+        private readonly bool _roomForExcel = true;
+        private ToolStripButton _mockExcel;
         private ButtonSlot _mainSlot;
         // A2.3 (#1191): the open page's export, its alternatives' places, and the icons of the menu its chevron opens.
         private ExportSplit _export;
@@ -162,6 +168,7 @@ namespace mbi.platform.window
                         _mainSlot = slot;
                         _main = new ToolStripButton { Name = WindowButtons.MainId, DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false };
                         _main.Click += (s, e) => { SlotPress.Press(_main, _mainSlot); DrawButtons(); };
+                        if (_mockProject != null && MockExcel != null) _a2End.Items.Add(_mockExcel = new ToolStripButton(MockExcel) { DisplayStyle = ToolStripItemDisplayStyle.Text, AutoToolTip = false }); // MOCK
                         _a2End.Items.Add(_main);
                         break;
                     case "A2.3":
@@ -198,7 +205,7 @@ namespace mbi.platform.window
         /// </param>
         public void ShowPage(string title, IReadOnlyList<ButtonSlot> exportOptions = null)
         {
-            _fullTitle = string.IsNullOrEmpty(title) ? null : title;
+            _fullTitle = string.IsNullOrEmpty(title) ? null : _mockProject == null ? title : _mockProject + " / " + title; // MOCK
             _title.Visible = _fullTitle != null;
             _title.AccessibleName = _fullTitle;
             _title.ToolTipText = _fullTitle;
@@ -392,6 +399,7 @@ namespace mbi.platform.window
             _end.Padding = new Padding(0, 0, Scale(4), 0);
             if (_main != null)
             {
+                if (_mockExcel != null) { _mockExcel.Margin = new Padding(0, margin, Scale(ItemGap), margin); _mockExcel.Padding = new Padding(Scale(TextPad), 0, Scale(TextPad), 0); _mockExcel.ForeColor = _theme.Foreground; _mockExcel.Visible = _roomForExcel; } // MOCK
                 _main.Margin = new Padding(0, margin, Scale(ItemGap), margin);
                 _main.Padding = new Padding(Scale(TextPad), 0, Scale(TextPad), 0);
                 _main.Text = _mainSlot.Label ?? WindowWords.Of(_mainSlot.Id);

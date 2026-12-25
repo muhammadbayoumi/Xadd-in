@@ -947,6 +947,34 @@ namespace mbi.gallery
             }
         }
 
+        // MOCK, never merged: a window over any content, mounted as Open mounts RebarX's.
+        internal static Form MockOpen(WindowTheme theme, Func<WindowView, IShellContent> make, string name, Func<string, mbi.window.core.ButtonAction> host)
+        {
+            var owner = new Form { ShowInTaskbar = false };
+            using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
+            {
+                var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
+                IntPtr unused = window.Handle;
+                WindowView.MockB1a = host;
+                var view = new WindowView(window, theme, NativeWindowFrameApi.Instance, NativeControlThemeApi.Instance);
+                WindowView.MockB1a = null;
+                IShellContent content = make(view);
+                ShellViews.Mount(window, view, content.Content, content, new ShellViewInfo(name, null, name, WindowScenarios.FixtureAccount));
+                window.Tag = view;
+                window.Disposed += (s, e) => { view.Dispose(); content.Dispose(); owner.Dispose(); };
+                return window;
+            }
+        }
+
+        internal static Form MockProject(WindowTheme theme, bool newProject, bool readOnly, Func<string, mbi.window.core.ButtonAction> host, Func<RebarXContent, IShellContent> wrap)
+        {
+            InMemoryTableStore tables = Tables(newProject);
+            return MockOpen(theme, view => wrap(new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
+                                                                  workbook: Workbook, store: readOnly ? null : new Store(tables))), "RebarX", host);
+        }
+
+        internal static void MockPick(Form form, string page) => Pick(form, page);
+
         private static IEnumerable<Marker> Markers(Form form)
         {
             yield return new Marker("The window", form);

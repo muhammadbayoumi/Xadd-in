@@ -24,6 +24,9 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class WindowView : IShellView
     {
+        /// <summary>MOCK, never merged: the host's action for a place of B1a.</summary>
+        public static Func<string, ButtonAction> MockB1a;
+
         private readonly ShellWindow _window;
         private readonly IWindowFrameApi _api;
         private readonly WindowRoot _root;
@@ -136,7 +139,7 @@ namespace mbi.platform.window
             _width = new WidthRoot(theme, _page, _status) { Dock = DockStyle.Fill };
             // B1a's places hold no action yet: New to Plugins wait on their use, and More on an item that does not fit. B2
             // opens the account menu G4 (#807, 2c; W-S6 part 5, #961).
-            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => null),
+            _sidebar = new Sidebar(theme, new ButtonPart("B1a", id => MockB1a?.Invoke(id)),
                 new ButtonPart("B2", id => id == WindowButtons.AccountId ? new ButtonAction(() => ShowMenu(WindowButtons.AccountId)) : null))
                 { Dock = DockStyle.Fill };
             _width.Sidebar.Controls.Add(_sidebar);

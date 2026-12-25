@@ -97,6 +97,7 @@ namespace mbi.platform.window
                 Nodes.Clear();
                 foreach (PageGroup group in content.Groups)
                 {
+                    if (group.Id.StartsWith("host.")) continue; // MOCK
                     TreeNode groupNode = Nodes.Add(group.Id, group.Title);
                     groupNode.Tag = group;
                     foreach (PageElement element in group.Elements)
@@ -129,6 +130,7 @@ namespace mbi.platform.window
                     }
                 }
                 ExpandAll();
+                foreach (TreeNode n in Nodes) if (n.Name.StartsWith("fold.")) n.Collapse(); // MOCK
             }
             finally
             {

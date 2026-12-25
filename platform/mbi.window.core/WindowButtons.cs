@@ -163,9 +163,9 @@ namespace mbi.window.core
             PerProduct("A2.5", decided: true, Button(MoreId, "ellipsis")),
             // Minimize, maximize or restore, close: three buttons, and Windows' own.
             Fixed("A3.1", decided: true),
-            PerProduct("B1a.1", decided: false, Button(NewId, "plus")),
+            PerProduct("B1a.1", decided: true, Button(NewId, "plus")),
             PerProduct("B1a.2", decided: false, Button(SearchId, "search")),
-            PerProduct("B1a.3", decided: false, Button(ProjectsId, "archive")),
+            PerProduct("B1a.3", decided: true, Button(ProjectsId, "archive")),
             PerProduct("B1a.4", decided: false, Button(ArtifactsId, "layers-2")),
             PerProduct("B1a.5", decided: false, Button(PluginsId, "unplug")),
             Fixed("B1a.6", decided: true, Button(SidebarMoreId, "ellipsis")),
