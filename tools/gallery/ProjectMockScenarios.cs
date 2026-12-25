@@ -40,7 +40,7 @@ namespace mbi.gallery
                     yield return Project(n + "07-more" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true, Menu = WindowButtons.MoreId });
                     yield return Project(n + "08-blocked" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
                         Banner = new PageBanner("mock.blocked", "Tower A.xlsx is open in Excel. Close it there to save here.", BannerKind.Warning,
-                            new[] { ProjectMock.Do("mock.retry", "Save again"), ProjectMock.Do("mock.copy", "Save a copy\u2026") }) });
+                            new[] { ProjectMock.Do("mock.retry", "Save again"), ProjectMock.Do("mock.copy", "Save as\u2026") }) });
                     yield return Project(n + "09-back" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
                         Banner = new PageBanner("mock.back", "Read from Excel: 2 rows added, 5 values changed.") });
                     yield return Project(n + "10-back-both" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
@@ -55,7 +55,7 @@ namespace mbi.gallery
                     yield return Project(n + "14-close-two" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true, Others = 2,
                         Card = new[] { "Save the changes to 2 projects?", "Tower A and Ramp have changes that are not saved. If you don\u2019t save them, they are lost.", "Save both", "Don\u2019t save" } });
                     yield return Project(n + "15-other-content" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
-                        Card = new[] { "Save without the other sheets?", "Tower A.xlsx also holds 2 sheets and 1 chart that this project doesn\u2019t keep. Saving here removes them from the file.", "Save", "Save a copy\u2026" } });
+                        Card = new[] { "Save without the other sheets?", "Tower A.xlsx also holds 2 sheets and 1 chart that this project doesn\u2019t keep. Saving here removes them from the file.", "Save", "Save as\u2026" } });
                     yield return Project(n + "16-recovered" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
                         Banner = new PageBanner("mock.recovered", "The window closed at 10:42 before these changes were saved.", BannerKind.Warning,
                             new[] { ProjectMock.Do("mock.keep", "Save") }) });
@@ -102,8 +102,8 @@ namespace mbi.gallery
             return new Scenario(Surface, state, new[] { size }, ShowMode.Modeless, () => Opened(theme, null, null, () =>
             {
                 var page = new WindowPage(ProjectMock.ProjectsPage, "Projects",
-                    emptyText: "No project open",
-                    emptyDetail: excel ? "Start a new project, or open one from a file or from Excel." : "Start a new project, or open one from a file.",
+                    emptyText: "Start or open a project",
+                    emptyDetail: "Each project is saved as one .xlsx file.",
                     emptyAction: ProjectMock.Do("mock.new", "New project", primary: true),
                     emptyChoice: excel ? OpenChoice(true) : new PageChoice("mock.open", "Open", null, new[] { ProjectMock.Do("mock.open.file", "Project file\u2026") }));
                 var content = new WindowContent(new[] { new PageGroup("host.projects", "Projects", PageGroupKind.Tools, new[] { new PageElement("start", "Start", new[] { page }) }) });
@@ -165,7 +165,7 @@ namespace mbi.gallery
                 if (wide) actions.Add(save);
                 else actions.Add(ProjectMock.Do("mock.save", "Save", on: s.Dirty));
                 if (!wide) actions.Add(ProjectMock.Do("mock.excel", "Open in Excel"));
-                actions.Add(ProjectMock.Do("mock.saveas", "Save a copy\u2026"));
+                actions.Add(ProjectMock.Do("mock.saveas", "Save as\u2026"));
                 actions.Add(ProjectMock.Do("mock.close", "Close project"));
                 var page = new WindowPage(p.Id, p.Title, actions, p.OpensWithTab, p.EmptyText, p.EmptyAction, p.EmptyChoice, p.Section, p.EmptyDetail, p.Export) { Count = p.Count };
                 if (s.Banner != null) page.Show(s.Banner);
@@ -234,7 +234,7 @@ namespace mbi.gallery
                     new[] { CellValue.FromText("D-01"), N(600), N(300), N(4200), N(850) },
                     new[] { CellValue.FromText("D-02"), N(400), N(250), N(3100), N(420) },
                 };
-                var ducts = new WindowPage("ducts", "Ducts", size == Wide ? new[] { ProjectMock.Do("mock.model", "Read from the model", primary: true), ProjectMock.Do("mock.saveas", "Save a copy\u2026"), ProjectMock.Do("mock.close", "Close project") }
+                var ducts = new WindowPage("ducts", "Ducts", size == Wide ? new[] { ProjectMock.Do("mock.model", "Read from the model", primary: true), ProjectMock.Do("mock.saveas", "Save as\u2026"), ProjectMock.Do("mock.close", "Close project") }
                     : new[] { ProjectMock.Do("mock.save", "Save"), ProjectMock.Do("mock.model", "Read from the model", primary: true), ProjectMock.Do("mock.close", "Close project") }, section: "Input") { Count = 2 };
                 var content = new WindowContent(new[]
                 {
