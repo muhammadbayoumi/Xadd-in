@@ -1,10 +1,10 @@
-# 18-all-in-metres: printed by RebarX at `6febfa19`
+# 18-all-in-metres: printed by RebarX at `5566d11d`
 
 **Against expected.json: matches**
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "elevation" (52, 10)-(246.68, 584) does not hold its drawing (52, 0.81)-(224.91, 560.27): the pile type does not fit sheet 2.
+- P1 - Sheet 2: refused, InvalidOperationException: The cage, 9 mm, is drawn 3.01 mm tall, too short for its texts: the pile type does not fit sheet 2.
 
 ## RebarX's findings
 

@@ -107,6 +107,18 @@ namespace mbi.rebarx.ui.drawing
         internal static Point2 Origin(Bounds slot, Plan plan)
             => new Point2(slot.MinX + LeftMm + plan.Half, slot.MinY + plan.Foot);
 
+        /// <summary>Where the cap's top level is written on the sheet, with the detail in the slot given, mm; null without a cap.</summary>
+        internal static Bounds? CapTopText(PileTypeSchedule type, Bounds slot)
+        {
+            Plan plan = PlanOf(type, slot.Width, slot.Height);
+            Point2 origin = Origin(slot, plan);
+            Label text = Draw(type, plan, "place").Layers.SelectMany(l => l.Primitives).OfType<Label>()
+                                             .FirstOrDefault(l => l.Text.StartsWith("CAP TOP ", StringComparison.Ordinal));
+            if (text == null) return null;
+            double right = origin.X + text.Anchor.X * 1000 / plan.Ratio, foot = origin.Y + text.Anchor.Y * 1000 / plan.Ratio;
+            return new Bounds(right - DetailParts.Width(text.Text), foot, right, foot + RebarXSheet2.TextMm);
+        }
+
         /// <summary>Draws the detail as <paramref name="plan"/> gives it.</summary>
         /// <param name="type">The pile type's schedule, whose drawing does not stop.</param>
         /// <param name="plan">The scale and the extents.</param>

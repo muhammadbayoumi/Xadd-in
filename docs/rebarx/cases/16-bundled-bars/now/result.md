@@ -1,4 +1,4 @@
-# 16-bundled-bars: printed by RebarX at `56c9d80b + changes`
+# 16-bundled-bars: printed by RebarX at `f7717cb2 + c2bfeb70`
 
 **Against expected.json: 38 differences**
 
@@ -83,8 +83,8 @@ Lengths in mm, masses in kg.
 | TP1 | at least four bars of 12 mm | EN 1536:2010+A1:2015, 7.5.2.3 | RQ | 4 bars, 12 mm | 13 bars, 32 mm | meets |
 | TP1 | at least six bars enclosed by a spiral | ACI 318M-25, 13.4.4.1.1(a), 10.7.3.1(c) | RQ | 6 bars | 13 bars | meets |
 | TP1 | bar spacing at most 400 mm (0-20.9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 89 mm c/c | meets |
-| TP1 | clear distance between bars at least 100 mm (0-20.9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 112 mm | meets |
-| TP1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-20.9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 112 mm | fails |
+| TP1 | clear distance between bars at least 100 mm (0-20.9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 113 mm | meets |
+| TP1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-20.9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 113 mm | fails |
 | TP1 | bar spacing at most 400 mm (20.9-24.9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 178 mm c/c | meets |
 | TP1 | clear distance between bars at least 100 mm (20.9-24.9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 144 mm | meets |
 | TP1 | clear distance at least the larger of 5 x aggregate and 127 mm (20.9-24.9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 144 mm | meets |

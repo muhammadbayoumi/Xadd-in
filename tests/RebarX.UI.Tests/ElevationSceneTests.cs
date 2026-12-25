@@ -858,16 +858,16 @@ namespace RebarX.UI.Tests
         public void On_paper_each_lap_the_bars_beside_the_pile_draw_is_called_out_once_in_its_own_bar_size_and_a_bar_counts_its_lines()
         {
             // #1546's gate (architecture MUST-2, requirements MUST-1, tests MUST-1 and MUST-2): the elevation calls out the main
-            // bars' laps (MainBarsScene.Laps), each once: on a bar line, a bar and the bar above it where the two overlap and are
-            // one size, so a lap's Ø is its length over that size. The bars beside the pile draw those of one run.
+            // bars' laps (MainBarsScene.Laps), each once: two bars of a bar line, where they overlap, counted in the bar the
+            // core sizes the lap by (#1583).
             // - FourBars: 01 T25 from 0 to 12.00 m laps 02 T25 from 11.00 m by 1000 mm, 40Ø. 03 T20 over 02 and 04 T16 over 03
-            //   are where a bar line changes size, between two runs, and are not called out (#1583); nor is the 1.70 m stretch
-            //   the three laps make together.
-            // - SizeChange's one lap, T25 over T20, changes size: no lap is called out.
+            //   are where a bar line changes size, between two runs, each 40 of the larger bar. The 1.70 m stretch the three laps
+            //   make together is no lap.
+            // - SizeChange's one lap is T25 over T20: 40Ø of the T25.
             // - ThirtyMetres laps at 11 and at 22 m. Its 01 is counted in its 20 bar lines, though the pile takes 40 of it
             //   (architecture SHOULD-1; s2:615).
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(FourBars()));
-            Assert.Empty(LapCallouts(SizeChange()));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500", "LAP 1000 mm (40d) / TOP \u221214.000", "LAP 800 mm (40d) / TOP \u221214.400" }, LapCallouts(FourBars()));
+            Assert.Equal("LAP 1000 mm (40d)", Assert.Single(LapCallouts(SizeChange())).Split('/')[0].Trim());
 
             PileTypeSchedule thirty = ThirtyMetres();
             Assert.Equal(40, thirty.Bars.First(bar => bar.Role == BarRole.Longitudinal).PerPile);
@@ -912,13 +912,13 @@ namespace RebarX.UI.Tests
         {
             // #1546's architecture re-review, SHOULD-2: a bar line that stops at a zone change and is added again lower down laps
             // itself between two runs, 03 over 04 from 8.00 to 9.00 m, and the elevation names that lap with the one inside a
-            // run, 01 over 02 at 11 m. The bars beside the pile draw each run in its own column, so they bracket only the second.
+            // run, 01 over 02 at 11 m. The bars beside the pile bracket both. No lap rule sizes the first, so it has its length alone (#1583).
             // Where 03 stops at the zone change, 6 m, it does not reach 04, and there is no lap.
             string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
-            Assert.Equal(new[] { lap + " / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
+            Assert.Equal(new[] { "LAP 1000 mm / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
             Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));
-            Assert.Equal(new[] { lap }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
+            Assert.Equal(new[] { lap, "LAP 1000 mm" }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
                                               .Where(label => label.Text.StartsWith("LAP ", StringComparison.Ordinal)).Select(label => label.Text));
             Assert.Equal(new[] { lap + " / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
