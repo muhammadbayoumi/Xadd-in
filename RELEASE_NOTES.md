@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. In a pile with bars in pairs or threes, the bars of a bundle lap level where two cages meet, so that each cage can be made alone, and stay staggered inside a cage. RebarX warns where that happens, and where a change of spiral size stands so close to a joint that its lap would pass it.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
@@ -35,7 +36,6 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX keeps the main bar, spiral and ring lengths you enter when they differ from the cage length. A warning shows the difference and flags steel past the pile toe. Changes in bundle size or layout also give a warning and keep the bars in the schedule and drawing.
 
 - RebarX's Settings now have a Steel grade and a Concrete grade. A lap you leave blank follows both, and the Source beside it says which lap that is. A new project starts with B500B, so its blank laps are longer than before: an H25 laps 2,025 mm, not 1,500.
-- In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. A pile with bars in pairs or bundles stays one cage for now.
 - In RebarX, sheet 2 now draws the pile's toe as a detail beside the pile's head: the last part of the cage with its bars, the cover at the bottom and at the side, the spiral's pitch, and the levels of the cage's bottom and the toe. A dashed box on the elevation shows where it is.
 - In RebarX, the elevation on sheet 2 now shows the concrete under the cage, so no bar lies on the pile's toe. It gives the toe's level and the bottom cover, and a pile that goes 500 mm or more below its cage is drawn with a break line, its levels and the length without steel.
 - In RebarX, the elevation on sheet 2 now shows the pile's diameter over its top (or under its foot, where a line would cross it), and the cover to the spiral near its foot.

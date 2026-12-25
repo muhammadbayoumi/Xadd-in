@@ -139,6 +139,8 @@ namespace RebarX.Core.Tests
                 { "CageOverLimit", "K-12" },
                 { "AutomaticProjection", "K-13" },
                 { "BundleStaggerShort", "K-14" },
+                { "BundleLapsLevel", "K-15" },
+                { "SpiralLapPastJoint", "K-16" },
                 { "CageShorterThanDiameter", "V-06" },
                 { "ClearSpacing", "S-01" },
                 { "PileMarkRepeated", "P-01" },
@@ -155,6 +157,7 @@ namespace RebarX.Core.Tests
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));
+            Assert.Equal(pinned.Count, new HashSet<string>(pinned.Values).Count);
         }
 
         /// <summary>

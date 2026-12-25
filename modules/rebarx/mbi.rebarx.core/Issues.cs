@@ -303,11 +303,24 @@ namespace mbi.rebarx.core
         public const string BundleStaggerShort = "K-14";
 
         /// <summary>
+        /// K-15, Warning: the bars of a bundle lap level at a joint between two cages, not a stagger apart, for each cage is made
+        /// alone (data: <see cref="CageKeys"/>: type; bundle, the most bars that lap at a place; joints, how many; from1, to1 and
+        /// on, where each lap runs, top down; #1222, the owner's «الوصلات هتبقى فى نفس مكان مع تحذير»).
+        /// </summary>
+        public const string BundleLapsLevel = "K-15";
+
+        /// <summary>
+        /// K-16, Warning: the lap of two spiral sizes reaches past a joint between two cages (data: <see cref="CageKeys"/>:
+        /// type; at, where the size changes; joint, the upper cage's foot; #1222).
+        /// </summary>
+        public const string SpiralLapPastJoint = "K-16";
+
+        /// <summary>
         /// S-01, Warning: the clear spacing of the longitudinal bars is under the project's minimum (data: from, to,
         /// count, clear, minimum): in a zone, with its own count and bar, between its places less a bundle's width (data:
         /// bundle, where the zone bundles its bars; #1501); or at a lap, with every bar there (data: lap = pairs, the bars
         /// at each place, a bundle's and those lapping them, counted as one bar, or bars, each bar alone; count, the bars so
-        /// counted; clear, the smallest over the lap). One of the two checks the v0.1 draft lists (#231,
+        /// counted; clear, the smallest over the lap; level, at a cage joint where K-15 is raised, its bundle's bars that lap there, #1222). One of the two checks the v0.1 draft lists (#231,
         /// issuecomment-7507302329).
         /// </summary>
         public const string ClearSpacing = "S-01";
@@ -443,7 +456,7 @@ namespace mbi.rebarx.core
         public const string Cube = "cube";
     }
 
-    /// <summary>The data of K-11 and K-12, on the cages a pile is made in (#1222).</summary>
+    /// <summary>The data of K-11 to K-16, on the cages a pile is made in (#1222).</summary>
     public static class CageKeys
     {
         /// <summary>The pile type's mark.</summary>
@@ -466,6 +479,18 @@ namespace mbi.rebarx.core
 
         /// <summary>K-12: where the cage ends, mm from the cut-off. K-11 numbers it, to1 and on.</summary>
         public const string To = "to";
+
+        /// <summary>K-15: the most bars of one bundle that lap at a joint. Its joints are numbered from1, to1 and on.</summary>
+        public const string Bundle = "bundle";
+
+        /// <summary>K-15: how many joints.</summary>
+        public const string Joints = "joints";
+
+        /// <summary>K-16: where the spiral's bar size changes, mm from the cut-off.</summary>
+        public const string At = "at";
+
+        /// <summary>K-16: the joint its lap reaches past, the upper cage's foot, mm from the cut-off.</summary>
+        public const string Joint = "joint";
     }
 
     /// <summary>
@@ -562,6 +587,15 @@ namespace mbi.rebarx.core
         /// <see cref="LongerEnd"/>, <see cref="LongerHeld"/> and <see cref="LongerBars"/>.
         /// </summary>
         public const string Longer = "longer";
+
+        /// <summary>K-04's suggestion: how many cages the pile is then made in, where more than one: the joint moves with the lap (#1222).</summary>
+        public const string Cages = "cages";
+
+        /// <summary>The length, mm, of cage <paramref name="j"/> once K-04's suggestion is taken: cage1 and on, top down.</summary>
+        public static string Cage(int j)
+        {
+            return Numbered("cage", j);
+        }
 
         /// <summary>A run of how <see cref="LongerEnd"/> says its lines end: they stop at the end of its zone.</summary>
         public const string Stops = "stop";

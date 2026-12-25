@@ -176,8 +176,8 @@ namespace RebarX.Core.Tests
         public void The_bars_a_bundle_of_three_adds_and_ends_take_its_lap()
         {
             Input input = Pile(Blank, BundleLapStagger.OnePointThreeLaps, 0, 6000, 8, 32, 1, 6000, 12000, 24, 32, 3, 12000, 20000, 8, 32, 1);
-            input.Preferences = new PilePreferences(12000, Blank, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove,
-                                                   cover: 75, barsPastZoneChange: BarsPastZoneChange.OneLap);
+            input.Preferences = new PilePreferences(12000, Blank, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove, cover: 75, barsPastZoneChange: BarsPastZoneChange.OneLap,
+                                                    maxLiftedCageLength: Input.AnyCage);
             ScheduleBar added = Expect.Bars(Expect.Type(input.Build(), "P1"), BarRole.Longitudinal).Single(b => b.PerPile == 16);
 
             Assert.Equal(6000 - 2304, added.From, 6);
