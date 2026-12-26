@@ -233,6 +233,17 @@ namespace RebarX.UI.Tests
         public void Bars_that_stop_inside_a_lap_are_counted_among_those_there(double change)
             => Assert.Contains("LAP 1400 mm (43.75d) / 13 OF 26 BARS / TOP \u221221.500 / CAGE JOINT", LapCallouts(PairedPile(true, change)));
 
+        /// <summary>Twelve more bars start under the joint's lap. They do not stand there, so all twelve that do lap.</summary>
+        [Fact]
+        public void Bars_that_start_under_a_lap_are_not_counted_there()
+        {
+            var type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) },
+                                     runs: new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 12, 25), new LongitudinalZoneRow(1, "P1", 14000, 18000, 24, 25) });
+            Assert.Contains(type.Lines, line => line.Bars.All(b => type.Laps.All(lap => b.From >= lap.To)));
+            Assert.NotEmpty(LapCallouts(type));
+            Assert.DoesNotContain(LapCallouts(type), text => text.Contains(" OF "));
+        }
+
         private static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900)
             => PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
