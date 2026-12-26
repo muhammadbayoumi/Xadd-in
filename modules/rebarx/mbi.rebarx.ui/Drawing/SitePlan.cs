@@ -60,6 +60,9 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The furthest from 0 a pile's Easting or Northing is drawn, in metres: more than twice round the Earth, and a difference of two stays inside <see cref="Scene.MostCoordinate"/>. The session's own value (#2096).</summary>
         public const double MostPlace = 1e8;
 
+        /// <summary>The count when the plan has no room for every name.</summary>
+        public const string Hidden = "{shown} of {all} names shown. Zoom in for the rest.";
+
         // v26's circle of radius 9 px, unfilled. The dot at its centre is not v26's: a ring is picked only near its line,
         // so with none a press in the middle would find nothing.
         private const double RingDip = 18, DotDip = 3;
@@ -181,7 +184,13 @@ namespace mbi.rebarx.ui.drawing
                 List<int> here = together.ToList();
                 int named = here.Count > MostNames ? MostNames - 1 : here.Count;
                 for (int line = 0; line < named; line++)
-                    names.Add(Text(piles[here[line]].Entity, places[here[line]], NameOf(piles[here[line]].Row), LabelAlignment.BottomLeft, NameAcrossDip, NameUpDip - line * LineDip));
+                {
+                    int index = here[line];
+                    var pile = piles[index];
+                    string text = NameOf(pile.Row);
+                    names.Add(Text(pile.Entity, places[index], text, LabelAlignment.BottomLeft, NameAcrossDip, NameUpDip - line * LineDip)
+                        .WithShort(Words(pile.Row.Mark) ?? text));
+                }
                 if (named < here.Count)
                     names.Add(Text(default(EntityRef), places[here[0]], "+ " + (here.Count - named), LabelAlignment.BottomLeft, NameAcrossDip, NameUpDip - named * LineDip));
             }

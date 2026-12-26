@@ -15,7 +15,7 @@ function Body({ words, drawing, drawn }: View) {
   // The paragraph stays while the words are empty: a screen reader speaks only a change of a status that it already knows.
   return <div className="body">
     <p id="words" role="status">{words}</p>
-    {drawing && <DrawingPane {...drawing} hidden={!drawn} />}
+    {drawing && <DrawingPane {...drawing} drawn={drawn} />}
   </div>;
 }
 
@@ -23,4 +23,4 @@ export const [PageBody, show] = place<View>({ words: '', drawing: null, drawn: f
 
 // The text goes in as text, never as markup.
 on('words', ({ text }) => show({ words: text, drawn: false }));
-on('drawing', ({ caption, svg }) => show({ words: '', drawing: { caption, svg }, drawn: true }));
+on('drawing', drawing => show({ words: '', drawing, drawn: true }));
