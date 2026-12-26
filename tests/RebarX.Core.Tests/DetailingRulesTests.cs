@@ -99,6 +99,10 @@ namespace RebarX.Core.Tests
         [InlineData(null, "C25/30", 41.3, false)]
         [InlineData("B500B", "C25/30", 56.5, true)]
         [InlineData("B500B", "C25/30", 56.6, false)]
+        // B500B in f'c 30 is 51.61 diameters, 619.3 mm of H12: 700 mm is accepted, and 619 is just short (#2136).
+        [InlineData("B500B", "C30/37", 700.0 / 12, false)]
+        [InlineData("B500B", "C30/37", 620.0 / 12, false)]
+        [InlineData("B500B", "C30/37", 619.0 / 12, true)]
         [InlineData("B500B", "C25/30", double.NaN, false)]
         [InlineData("S700", "C25/30", 40, false)]
         [InlineData("B500B", "strong", 40, false)]
