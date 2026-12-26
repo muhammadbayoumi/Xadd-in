@@ -60,7 +60,7 @@ namespace Gallery.Tests
                             Assert.Equal("\"theme,drawing\"", Script(window, "got.join()"));
                             // A page that comes back is sent both again, and a key still goes one step.
                             Core(window).Reload();
-                            Until(() => Script(window, "document.readyState") == "\"complete\"" && Shown(window) == "P3 rgb(250, 249, 245)");
+                            Until(() => Script(window, "typeof window.got + document.readyState") == "\"undefinedcomplete\"" && Shown(window) == "P3 rgb(250, 249, 245)");
                             Press(window, Keys.F8);
                             Until(() => Shown(window) == "P4 rgb(250, 249, 245)");
                             Until(() => window.Text.StartsWith("P4, clay.light. FITS"));
@@ -124,8 +124,15 @@ namespace Gallery.Tests
                 log.Info("one");
                 log.Warning("two");
                 log.Error("three", new InvalidOperationException("why"));
+                // One that was thrown has its stack with it, and stays on one line.
+                try { throw new InvalidOperationException("four"); }
+                catch (InvalidOperationException thrown) { log.Error("thrown", thrown); }
+                // A file that cannot be written does not stop the window.
+                using (new FileStream(Path.Combine(folder, "web.log"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) log.Info("lost");
                 string[] lines = File.ReadAllLines(Path.Combine(folder, "web.log"));
-                Assert.Equal(new[] { "Info: one", "Warning: two", "Error: three System.InvalidOperationException: why" }, lines.Select(l => l.Substring("2026-12-26T16:30:00 ".Length)));
+                Assert.Equal(new[] { "Info: one", "Warning: two", "Error: three System.InvalidOperationException: why" }, lines.Take(3).Select(l => l.Substring("2026-12-26T16:30:00 ".Length)));
+                Assert.Equal(4, lines.Length);
+                Assert.Contains("Error: thrown System.InvalidOperationException: four", lines[3]);
             }
             finally { Directory.Delete(folder, true); }
         }
