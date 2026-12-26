@@ -37,6 +37,8 @@ namespace mbi.platform.window
         private readonly Func<EditTicket, TableSnapshot, string> _refusalWords;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
+        // The added rows sent at least once, also where Excel refused them: any change of one sends it again.
+        private readonly HashSet<TableEditorRow> _begun = new HashSet<TableEditorRow>();
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
         // The batch being submitted, with its gesture: the service may end older batches' tickets before it answers this one.
         private KeyValuePair<EditBatch, Gesture> _sending;
@@ -213,6 +215,8 @@ namespace mbi.platform.window
             TableEditorRow row = edit.Row;
             if (row.IsNew)
             {
+                // A value cleared in a row that starts with others (TableView.AddedRow) is no value typed: the row waits for one.
+                if (edit.After.IsBlank && !_begun.Contains(row)) return;
                 if (!gesture.Inserts.Contains(row)) Insert(batch, gesture, row);
                 return;
             }
@@ -256,6 +260,7 @@ namespace mbi.platform.window
             }
             batch.InsertRow(_tableId, position, values);
             gesture.Inserts.Add(row);
+            _begun.Add(row);
             _sent[row] = values;
             _placed.Add(new Sent { Row = row, Values = values, Position = position });
         }

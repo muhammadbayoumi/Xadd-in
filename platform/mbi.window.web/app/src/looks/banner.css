@@ -1,0 +1,10 @@
+/* Mint light's warning sign has 3.01:1 on its tint. Its words need 4.5:1. */
+:root[data-theme^="supabase."] {
+  --banner-warning-words: var(--color-foreground);
+}
+
+:root[data-theme="contrast"] {
+  --banner-ground: Canvas;
+  --banner-edge: CanvasText;
+  --banner-words: CanvasText;
+}
