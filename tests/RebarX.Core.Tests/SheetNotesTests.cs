@@ -243,6 +243,100 @@ namespace RebarX.Core.Tests
                             SheetNotes.Lines(type, input.Preferences, None));
         }
 
+        /// <summary>
+        /// How a bundle's laps stand (#1809, #1981): level at a joint between two cages (the owner on #1222, «الوصلات هتبقى
+        /// فى نفس مكان مع تحذير») and where the bars change size, staggered elsewhere (#1494). A 1000 mm pile, cover 100, H32
+        /// unless the zone says so; the main lap is 43.75 bar diameters, 1,400 mm for H32, so 1.3 laps are 1,820 mm, which the
+        /// core rounds up to 1,825. <paramref name="zones"/> is (from, to, count, bar, bars in a bundle) for each zone.
+        /// </summary>
+        [Theory]
+        [InlineData(24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 13, 32, 1 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
+        [InlineData(30000, 60000, new double[] { 0, 30000, 26, 32, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,825 mm (H32).")]
+        [InlineData(30000, -60000, new double[] { 0, 30000, 26, 32, 2 },        // minus: staggered by one lap
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,400 mm (H32).")]
+        [InlineData(40000, 24000, new double[] { 0, 40000, 26, 32, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES,",
+            " AND STAGGERED BY AT LEAST 1,825 mm (H32) INSIDE A CAGE.")]
+        [InlineData(30000, 60000, new double[] { 0, 30000, 30, 25, 3 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,425 mm (H25).")]
+        [InlineData(14000, 60000, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE.")]
+        [InlineData(30000, 60000, new double[] { 0, 15000, 26, 32, 2, 15000, 30000, 26, 25, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
+            " AND STAGGERED BY AT LEAST 1,825 mm (H32), 1,425 mm (H25) ELSEWHERE.")]
+        [InlineData(40000, 24000, new double[] { 0, 8000, 26, 32, 2, 8000, 40000, 26, 25, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
+            " AND WHERE THE BARS CHANGE SIZE,",
+            " AND STAGGERED BY AT LEAST 1,425 mm (H25) ELSEWHERE.")]
+        [InlineData(14000, Blank, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },     // the joint is at the change
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
+        [InlineData(9000, Blank, new double[] { 0, 9000, 26, 32, 2 })]                             // no lap
+        [InlineData(30000, Blank, new double[] { 0, 30000, 26, 32, 1 })]                           // not bundled
+        [InlineData(14000, 60000, new double[] { 0, 8000, 26, 32, 1, 8000, 14000, 26, 25, 1 })]    // not bundled
+        public void How_a_bundle_s_laps_stand_prints_before_the_stock_length(double cage, double lift, double[] zones, params string[] expected)
+        {
+            BundleNoteIs(expected, cage, lift, zones, 0);
+        }
+
+        [Fact]
+        public void A_bundle_s_laps_level_at_a_joint_and_at_a_change_of_size_say_both()
+        {
+            // docs/rebarx/cases/21: with the bars 53.125 bar diameters above the pile head, the joints end at 10,300 and
+            // 20,900 mm and the change of size laps by itself, from 20,900 to 22,300. No bundle's lap is staggered.
+            BundleNoteIs(new[] { "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES", " AND WHERE THE BARS CHANGE SIZE." },
+                         24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 26, 25, 2 }, 53.125);
+        }
+
+        [Fact]
+        public void The_bundle_laps_note_goes_on_under_itself_for_many_bar_sizes()
+        {
+            // The notes block holds about 100 characters on a line and does not wrap.
+            double[] sizes = { 40, 32, 25, 20, 16 };
+            double[] zones = sizes.SelectMany((bar, i) => new[] { i * 13000.0, (i + 1) * 13000, 20, bar, 2 }).ToArray();
+            BundleNoteIs(new[]
+            {
+                "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES", " AND WHERE THE BARS CHANGE SIZE,",
+                " AND STAGGERED BY AT LEAST 2,275 mm (H40), 1,825 mm (H32), 1,425 mm (H25), 1,150 mm (H20),", " 925 mm (H16) ELSEWHERE.",
+            }, 65000, 60000, zones, 40);
+        }
+
+        [Fact]
+        public void The_stagger_list_of_a_bundle_with_many_sizes_breaks_between_sizes()
+        {
+            double[] sizes = { 8, 10, 12, 16, 20, 25, 32, 40 };
+            double[] zones = sizes.SelectMany((size, i) => new double[] { i * 20000, (i + 1) * 20000, 12, size, 2 }).ToArray();
+            BundleNoteIs(new[]
+            {
+                "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
+                " AND STAGGERED BY AT LEAST 475 mm (H8), 575 mm (H10), 700 mm (H12), 925 mm (H16),",
+                " 1,150 mm (H20), 1,425 mm (H25), 3,375 mm (H32), 2,275 mm (H40) ELSEWHERE.",
+            }, 160000, 200000, zones, 0);
+        }
+
+        private static void BundleNoteIs(string[] expected, double cage, double lift, double[] zones, double projection)
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(lapLong: 43.75, lapSpiral: 50, lapRing: 48, minimum: 80, lifted: Math.Abs(lift), projection: projection,
+                                         stagger: lift < 0 ? BundleLapStagger.OneLap : BundleLapStagger.OnePointThreeLaps),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 100, cage, 2) },
+                Longitudinal = Enumerable.Range(0, zones.Length / 5).Select(i => new LongitudinalZoneRow(
+                    i, "P1", zones[5 * i], zones[5 * i + 1], zones[5 * i + 2], zones[5 * i + 3], zones[5 * i + 4])).ToList(),
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, cage, 16, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+            };
+
+            List<string> notes = Notes(input).ToList();
+
+            int stock = notes.FindIndex(l => l.StartsWith("BARS ARE CUT FROM", StringComparison.Ordinal));
+            int laps = notes.FindIndex(l => l.StartsWith("LAPS:", StringComparison.Ordinal));
+            Assert.Equal(" RINGS 48d = 960 mm (H20).", notes[laps + 1]);
+            Assert.Equal(expected, notes.Skip(laps + 2).Take(stock - laps - 2));
+            Assert.Equal(expected.Length == 0 ? 0 : 1, notes.Count(l => l.Contains("BUNDLE'S")));
+        }
+
         [Fact]
         public void The_stock_length_prints_from_Settings()
         {
