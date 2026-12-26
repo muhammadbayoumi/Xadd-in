@@ -22,14 +22,23 @@ namespace mbi.Tests.Web
     /// </summary>
     public sealed class Browser : IAsyncLifetime
     {
-        /// <summary>The address every file of the tests has. Its name ends in .invalid, so it is never a real address.</summary>
-        private const string Files = "https://mbi-window.invalid/tests/";
+        /// <summary>The address the page and the files of the tests have. Its name ends in .invalid, so it is never a real address.</summary>
+        private const string Site = "https://mbi-window.invalid/";
+
+        /// <summary>The address every file of the tests has, under the site's folder of the tests.</summary>
+        private const string Files = Site + "tests/";
 
         /// <summary>
         /// The folder of the JavaScript files in the repository: the first folder above the test's own that holds the solution.
         /// They are read from there, and not from the build output.
         /// </summary>
         public static readonly string TestFolder = Path.Combine(Repository(), "tests", "Web.Tests", "js");
+
+        /// <summary>
+        /// The folder of the window's built page in the repository, its three files. A tab is given them at the site's root,
+        /// as the window gives them to the page.
+        /// </summary>
+        public static readonly string PageFolder = Path.Combine(Repository(), "platform", "mbi.window.web", "page");
 
         /// <summary>The folder the picture of a failed test is written to.</summary>
         public static readonly string PictureFolder = Path.Combine(AppContext.BaseDirectory, "pictures");
@@ -417,7 +426,7 @@ namespace mbi.Tests.Web
                 _ = ForwardAsync(session, (string)parameters["payload"]);
         }
 
-        // What a tab asks for: the files of the tests and nothing else. There is no web server.
+        // What a tab asks for: the files of the tests and of the page, and nothing else. There is no web server.
         private async Task ServeAsync(string session, JsonObject request)
         {
             try
@@ -473,13 +482,25 @@ namespace mbi.Tests.Web
             }
         }
 
-        // The file an address stands for under TestFolder, an empty text for a path that leaves it, or null for any other address.
+        // The file an address stands for: the tests' files under TestFolder, the page's own under PageFolder, an empty text
+        // for a path that leaves either, or null for any other address.
         private static string FileOf(string address)
         {
-            if (!address.StartsWith(Files, StringComparison.Ordinal))
+            string folder, path;
+            if (address.StartsWith(Files, StringComparison.Ordinal))
+            {
+                folder = TestFolder;
+                path = address.Substring(Files.Length);
+            }
+            else if (address.StartsWith(Site, StringComparison.Ordinal))
+            {
+                folder = PageFolder;
+                path = address.Substring(Site.Length);
+            }
+            else
                 return null;
-            string file = Path.GetFullPath(Path.Combine(TestFolder, address.Substring(Files.Length).Replace('/', Path.DirectorySeparatorChar)));
-            return file.StartsWith(TestFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? file : "";
+            string file = Path.GetFullPath(Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar)));
+            return file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? file : "";
         }
 
         private static string TypeOf(string file)

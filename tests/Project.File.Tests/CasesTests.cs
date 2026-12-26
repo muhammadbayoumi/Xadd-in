@@ -66,12 +66,23 @@ namespace Project.File.Tests
             List<string> expected = Expected[name];
             // A format that asks for every table the file holds, in its order; what a column means is no matter here.
             TableSchema[] tables = expected.Where(l => l.StartsWith("= ", StringComparison.Ordinal)).Select(l => l.Substring(2).Split('|')[0])
-                .Select(t => new TableSchema(t.ToLowerInvariant(), t, new string[0], new[] { new ColumnSpec("Type", ColumnType.Text, required: false) }, new TableSheetLayout("Sheet"))).ToArray();
+                .Select(t => new TableSchema(t.ToLowerInvariant(), t, new string[0], new[] { new ColumnSpec("Type", ColumnType.Text, required: false) }, new TableSheetLayout(t))).ToArray();
             Assert.Equal(10, tables.Length);
 
+            var format = new ProjectFileFormat("RebarX", 1, tables);
             ProjectFileRead read;
-            using (Stream file = Open(name)) read = ProjectFileReader.Read(file, new ProjectFileFormat("RebarX", 1, tables));
+            using (Stream file = Open(name)) read = ProjectFileReader.Read(file, format);
+            Same(expected, read);
 
+            // Written by us and read again, twice over.
+            byte[] written = ProjectFileWriter.Write(format, new ProjectFileContent(read.Tables));
+            ProjectFileRead again = ProjectFileReader.Read(new MemoryStream(written), format);
+            Same(expected, again);
+            Assert.Equal(written, ProjectFileWriter.Write(format, new ProjectFileContent(again.Tables)));
+        }
+
+        private static void Same(List<string> expected, ProjectFileRead read)
+        {
             Assert.Equal(FileOutcome.Read, read.Outcome);
             Assert.Null(read.ReadOnlyReason);
             Assert.Empty(read.Missing);

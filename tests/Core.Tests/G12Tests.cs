@@ -14,7 +14,7 @@ namespace Core.Tests
 {
     /// <summary>
     /// Guard G12 (design 2.3.2 and 2.9): a release fails when the module system's DLLs are not in the package within
-    /// their budgets (D-M9). No release runs on a pull request, so these tests run G12's script, tools/release-g12.ps1,
+    /// their budgets (D-M9), except that the platform's size only warns (#2012). No release runs on a pull request, so these tests run G12's script, tools/release-g12.ps1,
     /// with Windows PowerShell on publish outputs built here. They hold the step of release.yml that calls it, and the
     /// steps around it, so G12 runs before anything is published and its failure stops a release. They read what G12
     /// reports, never its text, so a row left out of its table or a total it does not add up fails them.
@@ -65,7 +65,7 @@ namespace Core.Tests
             "NuGet restore", "Import the signing certificate", "Publish (Release)", "Guard - built assembly reports addinVersion", "Package",
         };
 
-        public enum Outcome { Plain, Warning, Failure }
+        public enum Outcome { Plain, Warning, OverButPasses, Failure }
 
         [Fact]
         public void A_complete_package_passes_and_each_row_holds_the_catalogue_s_assemblies_and_budget()
@@ -131,7 +131,7 @@ namespace Core.Tests
 
         [Theory]
         [MemberData(nameof(RowTotals))]
-        public void A_row_warns_from_80_percent_of_its_budget_and_fails_above_it(string rowName, long total, Outcome outcome)
+        public void A_row_warns_from_80_percent_of_its_budget_and_above_it_fails_unless_it_only_warns(string rowName, long total, Outcome outcome)
         {
             Row row = ExpectedRows().Single(r => r.Name == rowName);
             List<Entry> entries = HealthyEntries();
@@ -450,7 +450,8 @@ namespace Core.Tests
         public static IEnumerable<object[]> ShippedAssemblies()
             => ExpectedRows().SelectMany(row => row.Assemblies).Select(assembly => new object[] { assembly });
 
-        // For each row: a byte under 80 % of its budget, 80 %, the whole budget, and a byte over it.
+        // For each row: a byte under 80 % of its budget, 80 %, the whole budget, and a byte over it. The platform's row is
+        // also taken past the size that raised the question, 953,856 bytes (#1966).
         public static IEnumerable<object[]> RowTotals()
         {
             foreach (Row row in ExpectedRows())
@@ -459,8 +460,9 @@ namespace Core.Tests
                 yield return new object[] { row.Name, at80 - 1, Outcome.Plain };
                 yield return new object[] { row.Name, at80, Outcome.Warning };
                 yield return new object[] { row.Name, row.Budget, Outcome.Warning };
-                yield return new object[] { row.Name, row.Budget + 1, Outcome.Failure };
+                yield return new object[] { row.Name, row.Budget + 1, row.WarnOnly ? Outcome.OverButPasses : Outcome.Failure };
             }
+            yield return new object[] { ModuleCatalog.PlatformAssembly, 953856L, Outcome.OverButPasses };
         }
 
         // 12 % of the baseline is 773,749.32 bytes and 15 % is 967,186.65, so each size is a byte from a line. The last
@@ -478,14 +480,16 @@ namespace Core.Tests
             public string Name;
             public string[] Assemblies;
             public long Budget;
+            public bool WarnOnly;  // over its budget, it warns and the release goes on
         }
 
         // What G12 must check: a row per catalogue module, with its assemblies and its descriptor's budget, the platform's,
-        // and the CAD export's (#1182).
+        // and the CAD export's (#1182). The platform's row alone never fails for its size: the package's cap is what stops a
+        // release (the owner, 2026-12-26, #2012).
         private static Row[] ExpectedRows()
             => ModuleCatalog.All
                 .Select(m => new Row { Name = m.Id, Assemblies = m.Assemblies.ToArray(), Budget = m.SizeBudgetBytes })
-                .Concat(new[] { new Row { Name = ModuleCatalog.PlatformAssembly, Assemblies = ModuleCatalog.PlatformAssemblies.ToArray(), Budget = PlatformBudget } })
+                .Concat(new[] { new Row { Name = ModuleCatalog.PlatformAssembly, Assemblies = ModuleCatalog.PlatformAssemblies.ToArray(), Budget = PlatformBudget, WarnOnly = true } })
                 .Concat(new[] { new Row { Name = "mbi.cad", Assemblies = new[] { "mbi.cad", "ACadSharp" }, Budget = CadBudget } })
                 .ToArray();
 
@@ -524,6 +528,12 @@ namespace Core.Tests
                 case Outcome.Warning:
                     Assert.True(run.ExitCode == 0, run.Report);
                     Assert.Contains("::warning::G12 " + line + ", at 80 % of its budget or more.", run.Lines);
+                    Assert.Equal("G12 passed.", run.Lines.Last());
+                    break;
+                case Outcome.OverButPasses:
+                    Assert.True(run.ExitCode == 0, run.Report);
+                    Assert.Contains("::warning::G12 " + line + ", over its budget; this row only warns (#2012).", run.Lines);
+                    Assert.DoesNotContain(run.Lines, l => l.StartsWith("::error::", StringComparison.Ordinal));
                     Assert.Equal("G12 passed.", run.Lines.Last());
                     break;
                 case Outcome.Failure:

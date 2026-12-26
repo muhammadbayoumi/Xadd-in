@@ -53,6 +53,10 @@
 # SVG is XML — keep it diffable, but pin the line endings so a mirrored file round-trips unchanged.
 *.svg   text eol=lf
 
+# The window's page is built from app/ and the built files are committed: the same bytes on every machine.
+platform/mbi.window.web/app/**  eol=lf
+platform/mbi.window.web/page/** eol=lf linguist-generated
+
 ###############################################################################
 # diff behavior for common document formats
 # 

@@ -10,6 +10,7 @@
   <Project Path="platform/mbi.project.core/mbi.project.core.csproj" />
   <Project Path="platform/mbi.project.file/mbi.project.file.csproj" />
   <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
+  <Project Path="platform/mbi.window.web/mbi.window.web.csproj" />
   <Project Path="platform/mbi.window.pages/mbi.window.pages.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
   <Project Path="tests/Drawing.Core.Tests/Drawing.Core.Tests.csproj" />
@@ -31,6 +32,7 @@
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />
   <Project Path="tests/Update.Tests/Update.Tests.csproj" />
   <Project Path="tests/Window.Core.Tests/Window.Core.Tests.csproj" />
+  <Project Path="tests/Window.Web.Tests/Window.Web.Tests.csproj" />
   <Project Path="tests/Window.Pages.Tests/Window.Pages.Tests.csproj" />
   <Project Path="tools/gallery/mbi.gallery.csproj" />
 </Solution>
