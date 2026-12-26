@@ -29,9 +29,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="zone">A <see cref="SpiralZoneRow"/> for a spiral, a <see cref="RingZoneRow"/> for a ring.</param>
         /// <param name="at">The cut's level, mm down from the top of the cage (<see cref="SectionCut.At"/>).</param>
         /// <param name="halves">How many half turns a spiral's helix is drawn with (<see cref="HalfTurns"/>).</param>
+        /// <param name="beside">Whether it stands right of the details under one another (<see cref="Beside"/>).</param>
         /// <exception cref="ArgumentNullException"><paramref name="zone"/> is null.</exception>
         /// <exception cref="ArgumentException">The zone is not of the kind's rows.</exception>
-        internal DetailItem(DetailKind kind, PileZoneRow zone, double at, int halves = FullHalfTurns)
+        internal DetailItem(DetailKind kind, PileZoneRow zone, double at, int halves = FullHalfTurns, bool beside = false)
         {
             if (zone == null) throw new ArgumentNullException(nameof(zone));
             if (kind == DetailKind.Spiral ? !(zone is SpiralZoneRow) : !(zone is RingZoneRow))
@@ -40,6 +41,7 @@ namespace mbi.rebarx.ui.drawing
             Zone = zone;
             At = at;
             HalfTurns = halves;
+            Beside = beside;
         }
 
         /// <summary>A spiral's half turns where there is room: rev 7's three turns (s2:711).</summary>
@@ -55,7 +57,16 @@ namespace mbi.rebarx.ui.drawing
         internal int HalfTurns { get; }
 
         /// <summary>The same detail with another number of half turns.</summary>
-        internal DetailItem With(int halves) => new DetailItem(Kind, Zone, At, halves);
+        internal DetailItem With(int halves) => new DetailItem(Kind, Zone, At, halves, Beside);
+
+        /// <summary>
+        /// Whether it stands in a column of its own, right of the section's other details, where they are too tall for the sheet
+        /// under one another (#2081). A detail with none to stand beside stands as the others do.
+        /// </summary>
+        internal bool Beside { get; }
+
+        /// <summary>The same detail in the column on the right.</summary>
+        internal DetailItem ToTheRight() => new DetailItem(Kind, Zone, At, HalfTurns, true);
 
         /// <summary>Spiral or ring.</summary>
         internal DetailKind Kind { get; }
@@ -147,13 +158,17 @@ namespace mbi.rebarx.ui.drawing
             var bars = new List<Primitive>();
             var dims = new List<Primitive>();
             var texts = new List<Primitive>();
-            double top = 0;
-            foreach (DetailItem item in items)
+            foreach (DetailItem[] column in Columns(items))
             {
-                double height = item.Kind == DetailKind.Spiral
-                    ? DrawSpiral(type, item, paper, top, pile, bars, dims, texts)
-                    : DrawRing(type, item, paper, top, pile, bars, dims, texts);
-                top -= height + GapMm;
+                double top = 0;
+                foreach (DetailItem item in column)
+                {
+                    double height = item.Kind == DetailKind.Spiral
+                        ? DrawSpiral(type, item, paper, top, pile, bars, dims, texts)
+                        : DrawRing(type, item, paper, top, pile, bars, dims, texts);
+                    top -= height + GapMm;
+                }
+                paper = new Paper(ratio, SectionUnits.DetailsWidth(type, ratio) + SectionUnits.DetailsGapMm);
             }
 
             // The bars' layer takes the first detail's role; each stroke keeps its own.
@@ -169,7 +184,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The details' height on paper, mm, at the scale given, from the formulas <see cref="Draw"/> places them by (s2:738,
-        /// s2:776): each detail's, from its top to its foot, and the 6 mm between them.
+        /// s2:776): each detail's, from its top to its foot, and the 6 mm between them; the taller column's where they stand in two.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="items"/> is null, or an item is.</exception>
         /// <exception cref="ArgumentException"><paramref name="items"/> is empty.</exception>
@@ -178,12 +193,18 @@ namespace mbi.rebarx.ui.drawing
         internal static double Height(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
             Require(type, items, ratio);
-            double height = 0;
-            foreach (DetailItem item in items)
-                height += item.Kind == DetailKind.Spiral
-                    ? SpiralHeight(type, item, ratio)
-                    : RingHeight(type, Rings(type, item), ratio);
-            return height + GapMm * (items.Count - 1);
+            return Columns(items).Max(column => GapMm * (column.Length - 1) + column.Sum(item => item.Kind == DetailKind.Spiral
+                ? SpiralHeight(type, item, ratio) : RingHeight(type, Rings(type, item), ratio)));
+        }
+
+        /// <summary>
+        /// The details as they stand, each column from its top: those under one another, then those to their right
+        /// (<see cref="DetailItem.Beside"/>), if any.
+        /// </summary>
+        internal static IReadOnlyList<DetailItem[]> Columns(IReadOnlyList<DetailItem> items)
+        {
+            DetailItem[] first = items.Where(i => !i.Beside).ToArray(), right = items.Where(i => i.Beside).ToArray();
+            return first.Length == 0 ? new[] { right } : right.Length == 0 ? new[] { first } : new[] { first, right };
         }
 
         /// <summary>How far right of the details' left the words under them reach at most, mm of paper (<see cref="DetailParts.Width"/>).</summary>
@@ -493,10 +514,13 @@ namespace mbi.rebarx.ui.drawing
         // The details' paper at their scale, 1:Ratio: a millimetre of paper is Mm of the scene's metres.
         private readonly struct Paper
         {
-            internal Paper(double ratio)
+            private readonly double _left;
+
+            internal Paper(double ratio, double left = 0)
             {
                 Ratio = ratio;
                 Mm = ratio / 1000;
+                _left = left;
             }
 
             internal double Ratio { get; }
@@ -506,8 +530,8 @@ namespace mbi.rebarx.ui.drawing
             // s2:714, s2:746: the title's scale, three spaces after its marks: the scale the details are drawn at.
             internal string Scale => "   " + SectionUnits.Scale(Ratio);
 
-            // A point given in mm of paper, in the scene's metres.
-            internal Point2 P(double x, double y) => new Point2(x * Mm, y * Mm);
+            // A point given in mm of paper from its column's left, in the scene's metres.
+            internal Point2 P(double x, double y) => new Point2((_left + x) * Mm, y * Mm);
         }
     }
 }
