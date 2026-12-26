@@ -288,7 +288,9 @@ namespace mbi.rebarx.ui.drawing
                     Space(columns, down, mark, BesideWordsMm);
                 }
             }
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, mark, AfterLapMm);
+            // Closer together, clear of the frame's mark where there is room for that too.
+            foreach (double clearOf in new[] { mark, double.NaN })
+                if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, clearOf, AfterLapMm);
             return columns;
         }
 

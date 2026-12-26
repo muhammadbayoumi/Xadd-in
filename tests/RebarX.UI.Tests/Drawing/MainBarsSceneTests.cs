@@ -470,6 +470,18 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(brackets, b => Near(brackets[0].Points[0].X / across, b.Points[0].X / across));
         }
 
+        /// <summary>Columns that fit only over the frame's centring mark still have their sheet 2 (#2177's review).</summary>
+        [Fact]
+        public void ManyColumns_StandOverTheFramesMark_BeforeTheSheetIsLost()
+        {
+            (double End, int Count, double Bar)[] runs = { (3500, 20, 20), (7500, 20, 20), (12000, 16, 20), (13500, 12, 25), (19500, 16, 12), (22000, 20, 40), (24000, 20, 12) };
+            var type = RebarXSheet2Tests.Type(2200, 24000,
+                runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, r.Count, r.Bar)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, cap: 1000);
+            Near(84.9, MainBarsScene.ReachMm(type, false));
+            Assert.NotNull(RebarXSheet2.Layout.Of(type));
+        }
+
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
         private static Scene Draw(PileTypeSchedule type)
             => MainBarsScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type));
