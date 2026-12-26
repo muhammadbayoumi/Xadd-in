@@ -66,7 +66,7 @@ namespace mbi.platform.projects
     /// <summary>One cell of what a join tells.</summary>
     public sealed class JoinCell
     {
-        internal JoinCell(string tableId, string key, string header, CellValue here, CellValue there, bool changedHere, bool changedThere)
+        internal JoinCell(string tableId, string key, string header, CellValue here, CellValue there, bool changedHere, bool changedThere, int row)
         {
             TableId = tableId;
             Key = key;
@@ -75,7 +75,14 @@ namespace mbi.platform.projects
             There = there;
             ChangedHere = changedHere;
             ChangedThere = changedThere;
+            _row = row;
         }
+
+        // The join's own number of its row, which its name does not tell: that can be another on each side.
+        private readonly int _row;
+
+        /// <summary>Whether the two are one cell, whatever each side calls its row.</summary>
+        internal bool IsOf(JoinCell other) => TableId == other.TableId && _row == other._row && TableHeaders.Comparer.Equals(TableHeaders.Normalize(Header), TableHeaders.Normalize(other.Header));
 
         /// <summary>Its table.</summary>
         public string TableId { get; }

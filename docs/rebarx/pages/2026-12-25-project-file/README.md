@@ -62,7 +62,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 
 `Workbook.Save` also saves whatever else the user changed in that workbook. The window says so: "Excel saved Tower A.xlsx with everything changed in it."
 
-**The join** compares the remembered version, the window's and Excel's. It follows rows, not names: a row here is tied to the row it was by the window's own renames, a row in Excel by its key alone, and a name in a link's column means the row its side meant by it. What each row is called is settled last. `TableDiff` is not used, since it pairs what is left by sheet row, and that can pair two unrelated rows: with N1 added above P2 and P2 renamed P9, it says that P2 became N1.
+**The join** compares the remembered version, the window's and Excel's. It follows rows, not names: a row here is tied to the row it was by the window's own renames, a row in Excel by its key alone, and a name in a link's column means the row its side meant by it. What each row is called is settled last. **A cell is changed where somebody typed in it.** A pile whose type was renamed, added or deleted is not changed by that, so it raises no banner and comes back from no deletion. `TableDiff` is not used, since it pairs what is left by sheet row, and that can pair two unrelated rows: with N1 added above P2 and P2 renamed P9, it says that P2 became N1.
 
 | What changed | On one side only | On both sides |
 |---|---|---|
@@ -79,7 +79,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 **A rename made in the window** is recorded from the window's own write of the key. `EditService` raises a `KeyChange` for that write, and also for renames it guesses by sheet row when it reads (`EditService.cs`, line 1015). The project records the first kind only. It keeps them since each remembered version.
 
 - **The join reads Excel and the remembered version with the window's new names**, unless the next point takes those names back: with P1 renamed P9 here, every row there that names P1 names P9. So Excel's changes follow, and so does a pile that Excel added to P1 meanwhile.
-- **When Excel changed the names as well, the window's renames in that table are taken back before the join**, all of them together. That is so when a new name is a row that Excel added since the remembered version, or one that rows there use though no row has it; when an old name is gone from Excel; or when two rows would end with one name. Every row in the window that names a new name then names the old one. The banner says "The names in Excel changed too, so P9 is P1 again here." The join then goes on with the old names, and a rename taken back counts as a change to its row, so the row is not lost. Two unrelated rows are never merged. If this gives two rows one name, the line for a repeated key applies.
+- **When Excel changed the names as well, the window's renames in that table are taken back before the join**, all of them together. That is so when a new name is a row that Excel added since the remembered version, or one that rows there began to use though no row has it; when an old name is gone from Excel; or when two rows would end with one name. Every row in the window that names a new name then names the old one. The banner says "The names in Excel changed too, so P9 is P1 again here." The join then goes on with the old names, and a rename taken back counts as a change to its row, so the row is not lost. Two unrelated rows are never merged. If this gives two rows one name, the line for a repeated key applies.
 
 **When P1 is gone from Excel**, what happens depends on the window:
 
@@ -106,7 +106,7 @@ Which columns name a row of another table is the product's list, never a guess f
 
 **Zone tables are joined by type, not by row.** A zone's key is its type and its number, and a zone inserted at the top renumbers the rest. So when one side changed which zones a type has, or their order, that type's zones are taken from it whole, except a type that is kept although the other side no longer has it: its zones come from the side that kept it. If the other side had changed anything in that type, the banner names the type and what was dropped. When both changed which zones there are, Excel's are used, with the same banner. The window's own renumbering counts as such a change: a zone put in at the top and the last one deleted leave the numbers as they were, and Excel's change to zone 2 is not for the zone that has that number now.
 
-**A table that is gone from Excel** stays as the window has it, and the banner says so. **Excel's columns stand.** A value typed in the window under a column that is gone from Excel is named.
+**A table that is gone from Excel** stays as the window has it, and the banner says so. **Excel's columns stand.** A value typed in the window under a column that is gone from Excel is named, and counts as a change of its row.
 
 No value changes silently: the owner's rule (#1839). Both sides can change only if the user goes around the button, for example from the taskbar, so a conflict is rare. Two programs with the same project open, such as Excel and Civil 3D, meet the same rule at their next save.
 
