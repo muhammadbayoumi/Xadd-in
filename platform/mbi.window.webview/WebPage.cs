@@ -106,8 +106,9 @@ namespace mbi.window.webview
                 }
                 catch (Exception problem)
                 {
-                    // The window was closed, or the browser was replaced, while it opened.
-                    if (!ReferenceEquals(browser, _browser)) return;
+                    // The window was closed, or the browser was replaced, while it opened. WebView2 ends an opening inside the
+                    // window's own closing, before Disposed.
+                    if (_window.Disposing || !ReferenceEquals(browser, _browser)) return;
                     _log.Error("The page did not open, start " + _starts + " of " + Most + ".", problem);
                     Drop();
                     if (_starts >= Most)
@@ -207,9 +208,10 @@ namespace mbi.window.webview
             }
 
             _starts++;
-            _browser.Reload();
+            // The wait first: where the reload throws, it still gives the page up with words.
             _patience.Stop();
             _patience.Start();
+            _browser.Reload();
         }
 
         // A page that fails while it loads never says that it is ready, and its window would stay white with no word.

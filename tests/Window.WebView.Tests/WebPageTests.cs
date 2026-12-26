@@ -219,6 +219,7 @@ namespace Window.WebView.Tests
             _made[0].Send(Ready);
             Pump();
             _made[0].End(PageRepair.NewBrowser);
+            _made[0].End(PageRepair.NewBrowser); // late, from a browser that is let go by then
             _made[0].Send(Ready);
             _page.Send("1");
             Pump();
@@ -303,6 +304,93 @@ namespace Window.WebView.Tests
             Pump(() => _made[0].Did.Count == 2);
             Assert.Equal(new[] { "open", "dispose" }, _made[0].Did);
             Assert.IsType<Label>(Assert.Single(_window.Controls.Cast<Control>()));
+
+            // The wait stopped with the browser.
+            Thread.Sleep(150);
+            Pump();
+            Assert.Single(_log.Warnings);
+        }
+
+        [Fact]
+        public void A_page_that_cannot_be_loaded_again_is_given_up_too()
+        {
+            Page(50).Open();
+            _made[0].Send(Ready);
+            Pump();
+            _refusal = new InvalidOperationException("Oh.");
+            _made[0].End(PageRepair.LoadAgain);
+            Pump(() => _log.Errors.Count > 0);
+            _refusal = null;
+            Pump(() => _window.Controls.OfType<Label>().Any());
+            Assert.Equal(new[] { "Bringing the page back failed. Oh." }, _log.Errors);
+            Assert.StartsWith("The page cannot be shown: ", Said());
+        }
+
+        [Fact]
+        public void The_wait_begins_again_with_each_load()
+        {
+            Page(2000).Open();
+            Thread.Sleep(1200);
+            _made[0].End(PageRepair.LoadAgain);
+            Pump();
+            Thread.Sleep(1200);
+            Pump();
+            Assert.Equal(new[] { "open", "reload" }, _made[0].Did);
+        }
+
+        [Fact]
+        public void A_page_that_is_ready_before_its_opening_ends_is_not_waited_for()
+        {
+            var opening = new TaskCompletionSource<bool>();
+            _opening = () => opening.Task;
+            Page(50).Open();
+            _made[0].Send(Ready);
+            Pump();
+            opening.SetResult(true);
+            Pump();
+            Thread.Sleep(150);
+            Pump();
+            Assert.Equal(new[] { "open" }, _made[0].Did);
+        }
+
+        [Fact]
+        public void A_window_closed_before_the_opening_ends_is_not_waited_for()
+        {
+            var opening = new TaskCompletionSource<bool>();
+            _opening = () => opening.Task;
+            Page(50).Open();
+            _window.Close();
+            opening.SetResult(true);
+            Pump();
+            Thread.Sleep(150);
+            Pump();
+            Assert.Empty(_log.Warnings);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void An_opening_that_ends_inside_the_windows_closing_is_no_error()
+        {
+            SynchronizationContext before = SynchronizationContext.Current;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                var opening = new TaskCompletionSource<bool>();
+                _opening = () => opening.Task;
+                _window.Open();
+                _page.Open();
+                // As WebView2 does: its window goes before the page's window says that it is disposed.
+                _made[0].Control.HandleDestroyed += (s, e) => opening.TrySetException(new InvalidOperationException("Closed."));
+                _window.Close();
+                Pump();
+                Assert.True(opening.Task.IsFaulted);
+                Assert.Empty(_log.Errors);
+                Assert.Equal(0, _rests);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(before);
+            }
         }
 
         [Fact]
@@ -348,6 +436,7 @@ namespace Window.WebView.Tests
             _opening = () => Task.FromException(new InvalidOperationException("No browser."));
             _page.Open();
             Assert.Equal(1, _rests);
+            Assert.Throws<InvalidOperationException>(() => _page.Open());
             _window.Close();
             rest.SetResult(true);
             Pump();
