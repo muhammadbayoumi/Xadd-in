@@ -309,6 +309,7 @@ namespace RebarX.Core.Tests
                 { "cages-uncut-after-a-joint", 70 },
                 { "cages-joint-two-stretches", 207 },
                 { "cages-staggered-bar-lengthens-cage", 310 },
+                { "cages-joint-pairs-named-single", 211 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },

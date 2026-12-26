@@ -778,6 +778,24 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
+        /// 16 bars from end to end, named single between 12,000 and 16,000: they keep their places (Z-03), so the second bars go on past the joint and it
+        /// is raised, to 19,550 from the top and 9,450 from the bottom (ChatGPT's second review of #2248).
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop, 19550, 18050)]
+        [InlineData(FullStockBars.FromBottom, 10950, 9450)]
+        public void A_joint_is_raised_for_pairs_a_zone_names_single(FullStockBars full, double foot, double top)
+        {
+            Input input = Pile(30000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.AtZoneTop, projection: 40, bottomCover: 75, maxLiftedCageLength: 24000,
+                                                    fullStockBars: full);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25, 2), new LongitudinalZoneRow(1, "P1", 12000, 16000, 16, 25),
+                                                                 new LongitudinalZoneRow(2, "P1", 16000, 30000, 16, 25, 2) };
+            PileTypeSchedule type = input.Build().Types[0];
+            Assert.Equal((foot, top), (type.Cages[0].To, type.Cages[1].From));
+        }
+
+        /// <summary>
         /// A cage is as long as its highest and lowest bars, the staggered ones too: a pair's second H25 starts at 9,130 and the first at 10,630, so the
         /// lower cage is 15,220 and not 13,720, and K-12 says that 15,000 does not lift it.
         /// </summary>

@@ -844,7 +844,7 @@ def lift_limit(s):
     return s["stockLength"] if limit is None else limit
 
 
-def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
+def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None, fellows=()):
     """The cages a pile is made in (#1222), as (from, to), mm from the cut-off, top down; `chain` is the runs of the first
     bar line, which stands in every zone and is the first of its bundle. The crane's limit alone decides: a cage gathers that
     line's whole stock bars while their feet are within the limit of its top, the projection counted. So a joint is a lap that
@@ -860,15 +860,15 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
     lap_of, limit, stagger = laps_of or MainLaps(s, zones), lift_limit(s), BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
 
     def go_on(x, foot):
-        """The bars of a bundle in every zone from `x` to past `foot`: the same bars, not two that stand there one after the other."""
-        return min((bundle_of(z) for z in zones if z["to"] > x + TOL and z["from"] <= foot + TOL), default=1)
+        """The highest rank of `fellows`, the runs (from, to, rank) of the bars after a bundle's first, that goes on from before `x` past `foot`."""
+        return max((rank for a, b, rank in fellows if a < x - TOL and b > foot + TOL), default=0)
 
     def closing(laps, foot, d, lap):
         """How much higher a cage's foot is than `foot`, its last stock bar's: `laps` are the feet its run laps at in it."""
         if not laps or d in level:
             return 0.0
         first = float(stock)
-        for _ in range(max(go_on(x, foot) for x in laps) - 1):
+        for _ in range(max(go_on(x, foot) for x in laps)):
             first = float(floor_mm(first - stagger * (lap.longest if callable(lap) else lap), step))
         return stock - first if foot - (stock - first) > laps[-1] + TOL else 0.0
 
@@ -1121,13 +1121,15 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
                 if uncut is not None:
                     uncut.append(longest)
                 return (None, None, None, []) if with_ends else (None, None)
+        fellows = [(-b, -a, rank) if CUT["bottom"] else (a, b, rank) for i, line in enumerate(chains)
+                   for (a, b, *_), span in zip(line, spans[i]) for rank in [i // places[span[1]]] if rank]
         if CUT["bottom"]:
             over = [dict(z, **{"from": -z["to"], "to": -z["from"]}) for z in reversed(zones)]
             line = [(-b, -a, d) for a, b, d, *_ in reversed(chains[0])]
-            turned = cages_of(over, line, s, stock, step, level, TurnedLaps(lap_of))
+            turned = cages_of(over, line, s, stock, step, level, TurnedLaps(lap_of), fellows)
             cages = [(0.0 - b, 0.0 - a) for a, b in reversed(turned)]
         else:
-            cages = cages_of(zones, chains[0], s, stock, step, level)
+            cages = cages_of(zones, chains[0], s, stock, step, level, fellows=fellows)
         feet, tops = [foot for _, foot in cages[:-1]], [-top for top, _ in cages[1:]]
         if feet:
             if additions:
@@ -3629,6 +3631,8 @@ def cage_cases():
             ("staggered-bar-lengthens-cage", "H32 pairs to 8,050, H25 pairs to 13,350, single below: the staggered second bar starts at 9,130, so the lower cage is "
              "15,220, over the 15,000 lifted, K-12.", paired(24350.0, (0.0, 8050.0, 16, 2, 32.0), (8050.0, 13350.0, 16, 2), (13350.0, 24350.0, 8, 1), lifted=15000.0,
                                                              stock=6000.0, laps=(None, 48.0, 48.0), added="AtZoneTop", stagger="OneLap", past_size="Smaller")),
+            ("joint-pairs-named-single", "Pairs to 12,000 and from 16,000, the same 16 bars named single between (Z-03): the second bars go on, so the joint is "
+             "raised to 19,550.", paired(30000.0, (0.0, 12000.0, 16, 2), (12000.0, 16000.0, 16, 1), (16000.0, 30000.0, 16, 2), lifted=24000.0, added="AtZoneTop")),
             # Blank laps beside threes that are longer than the stock bar, met only once a run is parted at a joint (#2190).
             ("uncut-after-a-joint", "Stock 2,500: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
              paired(24000.0, (0.0, 2500.0, 12, 1, 40.0), (2500.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=6000.0, stock=2500.0,

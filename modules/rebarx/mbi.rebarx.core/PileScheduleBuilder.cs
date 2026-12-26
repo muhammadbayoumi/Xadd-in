@@ -893,13 +893,13 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, longZones, through, projections);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, through, projections);
             // Cut from the bottom, the short bar on top can lap at the cut-off itself: the bars there are then closer than single
             // ones, and a blank projection is the longer length (HeadProjections). The laps stand where they are, counted from the foot.
             if (FromBottom && arrangement != null && double.IsNaN(_preferences.Projection) && LapsAtHead(arrangement))
             {
                 projections = HeadProjections(entered, inner, type.Cover, true);
-                arrangement = LongitudinalRuns(type, entered, longZones, through, projections);
+                arrangement = LongitudinalRuns(type, entered, through, projections);
             }
             if (!_suggest) _priced = arrangement;
             var layout = new CageLayout();
@@ -2013,8 +2013,7 @@ namespace mbi.rebarx.core
         /// bars added last stop at the end of the zone above, or run past it as far as
         /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Added bars start at their zone's top
         /// or one lap above it. Matching a lower cage can extend them once its joints are known.
-        /// The cages read <paramref name="laid"/>, the zones with the bars that run on through a short one (Z-04), as a joint is raised for the
-        /// bundles that are there and not for those typed (#2083). Lines marked in <paramref name="through"/>
+        /// Lines marked in <paramref name="through"/>
         /// skip both the stop and the restart. Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger bar's lap: the larger or the smaller bar runs on by it, down or up
         /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>, #1558), and the other stops at the change. No run starts above the
@@ -2025,7 +2024,7 @@ namespace mbi.rebarx.core
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(TypeState type, List<PileZoneRow> zones, List<PileZoneRow> laid, HashSet<(int Zone, int Line)> through,
+        private Arrangement LongitudinalRuns(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
                                              Dictionary<PileZoneRow, double> projections)
         {
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
@@ -2113,7 +2112,7 @@ namespace mbi.rebarx.core
             }
             List<Piece> first = lines[0].Runs.Select(Turn).ToList();
             if (FromBottom) first.Reverse();
-            List<Piece> cages = InCutLevels(() => Cages(laid, first));       // in the levels and the order of the cut, till they are given
+            List<Piece> cages = InCutLevels(() => Cages(Fellows(every), first));       // in the levels and the order of the cut, till they are given
             if (align.Count > 0 && cages.Count > 1) AlignAddedBars(align, TopDown(cages), lines[0]);
             List<double> feet = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             if (FromBottom) AnchorAtFeet(every);
@@ -2210,7 +2209,7 @@ namespace mbi.rebarx.core
         /// that holds a bundle's lap and is closed by a stock bar ends higher (<see cref="Closing"/>): each bar of the bundle
         /// then has its shorter stock bars in another place, and all their feet are at the joint.</para>
         /// </summary>
-        private List<Piece> Cages(List<PileZoneRow> zones, List<Piece> first)
+        private List<Piece> Cages(List<(Piece Run, int Rank)> fellows, List<Piece> first)
         {
             double stock = _preferences.StockLength, limit = _preferences.CageLimit;
             var cages = new List<Piece>();
@@ -2227,7 +2226,7 @@ namespace mbi.rebarx.core
                 {
                     bool last = run.To - at <= stock + Tol;
                     double foot = last ? run.To : at + stock;
-                    double higher = last ? 0 : Closing(zones, laps, foot, run);
+                    double higher = last ? 0 : Closing(fellows, laps, foot, run);
                     int c = cages.Count - 1;
                     // Two that start at one level are one: turned over, they end at one level, and the spiral has no stretch between them.
                     if (c >= 0 && (at < cages[c].From || _turned && at <= cages[c].From + Tol || foot <= cages[c].To + Tol || foot - higher - cages[c].From <= limit + Tol))
@@ -2238,7 +2237,7 @@ namespace mbi.rebarx.core
                     else
                     {
                         // The bar above closes its cage.
-                        double up = laps.Count > 0 ? Closing(zones, laps.Take(laps.Count - 1).ToList(), laps[laps.Count - 1], run) : 0;
+                        double up = laps.Count > 0 ? Closing(fellows, laps.Take(laps.Count - 1).ToList(), laps[laps.Count - 1], run) : 0;
                         if (up > 0)
                         {
                             cages[c] = new Piece(cages[c].From, cages[c].To - up, cages[c].Bar);
@@ -2259,18 +2258,23 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
+        /// The runs of the bars after a bundle's first, in the levels of the cut, each with its rank in the bundle. The joints read the bars
+        /// themselves: the zones do not tell whether one goes on, as through a short zone (Z-04) or one that names it single (Z-03) (#2083).
+        /// </summary>
+        private List<(Piece Run, int Rank)> Fellows(List<Line> lines) =>
+            lines.SelectMany(line => line.Runs.Select((run, r) => (Run: Turn(run), Rank: line.Ranks[r]))).Where(f => f.Rank > 0).ToList();
+
+        /// <summary>
         /// How much higher than <paramref name="foot"/>, its last stock bar's, a cage ends so that a bundle's bars, their
         /// <paramref name="laps"/> in it a stagger apart, end level there: the stagger of the bundle's last bar, of those that both lap in the
         /// cage and go on past its foot. 0 where no bundle does, or its laps can't be staggered (K-01), as where the cage would end no lower
         /// than the foot of the bar above, and its last bar would be all lap (#1903).
         /// </summary>
-        private double Closing(List<PileZoneRow> zones, List<double> laps, double foot, Piece run)
+        private double Closing(List<(Piece Run, int Rank)> fellows, List<double> laps, double foot, Piece run)
         {
             if (laps.Count == 0 || _level.Contains(run.Bar)) return 0;
-            // The bars of a bundle that go on from a lap past the foot: those in every zone between, not two that stand there one after the other.
-            int GoOn(double x) => zones.Where(z => (_turned ? -z.From : z.To) > x + Tol && (_turned ? -z.To : z.From) <= foot + Tol)
-                                       .Select(z => BarsPerBundle((LongitudinalZoneRow)z)).DefaultIfEmpty(1).Min();
-            double up = _preferences.StockLength - FirstStockBar(laps.Max(GoOn) - 1, LongestLap(run));
+            int GoOn(double x) => fellows.Where(f => f.Run.From < x - Tol && f.Run.To > foot + Tol).Select(f => f.Rank).DefaultIfEmpty(0).Max();
+            double up = _preferences.StockLength - FirstStockBar(laps.Max(GoOn), LongestLap(run));
             return foot - up > laps[laps.Count - 1] + Tol ? up : 0;
         }
 
