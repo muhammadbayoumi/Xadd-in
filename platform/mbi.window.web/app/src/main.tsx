@@ -1,3 +1,4 @@
+import './failures';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { on, post, protocol } from './host';
@@ -5,21 +6,10 @@ import { App } from './App';
 import type { View } from './App';
 import './base.css';
 
-// First, so that whatever fails after them is told. An error that React meets while it draws comes here by itself.
-window.addEventListener('error', (event) => {
-  post('failed', { text: event.message, at: `${event.filename}:${event.lineno}:${event.colno}` });
-});
-window.addEventListener('unhandledrejection', (event) => {
-  // The reason's message when it has one, and the reason itself as text when it has none.
-  const reason: unknown = event.reason;
-  const message = typeof reason === 'object' && reason !== null && 'message' in reason ? reason.message : undefined;
-  post('failed', { text: typeof message === 'string' ? message : String(reason), at: '' });
-});
-
 const element = document.getElementById('root');
 if (element === null) throw new Error('The document has no element to draw the page in.');
 const root = createRoot(element);
-let view: View = { words: '' };
+let view: View = { words: '', drawing: null, drawn: false };
 
 // Draws at once. Without flushSync React draws later, and the page has not changed yet when the message has been handled.
 function show(change: Partial<View>) {
@@ -42,7 +32,8 @@ on('theme', ({ id, dark, values }) => {
 });
 
 // The text goes in as text, never as markup.
-on('words', ({ text }) => show({ words: text }));
+on('words', ({ text }) => show({ words: text, drawn: false }));
+on('drawing', ({ caption, svg }) => show({ words: '', drawing: { caption, svg }, drawn: true }));
 
 show({});
 post('ready', { protocol });
