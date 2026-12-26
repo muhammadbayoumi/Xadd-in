@@ -20,6 +20,17 @@ export interface FrameButton {
   confirm: { title: string; text: string | null; label: string } | null;
 }
 
+export interface FrameGroup {
+  buttons: FrameButton[];
+}
+
+export interface FrameAccount {
+  name: string;
+  plan: string | null;
+  letter: string;
+  menu: FrameGroup[];
+}
+
 export interface PageRow {
   id: string;
   title: string;
@@ -32,6 +43,7 @@ export interface FrameProject {
   title: string;
   mark: Shape[];
   elements: { group: string; id: string; title: string; pages: PageRow[] }[];
+  menu: FrameGroup[];
 }
 
 interface FramePage {
@@ -74,6 +86,8 @@ export interface FrameToPage {
     }[];
     back: FrameButton;
     forward: FrameButton;
+    top: FrameButton[];
+    account: FrameAccount | null;
   };
   widths: Widths;
   settings: Record<string, never>;

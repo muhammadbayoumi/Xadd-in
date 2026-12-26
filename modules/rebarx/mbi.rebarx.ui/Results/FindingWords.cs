@@ -408,6 +408,15 @@ namespace mbi.rebarx.ui.results
             return cause.StartsWith(quoted, StringComparison.Ordinal) ? problem.Header + cause.Substring(quoted.Length) : cause;
         }
 
+        /// <summary>The column's warning with the rejected text, kept to one line as in the table.</summary>
+        internal static (string Title, string Detail) ProjectionText(string text)
+        {
+            string entry = text.Replace('\r', ' ').Replace('\n', ' ');
+            if (entry.Length > 40) entry = entry.Substring(0, char.IsHighSurrogate(entry[39]) ? 39 : 40) + "...";
+            return ("Bar projection needs a number. The text '" + entry + "' gives no projection (0 mm).",
+                    "Only an empty cell takes the development length. Enter a number in Bar projection and choose d or mm in Bar projection unit in Settings.");
+        }
+
         /// <summary>
         /// A Settings cell that may be blank and holds no number (#1661), which RebarX reads as blank: what is wrong with it, what
         /// is used, and why. False for a column that a blank does not leave to RebarX.
