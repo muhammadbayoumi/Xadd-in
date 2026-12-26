@@ -174,8 +174,8 @@ namespace mbi.platform.drawing
 
         /// <summary>
         /// How far the point is from a label's box, in the label's own frame: a runs along the text from the anchor and b
-        /// down it, so the box is a rectangle with the label's alignment point (a corner, the middle of an edge, or the
-        /// centre) on (0, 0). The canvas's size is a float, taken into double without loss.
+        /// down it, so the box is a rectangle whose top left corner is the label's own (<see cref="Label.BoxCorner(double, double, double)"/>). The
+        /// canvas's size is a float, taken into double without loss.
         /// </summary>
         /// <exception cref="InvalidOperationException">The measure gives a width or a height that is negative, NaN or infinite.</exception>
         private static double LabelDistance(Label label, Point2 point, ViewTransform view, TextMeasure measure)
@@ -192,8 +192,8 @@ namespace mbi.platform.drawing
             double turn = view.ToDeviceAngle(label.Angle), down = -v;   // radians clockwise; the device's y axis runs down
             double a = u * Math.Cos(turn) + down * Math.Sin(turn);
             double b = -u * Math.Sin(turn) + down * Math.Cos(turn);
-            (double across, double downward) = Label.BoxOffset(label.Alignment);
-            double aFrom = across * width, aTo = aFrom + width, bFrom = downward * height, bTo = bFrom + height;
+            (double aFrom, double bFrom) = label.BoxCorner(width, height, view.PixelsOf(1, label.Unit));
+            double aTo = aFrom + width, bTo = bFrom + height;
             return Hypot(Math.Max(Math.Max(aFrom - a, a - aTo), 0), Math.Max(Math.Max(bFrom - b, b - bTo), 0));
         }
 

@@ -484,12 +484,22 @@ namespace Platform.Tests.Hosting
             }, table => table.AddDerived(Twice()));
         }
 
-        [Fact]
-        public void A_refused_value_keeps_the_cell_on_Tab()
+        /// <summary>
+        /// Every keyboard layout this computer has loaded, by its handle: the letter a key types depends on it. No test
+        /// loads another, which would add it to the user's own list.
+        /// </summary>
+        public static IEnumerable<object[]> LoadedLayouts() =>
+            InputLanguage.InstalledInputLanguages.Cast<InputLanguage>().Select(l => new object[] { l.Handle.ToString("X8") });
+
+        [Theory]
+        [MemberData(nameof(LoadedLayouts))]
+        public void A_refused_value_keeps_the_cell_on_Tab(string layout)
         {
             // #1401's gate, MUST-1: Tab runs the check the grid's own Tab runs, so a value it refuses stays in its cell.
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
+                // On this test's own thread alone, which ends with the test (#1736, #1865).
+                InputLanguage.CurrentInputLanguage = InputLanguage.InstalledInputLanguages.Cast<InputLanguage>().Single(l => l.Handle.ToString("X8") == layout);
                 table.SetAdd("Add pile");
                 PumpLikeExcel();
                 Click(table.AddButton);
