@@ -150,6 +150,7 @@ namespace RebarX.Core.Tests
                 { "LevelsDoNotHoldCage", "P-05" },
                 { "TypedCountDiffers", "P-06" },
                 { "PileLengthsDiffer", "P-07" },
+                { "CountedAsTyped", "P-08" },
                 { "CapWithoutName", "C-01" },
                 { "CapNameRepeated", "C-02" },
                 { "UnknownCap", "C-03" },
