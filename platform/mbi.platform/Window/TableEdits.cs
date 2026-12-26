@@ -37,6 +37,8 @@ namespace mbi.platform.window
         private readonly Func<EditTicket, TableSnapshot, string> _refusalWords;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
+        // The added rows sent at least once, also where Excel refused them: any change of one sends it again.
+        private readonly HashSet<TableEditorRow> _begun = new HashSet<TableEditorRow>();
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
         // The batch being submitted, with its gesture: the service may end older batches' tickets before it answers this one.
         private KeyValuePair<EditBatch, Gesture> _sending;
@@ -213,6 +215,8 @@ namespace mbi.platform.window
             TableEditorRow row = edit.Row;
             if (row.IsNew)
             {
+                // A value cleared in a row that starts with others (TableView.AddedRow) is no value typed: the row waits for one.
+                if (edit.After.IsBlank && !_begun.Contains(row)) return;
                 if (!gesture.Inserts.Contains(row)) Insert(batch, gesture, row);
                 return;
             }
@@ -256,6 +260,7 @@ namespace mbi.platform.window
             }
             batch.InsertRow(_tableId, position, values);
             gesture.Inserts.Add(row);
+            _begun.Add(row);
             _sent[row] = values;
             _placed.Add(new Sent { Row = row, Values = values, Position = position });
         }
@@ -439,12 +444,18 @@ namespace mbi.platform.window
             // Excel delete before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
             _placed.RemoveAll(placed => placed.Row == row);
             // Written in an earlier run of a batch that then waited, the row may be in a read bound since, which made it the
-            // table's where Excel held it (TableEditor's MatchRead): it is not ended again, and what was typed into it since
+            // table's where Excel held it (TableRows.Match): it is not ended again, and what was typed into it since
             // went to Excel as its own edit.
             bool bound = !row.IsNew;
             // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
             // deleted meanwhile stays struck through until its delete is written.
             if (!bound && !_editor.EndRowAdded(row, at)) return;
+            // What the sheet holds in it, its own columns' formulas too, finds it in the next read when it has no key.
+            if (!bound && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table))
+            {
+                RowSnapshot held = table.Rows.FirstOrDefault(r => r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
+                if (held != null) row.ReadFrom(held, table.Headers);
+            }
             if (delete)
             {
                 deletes.Deletes.Add(row);

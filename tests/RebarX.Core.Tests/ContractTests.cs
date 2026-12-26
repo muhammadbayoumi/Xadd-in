@@ -44,6 +44,7 @@ namespace RebarX.Core.Tests
                 { "MaxLiftedCageLength", "MaxLiftedCageLength" },
                 { "SpiralAtCageJoint", "SpiralAtCageJoint" },
                 { "FullStockBars", "FullStockBars" },
+                { "DetailingReference", "DetailingReference" },
                 { "LapClearSpacing", "LapClearSpacing" },
                 { "RingDistribution", "RingDistribution" },
                 { "SpiralEndTurns", "SpiralEndTurns" },
@@ -126,6 +127,7 @@ namespace RebarX.Core.Tests
                 { "BundleChange", "Z-03" },
                 { "BarsContinue", "Z-04" },
                 { "EmptyRingZone", "Z-05" },
+                { "TransverseAboveToe", "Z-06" },
                 { "NoRoom", "F-01" },
                 { "LapTooLong", "K-01" },
                 { "RingLongerThanStock", "K-02" },
@@ -199,6 +201,7 @@ namespace RebarX.Core.Tests
                 { "CoordinateGrid", "Wgs84UtmZone38N=0" },
                 { "SpiralAtCageJoint", "Lap=0, ClosingTurns=1, LapAndClosingTurns=2" },
                 { "FullStockBars", "FromTop=0, FromBottom=1" },
+                { "DetailingReference", "Aci318Of2025=0" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

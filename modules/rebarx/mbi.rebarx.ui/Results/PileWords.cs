@@ -70,10 +70,11 @@ namespace mbi.rebarx.ui.results
                     string of = Whole(count) + " of " + type + "'s " + Whole(data.Count("piles")) + " piles";
                     title = count == data.Count("piles") && (cutOffs == 0 || toes == 0) ? "No pile of " + type + " has a " + fields + " level."
                         : of + (named == null ? "" : ", " + Named(named, 0, count) + ",") + (count == 1 ? " has no " : " have no ") + fields + " level.";
-                    // What sheet 2 shows in their place (PileBottom.Left, ElevationScene.Level).
-                    detail = "Sheet 2 reads a type's levels only where every pile has both. For " + type + " it writes no toe level"
-                             + (cutOffs > 0 ? ", gives the other levels as depths below cut-off," : "")
-                             + " and draws the bottom cover under the cage in place of the shaft. Enter " + fields + " in Piles.";
+                    // What sheet 2 shows in their place: PileBottom.Left draws the bottom cover or, with none, nothing; ElevationScene.Level
+                    // gives depths where the piles share no cut-off.
+                    detail = "Sheet 2 writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For " + type
+                             + " it draws no more than the bottom cover there." + (cutOffs > 0 ? " Its other levels are given as depths below cut-off." : "")
+                             + " Enter " + fields + " in Piles.";
                     return true;
                 }
                 case PileRules.PileLengthsDiffer:
@@ -118,13 +119,27 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.EmptyRingZone:
                     title = data.Text("type") + "'s ring zone from " + data.Mm("from") + " to " + data.Mm("to") + " mm has no ring of its own.";
-                    detail = (data.Text("problem") == "head"
+                    detail = (data.Text("problem") == "toe" ? "No ring of its own fits above " + data.Mm("first") + " mm, the lowest a ring may stand, 75 mm above the pile's toe."
+                              : data.Text("problem") == "head"
                                  ? "It ends before the first ring's level, " + data.Mm("first") + " mm down."
                                  : "The zone above already has a ring at " + data.Mm("first") + " mm, and the next one, " + data.Mm("spacing")
                                    + " mm further, is past this zone's end.")
                              + " The other zones' rings are made. Correct "
                              + (data.Text("problem") == "head" ? "" : RebarXTables.HeaderOf(PileTables.Rings, PileTables.Spacing) + " or ")
-                             + FindingWords.Cell(PileTables.Rings, RebarXTables.Length) + ".";
+                             // Where the toe leaves it none, its own length can only push it past the cage: it has to start higher.
+                             + (data.Text("problem") == "toe" ? "the " + RebarXTables.HeaderOf(PileTables.Rings, RebarXTables.Length) + " of the zones above it in "
+                                                                + RebarXTables.Words(PileTables.Rings) + ", so that it starts higher"
+                                                              : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
+                    return true;
+                case PileRules.TransverseAboveToe:
+                    string part = data.Text("part");
+                    title = data.Text("type") + "'s last " + (part == "both" ? "ring and spiral turn stand" : part == "spiral" ? "spiral turn stands" : "ring stands")
+                            + " no lower than " + data.Mm("last") + " mm, 75 mm above the pile's toe.";
+                    detail = "The cage ends " + data.Mm("gap") + " mm above the toe, and its main bars go on to its end, at " + data.Mm("cage")
+                             + " mm. To take the " + (part == "both" ? "spiral and the rings" : part) + " to it, leave 75 mm or more below the cage: correct "
+                             + (data.Text("by") == "levels" ? FindingWords.Cell(PileTables.Piles, PileTables.Toe) + ", or "
+                                                            : RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " or ")
+                             + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + ".";
                     return true;
                 case PileRules.BarsContinue:
                     title = data.Text("type") + " has " + Of(data.Count("actual"), "main bar") + " from " + data.Mm("from")

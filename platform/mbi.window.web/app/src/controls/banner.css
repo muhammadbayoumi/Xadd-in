@@ -1,0 +1,90 @@
+/* The page has three rows: pinned alerts, scrolling notices, then the body. The body
+   keeps at least half. Like BannerStack, reserve one notice's minimum height even
+   when the alerts already use up the top half. */
+.banner-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: max-content minmax(auto, max-content) minmax(50%, 1fr);
+}
+
+.banner-pinned {
+  grid-row: 1;
+}
+
+.banner-page > :last-child {
+  grid-row: 3;
+  min-height: 0;
+}
+.banner-scroll {
+  grid-row: 2;
+  overflow: auto;
+  min-height: 48px;
+}
+
+.banner-scroll:empty {
+  display: none;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 48px;
+  margin-bottom: 8px;
+  padding: 8px 16px;
+  border-radius: var(--card-corner);
+  border: 1px solid var(--banner-edge, var(--color-border-info));
+  background: var(--banner-ground, var(--color-card));
+  color: var(--banner-words, var(--color-foreground));
+}
+
+.banner[data-kind="stop"] {
+  border-color: var(--banner-edge, var(--color-border-destructive));
+  background: var(--banner-ground, var(--color-destructive-200));
+  color: var(--banner-words, var(--color-destructive-600));
+}
+
+.banner[data-kind="warning"] {
+  border-color: var(--banner-edge, var(--color-border-warning));
+  background: var(--banner-ground, var(--color-warning-200));
+  color: var(--banner-words, var(--color-warning-600));
+}
+
+.banner[data-kind="warning"] p {
+  color: var(--banner-warning-words, inherit);
+}
+
+.banner > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.banner[data-kind="info"] > svg {
+  color: var(--banner-words, var(--color-info));
+}
+
+/* Only the words decide direction. The sign and dismiss button flank both rows. */
+.banner:has(p:dir(rtl)) {
+  direction: rtl;
+}
+
+.banner-content,
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.banner-content {
+  flex: 1;
+}
+
+.banner p {
+  margin: 0;
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/looks/card.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/card.css">
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; font: 14px/20px "Segoe UI", sans-serif; }
+  .card { animation: none !important; }
+  .button { transition: none !important; }
+</style>
+<body>
+<button class="button" id="opener">Close project</button>
+<button class="button" id="behind">Behind</button>
+<dialog class="card" id="card" role="alertdialog" aria-labelledby="title" aria-describedby="message">
+  <h2 id="title" dir="auto">Save changes?</h2>
+  <div class="card-message" id="message" dir="auto">Your changes are lost if you close it without saving.</div>
+  <div class="card-answers">
+    <button class="button" id="cancel" data-kind="quiet" data-answer="cancel">Cancel</button>
+    <button class="button" id="second" data-answer="second">Don't save</button>
+    <button class="button" id="action" data-kind="main" data-answer="action">Save</button>
+  </div>
+</dialog>
+<dialog class="card" id="other" role="alertdialog" aria-label="Other"><div class="card-answers"><button class="button" data-answer="cancel">Close</button></div></dialog>
+</body>
+</html>
