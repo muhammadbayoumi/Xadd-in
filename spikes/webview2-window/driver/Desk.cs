@@ -211,12 +211,12 @@ internal sealed class Desk
         Thread.Sleep(60);
     }
 
-    internal void ClickPage(string name)
+    internal void ClickPage(string name, bool twice = false)
     {
         Wait("the page's " + name, 5, () => ((Dictionary<string, object>)State()["rects"])?.ContainsKey(name) == true);
         var s = State();
         var r = ((System.Collections.ArrayList)((Dictionary<string, object>)s["rects"])[name]).Cast<object>().Select(Convert.ToDouble).ToArray();
-        Click(Convert.ToDouble(s["x"]) + r[0] + r[2] / 2, Convert.ToDouble(s["y"]) + r[1] + r[3] / 2);
+        Click(Convert.ToDouble(s["x"]) + r[0] + r[2] / 2, Convert.ToDouble(s["y"]) + r[1] + r[3] / 2, twice);
     }
 
     /// <summary>A real click on the test's ribbon button in the Excel window in front.</summary>

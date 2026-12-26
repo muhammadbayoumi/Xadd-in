@@ -107,6 +107,10 @@ internal static partial class Program
         d.Key(26 + 64, ctrl: true);
         Expect("Ctrl+Z brings it back", "P1", () => d.Cell(0, 1));
 
+        d.ClickPage("r0c0"); d.ClickPage("r0c0", twice: true);
+        Expect("a double-click opens the cell with its text", "edit|P-01", () => d.Grid()["mode"] + "|" + d.Grid()["value"]);
+        d.Key(Esc);
+
         // Alt: each press must reach the page once, open nothing, and leave the keyboard where it was.
         d.Key(Home, ctrl: true);
         foreach (char ch in "AFHNW") { d.Mark(); d.Key(ch, alt: true); Expect("Alt+" + ch + " reaches the page once", 1, () => d.KeyDowns("Key" + ch)); }
