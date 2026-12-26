@@ -247,13 +247,13 @@ namespace mbi.rebarx.ui.drawing
             CageZone zone = ZoneOf(type, (SpiralZoneRow)item.Zone);
             List<ScheduleBar> bars = Spirals(type, (SpiralZoneRow)item.Zone);
             double p = bars[0].B.Value / ratio;
-            int rows = bars.Count + Turns(type, zone, ratio).Length;
+            int rows = bars.Count + Turns(type, bars, ratio).Length;
             return BodyTopMm + Splice(zone, bars[0], ratio) + item.HalfTurns * p / 2 + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
         }
 
-        // The extra turns' words, on two lines where the details' box is narrower than one: its edge would cut them.
-        private static string[] Turns(PileTypeSchedule type, CageZone zone, double ratio)
-            => SpiralWinding.DetailLines(zone, SectionUnits.DetailsWidth(type, ratio));
+        // Measure and draw the same wrapped notes in the spiral's own column.
+        private static string[] Turns(PileTypeSchedule type, IReadOnlyList<ScheduleBar> bars, double ratio)
+            => SpiralWinding.DetailLines(type, bars, SectionUnits.DetailsWidth(type, ratio));
 
         private static CageZone ZoneOf(PileTypeSchedule type, SpiralZoneRow zone) => type.Zones.First(z => z.Table == PileTables.Spiral && z.Row == zone.Row);
 
@@ -345,7 +345,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // s2:733-738: the extra turns at the spiral's ends, where this zone has one (#1374).
-            foreach (string extra in Turns(type, scheduled, paper.Ratio))
+            foreach (string extra in Turns(type, bars, paper.Ratio))
             {
                 texts.Add(new Label(pile, paper.P(0, y), extra, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 y -= LabelStepMm;
