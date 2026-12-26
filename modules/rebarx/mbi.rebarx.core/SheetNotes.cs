@@ -75,14 +75,17 @@ namespace mbi.rebarx.core
             BarShapeReference reference = type.ShapeReference;
             // A blank lap is longer in a bundle of three (#1580): it takes a line of its own after the first, or the first's
             // place where every main bar stands in one.
-            double[] three = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) != 1)
+            // Only the laps the bars have: where the size changes, the lap is the larger bar's, and the smaller one's is nowhere (#2243).
+            CageLineLap[] made = type.Lines.SelectMany(line => line.Laps).ToArray();
+            double[] lapped = made.Select(lap => lap.Bar).Where(bar => !double.IsNaN(bar)).Distinct().ToArray();
+            double[] three = type.LongitudinalZones.Where(z => lapped.Contains(z.Bar) && preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) != 1)
                                  .Select(z => z.Bar).Distinct().ToArray();
             string bundles = three.Length == 0 || !Has(type, BarRole.Longitudinal) ? null
                 : "LONGITUDINAL IN BUNDLES OF THREE "
                   + string.Join(", ", three.Select(bar => Lap(preferences, BarRole.Longitudinal, bar, reference, PilePreferences.BundleOfThreeLap)));
-            double[] other = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) == 1)
+            double[] other = type.LongitudinalZones.Where(z => lapped.Contains(z.Bar) && preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) == 1)
                                  .Select(z => z.Bar).ToArray();
-            string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, three.Length == 0 ? null : other);
+            string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, other);
             string[] first = new[] { single ?? bundles,
                                      Laps(type, preferences, BarRole.Spiral, "SPIRAL", reference) }.Where(p => p != null).ToArray();
             string rings = Laps(type, preferences, BarRole.Ring, "RINGS", reference);
@@ -93,6 +96,8 @@ namespace mbi.rebarx.core
                 for (int i = 0; i < after.Length; i++) lines.Add(" " + after[i] + (i == after.Length - 1 ? "." : ","));
             }
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
+            if (made.Any(lap => !double.IsNaN(lap.Bar) && lap.Above.Bar != lap.Below.Bar))
+                lines.Add(" WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
 
             lines.AddRange(BundleLaps(type, reference));
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
