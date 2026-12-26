@@ -64,6 +64,45 @@ namespace RebarX.UI.Tests.Drawing
         private static PlatformSheet Sheet3(PileTypeSchedule type, int sheets = 4)
             => RebarXSheet3.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1");
 
+        /// <summary>The spiral details in the six workbook cases give turns only to the scheduled marks.</summary>
+        [Theory]
+        [InlineData(1, 9000, "+1.5 TURNS AT TOP AND TOE")]
+        [InlineData(2, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(7, 11500, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(16, 24900, "(05, 06) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
+        [InlineData(21, 24900, "(04, 05) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
+        [InlineData(22, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        public void Spiral_turns_by_mark(int number, double length, string expected)
+        {
+            bool bundled = number == 16 || number == 21;
+            string id = bundled ? "TP1" : "P1";
+            var project = new PileProject(
+                bundled ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100)
+                        : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100,
+                                              fullStockBars: number == 22 ? FullStockBars.FromBottom : FullStockBars.FromTop),
+                new[] { new PileTypeRow(0, id, bundled ? 1000 : 1200, 100, length, 1) },
+                bundled ? new[] { new LongitudinalZoneRow(0, id, 0, 20900, 26, 32, 2),
+                                  number == 21 ? new LongitudinalZoneRow(1, id, 20900, length, 26, 25, 2)
+                                               : new LongitudinalZoneRow(1, id, 20900, length, 13, 32) }
+                        : new[] { new LongitudinalZoneRow(0, id, 0, length, 12, 25) },
+                bundled ? new[] { new SpiralZoneRow(0, id, 0, 20900, 16, 150), new SpiralZoneRow(1, id, 20900, length, 12, 150) }
+                        : new[] { Spiral(0, 0, length, 150) },
+                new[] { new RingZoneRow(0, id, 0, length, 20, 2000) },
+                new[] { new PileRow(0, "P-01", id, 1000, 2000, -2, -2.1 - length / 1000, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", bundled ? 2500 : 1500) });
+            var type = PileSchedule.Build(project).Types.Single();
+            var sheet = number == 21 ? Sheet3(type) : Sheet2(type, 3);
+            var notes = new List<string>();
+            foreach (var view in Named(sheet, "details-"))
+                foreach (Label line in view.Scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>())
+                {
+                    if (!line.Text.Contains("+") && !line.Text.StartsWith("AT ", StringComparison.Ordinal)) continue;
+                    Assert.True(view.Transform.ToPaper(line.Anchor).X + DetailParts.Width(line.Text) <= view.Paper.MaxX + Tolerance, line.Text);
+                    notes.Add(line.Text);
+                }
+            Assert.Equal(expected, string.Join(" ", notes));
+        }
+
         private static Viewport[] Named(PlatformSheet sheet, string prefix)
             => sheet.Viewports.Where(v => v.Id.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
 
