@@ -367,7 +367,7 @@ namespace RebarX.UI.Tests
                 CellValue.Empty,   // Maximum aggregate size
                 CellValue.FromBoolean(true),   // Show lap sections
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
-                CellValue.FromText("Lap"),     // the spiral at a joint between cages
+                CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

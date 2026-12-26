@@ -649,6 +649,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
                     { H(PileTables.StockLength), "The supplier" },
                     { H(PileTables.MaxLiftedCageLength), "The crane; blank = the stock length" },
+                    { H(PileTables.FullStockBars), "The detailer" },
                     // #1132's: who decides, and what a blank takes.
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },

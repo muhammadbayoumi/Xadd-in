@@ -3208,9 +3208,9 @@ def warned_cases():
 def cage_cases():
     """#1222: the cages a pile is made in, their joints at the laps of the first bar line, and a spiral for each."""
     def paired(cage, *main, **options):
-        """Zones of H25 (from, to, count, bars per bundle)."""
+        """Zones of H25, or the bar given (from, to, count, bars per bundle, bar)."""
         pile = warned_pile(cage=cage, **options)
-        pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": n, "bar": 25.0, "bundle": k} for a, b, n, k in main]
+        pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": n, "bar": d[0] if d else 25.0, "bundle": k} for a, b, n, k, *d in main]
         return pile
 
     def zoned(cage, *main, spiral=None, **options):
@@ -3303,9 +3303,25 @@ def cage_cases():
             ("from-bottom-threes", "Blank laps past threes: each lap as long as it is where it stands.",
              paired(40000.0, (0.0, 12000.0, 16, 2), (12000.0, 26000.0, 24, 3), (26000.0, 40000.0, 16, 2), lifted=24000.0, laps=(None, 48.0, 48.0),
                     stagger="OneLap", full="FromBottom")),
-            ("stopped-past-toe", "Laps no 1,000 mm stock bar can be cut with leave the main bars out, so Z-01 says the zones pass the "
-             "cage and not that bars pass the toe (#1968).", dict(warned_pile(cage=9000.0, end=20000.0, stock=1000.0), piles=[
-                 dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-12.0)])),
+            ("from-bottom-end-beside", "Pairs that stop at 12,300 by first bars that go on: the second bars count from the first ones' foot.",
+             paired(13337.0, (0.0, 12300.0, 16, 2, 40.0), (12300.0, 13337.0, 8, 1, 40.0), lifted=24000.0, laps=(75.0, 48.0, 48.0), stagger="OneLap",
+                    full="FromBottom")),
+            ("from-bottom-pairs-above", "Pairs, single bars, pairs, in cages of two bars: what goes on past a joint is read upward.",
+             paired(26137.0, (0.0, 3137.0, 16, 2), (3137.0, 14437.0, 8, 1), (14437.0, 26137.0, 16, 2), lifted=24000.0, stock=11990.0,
+                    laps=(75.0, 48.0, 48.0), stagger="OneLap", full="FromBottom")),
+            ("from-bottom-pairs-sizes", "Pairs of H20, then H32, from 6 m bars: a line's runs are staggered from the lowest up.",
+             paired(15337.0, (0.0, 1237.0, 16, 2, 20.0), (1237.0, 15337.0, 16, 2, 32.0), lifted=24000.0, stock=6000.0, stagger="OneLap",
+                    past_size="Smaller", full="FromBottom")),
+            ("from-bottom-k04-threes", "Blank laps: K-04's short bar on top laps the one under it, and its lap is as long as it is there.",
+             paired(26287.0, (0.0, 3950.0, 16, 2), (3950.0, 15250.0, 24, 3, 12.0), (15250.0, 19750.0, 24, 3, 20.0), (19750.0, 26287.0, 16, 2, 32.0),
+                    lifted=35000.0, stock=6000.0, laps=(None, 48.0, 48.0), stagger="OneLap", past_size="Smaller", added="OneLapAbove",
+                    stopping="TypedLength", stopping_length=500.0, full="FromBottom")),
+            ("from-bottom-tie", "Two runs alike but for where they start in the cap: the higher takes the first mark.",
+             paired(11200.0, (0.0, 8800.0, 24, 3, 16.0), (8800.0, 11200.0, 16, 2, 20.0), lifted=8000.0, stock=9000.0, laps=(None, 48.0, 48.0),
+                    added="OneLapAbove", stopping="OneLap", full="FromBottom")),
+            ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
+             "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
+                 dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),
             ("lap-rise", "18 m, H25 to 10,400 and H20 below: K-04's raised lap moves the joint, and it gives the cages then.",
              zoned(18000.0, (0.0, 10400.0, 12, 25.0), (10400.0, 18000.0, 12, 20.0))),
             ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),
