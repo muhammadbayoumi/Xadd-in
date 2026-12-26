@@ -25,18 +25,56 @@ namespace mbi.platform.editing
         /// often are not (1.1 against "1.1"), and for some numbers G17's last digit differs between a 32-bit and a 64-bit
         /// .NET Framework process. Whether those should be one key is the owner's question on #314.
         /// </summary>
-        public static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
+        public static readonly StringComparer KeyComparer = new UnitComparer();
+
+        /// <summary>
+        /// Compares each UTF-16 unit in the invariant upper case, one at a time, which is how OrdinalIgnoreCase compares on
+        /// .NET Framework. On .NET 8 OrdinalIgnoreCase also folds letters outside the BMP, which <see cref="FoldKey"/> keeps
+        /// apart (#821), so two rows would be one there while their findings' keys were two (#1956 task 1).
+        /// </summary>
+        private sealed class UnitComparer : StringComparer
+        {
+            public override int Compare(string x, string y)
+            {
+                if (ReferenceEquals(x, y)) return 0;
+                if (x == null) return -1;
+                if (y == null) return 1;
+                int shared = Math.Min(x.Length, y.Length);
+                for (int i = 0; i < shared; i++)
+                {
+                    int difference = Fold(x[i]) - Fold(y[i]);
+                    if (difference != 0) return difference;
+                }
+                return x.Length - y.Length;
+            }
+
+            public override bool Equals(string x, string y)
+            {
+                if (ReferenceEquals(x, y)) return true;
+                return x != null && y != null && x.Length == y.Length && Compare(x, y) == 0;
+            }
+
+            public override int GetHashCode(string text)
+            {
+                if (text == null) throw new ArgumentNullException(nameof(text));
+                int hash = 17;
+                foreach (char unit in text) hash = unchecked(hash * 31 + Fold(unit));
+                return hash;
+            }
+        }
+
+        private static char Fold(char unit) => char.ToUpperInvariant(unit);
 
         /// <summary>
         /// A key in the one form <see cref="KeyComparer"/> treats as equal: each UTF-16 unit in the invariant upper case,
-        /// one at a time, which is how OrdinalIgnoreCase compares on .NET Framework. Never string.ToUpperInvariant, which
-        /// also folds letters outside the BMP that KeyComparer keeps apart (#821).
+        /// one at a time. Never string.ToUpperInvariant, which also folds letters outside the BMP that KeyComparer keeps
+        /// apart (#821).
         /// </summary>
         /// <param name="key">A key; not null.</param>
         public static string FoldKey(string key)
         {
             var folded = new char[key.Length];
-            for (int i = 0; i < key.Length; i++) folded[i] = char.ToUpperInvariant(key[i]);
+            for (int i = 0; i < key.Length; i++) folded[i] = Fold(key[i]);
             return new string(folded);
         }
 

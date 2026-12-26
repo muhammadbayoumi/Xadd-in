@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.project.core: what a project is, with no window (#1956, section 5 of its design): the tables, their reading,
+    editing and checking.
+
+    - BCL only. No Excel, WinForms, mbi.platform, mbi.window.core or module, and no dispatcher: it runs where there is
+      no window. G7 (tests/Modules.Tests) holds the references.
+    - The namespaces are mbi.platform's, where these files were until #1956 task 1, so no code that uses them changed.
+    - net48 for the add-in (32-bit and 64-bit Excel), net8.0 for the hosts that run on it.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.platform</RootNamespace>
+    <AssemblyName>mbi.project.core</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The window's table and the result sheets use the project's own rules for headers, names and texts, never a copy. -->
+    <InternalsVisibleTo Include="mbi.platform" />
+    <InternalsVisibleTo Include="Project.Core.Tests" />
+    <InternalsVisibleTo Include="Platform.Tests" />
+  </ItemGroup>
+
+</Project>

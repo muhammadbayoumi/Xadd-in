@@ -197,18 +197,15 @@ namespace Platform.Tests.Validation
         public void A_finding_s_edit_fix_clears_it_on_the_next_validation()
         {
             var rig = new Rig();
-            var ui = new Queue<Action>();
             var clock = new ManualScheduler();
             using (var validator = new Validator(rig.Edits, (s, t) => System.Threading.Tasks.Task.FromResult(FindingSet.Empty), null,
-                                                 clock, new QueueDispatcher(ui), new NullLog(), TimeSpan.Zero))
+                                                 clock, new NullLog(), TimeSpan.Zero))
             {
                 validator.Start();
-                while (ui.Count > 0) ui.Dequeue()();
                 Assert.Single(validator.Current.Findings, f => f.RuleId == TableRuleIds.WrongType);
 
                 rig.Fixes.Apply(SetLength());
                 clock.Elapse();
-                while (ui.Count > 0) ui.Dequeue()();
 
                 Assert.DoesNotContain(validator.Current.Findings, f => f.RuleId == TableRuleIds.WrongType);
             }
@@ -251,17 +248,6 @@ namespace Platform.Tests.Validation
 
                 public void Dispose() => _cancel();
             }
-        }
-
-        private sealed class QueueDispatcher : mbi.platform.hosting.IShellDispatcher
-        {
-            private readonly Queue<Action> _queue;
-
-            public QueueDispatcher(Queue<Action> queue) => _queue = queue;
-
-            public bool IsUiThread => true;
-
-            public void Post(Action action) => _queue.Enqueue(action);
         }
 
         private sealed class NullLog : mbi.platform.modules.IModuleLog

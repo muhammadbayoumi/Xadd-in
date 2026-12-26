@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The project core (platform/mbi.project.core), tested on the runtimes a project runs on, as the window core is:
+      net8.0, and net48 run twice, as x64 and as x86 (32-bit Excel). CiX86Leg asks CI for the x86 run: the
+      same AnyCPU build in a 32-bit test host (.github/workflows/ci.yml).
+      Locally: dotnet test -f net48 -c Release, then the run setting RunConfiguration.TargetPlatform=x86.
+
+    HashUtility.cs is linked so that the fingerprints are hashed here exactly as the host hashes them (design 3.6.6).
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net48</TargetFrameworks>
+    <CiX86Leg>net48</CiX86Leg>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\platform\mbi.project.core\mbi.project.core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="HashUtility.cs" />
+    <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
+  </ItemGroup>
+
+</Project>
