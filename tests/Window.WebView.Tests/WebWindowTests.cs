@@ -15,8 +15,8 @@ namespace Window.WebView.Tests
     {
         private const uint GW_OWNER = 4;
 
-        internal static WebWindow Create(FakeWindows windows, RecordingLog log = null) =>
-            WebWindow.Create(windows, log ?? new RecordingLog(), "Title");
+        internal static WebWindow Create(FakeWindows windows, WindowPlacementRecord saved = null, RecordingLog log = null, IntPtr near = default(IntPtr)) =>
+            WebWindow.Create(windows, windows, log ?? new RecordingLog(), "Title", near, saved);
 
         [Fact]
         public void It_stands_alone_with_a_taskbar_button()
@@ -43,9 +43,10 @@ namespace Window.WebView.Tests
         {
             var windows = new FakeWindows();
             var log = new RecordingLog();
-            Assert.Equal("dpiApi", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(null, log, "Title")).ParamName);
-            Assert.Equal("log", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(windows, null, "Title")).ParamName);
-            Assert.Equal("title", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(windows, log, null)).ParamName);
+            Assert.Equal("api", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(null, windows, log, "Title", IntPtr.Zero, null)).ParamName);
+            Assert.Equal("dpiApi", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(windows, null, log, "Title", IntPtr.Zero, null)).ParamName);
+            Assert.Equal("log", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(windows, windows, null, "Title", IntPtr.Zero, null)).ParamName);
+            Assert.Equal("title", Assert.Throws<ArgumentNullException>(() => WebWindow.Create(windows, windows, log, null, IntPtr.Zero, null)).ParamName);
         }
 
         [Fact]
@@ -53,7 +54,7 @@ namespace Window.WebView.Tests
         {
             var windows = new FakeWindows();
             var log = new RecordingLog();
-            using (WebWindow window = Create(windows, log))
+            using (WebWindow window = Create(windows, log: log))
             using (var panel = new Panel())
             {
                 window.VisibleChanged += (s, e) => windows.Ask("the window is shown");
@@ -66,6 +67,9 @@ namespace Window.WebView.Tests
                 window.SetContent(panel);
                 Assert.Equal(DpiAwareness.SystemAware, windows.Thread);
 
+                Assert.NotNull(window.CapturePlacement());
+                Assert.Equal(DpiAwareness.SystemAware, windows.Thread);
+
                 Assert.True(panel.IsHandleCreated);
                 Assert.Empty(windows.Outside);
                 Assert.Empty(log.Warnings);
@@ -76,7 +80,7 @@ namespace Window.WebView.Tests
         public void A_refused_block_is_logged_once_and_the_window_opens()
         {
             var log = new RecordingLog();
-            using (WebWindow window = Create(new FakeWindows { Refuses = true }, log))
+            using (WebWindow window = Create(new FakeWindows { Refuses = true }, log: log))
             {
                 window.Open();
                 Assert.True(window.Visible);
@@ -87,7 +91,7 @@ namespace Window.WebView.Tests
         [Fact]
         public void The_window_and_what_is_put_in_it_are_Per_Monitor_v2()
         {
-            using (WebWindow window = WebWindow.Create(NativeDpiApi.Instance, new RecordingLog(), "Title"))
+            using (WebWindow window = WebWindow.Create(NativeShellWindowApi.Instance, NativeDpiApi.Instance, new RecordingLog(), "Title", IntPtr.Zero, null))
             using (var panel = new Panel())
             {
                 window.Open();
