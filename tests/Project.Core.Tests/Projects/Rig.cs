@@ -223,7 +223,7 @@ namespace Platform.Tests.ProjectList
             project.Do(b => b.Set(tableId, project.Row(tableId, key), header, value is string text ? CellValue.FromText(text) : value == null ? CellValue.Empty : CellValue.FromNumber(Convert.ToDouble(value))));
 
         internal static void Rename(this OpenProject project, string from, string to, string tableId = "types") =>
-            project.Set(tableId, from, tableId == "types" ? "Type" : "Mark", to.Length == 0 ? null : to);
+            project.Set(tableId, from, tableId == "types" ? "Type" : "Mark", to);
 
         internal static void Add(this OpenProject project, string type, double diameter = 900) =>
             project.Do(b => b.InsertRow("types", project.Edits.Current.Tables["types"].BodyRowCount, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText(type), ["Diameter"] = CellValue.FromNumber(diameter) }));

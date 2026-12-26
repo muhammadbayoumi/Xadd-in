@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -58,6 +59,45 @@ namespace Project.File.Tests
             Assert.Equal(FileProblem.Changed, (await _projects.SaveAsync(project)).Problem);
             Assert.Equal(("K1 10.25, K2 11, K4 13", ProjectState.UnsavedChanges), (Piles(project), project.State));
             Assert.Equal(new[] { "Tower A.xlsx" }, Directory.GetFiles(_folder).Select(Path.GetFileName));
+        }
+
+        [Fact]
+        public async Task The_results_are_in_the_file_under_its_own_name()
+        {
+            _counts = true;
+            string path = Path.Combine(_folder, "Tower A.xlsx");
+            OpenProject project = _projects.New(this);
+            Add(project, "K1", 10);
+            ProjectFileSaved saved = await _projects.SaveAsAsync(project, path, false);
+            Assert.Equal((FileProblem.None, null, null), (saved.Problem, saved.Reason, saved.ResultsReason));
+
+            using (var zip = new ZipArchive(System.IO.File.OpenRead(path)))
+            {
+                string text = string.Concat(zip.Entries.Select(e => { using (var reader = new StreamReader(e.Open())) return reader.ReadToEnd(); }));
+                Assert.Contains("DuctX_Count", text);
+                Assert.Contains("Tower A", text);
+                Assert.DoesNotContain("Project 1", text);
+            }
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsync(project)).Problem);
+        }
+
+        [Fact]
+        public async Task A_newer_versions_file_is_never_saved_over()
+        {
+            string path = Path.Combine(_folder, "Tower A.xlsx");
+            ProjectFormat newer = Book.Format(9);
+            System.IO.File.WriteAllBytes(path, ProjectFileWriter.Write(newer, new ProjectFileContent(newer.Tables.Select(newer.Starting).ToList())));
+            byte[] before = System.IO.File.ReadAllBytes(path);
+            OpenProject project = (await _projects.OpenAsync(path)).Project;
+            Assert.NotNull(project.ReadOnlyReason);
+
+            Assert.Equal(FileProblem.NewerVersion, (await _projects.SaveAsync(project)).Problem);
+            Assert.Equal(FileProblem.NewerVersion, (await _projects.SaveAsAsync(project, path, true)).Problem);
+            Assert.Equal(before, System.IO.File.ReadAllBytes(path));
+
+            Assert.Equal(FileProblem.None, (await _projects.SaveAsAsync(project, Path.Combine(_folder, "Tower B.xlsx"), false)).Problem);
+            Add(project, "K1", 10);
+            Assert.Equal((null, "Tower B", ProjectState.UnsavedChanges), (project.ReadOnlyReason, project.Name, project.State));
         }
 
         [Fact]
@@ -123,18 +163,38 @@ namespace Project.File.Tests
             Directory.Delete(_folder);
         }
 
-        // The product: the piles and settings of the file's own tests, with no result.
+        // The product: the piles and settings of the file's own tests, and the number of piles where a test asks for a result.
+        private bool _counts;
+
         public string Id => "ductx";
         public string Name => "DuctX";
         public string Glyph => "wind";
         public ProjectFormat Format { get; } = Book.Format();
         public string SectionOf(string tableId) => null;
-        public IProductProject Open(IProject project, IModuleLog log) => new Nothing();
+        public IProductProject Open(IProject project, IModuleLog log) => new Opened(this, project);
 
-        private sealed class Nothing : IProductProject
+        private sealed class Opened : IProductProject
         {
+            private readonly ProjectFilesTests _product;
+            private readonly IProject _project;
+
+            internal Opened(ProjectFilesTests product, IProject project)
+            {
+                _product = product;
+                _project = project;
+            }
+
             public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation) => Task.FromResult(new FindingSet(new Finding[0], 1, null));
-            public string Calculate() => null;
+
+            public string Calculate()
+            {
+                if (!_product._counts) return null;
+                var table = new ResultTable("DuctX_Count", new[] { new ResultColumn("Piles", ResultColumnKind.Number, "0") }, new[] { new[] { CellValue.FromNumber(_project.Edits.Current.Tables["piles"].Rows.Count) } });
+                _project.WriteResults(new ResultSheetSet(new ResultStamp("DuctX", DateTimeOffset.Now, "1.0.0.0", 1, _project.Name, "Made up."), new[] { new ResultSheet("Count", new[] { new ResultBlock("Count", null, table) }) }),
+                    _project.Edits.Current.Fingerprint);
+                return null;
+            }
+
             public void Dispose() { }
         }
 

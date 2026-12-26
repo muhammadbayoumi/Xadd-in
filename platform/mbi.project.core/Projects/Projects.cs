@@ -53,7 +53,7 @@ namespace mbi.platform.projects
         private readonly object _gate = new object();
         private readonly List<OpenProject> _all = new List<OpenProject>();
         private readonly Dictionary<string, Task<ProjectOpened>> _opening = new Dictionary<string, Task<ProjectOpened>>(StringComparer.OrdinalIgnoreCase);
-        private readonly List<(OpenProject Project, string Path)> _saving = new List<(OpenProject Project, string Path)>();
+        private readonly List<Going> _going = new List<Going>();
         private bool _disposed;
 
         /// <summary>Begins with no project.</summary>
@@ -142,6 +142,7 @@ namespace mbi.platform.projects
         {
             path = _files.WholePath(path);
             var opened = new TaskCompletionSource<ProjectOpened>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task[] saves;
             lock (_gate)
             {
                 if (_disposed) throw new ObjectDisposedException(nameof(Projects));
@@ -150,9 +151,13 @@ namespace mbi.platform.projects
                 Task<ProjectOpened> onItsWay;
                 if (_opening.TryGetValue(path, out onItsWay)) return onItsWay;
                 _opening.Add(path, opened.Task);
+
+                // A project that was closed as its save ran: what that writes is what is opened.
+                saves = _going.Where(g => FilePaths.AreSame(g.Path, path)).Select(g => (Task)g.Ended.Task).ToArray();
             }
             _scheduler.Background(async () =>
             {
+                await Task.WhenAll(saves).ConfigureAwait(false);
                 ProjectOpened end = await Read(path).ConfigureAwait(false);
                 bool late;
                 lock (_gate)
@@ -225,17 +230,21 @@ namespace mbi.platform.projects
 
         private Task<ProjectFileSaved> Save(OpenProject project, string path, bool over)
         {
-            (OpenProject Project, string Path) mine = (project, path);
+            Going mine;
             lock (_gate)
             {
                 if (project == null || !_all.Contains(project)) throw new ArgumentException("A project open here.", nameof(project));
-                if (path != null)
+                if (path == null)
                 {
-                    OpenProject there = HolderOf(path);
-                    if ((there != null && there != project) || _opening.ContainsKey(path))
-                        return Task.FromResult(new ProjectFileSaved(FileProblem.OpenHere, FilePaths.FileOf(path) + " is open here as another project. Save under another name, or close that project first.", null, null, null));
-                    _saving.Add(mine);
+                    // Pressed while its first save, or a Save as, is on its way, it goes to the same place.
+                    Going last = _going.LastOrDefault(g => g.Project == project);
+                    over = last != null && last.Over;
+                    path = last?.Path ?? project.Path ?? throw new InvalidOperationException("The project has no file yet: it needs a name first.");
                 }
+                OpenProject there = HolderOf(path);
+                if ((there != null && there != project) || _opening.ContainsKey(path))
+                    return Task.FromResult(new ProjectFileSaved(FileProblem.OpenHere, FilePaths.FileOf(path) + " is open here as another project. Save under another name, or close that project first.", null, null, null));
+                _going.Add(mine = new Going(project, path, over));
             }
             OpenProject.Saving saving;
             try
@@ -252,8 +261,28 @@ namespace mbi.platform.projects
 
             void Release()
             {
-                lock (_gate) _saving.Remove(mine);
+                lock (_gate) _going.Remove(mine);
+                mine.Ended.TrySetResult(true);
             }
+        }
+
+        // A save on its way: until it ends, its file is its project's.
+        private sealed class Going
+        {
+            internal Going(OpenProject project, string path, bool over)
+            {
+                Project = project;
+                Path = path;
+                Over = over;
+            }
+
+            internal OpenProject Project { get; }
+
+            internal string Path { get; }
+
+            internal bool Over { get; }
+
+            internal TaskCompletionSource<bool> Ended { get; } = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
 
         /// <summary>
@@ -285,7 +314,7 @@ namespace mbi.platform.projects
 
         // Under the lock: the project whose file this is, or is about to be.
         private OpenProject HolderOf(string path) =>
-            _all.FirstOrDefault(p => FilePaths.AreSame(p.Path, path)) ?? _saving.Where(s => FilePaths.AreSame(s.Path, path)).Select(s => s.Project).FirstOrDefault(_all.Contains);
+            _all.FirstOrDefault(p => FilePaths.AreSame(p.Path, path)) ?? _going.Where(g => FilePaths.AreSame(g.Path, path)).Select(g => g.Project).FirstOrDefault(_all.Contains);
 
         private void Tell()
         {

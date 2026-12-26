@@ -46,10 +46,12 @@ namespace mbi.platform.projects
         // Held for every use of the fields below it, and only for work in memory.
         private readonly object _gate = new object();
         private readonly Dictionary<string, TableContent> _now = new Dictionary<string, TableContent>(StringComparer.Ordinal);
-        private readonly HashSet<string> _different = new HashSet<string>(StringComparer.Ordinal);
         private readonly List<Saving> _saves = new List<Saving>();
         private Kept _kept;
         private string _name;
+
+        // The name of the file a save is for, while its results are worked out: they say whose they are.
+        private string _savingAs;
         private string _path;
         private DateTimeOffset? _savedAt;
         private ProjectFileResults _results;
@@ -102,7 +104,7 @@ namespace mbi.platform.projects
         /// <inheritdoc/>
         public string Name
         {
-            get { lock (_gate) return _name; }
+            get { lock (_gate) return _savingAs ?? _name; }
         }
 
         /// <summary>Its file, with its whole path, or null while it has none.</summary>
@@ -114,17 +116,24 @@ namespace mbi.platform.projects
         /// <summary>What its file is to it.</summary>
         public ProjectState State
         {
-            get { lock (_gate) return _path == null ? ProjectState.NotSavedYet : _different.Count > 0 ? ProjectState.UnsavedChanges : ProjectState.Saved; }
+            get { lock (_gate) return _path == null ? ProjectState.NotSavedYet : Differs ? ProjectState.UnsavedChanges : ProjectState.Saved; }
         }
 
         /// <summary>
         /// Whether closing it loses something: it differs from its file, or a new project from how it started. What it holds counts, not
-        /// what was done to it, so an Undo back to what is saved leaves nothing unsaved.
+        /// what was done to it, so an Undo back to what is saved leaves nothing unsaved. What a save on its way writes counts as well:
+        /// the file will hold that.
         /// </summary>
         public bool HasUnsavedWork
         {
-            get { lock (_gate) return _different.Count > 0; }
+            get { lock (_gate) return Differs; }
         }
+
+        // Under the lock.
+        private bool Differs => Versions.Any(kept => kept.Different.Count > 0);
+
+        // Under the lock: what its file holds, and what each save on its way will leave in it.
+        private IEnumerable<Kept> Versions => _saves.Select(s => s.Kept).Concat(new[] { _kept });
 
         /// <summary>Whether a save of it is on its way.</summary>
         public bool IsSaving
@@ -193,7 +202,10 @@ namespace mbi.platform.projects
             return new ResultTableCells(table.Name, rows.Count, table.Columns.Count, rows.Count * table.Columns.Count == 1 ? cells[1, 1] : cells);
         }).ToList(), Hasher);
 
-        /// <summary>Its tables, for what puts them in whole, such as the join.</summary>
+        /// <summary>
+        /// Its tables, for what puts them in whole, such as the join. It marks what it put and has it read at once
+        /// (<see cref="EditService.ReadChanged"/>), before any edit: an edit between the two would mix the two changes.
+        /// </summary>
         internal ProjectTables Tables => _tables;
 
         /// <summary>The renames the window made since its file was last read or written; for the join and the recovery copy.</summary>
@@ -220,22 +232,19 @@ namespace mbi.platform.projects
         /// Takes what a save is to write, on the project's own thread: the results worked out now, and the tables as they are. What is
         /// changed after this is not in the file, and stays unsaved.
         /// </summary>
-        /// <param name="path">Where to, or null for its own file.</param>
+        /// <param name="path">Where to.</param>
         /// <param name="over">Whether a file that is there may go.</param>
-        /// <exception cref="InvalidOperationException">It has no file, and no path is given.</exception>
         internal Saving Take(string path, bool over)
         {
             lock (_gate)
             {
-                // A Save pressed while its first save, or a Save as, is on its way goes to the same place.
-                Saving last = _saves.LastOrDefault();
-                if (path == null && last != null) over = last.Over;
-                path = path ?? last?.Path ?? _path ?? throw new InvalidOperationException("The project has no file yet: it needs a name first.");
                 _fresh = null;
+                _savingAs = FilePaths.NameOf(path);
             }
             string noResults = Calculate();
             lock (_gate)
             {
+                _savingAs = null;
                 var kept = new Kept(Copy(), _kept.Questions, new WindowNames(Edits.Current));
                 var content = new ProjectFileContent(kept.Tables.Values.ToList(), _fresh, kept.Questions, _date1904);
                 var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null);
@@ -284,7 +293,6 @@ namespace mbi.platform.projects
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
                     _savedAt = _clock();
-                    Compare(_now.Keys);
                     // A file of a newer version that was saved under another name is this version's own now.
                     if (saved.Version.Content.ReadOnlyReason == null) Edits.ReadOnly = false;
                 }
@@ -315,23 +323,20 @@ namespace mbi.platform.projects
             bool was, isNow;
             lock (_gate)
             {
-                was = _different.Count > 0;
+                was = Differs;
                 foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
-                foreach (Kept kept in _saves.Select(s => s.Kept).Concat(new[] { _kept })) kept.Names.Follow(change, Edits.Current);
-                Compare(change.Tables);
-                isNow = _different.Count > 0;
+                foreach (Kept kept in Versions)
+                {
+                    kept.Names.Follow(change, Edits.Current);
+                    foreach (string tableId in change.Tables)
+                    {
+                        if (_now[tableId].HoldsWhat(kept.Tables[tableId])) kept.Different.Remove(tableId);
+                        else kept.Different.Add(tableId);
+                    }
+                }
+                isNow = Differs;
             }
             if (was != isNow) _changed();
-        }
-
-        // Under the lock: which of these tables hold something else than what is kept.
-        private void Compare(IEnumerable<string> tableIds)
-        {
-            foreach (string tableId in tableIds)
-            {
-                if (_now[tableId].HoldsWhat(_kept.Tables[tableId])) _different.Remove(tableId);
-                else _different.Add(tableId);
-            }
         }
 
         private Dictionary<string, TableContent> Copy() => new Dictionary<string, TableContent>(_now, StringComparer.Ordinal);
@@ -352,6 +357,9 @@ namespace mbi.platform.projects
             internal string Questions { get; }
 
             internal WindowNames Names { get; }
+
+            /// <summary>The tables that hold something else now.</summary>
+            internal HashSet<string> Different { get; } = new HashSet<string>(StringComparer.Ordinal);
 
             /// <summary>What the file is then; null while it is not written, and for a project that has none.</summary>
             internal FileVersion Version { get; set; }

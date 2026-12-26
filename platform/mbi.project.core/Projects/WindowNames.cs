@@ -11,7 +11,8 @@ namespace mbi.platform.projects
     /// <para>
     /// Only the window's own write of a key counts, never a rename that a read guessed. Where the record is not certain it is
     /// forgotten: a join then keeps both rows and says so, and a wrong name would move one row's change to another. So a row that
-    /// goes takes its record with it, and gets it back only as the same row comes back, cell for cell, as an Undo brings it.
+    /// goes takes its record with it, and gets it back only as the same row comes back, cell for cell, as an Undo brings it. A row
+    /// replaced in one step by another of its name is the same row: a name is what a row is known by, here as in the join.
     /// </para>
     /// </summary>
     internal sealed class WindowNames
@@ -42,16 +43,20 @@ namespace mbi.platform.projects
                 foreach (KeyChange rename in together)
                 {
                     Names table;
+                    if (!_tables.TryGetValue(rename.TableId, out table)) continue;
+
+                    // Null for a row the version does not have. It takes its new name all the same.
                     string then;
-                    if (!_tables.TryGetValue(rename.TableId, out table) || !table.Then.TryGetValue(rename.OldKey, out then)) continue;
+                    table.Then.TryGetValue(rename.OldKey, out then);
                     table.Then.Remove(rename.OldKey);
                     moved.Add((table, rename.NewKey, then));
                 }
                 foreach ((Names table, string name, string then) in moved)
                 {
-                    // A row that had this name went in the same step.
+                    // A row that had this name, and took no other, went in the same step or shares it now.
                     table.Lose(name);
-                    table.Then.Add(name, then);
+                    table.Given.Add(name);
+                    if (then != null) table.Then.Add(name, then);
                 }
             }
             foreach (string tableId in change.Tables)
@@ -81,13 +86,18 @@ namespace mbi.platform.projects
             /// <summary>Today's name of each row the version had, and its name there.</summary>
             internal Dictionary<string, string> Then { get; } = new Dictionary<string, string>(TableReading.KeyComparer);
 
+            /// <summary>The names given in the change that is taken in.</summary>
+            internal HashSet<string> Given { get; } = new HashSet<string>(TableReading.KeyComparer);
+
             internal void Lose(string name)
             {
                 string then;
                 RowSnapshot row;
                 if (!Then.TryGetValue(name, out then)) return;
                 Then.Remove(name);
-                if (!_rows.TryGetValue(name, out row)) return;
+
+                // The table of before the change shows the row of this name only where the change did not give the name.
+                if (Given.Contains(name) || !_rows.TryGetValue(name, out row)) return;
                 List<Gone> same;
                 if (!_gone.TryGetValue(name, out same)) _gone.Add(name, same = new List<Gone>());
                 same.Add(new Gone(then, row, _headers));
@@ -99,6 +109,7 @@ namespace mbi.platform.projects
                 Dictionary<string, RowSnapshot> here = Rows(table);
                 IReadOnlyList<string> headers = table == null ? new string[0] : table.Headers;
                 foreach (string name in Then.Keys.Where(n => !here.ContainsKey(n)).ToList()) Lose(name);
+                Given.Clear();
                 foreach (KeyValuePair<string, RowSnapshot> row in here.Where(r => !Then.ContainsKey(r.Key)))
                 {
                     List<Gone> same;

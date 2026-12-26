@@ -75,6 +75,14 @@ namespace Platform.Tests.ProjectList
         }
 
         [Fact]
+        public void A_deleted_last_row_is_a_change_like_any_other()
+        {
+            OpenProject project = _rig.Opened();
+            project.Delete("P2");
+            Assert.Equal((true, ProjectState.UnsavedChanges), (project.HasUnsavedWork, project.State));
+        }
+
+        [Fact]
         public void The_first_save_gives_the_project_its_file_and_its_name()
         {
             OpenProject project = Projects.New(_rig.PileX);
@@ -142,6 +150,32 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(ProjectState.Saved, project.State);
         }
 
+        // The file will hold what the save took, so taking it back is a change: closing now would lose it with no question.
+        [Fact]
+        public void An_undo_while_a_save_runs_is_unsaved()
+        {
+            OpenProject project = _rig.Opened();
+            project.Add("P3");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Projects.SaveAsync(project);
+            project.Edits.Undo();
+            Assert.Equal((true, ProjectState.UnsavedChanges), (project.HasUnsavedWork, project.State));
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.Equal(FileProblem.None, save.Result.Problem);
+            Assert.Equal((true, ProjectState.UnsavedChanges), (project.HasUnsavedWork, project.State));
+
+            // Where the save fails, the file is as it was, and so is the project.
+            project.Edits.Redo();
+            Assert.False(project.HasUnsavedWork);
+            project.Add("P4");
+            save = Projects.SaveAsync(project);
+            project.Edits.Undo();
+            Assert.True(project.HasUnsavedWork);
+            _rig.Files.HeldSaves.Dequeue().SetResult(new ProjectFileSaved(FileProblem.DiskFull, "Full.", null, null, null));
+            Assert.Equal(FileProblem.DiskFull, save.Result.Problem);
+            Assert.Equal((false, ProjectState.Saved), (project.HasUnsavedWork, project.State));
+        }
+
         [Fact]
         public void A_second_save_waits_for_the_first_and_knows_what_it_wrote()
         {
@@ -182,6 +216,81 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(FileProblem.None, second.Result.Problem);
             Assert.Equal((Rig.Ramp, "P7", true, firstFails), (_rig.Files.Saves[1].Path, _rig.Files.Saves[1].Content.Types(), _rig.Files.Saves[1].Over, _rig.Files.Saves[1].Version == null));
             Assert.Equal((Rig.Ramp, ProjectState.Saved), (project.Path, project.State));
+        }
+
+        // The results say whose they are, and a file's name is known before it is written.
+        [Fact]
+        public void The_results_in_a_file_carry_that_files_name()
+        {
+            OpenProject project = Projects.New(_rig.PileX);
+            string Named() => _rig.Files.Saves.Last().Content.Results.Sheets.Stamp.WorkbookName;
+            Projects.SaveAsAsync(project, Rig.TowerA, true).Wait();
+            Assert.Equal("Tower A", Named());
+
+            _rig.Files.Refusal = new ProjectFileSaved(FileProblem.DiskFull, "Full.", null, null, null);
+            Projects.SaveAsAsync(project, Rig.Ramp, true).Wait();
+            Assert.Equal(("Ramp", "Tower A"), (Named(), project.Name));
+
+            _rig.Files.Refusal = null;
+            Projects.SaveAsync(project).Wait();
+            Assert.Equal("Tower A", Named());
+            Projects.SaveAsAsync(project, Rig.Ramp, true).Wait();
+            Assert.Equal(("Ramp", "Ramp"), (Named(), project.Name));
+        }
+
+        [Fact]
+        public void A_save_behind_two_new_names_goes_to_the_last_one()
+        {
+            OpenProject project = _rig.Opened();
+            _rig.Files.Holds = true;
+            Projects.SaveAsAsync(project, Rig.Ramp, true);
+            Projects.SaveAsAsync(project, @"C:\Jobs\Last.xlsx", true);
+            Task<ProjectFileSaved> last = Projects.SaveAsync(project);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.True(SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count == 1, 5000));
+                _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            }
+            Assert.Equal((FileProblem.None, @"C:\Jobs\Last.xlsx"), (last.Result.Problem, project.Path));
+        }
+
+        // The first of two saves to one new place fails: the place is still the second one's.
+        [Fact]
+        public void Each_save_keeps_its_file_until_it_ends()
+        {
+            OpenProject tower = _rig.Opened(), other = Projects.New(_rig.PileX);
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Projects.SaveAsAsync(tower, Rig.Ramp, true), second = Projects.SaveAsync(tower);
+            _rig.Files.HeldSaves.Dequeue().SetResult(new ProjectFileSaved(FileProblem.Held, "Held.", null, null, null));
+            Assert.Equal(FileProblem.Held, first.Result.Problem);
+
+            Assert.Same(tower, Projects.OpenAsync(Rig.Ramp).Result.Project);
+            Assert.Equal(FileProblem.OpenHere, Projects.SaveAsAsync(other, Rig.Ramp, true).Result.Problem);
+
+            Assert.True(SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count == 1, 5000));
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.Equal(FileProblem.None, second.Result.Problem);
+            Assert.Equal((Rig.Ramp, ProjectState.Saved), (tower.Path, tower.State));
+        }
+
+        [Fact]
+        public void A_file_opened_while_a_closed_project_is_saved_to_it_holds_what_was_saved()
+        {
+            OpenProject project = _rig.Opened();
+            project.Add("P3");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Projects.SaveAsync(project);
+            Projects.Close(project);
+            Task<ProjectOpened> again = Projects.OpenAsync(Rig.TowerA);
+            Assert.False(again.IsCompleted);
+            Assert.Single(_rig.Files.Openings);
+
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.Equal(FileProblem.None, save.Result.Problem);
+            Assert.Equal(("P1,P2,P3", ProjectState.Saved), (again.Result.Project.Types(), again.Result.Project.State));
+            _rig.Files.Holds = false;
+            again.Result.Project.Add("P4");
+            Assert.Equal(FileProblem.None, Projects.SaveAsync(again.Result.Project).Result.Problem);
         }
 
         [Fact]
@@ -267,8 +376,6 @@ namespace Platform.Tests.ProjectList
             _rig.Files.Holds = true;
             Projects.SaveAsAsync(made, @"C:\Jobs\New.xlsx", false);
             Assert.Same(made, Projects.OpenAsync(@"C:\Jobs\New.xlsx").Result.Project);
-            Projects.Close(made);
-            Assert.Equal(FileProblem.FileGone, Projects.OpenAsync(@"C:\Jobs\New.xlsx").Result.Problem);
         }
 
         [Fact]
