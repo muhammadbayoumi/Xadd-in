@@ -1349,7 +1349,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The text a paste puts in the record's editor, read as the grid reads Excel's
-        /// clipboard (<see cref="TableEditor.ClipboardBlock"/>): each cell unquoted, a row's cells apart by a tab, without
+        /// clipboard (<see cref="TablePaste.ClipboardBlock"/>): each cell unquoted, a row's cells apart by a tab, without
         /// the line break that ends the copy. A
         /// text of lines (<see cref="ColumnSpec.Lines"/>, such as notes) takes every line, as a text from another program
         /// brings them; any other text keeps no line break, as main's one-line box stopped at the first. The box's lines end
@@ -1358,7 +1358,7 @@ namespace mbi.platform.window
         internal static string Pasted(string clipboard, bool lines)
         {
             if (string.IsNullOrEmpty(clipboard)) return string.Empty;
-            List<string[]> block = TableEditor.ClipboardBlock(clipboard);
+            List<string[]> block = TablePaste.ClipboardBlock(clipboard);
             // Any other value takes the block's first row whole, its cells apart by a tab
             // as Excel keeps them in a cell it edits, so no cell copied is dropped unseen.
             string text = lines ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : string.Join("\t", block[0]);

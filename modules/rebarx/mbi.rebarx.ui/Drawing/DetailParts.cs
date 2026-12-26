@@ -134,9 +134,9 @@ namespace mbi.rebarx.ui.drawing
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
-            foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
+            foreach ((BarPlacement bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                double dot = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value;
+                double dot = PileScenes.SpiralRadius(type, bar), pitch = bar.Bar.B.Value;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
                 foreach (SpiralHalf half in SpiralWinding.Of(type, bar))
@@ -144,7 +144,7 @@ namespace mbi.rebarx.ui.drawing
                     if (half.From < from - BarCutting.Tolerance || half.To > to + BarCutting.Tolerance) continue;
                     lines.Add(new Polyline(entity, half.Points.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
                                            new StrokeStyle(PileRoles.Spiral, half.Front ? LineKind.Solid : LineKind.Dashed,
-                                                           bar.Bar / paper.Ratio * (half.Front ? 1 : Helix.BackShare), SizeUnit.Paper)));
+                                                           bar.Bar.Bar / paper.Ratio * (half.Front ? 1 : Helix.BackShare), SizeUnit.Paper)));
                     if (half.Front && (places.Count == 0 || half.Points.Last().X == dot))
                     {
                         // A short stretch can show only a partial turn. Use its real end for the leader.
@@ -155,42 +155,63 @@ namespace mbi.rebarx.ui.drawing
                 if (places.Count > 0)
                 {
                     string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
                                                    dot / paper.Ratio, places));
                 }
             }
             return (lines, callouts);
         }
 
-        // A boundary ring belongs to the zone that placed it (#1532). Use all its marks
-        // for spacing, even when a head or toe detail shows only one of the rings.
+        // A boundary ring belongs to the zone that placed it (#1532, #1459).
         internal static (IReadOnlyList<string> Marks, CageRing[] Rings, string First, string Last) RingZone(PileTypeSchedule type, RingZoneRow zone)
         {
-            var marks = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row).Marks;
-            var rings = marks == null || marks.Count == 0 ? Array.Empty<CageRing>()
-                : type.Rings.Where(r => marks.Contains(r.Mark)).ToArray();
+            CageZone made = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row);
+            CageRing[] rings = made.Placements == null ? Array.Empty<CageRing>() : type.Rings.Where(r => made.Placements.Contains(r.Placement)).ToArray();
             var gaps = BarLabels.RingGaps(rings.Select(r => r.At).ToArray(), zone.Spacing);
-            return (marks, rings, gaps.First, gaps.Last);
+            return (made.Marks, rings, gaps.First, gaps.Last);
+        }
+
+        /// <summary>
+        /// Consecutive rings of one mark, counting the gap from the preceding ring in this zone. A lone first ring has none
+        /// there and takes the gap to the next one: spread evenly, the rings stand closer than the spacing typed.
+        /// </summary>
+        internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(PileTypeSchedule type, RingZoneRow zone)
+            => RingRuns(RingZone(type, zone).Rings, zone.Spacing);
+
+        /// <summary>Split one zone by depth, keeping separate runs even when a mark returns.</summary>
+        internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(IEnumerable<CageRing> placed, double spacing)
+        {
+            var rings = placed.OrderBy(r => r.At).ToArray();
+            int start = 0;
+            while (start < rings.Length)
+            {
+                int end = start + 1;
+                while (end < rings.Length && rings[end].Mark == rings[start].Mark) end++;
+                int above = Math.Max(0, start - 1), below = Math.Max(end, 2);
+                var gaps = BarLabels.RingGaps(rings.Skip(above).Take(below - above).Select(r => r.At).ToArray(), spacing);
+                yield return (rings[start].Mark, rings.Skip(start).Take(end - start).ToArray(), gaps.First, gaps.Last);
+                start = end;
+            }
         }
 
         /// <summary>
         /// The rings the core stands between two depths, mm, each a line across at its bar's width at the scale, and the
-        /// callout of each ring zone that has one there.
+        /// callout of each run that has one there.
         /// </summary>
         internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
             foreach (RingZoneRow zone in type.RingZones)
+            foreach (var placed in RingRuns(type, zone))
             {
-                var placed = RingZone(type, zone);
                 List<CageRing> rings = placed.Rings.Where(r => r.At >= from && r.At <= to).ToList();
                 if (rings.Count == 0) continue;
                 foreach (CageRing ring in rings)
                     lines.Add(new Polyline(new EntityRef(PileEntities.Bar, ring.Mark), new[] { paper.M(-ring.Diameter / 2, -ring.At), paper.M(ring.Diameter / 2, -ring.At) },
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
-                callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, rings[0].Mark),
-                                               BarLabels.Of(placed.Marks, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + placed.First,
+                callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark),
+                                               BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + placed.First,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }
             return (lines, callouts);

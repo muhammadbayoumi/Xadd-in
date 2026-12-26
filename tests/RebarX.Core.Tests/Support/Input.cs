@@ -134,7 +134,8 @@ namespace RebarX.Core.Tests.Support
         public static void BuiltAs(PileSchedule expected, PileSchedule schedule, string rule = null)
         {
             string Bar(ScheduleBar b) => string.Join(" | ", b.Mark, b.Role, b.ShapeCode, b.ShapeReference, b.Bar, b.Length, b.PerPile,
-                                                     b.Total, b.A, b.B, b.C, b.From, b.To);
+                                                     b.Total, b.A, b.B, b.C);
+            string Place(BarPlacement p) => string.Join(" | ", p.Mark, p.PerPile, p.From, p.To, p.Run, p.Table, p.Row);
             string Text(Issue i) => i.RuleId + " " + i.Severity + " {" + string.Join(", ", i.Data.Select(d => d.Key + "=" + d.Value)) + "}";
             IEnumerable<string> Others(PileSchedule s) =>
                 s.Issues.Where(i => i.RuleId != PileRules.ValueImpossible && i.RuleId != rule).Select(Text);
@@ -142,6 +143,7 @@ namespace RebarX.Core.Tests.Support
             Assert.Equal(expected.Types.Select(t => t.Mark), schedule.Types.Select(t => t.Mark));
             Assert.All(expected.Types, t => Assert.NotEmpty(t.Bars));
             Assert.Equal(expected.Types.SelectMany(t => t.Bars).Select(Bar), schedule.Types.SelectMany(t => t.Bars).Select(Bar));
+            Assert.Equal(expected.Types.SelectMany(t => t.Placements).Select(Place), schedule.Types.SelectMany(t => t.Placements).Select(Place));
             Assert.Equal(Others(expected), Others(schedule));
         }
 
@@ -272,6 +274,9 @@ namespace RebarX.Core.Tests.Support
         {
             return type.Bars.Where(b => b.Role == role);
         }
+
+        /// <summary>Where the type's bars of a role stand (#1459).</summary>
+        public static IEnumerable<BarPlacement> Placed(PileTypeSchedule type, BarRole role) => type.Placements.Where(p => p.Role == role);
 
         public static void Blocks(Issue issue, params (OutputKind Kind, string Subject)[] keys)
         {

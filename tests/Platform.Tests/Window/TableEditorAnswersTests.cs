@@ -270,12 +270,12 @@ namespace Platform.Tests.Window
                 Assert.True(easting.OwningRow.ReadOnly);
                 Assert.True(editor.Format(easting).Font.Strikeout);
                 Assert.Equal(editor.Colours.Deleted, editor.Format(easting).ForeColor);
-                Assert.Equal(TableEditorWords.Pending, easting.ToolTipText);
+                Assert.Equal(new TableEditorWords().DeletingRowLocked, easting.ToolTipText);
 
                 editor.CurrentCell = editor.Cell("A-01", "Pile");
                 Assert.False(editor.PasteText("A-09\tP2"));
-                Assert.Equal(TableEditorWords.Pending, Assert.Single(editor.Refused).Message);
-                Assert.Equal("Error: " + TableEditorWords.Pending, editor.Cell("A-01", "Pile").ErrorText);
+                Assert.Equal(new TableEditorWords().DeletingRowLocked, Assert.Single(editor.Refused).Message);
+                Assert.Equal("Error: " + new TableEditorWords().DeletingRowLocked, editor.Cell("A-01", "Pile").ErrorText);
 
                 // Length is optional, so only the lock refuses blanking it.
                 DataGridViewCell length = editor.Cell("A-01", "Length");
@@ -284,7 +284,7 @@ namespace Platform.Tests.Window
                 Assert.Empty(editor.Edited);
                 Assert.Empty(editor.Batches);
                 Assert.Equal(N(12), a01["Length"]);
-                Assert.Equal("Error: " + TableEditorWords.Pending, length.ErrorText);
+                Assert.Equal("Error: " + new TableEditorWords().DeletingRowLocked, length.ErrorText);
 
                 editor.ClickCell(editor.Cell("A-01", editor.DeleteColumn.Name));
                 Assert.Empty(editor.Deletes);

@@ -218,8 +218,8 @@ namespace RebarX.UI.Tests
             {
                 lines.Add("type " + type.Mark + " piles " + type.Piles + " kg/pile " + G(type.KgPerPile) + " kg " + G(type.KgTotal)
                           + (type.Cap == null ? " no cap" : " cap " + G(type.Cap.Thickness) + " embedment " + G(type.Cap.Embedment)));
-                lines.AddRange(type.Bars.Select(b => "  " + b.Mark + " " + b.ShapeCode + " " + BarShapes.SteelLetter(b.ShapeReference) + G(b.Bar) + " L" + b.Length + " x" + b.PerPile
-                                                     + " from " + G(b.From) + " to " + G(b.To) + " kg " + G(b.KgTotal)));
+                lines.AddRange(type.Placements.Select(b => "  " + b.Mark + " " + b.Bar.ShapeCode + " " + BarShapes.SteelLetter(b.Bar.ShapeReference) + G(b.Bar.Bar) + " L" + b.Bar.Length + " x" + b.PerPile
+                                                     + " from " + G(b.From) + " to " + G(b.To) + " kg " + G(b.Bar.KgTotal)));
             }
             lines.AddRange(schedule.Piles.Select(p => "pile " + p.Row.Row + " " + p.Row.Mark + " of " + p.TypeMark + " under " + p.Row.Cap));
             lines.AddRange(schedule.Issues.Select(Issue));

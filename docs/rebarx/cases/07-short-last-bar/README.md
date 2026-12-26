@@ -25,7 +25,12 @@
 
 RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, and RebarX says so: «Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.» That notice is what #1447 asked for. It suggests no way out here, because its suggestion is for a lap where the bar size changes; shortening the projection or the cage by 500 is left to the designer. A second notice, K-11, says that the cage is made in two, and that one cage would be 12,500 mm long: with that as the longest cage the crane lifts, this pile is one cage, with the 3,772.0 kg it had before.
 
-No new problem.
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the toe detail says that 01 ends at −13.000 and shades its lap (#2239).
+
+| On the sheet | Issue |
+|---|---|
+| Under the lap, two bars of 02 seen front and back look like a lapped pair, as if 01 went on. **New, found by this case** | #2277 |
+| Nothing says that the lower cage has one ring | #2275 |
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 

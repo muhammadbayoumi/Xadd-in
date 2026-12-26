@@ -21,9 +21,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
         /// <param name="spiral">A spiral bar of the type, for its size.</param>
         /// <returns>The spiral's inside diameter plus the bar, over two.</returns>
-        internal static double SpiralRadius(PileTypeSchedule type, ScheduleBar spiral)
+        internal static double SpiralRadius(PileTypeSchedule type, BarPlacement spiral)
         {
-            return BarCutting.HelixCentreDiameter(type.SpiralInsideDiameter.Value, spiral.Bar) / 2;
+            return BarCutting.HelixCentreDiameter(type.SpiralInsideDiameter.Value, spiral.Bar.Bar) / 2;
         }
 
         /// <summary>
@@ -52,13 +52,13 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The type's spiral stretches, in mark order: the bars the core made in one zone that run alike, each zone's in one
-        /// cage (<see cref="CageZone.Marks"/>, #1532, #1222). A stretch's bars are its full stock bars and its last one, each
+        /// cage (<see cref="CageZone.Placements"/>, #1532, #1222). A stretch's bars are its full stock bars and its last one, each
         /// with the stretch's start, end, bar and pitch, so it is drawn with its first bar and named by all its marks. A zone
         /// that made no bar, or whose bar type is left out, has no stretch.
         /// </summary>
-        internal static IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> SpiralStretches(PileTypeSchedule type)
-            => type.Zones.Where(zone => zone.Table == PileTables.Spiral && zone.Marks != null)
-                   .SelectMany(zone => type.Bars.Where(bar => zone.Marks.Contains(bar.Mark)).GroupBy(bar => bar.From))
+        internal static IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> SpiralStretches(PileTypeSchedule type)
+            => type.Zones.Where(zone => zone.Table == PileTables.Spiral && zone.Placements != null)
+                   .SelectMany(zone => zone.Placements.GroupBy(bar => bar.From))
                    .Select(run => (run.First(), (IReadOnlyList<string>)run.Select(bar => bar.Mark).ToArray())).ToArray();
 
         /// <summary>The type's ring zones that have bars to draw (<see cref="LongitudinalZones"/>).</summary>

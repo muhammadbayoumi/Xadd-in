@@ -617,7 +617,7 @@ namespace RebarX.Core.Tests
             Assert.Empty(issue.Blocks);
             var type = Expect.Type(schedule, "P1");
             Assert.Equal(12000, type.Row.CageLength);
-            Assert.Equal(end, Expect.Bars(type, role).Max(b => b.To));
+            Assert.Equal(end, Expect.Placed(type, role).Max(b => b.To));
             if (role == BarRole.Ring) Assert.Equal(end, type.Rings.Max(r => r.At));      // as typed, past the cage or short of it (#1561)
             Assert.Empty(type.Blocked);
         }
@@ -778,15 +778,15 @@ namespace RebarX.Core.Tests
         /// <summary>P1's longitudinal bars as (bar, length, per pile, from, to), in mark order.</summary>
         private static (double, int, int, double, double)[] Lines(PileSchedule schedule)
         {
-            return Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal)
-                         .Select(b => (b.Bar, b.Length, b.PerPile, b.From, b.To)).ToArray();
+            return Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal)
+                         .Select(b => (b.Bar.Bar, b.Bar.Length, b.PerPile, b.From, b.To)).ToArray();
         }
 
         /// <summary>P1's rings as (per pile, from, to, length), in mark order.</summary>
         private static (int, double, double, int)[] Rings(PileSchedule schedule)
         {
-            return Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring)
-                         .Select(b => (b.PerPile, b.From, b.To, b.Length)).ToArray();
+            return Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Ring)
+                         .Select(b => (b.PerPile, b.From, b.To, b.Bar.Length)).ToArray();
         }
 
         /// <summary>A T16 ring of the sample pile inside longitudinal bars of <paramref name="dl"/>: 830 mm inside the spiral.</summary>
@@ -2997,10 +2997,10 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Expect.Only(schedule);
-            var rings = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).ToList();
+            var rings = Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Ring).ToList();
             Assert.Equal(new[] { 4, 1, 2 }, rings.Select(r => r.PerPile));
             Assert.Equal(new[] { 0.0, 6000.0, 7000.0 }, rings.Select(r => r.From));
-            Assert.All(rings, r => Assert.Equal("75", r.ShapeCode));     // BS 8666:2005 shape 75, a lapped circle (#669)
+            Assert.All(rings, r => Assert.Equal("75", r.Bar.ShapeCode));     // BS 8666:2005 shape 75, a lapped circle (#669)
         }
 
         [Theory]
@@ -3394,7 +3394,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = new Input { Preferences = Input.With(projection: 0) }.Build();
 
             Expect.Only(schedule);
-            Assert.All(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
+            Assert.All(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
         }
 
         [Fact]
@@ -3407,8 +3407,8 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Expect.Only(schedule, PileRules.LastBarHalfLap);
-            List<ScheduleBar> bars = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
-            Assert.Equal(new[] { 12000, 1600 }, bars.Select(b => b.Length));
+            List<BarPlacement> bars = Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
+            Assert.Equal(new[] { 12000, 1600 }, bars.Select(b => b.Bar.Length));
             Assert.All(bars, bar => Assert.Equal(-800.0, bar.From));
             Assert.All(bars, bar => Assert.Equal(16, bar.PerPile));
         }
@@ -3426,12 +3426,12 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            List<ScheduleBar> bars = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
-            ScheduleBar upper = bars.Single(b => b.Bar == 25), lower = bars.Single(b => b.Bar == 20);
+            List<BarPlacement> bars = Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal).ToList();
+            BarPlacement upper = bars.Single(b => b.Bar.Bar == 25), lower = bars.Single(b => b.Bar.Bar == 20);
             Assert.Equal(-1000.0, upper.From);
-            Assert.Equal(7000, upper.Length);
+            Assert.Equal(7000, upper.Bar.Length);
             Assert.Equal(5000.0, lower.From);
-            Assert.Equal(7000, lower.Length);
+            Assert.Equal(7000, lower.Bar.Length);
         }
 
         [Theory]
@@ -3667,7 +3667,7 @@ namespace RebarX.Core.Tests
             Assert.Empty(issue.Blocks);
             var type = Expect.Type(schedule, "P1");
             Assert.Empty(type.Blocked);
-            Assert.Contains(type.Bars, b => b.Bar == 20 && b.PerPile == 8 && b.To == 12000);
+            Assert.Contains(type.Placements, b => b.Bar.Bar == 20 && b.PerPile == 8 && b.To == 12000);
             Assert.NotEmpty(type.Rings);
         }
 

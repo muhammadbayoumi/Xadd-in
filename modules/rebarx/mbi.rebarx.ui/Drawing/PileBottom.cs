@@ -35,7 +35,7 @@ namespace mbi.rebarx.ui.drawing
 
         // Keep the full steel in the view without moving the toe or putting a shaft break through the bars (#1839).
         internal static double SteelBelowCage(PileTypeSchedule type)
-            => Math.Max(0, type.Bars.Where(b => b.Role != BarRole.Ring).Select(b => b.To)
+            => Math.Max(0, type.Placements.Where(b => b.Role != BarRole.Ring).Select(b => b.To)
                 .Concat(type.Rings.Select(r => r.At)).DefaultIfEmpty(0).Max() - type.Row.CageLength);
 
         internal static bool Broken(PileTypeSchedule type)
