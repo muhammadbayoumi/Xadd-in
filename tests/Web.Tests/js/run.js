@@ -15,9 +15,23 @@ export async function run(file, name) {
   await found.body();
 }
 
+// JSON gives {} for an element, a Set, a Map and a promise, so any two of them would look the same: refuse a value that is or
+// holds an object that is neither an array nor a plain one. Plain is no prototype, or one that has none itself: an object of
+// the page's frame has the frame's own Object.
+function comparable(value) {
+  if (value === null || typeof value !== 'object') return;
+  const prototype = Object.getPrototypeOf(value);
+  if (!Array.isArray(value) && prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+    throw new Error(`equal cannot compare ${Object.prototype.toString.call(value)}`);
+  }
+  Object.values(value).forEach(comparable);
+}
+
 // Compares the two JSON texts, so 1 and '1' are not the same.
 export function equal(actual, expected) {
   const got = JSON.stringify(actual), want = JSON.stringify(expected);
+  comparable(actual);
+  comparable(expected);
   if (got !== want) throw new Error(`got ${got}, expected ${want}`);
 }
 

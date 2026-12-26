@@ -23,6 +23,16 @@ test('Equal compares by JSON', async () => {
   if (message !== 'got 1, expected "1"') throw new Error(`Got: ${message}`);
 });
 
+test('Equal refuses what JSON cannot tell apart', async () => {
+  for (const value of [document.body, [document.body], { a: new Set([1]) }, Promise.resolve(1)]) {
+    const message = await refusal(() => equal(value, value));
+    if (!message?.startsWith('equal cannot compare [object ')) throw new Error(`Got: ${message}`);
+  }
+  // An object of the page's frame has the frame's own Object, and is as plain as one of the test's.
+  const page = await open('small.html');
+  equal(page.JSON.parse('{"a":[1]}'), { a: [1] });
+});
+
 test('Until waits, and says what never came', async () => {
   let there = true;
   setTimeout(() => { there = false; }, 100);
