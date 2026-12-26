@@ -766,10 +766,10 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = PileSchedule.Build(PileInput.Read(Example.Workbook()).Project).Types.First();
             InvalidOperationException fit = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Check(new[] { ("a", Bounds.Of(new[] { new Point2(0, 0), new Point2(9999, 9999) })) }, Bounds.Of(new[] { new Point2(0, 0), new Point2(1, 1) })));
-            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXDrawingTab.NoSheetText("P1", "Sheet 2", type, fit));
+            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, fit));
             // A bar missing from the schedule, or an arc over a full turn (#1456): no cause the user can be told.
             Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
-                         RebarXDrawingTab.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
+                         RebarXSheets.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
         }
 
         // The example's tables with P1 made 700 mm across.
