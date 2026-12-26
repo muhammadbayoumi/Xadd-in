@@ -31,6 +31,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
 - In RebarX, renaming the pile type you are on no longer moves Cage to another type, where the next zone you added would have gone.
 - In RebarX's tables, an edit or a delete that waits while Excel is busy now stays with its own row when you insert, delete or sort rows in the sheet. Before, on a row with no name, or with a name used twice, it could go to another row.
+- In RebarX's tables, a cell you edit now opens with its whole number, such as 512340.12345 where the table shows 512340.123. Before, changing one digit cut the number to the decimals shown, without a warning.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
