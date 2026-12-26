@@ -144,6 +144,8 @@ namespace Window.Web.Tests
 
         [Theory]
         [InlineData("ellipse 1 2")]
+        [InlineData("ellipse 1 2 3")]
+        [InlineData("path   ")]
         [InlineData("line 1 2 3")]
         [InlineData("circle 1 2 3 4")]
         [InlineData("path")]
@@ -196,6 +198,35 @@ namespace Window.Web.Tests
             int replacement = Write(Job("go"));
             Assert.True(replacement > old);
             Assert.Null(frame.Place(old));
+        }
+
+        [Fact]
+        public void Each_word_stands_under_its_own_name()
+        {
+            var ask = new ButtonAction(() => { }, confirm: new ConfirmRequest("Go?", "It is far.", "Go there"));
+            var choice = new PageChoice("pick", "Pick one", null, new[] { Job("a") });
+            var page = new WindowPage("one", "One", new[] { new PageAction("go", "Go", null, ask) }, emptyText: "Nothing yet",
+                emptyDetail: "Add the first.", emptyChoice: choice, section: "Input") { State = PageState.Empty };
+            var root = Show(page, new StatusItem("places", "Places", opensPage: "other"));
+            string Of(XElement at, string name) => at.Element(name).Value;
+            var asked = root.Descendants("confirm").Single(c => (string)c.Attribute("type") == "object");
+            Assert.Equal(new[] { "Go?", "It is far.", "Go there" }, new[] { Of(asked, "title"), Of(asked, "text"), Of(asked, "label") });
+            var start = root.Element("page").Element("start");
+            Assert.Equal(new[] { "Nothing yet", "Add the first." }, new[] { Of(start, "title"), Of(start, "text") });
+            Assert.Equal(new[] { "pick", "Pick one", "secondary" }, new[] { "id", "label", "emphasis" }.Select(n => Of(start.Element("choice"), n)));
+            Assert.Equal("Input", Of(root.Descendants("pages").Elements().First(), "section"));
+            var status = root.Element("status").Elements().Single();
+            Assert.Equal("other", Of(status, "opensPage"));
+            Null(status.Element("opensTab"));
+            status = Show(new WindowPage("two", "Two"), new StatusItem("places", "Places", opensTab: "later")).Element("status").Elements().Single();
+            Assert.Equal("later", Of(status, "opensTab"));
+            Null(status.Element("opensPage"));
+            using var next = DuctX.Sample(this);
+            using var pages = new DuctX().CreatePages(next, next.Open);
+            var open = new FrameProject(next, pages, Array.Empty<string>());
+            var body = (StartBody)pages.Body("start");
+            var words = Read(frame.Write(new[] { open }, open, "start", null, new StartBody(body.Title, "Choose a model.", body.Actions, body.Notice)));
+            Assert.Equal("Choose a model.", Of(words.Element("page").Element("start"), "text"));
         }
 
         [Fact]
