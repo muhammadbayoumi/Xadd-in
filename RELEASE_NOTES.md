@@ -20,7 +20,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - RebarX export warnings now tell you which pile types have no spiral and ring details on sheet 2, why they do not fit and where to find the bar dimensions.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
-- RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes.
+- RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes. Settings names the code, Detailing reference; ACI 318-25 is the one RebarX has so far.
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
@@ -38,7 +38,6 @@ asks for a release. A release fails when its top heading is not its version. The
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
-- RebarX no longer freezes when a spiral's bar and pitch, or a ring's bar and spacing, are typed in metres. A pitch or a spacing under 1 mm leaves those bars out, and a warning says which cell to correct.
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
 - RebarX draws the pile head and toe at the same scale on sheet 2, so you can compare their dimensions directly.

@@ -124,7 +124,8 @@ namespace RebarX.UI.Tests
 
             Assert.True(reference >= 0, "Design and code holds no Bar shape reference row.");
             Assert.Equal(RebarXTables.HeaderOf(PileTables.Settings, PileTables.RoundAsCode), design[reference + 1].Header);
-            Assert.Equal(Header, design[reference + 2].Header);
+            Assert.Equal(RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference), design[reference + 2].Header);     // #1522
+            Assert.Equal(Header, design[reference + 3].Header);
         }
 
         /// <summary>
