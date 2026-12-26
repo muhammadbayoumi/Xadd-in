@@ -21,3 +21,11 @@ The study of the native window left the limits of dragging open (oxygen#5, comme
 ## Measured in Claude's window, 2026-12-26 (125 %, light)
 
 Selected row 32 high on a 34 pitch, 8 in, corner 8, #E1E1E1. Sidebar #FAFAFA beside a white page. An open panel's button 28 × 28, corner 8, #E5E5E5. First icon 19 in, words 43 in, a child's words 64 in. No picture of it is kept here, because it shows an account.
+
+## The review
+
+Three independent reads (a user, the values against the record, accessibility) and a check of each finding, 2026-12-26. All but two of the accepted corrections are in the drawing. Left to the build, on the frame's own tasks:
+- **Text size.** With Windows' text at 200 % the smallest window leaves too little page. The host raises the smallest window with the text size as well as the scale, and under 600 CSS px the side pane opens over the page.
+- **Redrawing.** This page draws the whole frame again at each press and puts focus and scrolling back. The real window changes only the part that changed.
+
+Not drawn: a Windows contrast theme, and the title bar's own behaviour (dragging, Snap, Alt+Space).
