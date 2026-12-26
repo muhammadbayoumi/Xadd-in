@@ -62,13 +62,17 @@ test('A list opens on no row, and never empty', async () => {
   equal(list.current(), 2);
   list.to(1);
   equal([list.current(), named()], [1, 1]);
+  list.to(20);
+  equal([list.current(), named()], [2, 2]);
+  list.to(-1);
+  equal([list.current(), named()], [-1, null]);
   list.fill([], -1);
   equal([list.isOpen(), list.open(-1), list.isOpen()], [false, false, false]);
 });
 
 test('A list closes when its box is left', async () => {
   let closed = 0;
-  const { page, get, box, popup, list, rows, place } = await openList({ count: 30, closed: () => { closed += 1; } });
+  const { page, get, box, list, rows, place } = await openList({ count: 30, closed: () => { closed += 1; } });
   const leaves = {
     focus: () => get('low').focus(),
     press: () => mouse('mousePressed', 600, 500, { button: 'left', clickCount: 1 }),
@@ -83,14 +87,19 @@ test('A list closes when its box is left', async () => {
     equal([name, closed, box.getAttribute('aria-expanded')], [name, index + 1, 'false']);
   }
   await mouse('mouseReleased', 600, 500, { button: 'left', clickCount: 1 });
-  // Its box, its own edge and its own scrolling are no way out. An Edge with no window draws no scrollbar to press, and a press
-  // there goes to the list as one on its edge does.
+  // Its box, its own scrollbar and its own scrolling are no way out. An Edge with no window draws no scrollbar but one of a style.
+  const drawn = page.document.createElement('style');
+  drawn.textContent = '.list-rows { scrollbar-width: auto; scrollbar-color: auto; } .list-rows::-webkit-scrollbar { width: 14px; }';
+  page.document.head.append(drawn);
   box.focus();
   list.open(0);
   rows.scrollTop = 60;
   await until(() => rows.scrollTop === 60);
-  const at = place(popup);
-  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, at.left + 3, at.top + 60, { button: 'left', clickCount: 1 });
+  equal(rows.offsetWidth - rows.clientWidth, 14);
+  const at = place(rows);
+  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, at.right - 7, at.bottom - 20, { button: 'left', clickCount: 1 });
+  await until(() => rows.scrollTop > 60);
+  equal([list.isOpen(), page.document.activeElement.id], [true, 'cell']);
   await click(box);
   equal([list.isOpen(), page.document.activeElement.id, closed], [true, 'cell', 4]);
 });
@@ -117,6 +126,10 @@ test('The chosen row has its check at the end', async () => {
   list.open(0);
   equal([...rows.children].map((each) => each.getAttribute('aria-selected')), ['false', 'true', 'false']);
   equal([0, 1].map((index) => style(row(index), '::after').content === 'none'), [true, false]);
+  // Two legs that are drawn, after the words, which take all the room before it. At 100 % the browser draws 1.5 as 1.
+  const check = style(row(1), '::after');
+  equal([check.borderRightWidth, check.borderBottomWidth, check.borderRightStyle, check.width, check.height, check.borderRightColor], ['1px', '1px', 'solid', '5.5px', '11px', roles.foreground]);
+  equal(place(row(1)).right - place(row(1).firstElementChild).right, 10 + 4 + 5.5 + 24);
   // The words of every row start at one place, with the check or without it.
   equal(new Set([...rows.children].map((each) => place(each.firstElementChild).left)).size, 1);
   list.fill(['Row 1', 'Row 2'], 0);
@@ -154,8 +167,8 @@ test('The last row seen fades while more follow', async () => {
 });
 
 test('The wheel scrolls the list and not the page', async () => {
-  const { page, get, list, rows, place } = await openList({ count: 100 });
-  get('scroller').style.cssText = 'left: 0; top: 0; width: 700px; height: 400px; z-index: -1';
+  const { page, list, rows, place } = await openList({ count: 100 });
+  page.document.body.style.cssText = 'height: 3000px; overflow: visible';
   list.open(0);
   const { x, y } = place(rows);
   // Twice at its end: a scroll that is over there must not go on to what is behind.
@@ -165,7 +178,10 @@ test('The wheel scrolls the list and not the page', async () => {
   await mouse('mouseWheel', x + 40, y + 40, { deltaX: 0, deltaY: 300 });
   await mouse('mouseWheel', x + 40, y + 40, { deltaX: 0, deltaY: -56 });
   await until(() => rows.scrollTop < end);
-  equal([get('scroller').scrollTop, page.scrollY, list.isOpen()], [0, 0, true]);
+  equal([page.scrollY, list.isOpen()], [0, true]);
+  // The page does scroll where there is no list, or the line above would prove nothing.
+  await mouse('mouseWheel', 600, 500, { deltaX: 0, deltaY: 300 });
+  await until(() => page.scrollY > 0);
 });
 
 test('The corner and a contrast theme follow the look', async () => {
@@ -182,7 +198,7 @@ test('The corner and a contrast theme follow the look', async () => {
   page.document.body.append(probe);
   const on = style(probe).color;
   list.open(0);
-  equal([style(row(0)).color, style(row(0)).outlineColor, style(row(0)).outlineOffset, style(row(0), '::after').borderRightColor, faded()], [on, on, '-4px', on, -1]);
+  equal([style(row(0)).backgroundColor, style(row(0)).color, style(row(0)).outlineColor, style(row(0)).outlineOffset, style(row(0), '::after').borderRightColor, faded()], [roles.accent, on, on, '-4px', on, -1]);
 });
 
 test('A list is taken off its box', async () => {

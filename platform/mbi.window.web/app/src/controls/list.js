@@ -36,7 +36,7 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
   /** @param {number} index @param {boolean} [byKeys] */
   const to = (index, byKeys = true) => {
     row(current)?.removeAttribute('data-current');
-    current = row(index) ? index : -1;
+    current = Math.max(-1, Math.min(rows.children.length - 1, index));
     popup.toggleAttribute('data-keys', byKeys);
     const next = row(current);
     if (next) {
@@ -117,7 +117,8 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
       const count = rows.children.length, from = current < 0 && by < 0 ? count : current;
       to(Math.max(0, Math.min(count - 1, from + by)));
     },
-    to: (/** @type {number} */ index) => to(index),
+    /** Goes to a row, to the last one when there are fewer, or to none. @param {number} index */
+    to: (index) => to(index),
     current: () => current,
     isOpen,
     close,
