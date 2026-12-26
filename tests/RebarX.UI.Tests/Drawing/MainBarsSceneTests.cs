@@ -417,6 +417,21 @@ namespace RebarX.UI.Tests.Drawing
             Near(brackets[2].Points[0].X, brackets[3].Points[0].X);
         }
 
+        /// <summary>A column where a length at its own bracket's middle would pass the highest bar keeps one line of brackets.</summary>
+        [Fact]
+        public void CloseLaps_AtAColumnsEnd_TakeNoLanes()
+        {
+            // Two close laps in the second column, whose second length would stand over the column's highest bar (#1984, rule 5).
+            (double End, double Bar)[] runs = { (250, 25), (3500, 12), (7000, 32), (11500, 20), (12500, 20), (17000, 20) };
+            var type = RebarXSheet2Tests.Type(2200, 17000,
+                runs.Select((r, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : runs[i - 1].End, r.End, 24, r.Bar)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 17000, 12, 150) }, cap: 1000);
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            var brackets = Draw(type).Layers.Last().Primitives.OfType<Polyline>().Where(p => p.Points.Count == 4).ToArray();
+            Assert.Equal(3, brackets.Length);
+            Assert.All(brackets, b => Near(brackets[0].Points[0].X / across, b.Points[0].X / across));
+        }
+
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
         private static Scene Draw(PileTypeSchedule type)
             => MainBarsScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type));
