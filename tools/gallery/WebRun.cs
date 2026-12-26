@@ -52,7 +52,8 @@ namespace mbi.gallery
             page.Received += message =>
             {
                 if (message.Name != WebMessages.Ready) return;
-                // The page can be ready again in the same control or in a new one.
+                // The page can be ready again in the same control or in a new one. The keys first: a sheet that cannot be written
+                // throws, and F8 has to lead on from it.
                 View().KeyDown -= OnKey;
                 View().KeyDown += OnKey;
                 page.Send(sheets.Look());
@@ -65,6 +66,8 @@ namespace mbi.gallery
                 if (window.WindowState == FormWindowState.Minimized) return;
                 CoreWebView2 core = View()?.CoreWebView2;
                 string size = core == null ? null : await core.ExecuteScriptAsync(PageSize);
+                // Minimized or closed while the page answered.
+                if (window.IsDisposed || window.WindowState == FormWindowState.Minimized) return;
                 window.Text = sheets.Name + ". " + Numbers(window.Dpi, window.ClientSize, size) + ". F8 type, F9 look";
             });
             timer.Start();
