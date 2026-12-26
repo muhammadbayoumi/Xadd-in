@@ -144,6 +144,22 @@ namespace RebarX.UI.Tests
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC2"), Pile("A2", cap: "PC1"))));
         }
 
+        // A 9 m cage with the bottom cover given and no levels (#1561).
+        private static PileProject OnToe(double bottomCover)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: bottomCover), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                               new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                               new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, new PileRow[0]);
+
+        [Fact]
+        public void The_spiral_and_the_rings_end_above_the_toe_and_say_so()
+        {
+            Issue issue = PileSchedule.Build(OnToe(50)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's spiral and rings end 75 mm above the pile's toe, at 8,975 mm.", title);
+            Assert.Equal("The cage ends 50 mm above the toe, and only the main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
+                         + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
+        }
+
         [Fact]
         public void A_ring_zone_with_no_ring_says_why()
         {
@@ -387,6 +403,7 @@ namespace RebarX.UI.Tests
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
             [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
+            [PileRules.TransverseAboveToe] = () => OnToe(50),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
                                                        Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),

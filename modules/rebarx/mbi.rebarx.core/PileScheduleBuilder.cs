@@ -3190,7 +3190,7 @@ namespace mbi.rebarx.core
             if (!made.Any(z => z.To > _last + Tol)) return;
             double cage = type.Row.CageLength;
             Add(PileRules.TransverseAboveToe, IssueSeverity.Info, Cells(type.BottomCoverCell, Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)), null,
-                new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", _last + PilePreferences.LastTransverseAboveToe - cage),
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, _last + PilePreferences.LastTransverseAboveToe - cage)),
                         IssueText.Computed("last", _last), IssueText.Pair("cage", cage) });
         }
 

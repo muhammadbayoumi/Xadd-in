@@ -92,5 +92,71 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = Zones(RingDistribution.FromTop, new[] { 75.0, 18000, 150 }, new[] { 0.0, 18000, 2000 }).Build();
             Assert.Contains(schedule.Issues, i => i.RuleId == PileRules.ZonesDoNotCover && i.Severity == IssueSeverity.Error);
         }
+
+        // ---- The bottom: the last ring and turn 75 above the toe ---------------------------------------------------
+
+        /// <summary><see cref="Zones"/>' 18 m cage, with piles whose toes are the given depths below the cut-off, mm, or none and the bottom cover given.</summary>
+        private static Input AboveToe(double bottomCover, double[] shafts, double[] spiral, double[] ring, RingDistribution rings = RingDistribution.FromTopWithBottomRing)
+        {
+            Input input = Zones(rings, spiral, ring);
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, ringDistribution: rings, roundAsCode: false, maxLiftedCageLength: Input.AnyCage,
+                                                    bottomCover: bottomCover);
+            for (int i = 0; i < shafts.Length; i++) input.Piles.Add(new PileRow(i, "A" + (i + 1), "P1", null, null, 0, -shafts[i] / 1000));
+            return input;
+        }
+
+        /// <summary>
+        /// The lowest level a ring and a turn may stand at, and so the last ring, 75 above the toe: of the shortest pile that holds the
+        /// cage, or with no levels of the bottom cover. The spiral's turns are its length over 150 and the 3 at its two ends.
+        /// </summary>
+        [Theory]
+        [InlineData(0, new double[0], 17925)]
+        [InlineData(50, new double[0], 17975)]
+        [InlineData(75, new double[0], 18000)]
+        [InlineData(0, new[] { 18000.0 }, 17925)]
+        [InlineData(0, new[] { 18075.0 }, 18000)]
+        [InlineData(0, new[] { 20000.0, 18030.0 }, 17955)]      // the shortest
+        [InlineData(0, new[] { 17000.0, 18030.0 }, 17955)]      // the first is too short for the cage (P-05)
+        [InlineData(0, new[] { 17000.0 }, 18000)]               // no pile holds it: as typed, and P-05
+        public void The_last_ring_and_turn_stand_75_above_the_toe(double bottomCover, double[] shafts, double last)
+        {
+            PileSchedule schedule = AboveToe(bottomCover, shafts, new[] { 0.0, 18000, 150 }, new[] { 0.0, 18000, 2000 }).Build();
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            Assert.Equal(last, Levels(type).Last(), 6);
+            Assert.Equal((last - 75) / 150 + 3, type.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 6);
+            Assert.Equal(last, Expect.Bars(type, BarRole.Spiral).Max(b => b.To), 6);
+            Assert.Equal(18000, Expect.Bars(type, BarRole.Longitudinal).Max(b => b.To));        // the main bars go on
+            Issue[] told = schedule.Issues.Where(i => i.RuleId == PileRules.TransverseAboveToe).ToArray();
+            Assert.Equal(last < 18000 ? 1 : 0, told.Length);
+            if (told.Length == 0) return;
+            Assert.Equal(IssueSeverity.Info, told[0].Severity);
+            Assert.Empty(told[0].Blocks);
+            Assert.Equal(new[] { PileTables.BottomCover, PileTables.CageLength }, told[0].Cells.Select(c => c.Column));
+        }
+
+        /// <summary>Even rings are spread again to the last one's level, and rings from the top alone keep theirs and gain none.</summary>
+        [Theory]
+        [InlineData(RingDistribution.EvenWithBothEnds, 5950, new[] { 75.0, 6025, 11975, 17925 })]
+        [InlineData(RingDistribution.FromTop, 5950, new[] { 75.0, 6025, 11975, 17925 })]
+        [InlineData(RingDistribution.FromTop, 5975, new[] { 75.0, 6050, 12025 })]      // its last stood at 18,000
+        public void The_other_spreads_end_at_the_same_level(RingDistribution rings, double spacing, double[] levels)
+        {
+            Assert.Equal(levels, Levels(P1(AboveToe(0, new double[0], new[] { 0.0, 18000, 150 }, new[] { 0.0, 18000, spacing }, rings))));
+        }
+
+        /// <summary>
+        /// Zones from 17,950, wholly below 17,925: the ring zone has no ring, and says so, and the spiral's end turns are the zone's above.
+        /// </summary>
+        [Fact]
+        public void A_zone_below_the_last_level_has_no_ring_and_no_turn()
+        {
+            PileSchedule schedule = AboveToe(0, new double[0], new[] { 0.0, 17950, 150, 17950, 18000, 100 }, new[] { 0.0, 17950, 2000, 17950, 18000, 2000 }).Build();
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            Assert.Equal("toe", Expect.Single(schedule, PileRules.EmptyRingZone).Data["problem"]);
+            Assert.Equal(17925, Levels(type).Last());
+            CageZone[] spiral = type.Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
+            Assert.Equal((17925.0 - 75) / 150 + 3, spiral[0].Turns.Value, 6);
+            Assert.Equal(0, spiral[1].Turns.Value);
+        }
     }
 }

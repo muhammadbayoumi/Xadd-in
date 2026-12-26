@@ -1797,6 +1797,7 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
             lower = (extra if i == len(zones) - 1 else 0) + closing * any(abs(z["to"] - at) <= TOL for at in joints)
             stretch = spiral_ends(z, ds, upper, lower, None)
             del stretch["lap"]
+            stretch["to"] = z["to"]     # the steel's own end, the zone's typed one apart (#1561)
             if i and zones[i - 1]["row"] == z["row"]:
                 previous = out[-1]
                 previous.update(to=part["to"], toe=part["toe"], lap=part["lap"] or previous["lap"])
@@ -2111,7 +2112,7 @@ def schedule(case, suggest=True, rise=None):
                               s["ringDistribution"], step, dim, ring_extra)
 
         if any(z["typedTo"] > last + TOL for role, own in (("spiral", spirals), ("ring", ring_zones)) if role not in blocked for z in own):
-            issues.append(issue("Z-06", "Info", type=mark, gap=last + LAST_TRANSVERSE - cage, last=last, cage=cage))
+            issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage))
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):

@@ -41,7 +41,7 @@ namespace RebarX.Core.Tests
                                                   roundAsCode, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
                                                   cover: 75, projection: projection, embedment: 75,
                                                   barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
-                                                  maxLiftedCageLength: Input.AnyCage);      // one cage (#1222)
+                                                  maxLiftedCageLength: Input.AnyCage, bottomCover: 75);      // one cage (#1222)
             var longitudinal = new List<LongitudinalZoneRow>();
             for (int i = 0; i < zones.Length / 4; i++)
                 longitudinal.Add(new LongitudinalZoneRow(i, "p", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], zones[4 * i + 3]));
