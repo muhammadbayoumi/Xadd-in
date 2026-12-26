@@ -136,7 +136,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/27"
+SCHEMA = "rebarx-pile-vectors/28"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -1747,6 +1747,63 @@ def steps(s):
     return STEPS[s.get("barShapeReference") or "Bs8666Of2020"] if s.get("roundAsCode", True) else (1, 0)
 
 
+def detailing(s, t, bottom, shaft, zones):
+    """D-01 to D-08 (#1522): ACI 318-25's rules for a bored pile whose wound bar is read as ties. `shaft` is each pile's
+    cut-off and toe, m, or None."""
+    mark, D, cage, out = t["mark"].strip(), t["diameter"], t["cageLength"], []
+
+    def found(rule, clause, value, limit, **more):
+        out.append(issue(rule, "Warning", type=mark, reference="ACI 318-25", clause=clause, value=value, limit=limit, **more))
+
+    truth = lambda x: "true" if x else "false"
+    own = t.get("cover") is not None
+    cover = t["cover"] if own else s["cover"]
+    if cover < 75.0 - TOL:
+        found("D-07", "Table 20.5.1.3.4", cover, 75.0, own=truth(own))
+    long = zones["longitudinal"]
+    wound = [z for z in zones["spiral"] if z["to"] > 75.0 + TOL]
+    if wound and s.get("spiralEndTurns") == "None":
+        found("D-05", "13.4.4.1.1(e)", 0.0, 1.0)
+    steel, (strength, reading) = steel_of(s), concrete(s)
+    if wound and steel and reading != "unread" and all(raw_lap_mm(s, "spiral", z["bar"]) >= 300.0 - TOL for z in wound):
+        # Tables 25.5.2.1, 25.4.2.3 and 25.4.2.5: 1.3 of fy ψg / (2.1 or 1.7 √f'c), 300 at least
+        need = lambda d: max(300.0, 1.3 * steel[0] * steel[1] / ((2.1 if d < 20 else 1.7) * min(math.sqrt(strength), 8.3)) * d)
+        short = [z["bar"] for z in wound if raw_lap_mm(s, "spiral", z["bar"]) < need(z["bar"]) - TOL]
+        if short:
+            d = min(short, key=lambda d: raw_lap_mm(s, "spiral", d) / need(d))
+            found("D-06", "13.4.4.1.1(e) and 25.5.2", raw_lap_mm(s, "spiral", d), need(d), bar=d, steelMpa=steel[0], concreteMpa=strength)
+    if not long:
+        return out
+    top, whole = max(3000.0, 3 * D), math.inf
+    if shaft and None not in shaft and bottom is not None:
+        whole = max((a - b) * 1000 for a, b in shaft) - bottom
+    shorter, top = whole < top, min(whole, top)
+    end = max(z["to"] for z in long)
+    if max(cage, end) < top - TOL and cage >= D - TOL:
+        found("D-03", "13.4.4.1.1(c)", end, top, whole=truth(shorter))
+    share = lambda z: z["count"] * z["bar"] ** 2 / D ** 2
+    upper = [z for z in long if z["from"] < top - TOL]
+    few = min(upper, key=lambda z: z["count"])
+    if few["count"] < 4:
+        found("D-01", "13.4.4.1.1(a) and 10.7.3.1(b)", few["count"], 4.0, **{"from": few["from"], "to": few["to"]})
+    thin = min(upper, key=share)
+    if share(thin) < 0.0025 - 1e-9:
+        found("D-02", "13.4.4.1.1(b)", share(thin), 0.0025, **{"from": thin["from"], "to": thin["to"]})
+    beside = [(w, z, max(w["from"], z["from"]), min(w["to"], z["to"])) for w in wound for z in long]
+    beside = [b for b in beside if b[3] - b[2] > TOL]
+    size = lambda z: 13.0 if z["bar"] >= 36 or bundle_of(z) >= 2 else 10.0
+    small = [b for b in beside if b[2] < top - TOL and b[0]["bar"] < size(b[1]) - TOL]
+    if small:
+        w, z, a, b = min(small, key=lambda b: b[0]["bar"] / size(b[1]))
+        found("D-04", "25.7.2.2" if size(z) > 10 else "13.4.4.1.1(e)", w["bar"], size(z), large=truth(size(z) > 10), **{"from": a, "to": b})
+    pitch = lambda w, z: min(16 * z["bar"], 48 * w["bar"], D)
+    wide = [b for b in beside if share(b[1]) > 0.01 + 1e-9 and b[0]["pitch"] > pitch(b[0], b[1]) + TOL]
+    if wide:
+        w, z, a, b = max(wide, key=lambda b: b[0]["pitch"] / pitch(b[0], b[1]))
+        found("D-08", "13.4.4.1.1(f) and 25.7.2.1(b)", w["pitch"], pitch(w, z), steel=share(z), **{"from": a, "to": b})
+    return out
+
+
 def schedule(case, suggest=True, rise=None):
     """The schedule of `case`; `suggest` False leaves out K-04's suggestions, as the build that prices one does, and
     `rise` is the lap that build raises (runs)."""
@@ -1757,7 +1814,7 @@ def schedule(case, suggest=True, rise=None):
     step, dim = steps(s)
     codes, ring_extra = SHAPE_CODES[reference], RING_EXTRA[reference]
     laps = {role: lap_for(s, role) for role in LAP_KEYS}
-    types_out, kg_all = [], 0.0
+    types_out, kg_all, detail = [], 0.0, []
     issues += grade_issues(s)
 
     embedment = s.get("embedment") or 0.0               # a blank embedment is none
@@ -1841,6 +1898,8 @@ def schedule(case, suggest=True, rise=None):
         c = t["cover"] if t.get("cover") is not None else s["cover"]
         zones = {role: sorted([z for z in case[role] if key(z["type"]) == key(mark)], key=lambda z: (z["from"], z["to"]))
                  for role in ROLES}
+        if suggest:
+            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), {role: list(zones[role]) for role in ROLES})
         counted = rows.get(key(mark), 0)
         typed = t.get("piles")
         piles = counted if counted else int(typed)
@@ -2002,7 +2061,7 @@ def schedule(case, suggest=True, rise=None):
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, spirals=spiral_out,
                               toe=toe_out, belowCage=below, bottomCover=bottoms[key(mark)],
                               laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends)))
-    return dict(types=types_out, issues=issues, kgTotal=kg_all)
+    return dict(types=types_out, issues=issues + detail, kgTotal=kg_all)
 
 
 def value_range(values):
@@ -3287,11 +3346,66 @@ def added_spacing_cases():
         yield dict(id=f"spacing-aggregate-{size}", note="#1222: default minimum along a cage joint.", input=p)
 
 
+def detailing_cases():
+    """D-01 to D-08 at their limits and just past them (#1522), on a Ø1500 pile unless said."""
+    def pile(name, note, cage=12000.0, diameter=1500.0, below=None, pitch=150.0, turns=None, levels=None, thin=None, grade=None, **given):
+        inp = warned_pile(cage=cage, diameter=diameter, **given)
+        inp["spiral"][0]["pitch"] = pitch
+        if below:                       # (where it starts, count, bar) of a second main zone
+            inp["longitudinal"][0]["to"] = below[0]
+            inp["longitudinal"].append({"type": "P1", "from": below[0], "to": cage, "count": below[1], "bar": below[2]})
+        if thin:                        # (where it starts, bar) of a second spiral zone
+            inp["spiral"][0]["to"] = thin[0]
+            inp["spiral"].append(dict(inp["spiral"][0], bar=thin[1], **{"from": thin[0], "to": cage}))
+        if turns:
+            inp["preferences"]["spiralEndTurns"] = turns
+        if grade:
+            inp["preferences"]["concreteGrade"] = grade
+        if levels:                      # each pile's length, m, from a cut-off at 0; None leaves its toe blank
+            inp["piles"] = [dict(p, toe=None if length is None else -length)
+                            for p, length in zip(grid("A", "P1", len(levels), cut_off=0.0, toe=0.0), levels)]
+        return dict(id="detail-" + name, note=note, input=inp)
+
+    yield pile("none", "Ø1500, 12 H25, H12 at 150, cover 100: nothing to warn of.")
+    yield pile("bars-3", "D-01: three H40 in Ø1200, inside an H16 spiral.", diameter=1200.0, count=3, bar=40.0, spiral=16.0)
+    yield pile("bars-4", "Four pass.", diameter=1200.0, count=4, bar=40.0, spiral=16.0)
+    yield pile("steel-under", "D-02: 14 H20 are 0.2489 %.", count=14, bar=20.0)
+    yield pile("steel-over", "15 H20 are 0.2667 %.", count=15, bar=20.0)
+    yield pile("top-under", "D-03: a cage of 4,499 where 3 diameters are 4,500.", cage=4499.0)
+    yield pile("top-at", "4,500 passes.", cage=4500.0)
+    yield pile("top-3000", "Ø800: 3 m is the larger.", cage=2999.0, diameter=800.0)
+    yield pile("top-whole", "A pile of 2,500 less its cover of 75 is all there is.", cage=2425.0, levels=(2.5,))
+    yield pile("top-whole-under", "D-03: 2,424 of it.", cage=2424.0, levels=(2.5,))
+    yield pile("top-no-levels", "D-03: a pile with no toe does not shorten the limit.", cage=2425.0, levels=(2.5, None))
+    yield pile("top-zones-longer", "V-06 and Z-01 name a cage typed 9 for 9,000; D-03 is silent.", cage=9.0, end=9000.0)
+    yield pile("top-zones-short", "Z-01 names zones that stop short of a long cage; D-03 is silent.", end=4000.0)
+    yield pile("below-top", "Three H16 from 4,500 down: below the top length nothing is asked.", below=(4500.0, 3, 16.0))
+    yield pile("in-top", "D-01 and D-02: the change is 1 mm inside the top length.", below=(4499.0, 3, 16.0))
+    yield pile("tie-8", "D-04: an H8 spiral.", spiral=8.0)
+    yield pile("tie-10", "10 mm passes.", spiral=10.0)
+    yield pile("tie-8-below", "H8 below the top length only.", thin=(4500.0, 8.0))
+    yield pile("tie-12-h40", "D-04: H12 round H40.", bar=40.0)
+    yield pile("tie-12-h32", "H12 round H32 passes.", bar=32.0)
+    yield pile("tie-12-pairs", "D-04: H12 round pairs of H25.", bundle=2)
+    yield pile("tie-16-pairs", "H16 round pairs of H25 passes.", bundle=2, spiral=16.0)
+    yield pile("turns-none", "D-05: no extra turns.", turns="None")
+    yield pile("lap-under", "D-06: 47Ø of H12, 564, where 420 steel in f'c 30 needs 47.47Ø, 569.7.", laps=(60.0, 47.0, 48.0))
+    yield pile("lap-over", "48Ø passes.")
+    yield pile("lap-k03", "K-03 names a lap of 240; D-06 is silent.", laps=(60.0, 20.0, 48.0))
+    yield pile("lap-unread", "A concrete grade RebarX cannot read judges no lap.", laps=(60.0, 40.0, 48.0), grade="strong")
+    yield pile("cover-74", "D-07.", cover=74.0)
+    yield pile("cover-75", "75 passes.", cover=75.0)
+    yield pile("pitch-over", "D-08: 40 H16 in Ø1000 are 1.024 %; 257 is over 16 x 16.", diameter=1000.0, count=40, bar=16.0, pitch=257.0)
+    yield pile("pitch-at", "256 passes.", diameter=1000.0, count=40, bar=16.0, pitch=256.0)
+    yield pile("pitch-little-steel", "39 H16 are 0.998 %: the pitch has no limit.", diameter=1000.0, count=39, bar=16.0, pitch=257.0)
+    yield pile("pitch-tie-bars", "D-08: 48 x 8 = 384 governs over 16 x 25; the H8 is D-04 too.", diameter=1000.0, count=17, bar=25.0, spiral=8.0, pitch=385.0)
+
+
 def vectors():
     out = []
     for case in list(cases()) + list(stopping_cases()) + list(bundle_cases()) + list(rounding_cases()) \
             + list(blank_lap_cases()) + list(bundle_lap_cases()) + list(spiral_lap_cases()) + list(size_change_cases()) \
-            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()):
+            + list(warned_cases()) + list(cage_cases()) + list(short_zone_cases()) + list(projection_cases()) + list(added_spacing_cases()) + list(detailing_cases()):
         given = case["input"]
         if not case["id"].startswith("cages-") and any(bundle_of(z) in (2, 3) for z in given["longitudinal"]):
             given["preferences"]["maxLiftedCageLength"] = 200000.0      # one cage: these are about the stagger (#1222)

@@ -202,7 +202,7 @@ namespace mbi.rebarx.ui.results
                     ClearSpacing(issue, data, out title, out detail);
                     return true;
                 default:
-                    return false;
+                    return DetailingWords.TryWord(issue, data, out title, out detail);
             }
         }
 

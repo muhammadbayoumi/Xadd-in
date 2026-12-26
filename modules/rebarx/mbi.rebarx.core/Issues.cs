@@ -325,6 +325,33 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string ClearSpacing = "S-01";
 
+        /// <summary>
+        /// D-01, Warning: fewer main bars than the detailing reference asks for (data of every D rule: type; reference; clause;
+        /// value; limit). Here also from and to, the zone's. The rules and their limits are in <see cref="DetailingRules"/> (#1522).
+        /// </summary>
+        public const string DetailingBarCount = "D-01";
+
+        /// <summary>D-02, Warning: less main steel than the reference asks for, as a share of the pile's area (data: from, to).</summary>
+        public const string DetailingLeastSteel = "D-02";
+
+        /// <summary>D-03, Warning: the main bars stop too high, mm (data: whole, true where the limit is the whole pile).</summary>
+        public const string DetailingTopLength = "D-03";
+
+        /// <summary>D-04, Warning: too small a spiral bar, mm (data: from, to; large, true where the main bars raise the limit).</summary>
+        public const string DetailingTieSize = "D-04";
+
+        /// <summary>D-05, Warning: too few extra turns at the spiral's ends.</summary>
+        public const string DetailingEndTurns = "D-05";
+
+        /// <summary>D-06, Warning: a typed spiral lap under the Class B splice, mm (data: bar; steelMpa; concreteMpa; #1792).</summary>
+        public const string DetailingTieLap = "D-06";
+
+        /// <summary>D-07, Warning: too little cover, mm (data: own, true where the type gives it).</summary>
+        public const string DetailingCover = "D-07";
+
+        /// <summary>D-08, Warning: too wide a spiral pitch, mm, beside much main steel (data: from, to; steel, its share of the area).</summary>
+        public const string DetailingPitch = "D-08";
+
         /// <summary>P-01, Warning: two or more piles share a mark.</summary>
         public const string PileMarkRepeated = "P-01";
 

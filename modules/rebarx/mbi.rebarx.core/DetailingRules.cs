@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace mbi.rebarx.core
+{
+    /// <summary>
+    /// The limits a bored pile's cage is checked against, D-01 to D-08, and the clause each comes from (#1522). The one
+    /// reference is ACI 318-25, the owner's «D ACI 318». Its wound bar is read as continuously wound ties, which
+    /// §13.4.4.1.1(e) allows (the coordinator's ruling, #1522 -7986150341); a bar counted as a spiral (§25.7.3) has other
+    /// limits. The clause binds seismic design categories A and B; RebarX knows no category, so it checks every pile.
+    /// </summary>
+    internal static class DetailingRules
+    {
+        internal const string Reference = "ACI 318-25";
+
+        internal const double FewestBars = 4;
+        internal const double LeastSteel = 0.0025;          // of the pile's gross area
+        internal const double TopLength = 3000;             // mm, or TopDiameters, the larger
+        internal const double TopDiameters = 3;
+        internal const double SmallestTie = 10;             // mm
+        internal const double SmallestTieRoundLarge = 13;   // mm, round main bars from LargeMainBar, or bundled ones
+        internal const double LargeMainBar = 36;            // mm
+        internal const double EndTurns = 1;
+        internal const double LeastCover = 75;              // mm, concrete cast against the ground
+        internal const double PitchFromSteel = 0.01;        // of the gross area: over it, the pitch has a limit
+        internal const double PitchMainBars = 16;
+        internal const double PitchTieBars = 48;
+
+        internal const string FewestBarsClause = "13.4.4.1.1(a) and 10.7.3.1(b)";
+        internal const string LeastSteelClause = "13.4.4.1.1(b)";
+        internal const string TopLengthClause = "13.4.4.1.1(c)";
+        internal const string TieSizeClause = "13.4.4.1.1(e)";
+        internal const string TieSizeRoundLargeClause = "25.7.2.2";
+        internal const string EndTurnsClause = "13.4.4.1.1(e)";
+        internal const string TieLapClause = "13.4.4.1.1(e) and 25.5.2";
+        internal const string CoverClause = "Table 20.5.1.3.4";
+        internal const string PitchClause = "13.4.4.1.1(f) and 25.7.2.1(b)";
+
+        /// <summary>A zone's main steel, as a share of the pile's gross area.</summary>
+        internal static double Steel(LongitudinalZoneRow zone, double diameter)
+            => zone.Count * zone.Bar * zone.Bar / (diameter * diameter);
+
+        /// <summary>The least wound bar round a zone's main bars, mm.</summary>
+        internal static double TieSize(LongitudinalZoneRow zone)
+            => zone.Bar >= LargeMainBar || zone.BarsPerBundle >= 2 ? SmallestTieRoundLarge : SmallestTie;
+
+        /// <summary>The widest pitch of a wound bar where the main bars are needed in compression, mm.</summary>
+        internal static double Pitch(LongitudinalZoneRow main, SpiralZoneRow spiral, double diameter)
+            => Math.Min(Math.Min(PitchMainBars * main.Bar, PitchTieBars * spiral.Bar), diameter);
+    }
+
+    internal sealed partial class PileScheduleBuilder
+    {
+        /// <summary>
+        /// D-01 to D-08 on one type, each a Warning raised once, for its worst place. They change no bar and leave nothing out.
+        /// A rule runs where its own inputs are valid; an input that is not has its V-01. One fault gives one finding, so a
+        /// cage V-06 or a lap K-03 already names is not named again.
+        /// </summary>
+        private void CheckDetailing(TypeState type)
+        {
+            if (!type.SectionOk) return;
+            double diameter = type.Row.Diameter;
+            SourceRef mark = Cell(PileTables.Types, type.Row.Row, PileTables.Type);
+
+            if (type.Cover < DetailingRules.LeastCover - Tol)
+                Detailing(PileRules.DetailingCover, type, type.TakesProjectCover ? Cells(mark, type.CoverCell) : Cells(type.CoverCell),
+                          DetailingRules.CoverClause, type.Cover, DetailingRules.LeastCover,
+                          IssueText.Pair("own", type.TakesProjectCover ? "false" : "true"));
+
+            List<LongitudinalZoneRow> main = Checked(type, BarRole.Longitudinal).Cast<LongitudinalZoneRow>().ToList();
+            // A zone that ends above the first turn has none, and Z-02 speaks where no zone has.
+            List<SpiralZoneRow> spirals = Checked(type, BarRole.Spiral).Cast<SpiralZoneRow>()
+                .Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+
+            if (spirals.Count > 0)
+            {
+                if (_preferences.SpiralExtraTurns < DetailingRules.EndTurns - Tol)
+                    Detailing(PileRules.DetailingEndTurns, type, Cells(mark, Cell(PileTables.Settings, 0, PileTables.SpiralEndTurns)),
+                              DetailingRules.EndTurnsClause, _preferences.SpiralExtraTurns, DetailingRules.EndTurns);
+                CheckTieLap(type, spirals);
+            }
+            if (main.Count == 0 || !type.CageOk) return;
+
+            double top = Math.Max(DetailingRules.TopLength, DetailingRules.TopDiameters * diameter), whole = WholePile(type);
+            bool shorter = whole < top;
+            if (shorter) top = whole;
+            double cage = type.Row.CageLength, end = main.Max(z => z.To);
+            // Zones that stop above a long enough cage's end are Z-01's.
+            if (cage < top - Tol && end < top - Tol && cage >= diameter - Tol)
+                Detailing(PileRules.DetailingTopLength, type,
+                          Cells(Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)).Concat(main.Where(z => z.To >= end - Tol)
+                              .Select(z => Cell(z.Table, z.Row, PileTables.To))),
+                          DetailingRules.TopLengthClause, end, top, IssueText.Pair("whole", shorter ? "true" : "false"));
+
+            List<LongitudinalZoneRow> upper = main.Where(z => z.From < top - Tol).ToList();
+            LongitudinalZoneRow few = upper.OrderBy(z => z.Count).First();
+            if (few.Count < DetailingRules.FewestBars)
+                Detailing(PileRules.DetailingBarCount, type, Cells(Cell(few.Table, few.Row, PileTables.Count)),
+                          DetailingRules.FewestBarsClause, few.Count, DetailingRules.FewestBars, Between(few.From, few.To));
+            LongitudinalZoneRow thin = upper.OrderBy(z => DetailingRules.Steel(z, diameter)).First();
+            double least = DetailingRules.Steel(thin, diameter);
+            if (least < DetailingRules.LeastSteel - 1e-9)
+                Detailing(PileRules.DetailingLeastSteel, type,
+                          Cells(Cell(thin.Table, thin.Row, PileTables.Count), Cell(thin.Table, thin.Row, PileTables.Bar)),
+                          DetailingRules.LeastSteelClause, least, DetailingRules.LeastSteel, Between(thin.From, thin.To));
+
+            // Where one spiral zone runs beside one main zone.
+            var beside = (from s in spirals
+                          from m in main
+                          let start = Math.Max(s.From, m.From)
+                          let stop = Math.Min(s.To, m.To)
+                          where stop - start > Tol
+                          select new { Spiral = s, Main = m, From = start, To = stop }).ToList();
+            var small = beside.Where(b => b.From < top - Tol && b.Spiral.Bar < DetailingRules.TieSize(b.Main) - Tol)
+                .OrderBy(b => b.Spiral.Bar / DetailingRules.TieSize(b.Main)).FirstOrDefault();
+            if (small != null)
+            {
+                double size = DetailingRules.TieSize(small.Main);
+                bool large = size > DetailingRules.SmallestTie;
+                Detailing(PileRules.DetailingTieSize, type, Cells(Cell(small.Spiral.Table, small.Spiral.Row, PileTables.Bar)),
+                          large ? DetailingRules.TieSizeRoundLargeClause : DetailingRules.TieSizeClause, small.Spiral.Bar, size,
+                          Between(small.From, small.To).Append(IssueText.Pair("large", large ? "true" : "false")).ToArray());
+            }
+            var wide = beside.Where(b => DetailingRules.Steel(b.Main, diameter) > DetailingRules.PitchFromSteel + 1e-9
+                                         && b.Spiral.Pitch > DetailingRules.Pitch(b.Main, b.Spiral, diameter) + Tol)
+                .OrderByDescending(b => b.Spiral.Pitch / DetailingRules.Pitch(b.Main, b.Spiral, diameter)).FirstOrDefault();
+            if (wide != null)
+                Detailing(PileRules.DetailingPitch, type, Cells(Cell(wide.Spiral.Table, wide.Spiral.Row, PileTables.Pitch)),
+                          DetailingRules.PitchClause, wide.Spiral.Pitch, DetailingRules.Pitch(wide.Main, wide.Spiral, diameter),
+                          Between(wide.From, wide.To).Append(IssueText.Pair("steel", DetailingRules.Steel(wide.Main, diameter))).ToArray());
+        }
+
+        /// <summary>
+        /// D-06: a spiral lap shorter than the Class B splice for the project's steel and concrete. A blank lap is never
+        /// shorter. A grade RebarX cannot read has its own finding (K-07, K-08), and no lap is judged by it.
+        /// </summary>
+        private void CheckTieLap(TypeState type, List<SpiralZoneRow> spirals)
+        {
+            LapGrades grades = _preferences.LapGrades;
+            if (!grades.SteelKnown || grades.ConcreteReading == ConcreteReading.Unread) return;
+            if (spirals.Any(z => LapLength(BarRole.Spiral, z.Bar) < MinLap - Tol)) return;      // K-03's
+            List<SpiralZoneRow> under = spirals.Where(z => LapLength(BarRole.Spiral, z.Bar) < grades.ClassBMm(z.Bar) - Tol).ToList();
+            if (under.Count == 0) return;
+            double bar = under.OrderBy(z => LapLength(BarRole.Spiral, z.Bar) / grades.ClassBMm(z.Bar)).First().Bar;
+            Detailing(PileRules.DetailingTieLap, type,
+                      Cells(Cell(PileTables.Settings, 0, PileTables.LapSpiral)).Concat(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar))),
+                      DetailingRules.TieLapClause, LapLength(BarRole.Spiral, bar), grades.ClassBMm(bar), IssueText.Pair("bar", bar),
+                      IssueText.Pair("steelMpa", grades.Steel), IssueText.Pair("concreteMpa", grades.Concrete));
+        }
+
+        /// <summary>A role's zones, top down; none where one of them is not valid.</summary>
+        private static IEnumerable<PileZoneRow> Checked(TypeState type, BarRole role)
+        {
+            List<PileZoneRow> zones = type.Zones(role);
+            return zones.Any(type.InvalidZones.Contains) ? Enumerable.Empty<PileZoneRow>() : zones.OrderBy(z => z.From).ThenBy(z => z.To);
+        }
+
+        /// <summary>The main bars' length in the longest of the type's piles, mm; no limit where a pile has no levels.</summary>
+        private static double WholePile(TypeState type)
+        {
+            if (type.Shafts.Count == 0 || type.Shafts.Any(s => !s.HasValue) || !type.BottomCoverOk) return double.PositiveInfinity;
+            return type.Shafts.Max(s => (s.Value.CutOff - s.Value.Toe) * 1000) - type.BottomCover;
+        }
+
+        private static KeyValuePair<string, string>[] Between(double from, double to)
+            => new[] { IssueText.Pair("from", from), IssueText.Pair("to", to) };
+
+        private void Detailing(string rule, TypeState type, IEnumerable<SourceRef> cells, string clause, double value, double limit,
+                               params KeyValuePair<string, string>[] more)
+            => Add(rule, IssueSeverity.Warning, cells, null,
+                   new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("reference", DetailingRules.Reference), IssueText.Pair("clause", clause),
+                           IssueText.Pair("value", value), IssueText.Pair("limit", limit) }.Concat(more));
+    }
+}
