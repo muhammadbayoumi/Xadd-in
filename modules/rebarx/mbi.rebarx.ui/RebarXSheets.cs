@@ -136,7 +136,7 @@ namespace mbi.rebarx.ui
             noSheet = null;
             if (type.Zones.Count == 0)
             {
-                noSheet = NoCageText(type.Mark, SheetView);
+                noSheet = RebarXSheets.NoCageText(type.Mark, SheetView);
                 return null;
             }
             try
