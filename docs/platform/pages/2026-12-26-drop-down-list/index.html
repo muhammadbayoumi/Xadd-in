@@ -1,0 +1,1253 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>القايمة المنسدلة</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#dfe5e3, #15191a); --ink: light-dark(#14201d, #e9efec); --soft: light-dark(#43524d, #a9b7b2); }
+body { margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink); font: 16px/1.7 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1320px; margin: auto; }
+h1 { margin: 0; font-size: 28px; line-height: 1.3; }
+p { max-width: 72ch; margin: 4px 0 20px; color: var(--soft); }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 20px; }
+h2 { margin: 0 0 6px; font-size: 16px; }
+.panel { padding: 18px; border-radius: 10px; background: var(--color-background); color: var(--color-foreground); }
+.row { display: grid; grid-template-columns: 1fr 210px; gap: 14px; align-items: end; margin-bottom: 14px; }
+.says { font-size: 13px; line-height: 30px; color: var(--color-muted-foreground); }
+.row { align-items: start; } .says { margin-top: 24px; }
+.field { direction: ltr; display: block; font: 14px/20px "Segoe UI", sans-serif; min-height: 54px; }
+.field > label:first-child, .label { display: block; margin-bottom: 4px; font-size: 13px; }
+.field > .input { display: flex; } .field > .button { width: 100%; } .field.plain { display: flex; align-items: center; justify-content: space-between; } .field.plain .button { width: auto; } .panel { --window-shadow: #00000029; } .panel[data-theme="contrast"] { --window-shadow: transparent; }
+.list.drawn { display: flex !important; position: static; width: 100%; max-width: none; animation: none; } .field { font-size: 14px; }
+.field.plain { min-height: 0; margin-top: 21px; }
+@media (max-width: 420px) { .row { grid-template-columns: 1fr; gap: 0; } }
+/* The button, with no script of its own to look right: a <button class="button">, its kind in data-kind.
+   none     a page's button: an edge and a plate
+   icon     an icon alone, named by aria-label
+   main     the one action a page is there for
+   quiet    a plate with no edge
+   add      above a table: words and an icon alone, until the pointer comes
+   plain    the top row's words: no plate and no edge
+   Two plain buttons in a <span class="button-split"> are one split button: what is done, and the menu of its other ways.
+   aria-pressed="true" is an open panel's button, aria-expanded="true" one whose menu is open, and aria-disabled="true" one
+   that is off: it keeps the focus and says why in aria-description, and button.js stops its press.
+   An icon inside is any SVG drawn in currentColor.
+   Sizes are "the frame's values" of Xadd-in issue 1969, which name their sources; the drawn frame is its F0, 2026-12-26.
+   A page may set: --button-corner and --button-height; the --button-main names below; and what a Windows contrast theme needs,
+   --button-on-accent, --button-on-accent-ring, --button-edge, --button-quiet-edge, --button-hover-edge and the --button-off names. */
+.button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;                                  /* F0 */
+  height: var(--button-height, 30px);        /* today's window; 26 in the top row, 28 in a card */
+  margin: 0;
+  padding: 0 12px;                           /* today's window */
+  border: 1px solid var(--button-edge, var(--color-border-control-hover));
+  border-radius: var(--button-corner, 8px);  /* Claude's window, measured 2026-12-26 */
+  background: var(--color-card);
+  color: var(--color-foreground);
+  font: inherit;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.button svg {
+  flex: none;
+  width: 16px;                               /* Lucide's 24 units at 16, as today's window */
+  height: 16px;
+}
+
+/* The pointer's fill can be translucent, so it lies over the plate and does not take its place. */
+.button:is(:hover, .is-hover),
+.button[aria-expanded="true"] {
+  border-color: var(--button-hover-edge, var(--color-border-control-hover));
+  background: linear-gradient(var(--color-accent), var(--color-accent)) var(--color-card);
+  color: var(--button-on-accent, var(--color-foreground));
+}
+
+.button:is(:focus-visible, .is-focus) {
+  outline: 1px solid var(--color-ring);      /* F0 */
+  outline-offset: 2px;
+}
+
+.button[data-kind="icon"] {
+  flex: none;                                /* it keeps its size beside a long title */
+  width: 28px;                               /* Claude's window, measured 2026-12-26 */
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.button[data-kind="plain"] {
+  height: 28px;                              /* F0 */
+  padding: 0 10px;
+  border: 0;
+  background: none;
+}
+
+.button:is([data-kind="icon"], [data-kind="plain"]):is(:focus-visible, .is-focus) {
+  outline-width: 2px;                        /* F0: inside, where a neighbour 4 px away leaves no room */
+  outline-offset: -2px;
+}
+
+.button[data-kind="quiet"] {
+  border-color: var(--button-quiet-edge, transparent);
+  background: var(--color-muted);
+}
+
+.button[data-kind="add"] {
+  height: 26px;                              /* F0 */
+  padding: 0 8px;
+  border-color: var(--button-quiet-edge, transparent);
+  background: none;
+  color: var(--color-muted-foreground);
+}
+
+.button:is([data-kind="icon"], [data-kind="quiet"], [data-kind="add"], [data-kind="plain"]):is(:is(:hover, .is-hover), [aria-expanded="true"]) {
+  background: var(--color-accent);
+}
+
+/* Over the plate, as on a page's button: in Clay the two fills are one colour, so one in place of the other shows nothing. */
+.button[data-kind="quiet"]:is(:is(:hover, .is-hover), [aria-expanded="true"]) {
+  background: linear-gradient(var(--color-accent), var(--color-accent)) var(--color-muted);
+}
+
+.button:is([data-kind="quiet"], [data-kind="add"]):is(:is(:hover, .is-hover), [aria-expanded="true"]) {
+  border-color: var(--button-hover-edge, transparent);
+}
+
+/* Above a table the words stay quiet under the pointer too. */
+.button[data-kind="add"]:is(:is(:hover, .is-hover), [aria-expanded="true"]) {
+  color: var(--button-on-accent, var(--color-muted-foreground));
+}
+
+.button[data-kind="icon"][aria-pressed="true"] {
+  background: var(--color-tertiary);         /* Claude: stronger than the pointer's */
+  color: var(--button-on-accent, var(--color-foreground));
+}
+
+/* The inner ring stands on that fill, so where the fill needs words of its own the ring takes their colour. */
+.button:is([data-kind="icon"], [data-kind="plain"]):not([aria-disabled="true"]):is(:is(:hover, .is-hover), [aria-expanded="true"]):is(:focus-visible, .is-focus),
+.button[data-kind="icon"][aria-pressed="true"]:not([aria-disabled="true"]):is(:focus-visible, .is-focus) {
+  outline-color: var(--button-on-accent, var(--color-ring));
+  outline-offset: var(--button-on-accent-ring, -2px);
+}
+
+/* The main button's fill and edge are layers behind its words, so each can be let through by a share without a mixed colour. */
+.button[data-kind="main"],
+.button[data-kind="main"]:is(:hover, .is-hover) {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  background: none;
+  color: var(--button-main-words, var(--color-primary-foreground));
+}
+
+.button[data-kind="main"]::before,
+.button[data-kind="main"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+}
+
+.button[data-kind="main"]::before {
+  background: var(--button-main, var(--color-primary));
+}
+
+.button[data-kind="main"]::after {
+  border-color: var(--button-main-edge, transparent);
+  opacity: var(--button-main-edge-share, 1);
+}
+
+.button[data-kind="main"]:is(:is(:hover, .is-hover), [aria-expanded="true"])::before {
+  background: var(--button-main-hover, var(--button-main, var(--color-primary)));
+  opacity: var(--button-main-hover-share, .9);
+}
+
+.button[data-kind="main"]:is(:is(:hover, .is-hover), [aria-expanded="true"])::after {
+  border-color: var(--button-main-hover-edge, transparent);
+  opacity: 1;
+}
+
+.button[data-kind="main"]:active::before {
+  opacity: var(--button-main-pressed-share, var(--button-main-hover-share, .9));
+}
+
+/* Off comes last, so that no pointer, press or kind lights it up. A main button that is off is a page's button that is off. */
+.button[aria-disabled="true"],
+.button[aria-disabled="true"]:is(:hover, .is-hover) {
+  border-color: var(--button-off-edge, var(--color-border-control-hover));
+  background: var(--color-card);
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"]:is([data-kind="quiet"], [data-kind="add"]),
+.button[aria-disabled="true"]:is([data-kind="quiet"], [data-kind="add"]):is(:hover, .is-hover) {
+  border-color: var(--button-off-edge, transparent);
+}
+
+.button[aria-disabled="true"]:is([data-kind="icon"], [data-kind="add"], [data-kind="plain"]),
+.button[aria-disabled="true"]:is([data-kind="icon"], [data-kind="add"], [data-kind="plain"]):is(:hover, .is-hover) {
+  background: none;
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"][data-kind="quiet"],
+.button[aria-disabled="true"][data-kind="quiet"]:is(:hover, .is-hover) {
+  background: var(--color-muted);
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"][data-kind="main"],
+.button[aria-disabled="true"][data-kind="main"]:is(:hover, .is-hover) {
+  border-color: var(--button-off-edge, var(--color-border-control-hover));
+  background: var(--color-card);
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"][data-kind="main"]::before,
+.button[aria-disabled="true"][data-kind="main"]::after {
+  content: none;
+}
+
+.button[aria-disabled="true"] svg {
+  opacity: var(--button-off-icon-share, .5); /* F0 */
+}
+
+/* The split button: the box holds the edge, so each half is 2 less high and its corners are 1 less round. */
+.button-split {
+  box-sizing: border-box;
+  display: inline-flex;
+  height: 28px;                              /* F0 */
+  border: 1px solid var(--color-border);
+  border-radius: var(--button-corner, 8px);
+}
+
+.button-split > .button {
+  height: 26px;
+  border-radius: 0;
+}
+
+.button-split > .button:first-child {
+  border-start-start-radius: calc(var(--button-corner, 8px) - 1px);
+  border-end-start-radius: calc(var(--button-corner, 8px) - 1px);
+}
+
+.button-split > .button + .button {
+  width: 27px;                               /* F0, with the line */
+  padding: 0;
+  border-inline-start: 1px solid var(--color-border);
+  border-start-end-radius: calc(var(--button-corner, 8px) - 1px);
+  border-end-end-radius: calc(var(--button-corner, 8px) - 1px);
+}
+
+/* Both halves off: the box and the line between them are off too. */
+.button-split:not(:has(> .button:not([aria-disabled="true"]))),
+.button-split > .button[aria-disabled="true"] + .button[aria-disabled="true"] {
+  border-color: var(--button-off-edge, var(--color-border));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .button::before,
+  .button::after {
+    transition: background-color .1s cubic-bezier(.33, 0, .67, 1), opacity .1s cubic-bezier(.33, 0, .67, 1); /* F0 */
+  }
+}
+
+/* The input box, for a text and for a number, with no script. The box is a <label class="input"> round the browser's own input:
+     <label class="input"><input type="text" inputmode="decimal"><span class="input-unit">mm</span></label>
+     <span class="input-message" id="wrong"></span>
+   The label is what makes a press on the unit or beside the text go to the input, and a screen reader say the unit after the
+   name that another label gives.
+   data-kind="quiet" on the box is Claude's own, for settings and for a search: a filled ground, and no edge until the pointer or
+   the focus comes. Without it the box has the content's edge.
+   What the input says of itself decides the rest:
+   inputmode="decimal"   a number: at the right, its digits of one width. Never type="number", which changes with the wheel and
+                         hides a text it cannot read
+   dir="auto"            a text: it starts at the side its own first letter starts from
+   aria-invalid="true"   wrong. The message under the box has a sign and the reason, and the input names it in aria-describedby.
+                         When the value is right again the message is empty, and takes no room
+   readonly              to be read and copied
+   aria-disabled="true"  off, with readonly beside it: it keeps the focus, so its reason, in aria-description, is heard
+   A text that is cut has a scrollWidth over its clientWidth.
+   Sizes are the content's floor in Xadd-in issue 1969 ("input box in content"), or name their source.
+   A page may set: --input-height (28 in a table), --input-corner, --input-ring (0 where the page draws its own),
+   --input-unit-width, so that the numbers of a column end at one place, and the names looks/input.css gives. */
+.input {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;                                  /* as in the button */
+  height: var(--input-height, 30px);
+  padding: 0 8px;
+  border: 1px solid var(--input-edge, var(--color-input));
+  border-radius: var(--input-corner, 8px);
+  background: var(--color-field);
+  color: var(--color-foreground);
+  font-size: 13px;
+  line-height: 20px;                         /* the page's own */
+  cursor: text;
+}
+
+.input > input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;                   /* the browser takes it off while the caret is inside */
+}
+
+.input > input[inputmode="decimal"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.input > input::placeholder {
+  color: var(--color-tertiary-foreground);
+  opacity: 1;
+}
+
+.input-unit {
+  flex: none;
+  min-width: var(--input-unit-width, 0);
+  color: var(--color-muted-foreground);
+  user-select: none;
+}
+
+.input[data-kind="quiet"] {
+  border-color: var(--input-quiet-edge, transparent);
+  background: var(--color-muted);            /* Claude's window: its search box, 2026-12-26 */
+}
+
+/* The other kind's grey is too faint on this ground. */
+.input[data-kind="quiet"] > input::placeholder {
+  color: var(--color-muted-foreground);
+}
+
+.input:is(:is(:hover, .is-hover), :is(:focus-within, .is-focus)) {
+  border-color: var(--input-hover-edge, var(--color-border-control-hover));
+}
+
+.input:is(:focus-within, .is-focus) {
+  outline: var(--input-ring, 1px) solid var(--color-ring);   /* as the button */
+  outline-offset: 2px;
+}
+
+.input:has(> input:read-only),
+.input[data-kind="quiet"]:has(> input:read-only) {
+  border-color: var(--color-border);
+  background: none;
+}
+
+.input:has(> input[aria-disabled="true"]) {
+  border-color: var(--input-off-edge, var(--input-edge, var(--color-input)));
+  background: var(--color-field);
+  cursor: default;
+}
+
+.input[data-kind="quiet"]:has(> input[aria-disabled="true"]) {
+  border-color: var(--input-off-edge, var(--input-quiet-edge, transparent));
+  background: var(--color-muted);
+}
+
+.input:has(> input[aria-disabled="true"]) > * {
+  color: var(--input-off-words, var(--color-tertiary-foreground));
+  cursor: default;
+}
+
+.input > input[aria-disabled="true"]::placeholder,
+.input[data-kind="quiet"] > input[aria-disabled="true"]::placeholder {
+  color: var(--input-off-words, var(--color-tertiary-foreground));
+}
+
+/* Wrong comes last: neither the pointer nor the focus takes its edge away. The second line of a thicker edge lies inside, so the
+   text does not move. */
+.input:has(> input[aria-invalid="true"]),
+.input[data-kind="quiet"]:has(> input[aria-invalid="true"]) {
+  border-color: var(--input-wrong-edge, var(--color-border-destructive));
+  box-shadow: inset 0 0 0 calc(var(--input-wrong-width, 1px) - 1px) var(--input-wrong-edge, var(--color-border-destructive));
+}
+
+.input-message {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--color-destructive-600);
+  font-size: 12px;                           /* the menu's small words, issue 2103 */
+  line-height: 16px;
+}
+
+.input-message:empty {
+  display: none;
+}
+
+.input-message svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* The list of choices that list.js opens at an input box or a button: a <div class="list">, named by aria-label, which the script
+   fills with a .list-rows and its rows. data-current is the row that Enter would take, and data-keys says that the keyboard moved
+   last, which is when that row has a ring. aria-selected="true" is the chosen row, which has a check at its end.
+   The box and its rows are the menu's of Xadd-in issue 2103; other sizes name their source.
+   A page may set: --button-corner; and the names looks/list.css gives. */
+.list {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100vw - 16px);             /* 8 from each edge of the window */
+  margin: 0;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--button-corner, 8px) + 4px);
+  background: var(--color-popover);
+  color: var(--color-foreground);
+  box-shadow: 0 8px 24px var(--list-shadow, transparent);
+}
+
+.list:popover-open {
+  display: flex;
+}
+
+/* Not on the page before it is opened, also before its script has run. */
+.list:not(:popover-open) {
+  display: none;
+}
+
+.list-rows {
+  position: relative;
+  min-height: 0;
+  max-height: 224px;                         /* 8 rows, as Windows' own lists */
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+}
+
+/* Not for a hidden row: the list hides what a search leaves out. */
+.list-rows > :not([hidden]) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 24px;                                 /* as before a menu's shortcut */
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--button-corner, 8px);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.list-rows > * > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+/* The check: the two legs of Lucide's at 16 px, as two edges of a box that is turned. */
+.list-rows > [aria-selected="true"]::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 5.5px;
+  height: 11px;
+  margin: -4px 4px 0 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.list-rows > [data-fades] {
+  mask-image: var(--list-fade, linear-gradient(currentColor, transparent)); /* Claude's window, 2026-12-26 */
+}
+
+.list-rows > [data-current] {
+  background: var(--color-accent);
+  color: var(--list-on-accent, var(--color-foreground));
+}
+
+/* The fill alone is under 1.2:1 on the list, so the keyboard's row has a ring too. */
+.list[data-keys] [data-current] {
+  outline: 2px solid var(--list-on-accent, var(--color-ring));
+  outline-offset: var(--list-on-accent-ring, -2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .list:popover-open {
+    animation: list-in var(--list-time, .4s) var(--list-curve, cubic-bezier(0, 0, 0, 1)); /* Clay: Fluent 2, as the menu */
+  }
+
+  .list[data-side="over"] {
+    --list-from: 10px;
+  }
+}
+
+@keyframes list-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--list-from, -10px));
+  }
+}
+
+/* The drop-down list's two forms, which dropdown.js puts a list on. Both start from another control and add only a chevron, which is
+   any SVG drawn in currentColor:
+     <button class="button dropdown"><span dir="auto">the value</span><svg/></button>, with the button's own kinds: none has an edge, "quiet"
+       is a filled ground for a form, and "plain" is the value and the chevron alone, at the end of a settings row. As the input box
+       it takes aria-invalid="true", and aria-readonly="true"
+     <label class="input dropdown-box"><input><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg/></button></label>
+   The search box and the note of a long list stand in the list's own box. Sizes name their source.
+   This file comes after button.css and input.css. A page may set what the button, the input box and the list let it set. */
+.dropdown {
+  justify-content: space-between;
+  padding: 0 8px;                            /* as the input box */
+}
+
+.dropdown > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+.dropdown[aria-readonly="true"] {
+  /* Nothing lights it up, so its ring and its words never stand on the pointer's fill. */
+  --button-on-accent: initial;
+  --button-on-accent-ring: initial;
+}
+
+.dropdown[aria-readonly="true"],
+.dropdown[aria-readonly="true"]:is(:hover, .is-hover) {
+  border-color: var(--color-border);
+  background: none;
+  color: var(--color-foreground);
+}
+
+.dropdown[aria-invalid="true"],
+.dropdown[aria-invalid="true"]:is(:hover, .is-hover) {
+  border: 1px solid var(--input-wrong-edge, var(--color-border-destructive)); /* the plain kind has no edge of its own */
+  box-shadow: inset 0 0 0 calc(var(--input-wrong-width, 1px) - 1px) var(--input-wrong-edge, var(--color-border-destructive));
+}
+
+.dropdown-box {
+  padding-inline-end: 0;
+}
+
+.dropdown-chevron {
+  flex: none;
+  display: grid;
+  place-content: center;
+  align-self: stretch;
+  width: 28px;                               /* Xadd-in issue 2115, rule 3 */
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: default;
+}
+
+.dropdown-chevron svg {
+  width: 16px;                               /* as in the button */
+  height: 16px;
+}
+
+.list-search {
+  flex: none;
+  margin-bottom: 5px;                        /* the list's own padding */
+}
+
+.list-search[hidden],
+.list-note[hidden] {
+  display: none;
+}
+
+/* A screen reader hears how many rows are left; on the screen they are seen, and only their absence needs words. */
+.list-note:not([data-none]) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.list-note[data-none] {
+  flex: none;
+  padding: 4px 10px;                         /* a row's */
+  color: var(--color-tertiary-foreground);
+}
+
+/* What the two looks and a Windows contrast theme draw in a way of their own, as variables for the controls. The window's theme
+   message puts Oxygen's id of the look on the document: clay.light, clay.dark, supabase.light, supabase.dark (Mint) or contrast.
+   The main button is the drawn frame's of 2026-12-26 (issue 1969): Clay's orange with near-black words, and Supabase's green. */
+.panel {
+  --button-corner: 8px;                      /* Clay: Claude's window, measured 2026-12-26 */
+  --button-main: var(--color-primary);
+  --button-main-words: var(--color-brand-fill-foreground);
+  --button-main-hover-share: .9;
+}
+
+.panel[data-theme="clay.light"] {
+  --button-main-pressed-share: .8;
+}
+
+.panel[data-theme^="supabase."] {
+  --button-corner: 6px;                      /* Mint: Supabase's */
+  --button-main-words: var(--color-foreground);
+  --button-main-hover: var(--color-brand-default);
+}
+
+.panel[data-theme="supabase.light"] {
+  --button-main: var(--color-brand-400);
+  --button-main-edge: var(--color-brand-500);
+  --button-main-edge-share: .75;
+  --button-main-hover-share: .8;
+  --button-main-hover-edge: var(--color-brand-600);
+}
+
+.panel[data-theme="supabase.dark"] {
+  --button-main: var(--color-brand-500);
+  --button-main-edge: var(--color-brand-default);
+  --button-main-edge-share: .3;
+  --button-main-hover-share: .5;
+  --button-main-hover-edge: var(--color-brand-default);
+}
+
+/* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). A plate is the ground itself there, so an
+   edge is what shows a button. */
+
+
+/* What the looks and a Windows contrast theme draw in a way of their own, for controls/input.css. The window's theme message puts
+   the look's id on the document, as looks.css says. */
+.panel {
+  --input-corner: 8px;                       /* Clay: Claude's window, measured 2026-12-26 */
+}
+
+.panel[data-theme^="supabase."] {
+  --input-corner: 6px;                       /* Mint: Supabase's */
+  /* Its border-destructive is 1.6:1 on the page in light and 1.8:1 in dark, and an edge that says "wrong" needs 3:1. */
+  --input-wrong-edge: var(--color-destructive-600);
+  --input-quiet-edge: var(--color-border);   /* its filled ground can hardly be seen by itself: issue 2114 */
+}
+
+/* In Clay dark the role input is 2.9:1 on the box (issue 1698's measure). */
+.panel[data-theme$=".dark"] {
+  --input-edge: var(--color-border-control-hover);
+}
+
+/* Windows promises these names only, and keeps GrayText for what is off (issue 2015). There every edge has one colour, so a wrong
+   box is told by a thicker one. */
+
+
+/* What the two looks and a Windows contrast theme draw in a list in a way of their own. The names of the looks are looks.css's. */
+.panel {
+  --list-shadow: var(--window-shadow);       /* no pack has it: the window sends it with the theme */
+}
+
+.panel[data-theme^="supabase."] {
+  --list-time: .3s;                          /* Supabase's animations.css */
+  --list-curve: cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Windows promises only this pair (issue 2015). A row that fades would be read there with less contrast than the user asked for. */
+
+
+#night {
+  --button-on-accent: #2b2b2b;
+  --button-on-accent-ring: -4px;             /* at -2 it melts into the ground around the fill */
+  --button-off-words: #a6a6a6;
+  --button-off-icon-share: 1;
+  --button-off-edge: #a6a6a6;
+  --button-edge: var(--color-border);
+  --button-quiet-edge: var(--color-border);
+  --button-hover-edge: var(--color-border-control-hover);
+  --button-main-edge: var(--color-border);
+  --button-main-hover-edge: var(--color-border-control-hover);
+  --button-main-hover-share: 1;
+}
+#night {
+  --input-edge: #ffffff;
+  --input-hover-edge: #ffffff;
+  --input-quiet-edge: #ffffff;
+  --input-wrong-edge: #ffffff;
+  --input-wrong-width: 2px;
+  --input-off-edge: #a6a6a6;
+  --input-off-words: #a6a6a6;
+}
+#night {
+  --list-on-accent: #2b2b2b;
+  --list-on-accent-ring: -4px;               /* at -2 it melts into the ground round the row */
+  --list-fade: none;
+}
+#desert {
+  --button-on-accent: #fff5e3;
+  --button-on-accent-ring: -4px;             /* at -2 it melts into the ground around the fill */
+  --button-off-words: #676767;
+  --button-off-icon-share: 1;
+  --button-off-edge: #676767;
+  --button-edge: var(--color-border);
+  --button-quiet-edge: var(--color-border);
+  --button-hover-edge: var(--color-border-control-hover);
+  --button-main-edge: var(--color-border);
+  --button-main-hover-edge: var(--color-border-control-hover);
+  --button-main-hover-share: 1;
+}
+#desert {
+  --input-edge: #3d3d3d;
+  --input-hover-edge: #3d3d3d;
+  --input-quiet-edge: #3d3d3d;
+  --input-wrong-edge: #3d3d3d;
+  --input-wrong-width: 2px;
+  --input-off-edge: #676767;
+  --input-off-words: #676767;
+}
+#desert {
+  --list-on-accent: #fff5e3;
+  --list-on-accent-ring: -4px;               /* at -2 it melts into the ground round the row */
+  --list-fade: none;
+}
+#clay-light { --color-background:#faf9f5;--color-foreground:#141413;--color-foreground-contrast:#ffffff;--color-card:#ffffff;--color-popover:#ffffff;--color-secondary:#ffffff;--color-tertiary:#1f1e1d14;--color-muted:#1f1e1d0d;--color-accent:#1f1e1d0d;--color-muted-foreground:#3d3d3a;--color-tertiary-foreground:#73726c;--color-primary:#d97757;--color-primary-foreground:#141413;--color-field:#ffffff;--color-control-raised:#ffffff;--color-warning:#5a4815;--color-destructive:#7f2c28;--color-info:#3266ad;--color-success:#265b19;--color-warning-foreground:#ffffff;--color-destructive-foreground:#ffffff;--color-info-foreground:#ffffff;--color-border-destructive:#a73d39;--color-border-warning:#805c1f;--color-border-info:#4682d5;--color-border-brand:#d97757;--color-border:#1f1e1d26;--color-input:#1f1e1d80;--color-border-control-hover:#73726c;--color-ring:#141413b2;--color-brand-link:#ae5630;--color-brand-default:#d97757;--color-brand-600:#141413;--color-brand-fill-foreground:#141413;--color-brand-fill-icon:#141413;--color-brand-500:#d97757;--color-brand-400:#d97757;--color-brand-300:#d97757;--color-brand-200:#d97757;--color-warning-600:#5a4815;--color-warning-500:#805c1f;--color-warning-400:#f6eedf;--color-warning-300:#f6eedf;--color-warning-200:#f6eedf;--color-destructive-default:#a73d39;--color-destructive-600:#7f2c28;--color-destructive-500:#a73d39;--color-destructive-400:#f7ecec;--color-destructive-300:#f7ecec;--color-destructive-200:#f7ecec;--drawing-alignment:#1f5fbf;--drawing-annotation:#2b2b2b;--drawing-bar:#b4441b;--drawing-bar-1:#b4441b;--drawing-bar-2:#1f7a4d;--drawing-bar-3:#6b3fa0;--drawing-bar-4:#8a5a00;--drawing-concrete:#938e81;--drawing-lap:#1f5fbf;--drawing-ring:#0e7c86;--drawing-section-cut:#111820;--drawing-spiral:#c2185b;--drawing-structure:#2b2b2b;--drawing-concrete-area:#938e81;--drawing-paper:#faf9f5;--drawing-ink:#141413;--drawing-selection:#ae5630;--drawing-focus:#141413b2;; color-scheme: light; }
+#clay-dark { --color-background:#262624;--color-foreground:#faf9f5;--color-foreground-contrast:#141413;--color-card:#30302e;--color-popover:#30302e;--color-secondary:#30302e;--color-tertiary:#faf9f51c;--color-muted:#faf9f50f;--color-accent:#faf9f50f;--color-muted-foreground:#c2c0b6;--color-tertiary-foreground:#9c9a92;--color-primary:#d97757;--color-primary-foreground:#141413;--color-field:#30302e;--color-control-raised:#30302e;--color-warning:#d1a041;--color-destructive:#ee8884;--color-info:#80aadd;--color-success:#7ab948;--color-warning-foreground:#141413;--color-destructive-foreground:#141413;--color-info-foreground:#141413;--color-border-destructive:#cd5c58;--color-border-warning:#a87829;--color-border-info:#4682d5;--color-border-brand:#d97757;--color-border:#dedcd126;--color-input:#dedcd166;--color-border-control-hover:#9c9a92;--color-ring:#faf9f5b2;--color-brand-link:#d97757;--color-brand-default:#d97757;--color-brand-600:#faf9f5;--color-brand-fill-foreground:#141413;--color-brand-fill-icon:#141413;--color-brand-500:#d97757;--color-brand-400:#d97757;--color-brand-300:#d97757;--color-brand-200:#d97757;--color-warning-600:#d1a041;--color-warning-500:#a87829;--color-warning-400:#483a0f;--color-warning-300:#483a0f;--color-warning-200:#483a0f;--color-destructive-default:#cd5c58;--color-destructive-600:#ee8884;--color-destructive-500:#cd5c58;--color-destructive-400:#602a28;--color-destructive-300:#602a28;--color-destructive-200:#602a28;--drawing-alignment:#256edc;--drawing-bar:#c34a1d;--drawing-bar-1:#c34a1d;--drawing-bar-2:#218151;--drawing-bar-3:#885cbf;--drawing-bar-4:#9c6600;--drawing-concrete:#a8a398;--drawing-lap:#256edc;--drawing-ring:#0e7d87;--drawing-spiral:#d91b66;--drawing-concrete-area:#000000;--drawing-annotation:#faf9f5;--drawing-section-cut:#faf9f5;--drawing-structure:#faf9f5;--drawing-paper:#262624;--drawing-ink:#faf9f5;--drawing-selection:#d97757;--drawing-focus:#faf9f5b2;; color-scheme: dark; }
+#mint-light { --color-background:#fdfdfd;--color-foreground:#030303;--color-foreground-contrast:#fdfdfd;--color-card:#ffffff;--color-popover:#ffffff;--color-secondary:#ffffff;--color-tertiary:#0303030e;--color-muted:#03030307;--color-accent:#0303030a;--color-muted-foreground:#464646;--color-tertiary-foreground:#696969;--color-primary:#45cd8e;--color-primary-foreground:#030303;--color-field:#00000004;--color-control-raised:#ffffff04;--color-warning:#c08100;--color-destructive:#ab413e;--color-info:#6c5eba;--color-success:#0a844e;--color-warning-foreground:#080503;--color-destructive-foreground:#fff9f8;--color-info-foreground:#fbfbff;--color-border-destructive:#ab413e4c;--color-border-warning:#ca8a104c;--color-border-info:#6c5eba4c;--color-border-brand:#45cd8e4c;--color-border:#03030315;--color-input:#03030380;--color-border-control-hover:#696969;--color-ring:#0a844e;--color-brand-link:#0a844e;--color-brand-default:#3fcf8e;--color-brand-600:#097c4f;--color-brand-fill-foreground:#030303;--color-brand-fill-icon:#097c4f;--color-brand-500:#16b674;--color-brand-400:#72e3ad;--color-brand-300:#a9f1ca;--color-brand-200:#d3f8e4;--color-warning-600:#d97a18;--color-warning-500:#f3ba63;--color-warning-400:#ffe3a2;--color-warning-300:#fff4d5;--color-warning-200:#fefbf5;--color-destructive-default:#e54d2e;--color-destructive-600:#ca3214;--color-destructive-500:#f3b0a2;--color-destructive-400:#fdd8d3;--color-destructive-300:#fff0ee;--color-destructive-200:#fffcfc;--drawing-alignment:#1f5fbf;--drawing-annotation:#2b2b2b;--drawing-bar:#b4441b;--drawing-bar-1:#b4441b;--drawing-bar-2:#1f7a4d;--drawing-bar-3:#6b3fa0;--drawing-bar-4:#8a5a00;--drawing-concrete:#938e81;--drawing-lap:#1f5fbf;--drawing-ring:#0e7c86;--drawing-section-cut:#111820;--drawing-spiral:#c2185b;--drawing-structure:#2b2b2b;--drawing-concrete-area:#938e81;--drawing-paper:#fdfdfd;--drawing-ink:#030303;--drawing-selection:#0a844e;--drawing-focus:#0a844e;; color-scheme: light; }
+#mint-dark { --color-background:#131413;--color-foreground:#edefee;--color-foreground-contrast:#131413;--color-card:#181a19;--color-popover:#1b1d1c;--color-secondary:#1e201f;--color-tertiary:#edefee11;--color-muted:#edefee08;--color-accent:#edefee0d;--color-muted-foreground:#bcbdbc;--color-tertiary-foreground:#989a99;--color-primary:#45cd8e;--color-primary-foreground:#131413;--color-field:#0000001f;--color-control-raised:#ffffff05;--color-warning:#f2af48;--color-destructive:#fa8880;--color-info:#9b8ff0;--color-success:#00c573;--color-warning-foreground:#080503;--color-destructive-foreground:#090504;--color-info-foreground:#060509;--color-border-destructive:#fa88804c;--color-border-warning:#f2af484c;--color-border-info:#9b8ff04c;--color-border-brand:#45cd8e4c;--color-border:#eeefee13;--color-input:#eeefee66;--color-border-control-hover:#989a99;--color-ring:#00c573;--color-brand-link:#00c573;--color-brand-default:#3ecf8e;--color-brand-600:#85e0ba;--color-brand-fill-foreground:#edefee;--color-brand-fill-icon:#85e0ba;--color-brand-500:#006239;--color-brand-400:#00311d;--color-brand-300:#002918;--color-brand-200:#000a07;--color-warning-600:#db8e00;--color-warning-500:#693f05;--color-warning-400:#4a2900;--color-warning-300:#341c00;--color-warning-200:#291900;--color-destructive-default:#e54d2e;--color-destructive-600:#f16a50;--color-destructive-500:#7f2315;--color-destructive-400:#541c15;--color-destructive-300:#3b1813;--color-destructive-200:#1d1412;--drawing-alignment:#256edc;--drawing-bar:#c34a1d;--drawing-bar-1:#c34a1d;--drawing-bar-2:#218151;--drawing-bar-3:#885cbf;--drawing-bar-4:#9c6600;--drawing-concrete:#a8a398;--drawing-lap:#256edc;--drawing-ring:#0e7d87;--drawing-spiral:#d91b66;--drawing-concrete-area:#000000;--drawing-annotation:#edefee;--drawing-section-cut:#edefee;--drawing-structure:#edefee;--drawing-paper:#131413;--drawing-ink:#edefee;--drawing-selection:#00c573;--drawing-focus:#00c573;; color-scheme: dark; }
+#night { --color-background:#000000;--color-card:#000000;--color-popover:#000000;--color-secondary:#000000;--color-field:#000000;--color-control-raised:#000000;--color-muted:#000000;--color-brand-300:#000000;--color-brand-200:#000000;--color-warning-400:#000000;--color-warning-300:#000000;--color-warning-200:#000000;--color-destructive-400:#000000;--color-destructive-300:#000000;--color-destructive-200:#000000;--color-foreground-contrast:#000000;--color-warning-foreground:#000000;--color-destructive-foreground:#000000;--color-info-foreground:#000000;--color-foreground:#ffffff;--color-muted-foreground:#ffffff;--color-tertiary-foreground:#ffffff;--color-warning:#ffffff;--color-warning-600:#ffffff;--color-warning-500:#ffffff;--color-destructive:#ffffff;--color-destructive-default:#ffffff;--color-destructive-600:#ffffff;--color-destructive-500:#ffffff;--color-info:#ffffff;--color-success:#ffffff;--color-border:#ffffff;--color-border-brand:#ffffff;--color-border-destructive:#ffffff;--color-border-info:#ffffff;--color-border-warning:#ffffff;--color-input:#ffffff;--color-ring:#ffffff;--color-accent:#d6b4fd;--color-tertiary:#d6b4fd;--color-border-control-hover:#d6b4fd;--color-primary:undefined;--color-brand-500:undefined;--color-brand-400:undefined;--color-primary-foreground:undefined;--color-brand-fill-foreground:undefined;--color-brand-fill-icon:undefined;--color-brand-link:#8080ff;--color-brand-default:#8080ff;--color-brand-600:#8080ff; color-scheme: dark; }
+#desert { --color-background:#fffaef;--color-card:#fffaef;--color-popover:#fffaef;--color-secondary:#fffaef;--color-field:#fffaef;--color-control-raised:#fffaef;--color-muted:#fffaef;--color-brand-300:#fffaef;--color-brand-200:#fffaef;--color-warning-400:#fffaef;--color-warning-300:#fffaef;--color-warning-200:#fffaef;--color-destructive-400:#fffaef;--color-destructive-300:#fffaef;--color-destructive-200:#fffaef;--color-foreground-contrast:#fffaef;--color-warning-foreground:#fffaef;--color-destructive-foreground:#fffaef;--color-info-foreground:#fffaef;--color-foreground:#3d3d3d;--color-muted-foreground:#3d3d3d;--color-tertiary-foreground:#3d3d3d;--color-warning:#3d3d3d;--color-warning-600:#3d3d3d;--color-warning-500:#3d3d3d;--color-destructive:#3d3d3d;--color-destructive-default:#3d3d3d;--color-destructive-600:#3d3d3d;--color-destructive-500:#3d3d3d;--color-info:#3d3d3d;--color-success:#3d3d3d;--color-border:#3d3d3d;--color-border-brand:#3d3d3d;--color-border-destructive:#3d3d3d;--color-border-info:#3d3d3d;--color-border-warning:#3d3d3d;--color-input:#3d3d3d;--color-ring:#3d3d3d;--color-accent:#903909;--color-tertiary:#903909;--color-border-control-hover:#903909;--color-primary:undefined;--color-brand-500:undefined;--color-brand-400:undefined;--color-primary-foreground:undefined;--color-brand-fill-foreground:undefined;--color-brand-fill-icon:undefined;--color-brand-link:#1c5e75;--color-brand-default:#1c5e75;--color-brand-600:#1c5e75; color-scheme: light; }
+</style>
+<main>
+<h1>القايمة المنسدلة</h1>
+<p>كل حالات القايمة في الشكلين، فاتح وداكن، وفي نمطين من التباين العالي في Windows. القوايم شغالة: افتحها بالمؤشر أو بـ F4 والأسهم، واكتب عشان تدور.</p>
+<div class="panels"><section><h2>Clay فاتح</h2><div class="panel" id="clay-light" data-theme="clay.light"><div class="row" data-form='{"id":"d0","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مقفولة</span><span class="field "><span class="label" id="d0-name">Pile type</span><button class="button dropdown " id="d0"  aria-labelledby="d0-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d0-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d1","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">المؤشر عليها</span><span class="field "><span class="label" id="d1-name">Pile type</span><button class="button dropdown is-hover" id="d1"  aria-labelledby="d1-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d1-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d2","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">عليها لوحة المفاتيح</span><span class="field "><span class="label" id="d2-name">Pile type</span><button class="button dropdown is-focus" id="d2"  aria-labelledby="d2-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d2-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d3","texts":["System","Light","Dark"],"value":"System","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لصف في الإعدادات</span><span class="field plain"><span class="label" id="d3-name">Theme</span><button class="button dropdown " id="d3" data-kind="plain" aria-labelledby="d3-name" ><span dir="auto">System</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d3-list" aria-label="Theme"></div></span></div><div class="row" data-form='{"id":"d4","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لخانات الإدخال</span><span class="field quiet"><span class="label" id="d4-name">Pile type</span><button class="button dropdown " id="d4" data-kind="quiet" aria-labelledby="d4-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d4-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d5","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مش متاحة، والسبب بيتقري</span><span class="field "><span class="label" id="d5-name">Pile type</span><button class="button dropdown " id="d5"  aria-labelledby="d5-name" aria-disabled="true" aria-description="Add a pile first."><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d5-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d6","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">للقراءة بس</span><span class="field "><span class="label" id="d6-name">Pile type</span><button class="button dropdown " id="d6"  aria-labelledby="d6-name" aria-readonly="true"><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d6-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d7","texts":["Bored","Auger","Barrette"],"value":"Driven","open":false,"type":"","box":false,"up":false}'><span class="says">قيمة مش في القايمة</span><span class="field "><span class="label" id="d7-name">Pile type</span><button class="button dropdown " id="d7"  aria-labelledby="d7-name" aria-invalid="true"><span dir="auto">Driven</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d7-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d8","texts":["Bored","Auger","Barrette"],"value":"Auger","open":true,"type":"","box":false,"up":false}'><span class="says">مفتوحة، وعلامة الصح على المختار</span><span class="field "><span class="label" id="d8-name">Pile type</span><button class="button dropdown " id="d8"  aria-labelledby="d8-name" ><span dir="auto">Auger</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d8-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d9","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"","box":false,"up":false}'><span class="says">قايمة طويلة: بحث فوقها وآخر صف بيبهت</span><span class="field "><span class="label" id="d9-name">Pile cap</span><button class="button dropdown " id="d9"  aria-labelledby="d9-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d9-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d10","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"C-0","box":false,"up":false}'><span class="says">بحث عن 0</span><span class="field "><span class="label" id="d10-name">Pile cap</span><button class="button dropdown " id="d10"  aria-labelledby="d10-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d10-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d11","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"zz","box":false,"up":false}'><span class="says">مفيش نتيجة (جملة جديدة)</span><span class="field "><span class="label" id="d11-name">Pile cap</span><button class="button dropdown " id="d11"  aria-labelledby="d11-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d11-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d12","texts":["Bored","Auger","Barrette"],"value":"Bored","open":true,"type":"","box":false,"up":true}'><span class="says">مفيش مكان تحتها: بتفتح لفوق</span><span class="field "><span class="label" id="d12-name">Pile type</span><button class="button dropdown " id="d12"  aria-labelledby="d12-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d12-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d13","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":true,"up":false}'><span class="says">خانة في جدول: بتكتب أو تختار</span><span class="field "><label for="d13">Pile type</label><label class="input dropdown-box "><input id="d13" type="text" dir="auto" value="Bored"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d13-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d14","texts":["Bored","Auger","Barrette"],"value":"Aug","open":true,"type":"","box":true,"up":false}'><span class="says">نفسها مفتوحة، والكلام بيفضل زي ما اتكتب</span><span class="field "><label for="d14">Pile type</label><label class="input dropdown-box "><input id="d14" type="text" dir="auto" value="Aug"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d14-list" aria-label="Pile type"></div></span></div></div></section><section><h2>Clay داكن</h2><div class="panel" id="clay-dark" data-theme="clay.dark"><div class="row" data-form='{"id":"d15","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مقفولة</span><span class="field "><span class="label" id="d15-name">Pile type</span><button class="button dropdown " id="d15"  aria-labelledby="d15-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d15-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d16","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">المؤشر عليها</span><span class="field "><span class="label" id="d16-name">Pile type</span><button class="button dropdown is-hover" id="d16"  aria-labelledby="d16-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d16-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d17","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">عليها لوحة المفاتيح</span><span class="field "><span class="label" id="d17-name">Pile type</span><button class="button dropdown is-focus" id="d17"  aria-labelledby="d17-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d17-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d18","texts":["System","Light","Dark"],"value":"System","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لصف في الإعدادات</span><span class="field plain"><span class="label" id="d18-name">Theme</span><button class="button dropdown " id="d18" data-kind="plain" aria-labelledby="d18-name" ><span dir="auto">System</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d18-list" aria-label="Theme"></div></span></div><div class="row" data-form='{"id":"d19","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لخانات الإدخال</span><span class="field quiet"><span class="label" id="d19-name">Pile type</span><button class="button dropdown " id="d19" data-kind="quiet" aria-labelledby="d19-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d19-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d20","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مش متاحة، والسبب بيتقري</span><span class="field "><span class="label" id="d20-name">Pile type</span><button class="button dropdown " id="d20"  aria-labelledby="d20-name" aria-disabled="true" aria-description="Add a pile first."><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d20-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d21","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">للقراءة بس</span><span class="field "><span class="label" id="d21-name">Pile type</span><button class="button dropdown " id="d21"  aria-labelledby="d21-name" aria-readonly="true"><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d21-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d22","texts":["Bored","Auger","Barrette"],"value":"Driven","open":false,"type":"","box":false,"up":false}'><span class="says">قيمة مش في القايمة</span><span class="field "><span class="label" id="d22-name">Pile type</span><button class="button dropdown " id="d22"  aria-labelledby="d22-name" aria-invalid="true"><span dir="auto">Driven</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d22-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d23","texts":["Bored","Auger","Barrette"],"value":"Auger","open":true,"type":"","box":false,"up":false}'><span class="says">مفتوحة، وعلامة الصح على المختار</span><span class="field "><span class="label" id="d23-name">Pile type</span><button class="button dropdown " id="d23"  aria-labelledby="d23-name" ><span dir="auto">Auger</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d23-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d24","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"","box":false,"up":false}'><span class="says">قايمة طويلة: بحث فوقها وآخر صف بيبهت</span><span class="field "><span class="label" id="d24-name">Pile cap</span><button class="button dropdown " id="d24"  aria-labelledby="d24-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d24-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d25","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"C-0","box":false,"up":false}'><span class="says">بحث عن 0</span><span class="field "><span class="label" id="d25-name">Pile cap</span><button class="button dropdown " id="d25"  aria-labelledby="d25-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d25-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d26","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"zz","box":false,"up":false}'><span class="says">مفيش نتيجة (جملة جديدة)</span><span class="field "><span class="label" id="d26-name">Pile cap</span><button class="button dropdown " id="d26"  aria-labelledby="d26-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d26-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d27","texts":["Bored","Auger","Barrette"],"value":"Bored","open":true,"type":"","box":false,"up":true}'><span class="says">مفيش مكان تحتها: بتفتح لفوق</span><span class="field "><span class="label" id="d27-name">Pile type</span><button class="button dropdown " id="d27"  aria-labelledby="d27-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d27-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d28","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":true,"up":false}'><span class="says">خانة في جدول: بتكتب أو تختار</span><span class="field "><label for="d28">Pile type</label><label class="input dropdown-box "><input id="d28" type="text" dir="auto" value="Bored"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d28-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d29","texts":["Bored","Auger","Barrette"],"value":"Aug","open":true,"type":"","box":true,"up":false}'><span class="says">نفسها مفتوحة، والكلام بيفضل زي ما اتكتب</span><span class="field "><label for="d29">Pile type</label><label class="input dropdown-box "><input id="d29" type="text" dir="auto" value="Aug"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d29-list" aria-label="Pile type"></div></span></div></div></section><section><h2>Mint فاتح</h2><div class="panel" id="mint-light" data-theme="supabase.light"><div class="row" data-form='{"id":"d30","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مقفولة</span><span class="field "><span class="label" id="d30-name">Pile type</span><button class="button dropdown " id="d30"  aria-labelledby="d30-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d30-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d31","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">المؤشر عليها</span><span class="field "><span class="label" id="d31-name">Pile type</span><button class="button dropdown is-hover" id="d31"  aria-labelledby="d31-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d31-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d32","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">عليها لوحة المفاتيح</span><span class="field "><span class="label" id="d32-name">Pile type</span><button class="button dropdown is-focus" id="d32"  aria-labelledby="d32-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d32-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d33","texts":["System","Light","Dark"],"value":"System","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لصف في الإعدادات</span><span class="field plain"><span class="label" id="d33-name">Theme</span><button class="button dropdown " id="d33" data-kind="plain" aria-labelledby="d33-name" ><span dir="auto">System</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d33-list" aria-label="Theme"></div></span></div><div class="row" data-form='{"id":"d34","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لخانات الإدخال</span><span class="field quiet"><span class="label" id="d34-name">Pile type</span><button class="button dropdown " id="d34" data-kind="quiet" aria-labelledby="d34-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d34-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d35","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مش متاحة، والسبب بيتقري</span><span class="field "><span class="label" id="d35-name">Pile type</span><button class="button dropdown " id="d35"  aria-labelledby="d35-name" aria-disabled="true" aria-description="Add a pile first."><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d35-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d36","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">للقراءة بس</span><span class="field "><span class="label" id="d36-name">Pile type</span><button class="button dropdown " id="d36"  aria-labelledby="d36-name" aria-readonly="true"><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d36-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d37","texts":["Bored","Auger","Barrette"],"value":"Driven","open":false,"type":"","box":false,"up":false}'><span class="says">قيمة مش في القايمة</span><span class="field "><span class="label" id="d37-name">Pile type</span><button class="button dropdown " id="d37"  aria-labelledby="d37-name" aria-invalid="true"><span dir="auto">Driven</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d37-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d38","texts":["Bored","Auger","Barrette"],"value":"Auger","open":true,"type":"","box":false,"up":false}'><span class="says">مفتوحة، وعلامة الصح على المختار</span><span class="field "><span class="label" id="d38-name">Pile type</span><button class="button dropdown " id="d38"  aria-labelledby="d38-name" ><span dir="auto">Auger</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d38-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d39","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"","box":false,"up":false}'><span class="says">قايمة طويلة: بحث فوقها وآخر صف بيبهت</span><span class="field "><span class="label" id="d39-name">Pile cap</span><button class="button dropdown " id="d39"  aria-labelledby="d39-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d39-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d40","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"C-0","box":false,"up":false}'><span class="says">بحث عن 0</span><span class="field "><span class="label" id="d40-name">Pile cap</span><button class="button dropdown " id="d40"  aria-labelledby="d40-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d40-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d41","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"zz","box":false,"up":false}'><span class="says">مفيش نتيجة (جملة جديدة)</span><span class="field "><span class="label" id="d41-name">Pile cap</span><button class="button dropdown " id="d41"  aria-labelledby="d41-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d41-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d42","texts":["Bored","Auger","Barrette"],"value":"Bored","open":true,"type":"","box":false,"up":true}'><span class="says">مفيش مكان تحتها: بتفتح لفوق</span><span class="field "><span class="label" id="d42-name">Pile type</span><button class="button dropdown " id="d42"  aria-labelledby="d42-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d42-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d43","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":true,"up":false}'><span class="says">خانة في جدول: بتكتب أو تختار</span><span class="field "><label for="d43">Pile type</label><label class="input dropdown-box "><input id="d43" type="text" dir="auto" value="Bored"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d43-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d44","texts":["Bored","Auger","Barrette"],"value":"Aug","open":true,"type":"","box":true,"up":false}'><span class="says">نفسها مفتوحة، والكلام بيفضل زي ما اتكتب</span><span class="field "><label for="d44">Pile type</label><label class="input dropdown-box "><input id="d44" type="text" dir="auto" value="Aug"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d44-list" aria-label="Pile type"></div></span></div></div></section><section><h2>Mint داكن</h2><div class="panel" id="mint-dark" data-theme="supabase.dark"><div class="row" data-form='{"id":"d45","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مقفولة</span><span class="field "><span class="label" id="d45-name">Pile type</span><button class="button dropdown " id="d45"  aria-labelledby="d45-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d45-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d46","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">المؤشر عليها</span><span class="field "><span class="label" id="d46-name">Pile type</span><button class="button dropdown is-hover" id="d46"  aria-labelledby="d46-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d46-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d47","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">عليها لوحة المفاتيح</span><span class="field "><span class="label" id="d47-name">Pile type</span><button class="button dropdown is-focus" id="d47"  aria-labelledby="d47-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d47-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d48","texts":["System","Light","Dark"],"value":"System","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لصف في الإعدادات</span><span class="field plain"><span class="label" id="d48-name">Theme</span><button class="button dropdown " id="d48" data-kind="plain" aria-labelledby="d48-name" ><span dir="auto">System</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d48-list" aria-label="Theme"></div></span></div><div class="row" data-form='{"id":"d49","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لخانات الإدخال</span><span class="field quiet"><span class="label" id="d49-name">Pile type</span><button class="button dropdown " id="d49" data-kind="quiet" aria-labelledby="d49-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d49-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d50","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مش متاحة، والسبب بيتقري</span><span class="field "><span class="label" id="d50-name">Pile type</span><button class="button dropdown " id="d50"  aria-labelledby="d50-name" aria-disabled="true" aria-description="Add a pile first."><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d50-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d51","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">للقراءة بس</span><span class="field "><span class="label" id="d51-name">Pile type</span><button class="button dropdown " id="d51"  aria-labelledby="d51-name" aria-readonly="true"><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d51-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d52","texts":["Bored","Auger","Barrette"],"value":"Driven","open":false,"type":"","box":false,"up":false}'><span class="says">قيمة مش في القايمة</span><span class="field "><span class="label" id="d52-name">Pile type</span><button class="button dropdown " id="d52"  aria-labelledby="d52-name" aria-invalid="true"><span dir="auto">Driven</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d52-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d53","texts":["Bored","Auger","Barrette"],"value":"Auger","open":true,"type":"","box":false,"up":false}'><span class="says">مفتوحة، وعلامة الصح على المختار</span><span class="field "><span class="label" id="d53-name">Pile type</span><button class="button dropdown " id="d53"  aria-labelledby="d53-name" ><span dir="auto">Auger</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d53-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d54","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"","box":false,"up":false}'><span class="says">قايمة طويلة: بحث فوقها وآخر صف بيبهت</span><span class="field "><span class="label" id="d54-name">Pile cap</span><button class="button dropdown " id="d54"  aria-labelledby="d54-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d54-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d55","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"C-0","box":false,"up":false}'><span class="says">بحث عن 0</span><span class="field "><span class="label" id="d55-name">Pile cap</span><button class="button dropdown " id="d55"  aria-labelledby="d55-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d55-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d56","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"zz","box":false,"up":false}'><span class="says">مفيش نتيجة (جملة جديدة)</span><span class="field "><span class="label" id="d56-name">Pile cap</span><button class="button dropdown " id="d56"  aria-labelledby="d56-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d56-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d57","texts":["Bored","Auger","Barrette"],"value":"Bored","open":true,"type":"","box":false,"up":true}'><span class="says">مفيش مكان تحتها: بتفتح لفوق</span><span class="field "><span class="label" id="d57-name">Pile type</span><button class="button dropdown " id="d57"  aria-labelledby="d57-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d57-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d58","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":true,"up":false}'><span class="says">خانة في جدول: بتكتب أو تختار</span><span class="field "><label for="d58">Pile type</label><label class="input dropdown-box "><input id="d58" type="text" dir="auto" value="Bored"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d58-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d59","texts":["Bored","Auger","Barrette"],"value":"Aug","open":true,"type":"","box":true,"up":false}'><span class="says">نفسها مفتوحة، والكلام بيفضل زي ما اتكتب</span><span class="field "><label for="d59">Pile type</label><label class="input dropdown-box "><input id="d59" type="text" dir="auto" value="Aug"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d59-list" aria-label="Pile type"></div></span></div></div></section><section><h2>تباين عالٍ: Night sky</h2><div class="panel" id="night" data-theme="contrast"><div class="row" data-form='{"id":"d60","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مقفولة</span><span class="field "><span class="label" id="d60-name">Pile type</span><button class="button dropdown " id="d60"  aria-labelledby="d60-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d60-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d61","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">المؤشر عليها</span><span class="field "><span class="label" id="d61-name">Pile type</span><button class="button dropdown is-hover" id="d61"  aria-labelledby="d61-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d61-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d62","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">عليها لوحة المفاتيح</span><span class="field "><span class="label" id="d62-name">Pile type</span><button class="button dropdown is-focus" id="d62"  aria-labelledby="d62-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d62-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d63","texts":["System","Light","Dark"],"value":"System","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لصف في الإعدادات</span><span class="field plain"><span class="label" id="d63-name">Theme</span><button class="button dropdown " id="d63" data-kind="plain" aria-labelledby="d63-name" ><span dir="auto">System</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d63-list" aria-label="Theme"></div></span></div><div class="row" data-form='{"id":"d64","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لخانات الإدخال</span><span class="field quiet"><span class="label" id="d64-name">Pile type</span><button class="button dropdown " id="d64" data-kind="quiet" aria-labelledby="d64-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d64-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d65","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مش متاحة، والسبب بيتقري</span><span class="field "><span class="label" id="d65-name">Pile type</span><button class="button dropdown " id="d65"  aria-labelledby="d65-name" aria-disabled="true" aria-description="Add a pile first."><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d65-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d66","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">للقراءة بس</span><span class="field "><span class="label" id="d66-name">Pile type</span><button class="button dropdown " id="d66"  aria-labelledby="d66-name" aria-readonly="true"><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d66-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d67","texts":["Bored","Auger","Barrette"],"value":"Driven","open":false,"type":"","box":false,"up":false}'><span class="says">قيمة مش في القايمة</span><span class="field "><span class="label" id="d67-name">Pile type</span><button class="button dropdown " id="d67"  aria-labelledby="d67-name" aria-invalid="true"><span dir="auto">Driven</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d67-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d68","texts":["Bored","Auger","Barrette"],"value":"Auger","open":true,"type":"","box":false,"up":false}'><span class="says">مفتوحة، وعلامة الصح على المختار</span><span class="field "><span class="label" id="d68-name">Pile type</span><button class="button dropdown " id="d68"  aria-labelledby="d68-name" ><span dir="auto">Auger</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d68-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d69","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"","box":false,"up":false}'><span class="says">قايمة طويلة: بحث فوقها وآخر صف بيبهت</span><span class="field "><span class="label" id="d69-name">Pile cap</span><button class="button dropdown " id="d69"  aria-labelledby="d69-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d69-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d70","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"C-0","box":false,"up":false}'><span class="says">بحث عن 0</span><span class="field "><span class="label" id="d70-name">Pile cap</span><button class="button dropdown " id="d70"  aria-labelledby="d70-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d70-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d71","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"zz","box":false,"up":false}'><span class="says">مفيش نتيجة (جملة جديدة)</span><span class="field "><span class="label" id="d71-name">Pile cap</span><button class="button dropdown " id="d71"  aria-labelledby="d71-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d71-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d72","texts":["Bored","Auger","Barrette"],"value":"Bored","open":true,"type":"","box":false,"up":true}'><span class="says">مفيش مكان تحتها: بتفتح لفوق</span><span class="field "><span class="label" id="d72-name">Pile type</span><button class="button dropdown " id="d72"  aria-labelledby="d72-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d72-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d73","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":true,"up":false}'><span class="says">خانة في جدول: بتكتب أو تختار</span><span class="field "><label for="d73">Pile type</label><label class="input dropdown-box "><input id="d73" type="text" dir="auto" value="Bored"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d73-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d74","texts":["Bored","Auger","Barrette"],"value":"Aug","open":true,"type":"","box":true,"up":false}'><span class="says">نفسها مفتوحة، والكلام بيفضل زي ما اتكتب</span><span class="field "><label for="d74">Pile type</label><label class="input dropdown-box "><input id="d74" type="text" dir="auto" value="Aug"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d74-list" aria-label="Pile type"></div></span></div></div></section><section><h2>تباين عالٍ: Desert</h2><div class="panel" id="desert" data-theme="contrast"><div class="row" data-form='{"id":"d75","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مقفولة</span><span class="field "><span class="label" id="d75-name">Pile type</span><button class="button dropdown " id="d75"  aria-labelledby="d75-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d75-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d76","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">المؤشر عليها</span><span class="field "><span class="label" id="d76-name">Pile type</span><button class="button dropdown is-hover" id="d76"  aria-labelledby="d76-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d76-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d77","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">عليها لوحة المفاتيح</span><span class="field "><span class="label" id="d77-name">Pile type</span><button class="button dropdown is-focus" id="d77"  aria-labelledby="d77-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d77-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d78","texts":["System","Light","Dark"],"value":"System","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لصف في الإعدادات</span><span class="field plain"><span class="label" id="d78-name">Theme</span><button class="button dropdown " id="d78" data-kind="plain" aria-labelledby="d78-name" ><span dir="auto">System</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d78-list" aria-label="Theme"></div></span></div><div class="row" data-form='{"id":"d79","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">زي Claude: لخانات الإدخال</span><span class="field quiet"><span class="label" id="d79-name">Pile type</span><button class="button dropdown " id="d79" data-kind="quiet" aria-labelledby="d79-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d79-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d80","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">مش متاحة، والسبب بيتقري</span><span class="field "><span class="label" id="d80-name">Pile type</span><button class="button dropdown " id="d80"  aria-labelledby="d80-name" aria-disabled="true" aria-description="Add a pile first."><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d80-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d81","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":false,"up":false}'><span class="says">للقراءة بس</span><span class="field "><span class="label" id="d81-name">Pile type</span><button class="button dropdown " id="d81"  aria-labelledby="d81-name" aria-readonly="true"><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d81-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d82","texts":["Bored","Auger","Barrette"],"value":"Driven","open":false,"type":"","box":false,"up":false}'><span class="says">قيمة مش في القايمة</span><span class="field "><span class="label" id="d82-name">Pile type</span><button class="button dropdown " id="d82"  aria-labelledby="d82-name" aria-invalid="true"><span dir="auto">Driven</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d82-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d83","texts":["Bored","Auger","Barrette"],"value":"Auger","open":true,"type":"","box":false,"up":false}'><span class="says">مفتوحة، وعلامة الصح على المختار</span><span class="field "><span class="label" id="d83-name">Pile type</span><button class="button dropdown " id="d83"  aria-labelledby="d83-name" ><span dir="auto">Auger</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d83-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d84","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"","box":false,"up":false}'><span class="says">قايمة طويلة: بحث فوقها وآخر صف بيبهت</span><span class="field "><span class="label" id="d84-name">Pile cap</span><button class="button dropdown " id="d84"  aria-labelledby="d84-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d84-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d85","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"C-0","box":false,"up":false}'><span class="says">بحث عن 0</span><span class="field "><span class="label" id="d85-name">Pile cap</span><button class="button dropdown " id="d85"  aria-labelledby="d85-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d85-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d86","texts":["PC-01 (4 piles)","PC-02 (6 piles)","PC-03 (2 piles)","قاعدة السلم","PC-04 (4 piles)","PC-05 (4 piles)","PC-06 (4 piles)","PC-07 (4 piles)","PC-08 (4 piles)","PC-09 (4 piles)","PC-10 (4 piles)","PC-11 (4 piles)","PC-12 (4 piles)","PC-13 (4 piles)","PC-14 (4 piles)"],"value":"PC-02 (6 piles)","open":true,"type":"zz","box":false,"up":false}'><span class="says">مفيش نتيجة (جملة جديدة)</span><span class="field "><span class="label" id="d86-name">Pile cap</span><button class="button dropdown " id="d86"  aria-labelledby="d86-name" ><span dir="auto">PC-02 (6 piles)</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d86-list" aria-label="Pile cap"></div></span></div><div class="row" data-form='{"id":"d87","texts":["Bored","Auger","Barrette"],"value":"Bored","open":true,"type":"","box":false,"up":true}'><span class="says">مفيش مكان تحتها: بتفتح لفوق</span><span class="field "><span class="label" id="d87-name">Pile type</span><button class="button dropdown " id="d87"  aria-labelledby="d87-name" ><span dir="auto">Bored</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div class="list" id="d87-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d88","texts":["Bored","Auger","Barrette"],"value":"Bored","open":false,"type":"","box":true,"up":false}'><span class="says">خانة في جدول: بتكتب أو تختار</span><span class="field "><label for="d88">Pile type</label><label class="input dropdown-box "><input id="d88" type="text" dir="auto" value="Bored"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d88-list" aria-label="Pile type"></div></span></div><div class="row" data-form='{"id":"d89","texts":["Bored","Auger","Barrette"],"value":"Aug","open":true,"type":"","box":true,"up":false}'><span class="says">نفسها مفتوحة، والكلام بيفضل زي ما اتكتب</span><span class="field "><label for="d89">Pile type</label><label class="input dropdown-box "><input id="d89" type="text" dir="auto" value="Aug"><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></label><div class="list" id="d89-list" aria-label="Pile type"></div></span></div></div></section></div>
+</main>
+<script type="module">
+// Puts a box that stands in the browser's top layer beside an element or at a point, inside the window, and says when it has to
+// close. What the keys do and where the focus goes are the caller's.
+
+/** What is kept free between the box and the window's edges. Xadd-in issue 2103, rule 2. */
+const EDGE = 8;
+
+/**
+ * @typedef {{ x: number, y: number }} Point
+ * @typedef {object} Placing
+ * @property {'under' | 'over'} [side] the side it prefers; under when not given
+ * @property {'start' | 'end'} [line] the edges that line up; start when not given
+ * @property {number} [gap] between the two; 4 from an element (the drawn frame, 2026-12-26) and 0 from a point
+ * @property {number} [inset] how far in from the edge that lines up
+ * @property {number | (() => number)} [width] the box's width; its own when not given
+ * @property {number | (() => number)} [atLeast] the least width of the box
+ */
+
+/**
+ * Places the box. When the side it prefers has no room and the other has, it takes the other; when neither has, the larger
+ * one, and the box scrolls. data-side says which one it took.
+ * @param {HTMLElement} box
+ * @param {Element | Point} at
+ * @param {Placing} [placing]
+ */
+function place(box, at, placing = {}) {
+  const { side = 'under', line = 'start', gap = at instanceof Element ? 4 : 0, inset = 0, width, atLeast } = placing;
+  const from = at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 0, 0);
+  const { clientWidth, clientHeight } = box.ownerDocument.documentElement;
+  const px = (/** @type {number | (() => number) | undefined} */ value) =>
+    value === undefined ? '' : `${typeof value === 'function' ? value() : value}px`;
+  box.style.width = px(width);
+  box.style.minWidth = px(atLeast);
+  box.style.maxHeight = '';
+  // Not getBoundingClientRect: while the box slides in, that gives a place that is some pixels off.
+  const high = box.offsetHeight;
+  const room = { under: clientHeight - EDGE - from.bottom - gap, over: from.top - gap - EDGE };
+  const other = side === 'under' ? 'over' : 'under';
+  const taken = high <= room[side] ? side : high <= room[other] || room[other] > room[side] ? other : side;
+  const seen = Math.min(high, Math.max(0, room[taken]));
+  if (seen < high) box.style.maxHeight = `${seen}px`;
+  // Read after the height, since a box that scrolls can be wider.
+  const wide = box.offsetWidth;
+  const left = line === 'start' ? from.left + inset : from.right - inset - wide;
+  box.style.left = `${Math.max(EDGE, Math.min(left, clientWidth - EDGE - wide))}px`;
+  box.style.top = `${taken === 'under' ? from.bottom + gap : from.top - gap - seen}px`;
+  box.dataset.side = taken;
+}
+
+/**
+ * Calls leave when an open box has to close: a press outside it and what it stands at, a scroll outside it, a new size of the
+ * window, the window losing the keyboard, or either of the two leaving the page. The caller closes the box, and calls the
+ * function this gives, which stops the watching.
+ * @param {HTMLElement} box
+ * @param {Element | Point} at
+ * @param {(event?: Event) => void} leave the press, for a caller that wants to stop what the browser does with it
+ * @returns {() => void}
+ */
+function watchToClose(box, at, leave) {
+  const page = box.ownerDocument, view = page.defaultView, ending = new AbortController(), { signal } = ending;
+  /** @param {Event} event @param {boolean} [alsoAt] */
+  const inside = ({ target }, alsoAt = false) => target instanceof Node && (box.contains(target) || (alsoAt && at instanceof Element && at.contains(target)));
+  page.addEventListener('mousedown', (event) => { if (!inside(event, true)) leave(event); }, { signal, capture: true });
+  page.addEventListener('scroll', (event) => { if (!inside(event)) leave(); }, { signal, capture: true });
+  view?.addEventListener('blur', () => leave(), { signal });
+  view?.addEventListener('resize', () => leave(), { signal });
+  const changes = new MutationObserver(() => {
+    if (!box.isConnected || (at instanceof Element && !at.isConnected)) leave();
+  });
+  changes.observe(page, { childList: true, subtree: true });
+  return () => {
+    ending.abort();
+    changes.disconnect();
+  };
+}
+
+// A key that closes a box is often still down when the focus is back on what is behind it.
+
+/**
+ * Keeps the repeats of a key that is held down from what has the focus now, until the key comes up or another is pressed.
+ * Called by a box as it closes, whatever closed it.
+ * @param {Document} page
+ */
+function ignoreHeldKey(page) {
+  const ending = new AbortController(), heard = { signal: ending.signal, capture: true };
+  page.addEventListener('keydown', (event) => {
+    if (!event.repeat) return ending.abort();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, heard);
+  page.addEventListener('keyup', () => ending.abort(), heard);
+}
+
+// The list of choices of an input box or a button. The focus stays with that owner, or with a search box in the list's own popup,
+// and the list takes no key: who has the keys tells the list where to go.
+
+
+let ids = 0;
+
+/**
+ * Puts a list on its owner. The function writes the rows, as text, into the popup, an empty <div class="list"> that the caller
+ * keeps on the page, and gives what the caller moves the list with. A row is named by its place among the texts, from 0; -1 is
+ * no row.
+ * @param {HTMLElement} owner what keeps the focus while the list is open
+ * @param {HTMLElement} popup
+ * @param {{ pick: (index: number) => void, at?: Element, closed?: () => void }} options pick: hears a press on a row. at: what
+ *   the list stands at, such as the cell round the box; the owner when not given. closed: hears that the list has closed.
+ */
+function putListOn(owner, popup, { pick, at = owner, closed }) {
+  const page = popup.ownerDocument, taken = new AbortController(), { signal } = taken;
+  const rows = page.createElement('div');
+  let current = -1, wide = 0;
+  /** What has the focus while the list is open, and so names the current row. */
+  let keeper = owner;
+  /** @type {(() => void) | null} */
+  let stopWatching = null;
+
+  /** @param {Element} each */
+  const isShown = (each) => !(/** @type {HTMLElement} */ (each).hidden);
+  /** @param {number} index */
+  const row = (index) => /** @type {HTMLElement | undefined} */ (rows.children[index]);
+  const isOpen = () => stopWatching !== null;
+
+  // The last row that is seen fades while more follow, so the list shows that it goes on. The current one is read, and stays.
+  const fade = () => {
+    const end = rows.scrollTop + rows.clientHeight, more = end < rows.scrollHeight - 1;
+    [...rows.children].forEach((each, index) => {
+      const { offsetTop, offsetHeight } = /** @type {HTMLElement} */ (each);
+      each.toggleAttribute('data-fades', more && index !== current && offsetTop < end && offsetTop + offsetHeight >= end);
+    });
+  };
+
+  /** @param {number} index @param {boolean} [byKeys] */
+  const to = (index, byKeys = true) => {
+    row(current)?.removeAttribute('data-current');
+    current = Math.max(-1, Math.min(rows.children.length - 1, index));
+    popup.toggleAttribute('data-keys', byKeys);
+    const next = row(current);
+    if (next) {
+      next.setAttribute('data-current', '');
+      keeper.setAttribute('aria-activedescendant', next.id);
+      if (byKeys) next.scrollIntoView({ block: 'nearest' });
+    } else keeper.removeAttribute('aria-activedescendant');
+    fade();
+  };
+
+  const close = () => {
+    if (stopWatching === null) return;
+    stopWatching();
+    stopWatching = null;
+    to(-1);
+    keeper = owner;
+    // First the focus, then the box: a box that hides with the focus inside would leave it nowhere.
+    if (popup.contains(page.activeElement)) owner.focus({ preventScroll: true });
+    if (popup.isConnected) popup.hidePopover();
+    owner.setAttribute('aria-expanded', 'false');
+    closed?.();
+  };
+
+  /** @param {FocusEvent} event */
+  const left = ({ relatedTarget }) => {
+    if (!(relatedTarget instanceof Node && (popup.contains(relatedTarget) || owner.contains(relatedTarget)))) close();
+  };
+
+  /** @param {Event} event */
+  const indexOf = ({ target }) => [...rows.children].findIndex((each) => target instanceof Node && each.contains(target));
+
+  rows.className = 'list-rows';
+  rows.id = `list-${++ids}`;
+  rows.setAttribute('role', 'listbox');
+  popup.append(rows);
+  popup.popover = 'manual';
+  owner.setAttribute('aria-expanded', 'false');
+  owner.setAttribute('aria-controls', rows.id);
+  owner.addEventListener('blur', left, { signal });
+  popup.addEventListener('focusout', left, { signal });
+  // The scrollbar too: a press there must not take the focus from who has it. In the search box a press puts the caret.
+  popup.addEventListener('mousedown', (event) => { if (event.target !== keeper) event.preventDefault(); }, { signal });
+  rows.addEventListener('scroll', fade, { signal });
+  rows.addEventListener('click', (event) => {
+    const index = indexOf(event);
+    if (index >= 0) pick(index);
+  }, { signal });
+  let last = { x: NaN, y: NaN };
+  rows.addEventListener('pointermove', (event) => {
+    // The browser also reports a move when rows scroll under a pointer that stands still.
+    const moved = event.screenX !== last.x || event.screenY !== last.y, index = indexOf(event);
+    last = { x: event.screenX, y: event.screenY };
+    if (moved && index >= 0 && index !== current) to(index, false);
+  }, { signal });
+
+  return {
+    /** Writes the rows, and closes an open list. @param {string[]} texts @param {number} [chosen] the row that has the check */
+    fill(texts, chosen = -1) {
+      close();
+      rows.replaceChildren(...texts.map((text, index) => {
+        const each = page.createElement('div'), words = page.createElement('span');
+        each.id = `${rows.id}-${index}`;
+        each.setAttribute('role', 'option');
+        each.setAttribute('aria-selected', String(index === chosen));
+        words.dir = 'auto';
+        words.textContent = text;
+        each.append(words);
+        return each;
+      }));
+    },
+    /**
+     * Opens the list on a row, or on none, and says whether it did: an empty list does not open.
+     * @param {number} index
+     * @param {HTMLElement} [search] an element of the popup that takes the focus while the list is open
+     */
+    open(index, search) {
+      if (rows.children.length === 0) return false;
+      if (!isOpen()) {
+        // Read each time: the page may have named it anew.
+        rows.setAttribute('aria-label', popup.getAttribute('aria-label') ?? '');
+        popup.showPopover();
+        place(popup, at, { gap: 0, atLeast: () => at.getBoundingClientRect().width });
+        wide = popup.offsetWidth;
+        stopWatching = watchToClose(popup, at, close);
+        owner.setAttribute('aria-expanded', 'true');
+        if (search) {
+          keeper = search;
+          search.focus();
+        }
+      }
+      to(index);
+      return true;
+    },
+    /** Goes some rows down, or up when by is negative, and stops at the ends. @param {number} by */
+    move(by) {
+      const shown = [...rows.children].flatMap((each, index) => (isShown(each) ? index : []));
+      const from = current < 0 && by < 0 ? shown.length : shown.indexOf(current);
+      to(shown[Math.max(0, Math.min(shown.length - 1, from + by))] ?? -1);
+    },
+    /**
+     * Leaves only the rows whose text the test takes, the first of them current, and gives their count. An open list keeps its
+     * width and its side.
+     * @param {(text: string) => boolean} test
+     */
+    only(test) {
+      for (const each of rows.children) /** @type {HTMLElement} */ (each).hidden = !test(each.textContent ?? '');
+      if (isOpen()) place(popup, at, { gap: 0, side: popup.dataset.side === 'over' ? 'over' : 'under', width: wide });
+      to([...rows.children].findIndex(isShown));
+      return [...rows.children].filter(isShown).length;
+    },
+    /** Goes to a row, to the last one when there are fewer, or to none. @param {number} index */
+    to: (index) => to(index),
+    current: () => current,
+    isOpen,
+    close,
+    takeOff() {
+      close();
+      taken.abort();
+      rows.remove();
+      for (const attribute of ['aria-expanded', 'aria-controls', 'aria-activedescendant']) owner.removeAttribute(attribute);
+    },
+  };
+}
+
+// The two forms over a list of choices: a button that shows the value, and an input box that takes any text. The caller keeps the
+// value and writes it: it is asked for the choices each time the list opens, and hears what is taken.
+
+
+
+/** A list with more rows than are seen at once has a search box. Xadd-in issue 2115, rule 2. */
+const SEEN = 8;
+/** Letters that follow within half a second are one beginning: the same rule. */
+const TOGETHER = 500;
+
+/** @param {Element} element */
+const isShut = (element) => ['aria-disabled', 'aria-readonly'].some((name) => element.getAttribute(name) === 'true');
+
+/** @param {string} text */
+const low = (text) => text.toLocaleLowerCase();
+
+/**
+ * Puts a list on a button that shows the value: the press, the keys, and what a screen reader hears. A list of more than 8 rows
+ * has a search box at its top. The function it gives takes all of it off again.
+ * @param {HTMLElement} button <button class="button dropdown">, named by aria-label or aria-labelledby; its value stands in a
+ *   <span dir="auto">
+ * @param {HTMLElement} popup an empty <div class="list">, named as the button
+ * @param {object} options
+ * @param {() => { texts: string[], value: string }} options.read
+ * @param {(text: string, index: number) => void} options.choose
+ * @param {{ search: string, none: string, left: (count: number) => string }} options.words the search box's example, what it says
+ *   when nothing is left, and what a screen reader hears of the rows that are left
+ * @returns {() => void}
+ */
+function putDropDownOn(button, popup, { read, choose, words }) {
+  const page = button.ownerDocument, taken = new AbortController(), { signal } = taken;
+  /** @type {string[]} */
+  let texts = [];
+  let value = -1, typed = '', last = -Infinity;
+
+  const box = page.createElement('label'), search = page.createElement('input'), note = page.createElement('div');
+  const list = putListOn(button, popup, { pick: (index) => take(index), closed: () => { typed = ''; } });
+
+  /** Takes a row and closes. The focus is on the button before the caller hears of it. @param {number} index */
+  function take(index) {
+    list.close();
+    if (index >= 0) choose(texts[index], index);
+  }
+
+  const filter = () => {
+    const part = low(search.value), count = texts.filter((text) => low(text).includes(part)).length;
+    // Before the rows: the list is placed by its whole height, and these words are part of it.
+    note.textContent = count === 0 ? words.none : part === '' ? '' : words.left(count);
+    note.toggleAttribute('data-none', count === 0);
+    list.only((text) => low(text).includes(part));
+    // Nothing typed: the list stands on its value again.
+    if (part === '') list.to(value);
+  };
+
+  /** @param {string} [letter] */
+  const open = (letter = '') => {
+    if (isShut(button)) return;
+    const now = read();
+    texts = now.texts;
+    value = texts.indexOf(now.value);
+    list.fill(texts, value);
+    const long = texts.length > SEEN;
+    box.hidden = !long;
+    note.hidden = !long;
+    search.value = letter;
+    note.textContent = '';
+    note.removeAttribute('data-none');
+    // Copied each time: the page may have named the button anew.
+    for (const name of ['aria-label', 'aria-labelledby']) {
+      const said = button.getAttribute(name);
+      if (said === null) search.removeAttribute(name);
+      else search.setAttribute(name, said);
+    }
+    if (!list.open(value, long ? search : undefined) || letter === '') return;
+    if (long) filter();
+    else {
+      // The first row that begins so, wherever the value stands.
+      list.to(-1);
+      goTo(letter, -Infinity);
+    }
+  };
+
+  /** Goes to the row that begins with the letters typed together. @param {string} letter @param {number} at */
+  const goTo = (letter, at) => {
+    typed = at - last < TOGETHER ? typed + low(letter) : low(letter);
+    last = at === -Infinity ? performance.now() : at;
+    // The same letter again is the next row that begins so, and not a word of two such letters.
+    const again = [...typed].every((each) => each === typed[0]), part = again ? typed[0] : typed;
+    const from = list.current(), onOne = from >= 0 && low(texts[from]).startsWith(part);
+    const order = texts.map((_, index) => index);
+    const turned = onOne ? [...order.slice(again ? from + 1 : from), ...order.slice(0, again ? from + 1 : from)] : order;
+    const found = turned.find((index) => low(texts[index]).startsWith(part));
+    if (found !== undefined) list.to(found);
+  };
+
+  /** @param {KeyboardEvent} event */
+  const onKey = (event) => {
+    const { key, altKey, repeat } = event, held = event.ctrlKey || event.metaKey, isLetter = key.length === 1 && key !== ' ' && !held && !altKey;
+    const inText = event.target === search;
+    if (!list.isOpen()) {
+      if (held || !(isLetter || ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(key)) || (altKey && key !== 'ArrowDown')) return;
+      if (!repeat) {
+        open(isLetter ? key : '');
+        // Held on, the key would move in the list, or type in the search box, which has the focus now.
+        if (!isLetter) ignoreHeldKey(page);
+      }
+    } else if (key === 'Tab') {
+      // The key goes on from the button, which has the focus again.
+      take(list.current());
+      return;
+    } else if (key === 'Escape') {
+      list.close();
+      ignoreHeldKey(page);
+    } else if (key === 'F4' || (altKey && key === 'ArrowUp')) {
+      if (repeat) return event.preventDefault();
+      take(list.current());
+      ignoreHeldKey(page);
+    } else if (key === 'Enter' || (key === ' ' && !inText)) {
+      // Held on from the key that opened the list, it would take the row.
+      if (!repeat && list.current() >= 0) {
+        take(list.current());
+        ignoreHeldKey(page);
+      }
+    } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+      if (!altKey) list.move(key === 'ArrowDown' ? 1 : -1);
+    } else if (inText || held || altKey) return;
+    else if (key === 'Home') list.to(0);
+    else if (key === 'End') list.to(texts.length - 1);
+    else if (isLetter) goTo(key, event.timeStamp);
+    else return;
+    // What the list took is nobody else's: not a card's behind it, and not the browser's own Escape.
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  box.className = 'input list-search';
+  box.dataset.kind = 'quiet';
+  box.hidden = true;
+  search.type = 'text';
+  search.dir = 'auto';
+  search.placeholder = words.search;
+  box.append(search);
+  note.className = 'list-note';
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+  popup.prepend(box);
+  popup.append(note);
+  button.setAttribute('role', 'combobox');
+  button.setAttribute('aria-haspopup', 'listbox');
+  search.setAttribute('role', 'combobox');
+  search.setAttribute('aria-haspopup', 'listbox');
+  search.setAttribute('aria-controls', button.getAttribute('aria-controls') ?? '');
+  search.setAttribute('aria-expanded', 'true');
+  search.addEventListener('input', filter, { signal });
+  button.addEventListener('keydown', onKey, { signal });
+  popup.addEventListener('keydown', onKey, { signal });
+  button.addEventListener('click', () => (list.isOpen() ? list.close() : open()), { signal });
+  return () => {
+    list.takeOff();
+    taken.abort();
+    box.remove();
+    note.remove();
+    button.removeAttribute('role');
+    button.removeAttribute('aria-haspopup');
+  };
+}
+
+/**
+ * Puts a list on an input box with a chevron. The text is the user's: nothing completes it, and a press on a row tells the
+ * caller alone. The box's keys are the caller's too, which moves the list by what this gives.
+ * @param {HTMLInputElement} input in a <label class="input dropdown-box">
+ * @param {HTMLElement} chevron <button class="dropdown-chevron" tabindex="-1" aria-hidden="true"> in the same label
+ * @param {HTMLElement} popup an empty <div class="list">, named as the box
+ * @param {{ read: () => string[], pick: (text: string, index: number) => void, at?: Element }} options at: what the list stands
+ *   at; the box's label when not given
+ */
+function putListOnBox(input, chevron, popup, { read, pick, at = input.parentElement ?? input }) {
+  const taken = new AbortController(), { signal } = taken;
+  /** @type {string[]} */
+  let texts = [];
+  const list = putListOn(input, popup, { at, pick: (index) => {
+    list.close();
+    pick(texts[index], index);
+  } });
+
+  /** Opens the list on the row that is the box's own text, or on none. */
+  const show = () => {
+    if (input.readOnly || isShut(input)) return false;
+    texts = read();
+    const index = texts.indexOf(input.value);
+    list.fill(texts, index);
+    return list.open(index);
+  };
+
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-haspopup', 'listbox');
+  // The focus stays in the box, or comes to it.
+  chevron.addEventListener('mousedown', (event) => event.preventDefault(), { signal });
+  chevron.addEventListener('click', (event) => {
+    event.preventDefault();
+    if (list.isOpen()) return list.close();
+    input.focus();
+    show();
+  }, { signal });
+  return {
+    ...list,
+    show,
+    takeOff() {
+      list.takeOff();
+      taken.abort();
+      input.removeAttribute('role');
+      input.removeAttribute('aria-haspopup');
+    },
+  };
+}
+
+(() => {
+  const words = { search: 'Search', none: 'No matches', left: (count) => count + ' left' };
+  for (const row of document.querySelectorAll('.row')) {
+    const { id, texts, value, open, type, box, up } = JSON.parse(row.dataset.form), form = document.getElementById(id), popup = document.getElementById(id + '-list');
+    if (popup.parentElement.querySelector('.is-hover, .is-focus')) continue;
+    let list;
+    if (box) list = putListOnBox(form, form.nextElementSibling, popup, { read: () => texts, pick: (text) => { form.value = text; } });
+    else {
+      const state = { texts, value };
+      putDropDownOn(form, popup, { read: () => state, words, choose: (text) => { state.value = text; form.firstElementChild.textContent = text; } });
+    }
+    if (!open) continue;
+    row.scrollIntoView({ block: 'start' });
+    form.focus();
+    if (box) list.show();
+    else form.dispatchEvent(new KeyboardEvent('keydown', { key: 'F4', bubbles: true }));
+    const search = popup.querySelector('input');
+    if (type) {
+      search.value = type;
+      search.dispatchEvent(new Event('input'));
+    }
+    const drawn = popup.cloneNode(true);
+    drawn.removeAttribute('popover');
+    drawn.removeAttribute('id');
+    drawn.inert = true;
+    drawn.classList.add('drawn');
+    drawn.style.cssText = '';
+    if (search && type) drawn.querySelector('input').setAttribute('value', type);
+    if (search && !search.closest('[hidden]')) drawn.querySelector('.input').classList.add('is-focus');
+    for (const each of drawn.querySelectorAll('[id]')) each.removeAttribute('id');
+    if (up) popup.parentElement.prepend(drawn);
+    else popup.after(drawn);
+    form.blur();
+    search?.blur();
+    document.activeElement?.blur?.();
+  }
+  scrollTo(0, 0);
+})();
+</script>
+</html>

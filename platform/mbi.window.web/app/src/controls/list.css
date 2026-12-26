@@ -1,0 +1,106 @@
+/* The list of choices that list.js opens at an input box or a button: a <div class="list">, named by aria-label, which the script
+   fills with a .list-rows and its rows. data-current is the row that Enter would take, and data-keys says that the keyboard moved
+   last, which is when that row has a ring. aria-selected="true" is the chosen row, which has a check at its end.
+   The box and its rows are the menu's of Xadd-in issue 2103; other sizes name their source.
+   A page may set: --button-corner; and the names looks/list.css gives. */
+.list {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  flex-direction: column;
+  width: max-content;
+  max-width: calc(100vw - 16px);             /* 8 from each edge of the window */
+  margin: 0;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--button-corner, 8px) + 4px);
+  background: var(--color-popover);
+  color: var(--color-foreground);
+  box-shadow: 0 8px 24px var(--list-shadow, transparent);
+}
+
+.list:popover-open {
+  display: flex;
+}
+
+/* Not on the page before it is opened, also before its script has run. */
+.list:not(:popover-open) {
+  display: none;
+}
+
+.list-rows {
+  position: relative;
+  min-height: 0;
+  max-height: 224px;                         /* 8 rows, as Windows' own lists */
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+}
+
+/* Not for a hidden row: the list hides what a search leaves out. */
+.list-rows > :not([hidden]) {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 24px;                                 /* as before a menu's shortcut */
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--button-corner, 8px);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.list-rows > * > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+
+/* The check: the two legs of Lucide's at 16 px, as two edges of a box that is turned. */
+.list-rows > [aria-selected="true"]::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 5.5px;
+  height: 11px;
+  margin: -4px 4px 0 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.list-rows > [data-fades] {
+  mask-image: var(--list-fade, linear-gradient(currentColor, transparent)); /* Claude's window, 2026-12-26 */
+}
+
+.list-rows > [data-current] {
+  background: var(--color-accent);
+  color: var(--list-on-accent, var(--color-foreground));
+}
+
+/* The fill alone is under 1.2:1 on the list, so the keyboard's row has a ring too. */
+.list[data-keys] [data-current] {
+  outline: 2px solid var(--list-on-accent, var(--color-ring));
+  outline-offset: var(--list-on-accent-ring, -2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .list:popover-open {
+    animation: list-in var(--list-time, .4s) var(--list-curve, cubic-bezier(0, 0, 0, 1)); /* Clay: Fluent 2, as the menu */
+  }
+
+  .list[data-side="over"] {
+    --list-from: 10px;
+  }
+}
+
+@keyframes list-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--list-from, -10px));
+  }
+}

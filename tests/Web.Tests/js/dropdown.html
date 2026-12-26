@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/looks/input.css">
+<link rel="stylesheet" href="/source/looks/list.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/input.css">
+<link rel="stylesheet" href="/source/controls/list.css">
+<link rel="stylesheet" href="/source/controls/dropdown.css">
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; font: 14px/20px "Segoe UI", sans-serif; }
+  .button { transition: none !important; }
+  .list { animation: none !important; }
+  p { position: absolute; margin: 0; left: 20px; }
+  p > .button, p > .input { width: 200px; }
+</style>
+<body>
+<p style="top: 10px"><span id="name">Pile cap</span> <button class="button dropdown" id="button" aria-labelledby="name"><span dir="auto"></span><svg viewBox="0 0 24 24"></svg></button></p>
+<div class="list" id="list" aria-label="Pile cap"></div>
+<p style="top: 10px; left: 500px"><button class="button" id="other">Other</button></p>
+<p style="top: 110px"><label for="box">Type</label> <label class="input dropdown-box"><input id="box" type="text" dir="auto"><button class="dropdown-chevron" id="chevron" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24"></svg></button></label></p>
+<div class="list" id="box-list" aria-label="Type"></div>
+</body>
+</html>
