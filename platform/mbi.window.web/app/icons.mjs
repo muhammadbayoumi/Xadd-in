@@ -24,11 +24,11 @@ export async function readShapes() {
   return Object.fromEntries(rows.filter(([, name]) => !marks.includes(name)).map(([, name, texts]) => [name, [...texts.matchAll(/"([^"]+)"/g)].map(([, text]) => shape(text))]));
 }
 
-// './lucide' is no file: it is written here from today's window's own list of icons, so that there is one list.
+// 'lucide' beside the sources is no file, from whatever folder it is named: it is written here from today's window's own list of icons, so that there is one list.
 export const icons = {
   name: 'icons',
   setup({ onResolve, onLoad }) {
-    onResolve({ filter: /^\.\/lucide$/ }, () => ({ path: 'lucide', namespace: 'icons' }));
+    onResolve({ filter: /^\.\.?\/(.*\/)?lucide$/ }, () => ({ path: 'lucide', namespace: 'icons' }));
     onLoad({ filter: /.*/, namespace: 'icons' }, async () => ({ contents: `export const shapes = ${JSON.stringify(await readShapes())};` }));
   },
 };
