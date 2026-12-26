@@ -797,6 +797,51 @@ namespace RebarX.UI.Tests
                          shown.OfType<Label>().Select(l => l.Text).Where(t => t.Contains("H") && !t.Contains(" ")));
         }
 
+        // A pile of #1987's cases: one zone of each, its cage under a 1500 mm cap.
+        private static PileTypeSchedule Dotted(double cage, double pitch, double rings)
+            => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, pitch) },
+                rings > 0 ? new[] { new RingZoneRow(0, "P1", 0, cage, 20, rings) } : new RingZoneRow[0],
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+
+        // The depths of the callouts' dots on sheet 2's elevation, mm, by their words' start: a bar's, a spiral's, a ring's or a lap's.
+        private static (string Kind, double Dot, double Text, double X)[] Dots(PileTypeSchedule type)
+            => Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type)))
+                .Select(c => (Kind(c.Lines[0].Text), -1000 * c.Dot.Point.Y, -1000 * c.Lines[0].Anchor.Y, 1000 * c.Dot.Point.X)).ToArray();
+
+        private static string Kind(string words) => words.StartsWith("LAP", StringComparison.Ordinal) ? "lap" : words.Contains(" H25") ? "bar" : words.Contains(" H12 @") ? "spiral"
+            : words.Contains(" H20 @") ? "ring" : words.StartsWith("COVER", StringComparison.Ordinal) ? "cover" : "bottom";
+
+        [Theory]
+        [InlineData(9000, 150, 2000, "bar 3827.7, spiral 4615.2, ring 4075")]
+        [InlineData(18000, 150, 2000, "bar 5040, spiral 5527.5, ring 8075, lap 10290, bar 13710, spiral 14497.5")]
+        [InlineData(11500, 150, 2000, "bar 5039.5, spiral 5377, ring 6075, lap 10289.5, bar 11110.5, spiral 11298 > 11250")]
+        [InlineData(18000, 50, 2000, "bar 4987.5, spiral 5550, ring 8075, lap 10287.5, bar 13762.5, spiral 14475")]
+        [InlineData(9000, 150, 150, "bar 4164, spiral 4615.2, ring 4275")]
+        [InlineData(9000, 150, 0, "bar 3977.7, spiral 4615.2")]
+        public void On_paper_each_dot_stands_clear_of_the_rings_the_spiral_and_the_laps(double cage, double pitch, double rings, string depths)
+        {
+            // The owner on #1735: «A نقطة في مكان فاضي», and a spiral's dot at the middle of its turn. The depths are #1987's trial.
+            var dots = Dots(Dotted(cage, pitch, rings)).Where(d => d.Kind != "cover" && d.Kind != "bottom").ToArray();
+            string got = string.Join(", ", dots.Select(d => FormattableString.Invariant($"{d.Kind} {d.Dot:0.0}") + (Math.Abs(d.Dot - d.Text) > 0.5 ? FormattableString.Invariant($" > {d.Text:0.0}") : "")));
+            var expected = depths.Split(new[] { ", " }, StringSplitOptions.None).Select(e => e.Split(' ')).ToArray();
+            Assert.True(expected.Length == dots.Length, got);
+            foreach (string kind in dots.Select(d => d.Kind).Distinct())
+            {
+                string[][] of = expected.Where(e => e[0] == kind).ToArray();
+                var at = dots.Where(d => d.Kind == kind).OrderBy(d => d.Dot).ToArray();
+                for (int i = 0; i < of.Length; i++)
+                {
+                    double dot = double.Parse(of[i][1], System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.True(Math.Abs(dot - at[i].Dot) <= 0.5, got);
+                    Assert.True(Math.Abs((of[i].Length > 2 ? double.Parse(of[i][3], System.Globalization.CultureInfo.InvariantCulture) : dot) - at[i].Text) <= 0.5, got);
+                    if (kind == "spiral") Assert.Equal(0, at[i].X, 6);
+                }
+            }
+        }
+
         [Fact]
         public void Even_ring_callouts_match_the_five_drawn_gaps_on_paper()
         {
