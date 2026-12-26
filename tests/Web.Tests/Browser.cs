@@ -526,9 +526,10 @@ namespace mbi.Tests.Web
                     Directory.Delete(folder, true);
                     return;
                 }
-                catch (DirectoryNotFoundException)
+                catch (DirectoryNotFoundException) when (!Directory.Exists(folder))
                 {
-                    // It is gone already: after a Start that failed, xunit still disposes the browser.
+                    // It is gone already: after a Start that failed, xunit still disposes the browser. A folder inside it that
+                    // went meanwhile gives the same exception, and then the next turn deletes the rest.
                     return;
                 }
                 catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && watch.Elapsed < TimeSpan.FromSeconds(30))
