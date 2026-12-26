@@ -585,9 +585,9 @@ namespace mbi.rebarx.ui.drawing
         /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
         /// <item>a bundled zone is named once on a bar in the zone. Take the nearest free depth to its middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
-        /// <item>a spiral stretch names its zone's marks in its cage (<see cref="PileScenes.SpiralStretches"/>), and its
-        /// dot is where a drawn front half crosses the pile's axis (<see cref="Winding"/>), clear of the rings, nearest the
-        /// stretch's middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
+        /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
+        /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
+        /// of a partial half if clear. Without a place for the dot there is no callout.</item>
         /// <item>each run of one ring mark in a zone names that mark, its count and its gaps. The dot stands on the right
         /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
         /// middle. A zone that placed no rings has no callout (#1581).</item>
@@ -609,11 +609,12 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
         /// <param name="nameDown">Whether the pile's diameter, or a toe's range on two lines, stands right under the toe.</param>
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
-                                                double toe, double reach, double across, double down, bool nameDown, bool turns = true)
+                                                double toe, double reach, double across, double down, bool nameDown, bool insideTops = true, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -631,6 +632,7 @@ namespace mbi.rebarx.ui.drawing
                                          first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
+            double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
             foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
             {
                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
@@ -638,8 +640,11 @@ namespace mbi.rebarx.ui.drawing
                 (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
                 if (places.Length == 0) continue;
                 string name = BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
-                                         new[] { name }.Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
+                var words = new List<string> { name };
+                if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
+                    words.Add("TOP " + Level(type, stretch.From));
+                if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
+                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
             bool hasLastGap = false;
@@ -720,9 +725,9 @@ namespace mbi.rebarx.ui.drawing
                 dense = true;
                 column = Column();
             }
-            // Keep the toe and the cover clear on a short cage. The spiral detail still says the extra turns.
+            // Give up starts inside a cage first, then the turns (also on the spiral detail). Keep every joint's TOP.
             if (turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0))
-                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, false);
+                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, insideTops: false, turns: insideTops);
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;

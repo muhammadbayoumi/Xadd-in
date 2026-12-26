@@ -702,6 +702,24 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
 
+        /// <summary>A short column gives up the two pitch changes' levels before the end turns.</summary>
+        [Fact]
+        public void Lower_spirals_in_a_short_cage_keep_both_turns()
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75), new[] { new PileTypeRow(0, "P1", 600, null, 1500, 4) },
+                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 900, 12, 25), new LongitudinalZoneRow(1, "P1", 900, 1500, 6, 25) },
+                                          new[] { Spiral(0, 0, 200, 100), Spiral(1, 200, 500, 150), Spiral(2, 500, 1500, 200) },
+                                          new[] { new RingZoneRow(0, "P1", 0, 1500, 20, 2000) }, new PileRow[0]);
+            var type = PileSchedule.Build(project).Types.Single();
+            Viewport view = Sheet2(type, 3).Find(RebarXSheet2.ElevationId);
+            string[] Words(Scene scene) => scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                .Select(l => l.Text).Where(t => t.StartsWith("TOP ", StringComparison.Ordinal) || t.StartsWith("+", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, Words(view.Scene));
+            // At twice the printed height the same stretches have room for both levels.
+            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "TOP 0.200", "TOP 0.500", "+1.5 TURNS AT TOE" },
+                         Words(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type) / 2)));
+        }
+
         [Fact]
         public void Holding_NamesTheSheet_ItsDrawingDoesNotFit()
         {
