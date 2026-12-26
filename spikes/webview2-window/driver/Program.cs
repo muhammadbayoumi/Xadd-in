@@ -45,8 +45,23 @@ internal static partial class Program
         switch (_check)
         {
             case "start": { Desk d = Desk.Start(Desk.OtherBook("Other.xlsx")); Record("Excel started", true, "pid " + d.Pid); break; }
-            case "open": { Desk d = Desk.Last(); d.BringExcel(); Record("window opened", true, d.OpenWindow() + " ms; keyboard: " + Desk.KeyboardOwner()); d.Shot("open", d.Window()); break; }
+            case "open": { Desk d = Desk.Last(); d.BringExcel(); Record("window opened", true, d.OpenWindow() + " ms; keyboard: " + Desk.KeyboardOwner()); Record("no owner, and a taskbar button of its own", Desk.GetWindow(d.Window(), 4) == IntPtr.Zero && (Desk.ExStyle(d.Window()) & 0x40080) == 0x40000); d.Shot("open", d.Window()); break; }
             case "typing": Typing(Desk.Last()); break;
+            case "clicks": Clicks(Desk.Last()); break;
+            case "flow1": Flow(Desk.Last(), 1, 5); break;
+            case "flow2": Flow(Desk.Last(), 6, 10); break;
+            case "two": Two(Desk.Last()); break;
+            case "close": CloseWindow(Desk.Last()); break;
+            case "crash-page": Crash(Desk.Last(), "page"); break;
+            case "crash-browser": Crash(Desk.Last(), "browser"); break;
+            case "quit": Quit(Desk.Last()); break;
+            case "paste": Paste(Desk.Last(), false); break;
+            case "paste-formatted": Paste(Desk.Last(), true); break;
+            case "others": Others(Desk.Last()); break;
+            case "args": Args(); break;
+            case "timing": Timing(); break;
+            case "end": CloseExcel(Desk.Last()); break;
+            case "file": FileOnly(); break;
             default: throw new ArgumentException("Unknown check " + _check);
         }
     }

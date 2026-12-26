@@ -345,6 +345,10 @@ internal sealed class Desk
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern short VkKeyScanEx(char c, IntPtr layout);
     [DllImport("user32.dll")] private static extern int GetKeyboardLayoutList(int n, IntPtr[] list);
     [DllImport("user32.dll")] private static extern IntPtr GetKeyboardLayout(int thread);
+    [DllImport("user32.dll")] internal static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool paint);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h, int i);
+    internal static int ExStyle(IntPtr h) => GetWindowLong(h, -20);
+    internal static Rect Frame(IntPtr h) { DwmGetWindowAttribute(h, 9, out Rect r, Marshal.SizeOf(typeof(Rect))); return r; }
     [DllImport("user32.dll")] internal static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(int a, int b, bool on);
     [DllImport("kernel32.dll")] private static extern int GetCurrentThreadId();
