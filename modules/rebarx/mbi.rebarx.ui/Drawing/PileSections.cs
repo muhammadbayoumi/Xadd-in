@@ -60,8 +60,8 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// Where the lowest section's stretch ends: the spiral's end where the toe raised it (#1561), so that the section shows steel that is
-        /// there; else the cage's, as where a spiral is typed short of it.
+        /// The lowest level a section may cut at: the spiral's end where the toe raised it (#1561), so that it shows steel that is there; else
+        /// the cage's, as where a spiral is typed short of it.
         /// </summary>
         private static double LowestSteel(PileTypeSchedule type)
         {
@@ -97,7 +97,7 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException">A list holds a null row.</exception>
         public static IReadOnlyList<SectionCut> Cuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
-            => PlanCuts(cageLength, longitudinal, spiral, rings, Array.Empty<CageLap>());
+            => PlanCuts(cageLength, longitudinal, spiral, rings, Array.Empty<CageLap>(), cageLength);
 
         private static IReadOnlyList<SectionCut> PlanCuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                       IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings,
@@ -115,7 +115,8 @@ namespace mbi.rebarx.ui.drawing
             for (int i = 0; i < levels.Count; i++)
             {
                 double start = levels[i];
-                double end = i + 1 < levels.Count ? levels[i + 1] : Math.Max(start, Math.Min(cageLength, lowest));
+                double end = i + 1 < levels.Count ? levels[i + 1] : cageLength;
+                if ((start + end) / 2 > lowest && start < lowest) end = lowest;     // else the cut would pass under the last turn (#1561)
                 double mid = (start + end) / 2.0;
 
                 LongitudinalZoneRow longZone = ZoneAt(longRows, mid);

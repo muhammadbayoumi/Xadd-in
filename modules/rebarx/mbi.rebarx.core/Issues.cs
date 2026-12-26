@@ -205,8 +205,8 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Z-06, Info: the spiral and the rings end 75 mm above the pile's toe, higher than the cage, whose main bars go on to its end
-        /// (#1561). Data: type; gap, the cage's end above the toe, mm; last, the level they end at; cage, its length. The cells are the
-        /// bottom cover's and the cage length.
+        /// (#1561). Data: type; gap, the cage's end above the toe, mm; last, the lowest level they may stand at; cage, its length; by, levels where the
+        /// piles' toes decide and cover where none is given. The cells are the shortest piles' Toe, or the bottom cover's, then the cage length.
         /// </summary>
         public const string TransverseAboveToe = "Z-06";
 

@@ -2191,7 +2191,8 @@ def schedule(case, suggest=True, rise=None):
                               s["ringDistribution"], step, dim, ring_extra)
 
         if moved:
-            issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage))
+            issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
+                                by="levels" if any(p and p[0] > p[1] for p in shafts.get(key(mark), [])) else "cover"))
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):

@@ -685,7 +685,8 @@ namespace RebarX.UI.Tests.Drawing
             Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
             double at = view.Transform.ToPaper(cover.Anchor).Y;
             Assert.InRange(cover.Anchor.Y, -1.5, 0);
-            // In the narrower elevation the old rows at 1.500 and 1.5283 m put the spiral
+            // The cage stands on its toe, so its last ring and turn are at 1.425 m (#1561). In the narrower elevation
+            // the rows they had at 1.500 and 1.5283 m put the spiral
             // pitch over DETAIL: PILE TOE. Fit both above the leader before finding room for COVER.
             var toe = view.Scene.Layers.Single(l => l.Id == "detail-box.toe");
             double caption = view.Transform.ToPaper(toe.Primitives.OfType<Label>().Single().Anchor).Y;

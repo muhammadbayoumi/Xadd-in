@@ -131,7 +131,10 @@ namespace RebarX.Core.Tests
             if (told.Length == 0) return;
             Assert.Equal(IssueSeverity.Info, told[0].Severity);
             Assert.Empty(told[0].Blocks);
-            Assert.Equal(new[] { PileTables.BottomCover, PileTables.CageLength }, told[0].Cells.Select(c => c.Column));
+            // The cell that cures it: the shortest pile's toe, or with no levels the bottom cover.
+            Assert.Equal(new[] { shafts.Length == 0 ? PileTables.BottomCover : PileTables.Toe, PileTables.CageLength }, told[0].Cells.Select(c => c.Column));
+            Assert.Equal(shafts.Length == 0 ? "cover" : "levels", told[0].Data["by"]);
+            if (shafts.Length > 0) Assert.Equal(shafts.Length - 1, told[0].Cells[0].Row);
         }
 
         /// <summary>Even rings are spread again to the last one's level, and rings from the top alone keep theirs and gain none.</summary>

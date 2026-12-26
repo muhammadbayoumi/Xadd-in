@@ -3204,9 +3204,14 @@ namespace mbi.rebarx.core
                                             && (at.Count != typed.Count || at.Zip(typed, (x, y) => Math.Abs(x - y)).Any(d => d > Tol)));
             if (!moved) return;
             double cage = type.Row.CageLength;
-            Add(PileRules.TransverseAboveToe, IssueSeverity.Info, Cells(type.BottomCoverCell, Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)), null,
-                new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, _last + PilePreferences.LastTransverseAboveToe - cage)),
-                        IssueText.Computed("last", _last), IssueText.Pair("cage", cage) });
+            double gap = _last + PilePreferences.LastTransverseAboveToe - cage;
+            // The piles' toes decide where they are given, and the bottom cover only where none is: the cells are those that cure it.
+            bool levels = type.Shafts.Any(s => s.HasValue && s.Value.CutOff > s.Value.Toe);
+            IEnumerable<SourceRef> source = levels ? type.Lengths.Where(p => Math.Abs(p.Value - cage - gap) <= Tol).OrderBy(p => p.Row).Select(p => Cell(PileTables.Piles, p.Row, PileTables.Toe))
+                                                   : new[] { type.BottomCoverCell };
+            Add(PileRules.TransverseAboveToe, IssueSeverity.Info, source.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, gap)), IssueText.Computed("last", _last),
+                        IssueText.Pair("cage", cage), IssueText.Pair("by", levels ? "levels" : "cover") });
         }
 
         /// <summary>

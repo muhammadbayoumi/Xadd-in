@@ -146,9 +146,12 @@ namespace RebarX.UI.Tests
 
         // A 9 m cage with the bottom cover given and no levels (#1561).
         private static PileProject OnToe(double bottomCover)
+            => OnToe(bottomCover, null, new RingZoneRow(0, "P1", 0, 9000, 20, 2000));
+
+        private static PileProject OnToe(double bottomCover, double? toe, params RingZoneRow[] rings)
             => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: bottomCover), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
-                               new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, new PileRow[0]);
+                               rings, toe == null ? new PileRow[0] : new[] { new PileRow(0, "A1", "P1", null, null, 0, toe) });
 
         [Fact]
         public void The_spiral_and_the_rings_end_above_the_toe_and_say_so()
@@ -158,6 +161,10 @@ namespace RebarX.UI.Tests
             Assert.Equal("P1's last ring and spiral turn stand no lower than 8,975 mm, 75 mm above the pile's toe.", title);
             Assert.Equal("The cage ends 50 mm above the toe, and only its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
                          + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
+            // With levels the bottom cover changes nothing: the pile's toe does.
+            issue = PileSchedule.Build(OnToe(75, -9.05, new RingZoneRow(0, "P1", 0, 9000, 20, 2000))).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.EndsWith("leave 75 mm or more below the cage: correct Toe in Piles, or Cage length in Pile types.", detail);
         }
 
         /// <summary>
@@ -189,6 +196,9 @@ namespace RebarX.UI.Tests
                          + " further, is past this zone's end. The other zones' rings are made. Correct Spacing or Length in Ring zones.", Says(RingZones(6075, 7000)));
             Assert.Equal("P1's ring zone from 0 to 40 mm has no ring of its own. | It ends before the first ring's level, 75 mm down. The other zones' rings are made."
                          + " Correct Length in Ring zones.", Says(RingZones(40, 7000)));
+            Assert.Equal("P1's ring zone from 8,950 to 9,000 mm has no ring of its own. | No ring of its own fits above 8,925 mm, the lowest a ring may stand, 75 mm above"
+                         + " the pile's toe. The other zones' rings are made. Correct Spacing or the Length of the zones above it in Ring zones, so that it starts higher.",
+                         Says(OnToe(0, null, new RingZoneRow(0, "P1", 0, 8950, 20, 2000), new RingZoneRow(1, "P1", 8950, 9000, 20, 2000))));
         }
 
         [Fact]
