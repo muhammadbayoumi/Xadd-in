@@ -75,6 +75,15 @@ namespace RebarX.UI.Tests.Drawing
             At(maxX, maxY, new Point2(plan.Scene.Extents.MaxX, plan.Scene.Extents.MaxY));
         }
 
+        [Fact]
+        public void Only_names_can_be_shortened()
+        {
+            Assert.Equal(new[] { "A-01", "A-02", "A-03", "B-01", "B-02" }, Names(Plan(Five)).Select(l => l.Short));
+            Assert.Equal(new[] { "A", "\u00B7 P1" }, Names(Plan(Pile("A", null, 0, 0), Pile(null, "P1", 1, 0))).Select(l => l.Short));
+            Assert.Equal(new[] { "E", "N", "+ 3" }, Of<Label>(Plan(SixAtOnePlace())).Where(l => l.Short == null).Select(l => l.Text));
+            Assert.Equal("{shown} of {all} names shown. Zoom in for the rest.", SitePlan.Hidden);
+        }
+
         // ---------- the places ----------
 
         [Fact]
