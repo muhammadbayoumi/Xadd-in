@@ -1,4 +1,4 @@
-import { test, equal, until, open, click, mouse, press } from './run.js';
+import { test, equal, until, open, click, mouse, press, setClipboard, clipboardText } from './run.js';
 
 // The input box alone: its style sheet and its looks, on a page of their own. Every colour is made up, so a colour that is seen
 // here came from the role it is named for.
@@ -20,7 +20,8 @@ async function openInputs(look = 'clay.light') {
   const over = (id) => { const at = box(id).getBoundingClientRect(); return mouse('mouseMoved', at.x + 3, at.y + 3); };
   // What a page does for a value the product refuses: the message and the mark together, and both away again.
   const wrong = (id, reason) => {
-    get(id + '-wrong').textContent = reason;
+    get(id + '-wrong').innerHTML = reason && '<svg viewBox="0 0 24 24" stroke="currentColor"></svg>';
+    get(id + '-wrong').append(reason);
     if (reason) get(id).setAttribute('aria-invalid', 'true');
     else get(id).removeAttribute('aria-invalid');
   };
@@ -186,6 +187,8 @@ test('A wrong value has its edge and its message', async () => {
     get('number').focus();
     equal(style(box('number')).borderTopColor, edges.at(-1));
     equal([style(message).color, message.offsetHeight, get('number').getAttribute('aria-describedby')], [roles['destructive-600'], 16, message.id]);
+    const sign = message.firstElementChild;
+    equal([sign.getBoundingClientRect().width, sign.getBoundingClientRect().height, style(sign).stroke], [16, 16, roles['destructive-600']]);
     if (message.getBoundingClientRect().top < box('number').getBoundingClientRect().bottom) throw new Error('The message is not under the box.');
     wrong('number', '');
     equal([style(message).display, style(box('number')).borderTopColor], ['none', roles['border-control-hover']]);
@@ -195,14 +198,13 @@ test('A wrong value has its edge and its message', async () => {
 });
 
 test('A box to be read has no plate, and is copied', async () => {
-  const { page, get, box, style, over } = await openInputs();
+  const { get, box, style, over } = await openInputs();
   await over('read');
   equal([style(box('read')).backgroundColor, style(box('read')).borderTopColor, style(get('read')).color], [clear, roles.border, roles.foreground]);
-  let copied = null;
-  page.addEventListener('copy', () => { copied = page.getSelection().toString(); });
+  await setClipboard({ 'text/plain': 'old' });
   get('read').focus();
   for (const key of ['5', 'Ctrl+a', 'Ctrl+c']) await press(key);
-  equal([get('read').value, copied], ['512,343.80', '512,343.80']);
+  equal([get('read').value, await clipboardText()], ['512,343.80', '512,343.80']);
 });
 
 test('A box that is off is reached, and stays', async () => {
@@ -216,6 +218,18 @@ test('A box that is off is reached, and stays', async () => {
   equal(page.document.activeElement.id, 'off');
   for (const key of ['7', 'Delete', 'Backspace']) await press(key);
   equal([get('off').value, get('off').ariaDescription, style(box('off')).outlineStyle], ['25', 'Choose a type first.', 'solid']);
+});
+
+test('Every look rings the focus and bares what is read', async () => {
+  for (const look of [...looks, 'contrast']) {
+    const { get, box, style } = await openInputs(look);
+    for (const id of ['text', 'search', 'read', 'off']) {
+      get(id).focus();
+      equal([look, id, style(box(id)).outlineStyle, style(box(id)).outlineColor, style(box(id)).outlineWidth], [look, id, 'solid', roles.ring, '1px']);
+    }
+    equal([look, ...['text', 'search', 'read', 'off'].map((id) => style(box(id)).backgroundColor)], [look, roles.field, roles.muted, clear, roles.field]);
+    equal([look, style(box('read')).borderTopColor, style(get('read')).color, style(get('text')).color], [look, roles.border, roles.foreground, roles.foreground]);
+  }
 });
 
 test('A contrast theme has Windows its own colours', async () => {

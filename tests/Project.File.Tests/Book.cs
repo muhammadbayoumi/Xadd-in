@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using mbi.platform.editing;
+using mbi.platform.projects;
 using mbi.project.file;
 
 namespace Project.File.Tests
@@ -41,7 +42,7 @@ namespace Project.File.Tests
         }
 
         /// <summary>The product the tests read for: Piles, and Settings, which starts with a row.</summary>
-        internal static ProjectFileFormat Format(int version = 1) => new ProjectFileFormat("DuctX", version, new[]
+        internal static ProjectFormat Format(int version = 1) => new ProjectFormat("DuctX", version, new[]
         {
             new TableSchema("piles", "mbi_piles", new[] { "Mark" }, new[]
             {

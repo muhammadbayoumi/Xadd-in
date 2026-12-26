@@ -45,6 +45,7 @@ const rows = () => [
   field({ words: 'فاضي', name: 'Pile cap', hold: 'None', unit: '', number: false }),
   field({ words: 'المؤشر عليه', value: '512,343.80', on: 'is-hover' }),
   field({ words: 'بتكتب فيه', value: '512,343.80', on: 'is-focus' }),
+  field({ words: 'بالملي', name: 'Diameter', value: '1,200', unit: 'mm' }),
   field({ words: 'قيمة غلط', value: '512,34x', reason: "Easting needs a number, not the text '512,34x'." }),
   field({ words: 'للقراءة بس', value: '512,343.80', state: 'readonly' }),
   field({ words: 'مقفول، والسبب بيتقري', name: 'Cage length', value: '25.00', unit: 'm', state: off }),
@@ -53,6 +54,10 @@ const rows = () => [
   field({ words: 'زي Claude: للبحث والإعدادات', name: 'Search', hold: 'Search', unit: '', number: false, quiet: true }),
   field({ words: 'نفسها والمؤشر عليها', name: 'Search', hold: 'Search', unit: '', number: false, quiet: true, on: 'is-hover' }),
   field({ words: 'نفسها وفيها كلام', name: 'Search', value: 'Pile cap', unit: '', number: false, quiet: true }),
+  field({ words: 'نفسها وبتكتب فيها', name: 'Search', value: 'Pile cap', unit: '', number: false, quiet: true, on: 'is-focus' }),
+  field({ words: 'نفسها وقيمتها غلط', name: 'Font size', value: '13x', unit: 'px', quiet: true, reason: "Font size needs a number, not the text '13x'." }),
+  field({ words: 'نفسها للقراءة بس', name: 'Font size', value: '13', unit: 'px', quiet: true, state: 'readonly' }),
+  field({ words: 'نفسها مقفولة', name: 'Font size', value: '13', unit: 'px', quiet: true, state: off }),
 ].join('');
 
 const html = `<!doctype html>
@@ -82,7 +87,7 @@ ${panels.map(([id]) => `#${id.replace('.', '-')} { ${colours(id)}; color-scheme:
 </style>
 <main>
 <h1>خانة الإدخال</h1>
-<p>كل حالات الخانة في الشكلين، فاتح وداكن، وفي نمطين من التباين العالي في Windows. الخانات شغالة: اضغط واكتب فيها.</p>
+<p>كل حالات الخانة في الشكلين، فاتح وداكن، وفي نمطين من التباين العالي في Windows. الخانات شغالة: اضغط واكتب فيها. خانة البحث والإعدادات أرضيتها أفتح من الحد المطلوب لتباين الحواف (3 إلى 1) وهي ساكنة، زي نافذة Claude، والحافة الواضحة بتظهر مع المؤشر والكتابة.</p>
 <div class="panels">${panels.map(([id, title, look]) => `<section><h2>${title}</h2><div class="panel" id="${id.replace('.', '-')}" data-theme="${look}">${rows()}</div></section>`).join('')}</div>
 </main>
 </html>
@@ -94,20 +99,22 @@ const measure = () => {
   const canvas = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
   const over = (colours) => { canvas.clearRect(0, 0, 1, 1); for (const colour of colours) { canvas.fillStyle = colour; canvas.fillRect(0, 0, 1, 1); } return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const light = (parts) => parts.map((part) => part / 255).map((part) => part <= .04045 ? part / 12.92 : ((part + .055) / 1.055) ** 2.4).reduce((sum, part, at) => sum + part * [.2126, .7152, .0722][at], 0);
-  const ratio = (colour, ground) => { const [a, b] = [light(over([...ground, colour])), light(over(ground))].sort((x, y) => y - x); return Math.round((a + .05) / (b + .05) * 100) / 100; };
+  const ratio = (colour, ground) => { const [a, b] = [light(over([...ground, colour])), light(over(ground))].sort((x, y) => y - x); return (a + .05) / (b + .05); };
+  // A line that is let through is painted over the box's own ground, and seen against what is round the box.
+  const edgeRatio = (colour, ground, round) => { const [a, b] = [light(over([...ground, colour])), light(over(round))].sort((x, y) => y - x); return (a + .05) / (b + .05); };
   const seen = [];
   for (const panel of document.querySelectorAll('.panel')) {
     const under = [getComputedStyle(panel).backgroundColor];
     for (const row of panel.querySelectorAll('.row')) {
       const box = row.querySelector('.input'), input = box.querySelector('input'), unit = box.querySelector('.input-unit'), message = row.querySelector('.input-message');
-      const style = getComputedStyle(box), ground = [...under, style.backgroundColor], add = (what, colour, on, floor) => seen.push([panel.id, row.firstChild.textContent, what, ratio(colour, on), floor]);
+      const style = getComputedStyle(box), ground = [...under, style.backgroundColor], put = (what, seenAs, floor) => seen.push([panel.id, row.firstChild.textContent, what, seenAs, floor]), add = (what, colour, on, floor) => put(what, ratio(colour, on), floor);
       // The quiet kind at rest is a ground alone, and in Mint a thin line round it: not held to the floor.
-      const open = box.dataset.kind === 'quiet' && !box.matches('.is-hover') && !panel.matches('[data-theme="contrast"]');
+      const open = box.dataset.kind === 'quiet' && !box.matches('.is-hover, .is-focus, :has([aria-invalid])') && !panel.matches('[data-theme="contrast"]');
       const isOff = input.getAttribute('aria-disabled') === 'true';
       add('words', input.value ? getComputedStyle(input).color : getComputedStyle(input, '::placeholder').color, ground, isOff ? 0 : 4.5);
       if (unit) add('unit', getComputedStyle(unit).color, ground, isOff ? 0 : 4.5);
       // The edge of a box to be read is a line, and not what tells the box: its text does.
-      add('edge', style.borderTopColor, under, isOff || input.readOnly || open ? 0 : 3);
+      put('edge', edgeRatio(style.borderTopColor, ground, under), isOff || input.readOnly || open ? 0 : 3);
       add('edge on the box', style.borderTopColor, ground, isOff || input.readOnly || open ? 0 : 3);
       if (style.outlineStyle !== 'none') add('ring', style.outlineColor, under, 3);
       if (message.textContent) add('message', getComputedStyle(message).color, under, 4.5);
@@ -142,9 +149,19 @@ try {
   const { seen, high } = await show(1352, 900);
   await send('Emulation.setDeviceMetricsOverride', { width: 1352, height: high, deviceScaleFactor: 1.5, mobile: false });
   writeFileSync(join(here, 'pictures.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  // What a screen reader is told, from Edge's own tree: the unit with the name, and the reason of what is wrong or off.
+  await send('DOM.enable');
+  await send('Accessibility.enable');
+  const told = (await send('Accessibility.getFullAXTree')).nodes.filter((node) => node.role?.value === 'textbox')
+    .map((node) => { const has = (name) => node.properties.find((each) => each.name === name)?.value.value; return [node.name.value, node.description?.value ?? '', has('invalid') ?? 'false', has('readonly') ?? false, node.properties.some((each) => each.name === 'disabled') ].join(' | '); });
+  for (const text of ["Easting m |  | false | false | false", "Diameter mm |  | false | false | false", "Easting m | Easting needs a number, not the text '512,34x'. | true | false | false",
+    "Easting m |  | false | true | false", "Cage length m | Choose a pile type first. | false | false | true"]) {
+    const count = told.filter((each) => each === text).length;
+    if (count === 0 || count % panels.length > 0) throw new Error(`A screen reader is not told "${text}" in every panel, but: ${[...new Set(told)].join(' // ')}`);
+  }
   const low = seen.filter(([, , , ratio, floor]) => ratio < floor);
   const least = {};
-  for (const [panel, , what, ratio, floor] of seen) if (floor) (least[panel] ??= {})[what] = Math.min(least[panel][what] ?? Infinity, ratio);
+  for (const [panel, , what, ratio, floor] of seen) if (floor) (least[panel] ??= {})[what] = Math.min(least[panel][what] ?? Infinity, Math.floor(ratio * 100) / 100);
   console.table(least);
   if (low.length) throw new Error('Under its floor: ' + JSON.stringify(low));
 } finally {

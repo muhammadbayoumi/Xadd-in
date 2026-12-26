@@ -482,10 +482,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SheetView_OfATypeWithNoSheet2_SaysSoAndWhy_AndExportGivesTheReason()
         {
-            // At 700 mm across the ring detail passes its box (#1608), so P1 has no sheet 2: the view was blank and the export
-            // off, with no word of either (#1748).
-            const string why = "P1 has no Sheet 2: the ring and spiral details of a 700 mm pile don't fit on the sheet.";
-            using (var content = Content(new Context(), NarrowP1()))
+            // At 2700 mm across no scale fits P1's drawings on sheet 2: the view was blank and the export off, with no word of
+            // either (#1748).
+            const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+            using (var content = Content(new Context(), WideP1()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 Choices(body)[1].Checked = true;
@@ -538,7 +538,7 @@ namespace RebarX.UI.Tests
             Reader reader = FourCuts(2700);
             object[][] types = Example.Rows()[PileTables.Types];
             types[0] = (object[])types[0].Clone();
-            types[0][1] = 700;
+            types[0][1] = 2700;
             reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, types.Concat(new[] { Sheet.Row("P5", 2700, 75, 18000, null) }).ToArray()) });
             using (var content = Content(context, reader))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
@@ -767,18 +767,23 @@ namespace RebarX.UI.Tests
             InvalidOperationException fit = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Check(new[] { ("a", Bounds.Of(new[] { new Point2(0, 0), new Point2(9999, 9999) })) }, Bounds.Of(new[] { new Point2(0, 0), new Point2(1, 1) })));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, fit));
-            // A bar missing from the schedule, or an arc over a full turn (#1456): no cause the user can be told.
+            // A details' box its drawing passes, which no pile is known to give since #1978.
+            Scene details = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
+            InvalidOperationException wide = Assert.Throws<InvalidOperationException>(
+                () => RebarXSheet2.Holding(new mbi.platform.drawing.Viewport("details-A", details, PaperTransform.AtRatio(new Bounds(0, 0, 10, 10), 10, 1, new Point2(0, 0)))));
+            Assert.Equal("P1 has no Sheet 2: the ring and spiral details of a 1,200 mm pile don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, wide));
+            // A bar missing from the schedule: no cause the user can be told.
             Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
                          RebarXSheets.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
         }
 
-        // The example's tables with P1 made 700 mm across.
-        private static Reader NarrowP1()
+        // The example's tables with P1 made 2700 mm across.
+        private static Reader WideP1()
         {
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
             object[] p1 = (object[])rows[PileTables.Types][0].Clone();
-            p1[1] = 700;
+            p1[1] = 2700;
             rows[PileTables.Types][0] = p1;
             reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types]) });
             return reader;
@@ -1054,9 +1059,10 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("Not drawn: needs a valid Diameter, Cover and Cage length"), text);
                 Assert.Contains(PileRules.TypedCountDiffers, text.Substring(p1, p2 - p1));
                 Assert.Contains(PileRules.UnknownCap, text.Substring(p2));
-                // P3 has no finding, and is there because its drawings don't fit on a sheet (#1858).
+                // P3's drawings don't fit on a sheet (#1858), so it stands before the types that are drawn; its one warning is D-02.
                 int p3 = text.IndexOf(Squeezed("Pile type P3"), StringComparison.Ordinal);
                 Assert.True(p4 < p3 && p3 < p1, text);
+                Assert.Contains(PileRules.DetailingLeastSteel, text.Substring(p3, p1 - p3));
                 // Where it is, and an Info left to the Issues tab, save that P4 has no zones yet (#1886).
                 Assert.Contains(Squeezed("Piles · Q1"), text);
                 Assert.DoesNotContain("Info", text.Substring(p3));
@@ -1066,10 +1072,10 @@ namespace RebarX.UI.Tests
                 StatusItem saved = Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
                 Match counted = Regex.Match(saved.Text, @"^Saved " + Regex.Escape(sheets[0]) + @" and Bridge - Warnings\.pdf \((.+)\)\.$");
                 Assert.True(counted.Success, saved.Text);
-                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 3 warnings", counted.Groups[1].Value);
+                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 4 warnings", counted.Groups[1].Value);
                 Assert.Contains(Squeezed(counted.Groups[1].Value), text);
                 Assert.Equal(1, Regex.Matches(text, @"(?<!-\d)\dError").Count);
-                Assert.Equal(3, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
+                Assert.Equal(4, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
                 // P4 is named by no pile, though Piles has some (#1915).
                 Assert.Contains(Squeezed("P4's number of piles isn't known, so it has no totals."), text.Substring(p4, p3 - p4));
 

@@ -4,7 +4,7 @@ using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 
-namespace mbi.project.file
+namespace mbi.platform.projects
 {
     /// <summary>What a project's file is to hold (#1956, section 4.2 of its design).</summary>
     public sealed class ProjectFileContent
