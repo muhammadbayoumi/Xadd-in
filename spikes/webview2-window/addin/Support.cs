@@ -77,14 +77,47 @@ namespace MbiWebWindowTest
         /// WebView2Feedback #951: after a click on Excel the page keeps the keyboard, so what is typed goes to the wrong
         /// program. When the front window is one of this Excel's workbooks, its grid is given the keyboard.
         /// </summary>
-        internal static void KeyboardToExcel()
+        internal static void KeyboardToExcel() => KeyboardTo(GetForegroundWindow());
+
+        private static void KeyboardTo(IntPtr front)
         {
-            IntPtr front = GetForegroundWindow();
             GetWindowThreadProcessId(front, out int process);
             IntPtr desk = FindWindowEx(front, IntPtr.Zero, "XLDESK", null), grid = desk == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(desk, IntPtr.Zero, "EXCEL7", null);
             if (process != Process.GetCurrentProcess().Id || grid == IntPtr.Zero) return;
             SetFocus(grid);
             TestLog.Write("keyboard-to-excel");
+        }
+
+        // A click on Excel from a window of Excel's own process moves the selection but does not bring Excel to the front,
+        // so nothing says the window lost it. This looks at the clicks of Excel's own thread only, and acts when one lands
+        // on a workbook window that is not in front.
+        private delegate IntPtr MouseProc(int code, IntPtr message, IntPtr data);
+        private static readonly MouseProc Clicked = OnMouse;
+        private static IntPtr _hook;
+        [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int kind, MouseProc proc, IntPtr module, int thread);
+        [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hook);
+        [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, int how);
+        [DllImport("kernel32.dll")] private static extern int GetCurrentThreadId();
+
+        internal static void WatchClicks() => _hook = SetWindowsHookEx(7, Clicked, IntPtr.Zero, GetCurrentThreadId());
+        internal static void StopWatching() { if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook); _hook = IntPtr.Zero; }
+
+        private static IntPtr OnMouse(int code, IntPtr message, IntPtr data)
+        {
+            int m = message.ToInt32();
+            // Left, right and middle button down, in the window or on its frame.
+            if (code == 0 && (m == 0x201 || m == 0x204 || m == 0x207 || m == 0xA1 || m == 0xA4 || m == 0xA7))
+            {
+                IntPtr top = GetAncestor(Marshal.ReadIntPtr(data, 8), 2), front = GetForegroundWindow();
+                GetWindowThreadProcessId(front, out int process);
+                if (top != front && process == Process.GetCurrentProcess().Id && FindWindowEx(top, IntPtr.Zero, "XLDESK", null) != IntPtr.Zero)
+                {
+                    SetForegroundWindow(top);
+                    KeyboardTo(top);
+                }
+            }
+            return CallNextHookEx(_hook, code, message, data);
         }
         [DllImport("user32.dll")] internal static extern bool IsWindow(IntPtr window);
     }

@@ -225,7 +225,7 @@ internal sealed class Desk
         IntPtr top = ExcelInFront() ? Front() : ExcelWindow;
         AutomationElement excel = AutomationElement.FromHandle(top), found = null;
         AutomationElement Find(string name) => excel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
-        Wait("the ribbon button " + button, 30, () =>
+        Wait("the ribbon button " + button, 12, () =>
         {
             found = Find(button);
             if (found != null && !found.Current.BoundingRectangle.IsEmpty && !found.Current.IsOffscreen && found.Current.IsEnabled) return true;

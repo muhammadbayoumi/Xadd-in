@@ -15,8 +15,8 @@ namespace MbiWebWindowTest
 
         private void InternalStartup()
         {
-            Startup += (s, e) => { TestLog.Write("startup"); ShellForm.LeftFront = Native.KeyboardToExcel; RebarX = new RebarXProduct(Application); Sample = new SampleProduct(); };
-            Shutdown += (s, e) => { TestLog.Write("shutdown"); RebarX?.ExcelIsQuitting(); Sample?.ExcelIsQuitting(); TestLog.Write("shutdown-done"); };
+            Startup += (s, e) => { TestLog.Write("startup"); ShellForm.LeftFront = Native.KeyboardToExcel; Native.WatchClicks(); RebarX = new RebarXProduct(Application); Sample = new SampleProduct(); };
+            Shutdown += (s, e) => { TestLog.Write("shutdown"); Native.StopWatching(); RebarX?.ExcelIsQuitting(); Sample?.ExcelIsQuitting(); TestLog.Write("shutdown-done"); };
         }
 
         protected override Office.IRibbonExtensibility CreateRibbonExtensibilityObject() => new TestRibbon();

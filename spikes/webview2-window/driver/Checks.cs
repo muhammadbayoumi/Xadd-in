@@ -87,11 +87,17 @@ internal static partial class Program
         Desk.Wait("Excel back by hand", 10, () => !Desk.IsIconic(excel));
         Thread.Sleep(500);
         Record("after bringing Excel back by hand, in front", null, (d.WindowInFront() ? "the window" : d.ExcelInFront() ? "Excel" : "another program") + "; window still visible: " + Desk.IsWindowVisible(page));
+        dynamic sheet = d.Ask(() => d.App.ActiveWorkbook.ActiveSheet);
+        d.Ask(() => { sheet.Range["G1:G20"].ClearContents(); sheet.Range["G1"].Select(); return 0; });
+        if (d.ExcelInFront())
+        {
+            d.UseLayout(Desk.English); d.Mark(); d.Key('8'); d.Key(Enter); Thread.Sleep(200);
+            Record("typing right after bringing Excel back, with no click, reached Excel", null, "G1=«" + Xlsx.Text(d.Ask(() => (object)sheet.Range["G1"].Value2)) + "»; keyboard " + Desk.KeyboardOwner());
+        }
         Desk.ShowWindow(excel, 9); Desk.ShowWindow(page, 9);
         Desk.MoveWindow(excel, 0, 0, 930, 1000, true); Desk.MoveWindow(page, 935, 100, 980, 800, true);
         d.UseLayout(Desk.English); d.BringExcel(); d.BringWindow(); d.UseLayout(Desk.English); // both above every other program, side by side
         Thread.Sleep(700);
-        dynamic sheet = d.Ask(() => d.App.ActiveWorkbook.ActiveSheet);
         int toExcel = 0, toPage = 0; var notes = new List<string>();
         for (int i = 0; i < 10; i++)
         {

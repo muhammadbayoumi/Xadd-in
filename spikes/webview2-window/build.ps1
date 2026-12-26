@@ -17,6 +17,8 @@ if (-not (Test-Path $pfx)) {
     $cert.Thumbprint | Set-Content (Join-Path $out 'thumbprint.txt')
 }
 $thumb = (Get-Content (Join-Path $out 'thumbprint.txt')).Trim()
+# A compile-only build leaves a DLL without the ribbon file, and a full build would reuse it.
+$obj = Join-Path $here 'addin\obj'; if (Test-Path $obj) { Remove-Item $obj -Recurse -Force -Confirm:$false }
 $msbuild = 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe'
 & $msbuild (Join-Path $here 'addin\MbiWebWindowTest.csproj') /t:Build /v:m /nologo "/p:ManifestCertificateThumbprint=$thumb" *>&1 | Out-File $log -Encoding utf8
 "exit $LASTEXITCODE" | Out-File $log -Append -Encoding utf8
