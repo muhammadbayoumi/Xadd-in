@@ -36,8 +36,8 @@ function distance(shape: Shape, point: DOMPoint, px: number, width: number, fill
     return Math.ceil(Math.hypot(dx, dy) / px);
   }
   if (filled && shape.isPointInFill(local)) return 0;
-  if (!width) return Infinity;
-  // Count the gaps in a dashed line. Restore the original before the next paint.
+  // A fill with no line of its own is as near as its edge. Count the gaps in a dashed line. Restore the original before
+  // the next paint.
   try {
     shape.style.strokeDasharray = 'none';
     for (let by = 0; by <= reach; by++) {

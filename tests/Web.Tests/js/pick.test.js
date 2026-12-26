@@ -41,6 +41,10 @@ test('A click picks the shape under it', async () => {
   equal(posts(await clicks([250, 30], [355, 35])), ['a:1', 'a:dot']);
 });
 
+test('A dot is picked 4 px from its edge too', async () => {
+  equal(posts(await clicks([362.5, 35], [362, 35])), ['a:dot']);
+});
+
 test('A click 4 px from a line picks it, 5 px does not', async () => {
   equal(posts(await clicks([250, 32], [250, 32.5])), ['a:1', '']);
 });
@@ -116,6 +120,9 @@ test('Every shape of what is picked is marked', async () => {
   equal(paths(page, 'ink', selection, 0.5 + 2 / 2.4), lines);
   await drag([point(390, 190)]);
   equal(all(page, '.mark').length, 0);
+  // Zoomed, 4 px are fewer millimetres: 5 px from the first line's ink is not on it.
+  await drag([[102, 488.5]]);
+  equal(posts(page), ['a:1', '']);
 });
 
 test('A picked fill and a picked text take the colour', async () => {
