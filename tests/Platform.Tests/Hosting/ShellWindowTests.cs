@@ -508,8 +508,28 @@ namespace Platform.Tests.Hosting
 
                 w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
 
-                Assert.Equal(new[] { normal }, api.Placed);
+                Assert.All(api.Placed, placed => Assert.Equal(normal, placed));
+                Assert.Equal(normal, api.Now);
                 Assert.Equal(state, w.WindowState);
+            }
+        }
+
+        [Theory]
+        [InlineData(120, 96, false)]
+        [InlineData(96, 120, false)]
+        [InlineData(120, 96, true)]
+        public void ApplyPlacement_on_a_screen_of_another_scaling_keeps_the_size_asked_for(int main, int second, bool maximized)
+        {
+            // #1992: 1100x700 asked for on the second screen opened at 880x560, and smaller again after each close.
+            var api = new FakeShellWindowApi { Dpi = main, TargetDpi = second };
+            using (var w = Create(api))
+            {
+                var normal = new Rectangle(2220, 75, 1100, 700);
+
+                w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
+
+                Assert.Equal(normal, api.Now);
+                Assert.Equal(second, w.Dpi);
             }
         }
 
