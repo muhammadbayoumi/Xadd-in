@@ -267,6 +267,7 @@ namespace RebarX.UI.Tests
         {
             // The piles lack the Type column: the platform's one finding, with the core's V-04 on each row under it; the
             // second row also lacks its mark (the platform's missing key and the core's P-02 on that cell).
+            // No pile has a type, so P1 is counted from its typed count: one Info more, P-08 (#1962).
             object[] headers = RebarXTables.Piles.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Type").ToArray();
             TableSnapshot piles = Sheet.ReadUnder(RebarXTables.Piles, headers,
                 Sheet.Row("A1", 1000, 2000, -2.5, -20.5),
@@ -278,7 +279,7 @@ namespace RebarX.UI.Tests
             FindingCounts counts = BbsFindings.Count(input, issues);
 
             Assert.Equal(2, pilesFindings);
-            Assert.Equal("E2 W0 I2", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
+            Assert.Equal("E2 W0 I3", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
         }
 
         [Fact]
