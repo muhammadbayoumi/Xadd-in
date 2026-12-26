@@ -450,6 +450,12 @@ namespace mbi.platform.window
             // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
             // deleted meanwhile stays struck through until its delete is written.
             if (!bound && !_editor.EndRowAdded(row, at)) return;
+            // What the sheet holds in it, its own columns' formulas too, finds it in the next read when it has no key.
+            if (!bound && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table))
+            {
+                RowSnapshot held = table.Rows.FirstOrDefault(r => r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
+                if (held != null) row.ReadFrom(held, table.Headers);
+            }
             if (delete)
             {
                 deletes.Deletes.Add(row);

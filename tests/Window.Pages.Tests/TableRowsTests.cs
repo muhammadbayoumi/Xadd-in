@@ -172,6 +172,8 @@ namespace Window.Pages.Tests
             yield return Case(blanks, 1, 1, E("A", 1), new object[] { null, null, 2.0, 77.0 }, E(null, 3), E("D", 4));
             yield return Case(new[] { E("A", 1), E(null, 2), E(null, 2), E("D", 4) }, 2, 1, E(null, 2), E(null, 2), E("D", 4));
             yield return Case(new[] { E("A", 1), E("B", 2), E("B", 3), E("D", 4) }, 2, 3, E("A", 1), E("N", 8), E("B", 2), E("B", 3), E("D", 4));
+            // The name is shared in the new read only.
+            yield return Case(new[] { E("A", 1), E("B", 2), E("D", 4) }, 1, 2, E("A", 1), E("B", 8), E("B", 2), E("D", 4));
             yield return Case(new[] { E("A", 1), E("B", 2), E(null, 3), E("D", 4) }, 1, -1, E("A", 1), E(null, 3), E("D", 4));
         }
 
@@ -199,6 +201,29 @@ namespace Window.Pages.Tests
                 held.Take(new object[] { null, zone, 5.0 }, new object[] { "P2", "1", 6.0 });
                 Assert.Equal(zone == "1", ReferenceEquals(first, held.Rows[0]));
             }
+        }
+
+        [Fact]
+        public void A_zone_is_the_same_with_one_part_of_its_key_waiting_and_the_other_cleared()
+        {
+            var held = new Held(Zones, new object[] { "P1", "1", 5.0 }, new object[] { "P2", "1", 6.0 });
+            TableEditorRow first = held.Rows[0];
+            first.Set("Zone", CellValue.FromText("2"));
+            held.Waits.Add((first, "Zone"));
+            held.Take(new object[] { null, "1", 5.0 }, new object[] { "P2", "1", 6.0 });
+            Assert.Same(first, held.Rows[0]);
+        }
+
+        [Fact]
+        public void Rows_without_a_key_are_not_told_by_their_place_when_the_columns_are_others()
+        {
+            var held = new Held(Piles, E("A", 1), E(null, 2), E(null, 3));
+            TableEditorRow waits = held.Wait(1, "Length", 77);
+            TableSchema wider = Schema(new[] { "Pile" }, "Pile", "Type", "Easting", "Length", "Mine");
+            TableSnapshot read = Read(wider, new object[] { "A", null, 1.0, null, null }, new object[] { null, null, 3.0, null, "x" }, new object[] { null, null, 2.0, null, null });
+            TableEditorRow[] match = TableRows.Match(Piles, read, 3, held.Rows, (row, header) => row == waits && header == "Length");
+            Assert.Same(held.Rows[0], match[0]);
+            Assert.DoesNotContain(waits, match);
         }
 
         [Fact]

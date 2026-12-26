@@ -242,7 +242,8 @@ namespace mbi.platform.window
         /// it: each row of this table held under an old key, shown or hidden by the window's filter (<see cref="RowFilter"/>),
         /// is known by its new key and sheet row from now on, so the read that follows finds it again with what it waits for.
         /// The rekeys of one comparison happen together, so a swap of two keys swaps them. The key cells' values come with
-        /// that read. Returns how many rows it rekeyed.
+        /// that read. A key that rows share is followed only where the window wrote it, on the row it wrote: which of them Excel's
+        /// user renamed is told by what the rows hold, in that read (<see cref="TableRows.Match"/>). Returns how many rows it rekeyed.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="changes"/> is null.</exception>
         public int Rekey(IEnumerable<KeyChange> changes)
@@ -253,7 +254,7 @@ namespace mbi.platform.window
                                                                     .GroupBy(c => c.Comparison))
             {
                 // Every row is found under its old key before any key moves.
-                var found = comparison.Select(c => new { Change = c, Row = string.IsNullOrEmpty(c.OldKey) ? null : FindRow(c.OldKey) })
+                var found = comparison.Select(c => new { Change = c, Row = RowOf(c) })
                                       .Where(f => f.Row != null).ToList();
                 foreach (var f in found)
                 {
@@ -264,6 +265,14 @@ namespace mbi.platform.window
             }
             // No tooltip changes: the ×'s words take the key from the row's values, which come with the next read.
             return rekeyed;
+
+            TableEditorRow RowOf(KeyChange change)
+            {
+                if (string.IsNullOrEmpty(change.OldKey)) return null;
+                List<TableEditorRow> named = _rows.Concat(_hidden).Where(r => !r.IsNew && TableReading.KeyComparer.Equals(r.Key, change.OldKey)).ToList();
+                if (named.Count > 1) return change.IsWritten ? named.FirstOrDefault(r => r.SheetRow == change.SheetRow) : null;
+                return named.FirstOrDefault() ?? FindRow(change.OldKey);
+            }
         }
 
         // ---------------------------------------------------------------------------------------------------------------

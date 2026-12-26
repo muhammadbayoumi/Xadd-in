@@ -564,12 +564,31 @@ namespace Platform.Tests.Window
             With(Piles, editor =>
             {
                 editor.Bind(Rows(("A", 1, 1), (null, 2, 1), (null, 3, 1), ("D", 4, 1)));
-                DataGridViewCell cell = editor.Rows[1].Cells["Length"];
-                editor.CurrentCell = cell;
+                HalfTyped(editor, 1, "77");
+                Assert.True(editor.EndEdit());
                 editor.SetPending((TableEditorRow)editor.Rows[1].Tag, "Length", true);
                 editor.Bind(Rows(("A", 1, 1), ("N", 8, 1), (null, 2, 1), (null, 3, 1), ("D", 4, 1)));
                 Assert.Equal(new[] { 2 }, Enumerable.Range(0, 5).Where(r => editor.Rows[r].Cells["Length"].ToolTipText == "Waiting for Excel"));
+                Assert.Equal(N(77), editor.Rows[2].Cells["Length"].Value);
                 Assert.Same(editor.Rows[2].Cells["Length"], editor.CurrentCell);
+            });
+        }
+
+        [Fact]
+        public void A_name_two_rows_share_and_Excel_changed_in_one_of_them_moves_no_wait()
+        {
+            With(Piles, editor =>
+            {
+                editor.Bind(Rows(("A", 1, 1), ("B", 2, 1), ("B", 3, 1), ("D", 4, 1)));
+                var waits = (TableEditorRow)editor.Rows[2].Tag;
+                editor.SetPending(waits, "Length", true);
+                // A row N inserted above the first B is told as that B's new name, since it stands in its place.
+                Assert.Equal(0, editor.Rekey(new[] { new KeyChange("piles", "B", "N", waits.SheetRow - 1, 1) }));
+                editor.Bind(Rows(("A", 1, 1), ("N", 8, 1), ("B", 2, 1), ("B", 3, 1), ("D", 4, 1)));
+                Assert.Same(waits, editor.Rows[3].Tag);
+                // The window's own new name goes to the row it was written in.
+                Assert.Equal(1, editor.Rekey(new[] { new KeyChange("piles", "B", "E", waits.SheetRow, 2, true) }));
+                Assert.Equal("E", waits.Key);
             });
         }
 

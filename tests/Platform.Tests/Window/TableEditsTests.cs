@@ -359,6 +359,32 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void BlankKeyInsert_ValueTypedMeanwhile_StaysOnItsRowWhileItWaits()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Length", "1");
+                TableEditorRow row = rig.Editor.EditorRows[2];
+                rig.Type(2, "Length", "77");
+                Assert.Equal(0, rig.Edits.RetryPending());
+                // The row is written with 1. The 77 typed since finds Excel busy, and waits when the read comes.
+                rig.Store.FailNext(WriteOutcome.Busy);
+                Application.DoEvents();
+
+                Assert.Equal(N(1), rig.Stored.Rows[2]["Length"]);
+                Assert.Same(row, rig.Editor.EditorRows[2]);
+                Assert.Equal(N(77), row["Length"]);
+                Assert.Equal("Waiting for Excel", rig.Editor.Rows[2].Cells["Length"].ToolTipText);
+
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Assert.Equal(N(77), rig.Stored.Rows[2]["Length"]);
+            });
+        }
+
+        [Fact]
         public void InsertThenDeleteAboveInSameRetry_RowTakesItsRealSheetRow()
         {
             With(rig =>
