@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
+using mbi.window.pages;
 
 namespace mbi.platform.window
 {
@@ -20,10 +21,13 @@ namespace mbi.platform.window
     /// <see cref="EditService.ReadChanged"/>) shows with no Recognize. A read-only workbook makes the table read-only.
     /// It lives here because the grid (<see cref="TableView.Editor"/>) is the window's own. UI thread only.
     /// </summary>
-    public sealed class TableEdits : IDisposable
+    public sealed class TableEdits : IDisposable, ITableStepsOwner
     {
         /// <summary>The service's own words for a read-only workbook (<see cref="EditService.Submit"/>).</summary>
         private const string ReadOnlyWords = "The workbook is read-only, so the window only shows it.";
+
+        /// <summary>Why a value kept for a pasted row is not sent: Excel's user changed or replaced that row meanwhile.</summary>
+        private const string RowChangedWords = "This row changed in Excel before your value reached it, so the value was not saved. Look at the row and type it again.";
 
         private readonly TableView _view;
         private readonly TableEditor _editor;
@@ -33,23 +37,21 @@ namespace mbi.platform.window
         private readonly Func<NewRowRead, NewRowFill> _fill;
         // What a page sets on the rows left as rows are deleted (Attach); null for nothing.
         private readonly Func<RowsDeleted, IReadOnlyList<RowSet>> _afterDelete;
-        // A page's own words for a refusal (Attach); null for the service's.
-        private readonly Func<EditTicket, TableSnapshot, string> _refusalWords;
+        // Sends the steps, and finds the cells an answer is about.
+        private readonly TableSteps _steps;
 
-        // The batches Excel has not taken yet, with what each changed in the grid.
         // The added rows sent at least once, also where Excel refused them: any change of one sends it again.
         private readonly HashSet<TableEditorRow> _begun = new HashSet<TableEditorRow>();
-        private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
-        // The batch being submitted, with its gesture: the service may end older batches' tickets before it answers this one.
-        private KeyValuePair<EditBatch, Gesture> _sending;
-        // The rows the window added whose InsertRow is sent and not yet ended, with the values it sent.
-        private readonly Dictionary<TableEditorRow, Dictionary<string, CellValue>> _sent = new Dictionary<TableEditorRow, Dictionary<string, CellValue>>();
+        // The rows the window added whose InsertRow is sent and not yet ended, with what it sent.
+        private readonly Dictionary<TableEditorRow, Sent> _sent = new Dictionary<TableEditorRow, Sent>();
+        // The columns typed in since, by row: no read may put the sent value back, and they are set once the insert ends (#1441).
+        private readonly Dictionary<TableEditorRow, HashSet<string>> _typed = new Dictionary<TableEditorRow, HashSet<string>>();
         // The rows sent as InsertRow and not yet written, in the order sent: what a page's fill is given beside the read.
         private readonly List<Sent> _placed = new List<Sent>();
         // The added rows the user deleted while their InsertRow waited: each is deleted once Excel holds it.
         private readonly HashSet<TableEditorRow> _deleteOnEnd = new HashSet<TableEditorRow>();
         // What a written insert leaves to send, sent from the next turn of the message loop, never inside the service's event.
-        private readonly List<Gesture> _later = new List<Gesture>();
+        private readonly List<TableStep> _later = new List<TableStep>();
         private bool _laterPosted;
         private bool _rebindPosted;
         private bool _setReadOnly;
@@ -59,17 +61,16 @@ namespace mbi.platform.window
                            Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete, Func<EditTicket, TableSnapshot, string> refusalWords)
         {
             _afterDelete = afterDelete;
-            _refusalWords = refusalWords;
             _view = view;
             _editor = view.Editor;
             _edits = edits;
             _tableId = tableId;
             _fill = fill;
+            _steps = new TableSteps(edits, tableId, this, refusalWords);
             _editor.CellEdited += OnCellEdited;
             _editor.EditsCommitted += OnEditsCommitted;
             _editor.DeleteRequested += OnDeleteRequested;
             _edits.ModelChanged += OnModelChanged;
-            _edits.PendingEnded += OnPendingEnded;
             // A view disposed detaches, so the service never holds a disposed grid through its events.
             _view.Disposed += OnViewDisposed;
             FollowReadOnly();
@@ -130,7 +131,7 @@ namespace mbi.platform.window
             _editor.EditsCommitted -= OnEditsCommitted;
             _editor.DeleteRequested -= OnDeleteRequested;
             _edits.ModelChanged -= OnModelChanged;
-            _edits.PendingEnded -= OnPendingEnded;
+            _steps.Dispose();
             _view.HandleCreated -= OnHandleCreated;
             _view.HandleCreated -= OnHandleCreatedLater;
             _view.Disposed -= OnViewDisposed;
@@ -145,25 +146,22 @@ namespace mbi.platform.window
 
         private void OnCellEdited(object sender, CellEditedEventArgs e)
         {
-            var batch = new EditBatch("Edit " + e.Header);
-            var gesture = new Gesture();
-            Add(batch, gesture, e);
-            Send(batch, gesture);
+            var step = new TableStep("Edit " + e.Header);
+            Add(step, e);
+            _steps.Send(step);
         }
 
         private void OnEditsCommitted(object sender, EditsCommittedEventArgs e)
         {
-            var batch = new EditBatch(e.Inserted.Count == 0 && e.Edits.All(x => x.After.IsBlank) ? "Clear" : "Paste");
-            var gesture = new Gesture();
-            foreach (CellEditedEventArgs edit in e.Edits) Add(batch, gesture, edit);
-            foreach (TableEditorRow row in e.Inserted) Insert(batch, gesture, row);
-            Send(batch, gesture);
+            var step = new TableStep(e.Inserted.Count == 0 && e.Edits.All(x => x.After.IsBlank) ? "Clear" : "Paste");
+            foreach (CellEditedEventArgs edit in e.Edits) Add(step, edit);
+            foreach (TableEditorRow row in e.Inserted) Insert(step, row);
+            _steps.Send(step);
         }
 
         private void OnDeleteRequested(object sender, RowDeleteEventArgs e)
         {
-            var batch = new EditBatch(e.Rows.Count == 1 ? "Delete row" : "Delete rows");
-            var gesture = new Gesture();
+            var step = new TableStep(e.Rows.Count == 1 ? "Delete row" : "Delete rows");
             foreach (TableEditorRow row in e.Rows)
             {
                 if (row.IsNew && _sent.ContainsKey(row))
@@ -179,64 +177,64 @@ namespace mbi.platform.window
                     _editor.EndRowDeleted(row);
                     continue;
                 }
-                batch.DeleteRow(_tableId, RefOf(row));
-                gesture.Deletes.Add(row);
+                step.Batch.DeleteRow(_tableId, TableSteps.RefOf(row));
+                step.Deletes.Add(row);
             }
-            SetAfterDelete(batch, gesture);
-            Send(batch, gesture);
+            SetAfterDelete(step);
+            _steps.Send(step);
         }
 
         /// <summary>
-        /// Adds what the page sets on the rows left once this batch's rows are gone. The cells are no part of the gesture: the read
+        /// Adds what the page sets on the rows left once this batch's rows are gone. The cells are no part of the step: the read
         /// after the write shows them, and a refusal shows on the deleted row. While another batch of the table waits for Excel
         /// the delete goes alone: the service checks a batch's keys against the sheet without the waiting ones, so a number that
         /// batch frees would refuse the delete.
         /// </summary>
-        private void SetAfterDelete(EditBatch batch, Gesture gesture)
+        private void SetAfterDelete(TableStep step)
         {
             TableSnapshot table;
-            if (_afterDelete == null || gesture.Deletes.Count == 0 || !_edits.Current.Tables.TryGetValue(_tableId, out table)) return;
+            if (_afterDelete == null || step.Deletes.Count == 0 || !_edits.Current.Tables.TryGetValue(_tableId, out table)) return;
             if (_edits.Pending.Any(waiting => waiting.Batch.Sets.Any(s => s.TableId == _tableId) || waiting.Batch.Inserts.Any(i => i.TableId == _tableId)
                                               || waiting.Batch.Deletes.Any(d => d.TableId == _tableId))) return;
-            var deleted = new HashSet<int>(gesture.Deletes.Select(row => RefOf(row).SheetRow));
+            var deleted = new HashSet<int>(step.Deletes.Select(row => row.SheetRow));
             IReadOnlyList<RowSet> sets = _afterDelete(new RowsDeleted(table, table.Rows.Where(r => deleted.Contains(r.SheetRow)).ToList(),
                                                                       table.Rows.Where(r => !deleted.Contains(r.SheetRow)).ToList()));
             if (sets == null) return;
-            batch.DeletesFirst = true;
+            step.Batch.DeletesFirst = true;
             foreach (RowSet set in sets)
             {
-                if (set.Row[set.Header] != set.Value) batch.Set(_tableId, new RowRef(set.Row.Key, set.Row.SheetRow), set.Header, set.Value);
+                if (set.Row[set.Header] != set.Value) step.Batch.Set(_tableId, new RowRef(set.Row.Key, set.Row.SheetRow), set.Header, set.Value);
             }
         }
 
         /// <summary>One cell's edit into the batch: a <c>Set</c> on a row Excel holds, else the added row's <c>InsertRow</c>.</summary>
-        private void Add(EditBatch batch, Gesture gesture, CellEditedEventArgs edit)
+        private void Add(TableStep step, CellEditedEventArgs edit)
         {
             TableEditorRow row = edit.Row;
             if (row.IsNew)
             {
                 // A value cleared in a row that starts with others (TableView.AddedRow) is no value typed: the row waits for one.
                 if (edit.After.IsBlank && !_begun.Contains(row)) return;
-                if (!gesture.Inserts.Contains(row)) Insert(batch, gesture, row);
+                if (_sent.ContainsKey(row) && !step.Inserts.Contains(row))
+                {
+                    if (!_typed.TryGetValue(row, out HashSet<string> typed)) _typed[row] = typed = new HashSet<string>(TableHeaders.Comparer);
+                    typed.Add(TableHeaders.Normalize(edit.Header));
+                }
+                else if (!step.Inserts.Contains(row)) Insert(step, row);
                 return;
             }
-            Set(batch, gesture, new CellEdit(row, edit.Header, edit.Before, edit.After));
-        }
-
-        /// <summary>A cell's <c>Set</c> on its row as the grid knows it now, kept with the batch's set of it to read its outcome by (#1310).</summary>
-        private void Set(EditBatch batch, Gesture gesture, CellEdit cell)
-        {
-            cell.Part = batch.SetCell(_tableId, RefOf(cell.Row), cell.Header, cell.After);
-            gesture.Cells.Add(cell);
+            // Typed again after a read made the row the table's: this edit sends it.
+            if (_typed.TryGetValue(row, out HashSet<string> since)) since.Remove(TableHeaders.Normalize(edit.Header));
+            _steps.Set(step, new CellEdit(row, edit.Header, edit.Before, edit.After));
         }
 
         /// <summary>
         /// A row the window added: its first values go as <c>InsertRow</c> at the end; a row with no value yet sends nothing,
-        /// and one whose insert waits sends nothing more until it ends, when what changed meanwhile is set (<see cref="Ended"/>).
+        /// and one whose insert waits sends nothing more until it ends, when what changed meanwhile is set (<see cref="EndAdded"/>).
         /// Where the page gives a fill (<see cref="Attach"/>), the row takes its values and goes where it says: the fill is
         /// asked with the read and the rows sent before that the read does not hold yet (<see cref="ReadForFill"/>).
         /// </summary>
-        private void Insert(EditBatch batch, Gesture gesture, TableEditorRow row)
+        private void Insert(TableStep step, TableEditorRow row)
         {
             if (_sent.ContainsKey(row)) return;
             var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
@@ -251,18 +249,18 @@ namespace mbi.platform.window
                 NewRowFill filled = _fill(ReadForFill());
                 if (filled != null)
                 {
-                    // The row takes the filled values too, so it holds what was sent and Ended sets nothing more on it.
+                    // The row takes the filled values too, so it holds what was sent and its end sets nothing more on it.
                     _editor.FillRow(row, filled.Values);
                     foreach (KeyValuePair<string, CellValue> value in filled.Values) values[TableHeaders.Normalize(value.Key)] = value.Value;
                     // A place the table has no row for, below 0 or past its end, is its end.
                     position = filled.Position >= 0 && filled.Position <= EndOfTable() ? filled.Position : EndOfTable();
                 }
             }
-            batch.InsertRow(_tableId, position, values);
-            gesture.Inserts.Add(row);
+            step.Batch.InsertRow(_tableId, position, values);
+            step.Inserts.Add(row);
             _begun.Add(row);
-            _sent[row] = values;
-            _placed.Add(new Sent { Row = row, Values = values, Position = position });
+            _sent[row] = new Sent { Row = row, Values = values, Position = position, Part = step.Batch.Inserts[step.Batch.Inserts.Count - 1] };
+            _placed.Add(_sent[row]);
         }
 
         /// <summary>
@@ -285,112 +283,68 @@ namespace mbi.platform.window
             return key.Length > 0 && table.Rows.Any(r => TableReading.KeyComparer.Equals(r.Key, key));
         }
 
-        /// <summary>A row whose insert will not be written, or is gone from Excel: no longer sent, nor placed.</summary>
+        /// <summary>A row whose insert will not be written, or is gone from Excel: no longer sent, nor placed, and nothing typed in it waits.</summary>
         private void Forget(TableEditorRow row)
         {
+            if (_typed.TryGetValue(row, out HashSet<string> typed))
+            {
+                foreach (string header in typed) _editor.EndPending(row, header);
+            }
+            _typed.Remove(row);
+            foreach (TableStep later in _later) later.Cells.RemoveAll(cell => cell.Row == row);
+            row.Placed = null;
             _sent.Remove(row);
             _placed.RemoveAll(sent => sent.Row == row);
-        }
-
-        private void Send(EditBatch batch, Gesture gesture)
-        {
-            if (batch.IsEmpty) return;
-            EditTicket ticket;
-            _sending = new KeyValuePair<EditBatch, Gesture>(batch, gesture);
-            try
-            {
-                ticket = _edits.Submit(batch);
-            }
-            catch
-            {
-                // The store failed and the batch is dropped: its added rows are the window's again, to be sent once more, and a
-                // cell it took over from an older gesture waits no more, unless a gesture the service holds sets it (#1310).
-                foreach (TableEditorRow row in gesture.Inserts) Forget(row);
-                ILookup<TableEditorRow, string> takenOver = TakenOver();
-                foreach (CellEdit cell in gesture.Cells)
-                {
-                    if (!takenOver[cell.Row].Contains(cell.Header, TableHeaders.Comparer)) _editor.EndPending(cell.Row, cell.Header);
-                }
-                throw;
-            }
-            finally
-            {
-                _sending = default(KeyValuePair<EditBatch, Gesture>);
-            }
-            Answer(ticket, gesture);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
         // Answers to the grid
 
-        private void Answer(EditTicket ticket, Gesture gesture)
+        void ITableStepsOwner.CellWaits(TableEditorRow row, string header) => _editor.SetPending(row, header, true);
+
+        void ITableStepsOwner.CellEnded(TableEditorRow row, string header) => _editor.EndPending(row, header);
+
+        void ITableStepsOwner.CellRefused(TableEditorRow row, string header, CellValue held, string words) => _editor.ShowConflict(row, header, held, words);
+
+        /// <summary>A read-only workbook makes the table read-only, before the cells are answered.</summary>
+        void ITableStepsOwner.StepRefused(EditTicket ticket)
         {
-            switch (ticket.Status)
-            {
-                case EditStatus.Written:
-                    Ended(ticket, gesture);
-                    break;
-                case EditStatus.Waiting:
-                    _waiting[ticket.Batch] = gesture;
-                    foreach (CellEdit cell in gesture.Cells) _editor.SetPending(cell.Row, cell.Header, true);
-                    foreach (TableEditorRow row in gesture.Inserts) _editor.SetRowPending(row, RowPending.Added);
-                    foreach (TableEditorRow row in gesture.Deletes) _editor.SetRowPending(row, RowPending.Deleted);
-                    break;
-                default:
-                    Refused(ticket, gesture);
-                    break;
-            }
+            if (ticket.Refusal != EditRefusal.ReadOnly) return;
+            SetReadOnly(ticket.Detail ?? ReadOnlyWords);
+            RebindSoon();
         }
 
-        private void OnPendingEnded(object sender, EditTicket ticket)
+        /// <summary>The step is dropped: its added rows are the window's again, to be sent once more.</summary>
+        void ITableStepsOwner.StepDropped(TableStep step)
         {
-            Gesture gesture;
-            if (!_waiting.TryGetValue(ticket.Batch, out gesture)) return;
-            _waiting.Remove(ticket.Batch);
-            if (ticket.Status == EditStatus.Written) Ended(ticket, gesture);
-            else Refused(ticket, gesture);
+            foreach (TableEditorRow row in step.Inserts) Forget(row);
         }
 
         /// <summary>
-        /// Excel wrote the gesture: its waits end; each added row is the table's, on the row the service says it landed on and
-        /// under the key Excel holds it by, and what was typed into it while its insert waited is set from the next turn of the
-        /// message loop (or the row deleted, when the user deleted it meanwhile); each deleted row leaves the grid. A cell a
-        /// newer gesture set again while this one waited still waits for that gesture, while the service holds it (#1310).
+        /// The step's rows. One that waits says so. Of those written, an added row is the table's, on the row the service says it
+        /// landed on and under the key Excel holds it by, and what was typed into it while its insert waited is set from the next
+        /// turn of the message loop (or the row deleted, when the user deleted it meanwhile); a deleted row leaves the grid. One
+        /// that was refused shows <paramref name="words"/>, and a step written in part then says so, last.
         /// </summary>
-        private void Ended(EditTicket ticket, Gesture gesture) => AnswerParts(ticket, gesture, null);
-
-        /// <summary>
-        /// Shows the ticket on the gesture part by part (<see cref="EditTicket.OutcomeOf(CellSet)"/>, #1310): what Excel wrote
-        /// ends as <see cref="Ended"/> says; what it refused shows <paramref name="words"/>, a refusal's (<see cref="Refused"/>);
-        /// a cell a newer gesture set again while this one waited is left to that gesture's answer, while the service holds
-        /// that gesture (<see cref="TakenOver"/>), and else waits no more.
-        /// </summary>
-        private void AnswerParts(EditTicket ticket, Gesture gesture, string words)
+        void ITableStepsOwner.StepAnswered(EditTicket ticket, TableStep step, string words)
         {
-            ILookup<TableEditorRow, string> takenOver = null;
-            foreach (CellEdit cell in gesture.Cells)
+            if (ticket.Status == EditStatus.Waiting)
             {
-                PartOutcome outcome = ticket.OutcomeOf(cell.Part);
-                if (outcome == PartOutcome.Written) _editor.EndPending(cell.Row, cell.Header);
-                else if (outcome != PartOutcome.Replaced) _editor.ShowConflict(cell.Row, cell.Header, ExcelValue(cell), words);
-                else
-                {
-                    takenOver = takenOver ?? TakenOver();
-                    if (!takenOver[cell.Row].Contains(cell.Header, TableHeaders.Comparer)) _editor.EndPending(cell.Row, cell.Header);
-                }
+                foreach (TableEditorRow row in step.Inserts) _editor.SetRowPending(row, RowPending.Added);
+                foreach (TableEditorRow row in step.Deletes) _editor.SetRowPending(row, RowPending.Deleted);
+                return;
             }
-            var later = new Gesture { Description = "Edit" };
-            var deletes = new Gesture { Description = "Delete row" };
-            // The gesture's inserts and deletes are the batch's, one for one and in order (Insert, OnDeleteRequested, SendLater).
-            for (int i = 0; i < gesture.Inserts.Count; i++)
+            var later = new TableStep("Edit");
+            var deletes = new List<TableEditorRow>();
+            for (int i = 0; i < step.Inserts.Count; i++)
             {
-                TableEditorRow row = gesture.Inserts[i];
+                TableEditorRow row = step.Inserts[i];
                 if (ticket.OutcomeOf(ticket.Batch.Inserts[i]) == PartOutcome.Written) EndAdded(row, i < ticket.Inserted.Count ? ticket.Inserted[i] : null, later, deletes);
                 else RefuseAdded(row, words);
             }
-            for (int i = 0; i < gesture.Deletes.Count; i++)
+            for (int i = 0; i < step.Deletes.Count; i++)
             {
-                TableEditorRow row = gesture.Deletes[i];
+                TableEditorRow row = step.Deletes[i];
                 if (ticket.OutcomeOf(ticket.Batch.Deletes[i]) == PartOutcome.Written)
                 {
                     // A written insert the user deleted meanwhile is gone from Excel, so it is no longer placed.
@@ -400,37 +354,48 @@ namespace mbi.platform.window
                 else _editor.ShowRefusedDelete(row, words);
             }
             if (later.Cells.Count > 0) SendSoon(later);
-            if (deletes.Deletes.Count > 0)
+            if (deletes.Count > 0)
             {
-                if (deletes.Deletes.Count > 1) deletes.Description = "Delete rows";
-                SendSoon(deletes);
+                var gone = new TableStep(deletes.Count > 1 ? "Delete rows" : "Delete row");
+                gone.Deletes.AddRange(deletes);
+                SendSoon(gone);
             }
-        }
-
-        /// <summary>
-        /// The cells, by row, that a gesture the service still holds sets: a waiting one, or the one being submitted, answered
-        /// after the tickets the service ends meanwhile. A gesture the service dropped holds none: the store threw on it, or a
-        /// newer gesture took all its cells (#1443). So a cell taken over from an older gesture waits only while one holds it.
-        /// </summary>
-        private ILookup<TableEditorRow, string> TakenOver()
-        {
-            var held = new HashSet<EditBatch>(_edits.Pending.Select(pending => pending.Batch));
-            return _waiting.Append(_sending).Where(sent => sent.Key != null && held.Contains(sent.Key))
-                           .SelectMany(sent => sent.Value.Cells).ToLookup(cell => cell.Row, cell => cell.Header);
+            if (ticket.PartlyWritten) _editor.ShowPartlyWritten();
         }
 
         /// <summary>
         /// A row the window added that Excel inserted: the table's, on <paramref name="at"/>, where the service says it landed
         /// (<c>null</c> when a later batch of the same call deleted it); what was typed into it while its insert waited goes to
         /// <paramref name="later"/>, or the row to <paramref name="deletes"/> when the user deleted it meanwhile. A row a read
-        /// bound while the rest of its batch waited is the table's already (#1310).
+        /// bound while the rest of its batch waited is the table's already (#1310), and what was typed into it before that read
+        /// still goes (#1441).
         /// </summary>
-        private void EndAdded(TableEditorRow row, RowRef at, Gesture later, Gesture deletes)
+        private void EndAdded(TableEditorRow row, RowRef at, TableStep later, List<TableEditorRow> deletes)
         {
-            Dictionary<string, CellValue> sent;
+            Sent sent;
             _sent.TryGetValue(row, out sent);
             _sent.Remove(row);
+            HashSet<string> typed;
+            _typed.TryGetValue(row, out typed);
+            _typed.Remove(row);
+            row.Placed = null;
             bool delete = _deleteOnEnd.Remove(row);
+            RowSnapshot held = at != null && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table) ? TableRows.Find(table, at) : null;
+            if (held == null && !row.IsNew)
+            {
+                // A read gave it to the table, and it was changed in Excel since: another row may stand in its place. A row that the
+                // user deleted leaves with that delete's own answer.
+                Forget(row);
+                if (!_editor.Has(row)) return;
+                if (delete) _editor.ShowRefusedDelete(row, RowChangedWords);
+                else if (row.Pending != RowPending.Deleted && typed != null && sent != null)
+                {
+                    foreach (string header in typed.Where(h => row[h] != sent.ValueOf(h)))
+                        _editor.ShowConflict(row, header, _steps.HeldValue(new CellEdit(row, header, sent.ValueOf(header), row[header])), RowChangedWords);
+                }
+                foreach (string header in typed ?? Enumerable.Empty<string>()) _editor.EndPending(row, header);
+                return;
+            }
             if (at == null)
             {
                 // A later batch of the same call deleted it in Excel.
@@ -444,32 +409,39 @@ namespace mbi.platform.window
             // Excel delete before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
             _placed.RemoveAll(placed => placed.Row == row);
             // Written in an earlier run of a batch that then waited, the row may be in a read bound since, which made it the
-            // table's where Excel held it (TableRows.Match): it is not ended again, and what was typed into it since
-            // went to Excel as its own edit.
+            // table's where Excel held it (TableRows.Match): it is not ended again, and what was typed into it after
+            // that read went to Excel as its own edit.
             bool bound = !row.IsNew;
+            // Excel may have moved it since that read.
+            if (bound)
+            {
+                row.SheetRow = held.SheetRow;
+                row.Key = held.Key;
+            }
             // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
             // deleted meanwhile stays struck through until its delete is written.
             if (!bound && !_editor.EndRowAdded(row, at)) return;
             // What the sheet holds in it, its own columns' formulas too, finds it in the next read when it has no key.
-            if (!bound && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table))
-            {
-                RowSnapshot held = table.Rows.FirstOrDefault(r => r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
-                if (held != null) row.ReadFrom(held, table.Headers);
-            }
+            if (held != null) row.ReadFrom(held, _edits.Current.Tables[_tableId].Headers);
             if (delete)
             {
-                deletes.Deletes.Add(row);
+                // What was typed in it goes with it: should Excel refuse the delete, the row shows what Excel holds.
+                foreach (string header in typed ?? Enumerable.Empty<string>()) _editor.EndPending(row, header);
+                deletes.Add(row);
                 return;
             }
-            if (sent == null || bound) return;
-            foreach (KeyValuePair<string, CellValue> value in row.Values)
+            if (sent == null || typed == null) return;
+            foreach (string header in typed)
             {
-                CellValue was;
-                if (!sent.TryGetValue(value.Key, out was)) was = CellValue.Empty;
-                if (value.Value == was) continue;
+                CellValue was = sent.ValueOf(header);
+                if (row[header] == was)
+                {
+                    _editor.EndPending(row, header);
+                    continue;
+                }
                 // Waiting from now, so a read bound before the Set goes keeps what the user typed.
-                _editor.SetPending(row, value.Key, true);
-                later.Cells.Add(new CellEdit(row, value.Key, was, value.Value));
+                _editor.SetPending(row, header, true);
+                later.Cells.Add(new CellEdit(row, header, was, row[header]));
             }
         }
 
@@ -493,10 +465,15 @@ namespace mbi.platform.window
         }
 
         /// <summary>Sends what a written insert left, from the next turn of the message loop (#979), as RebindSoon binds.</summary>
-        private void SendSoon(Gesture gesture)
+        private void SendSoon(TableStep step)
         {
             if (_detached || _view.IsDisposed) return;
-            _later.Add(gesture);
+            _later.Add(step);
+            PostLater();
+        }
+
+        private void PostLater()
+        {
             if (_laterPosted) return;
             _laterPosted = true;
             if (_view.IsHandleCreated) _view.BeginInvoke((MethodInvoker)SendLater);
@@ -510,75 +487,50 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The later gestures, each one batch, each row named as the grid knows it now. A cell the user changed again since
+        /// The later steps, each one batch, each row named as the grid knows it now. A cell the user changed again since
         /// was sent by that edit, so it is left out here.
         /// </summary>
         private void SendLater()
         {
             _laterPosted = false;
             if (_detached || _view.IsDisposed) return;
-            List<Gesture> gestures = _later.ToList();
-            _later.Clear();
-            foreach (Gesture gesture in gestures)
+            try
             {
-                var batch = new EditBatch(gesture.Description);
-                var sent = new Gesture();
-                foreach (CellEdit cell in gesture.Cells)
+                for (int left = _later.Count; left > 0; left--)
                 {
-                    if (cell.Row[cell.Header] != cell.After)
-                    {
-                        _editor.EndPending(cell.Row, cell.Header);
-                        continue;
-                    }
-                    Set(batch, sent, cell);
+                    TableStep kept = _later[0];
+                    _later.RemoveAt(0);
+                    SendKept(kept);
                 }
-                foreach (TableEditorRow row in gesture.Deletes)
-                {
-                    batch.DeleteRow(_tableId, RefOf(row));
-                    sent.Deletes.Add(row);
-                }
-                SetAfterDelete(batch, sent);
-                Send(batch, sent);
+            }
+            finally
+            {
+                // The store threw on one: the others still go.
+                if (_later.Count > 0) PostLater();
             }
         }
 
-        /// <summary>
-        /// Excel refused the gesture. What it had written before the refusal ends as <see cref="Ended"/> ends it, so only what it
-        /// refused shows refused (#1310): such a cell shows Excel's value again with the service's words; a delete shows its
-        /// words on the row; an added row is the window's again, its values kept, its words on its cells. A batch written in
-        /// part then says so, last. A read-only workbook makes the table read-only.
-        /// </summary>
-        private void Refused(EditTicket ticket, Gesture gesture)
+        private void SendKept(TableStep kept)
         {
-            string words = WordsOf(ticket);
-            if (ticket.Refusal == EditRefusal.ReadOnly)
+            var step = new TableStep(kept.Batch.Description);
+            // A row that left the table names no row of Excel's any more.
+            foreach (CellEdit cell in kept.Cells.Where(c => _editor.Has(c.Row)))
             {
-                SetReadOnly(ticket.Detail ?? ReadOnlyWords);
-                RebindSoon();
+                if (cell.Row[cell.Header] != cell.After)
+                {
+                    // Not where that edit still waits: the wait is its own.
+                    if (!_steps.Holds(cell.Row, cell.Header)) _editor.EndPending(cell.Row, cell.Header);
+                    continue;
+                }
+                _steps.Set(step, cell);
             }
-            AnswerParts(ticket, gesture, words);
-            if (ticket.PartlyWritten) _editor.ShowPartlyWritten();
-        }
-
-        /// <summary>The words for a refusal: the page's, else the service's detail, else its first problem's.</summary>
-        private string WordsOf(EditTicket ticket)
-        {
-            TableSnapshot table;
-            string own = _refusalWords != null && _edits.Current.Tables.TryGetValue(_tableId, out table) ? _refusalWords(ticket, table) : null;
-            if (!string.IsNullOrWhiteSpace(own)) return own;
-            if (!string.IsNullOrWhiteSpace(ticket.Detail)) return ticket.Detail;
-            TableProblem problem = ticket.Problems.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Message));
-            return problem != null ? problem.Message : TableEditorWords.Pending;
-        }
-
-        /// <summary>What Excel holds in a refused cell, as the service read it after the refusal; the value before the edit when the row is gone.</summary>
-        private CellValue ExcelValue(CellEdit cell)
-        {
-            TableSnapshot table;
-            if (!_edits.Current.Tables.TryGetValue(_tableId, out table)) return cell.Before;
-            RowSnapshot row = table.Rows.FirstOrDefault(r => r.SheetRow == cell.Row.SheetRow && TableReading.KeyComparer.Equals(r.Key, cell.Row.Key))
-                              ?? (cell.Row.Key.Length > 0 ? table.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Key, cell.Row.Key)) : null);
-            return row != null ? row[cell.Header] : cell.Before;
+            foreach (TableEditorRow row in kept.Deletes.Where(_editor.Has))
+            {
+                step.Batch.DeleteRow(_tableId, TableSteps.RefOf(row));
+                step.Deletes.Add(row);
+            }
+            SetAfterDelete(step);
+            _steps.Send(step);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -616,7 +568,17 @@ namespace mbi.platform.window
             if (_detached || _view.IsDisposed) return;
             FollowReadOnly();
             TableSnapshot table;
-            if (_edits.Current.Tables.TryGetValue(_tableId, out table)) _view.Bind(table);
+            if (!_edits.Current.Tables.TryGetValue(_tableId, out table)) return;
+            // A pasted row that is written while the rest waits: the service knows where it stands.
+            Dictionary<RowInsert, RowRef> placed = _edits.Pending.SelectMany(pending => pending.InsertedAt).ToDictionary(i => i.Key, i => i.Value);
+            foreach (Sent sent in _sent.Values) sent.Row.Placed = placed.TryGetValue(sent.Part, out RowRef at) ? at : null;
+            // The read may hold an added row as it was sent: what was typed in it since waits, so the read leaves it (#1441).
+            foreach (KeyValuePair<TableEditorRow, HashSet<string>> row in _typed)
+            {
+                foreach (string header in row.Value.Where(h => row.Key[h] != _sent[row.Key].ValueOf(h)))
+                    _editor.SetPending(row.Key, header, true);
+            }
+            _view.Bind(table);
         }
 
         /// <summary>A read-only workbook makes the table read-only; a workbook that no longer is lifts what this set.</summary>
@@ -650,31 +612,6 @@ namespace mbi.platform.window
             return _edits.Current.Tables.TryGetValue(_tableId, out table) ? table.BodyRowCount : 0;
         }
 
-        private static RowRef RefOf(TableEditorRow row) => new RowRef(row.Key, row.SheetRow);
-
-        /// <summary>A cell a gesture sets, with the value it held before.</summary>
-        private sealed class CellEdit
-        {
-            public CellEdit(TableEditorRow row, string header, CellValue before, CellValue after)
-            {
-                Row = row;
-                Header = header;
-                Before = before;
-                After = after;
-            }
-
-            public TableEditorRow Row { get; }
-
-            public string Header { get; }
-
-            public CellValue Before { get; }
-
-            public CellValue After { get; }
-
-            /// <summary>The batch's set of the cell, once sent: what the ticket names the outcome of (<see cref="EditTicket.OutcomeOf(CellSet)"/>).</summary>
-            public CellSet Part { get; set; }
-        }
-
         /// <summary>A row sent as <c>InsertRow</c> that no read has held yet: the row, with what it was sent and where.</summary>
         private sealed class Sent
         {
@@ -683,17 +620,12 @@ namespace mbi.platform.window
             public Dictionary<string, CellValue> Values;
 
             public int Position;
-        }
 
-        /// <summary>What one gesture changed in the grid, to show Excel's answer on.</summary>
-        private sealed class Gesture
-        {
-            /// <summary>The batch's name, for a gesture sent later.</summary>
-            public string Description;
+            /// <summary>The batch's insert of it.</summary>
+            public RowInsert Part;
 
-            public readonly List<CellEdit> Cells = new List<CellEdit>();
-            public readonly List<TableEditorRow> Inserts = new List<TableEditorRow>();
-            public readonly List<TableEditorRow> Deletes = new List<TableEditorRow>();
+            /// <summary>What was sent in a column, blank for none.</summary>
+            public CellValue ValueOf(string header) => Values.TryGetValue(header, out CellValue value) ? value : CellValue.Empty;
         }
     }
 }

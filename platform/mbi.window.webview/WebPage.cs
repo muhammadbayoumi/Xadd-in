@@ -49,8 +49,10 @@ namespace mbi.window.webview
             _patience = new System.Windows.Forms.Timer { Interval = Math.Max(1, patience / Turns) };
             _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", () =>
             {
+                // As long as there is a page, also once it is shown: a browser that hangs later has to be known when the window
+                // closes, or closing it holds Excel's thread. Only a page that is not ready yet can be given up.
                 _browser?.Ask();
-                if (++_waited >= Turns) StopWaiting();
+                if (!_ready && ++_waited >= Turns) StopWaiting();
             });
             // As the window closes, before its controls are taken apart: a browser that does not answer has to be ended before its
             // control goes, or that holds the thread. Disposed is for a window that is disposed without being closed.
@@ -199,7 +201,6 @@ namespace mbi.window.webview
             if (message.Name == WebMessages.Ready)
             {
                 _ready = true;
-                _patience.Stop();
                 // The first key the user types reaches the page. Only when the window has the keyboard: the page would take it
                 // from Excel otherwise.
                 if (_window.ContainsFocus) _browser.Control.Focus();

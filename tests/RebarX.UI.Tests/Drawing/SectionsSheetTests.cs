@@ -64,6 +64,45 @@ namespace RebarX.UI.Tests.Drawing
         private static PlatformSheet Sheet3(PileTypeSchedule type, int sheets = 4)
             => RebarXSheet3.Of(type, Title, Notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, sheets, "v1");
 
+        /// <summary>The spiral details in the six workbook cases give turns only to the scheduled marks.</summary>
+        [Theory]
+        [InlineData(1, 9000, "+1.5 TURNS AT TOP AND TOE")]
+        [InlineData(2, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(7, 11500, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(16, 24900, "(05, 06) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
+        [InlineData(21, 24900, "(04, 05) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
+        [InlineData(22, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        public void Spiral_turns_by_mark(int number, double length, string expected)
+        {
+            bool bundled = number == 16 || number == 21;
+            string id = bundled ? "TP1" : "P1";
+            var project = new PileProject(
+                bundled ? new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100)
+                        : new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100,
+                                              fullStockBars: number == 22 ? FullStockBars.FromBottom : FullStockBars.FromTop),
+                new[] { new PileTypeRow(0, id, bundled ? 1000 : 1200, 100, length, 1) },
+                bundled ? new[] { new LongitudinalZoneRow(0, id, 0, 20900, 26, 32, 2),
+                                  number == 21 ? new LongitudinalZoneRow(1, id, 20900, length, 26, 25, 2)
+                                               : new LongitudinalZoneRow(1, id, 20900, length, 13, 32) }
+                        : new[] { new LongitudinalZoneRow(0, id, 0, length, 12, 25) },
+                bundled ? new[] { new SpiralZoneRow(0, id, 0, 20900, 16, 150), new SpiralZoneRow(1, id, 20900, length, 12, 150) }
+                        : new[] { Spiral(0, 0, length, 150) },
+                new[] { new RingZoneRow(0, id, 0, length, 20, 2000) },
+                new[] { new PileRow(0, "P-01", id, 1000, 2000, -2, -2.1 - length / 1000, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", bundled ? 2500 : 1500) });
+            var type = PileSchedule.Build(project).Types.Single();
+            var sheet = number == 21 ? Sheet3(type) : Sheet2(type, 3);
+            var notes = new List<string>();
+            foreach (var view in Named(sheet, "details-"))
+                foreach (Label line in view.Scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>())
+                {
+                    if (!line.Text.Contains("+") && !line.Text.StartsWith("AT ", StringComparison.Ordinal)) continue;
+                    Assert.True(view.Transform.ToPaper(line.Anchor).X + DetailParts.Width(line.Text) <= view.Paper.MaxX + Tolerance, line.Text);
+                    notes.Add(line.Text);
+                }
+            Assert.Equal(expected, string.Join(" ", notes));
+        }
+
         private static Viewport[] Named(PlatformSheet sheet, string prefix)
             => sheet.Viewports.Where(v => v.Id.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
 
@@ -276,16 +315,16 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Four cuts of a 1120 mm pile: units 30.25 + 112 = 142.25 mm tall. Three take 3 x 142.25 + 2 x 2 = 430.75 mm of the
             // room's 574; the fourth with its 2 mm gap would take it to 575, so it starts a second column, and the type keeps
-            // 1:10. Each column is 159.04 + 6 + 970 / 10 + 20 = 282.04 mm wide: the two take 570.08 mm of the room's 671.
+            // 1:10. The 21 + 112 + 41.25 unit is capped at 167.04. Each column is 167.04 + 6 + 970 / 10 + 20 = 290.04 mm wide: the two take 586.08 mm of the room's 671.
             PileTypeSchedule type = Four(1120);
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-");
-            double left = 10 + (671 - 570.08) / 2, top = 584 - (574 - 430.75) / 2;
+            double left = 10 + (671 - 586.08) / 2, top = 584 - (574 - 430.75) / 2;
             for (int i = 0; i < 3; i++)
-                Box(left, top - i * 144.25 - 142.25, left + 159.04, top - i * 144.25, sections[i].Paper);
-            double second = left + 282.04 + 6;
-            Box(second, top - 142.25, second + 159.04, top, sections[3].Paper);
+                Box(left, top - i * 144.25 - 142.25, left + 167.04, top - i * 144.25, sections[i].Paper);
+            double second = left + 290.04 + 6;
+            Box(second, top - 142.25, second + 167.04, top, sections[3].Paper);
         }
 
         [Fact]
@@ -305,12 +344,12 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
-            // Two columns, 158.04 + 6 + 960 / 10 + 20 = 280.04 mm wide, take 566.08 mm of the room's 671; the first column,
+            // 21 + 111 + 41.25 is capped at 167.04. Two columns, 167.04 + 6 + 960 / 10 + 20 = 289.04 mm wide, take 584.08 mm of the room's 671; the first column,
             // 3 x 141.25 + 2 x 2 = 427.75 mm, is the taller.
-            double left = 10 + (671 - 566.08) / 2, top = 584 - (574 - 427.75) / 2, second = left + 280.04 + 6;
-            Box(left, top - 2 * 143.25 - 141.25, left + 158.04, top - 2 * 143.25, sections[2].Paper);
-            Box(second, top - 141.25, second + 158.04, top, sections[3].Paper);
-            Box(second + 164.04, top - grown, second + 280.04, top, details[3].Paper);
+            double left = 10 + (671 - 584.08) / 2, top = 584 - (574 - 427.75) / 2, second = left + 289.04 + 6;
+            Box(left, top - 2 * 143.25 - 141.25, left + 167.04, top - 2 * 143.25, sections[2].Paper);
+            Box(second, top - 141.25, second + 167.04, top, sections[3].Paper);
+            Box(second + 173.04, top - grown, second + 289.04, top, details[3].Paper);
         }
 
         [Fact]
@@ -326,11 +365,11 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
             Viewport[] sections = Named(sheet, "section-"), details = Named(sheet, "details-");
-            // One column, 127.04 + 6 + 650 / 10 + 20 = 218.04 mm wide, centred in the room.
-            double left = 10 + (671 - 218.04) / 2, top = 584 - (574 - 472.15) / 2, b = top - 110.25 - 2;
-            Box(left, b - 110.25, left + 127.04, b, sections[1].Paper);
-            Box(left + 133.04, b - 135.4, left + 218.04, b, details[1].Paper);
-            Box(left, b - 135.4 - 2 - 110.25, left + 127.04, b - 135.4 - 2, sections[2].Paper);
+            // The unit is 21 + 80 + 41.25 = 142.25. One column, 142.25 + 6 + 650 / 10 + 20 = 233.25 mm wide, centred in the room.
+            double left = 10 + (671 - 233.25) / 2, top = 584 - (574 - 472.15) / 2, b = top - 110.25 - 2;
+            Box(left, b - 110.25, left + 142.25, b, sections[1].Paper);
+            Box(left + 148.25, b - 135.4, left + 233.25, b, details[1].Paper);
+            Box(left, b - 135.4 - 2 - 110.25, left + 142.25, b - 135.4 - 2, sections[2].Paper);
         }
 
         [Fact]
@@ -674,19 +713,23 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_TheElevationsCover_TakesAFreePlace_AndMovesNoOtherCallout()
         {
-            // #1412: a 1.5 m cage with two bar zones, three spiral zones and a ring zone, whose callouts leave the cover no room under them.
-            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75), new[] { new PileTypeRow(0, "P1", 600, null, 1500, 4) },
-                                          new[] { new LongitudinalZoneRow(0, "P1", 0, 900, 12, 25), new LongitudinalZoneRow(1, "P1", 900, 1500, 6, 25) },
-                                          new[] { new SpiralZoneRow(0, "P1", 0, 200, 12, 100), new SpiralZoneRow(1, "P1", 200, 500, 12, 150), new SpiralZoneRow(2, "P1", 500, 1500, 12, 200) },
-                                          new[] { new RingZoneRow(0, "P1", 0, 1500, 20, 2000) }, new PileRow[0]);
-            Viewport view = Sheet2(PileSchedule.Build(project).Types.Single(), 3).Find(RebarXSheet2.ElevationId);
-            Label[] lines = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
-                                .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
+            // Leave the same 450 mm cage inside the concrete when removing the 75 mm cover on both sides.
+            Viewport Elevation(double side)
+            {
+                var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: side),
+                    new[] { new PileTypeRow(0, "P1", 450 + 2 * side, null, 1500, 4) },
+                    new[] { new LongitudinalZoneRow(0, "P1", 0, 900, 12, 25), new LongitudinalZoneRow(1, "P1", 900, 1500, 6, 25) },
+                    new[] { Spiral(0, 0, 200, 100), Spiral(1, 200, 500, 150), Spiral(2, 500, 1500, 200) },
+                    new[] { new RingZoneRow(0, "P1", 0, 1500, 20, 2000) }, new PileRow[0]);
+                return Sheet2(PileSchedule.Build(project).Types.Single(), 3).Find(RebarXSheet2.ElevationId);
+            }
+            Label[] Column(Viewport elevation) => elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
+            Viewport view = Elevation(75);
+            Label[] lines = Column(view);
             Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
             double at = view.Transform.ToPaper(cover.Anchor).Y;
             Assert.InRange(cover.Anchor.Y, -1.5, 0);
-            // In the narrower elevation the old rows at 1.500 and 1.5283 m put the spiral
-            // pitch over DETAIL: PILE TOE. Fit both above the leader before finding room for COVER.
             var toe = view.Scene.Layers.Single(l => l.Id == "detail-box.toe");
             double caption = view.Transform.ToPaper(toe.Primitives.OfType<Label>().Single().Anchor).Y;
             double leader = toe.Primitives.OfType<Polyline>().Last().Points.Max(p => view.Transform.ToPaper(p).Y);
@@ -695,11 +738,48 @@ namespace RebarX.UI.Tests.Drawing
                 double centre = view.Transform.ToPaper(line.Anchor).Y;
                 Assert.True(centre - caption > RebarXSheet2.TextMm && centre - leader > RebarXSheet2.TextMm / 2, line.Text);
             });
-            // Both ends now have a row. Each spiral points to a turn at its own pitch.
-            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, lines.Where(l => l.Text.StartsWith("+", StringComparison.Ordinal)).Select(l => l.Text));
-            Assert.Equal(new[] { -0.1701, -0.1984, -0.5, -0.5283, -0.8799, -0.9082, -1.1299, -1.1582 },
-                         lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
+            // #2156 leaves 75 mm at each end. At 1:20 across and (1500 + 1425) / 524 down, the three
+            // flat half turns take 3 x 24 x 5.58206 / 20 = 20.095 mm. The first front centre is 75 + 20.095 + 75.
+            // Counting up from 1425 - 20.095 gives the bar at minus 3 pitches of 200 and the last spiral at
+            // minus 350. Each following row adds 1.45 x 3.5 x 5.58206 = 28.329 mm, including both TOPs.
+            Label[] others = lines.Where(l => l != cover).ToArray();
+            Assert.Equal(new[] { -0.1701, -0.1984, -0.5, -0.5283, -0.5567, -0.8049, -0.8332, -1.0549, -1.0832, -1.1116 },
+                         others.Select(l => Math.Round(l.Anchor.Y, 4)));
+            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "TOP 0.200", "TOP 0.500", "+1.5 TURNS AT TOE" },
+                         new[] { others[1].Text, others[4].Text, others[8].Text, others[9].Text });
+            Assert.Equal(Column(Elevation(0)).Select(l => (l.Text, l.Anchor.Y)), others.Select(l => (l.Text, l.Anchor.Y)));
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
+        }
+
+        /// <summary>A crowded column gives up the pitch changes' levels before the end turns.</summary>
+        [Fact]
+        public void Lower_spirals_in_a_short_cage_keep_both_turns()
+        {
+            // Ten 60 mm stretches between the two 75 mm end covers.
+            var zones = Enumerable.Range(0, 10).Select(i => Spiral(i, i == 0 ? 0 : 75 + 60 * i,
+                i == 9 ? 750 : 135 + 60 * i, i % 2 == 0 ? 100 : 120)).ToArray();
+            var project = new PileProject(new PilePreferences(12000, 60, 60, 60, 100, cover: 75),
+                new[] { new PileTypeRow(0, "P1", 600, null, 750, 4) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 750, 12, 25) },
+                zones, Array.Empty<RingZoneRow>(), Array.Empty<PileRow>());
+            var type = PileSchedule.Build(project).Types.Single();
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            // One pitch clear of the top and each cut, at 5.075 x (750 + 1425) / 524 = 21.065 mm per row.
+            // At most 2 rows before the first cut, 3 in the next 97.5 mm, 1 in each of eight 60 mm gaps
+            // and 4 after the last cut. Only 17 places for 10 pitches, 9 TOPs, 2 turns, a bar and cover (23).
+            Assert.Equal(21.065, 1.45 * 3.5 * ratio / exaggeration, 3);
+            Assert.Equal(new[] { 67.5, 165, 225, 285, 345, 405, 465, 525, 585, 645 }, PileSections.CutsOf(type).Select(c => c.At));
+            string[] Column(Scene scene) => scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).Select(l => l.Text).ToArray();
+            string[] shortColumn = Column(Sheet2(type, 3).Find(RebarXSheet2.ElevationId).Scene);
+            Assert.Equal(10, shortColumn.Count(t => t.Contains(" H12 @")));
+            Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" },
+                         shortColumn.Where(t => t.StartsWith("TOP ", StringComparison.Ordinal) || t.StartsWith("+", StringComparison.Ordinal)));
+            // Twice the paper height admits all nine starts, from 135 to 615 mm.
+            string[] tall = Column(ElevationScene.Draw(type, "v1", exaggeration, null, ratio / 2));
+            Assert.Equal(23, tall.Length);
+            Assert.Equal(shortColumn.OrderBy(t => t), tall.Where(t => !t.StartsWith("TOP ", StringComparison.Ordinal)).OrderBy(t => t));
+            Assert.Equal(zones.Skip(1).Select(z => FormattableString.Invariant($"TOP {z.From / 1000:0.000}")),
+                         tall.Where(t => t.StartsWith("TOP ", StringComparison.Ordinal)));
         }
 
         [Fact]
@@ -754,9 +834,9 @@ namespace RebarX.UI.Tests.Drawing
 
             PlatformSheet sheet = Sheet3(type);
             Near(10, RebarXSheet3.SectionRatioOf(type));
-            // Two columns, each 127.04 + 6 + 85 = 218.04 mm wide, take 442.08 mm of the room's 671; the first is the taller.
-            double left = 10 + (671 - 442.08) / 2, top = 584 - (574 - 472.15 - turns) / 2, second = left + 218.04 + 6;
-            Box(second, top - 110.25, second + 127.04, top, Named(sheet, "section-")[4].Paper);
+            // The unit is 21 + 80 + 41.25 = 142.25. Two columns, each 142.25 + 6 + 85 = 233.25 mm wide, take 472.50 mm of the room's 671; the first is the taller.
+            double left = 10 + (671 - 472.50) / 2, top = 584 - (574 - 472.15 - turns) / 2, second = left + 233.25 + 6;
+            Box(second, top - 110.25, second + 142.25, top, Named(sheet, "section-")[4].Paper);
         }
 
         [Fact]

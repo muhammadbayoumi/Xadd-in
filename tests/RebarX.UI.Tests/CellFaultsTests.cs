@@ -100,6 +100,23 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>Text in Bar projection gives zero even when it looks like a length with a unit.</summary>
+        [Theory]
+        [InlineData("40d")]
+        [InlineData("750 mm")]
+        public void Projection_text_names_the_entry_and_explains_zero_once(string typed)
+        {
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, PileTables.Projection, typed));
+            string title = "Bar projection needs a number. The text '" + typed + "' gives no projection (0 mm).";
+            const string detail = "Only an empty cell takes the development length. Enter a number in Bar projection and choose d or mm in Bar projection unit in Settings.";
+            Finding one = Assert.Single(Shown(workbook), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Bar projection")) && CellFaults.IsOnAValue(f));
+            Assert.Equal((Severity.Warning, title, detail), (one.Severity, one.Title, one.Detail));
+            Assert.Empty(one.Blocks);
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(workbook));
+            Assert.EndsWith(": " + title + " " + detail.TrimEnd('.'), Assert.Single(BbsSummary.Lines(bbs), l => l.Contains("no projection (0 mm)")));
+            Assert.Equal(0, bbs.Schedule.Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+        }
+
         // An error in Bar projection is read as 0, and not as a blank, which takes the development length.
         [Fact]
         public void A_projection_that_holds_an_error_does_not_pass_for_a_blank()

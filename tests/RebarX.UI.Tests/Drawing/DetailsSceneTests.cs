@@ -149,7 +149,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, bar, 2000) },
-                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2.5, -20.5) });
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2.5, -20.575) });
             PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
             Assert.Equal(48, type.RingLapInBars);
             Assert.Equal(b, type.Bars.Single(r => r.Role == BarRole.Ring).B);
@@ -217,11 +217,21 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 8, 20) }, new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
                 new RingZoneRow[0], new PileRow[0]);
             PileTypeSchedule type = PileSchedule.Build(project).Types[0];
-            string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>()
-                                 .Select(l => l.Text).ToArray();
-            Assert.Equal("SPIRAL 03\u201306   1:10", texts[0]);
-            Assert.Equal(7, texts.Length);          // with the splice's words and the end turns' line (#1892)
-            Assert.Equal("+1.5 TURNS AT TOP AND TOE", texts[6]);
+            foreach (double ratio in new[] { Ratio, 20.0 })
+            {
+                string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, ratio, "v1"), "details.texts").Primitives.Cast<Label>()
+                                     .Select(l => l.Text).ToArray();
+                Assert.Equal($"SPIRAL 03\u201306   1:{ratio}", texts[0]);
+                string[] notes = texts.Skip(6).ToArray();
+                Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", notes));
+                Assert.All(notes, line => Assert.True(DetailParts.Width(line) <= SectionUnits.DetailsWidth(type, ratio), line));
+                if (ratio == 20) Assert.Contains("AT TOP", notes);
+            }
+            // A box narrower than the marks with their count, as a small pile's with many cages: the marks take a line of their own.
+            ScheduleBar[] bars = type.Bars.Where(b => type.Zones.First(z => z.Table == PileTables.Spiral).Marks.Contains(b.Mark)).ToArray();
+            string[] narrow = SpiralWinding.DetailLines(type, bars, 25);
+            Assert.All(narrow, line => Assert.True(DetailParts.Width(line) <= 25, line));
+            Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", narrow));
         }
 
         [Fact]
@@ -705,6 +715,64 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { "SPIRAL" }, Titles("B"));
             Assert.Equal(new[] { "SPIRAL" }, Titles("C"));
         }
+
+        // #2081's pile: three spirals equally tall, so that a ring with three marks finds no room under any of them.
+        private static PileTypeSchedule ShortColumn(bool cap)
+            => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1050, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 9, 40), new LongitudinalZoneRow(1, "P1", 3000, 6000, 9, 32), new LongitudinalZoneRow(2, "P1", 6000, 9000, 9, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 6000, 12, 150), new SpiralZoneRow(2, "P1", 6000, 9000, 12, 100) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -11.1, cap: cap ? "PC1" : null) },
+                cap ? new[] { new PileCapRow(0, "PC1", 1500) } : null)).Types.Single();
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_ring_with_no_room_under_a_spiral_stands_right_of_it(bool cap)
+        {
+            PileTypeSchedule type = ShortColumn(cap);
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            EndsInItsBoxes(type, cap ? "with a cap" : "without a cap");
+            Viewport[] details = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(3, details.Length);
+            Viewport both = Assert.Single(details, v => LayerOf(v.Scene, "details").Primitives.OfType<Arc>().Any());
+            Label[] titles = LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Where(l => l.Text.EndsWith("   1:10", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(new[] { "SPIRAL", "RING" }, titles.Select(t => t.Text.Split(' ')[0]));
+
+            // Level with the spiral's title, a details' box and 6 mm right of it; the sections' other boxes are one wide.
+            double one = SectionUnits.DetailsWidth(type, 10);
+            Near(titles[0].Anchor.Y, titles[1].Anchor.Y);
+            Near((one + 6) * Mm, titles[1].Anchor.X - titles[0].Anchor.X);
+            Near(2 * one + 6, both.Paper.Width);
+            Assert.All(details.Where(v => v != both), v => Near(one, v.Paper.Width));
+            // The spirals keep their three turns: six half turns and the splice.
+            Assert.All(details, v => Assert.Equal(7, LayerOf(v.Scene, "details").Primitives.OfType<Polyline>().Count()));
+            // Everything of the ring is in its own column.
+            Assert.All(LayerOf(both.Scene, "details").Primitives.OfType<Arc>(), arc => Assert.True(arc.Bounds.MinX >= (one + 6) * Mm - Tolerance));
+            Assert.Equal(3, LayerOf(both.Scene, "details.texts").Primitives.Cast<Label>().Count(l => l.Text.Contains(" H20 ")));
+        }
+
+        [Fact]
+        public void Details_in_two_columns_are_as_tall_as_the_taller()
+        {
+            PileTypeSchedule type = ShortColumn(true);
+            DetailItem spiral = Spiral(type, 0), ring = Ring(type, 1500);
+            double s = DetailsScene.Height(type, new[] { spiral }, 10), r = DetailsScene.Height(type, new[] { ring }, 10);
+            Near(s + 6 + r, DetailsScene.Height(type, new[] { spiral, ring }, 10));
+            Near(Math.Max(s, r), DetailsScene.Height(type, new[] { spiral, ring.ToTheRight() }, 10));
+            Assert.True(ring.ToTheRight().With(3).Beside);
+            // The right column's words count from where they stand.
+            Near(SectionUnits.DetailsWidth(type, 10) + 6 + DetailsScene.WordsWidth(type, new[] { ring }, 10), DetailsScene.WordsWidth(type, new[] { spiral, ring.ToTheRight() }, 10));
+            // With no detail to stand beside, it stands as it did, in a box one wide.
+            Near(r, DetailsScene.Height(type, new[] { ring.ToTheRight() }, 10));
+            Near(SectionUnits.DetailsWidth(type, 10), SectionUnits.DetailsWidth(type, 10, new[] { ring.ToTheRight() }));
+            AssertSame(DetailsScene.Draw(type, new[] { ring }, 10, "v1"), DetailsScene.Draw(type, new[] { ring.ToTheRight() }, 10, "v1"));
+        }
+
+        private static void AssertSame(Scene expected, Scene actual)
+            => Assert.Equal(expected.Layers.SelectMany(l => l.Primitives).Select(p => p.Bounds.ToString()), actual.Layers.SelectMany(l => l.Primitives).Select(p => p.Bounds.ToString()));
 
         [Fact]
         public void Two_ring_bar_sizes_take_a_detail_each()
