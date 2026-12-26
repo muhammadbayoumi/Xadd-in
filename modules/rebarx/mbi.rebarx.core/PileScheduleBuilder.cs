@@ -788,16 +788,19 @@ namespace mbi.rebarx.core
                     null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Piles) });
             }
             // Levels are optional until one is entered for this type.
-            if (type.HasAnyLevel)
+            if (type.HasAnyLevel && type.MissingLevels.Count > 0)
             {
+                var cells = new List<SourceRef>();
                 foreach (PileRow pile in type.MissingLevels)
                 {
-                    var cells = new List<SourceRef>();
                     if (!pile.CutOff.HasValue) cells.Add(Cell(PileTables.Piles, pile.Row, PileTables.CutOff));
                     if (!pile.Toe.HasValue) cells.Add(Cell(PileTables.Piles, pile.Row, PileTables.Toe));
-                    Add(PileRules.MissingPileLevels, IssueSeverity.Warning, cells, null,
-                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", Trim(pile.Mark)) });
                 }
+                Add(PileRules.MissingPileLevels, IssueSeverity.Warning, cells, null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.MissingLevels.Count),
+                            IssueText.Pair("piles", (long)type.Shafts.Count),
+                            IssueText.Pair("cutOffs", (long)type.MissingLevels.Count(p => !p.CutOff.HasValue)),
+                            IssueText.Pair("toes", (long)type.MissingLevels.Count(p => !p.Toe.HasValue)) });
             }
             LengthsDiffer(type);
             PileTypeCap cap = Cap(type);

@@ -51,8 +51,8 @@ namespace RebarX.Core.Tests
             Issue issue = Expect.Single(schedule, PileRules.MissingPileLevels);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Empty(issue.Blocks);
-            Assert.Equal("P1", issue.Data["type"]);
-            Assert.Equal("A2", issue.Data["pile"]);
+            Assert.Equal(("P1", "1", "2", cutOff.HasValue ? "0" : "1", toe.HasValue ? "0" : "1"),
+                         (issue.Data["type"], issue.Data["count"], issue.Data["piles"], issue.Data["cutOffs"], issue.Data["toes"]));
             Assert.Equal(columns.Length, issue.Cells.Count);
             for (int i = 0; i < columns.Length; i++)
                 Expect.Cell(issue.Cells[i], PileTables.Piles, 1, columns[i]);
@@ -61,6 +61,14 @@ namespace RebarX.Core.Tests
             Assert.Null(type.BelowCage);
             Assert.False(type.DrawingStops);
             Expect.BuiltAs(new Input().Build(), schedule, PileRules.MissingPileLevels);
+        }
+
+        [Fact]
+        public void Missing_levels_are_told_once_for_a_type_however_many_piles_have_them()
+        {
+            var input = new Input { Piles = Enumerable.Range(0, 100).Select(i => new PileRow(i, "A" + i, "P1", 1000 + 3.6 * i, 2000, -2.5, null)).ToList() };
+            Issue issue = Expect.Single(input.Build(), PileRules.MissingPileLevels);
+            Assert.Equal(("100", "100", "0", "100", 100), (issue.Data["count"], issue.Data["piles"], issue.Data["cutOffs"], issue.Data["toes"], issue.Cells.Count));
         }
 
         /// <summary>Levels are optional for a whole type.</summary>

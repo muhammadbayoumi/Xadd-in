@@ -78,14 +78,23 @@ namespace RebarX.UI.Tests
             => Assert.Equal("P1 is counted from its typed Pile count, 24. | No pile in Piles is of type P1.",
                             Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))));
 
-        /// <summary>The warning names the pile and the blank cell, and explains the omission for the type.</summary>
-        [Theory]
-        [InlineData(-2.5, null, "Toe")]
-        [InlineData(null, -20.5, "Cut-off")]
-        public void Missing_levels_explain_the_omitted_toe(double? cutOff, double? toe, string field)
-            => Assert.Equal("Pile A2 has no " + field + " level. | Sheet 2 omits the toe level and the shaft below the cage for type P1"
-                            + " because every pile needs both levels. Enter " + field + " for A2 in Piles.",
-                            Of(PileRules.MissingPileLevels, Piles(Pile("A1"), Sheet.Row("A2", "P1", 1003, 2000, cutOff, toe))));
+        /// <summary>One line for a type: it names the piles and the blank column, and what sheet 2 shows in their place.</summary>
+        [Fact]
+        public void Missing_levels_explain_the_omitted_toe()
+        {
+            object[] P(string mark, object cutOff, object toe) => Sheet.Row(mark, "P1", 1003, 2000, cutOff, toe);
+            const string Rule = "Sheet 2 reads a type's levels only where every pile has both. For P1 it writes no toe level";
+            const string Foot = " and draws the bottom cover under the cage in place of the shaft. Enter ";
+            Assert.Equal("1 of P1's 2 piles, A2, has no Toe level. | " + Rule + Foot + "Toe in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(Pile("A1"), P("A2", -2.5, null))));
+            Assert.Equal("1 of P1's 2 piles, A2, has no Cut-off level. | " + Rule + ", gives the other levels as depths below cut-off," + Foot + "Cut-off in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(Pile("A1"), P("A2", null, -20.5))));
+            Assert.Equal("3 of P1's 4 piles, A2, A3 and 1 with no name, have no Cut-off or Toe level. | " + Rule + ", gives the other levels as depths below cut-off," + Foot
+                         + "Cut-off or Toe in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(Pile("A1"), P("A2", null, null), P("A3", -2.5, null), P(null, null, -20.5))));
+            Assert.Equal("No pile of P1 has a Toe level. | " + Rule + Foot + "Toe in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(P("A1", -2.5, null), P("A2", -2.5, null))));
+        }
 
         [Fact]
         public void Piles_of_more_than_one_length()

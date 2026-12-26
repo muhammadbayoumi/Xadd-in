@@ -142,7 +142,7 @@ namespace RebarX.Core.Tests
                 { "bundle-grid-first-bar-one-lap-long", 240 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 202 },
                 { "bundle-of-three-to-two", 221 },
-                { "counts-and-levels", 290 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
+                { "counts-and-levels", 289 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 103 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 208 },
                 { "size-change", 175 },

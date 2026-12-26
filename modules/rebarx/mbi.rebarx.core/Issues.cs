@@ -417,8 +417,11 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CountedAsTyped = "P-08";
 
-        /// <summary>P-09, Warning: a blank Cut-off or Toe keeps the type's shaft and toe off sheet 2.
-        /// Cells lists the blanks for this pile. Data gives pile and type. Silent if the type has no levels.</summary>
+        /// <summary>
+        /// P-09, Warning, once for a type: some of its piles have no cut-off or no toe, so the schedule has no toe and no length
+        /// below the cage for it, and sheet 2 does not write them (data: type; count, the piles with a blank; piles, the type's;
+        /// cutOffs and toes, how many of each are blank). The cells are the blanks, pile by pile. Silent if the type has no levels.
+        /// </summary>
         public const string MissingPileLevels = "P-09";
 
         /// <summary>

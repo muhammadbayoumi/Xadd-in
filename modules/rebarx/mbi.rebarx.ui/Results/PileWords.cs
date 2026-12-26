@@ -63,14 +63,17 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.MissingPileLevels:
                 {
-                    string pile = data.Text("pile");
-                    bool both = issue.Cells.Count == 2;
-                    string fields = both ? "Cut-off and Toe" : issue.Cells[0].Column == PileTables.Toe ? "Toe" : "Cut-off";
-                    title = (pile.Length == 0 ? "An unnamed pile" : "Pile " + pile)
-                            + (both ? " has neither a Cut-off nor a Toe level." : " has no " + fields + " level.");
-                    detail = "Sheet 2 omits the toe level and the shaft below the cage for type " + data.Text("type")
-                             + " because every pile needs both levels. Enter " + fields + " for "
-                             + (pile.Length == 0 ? "the unnamed pile" : pile) + " in Piles.";
+                    string type = data.Text("type");
+                    int count = data.Count("count"), cutOffs = data.Count("cutOffs"), toes = data.Count("toes");
+                    string fields = cutOffs == 0 ? "Toe" : toes == 0 ? "Cut-off" : "Cut-off or Toe";
+                    IReadOnlyList<string> named = RowNames(project, issue);
+                    string of = Whole(count) + " of " + type + "'s " + Whole(data.Count("piles")) + " piles";
+                    title = count == data.Count("piles") && (cutOffs == 0 || toes == 0) ? "No pile of " + type + " has a " + fields + " level."
+                        : of + (named == null ? "" : ", " + Named(named, 0, count) + ",") + (count == 1 ? " has no " : " have no ") + fields + " level.";
+                    // What sheet 2 shows in their place (PileBottom.Left, ElevationScene.Level).
+                    detail = "Sheet 2 reads a type's levels only where every pile has both. For " + type + " it writes no toe level"
+                             + (cutOffs > 0 ? ", gives the other levels as depths below cut-off," : "")
+                             + " and draws the bottom cover under the cage in place of the shaft. Enter " + fields + " in Piles.";
                     return true;
                 }
                 case PileRules.PileLengthsDiffer:
@@ -241,6 +244,15 @@ namespace mbi.rebarx.ui.results
             string name;
             var cited = issue.Cells.Where((c, i) => i % cells == 0).Select(c => names.TryGetValue(c.Row, out name) ? name : null).ToList();
             return cited.Contains(null) ? null : cited;
+        }
+
+        // The names of the piles an issue cites, each once, however many of its cells it cites.
+        private static IReadOnlyList<string> RowNames(PileProject project, Issue issue)
+        {
+            if (project == null) return null;
+            var names = project.Piles.GroupBy(p => p.Row).ToDictionary(g => g.Key, g => PileMarks.Normalize(g.First().Mark ?? ""));
+            var rows = issue.Cells.Select(c => c.Row).Distinct().ToList();
+            return rows.All(names.ContainsKey) ? rows.Select(r => names[r]).ToList() : null;
         }
 
         // "A1, A2 and 7 more": a kind's piles by name, as concept v26 lists them, those with no name counted; "9" with no names.

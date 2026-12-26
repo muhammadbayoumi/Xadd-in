@@ -8696,7 +8696,10 @@
       "severity": "Warning",
       "data": {
        "type": "K3",
-       "pile": "M2"
+       "count": 1,
+       "piles": 2,
+       "cutOffs": 1,
+       "toes": 0
       }
      }
     ],
@@ -11350,15 +11353,10 @@
       "severity": "Warning",
       "data": {
        "type": "N1",
-       "pile": "N-4"
-      }
-     },
-     {
-      "rule": "P-09",
-      "severity": "Warning",
-      "data": {
-       "type": "N1",
-       "pile": "N-5"
+       "count": 2,
+       "piles": 5,
+       "cutOffs": 1,
+       "toes": 2
       }
      },
      {
@@ -101186,7 +101184,10 @@
       "severity": "Warning",
       "data": {
        "type": "P1",
-       "pile": "A2"
+       "count": 1,
+       "piles": 2,
+       "cutOffs": 0,
+       "toes": 1
       }
      },
      {
