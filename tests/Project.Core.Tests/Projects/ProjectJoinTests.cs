@@ -556,6 +556,14 @@ namespace Platform.Tests.ProjectList
             (string, string) Of(Joined joined) => (Rows(joined, "piles"), Notes(joined));
         }
 
+        // P3 is deleted here, and P2 takes its name. K3 still says P3, which nobody typed, and there it was moved to P2.
+        [Fact]
+        public void A_pile_moved_there_goes_where_it_was_moved_though_its_old_name_means_that_type_here()
+        {
+            Joined joined = Join(Project("P1 600 150; P3 700 200", "", "K3 P3 -3"), Project("P1 600 150; P2 700 200; P3 800 250", "", "K3 P2 -3; K4 P3 -4"), "types P2 P3", Project("P1 600 150; P2 700 200; P3 800 250", "", "K3 P3 -3"));
+            Assert.Equal(("P1 600 150; P2 700 200; P3 800 250", "K3 P2 -3; K4 P3 -4"), (Rows(joined, "types"), Rows(joined, "piles")));
+        }
+
         // K3 was of P2. There P1 was deleted and P2 took its name, K3 with it: both sides say P1, and mean two types.
         [Fact]
         public void A_pile_moved_here_to_the_name_its_own_type_took_there_is_told()

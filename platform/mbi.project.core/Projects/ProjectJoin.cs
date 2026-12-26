@@ -311,7 +311,7 @@ namespace mbi.platform.projects
         {
             Line here = row.Lines[Here], there = row.Lines[There];
             if (here == null || there == null) return here ?? there;
-            return there.Changed.Contains(column) && !Same(table, column, here, there) ? there : here;
+            return there.Changed.Contains(column) && (!here.Changed.Contains(column) || !Same(table, column, here, there)) ? there : here;
         }
 
         private List<Line> RowLines(Table table)
