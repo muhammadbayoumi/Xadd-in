@@ -31,6 +31,8 @@ namespace mbi.Tests.Web
         public async Task The_committed_page_is_what_its_sources_build()
         {
             string built = Path.Combine(Path.GetTempPath(), "mbi-window-page-" + Guid.NewGuid().ToString("N"));
+            // Made here: a build that fails makes no folder, and deleting one that is not there would hide the build's own words.
+            Directory.CreateDirectory(built);
             try
             {
                 await PageBuild.Node("build.mjs", built);

@@ -37,11 +37,15 @@ test('Words are shown as text, in the middle', async () => {
   page.say({ t: 'words', v: 1, text: 'No <b>sheet</b> yet.' });
   const words = page.document.getElementById('words');
   equal([words.textContent, words.children.length, words.getAttribute('role')], ['No <b>sheet</b> yet.', 0, 'status']);
-  // The rectangle of a Range over the text: the paragraph's own box is centred even when its text is not.
   const range = page.document.createRange();
   range.selectNodeContents(words);
   const place = range.getBoundingClientRect();
   equal([Math.round(place.x + place.width / 2), Math.round(place.y + place.height / 2)], [400, 300]);
+  // One line fills the paragraph, so it is in the middle even when the text is not centred. Words that wrap show it: the
+  // middle of each line.
+  page.say({ t: 'words', v: 1, text: 'No sheet yet. Choose a type in the workbook. '.repeat(4) });
+  const lines = [...range.getClientRects()].map((line) => line.x + line.width / 2);
+  if (lines.length < 2 || lines.some((middle) => Math.abs(middle - 400) > 1)) throw new Error(`Got: ${lines}`);
   page.say({ t: 'words', v: 1, text: '' });
   equal(words.textContent, '');
 });
@@ -70,7 +74,7 @@ test('A failure of React is told, the next words show', async () => {
   const page = await openPage();
   expectFailures(page);
   page.say({ t: 'words', v: 1, text: { a: 1 } });
-  equal(page.sent.length, 2);
+  equal([page.sent.length, page.sent[1]?.t], [2, 'failed']);
   if (!page.sent[1].text.includes('React error #31')) throw new Error(`Got: ${page.sent[1].text}`);
   page.say({ t: 'words', v: 1, text: 'Again' });
   equal(page.document.getElementById('words').textContent, 'Again');
