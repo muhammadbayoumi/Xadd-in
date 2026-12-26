@@ -1113,7 +1113,7 @@ namespace RebarX.UI.Tests
             // them all and counts all their rings: SizeChange's zone holds 07 and 08, FourBars' 09, 10 and
             // 11: its ring at 12.575 m sits inside the T20 bars, which end at 12.7. In a third, the size
             // changes at 2 m, so the zone's middle, 6 m, lies among the second mark's rings, and the dot stands on one of them.
-            Assert.Equal(new[] { "(07, 08) \u00B7 6 H16 @2500, / LAST 1925" }, RingCallouts(SizeChange()));
+            Assert.Equal(new[] { "(07) \u00B7 3 H16 @2500", "(08) \u00B7 3 H16 @2500, / LAST 1925" }, RingCallouts(SizeChange()));
             Assert.Equal(new[] { "(09, 10, 11) \u00B7 9 H16 @2500, / LAST 425" }, RingCallouts(FourBars()));
 
             PileTypeSchedule early = One(Schedule(Pile, "P1",

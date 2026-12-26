@@ -211,10 +211,8 @@ namespace mbi.rebarx.ui.drawing
                 {
                     CageRing[] seen = run.Rings.Where(r => r.At >= from && r.At <= to).ToArray();
                     if (seen.Length == 0) continue;
-                    // The last gap is written where the run's last ring is drawn (#2244).
-                    string last = run.Last != null && seen.Contains(run.Rings[run.Rings.Length - 1]) ? ", LAST " + run.Last : "";
                     callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, run.Mark),
-                                                   BarLabels.Of(new[] { run.Mark }, run.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + run.First + last,
+                                                   BarLabels.Of(new[] { run.Mark }, run.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + run.First,
                                                    seen[0].Diameter / 2 / paper.Ratio, new[] { (-seen[0].At / paper.Ratio, -seen[0].At / paper.Ratio) }));
                 }
             }
