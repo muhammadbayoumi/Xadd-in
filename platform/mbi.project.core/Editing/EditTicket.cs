@@ -249,14 +249,21 @@ namespace mbi.platform.editing
     /// <summary>A row whose key changed, so selection, an open editor and findings follow it (design 3.6.5).</summary>
     public sealed class KeyChange
     {
-        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow, int comparison)
+        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow, int comparison, bool written = false)
         {
             TableId = tableId;
             OldKey = oldKey;
             NewKey = newKey;
             SheetRow = sheetRow;
             Comparison = comparison;
+            IsWritten = written;
         }
+
+        /// <summary>
+        /// Whether the window wrote the new key itself. Otherwise a read found it by comparing two states of the table, which is a
+        /// guess: a row deleted and another typed in its place look the same (#1956, section 4.1).
+        /// </summary>
+        internal bool IsWritten { get; }
 
         /// <summary>
         /// Which comparison found it: one window write to a table, or one read of a table against what came before. The
