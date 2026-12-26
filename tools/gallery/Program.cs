@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Windows.Forms;
 using mbi.testing;
+using mbi.window.webview;
+using mbiXaddin.PlatformBridge;
 
 namespace mbi.gallery
 {
     internal static class Program
     {
-        /// <summary>No argument: the picker. Anything else is a command a script runs: see <see cref="RunCommand"/>.</summary>
+        /// <summary>No argument: the picker. Web: RebarX's sheets in the web window (WebRun). Anything else is a command a script runs: see <see cref="RunCommand"/>.</summary>
         [STAThread]
         private static int Main(string[] args)
         {
@@ -20,7 +22,29 @@ namespace mbi.gallery
                 using (var picker = new PickerForm(ScenarioCatalog.All)) Application.Run(picker);
                 return 0;
             }
+            if (parsed.Command == GalleryCommand.Web) return ShowWeb(parsed.Look, parsed.Type);
             return RunCommand(parsed, ScenarioCatalog.All, Console.Error);
+        }
+
+        /// <summary>--web: shows the window and waits until it is closed, then 0; or 1 when it could not be opened, with the reason in a dialog.</summary>
+        private static int ShowWeb(string look, string type)
+        {
+            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "mbi.gallery");
+            try
+            {
+                string problem = WebRuntime.Problem();
+                if (problem != null) throw new InvalidOperationException(problem);
+                var log = new FileLog(Path.Combine(root, "web.log"));
+                WebSheets sheets = RebarXScenarios.SampleSheets(look, type, log);
+                using (var engine = new WebEngine(Path.Combine(root, "WebView2")))
+                    Application.Run(WebRun.Open(sheets, engine, new ShellSettingsFile(root, log), log));
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "mbi gallery", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 1;
+            }
         }
 
         /// <summary>
