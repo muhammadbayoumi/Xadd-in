@@ -34,6 +34,9 @@ namespace mbi.rebarx.ui.drawing
         // slot has the room, until the callouts beside it end level with the pile's break.
         private const double LeastBelow = 300;
 
+        // The least room over the cut-off that the bars are cut short to stand in, mm of paper. This session's own size.
+        private const double LeastAboveMm = 10;
+
         // The first ring and turn's dimension, mm: its text hangs level under its line, this far under the soffit or, without a
         // cap, the cut-off: 75 mm is 3.75 mm of paper at 1:20, too short for a text along it (#1802).
         private const double FirstTieDownMm = 7.8;
@@ -60,7 +63,7 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>How much of the pile is drawn under the cut-off, mm of the model.</summary>
             internal double Below;
 
-            /// <summary>Room for the bars above the cut-off, mm of the model.</summary>
+            /// <summary>Room for the bars above the cut-off, mm of the model; 0 where the callouts under it take the whole slot.</summary>
             internal double Above;
 
             /// <summary>How much of the cap over the bars a break line leaves out, mm of paper; 0 for a whole cap.</summary>
@@ -249,7 +252,9 @@ namespace mbi.rebarx.ui.drawing
             (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below, plan.Turns);
             (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
-            double projection = Projection(type), tip = Math.Min(projection, plan.Above);
+            // Under many callouts the slot can have no room over the cut-off to show a bar in: the bars then go up whole, as the pile
+            // does down, and the view's edge ends them.
+            double projection = Projection(type), tip = plan.Above >= LeastAboveMm * sc ? Math.Min(projection, plan.Above) : projection;
             var pieces = HeadPieces(type, bars).Where(b => b.Bar.To >= 0 || -b.Bar.To < tip).ToList();
             var layers = new List<Layer> { new Layer("head.concrete", PileRoles.Concrete, concrete, 0) };
             if (spiral.Count > 0) layers.Add(new Layer("head.spiral", PileRoles.Spiral, spiral, 1));
