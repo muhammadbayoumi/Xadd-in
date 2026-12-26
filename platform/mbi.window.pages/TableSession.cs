@@ -25,8 +25,6 @@ namespace mbi.window.pages
             public Line Line;
             public string Header, Text;
             public CellValue Value;
-            // The project's value when it was typed: a read since may have brought another one.
-            public CellValue Over;
         }
 
         /// <summary>
@@ -74,6 +72,8 @@ namespace mbi.window.pages
         private int[] _toldOrder = new int[0];
         // While an edit is being sent, what a read brings goes into the edit's answer.
         private bool _sending;
+        // Whether one of the changes the service is telling now was in this table.
+        private bool _touched;
 
         /// <summary>Opens a table as the service holds it now.</summary>
         /// <param name="edits">The project's edits.</param>
@@ -149,18 +149,20 @@ namespace mbi.window.pages
 
             if (!line.Typed.TryGetValue(column, out Typing cell)) line.Typed.Add(column, cell = new Typing { Project = line.Row[column] });
             CellValue held = cell.Value, value = _cells.Typed(text, column, held);
+            // The cell is this edit's from here on, and what was refused before goes.
             cell.Newest = number;
+            cell.Refused = cell.Reason = null;
             if (value == held)
             {
-                // Nothing to write, and a refusal goes. The value can be one that still waits: then this edit waits with it.
-                cell.Refused = cell.Reason = null;
+                // Nothing to write. The value can be one that still waits: then this edit waits with it, and its spelling counts.
                 Edit waiting = cell.Open.LastOrDefault();
                 waiting?.Numbers.Add(number);
+                if (waiting != null) waiting.Text = text;
                 Tell(number, waiting == null ? CellState.Written : CellState.Waiting, null, line, column);
                 return;
             }
 
-            var edit = new Edit { Line = line, Header = column, Text = text, Value = value, Over = cell.Project };
+            var edit = new Edit { Line = line, Header = column, Text = text, Value = value };
             edit.Numbers.Add(number);
             // From here on no read takes the value (#1441): the cell has an edit that has not ended.
             cell.Open.Add(edit);
@@ -195,10 +197,11 @@ namespace mbi.window.pages
             Edit edit = _sent[step];
             if (ticket.Status == EditStatus.Waiting)
             {
-                Mark(edit, null);
                 foreach (int number in edit.Numbers) Tell(number, CellState.Waiting, null, edit.Line, edit.Header);
                 return;
             }
+            // The service's own words for a store that threw are for the log.
+            if (words != null && ticket.Refusal == EditRefusal.Failed && words == ticket.Detail) words = NotSaved;
             End(step, words, ticket.OutcomeOf(step.Cells[0].Part) == PartOutcome.Written);
         }
 
@@ -212,22 +215,20 @@ namespace mbi.window.pages
             if (edit.Line.Typed.TryGetValue(edit.Header, out Typing cell))
             {
                 cell.Open.Remove(edit);
-                // A read after the write has brought what the project holds; where none has come, it holds what was written.
-                if (written && cell.Project == edit.Over) cell.Project = edit.Value;
+                // What was read after the write is what the project holds. Where the table was not read back, it holds what was written.
+                if (written && _edits.IsUnread(Part.Schema.TableId)) cell.Project = edit.Value;
                 edit.Line.Row.Set(edit.Header, cell.Value);
             }
             Mark(edit, words);
             foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, edit.Line, edit.Header);
         }
 
-        /// <summary>Marks the edit's cell as refused, or as not, where the cell is that edit's.</summary>
+        /// <summary>Marks the cell of an edit that was refused, where the cell is still that edit's.</summary>
         private static void Mark(Edit edit, string words)
         {
-            if (edit.Line.Typed.TryGetValue(edit.Header, out Typing cell) && edit.Numbers.Contains(cell.Newest))
-            {
-                cell.Refused = words == null ? null : edit.Text;
-                cell.Reason = words;
-            }
+            if (words == null || !edit.Line.Typed.TryGetValue(edit.Header, out Typing cell) || !edit.Numbers.Contains(cell.Newest)) return;
+            cell.Refused = edit.Text;
+            cell.Reason = words;
         }
 
         // ---- What the window is told ----
@@ -288,8 +289,14 @@ namespace mbi.window.pages
 
         private void OnModelChanged(object sender, ModelChange change)
         {
+            // The service holds the tables as they are after the last of its changes. So the rows are followed through all of them
+            // before the table is taken: a name in it may be explained only by the last one.
             Rekey(change.Rekeyed);
-            Read();
+            _touched |= change.Tables.Contains(Part.Schema.TableId);
+            if (!change.IsLast) return;
+            // Only when this table was read: it can wait to be read back, and is shown as it was before the write until then.
+            if (_touched) Read();
+            _touched = false;
             if (_sending) return;
             List<ShownCell> cells = Changes(out int[] order);
             if (cells.Count > 0 || order != null) Answered?.Invoke(this, TableAnswer.ToChange(cells, order));
@@ -308,12 +315,16 @@ namespace mbi.window.pages
             }
         }
 
-        // Where rows share the old key, only the write itself says which of them it was; the rest is TableRows.Match's.
+        // Where rows share the old key, it is the one that waited for the new one, or the write says where it was; the rest is
+        // TableRows.Match's. The row that waited comes first: a sort since has given it another place than the session knows.
         private TableEditorRow RowOf(KeyChange change)
         {
             if (string.IsNullOrEmpty(change.OldKey)) return null;
             List<TableEditorRow> named = _lines.Select(line => line.Row).Where(row => TableReading.KeyComparer.Equals(row.Key, change.OldKey)).ToList();
-            return named.Count > 1 ? (change.IsWritten ? named.FirstOrDefault(row => row.SheetRow == change.SheetRow) : null) : named.FirstOrDefault();
+            if (named.Count < 2) return named.FirstOrDefault();
+            if (!change.IsWritten) return null;
+            List<TableEditorRow> waited = named.Where(row => TableReading.KeyComparer.Equals(TableReading.KeyOf(Part.Schema, row.Values), change.NewKey)).ToList();
+            return waited.Count == 1 ? waited[0] : named.FirstOrDefault(row => row.SheetRow == change.SheetRow);
         }
 
         /// <summary>

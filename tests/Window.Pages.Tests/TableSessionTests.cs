@@ -47,11 +47,12 @@ namespace Window.Pages.Tests
         {
             private readonly ITableStore _inner;
             public bool Unread;
+            public string UnreadTable;
             public Action AfterWrite = () => { };
 
             public ShyStore(ITableStore inner) => _inner = inner;
 
-            public ReadResult Read(TableSchema schema) => Unread ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : _inner.Read(schema);
+            public ReadResult Read(TableSchema schema) => Unread || schema.TableId == UnreadTable ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : _inner.Read(schema);
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
             {
                 WriteResult result = _inner.Write(schema, writes);
@@ -82,7 +83,7 @@ namespace Window.Pages.Tests
                 Edits = new EditService(new[] { Schema, CapsSchema }, Shy, new NoHash());
                 Edits.Reload();
                 TablePart part = new TablePart(Schema)
-                    .WithDerived(new[] { new DerivedColumn(Double, Length, Doubled, "0.##", numeric: true) })
+                    .WithDerived(new[] { new DerivedColumn(Double, Length, Doubled, "0.##", description: "Twice the length.", numeric: true) })
                     .WithFallbacks(new[] { new BlankFallback(Cover, row => N(75), "The usual cover.") });
                 Session = new TableSession(Edits, more == null ? part : more(part), Numbers, English);
                 Session.Answered += (sender, answer) => Told.Add(answer);
@@ -205,7 +206,7 @@ namespace Window.Pages.Tests
 
             Assert.Equal(new[] { "4 Waiting: 1.Length=12.0<12> Waiting; 1.Double=24" }, desk.Type(4, 1, Length, "12"));
             Assert.Equal(new[] { "5 Refused ['Length' needs a number, not the text 'x'.]: 2.Length=x Refused ['Length' needs a number, not the text 'x'.] beside 12" }, desk.Type(5, 2, Length, "x"));
-            Assert.Equal(5, desk.Numbers.Highest);
+            Assert.Equal(5, desk.Session.HighestEdit);
 
             // As after a restart: the whole table is read, and the late answer still comes.
             Assert.Equal("1.Length=12.0<12> Waiting", desk.Cell(1, Length));
@@ -236,6 +237,38 @@ namespace Window.Pages.Tests
             int writes = desk.Writes;
             Assert.Equal(new[] { "6 Written: 1.Length=12.0<12>" }, desk.Type(6, 1, Length, "12"));
             Assert.Equal(writes, desk.Writes);
+        }
+
+        [Fact]
+        public void An_older_edit_refused_late_leaves_the_newer_text()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(4, 1, Length, "20");
+            desk.Type(5, 1, Length, "abc");
+            desk.Store.Inner.SetCell(Piles, 2, Length, N(99));
+
+            string last = desk.During(() => desk.Edits.RetryPending()).Last();
+
+            Assert.StartsWith("4 Refused [", last);
+            Assert.Contains(": 1.Length=abc Refused ['Length' needs a number, not the text 'abc'.] beside 99", last);
+        }
+
+        [Fact]
+        public void A_value_that_was_taken_over_was_never_the_project_s()
+        {
+            var desk = new Desk();
+            desk.Shy.Unread = true;
+            // The table is written, and cannot be read back: what is typed in it now waits.
+            desk.Type(1, 2, Length, "5");
+            Assert.StartsWith("2 Waiting", Assert.Single(desk.Type(2, 1, Length, "12")));
+            Assert.StartsWith("2 Written", desk.Type(3, 1, Length, "13")[0]);
+            desk.Shy.Unread = false;
+            desk.Store.ThrowNext = true;
+
+            string last = desk.During(() => Assert.Throws<InvalidOperationException>(() => desk.Edits.RetryPending())).Last();
+
+            Assert.Contains("1.Length=13 Refused [The change could not be saved.] beside 11", last);
         }
 
         [Fact]
@@ -272,11 +305,11 @@ namespace Window.Pages.Tests
 
             string[] told = desk.During(() => desk.Edits.RetryPending());
 
-            string last = told.Last();
+            // One last answer, and in it what follows from the project's value.
+            string last = Assert.Single(told, t => !t.StartsWith("read"));
             Assert.StartsWith("1 Refused [", last);
             Assert.Contains("1.Length=20 Refused [", last);
-            Assert.Contains("] beside 99", last);
-            Assert.Equal("1.Double=198", desk.Cell(1, Double));
+            Assert.EndsWith("] beside 99; 1.Double=198", last);
         }
 
         [Fact]
@@ -371,13 +404,115 @@ namespace Window.Pages.Tests
             Assert.Equal(("1.Length=20.0<20>", N(20)), (desk.Cell(1, Length), desk.Held(Length)));
         }
 
+        [Theory]
+        [InlineData(11, "1.Length=11.0<11>")]
+        [InlineData(21, "1.Length=21.0<21>; 1.Double=42")]
+        public void What_was_read_after_a_write_wins(double kept, string shown)
+        {
+            // 11 is what the cell held before: that says nothing of whether a read came.
+            var desk = new Desk();
+            desk.Shy.AfterWrite = () => desk.Store.Inner.SetCell(Piles, 2, Length, N(kept));
+
+            Assert.Equal(new[] { "1 Written: " + shown }, desk.Type(1, 1, Length, "20"));
+        }
+
         [Fact]
-        public void A_value_that_Excel_changed_as_it_took_it_is_shown_as_Excel_has_it()
+        public void A_value_written_and_not_read_back_stays_when_another_table_is_read()
         {
             var desk = new Desk();
-            desk.Shy.AfterWrite = () => desk.Store.Inner.SetCell(Piles, 2, Length, N(21));
+            desk.Shy.Unread = true;
+            desk.Type(1, 1, Length, "20");
 
-            Assert.Equal(new[] { "1 Written: 1.Length=21.0<21>; 1.Double=42" }, desk.Type(1, 1, Length, "20"));
+            var caps = new EditBatch("Edit Depth");
+            caps.Set(Caps, new RowRef("C1", 2), "Depth", N(8));
+            desk.Shy.Unread = false;
+            desk.Shy.UnreadTable = Piles;
+
+            Assert.Empty(desk.During(() => desk.Edits.Submit(caps)));
+            Assert.Equal(("1.Length=20.0<20>", "1.Double=40"), (desk.Cell(1, Length), desk.Cell(1, Double)));
+        }
+
+        [Fact]
+        public void A_rename_told_after_another_change_keeps_its_row()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Length, "abc");
+            // Excel's user changed both tables. The next step finds that, and then writes the name: the service tells the first
+            // before the second, and holds the tables as they are after both.
+            desk.Store.Inner.SetCell(Caps, 2, "Depth", N(8));
+            desk.Store.Inner.SetCell(Piles, 3, Length, N(5));
+            desk.Edits.MarkChanged(ChangeOrigin.Manual, Caps);
+            desk.Edits.MarkChanged(ChangeOrigin.Manual, Piles);
+
+            string told = Assert.Single(desk.Type(2, 1, Pile, "P9"));
+
+            Assert.StartsWith("2 Written: 1.Pile=P9", told);
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+            Assert.StartsWith("1.Length=abc Refused [", desk.Cell(1, Length));
+        }
+
+        [Fact]
+        public void A_rename_that_waited_finds_its_row_though_two_share_the_name_and_moved()
+        {
+            var desk = new Desk(null, new[] { T("P1"), N(11), CellValue.Empty }, new[] { T("P1"), N(12), CellValue.Empty });
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Pile, "P9");
+            desk.Store.Inner.MoveRow(Piles, 2, 3);
+
+            desk.Edits.RetryPending();
+
+            Assert.Equal(("2,1", "1.Pile=P9", "1.Length=11.0<11>", "2.Pile=P1", "2.Length=12.0<12>"),
+                         (string.Join(",", desk.Session.Rows), desk.Cell(1, Pile), desk.Cell(1, Length), desk.Cell(2, Pile), desk.Cell(2, Length)));
+        }
+
+        [Fact]
+        public void The_newest_spelling_is_the_one_that_is_kept()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "12");
+            desk.Type(2, 1, Length, "12.00");
+            desk.Store.Inner.SetCell(Piles, 2, Length, N(99));
+
+            desk.Edits.RetryPending();
+
+            Assert.StartsWith("1.Length=12.00 Refused [", desk.Cell(1, Length));
+        }
+
+        [Fact]
+        public void An_old_refusal_goes_the_moment_another_text_is_typed()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(4, 1, Length, "12");
+            desk.Type(5, 1, Length, "abc");
+
+            // The older edit ends inside the newest one's step: its answer has the cell as the newest one left it.
+            Assert.Equal(new[] { "4 Written: 1.Length=13.0<13> Waiting; 1.Double=26", "6 Written: 1.Length=13.0<13>" }, desk.Type(6, 1, Length, "13"));
+        }
+
+        [Fact]
+        public void A_store_that_throws_on_an_edit_that_waits_says_the_same_words()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "20");
+            desk.Store.ThrowNext = true;
+
+            string[] told = desk.During(() => Assert.Throws<InvalidOperationException>(() => desk.Edits.RetryPending()));
+
+            Assert.Equal(new[] { "1 Refused [The change could not be saved.]: 1.Length=20 Refused [The change could not be saved.] beside 11; 1.Double=22" }, told);
+        }
+
+        [Fact]
+        public void A_cell_says_its_side_and_where_its_value_comes_from()
+        {
+            var desk = new Desk();
+            desk.Type(1, 2, Length, "3,1");
+            string Of(int row, string header) { ShownCell cell = desk.Session.CellsOf(row).Single(c => c.Header == header); return cell.Side + " " + cell.Kind + " " + (cell.Says ?? "-"); }
+
+            Assert.Equal(new[] { "Left Typed -", "Right Typed -", "Right Derived Twice the length.", "Right Inherited The usual cover.", "Left Typed -" },
+                         new[] { Of(1, Pile), Of(1, Length), Of(1, Double), Of(1, Cover), Of(2, Length) });
         }
 
         [Fact]
@@ -446,7 +581,8 @@ namespace Window.Pages.Tests
 
             desk.Type(7, 1, Length, "12");
 
-            Assert.Equal(7, desk.Numbers.Highest);
+            // A page that starts anew on either table counts on from the window's highest.
+            Assert.Equal((7, 7), (desk.Session.HighestEdit, caps.HighestEdit));
             Assert.Throws<ArgumentOutOfRangeException>(() => caps.Type(7, 1, "Depth", "4"));
             Assert.Empty(told);
             // The one that waits ends in its own table, though the other's edit woke it.
