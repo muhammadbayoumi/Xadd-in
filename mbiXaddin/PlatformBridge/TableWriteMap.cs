@@ -133,7 +133,7 @@ namespace mbiXaddin.PlatformBridge
 
     /// <summary>
     /// Plans a write, an insert or a delete on a table from the table as the store read it just before, keeping
-    /// <see cref="ITableStore"/>'s promises as <see cref="InMemoryTableStore"/> keeps them: a row is proved by its key at its
+    /// <see cref="ITableStore"/>'s promises as <see cref="ProjectTables"/> keeps them: a row is proved by its key at its
     /// sheet row (else <see cref="WriteOutcome.Moved"/>), a cell by the value the window saw (else
     /// <see cref="WriteOutcome.Conflict"/>), a column by its header, trimmed and ignoring case, the first column winning (else
     /// <see cref="WriteOutcome.Missing"/>). A plan that cannot prove all of it changes nothing.

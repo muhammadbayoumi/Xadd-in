@@ -39,6 +39,7 @@
     <!-- The tables the project core's own tests are read from (#1956 task 1): one copy, so the window's tests use the same. -->
     <Compile Include="..\Project.Core.Tests\Editing\Fixtures.cs" Link="Shared\Fixtures.cs" />
     <Compile Include="..\Project.Core.Tests\Editing\GateStore.cs" Link="Shared\GateStore.cs" />
+    <Compile Include="..\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
     <!-- The drawing tests' own helpers (#1956 task 11): one copy, so what paints is held to the same pictures and samples. -->
     <Compile Include="..\Drawing.Core.Tests\DrawingSamples.cs" Link="Shared\DrawingSamples.cs" />
     <Compile Include="..\Drawing.Core.Tests\KindSamples.cs" Link="Shared\KindSamples.cs" />
