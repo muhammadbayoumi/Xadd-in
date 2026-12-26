@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.project.file: a project's one .xlsx file, read and written with no Excel (#1956, sections 4.2, 4.3 and 4.8 of its design).
+
+    - BCL and mbi.project.core only. No window, no host, no product and no package: System.IO.Compression and System.Xml read the
+      file. A product says which tables are its own (ProjectFileFormat). G7 (tests/Modules.Tests) holds the references, and this
+      project's own tests hold the source.
+    - No rule and no calculation: what a value means is the project core's.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.project.file</RootNamespace>
+    <AssemblyName>mbi.project.file</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mbi.project.core\mbi.project.core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Project.File.Tests" />
+  </ItemGroup>
+
+</Project>

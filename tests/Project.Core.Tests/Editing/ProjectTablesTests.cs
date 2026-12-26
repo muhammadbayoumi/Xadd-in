@@ -58,6 +58,18 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Tables_put_in_together_are_all_there_in_the_order_they_came()
+        {
+            TableContent Named(string id, string mark) => new TableContent(id, "Table_" + id, 4, new[] { "Mark" }, new[] { new[] { T(mark) } });
+            ProjectTables store = Tables(Named("a", "A1"), Named("b", "B1"), Named("c", "C1"));
+            store.Drop("a");
+            store.Put(Named("d", "D1"), Named("b", "B2"));
+
+            Assert.Equal(new[] { "b", "c", "d" }, store.TableIds);
+            Assert.Equal(new[] { T("B2"), T("C1"), T("D1") }, store.TableIds.Select(id => store.ContentOf(id).Rows.Single()[0]));
+        }
+
+        [Fact]
         public void Tables_are_put_in_all_or_none()
         {
             ProjectTables store = Tables(PilesWith(Pile("P1", "C40", 10)));
@@ -120,6 +132,10 @@ namespace Platform.Tests.Editing
             Assert.Throws<ArgumentOutOfRangeException>(() => new TableContent("piles", "Piles", 0, new[] { "Mark" }, new CellValue[0][]));
             Assert.Throws<ArgumentNullException>(() => new TableContent(null, "Piles", 4, new[] { "Mark" }, new CellValue[0][]));
             Assert.Throws<ArgumentNullException>(() => new ProjectTables(null));
+            Assert.Throws<ArgumentException>(() => new TableContent("piles", " ", 4, new[] { "Mark" }, new CellValue[0][]));
+            Assert.Throws<ArgumentException>(() => new TableContent("piles", "Piles", 4, new[] { "Mark", null }, new CellValue[0][]));
+            Assert.Throws<ArgumentException>(() => new TableContent("piles", "Piles", RawTable.LastSheetRow - 1, new[] { "Mark" }, new[] { new CellValue[1], new CellValue[1] }));
+            Assert.Single(new TableContent("piles", "Piles", RawTable.LastSheetRow - 1, new[] { "Mark" }, new[] { new CellValue[1] }).Rows);
         }
     }
 }

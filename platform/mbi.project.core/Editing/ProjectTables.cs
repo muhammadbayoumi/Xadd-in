@@ -21,6 +21,7 @@ namespace mbi.platform.editing
     {
         private readonly IContentHasher _hasher;
         private readonly Dictionary<string, Table> _tables = new Dictionary<string, Table>(StringComparer.Ordinal);
+        private readonly List<string> _ids = new List<string>();
 
         /// <summary>Creates a project with no table.</summary>
         /// <param name="hasher">What a read's fingerprint is made with.</param>
@@ -31,7 +32,7 @@ namespace mbi.platform.editing
         }
 
         /// <summary>The ids of its tables, in the order they came.</summary>
-        public IReadOnlyList<string> TableIds => _tables.Keys.ToList();
+        public IReadOnlyList<string> TableIds => _ids.ToList();
 
         /// <summary>
         /// Puts tables in, each whole, in place of the one with its id. All or none: where one is refused, nothing changes. It is no
@@ -47,6 +48,7 @@ namespace mbi.platform.editing
             {
                 var table = new Table(content.ExcelName, content.HeaderRow, content.Headers.ToArray());
                 table.Rows.AddRange(content.Rows.Select(row => row.ToArray()));
+                if (!_tables.ContainsKey(content.TableId)) _ids.Add(content.TableId);
                 _tables[content.TableId] = table;
             }
         }
@@ -54,7 +56,7 @@ namespace mbi.platform.editing
         /// <summary>Takes a table out, or does nothing where there is none.</summary>
         public void Drop(string tableId)
         {
-            if (tableId != null) _tables.Remove(tableId);
+            if (tableId != null && _tables.Remove(tableId)) _ids.Remove(tableId);
         }
 
         /// <summary>A table as it is now, every column and row of it, or null where there is none: what a file holds.</summary>
@@ -247,7 +249,7 @@ namespace mbi.platform.editing
         /// <param name="headers">Its headers, as they stand.</param>
         /// <param name="rows">Its rows, each with one value for each header.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        /// <exception cref="ArgumentException">There is no header, or a row has another number of values.</exception>
+        /// <exception cref="ArgumentException">There is no name or no header, a header is null, a row has another number of values, or the rows go past a sheet's end.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="headerRow"/> is no sheet row with one under it.</exception>
         public TableContent(string tableId, string excelName, int headerRow, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<CellValue>> rows)
         {
@@ -255,12 +257,15 @@ namespace mbi.platform.editing
             ExcelName = excelName ?? throw new ArgumentNullException(nameof(excelName));
             if (headers == null) throw new ArgumentNullException(nameof(headers));
             if (rows == null) throw new ArgumentNullException(nameof(rows));
+            if (string.IsNullOrWhiteSpace(excelName)) throw new ArgumentException("A table needs a name.", nameof(excelName));
             if (headers.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(headers));
+            if (headers.Contains(null)) throw new ArgumentException("A header is missing; a blank one is empty.", nameof(headers));
             if (headerRow < 1 || headerRow >= RawTable.LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
             HeaderRow = headerRow;
             Headers = headers.ToList().AsReadOnly();
             Rows = rows.Select(row => row != null && row.Count == headers.Count ? (IReadOnlyList<CellValue>)row.ToList().AsReadOnly()
                 : throw new ArgumentException("Every row needs one value per header.", nameof(rows))).ToList().AsReadOnly();
+            if (Rows.Count > RawTable.LastSheetRow - headerRow) throw new ArgumentException("The rows go past the last row of a sheet.", nameof(rows));
         }
 
         /// <summary>Its id in the schema.</summary>

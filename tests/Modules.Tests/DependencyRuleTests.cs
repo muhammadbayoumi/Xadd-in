@@ -27,14 +27,15 @@ namespace Modules.Tests
     public class DependencyRuleTests
     {
         /// <summary>A referenced assembly, by the table's columns.</summary>
-        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, ProjectCore, DrawingCore, WindowPages, Core, Ui, AddIn, CadLibrary, CadAssembly, NotInTheTable }
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, ProjectCore, ProjectFile, DrawingCore, WindowPages, Core, Ui, AddIn, CadLibrary, CadAssembly, NotInTheTable }
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
         /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library; the window core's
         /// column, which the platform and each module's ui may reference (H2, #588: the platform hosts the window's data,
         /// #306 part 6, and a module's ui builds it); the project core's, held to the base library so that a project needs no
-        /// window and no dispatcher, and its column, which the platform and each module's ui may reference (#1956 task 1); the drawing core's, which takes
+        /// window and no dispatcher, and its column, which the platform and each module's ui may reference (#1956 task 1); the project file's, which reads and writes a project's
+        /// .xlsx with the base library and the project core alone, and its column, which no assembly may reference yet (#1956 task 3); the drawing core's, which takes
         /// System.Drawing for its value types alone (Color, SizeF: its net8.0 build has no GDI+) and the project core for a row's name,
         /// and its column, which the platform, the CAD assembly and each module's ui may reference (#1956 task 11); the window's pages, a product's pages as data, which take
         /// the three cores and no control, and their column, which the platform and each module's ui may reference (#1956); and RebarX's two,
@@ -54,6 +55,7 @@ namespace Modules.Tests
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core },
             ["mbi.window.core"] = new[] { Column.BaseLibrary },
             ["mbi.project.core"] = new[] { Column.BaseLibrary },
+            ["mbi.project.file"] = new[] { Column.BaseLibrary, Column.ProjectCore },
             ["mbi.drawing.core"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.ProjectCore },
             ["mbi.window.pages"] = new[] { Column.BaseLibrary, Column.WindowCore, Column.ProjectCore, Column.DrawingCore },
             ["mbi.cad"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.DrawingCore, Column.CadLibrary },
@@ -128,6 +130,7 @@ namespace Modules.Tests
             Assert.False(moduleOf.ContainsKey("mbi.platform"));
             Assert.False(moduleOf.ContainsKey("mbi.window.core"));
             Assert.False(moduleOf.ContainsKey("mbi.project.core"));
+            Assert.False(moduleOf.ContainsKey("mbi.project.file"));
             Assert.False(moduleOf.ContainsKey("mbi.drawing.core"));
             Assert.False(moduleOf.ContainsKey("mbi.window.pages"));
         }
@@ -173,6 +176,8 @@ namespace Modules.Tests
         [InlineData("mbi.window.core.extra", Column.NotInTheTable)]
         [InlineData("mbi.project.core", Column.ProjectCore)]
         [InlineData("mbi.project.core.extra", Column.NotInTheTable)]
+        [InlineData("mbi.project.file", Column.ProjectFile)]
+        [InlineData("mbi.project.file.extra", Column.NotInTheTable)]
         [InlineData("mbi.drawing.core", Column.DrawingCore)]
         [InlineData("mbi.drawing.core.extra", Column.NotInTheTable)]
         [InlineData("mbi.window.pages", Column.WindowPages)]
@@ -302,6 +307,7 @@ namespace Modules.Tests
             if (Is(name, "mbi.platform")) return Column.Platform;
             if (Is(name, "mbi.window.core")) return Column.WindowCore;
             if (Is(name, "mbi.project.core")) return Column.ProjectCore;
+            if (Is(name, "mbi.project.file")) return Column.ProjectFile;
             if (Is(name, "mbi.drawing.core")) return Column.DrawingCore;
             if (Is(name, "mbi.window.pages")) return Column.WindowPages;
             if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
