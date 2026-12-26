@@ -150,6 +150,162 @@ namespace Window.Web.Tests
             Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""Level 3 ducts"",""1.20""],""more"":[{""at"":1,""open"":"""",""kind"":""inherited""}]}]}", whole);
         }
 
+        private const string Answer = @"{""t"":""answer"",""v"":1,""id"":""ducts"",""edit"":";
+        private const string Typed = """{"t":"typed","v":1,"edit":1,"page":"ducts","table":"ducts","row":1,"column":"Length","text":"4200.5","back":false}""";
+        private const string Draft = """{"t":"draft","v":1,"page":"ducts","table":"ducts","row":1,"column":"Length","text":"42","open":true}""";
+
+        private static PageMessage Edit(int number, int row, string text, string column = "Length", bool back = false) =>
+            PageMessage.Read(new JsonText().Add("t", "typed").Add("v", 1).Add("edit", number).Add("page", "ducts").Add("table", "ducts")
+                .Add("row", row).Add("column", column).Add("text", text).Add("back", back).ToString());
+
+        private static List<string> Listen(TableMessages table, TableSession session)
+        {
+            var texts = new List<string>();
+            session.Answered += (sender, answer) => texts.AddRange(table.Texts(answer));
+            return texts;
+        }
+
+        [Fact]
+        public void Typed_values_refusals_and_escape_answer_their_own_numbers()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, page.Sessions[0]);
+            Assert.True(table.Take(PageMessage.Read(Typed)));
+            Assert.True(table.Take(Edit(2, 2, "3,1")));
+            Assert.True(table.Take(Edit(3, 2, "", back: true)));
+            Assert.Equal(new[] {
+                Answer + """1,"cells":[{"row":1,"at":2,"text":"4201","open":"4200.5"}]}""",
+                Answer + """2,"state":"refused","reason":"'Length' needs a number, not the text '3,1'.","cells":[{"row":2,"at":2,"text":"3,1",""" + Refused + "]}",
+                Answer + """3,"cells":[{"row":2,"at":2,"text":"3100"}]}"""
+            }, texts);
+        }
+
+        [Fact]
+        public void Even_an_unchanged_value_gets_its_cell_and_a_new_page_gets_last()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            var texts = Listen(table, page.Sessions[0]);
+            table.Take(Edit(3, 1, "4200"));
+            Assert.Equal(Ducts.Replace("\"last\":0", "\"last\":3"), Assert.Single(texts));
+            table.Take(Edit(4, 1, "4200.0"));
+            Assert.Equal(Answer + """4,"cells":[{"row":1,"at":2,"text":"4200"}]}""", texts.Last());
+        }
+
+        [Fact]
+        public void A_retry_keeps_its_number_and_a_deleted_row_has_no_cell()
+        {
+            var store = new GateStore(new InMemoryTableStore(new NoHash()));
+            store.Inner.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" }, new[] {
+                new[] { CellValue.FromText("D-01"), CellValue.Empty, CellValue.FromNumber(4200) },
+                new[] { CellValue.FromText("D-02"), CellValue.Empty, CellValue.FromText("16") } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            var session = new TableSession(edits, new TablePart(DuctX.Ducts), new EditNumbers(), English);
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            table.Whole();
+            var texts = Listen(table, session);
+            store.WritesBeforeFail = 0;
+            table.Take(Edit(5, 1, "42"));
+            table.Take(Edit(6, 2, "x"));
+            edits.RetryPending();
+            Assert.Collection(texts,
+                s => Assert.StartsWith(Answer + """5,"state":"waiting","cells":""", s),
+                s => Assert.StartsWith(Answer + """6,"state":"refused","reason":""", s),
+                s => Assert.StartsWith(Answer + """5,"cells":""", s));
+
+            store.Inner.DeleteRows(DuctX.Ducts, new[] { new RowRef("D-01", 2) });
+            edits.Reload();
+            Assert.StartsWith(Rows, texts.Last());
+            table.Take(Edit(7, 1, "42"));
+            Assert.Equal(Answer + """7,"state":"refused","reason":"This row was deleted, so the value was not saved.","cells":[]}""", texts.Last());
+            int writes = store.Inner.Calls;
+            table.Take(Edit(8, 2, "16", back: true));
+            Assert.StartsWith(Answer + """8,"cells":[{"row":2,"at":2,"text":"16",""", texts.Last());
+            Assert.Equal(writes, store.Inner.Calls);
+            Assert.Equal(CellValue.FromText("16"), edits.Current.Tables["ducts"].Rows.Single()["Length"]);
+        }
+
+        [Fact]
+        public void The_session_decides_what_can_be_written()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            table.Whole();
+            var texts = Listen(table, page.Sessions[0]);
+            table.Take(Edit(1, 0, "1"));
+            table.Take(Edit(2, 1, "1", "Volume"));
+            table.Take(Edit(3, 1, "١٢"));
+            table.Take(Edit(4, 1, "١٢", "Mark"));
+            Assert.Contains("This row was deleted, so the value was not saved.", texts[0]);
+            Assert.Contains("This column is worked out, so nothing can be typed in it.", texts[1]);
+            Assert.Contains("'Length' needs a number, not the text '١٢'.", texts[2]);
+            Assert.StartsWith(Answer + """4,"cells":[{"row":1,"at":0,"text":"١٢"}""", texts[3]);
+        }
+
+        [Fact]
+        public void A_mark_that_goes_sends_a_table_after_the_answer()
+        {
+            var found = new Findings();
+            var page = new Page(DuctX.DuctsPage, found);
+            var table = page.Tables[0];
+            found.Say(Wrong("Odd.", TableEntities.Column("ducts", "Length")));
+            Assert.Contains("\"mark\"", table.Whole());
+            var texts = Listen(table, page.Sessions[0]);
+            page.Project.Edits.ModelChanged += (sender, change) => found.Say();
+            table.Take(PageMessage.Read(Typed));
+            Assert.Equal(2, texts.Count);
+            Assert.StartsWith(Answer + "1,", texts[0]);
+            Assert.StartsWith("""{"t":"table",""", texts[1]);
+            Assert.DoesNotContain("\"mark\"", texts[1]);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_draft_survives_a_new_list_until_closed_or_typed(bool sizeInUse)
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            if (sizeInUse) table.Take(Edit(1, 2, "B", "Size"));
+            Assert.True(table.Take(PageMessage.Read(Draft)));
+            const string open = @"""draft"":{""row"":1,""at"":2,""text"":""42""}";
+            Assert.Contains(open, table.Whole());
+            page.Sessions[1].Type(2, 2, "Size", "C");
+            var texts = Listen(table, page.Sessions[0]);
+            page.Sessions[0].Take(((TablesBody)page.Pages.Body(DuctX.DuctsPage)).Tables.First());
+            // An unused choice changes only the head, so the session may have no answer.
+            string changed = sizeInUse ? Assert.Single(texts) : texts.SingleOrDefault() ?? table.WholeIfHeadChanged();
+            Assert.StartsWith(@"{""t"":""table"",", changed);
+            Assert.Contains(open, changed);
+            Assert.Contains(@"""list"":[""A"",""C""]", changed);
+            table.Take(PageMessage.Read(Draft.Replace("true", "false").Replace("Length", "x")));
+            Assert.DoesNotContain("\"draft\"", table.Whole());
+            table.Take(PageMessage.Read(Draft.Replace("42", @" 4\n2 ")));
+            Assert.Equal(" 4\n2 ", page.Sessions[0].Open.Text);
+            table.Take(Edit(3, 1, "42"));
+            Assert.DoesNotContain("\"draft\"", table.Whole());
+        }
+
+        [Fact]
+        public void Unrelated_or_malformed_messages_leave_the_edit_count_and_draft_alone()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var table = page.Tables[0];
+            table.Take(PageMessage.Read(Draft));
+            Assert.False(table.Take(PageMessage.Read(Typed.Replace("\"table\":\"ducts\"", "\"table\":\"sizes\""))));
+            Assert.False(table.Take(PageMessage.Read(Typed.Replace("\"page\":\"ducts\"", "\"page\":\"x\""))));
+            Assert.False(table.Take(PageMessage.Read("""{"t":"select","v":1}""")));
+            foreach (string bad in new[] { Typed.Replace(",\"back\":false", ""), Typed.Replace("\"edit\":1", "\"edit\":\"8\""),
+                Typed.Replace("Length", "x"), Draft.Replace("Length", "x"), Draft.Replace("true", "false").Replace("\"42\"", "42") })
+                Assert.Throws<PageMessageException>(() => table.Take(PageMessage.Read(bad)));
+            Assert.Equal(0, page.Numbers.Highest);
+            Assert.Equal("42", page.Sessions[0].Open.Text);
+            Assert.Empty(page.Told[0]);
+        }
+
         private const string Rows = @"{""t"":""rows"",""v"":1,""id"":""ducts"",";
         private const string NoSize = @"""mark"":""warning"",""note"":""Warning: Duct D-02 has no size.""";
 

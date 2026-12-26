@@ -208,6 +208,24 @@ namespace mbi.window.pages
             if (_open?.Row == line.Id && _open.Header == header) _open = null;
         }
 
+        /// <summary>Discards a refusal without reading the held value as typed text or changing a pending write.</summary>
+        public void TakeBack(int edit, int row, string header)
+        {
+            string column = ColumnOf(header);
+            _numbers.Receive(edit);
+            Line line = _lines.FirstOrDefault(l => l.Id == row);
+            if (line == null)
+            {
+                Tell(edit, CellState.Refused, RowGone, Nothing);
+                return;
+            }
+
+            CloseDraft(line, column);
+            if (line.Typed.TryGetValue(column, out Typing cell))
+                cell.Refused = cell.Reason = null;
+            Tell(edit, CellState.Written, null, new[] { (line, column) });
+        }
+
         /// <summary>
         /// Takes the text the user typed in a cell. Its answer is told before this returns; one that waits is told again when it has
         /// ended. What the store throws goes on, after the edit was answered as refused.

@@ -36,6 +36,51 @@ namespace mbi.window.web
 
         private string Id => _session.Part.Schema.TableId;
 
+        /// <summary>Hands this table's typing and drafts to the session. The listener receives answers through <see cref="TableSession.Answered"/>.</summary>
+        /// <exception cref="PageMessageException">A required field is missing or invalid, or the column is unknown.</exception>
+        public bool Take(PageMessage message)
+        {
+            if (message == null) throw new ArgumentNullException(nameof(message));
+            if (message.Name != WebMessages.Typed && message.Name != WebMessages.Draft) return false;
+            if (message.Text("page") != _page || message.Text("table") != Id) return false;
+
+            int row = message.Number("row");
+            string column = message.Text("column");
+            string text = message.Text("text");
+            if (message.Name == WebMessages.Draft && !message.Flag("open"))
+            {
+                _session.CloseDraft();
+                return true;
+            }
+
+            if (!_session.Headers.Contains(column))
+                throw new PageMessageException($"The table '{Id}' has no column '{column}'.");
+            if (message.Name == WebMessages.Draft)
+                _session.Draft(row, column, text);
+            else
+            {
+                int edit = message.Number("edit");
+                if (message.Flag("back")) _session.TakeBack(edit, row, column);
+                else _session.Type(edit, row, column, text);
+            }
+            return true;
+        }
+
+        /// <summary>The messages for one session answer, in the order the page needs them.</summary>
+        public IReadOnlyList<string> Texts(TableAnswer answer)
+        {
+            if (answer == null) throw new ArgumentNullException(nameof(answer));
+            if (!answer.Number.HasValue) return new[] { Changed(answer) };
+            if (_sentHead == null) return new[] { Whole() };
+
+            JsonText message = WebMessages.Message(WebMessages.Answer).Add("id", Id).Add("edit", answer.Number.Value);
+            if (answer.Became == CellState.Waiting) message.Add("state", "waiting");
+            if (answer.Became == CellState.Refused) message.Add("state", "refused").Add("reason", answer.Reason);
+            string text = Add(message, answer).ToString();
+            string whole = WholeIfHeadChanged();
+            return whole == null ? new[] { text } : new[] { text, whole };
+        }
+
         /// <summary>The whole table, for a page that has loaded or that opens it.</summary>
         public string Whole()
         {

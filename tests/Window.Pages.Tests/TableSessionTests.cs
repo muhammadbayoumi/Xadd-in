@@ -147,6 +147,44 @@ namespace Window.Pages.Tests
             string.Concat(answer.RowMarks.Select(mark => " row " + mark.Key + " !" + mark.Value?.Text)) + string.Concat(answer.HeaderMarks.Select(mark => " column " + mark.Key + " !" + mark.Value?.Text)) +
             (answer.Problems == null ? "" : " table: " + string.Join("; ", answer.Problems.Select(problem => problem.Key + " " + problem.Message)));
 
+        [Fact]
+        public void Taking_back_a_refusal_closes_only_its_cell_without_a_step()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Length, "12,5");
+            desk.Session.Draft(1, Length, "x");
+            Assert.Equal("2 Written: 1.Length=11.0<11>", Assert.Single(desk.During(() => desk.Session.TakeBack(2, 1, Length))));
+            Assert.Null(desk.Session.Open);
+            desk.Session.Draft(2, Length, "keep");
+            Assert.Equal("3 Written: 1.Length=11.0<11>", Assert.Single(desk.During(() => desk.Session.TakeBack(3, 1, Length))));
+            Assert.Equal("2.Length=keep", desk.Open);
+            Assert.Equal(0, desk.Writes);
+            Assert.Null(desk.Edits.UndoDescription);
+            Assert.Equal(3, desk.Session.HighestEdit);
+        }
+
+        [Fact]
+        public void Taking_back_a_refusal_leaves_the_older_value_waiting()
+        {
+            var desk = new Desk();
+            desk.Store.WritesBeforeFail = 0;
+            desk.Type(1, 1, Length, "20");
+            desk.Type(2, 1, Length, "x");
+            Assert.Equal("3 Written: 1.Length=20.0<20> Waiting", Assert.Single(desk.During(() => desk.Session.TakeBack(3, 1, Length))));
+            Assert.Single(desk.Edits.Pending);
+            Assert.Equal("1 Written: 1.Length=20.0<20>", Assert.Single(desk.During(() => desk.Edits.RetryPending())));
+            Assert.Equal(N(20), desk.Held(Length));
+        }
+
+        [Fact]
+        public void Taking_back_on_a_deleted_row_is_refused()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.DeleteRows(Schema, new[] { new RowRef("P1", 2) });
+            desk.Edits.Reload();
+            Assert.Equal("1 Refused [" + Gone + "]: ", Assert.Single(desk.During(() => desk.Session.TakeBack(1, 1, Length))));
+        }
+
         private const string NotNumber = "'Length' needs a number, not the text '12,5'.";
         private const string Gone = "This row was deleted, so the value was not saved.", Worked = "This column is worked out, so nothing can be typed in it.";
 
