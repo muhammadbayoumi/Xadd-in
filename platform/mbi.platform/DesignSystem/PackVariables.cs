@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using mbi.platform.drawing;
+using mbi.platform.window;
 using Oxygen.Tokens;
 
 namespace mbi.platform.designsystem
@@ -18,6 +19,10 @@ namespace mbi.platform.designsystem
     /// drawing's role is <c>--</c> and its name, so <c>drawing.bar.1</c> is <c>--drawing-bar-1</c>.
     /// <see cref="DrawingPalette.Ring"/>, the keyboard's focus ring, is <c>--drawing-focus</c>. The role
     /// <c>drawing.ring</c> is a steel ring of the cage, and it is the one that gives <c>--drawing-ring</c>.
+    /// The names that begin with <c>--window-</c> are the few colours of the web window's frame that no pack has: the
+    /// sidebar's shade, the shadows, the dark layer behind a card, the tooltip, and the words of a row that destroys while
+    /// the pointer is on it. They are the drawn frame's of 2026-12-26 (#1969). Once Oxygen has a role for one, the role takes
+    /// its place.
     /// </summary>
     public static class PackVariables
     {
@@ -36,6 +41,16 @@ namespace mbi.platform.designsystem
             foreach (PropertyInfo property in typeof(ThemeColors).GetProperties())
                 variables[RoleName(property.Name)] = Css(Color.FromArgb(unchecked((int)(uint)property.GetValue(pack.Colors))));
             Drawing(variables, DrawingPalettes.From(pack));
+            Color muted = Color.FromArgb(unchecked((int)(uint)pack.Colors.Muted));
+            variables["--window-side"] = Css(Color.FromArgb((int)Math.Round(muted.A * .4), muted));
+            variables["--window-shadow"] = "#00000029";
+            variables["--window-tab-shadow"] = "#00000014";
+            variables["--window-dim"] = "#00000066";
+            variables["--window-tip"] = "#0b0b0b";
+            variables["--window-tip-words"] = "#ffffff";
+            variables["--window-tip-quiet"] = "#b4b4b4";
+            variables["--window-tip-edge"] = pack.IsDark ? "#ffffff29" : "transparent";
+            variables["--window-stop-hover"] = Css(PageColours.From(pack).StopTextHover);
             return variables;
         }
 
@@ -58,6 +73,14 @@ namespace mbi.platform.designsystem
             variables["--drawing-ink"] = "CanvasText";
             variables["--drawing-selection"] = "Highlight";
             variables["--drawing-focus"] = "CanvasText";
+            // No shadow and no dark layer there: an edge is what parts one thing from another.
+            foreach (string name in new[] { "shadow", "tab-shadow", "dim" })
+                variables["--window-" + name] = "transparent";
+            foreach (string name in new[] { "side", "tip" })
+                variables["--window-" + name] = "Canvas";
+            foreach (string name in new[] { "tip-words", "tip-quiet", "tip-edge" })
+                variables["--window-" + name] = "CanvasText";
+            variables["--window-stop-hover"] = "HighlightText";
             return variables;
         }
 
