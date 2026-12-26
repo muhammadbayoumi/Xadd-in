@@ -1,0 +1,19 @@
+/* What the two looks draw in a card in a way of their own. Clay is Claude's card, and Mint is Supabase's alert dialog: today's
+   window, AlertCard.cs, has both. The dark layer behind a card is no pack's colour: the window sends it with the theme. */
+:root {
+  --card-dim: var(--window-dim);
+}
+
+:root[data-theme^="supabase."] {
+  --card-width: 384px;
+  --card-corner: 8px;
+  --card-ground: var(--color-background);
+  --card-words: var(--color-muted-foreground);
+  --card-line: 1px;
+  --card-title-room: 12px 20px;
+  --card-message-room: 14px 20px 16px;
+  --card-answers-room: 12px 20px;
+  --card-move: card-down;
+  --card-time: .3s;
+  --card-curve: cubic-bezier(.16, 1, .3, 1);
+}
