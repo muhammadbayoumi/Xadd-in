@@ -13,9 +13,10 @@ namespace RebarX.UI.Tests
 {
     /// <summary>
     /// What one read of the tables gives RebarX's sheets, as <see cref="RebarXSheets"/> holds it: where Of gives none (#1982),
-    /// what it keeps of the read, the type drawn first, and whether a type has a sections sheet; and the sheet 2 and the
-    /// sections sheet it makes of a type, with the reason where it makes none, and the types with no sheet (#1983). Each reads
-    /// the example workbook with the tables its input puts in place of the example's own. No window is made.
+    /// what it keeps of the read, the type drawn first, and whether a type has a sections sheet. It holds too the cases of the
+    /// sheets the class makes (#1983): a pile type's sheet 2 and its sections sheet, the reason kept with the last one of each
+    /// where there is none, and the drawn types with a sheet missing. Each reads the example workbook with the tables its input
+    /// puts in place of the example's own. No window is made.
     /// </summary>
     public class RebarXSheetsTests
     {
