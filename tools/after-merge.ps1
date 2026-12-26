@@ -93,6 +93,28 @@ function Die([string]$what, [string]$fix) {
     throw (New-Object System.Management.Automation.RuntimeException ("MBIXSTOP`n" + $what + "`n" + $fix))
 }
 
+# MSBuild cannot restore a packages.config by itself (docs/SETUP-NEW-MACHINE.md), so a merge that adds a package would
+# stop the build on a type it cannot find, which looks like a code fault (#2251). Nothing runs while every package it
+# names has its folder.
+function Restore-MissingPackages([string]$root) {
+    $config = Join-Path $root 'mbiXaddin\packages.config'
+    $folder = Join-Path $root 'packages'
+    $named = @(([xml](Get-Content -LiteralPath $config -Raw)).packages.package)
+    $missing = { @($named | Where-Object { -not (Test-Path -LiteralPath (Join-Path $folder ($_.id + '.' + $_.version))) } | ForEach-Object { $_.id + ' ' + $_.version }) }
+    $before = @(& $missing)
+    if ($before.Count -eq 0) { Ok ([string]$named.Count + ' packages, all in packages\'); return }
+
+    Info ('not in packages\ yet: ' + ($before -join ', '))
+    $byHand = 'Run this from the repository folder, then run this script again:  nuget restore mbiXaddin\packages.config -PackagesDirectory packages'
+    $nuget = Get-Command nuget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nuget) { Die 'nuget.exe is not on the PATH, so the new packages cannot be restored.' ('Step 3 of docs\SETUP-NEW-MACHINE.md puts it there. ' + $byHand) }
+    & $nuget.Source restore $config -PackagesDirectory $folder -NonInteractive | ForEach-Object { Info $_ }
+    if ($LASTEXITCODE -ne 0) { Die ('nuget could not restore ' + ($before -join ', ') + '.') ('Its own words are above. ' + $byHand) }
+    $after = @(& $missing)
+    if ($after.Count -gt 0) { Die ('nuget ended well, and these are still not in packages\: ' + ($after -join ', ') + '.') $byHand }
+    Ok ('restored ' + ($before -join ', '))
+}
+
 # A patch and state file per checkout, not per machine: several worktrees share one %TEMP%, and a
 # fixed name lets one run read another's state.
 function Get-Tag([string]$path) {
@@ -403,7 +425,7 @@ if ($Plan) {
         '  delete bin and obj        the failure here was stale SOURCE, never stale intermediates',
         '  /t:Rebuild                slow, and it restamps the DLL whether or not anything compiled',
         '  build the .slnx           a failing test project then blocks the add-in build',
-        '  nuget restore every time  packages.config was untouched; restore only when it changes',
+        '  nuget restore every time  packages.config was untouched; the build step restores only what is missing',
         '  use-addin.ps1 -Dev        a successful full build writes that registration itself',
         '  use-addin.ps1 -Repair     LoadBehavior 2 is a symptom; repairing a 3 trains you to skip it',
         '  clear %LOCALAPPDATA%\Apps\2.0   nothing is there: |vstolocal loads in place',
@@ -701,6 +723,7 @@ try {
     }
     else {
         Step ('Build ' + $Config + ', full Build target, this csproj only')
+        Restore-MissingPackages $R
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         if (-not (Test-Path $vswhere)) { Die 'vswhere.exe not found, so MSBuild cannot be located.' 'Build in Visual Studio instead, then re-run with -SkipBuild.' }
         $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
