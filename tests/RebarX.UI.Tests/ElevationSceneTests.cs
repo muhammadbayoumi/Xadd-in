@@ -133,12 +133,26 @@ namespace RebarX.UI.Tests
                 "(01) \u00B7 26 H32", "(01) \u00B7 26 H32", "(02) \u00B7 26 H32", "(03) \u00B7 26 H25", "13\u00D72H32", "13\u00D72H25",
                 "(04, 05) \u00B7 H16 @150 / +1.5 TURNS AT TOP", "(06, 07) \u00B7 H16 @150 / TOP \u221212.300",
                 "(08, 09) \u00B7 H12 @150 / TOP \u221222.900 / +1.5 TURNS AT TOE",
-                "(10) \u00B7 12 H20 @2000", "(11) \u00B7 2 H20 @2000, / LAST 825",
+                "(10) \u00B7 6 H20 @2000", "(10) \u00B7 5 H20 @2000", "(10) \u00B7 1 H20", "(11) \u00B7 2 H20 @825",
                 "LAP 1400 mm (43.75d) / TOP \u221210.900 / CAGE JOINT", "LAP 1400 mm (43.75d) / TOP \u221221.500 / CAGE JOINT",
                 "LAP 1400 mm (43.75d) / TOP \u221222.900", "COVER 100", "BOTTOM COVER 100"
             };
             Assert.Equal(expected.OrderBy(t => t), calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).OrderBy(t => t));
             AssertCalloutsClear(calls, type, 0.075, RebarXSheet2.ElevationRatioOf(type) / RebarXSheet2.ElevationExaggeration(type) / 1000);
+        }
+
+        /// <summary>A full column gives up the rings' levels, not their counts: the head's and the toe's details name the cage's rings too.</summary>
+        [Fact]
+        public void A_full_column_counts_the_rings_as_the_details_do()
+        {
+            var type = PairedPile();
+            string[] Rings(Scene scene) => scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text)
+                                                .Where(t => t.Contains(" H20")).ToArray();
+            string[] elevation = Rings(BundlePaper(type));
+            string[] details = Rings(HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1"))
+                       .Concat(Rings(ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1"))).ToArray();
+            Assert.Equal(new[] { "(10) \u00B7 6 H20 @2000", "(11) \u00B7 2 H20 @825" }, details);
+            Assert.All(details, words => Assert.Contains(words, elevation));
         }
 
         /// <summary>Only the second joint of case 16 loses half the bars.</summary>
@@ -1170,24 +1184,24 @@ namespace RebarX.UI.Tests
         // and 22075 in D. In D its TOP leaves the next spiral at least 22075 + 2 x 247.21 down.
         [Theory]
         [InlineData("A", new double[] { 1740, 4440, 6075, 6427.5, 9540, 12550, 14950, 15587.5, 18075, 20350, 21510, 23197.5, 24075, 24950 })]
-        [InlineData("C", new double[] { 4440, 5227.5, 6075, 9540, 14950, 15587.5, 20350, 21210, 21660, 23160, 23497.5, 24075, 24950 })]
+        [InlineData("C", new double[] { 4440, 6075, 6427.5, 9540, 14950, 15587.5, 18075, 20350, 21210, 21660, 22075, 23160, 23497.5, 24075, 24950 })]
         [InlineData("D", new double[] { 1722, 4422, 5209.5, 6075, 9672, 10450, 12550, 14075, 15587.5, 20350, 21228, 22075, 22615.5, 24050 })]
         [InlineData("E", new double[] { 3677.69, 4075, 4615.19, 9050 })]
         public void Bundle_names_leave_the_other_callouts_in_place(string row, double[] expected)
         {
             var others = Callouts(BundlePaper(BundleTrialType(row))).Where(c => !c.Lines[0].Text.Contains("\u00D7")
                 && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal)).ToArray();
-            // In C the third spiral line now stands at 23497.5 + 2 x 255.929 = 24009.36.
-            // The ring at 24075 is too close, so its text takes the run's middle, (24075 + 24900) / 2 = 24487.5.
-            // LAST and the bottom cover follow one pitch apart, ending at 24487.5 + 2 x 255.929 = 24999.36.
-            // Both dots stay on their original features.
+            // C has no room for the rings' TOPs, and keeps each cage's count: 6, 5 and 1 of (10), and 2 of (11).
+            // The lone ring at 22075 follows the lap's two lines, at 21660 + 2 x 255.929 = 22171.86.
+            // The third spiral line stands at 23497.5 + 2 x 255.929 = 24009.36. The ring at 24075 is too close,
+            // so its text takes the run's middle, (24075 + 24900) / 2 = 24487.5. The dots stay on their rings.
             double[] text = (double[])expected.Clone();
             // D's dot is only 75 from the cut. Its words fit above it, two pitches after 5209.5.
             if (row == "D") text[3] = 5209.5 + 2 * 5.075 * 25525 / 524;
             if (row == "C")
             {
-                text[11] = 24487.5;
-                text[12] = 24999.36;
+                text[10] = 21660 + 2 * 255.929;
+                text[13] = 24487.5;
             }
             Assert.Equal(expected.Length, others.Length);
             for (int i = 0; i < others.Length; i++)

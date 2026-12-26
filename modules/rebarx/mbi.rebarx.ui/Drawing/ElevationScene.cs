@@ -595,7 +595,7 @@ namespace mbi.rebarx.ui.drawing
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
         /// of a partial half if clear. Without a place for the dot there is no callout.</item>
         /// <item>each run of one ring mark in a zone and cage names its mark, count and own gaps, with TOP except for the
-        /// highest ring's run. A crowded column keeps the zone's runs by mark alone. The dot stands on the right
+        /// highest ring's run. A crowded column gives up the TOPs, and then keeps the zone's runs by mark alone. The dot stands on the right
         /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
         /// middle. A zone that placed no rings has no callout (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
@@ -616,7 +616,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
-        /// <param name="cageRings">Whether to split ring marks by cage and give their starts. Give this up first.</param>
+        /// <param name="ringTops">Whether to give the level of each cage's first ring. Give this up first.</param>
+        /// <param name="cageRings">Whether to split ring marks by cage, as the head and toe details do. Give this up second.</param>
         /// <param name="byCage">Whether to name marks per cage and count partial laps.</param>
         /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
@@ -624,7 +625,7 @@ namespace mbi.rebarx.ui.drawing
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
                                                 double toe, double reach, double across, double down, bool nameDown,
-                                                bool cageRings = true, bool byCage = true, bool insideTops = true, bool turns = true)
+                                                bool ringTops = true, bool cageRings = true, bool byCage = true, bool insideTops = true, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -675,7 +676,7 @@ namespace mbi.rebarx.ui.drawing
                     string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + (firstGap == null ? "" : " @" + firstGap);
                     var words = new List<string> { lastGap == null ? label : label + "," };
                     if (lastGap != null) words.Add("LAST " + lastGap);
-                    if (cageRings && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
+                    if (cageRings && ringTops && rings[0].At > highestRing) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
                     callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark), words.ToArray(), clear.OnRings(rings), middle));
                 }
@@ -754,8 +755,9 @@ namespace mbi.rebarx.ui.drawing
                 column = Column();
             }
             bool PastFoot() => column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0);
-            List<Primitive> ZoneRings() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, cageRings: false);
-            if (cageRings && PastFoot()) return ZoneRings();
+            // The counts of each cage first go without their levels: the details name the cage's rings too, and one sheet should give one count.
+            List<Primitive> FewerRings() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, ringTops: false, cageRings: ringTops);
+            if (cageRings && PastFoot()) return FewerRings();
 
             // Give up per-cage names and lap counts, then starts inside a cage, then the turns (also on the spiral detail). Keep every joint's TOP.
             if (turns && PastFoot())
@@ -788,7 +790,7 @@ namespace mbi.rebarx.ui.drawing
             if (callouts.Count == before) return column;
             // A bundle name can be the first line to fall below the foot, beside the toe detail.
             column = Ordered(byPlace);
-            return cageRings && PastFoot() ? ZoneRings() : column;
+            return cageRings && PastFoot() ? FewerRings() : column;
         }
 
         /// <summary>
