@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, the pile head detail now shows the lap above the cut-off when the projection exceeds one stock bar and gives the full projection even when only part fits.
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - RebarX export warnings now tell you which pile types have no spiral and ring details on sheet 2, why they do not fit and where to find the bar dimensions.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
@@ -36,6 +37,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's tables, a cell you edit now opens with its whole number, such as 512340.12345 where the table shows 512340.123. Before, changing one digit cut the number to the decimals shown, without a warning.
 - In RebarX, Add pile now starts with the last pile's values. Type its name and change what differs.
 - In RebarX, the Bar projection warning now shows the text you entered, such as 40d, and explains why it gives 0 mm. Only an empty cell uses the development length.
+- In RebarX's tables, the cursor stays in its place when the row it is on is cleared, renamed or deleted in Excel. Before, it jumped to the top of the table.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
@@ -51,6 +53,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, main bars that project further than their pile cap has room for now get a warning. It gives the room, the most that fits if the designer confirms the anchorage, and the thickness the cap would need. The bars are still listed and drawn as you typed them. A blank Bar projection keeps its own line.
 - In RebarX, a ring zone that ends up with no ring of its own now gets a warning that says why: the zone above has the ring at its top and the next one is past its end, or it ends before the first ring's level. The rings themselves do not change.
 - In RebarX, Settings has a new choice, Full stock bars: From top or From bottom. It says at which end of the pile the full stock bars start; the other end takes the shorter bar. The cages' joints, the laps and each cage's spiral move with it. From top is the default, so nothing changes until you choose. In a workbook you already have, RebarX warns that the column is missing and uses From top.
+- In RebarX, the last ring and the last spiral turn now stand at least 75 mm above the pile's toe, as the first stand 75 mm below its head. Only a cage that ends closer than that to the toe changes: its spiral is a little shorter and its last ring a little higher, the main bars still go to its end, and the Issues tab says so. With a Bottom cover of 75 mm or more, nothing changes.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
