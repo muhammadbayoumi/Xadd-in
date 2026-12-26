@@ -121,6 +121,15 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((Zones.Replace("P1 2 20", "P1 2 25"), "K1 P1 -1; K2 P3 -2; K3 P2 -3; K4 P9 -4", ""), (Rows(joined, "zones"), Rows(joined, "piles"), Notes(joined)));
         }
 
+        // Then zones are typed under the new name as well: those under the old one are no longer the type's.
+        [Fact]
+        public void Zones_left_under_the_old_name_stand_apart_from_new_ones_under_the_new_name()
+        {
+            const string zones = Zones + "; P9 1 99";
+            Joined joined = Join(Project(types: "P9 600 150; P2 700 200; P3 800 250", zones: zones), Project(zones: Zones.Replace("P2 1 30", "P2 1 33")), "types P1 P9");
+            Assert.Equal((zones.Replace("P2 1 30", "P2 1 33"), ""), (Rows(joined, "zones"), Notes(joined)));
+        }
+
         [Fact]
         public void Names_swapped_or_passed_on_here_keep_their_rows()
         {
@@ -141,6 +150,11 @@ namespace Platform.Tests.ProjectList
             // It has a P9 of its own. All of the table's renames go, not only that one.
             Joined joined = Join(here, Project(types: Types + "; P9 900 300", piles: Piles + "; K4 P9 -4"), "types P1 P9; types P3 P8");
             Assert.Equal(("P1 600 160; P2 700 200; P3 800 250; P9 900 300", Zones, Piles + "; K4 P9 -4"), (Rows(joined, "types"), Rows(joined, "zones"), Rows(joined, "piles")));
+            Assert.Equal("NamesTakenBack types {P9,P8} [types P9 Type h P9|P1] [types P8 Type h P8|P3]", Notes(joined));
+
+            // Also while nothing there names it yet.
+            joined = Join(here, Project(types: Types + "; P9 900 300"), "types P1 P9; types P3 P8");
+            Assert.Equal(("P1 600 160; P2 700 200; P3 800 250; P9 900 300", Zones, Piles), (Rows(joined, "types"), Rows(joined, "zones"), Rows(joined, "piles")));
             Assert.Equal("NamesTakenBack types {P9,P8} [types P9 Type h P9|P1] [types P8 Type h P8|P3]", Notes(joined));
 
             // P1 is gone there, under another name or not: the row was renamed here, so it stays.
@@ -277,6 +291,10 @@ namespace Platform.Tests.ProjectList
             // Both changed it: the other program's, and after it the rows this window changed or added.
             joined = Join(Project(piles: "K1 P1 -1; K2 P1 -9; K3 P2 -3; K7 P3 -7"), Project(piles: repeated));
             Assert.Equal((repeated + "; K2 P1 -9; K7 P3 -7", "TableTaken piles {K2,K7}"), (Rows(joined, "piles"), Notes(joined)));
+
+            // A row both added is there once.
+            joined = Join(Project(piles: "K1 P1 -1; K2 P1 -9; K3 P2 -3; K7 P3 -7"), Project(piles: repeated + "; K7 P3 -7"));
+            Assert.Equal((repeated + "; K7 P3 -7; K2 P1 -9", "TableTaken piles {K2}"), (Rows(joined, "piles"), Notes(joined)));
         }
 
         [Fact]

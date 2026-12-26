@@ -140,8 +140,10 @@ namespace mbi.platform.projects
 
             Dictionary<string, string> renames = table.Renamed.Where(r => before.ContainsKey(r.Key) && here.ContainsKey(r.Value)).ToDictionary(r => r.Key, r => r.Value, TableReading.KeyComparer);
             foreach (string then in renames.Keys) before[then].IsRenamed = true;
-            table.IsTakenBack = renames.Count > 0 && (_takenBack.Contains(table.Id) ||
-                renames.Any(r => !there.ContainsKey(r.Key) || (there.TryGetValue(r.Value, out Row taken) && taken.Lines[Before] == null)) || IsGivenThere(table, renames.Values));
+
+            // The names changed there too: one of the old ones is gone, or a new one is used for something else. Where a row there has the new name, two
+            // rows end with one name, and Run comes back here.
+            table.IsTakenBack = renames.Count > 0 && (_takenBack.Contains(table.Id) || renames.Keys.Any(then => !there.ContainsKey(then)) || IsGivenThere(table, renames.Values));
             if (table.IsTakenBack)
             {
                 _takenBack.Add(table.Id);
