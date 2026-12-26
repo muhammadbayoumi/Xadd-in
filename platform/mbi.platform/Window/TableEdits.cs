@@ -26,6 +26,9 @@ namespace mbi.platform.window
         /// <summary>The service's own words for a read-only workbook (<see cref="EditService.Submit"/>).</summary>
         private const string ReadOnlyWords = "The workbook is read-only, so the window only shows it.";
 
+        /// <summary>Why a value kept for a pasted row is not sent: Excel's user changed or replaced that row meanwhile.</summary>
+        private const string RowChangedWords = "This row changed in Excel before your value reached it, so the value was not saved. Look at the row and type it again.";
+
         private readonly TableView _view;
         private readonly TableEditor _editor;
         private readonly EditService _edits;
@@ -39,8 +42,8 @@ namespace mbi.platform.window
 
         // The added rows sent at least once, also where Excel refused them: any change of one sends it again.
         private readonly HashSet<TableEditorRow> _begun = new HashSet<TableEditorRow>();
-        // The rows the window added whose InsertRow is sent and not yet ended, with the values it sent.
-        private readonly Dictionary<TableEditorRow, Dictionary<string, CellValue>> _sent = new Dictionary<TableEditorRow, Dictionary<string, CellValue>>();
+        // The rows the window added whose InsertRow is sent and not yet ended, with what it sent.
+        private readonly Dictionary<TableEditorRow, Sent> _sent = new Dictionary<TableEditorRow, Sent>();
         // The columns typed in since, by row: no read may put the sent value back, and they are set once the insert ends (#1441).
         private readonly Dictionary<TableEditorRow, HashSet<string>> _typed = new Dictionary<TableEditorRow, HashSet<string>>();
         // The rows sent as InsertRow and not yet written, in the order sent: what a page's fill is given beside the read.
@@ -256,9 +259,8 @@ namespace mbi.platform.window
             step.Batch.InsertRow(_tableId, position, values);
             step.Inserts.Add(row);
             _begun.Add(row);
-            _sent[row] = values;
-            row.Sent = values;
-            _placed.Add(new Sent { Row = row, Values = values, Position = position });
+            _sent[row] = new Sent { Row = row, Values = values, Position = position, Part = step.Batch.Inserts[step.Batch.Inserts.Count - 1] };
+            _placed.Add(_sent[row]);
         }
 
         /// <summary>
@@ -290,7 +292,7 @@ namespace mbi.platform.window
             }
             _typed.Remove(row);
             foreach (TableStep later in _later) later.Cells.RemoveAll(cell => cell.Row == row);
-            row.Sent = null;
+            row.Placed = null;
             _sent.Remove(row);
             _placed.RemoveAll(sent => sent.Row == row);
         }
@@ -370,14 +372,29 @@ namespace mbi.platform.window
         /// </summary>
         private void EndAdded(TableEditorRow row, RowRef at, TableStep later, List<TableEditorRow> deletes)
         {
-            Dictionary<string, CellValue> sent;
+            Sent sent;
             _sent.TryGetValue(row, out sent);
             _sent.Remove(row);
             HashSet<string> typed;
             _typed.TryGetValue(row, out typed);
             _typed.Remove(row);
-            row.Sent = null;
+            row.Placed = null;
             bool delete = _deleteOnEnd.Remove(row);
+            RowSnapshot held = at != null && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table) ? TableRows.Find(table, at) : null;
+            if (held == null && _editor.Has(row) && !row.IsNew)
+            {
+                // A read gave it to the table, and it was changed in Excel since: another row may stand in its place. A row that the
+                // user deleted leaves with that delete's own answer.
+                Forget(row);
+                if (delete) _editor.ShowRefusedDelete(row, RowChangedWords);
+                else if (row.Pending != RowPending.Deleted && typed != null && sent != null)
+                {
+                    foreach (string header in typed.Where(h => row[h] != sent.ValueOf(h)))
+                        _editor.ShowConflict(row, header, _steps.HeldValue(new CellEdit(row, header, sent.ValueOf(header), row[header])), RowChangedWords);
+                }
+                foreach (string header in typed ?? Enumerable.Empty<string>()) _editor.EndPending(row, header);
+                return;
+            }
             if (at == null)
             {
                 // A later batch of the same call deleted it in Excel.
@@ -394,15 +411,17 @@ namespace mbi.platform.window
             // table's where Excel held it (TableRows.Match): it is not ended again, and what was typed into it after
             // that read went to Excel as its own edit.
             bool bound = !row.IsNew;
+            // Excel may have moved it since that read.
+            if (bound)
+            {
+                row.SheetRow = held.SheetRow;
+                row.Key = held.Key;
+            }
             // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
             // deleted meanwhile stays struck through until its delete is written.
             if (!bound && !_editor.EndRowAdded(row, at)) return;
             // What the sheet holds in it, its own columns' formulas too, finds it in the next read when it has no key.
-            if (!bound && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table))
-            {
-                RowSnapshot held = table.Rows.FirstOrDefault(r => r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
-                if (held != null) row.ReadFrom(held, table.Headers);
-            }
+            if (held != null) row.ReadFrom(held, _edits.Current.Tables[_tableId].Headers);
             if (delete)
             {
                 // What was typed in it goes with it: should Excel refuse the delete, the row shows what Excel holds.
@@ -413,8 +432,7 @@ namespace mbi.platform.window
             if (sent == null || typed == null) return;
             foreach (string header in typed)
             {
-                CellValue was;
-                if (!sent.TryGetValue(header, out was)) was = CellValue.Empty;
+                CellValue was = sent.ValueOf(header);
                 if (row[header] == was)
                 {
                     _editor.EndPending(row, header);
@@ -494,7 +512,8 @@ namespace mbi.platform.window
         private void SendKept(TableStep kept)
         {
             var step = new TableStep(kept.Batch.Description);
-            foreach (CellEdit cell in kept.Cells)
+            // A row that left the table names no row of Excel's any more.
+            foreach (CellEdit cell in kept.Cells.Where(c => _editor.Has(c.Row)))
             {
                 if (cell.Row[cell.Header] != cell.After)
                 {
@@ -504,7 +523,7 @@ namespace mbi.platform.window
                 }
                 _steps.Set(step, cell);
             }
-            foreach (TableEditorRow row in kept.Deletes)
+            foreach (TableEditorRow row in kept.Deletes.Where(_editor.Has))
             {
                 step.Batch.DeleteRow(_tableId, TableSteps.RefOf(row));
                 step.Deletes.Add(row);
@@ -549,10 +568,13 @@ namespace mbi.platform.window
             FollowReadOnly();
             TableSnapshot table;
             if (!_edits.Current.Tables.TryGetValue(_tableId, out table)) return;
+            // A pasted row that is written while the rest waits: the service knows where it stands.
+            Dictionary<RowInsert, RowRef> placed = _edits.Pending.SelectMany(pending => pending.InsertedAt).ToDictionary(i => i.Key, i => i.Value);
+            foreach (Sent sent in _sent.Values) sent.Row.Placed = placed.TryGetValue(sent.Part, out RowRef at) ? at : null;
             // The read may hold an added row as it was sent: what was typed in it since waits, so the read leaves it (#1441).
             foreach (KeyValuePair<TableEditorRow, HashSet<string>> row in _typed)
             {
-                foreach (string header in row.Value.Where(h => row.Key[h] != (_sent[row.Key].TryGetValue(h, out CellValue was) ? was : CellValue.Empty)))
+                foreach (string header in row.Value.Where(h => row.Key[h] != _sent[row.Key].ValueOf(h)))
                     _editor.SetPending(row.Key, header, true);
             }
             _view.Bind(table);
@@ -597,6 +619,12 @@ namespace mbi.platform.window
             public Dictionary<string, CellValue> Values;
 
             public int Position;
+
+            /// <summary>The batch's insert of it.</summary>
+            public RowInsert Part;
+
+            /// <summary>What was sent in a column, blank for none.</summary>
+            public CellValue ValueOf(string header) => Values.TryGetValue(header, out CellValue value) ? value : CellValue.Empty;
         }
     }
 }

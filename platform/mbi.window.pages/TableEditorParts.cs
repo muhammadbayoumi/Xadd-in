@@ -301,8 +301,8 @@ namespace mbi.platform.window
         /// <summary>The row of the read it was last read from, or null for one no read held yet.</summary>
         internal RowSnapshot Read { get; private set; }
 
-        /// <summary>The values its insert was sent with, from then until the insert ends, or null: a read may hold it so.</summary>
-        internal IReadOnlyDictionary<string, CellValue> Sent { get; set; }
+        /// <summary>Where the project holds an added row while the rest of its step waits, or null.</summary>
+        internal RowRef Placed { get; set; }
 
         /// <summary>The columns of that read.</summary>
         internal IReadOnlyList<string> ReadHeaders { get; private set; }
