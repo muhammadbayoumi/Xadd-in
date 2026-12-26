@@ -186,9 +186,14 @@ namespace mbi.platform.projects
             foreach (Line line in bunch.Lines[Before])
                 Bind(table, line, line.Row?.Lines[Here] ?? One(here, Text(line, true)), line.Row?.Lines[There] ?? One(there, Text(line, false)));
 
-            // Typed in here only under a column that is gone there: the same row still.
+            // Typed in here only under a column that is gone there: the same row still. Which of several it was is a guess.
             here = Free(Here, false);
-            foreach (Line line in bunch.Lines[Before].Where(l => l.Row.Lines[Here] == null)) Bind(table, line, One(here, Text(line, false)), null);
+            foreach (Line line in bunch.Lines[Before].Where(l => l.Row.Lines[Here] == null))
+            {
+                Line now = One(here, Text(line, false));
+                if (now != null) now.IsGuess = true;
+                Bind(table, line, now, null);
+            }
             there = Free(There, false);
             foreach (Line line in bunch.Lines[Here].Where(l => l.Row == null).ToList()) Bind(table, null, line, One(there, Text(line, false)));
             foreach (Line line in bunch.Lines[There].Where(l => l.Row == null).ToList()) Bind(table, null, null, line);
@@ -375,7 +380,7 @@ namespace mbi.platform.projects
         private bool IsUntouched(Table table, (string Header, int Here, int Before, KeyLink Link) column, Line line)
         {
             CellValue now = line.Own(column.Here);
-            IEnumerable<Line> olds = Old(line) != null ? new[] { Old(line) } : line.Bunch == null || !line.Bunch.IsUnclear ? new Line[0] : line.Bunch.Lines[Before].Where(l => l.Row.Lines[Here] == null);
+            IEnumerable<Line> olds = Old(line) != null && !line.IsGuess ? new[] { Old(line) } : line.Bunch == null || !line.Bunch.IsUnclear ? new Line[0] : line.Bunch.Lines[Before].Where(l => l.Row.Lines[Here] == null || l.Row.Lines[Here].IsGuess);
             if (now.IsBlank && Old(line) == null) return true;
             return olds.Any(old =>
             {
@@ -688,6 +693,9 @@ namespace mbi.platform.projects
             // Of a part here: the one it was in the first version.
             internal Line Origin;
             internal bool IsOrigin;
+
+            // Here: tied to one of several rows of the first version that hold the same but for a column that is gone there.
+            internal bool IsGuess;
             internal string Number;
             internal List<int> Changed;
 

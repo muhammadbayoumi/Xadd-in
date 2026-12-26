@@ -14,7 +14,7 @@ namespace Platform.Tests.ProjectList
     /// </summary>
     public class ProjectJoinRandomTests
     {
-        private const int Seeds = 300;
+        private const int Seeds = 400;
 
         [Theory]
         [InlineData(1, 1, false)]
