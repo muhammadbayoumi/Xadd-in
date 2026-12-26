@@ -18,13 +18,13 @@ namespace mbi.samples
 {
     /// <summary>
     /// A made-up product, for a window to draw before any real one is ready (#1956, section 5's proof on paper): ducts in a
-    /// building, with one page of each kind of body. It has no test in it, so a gallery or another window's tests link this
-    /// file alone. Its numbers mean nothing.
+    /// building, with one page of each kind of body, and each thing a real product's page asks of a window. It has no test in it,
+    /// so a gallery or another window's tests link this file alone. Its numbers mean nothing.
     /// </summary>
     public sealed class DuctX : IPagedProduct, IProduct
     {
-        public const string DuctsPage = "ducts", SettingsPage = "settings", LossesPage = "losses", StartPage = "start";
-        public const string DrawingTab = "drawing", IssuesTab = "issues";
+        public const string DuctsPage = "ducts", FittingsPage = "fittings", SettingsPage = "settings", LossesPage = "losses", StartPage = "start";
+        public const string DrawingTab = "drawing", IssuesTab = "issues", LossesItem = "losses-state";
 
         public static readonly TableSchema Sizes = new TableSchema("sizes", "DuctX_Sizes", new[] { "Size" }, new[]
         {
@@ -39,6 +39,14 @@ namespace mbi.samples
             new ColumnSpec("Size", ColumnType.Text, required: false),
             new ColumnSpec("Length", ColumnType.Number, required: false, unit: "mm", numberFormat: "0"),
         }, new TableSheetLayout("Ducts"));
+
+        /// <summary>The fittings of every duct, numbered from 1 in each; its page shows one duct's.</summary>
+        public static readonly TableSchema Fittings = new TableSchema("fittings", "DuctX_Fittings", new[] { "Duct", "No." }, new[]
+        {
+            new ColumnSpec("Duct", ColumnType.Text, required: true),
+            new ColumnSpec("No.", ColumnType.Integer, required: true, numberFormat: "0"),
+            new ColumnSpec("Kind", ColumnType.Choice, required: true, choices: new[] { "Bend", "Damper", "Tee" }),
+        }, new TableSheetLayout("Fittings"));
 
         public static readonly TableSchema Settings = new TableSchema("settings", "DuctX_Settings", new string[0], new[]
         {
@@ -61,14 +69,15 @@ namespace mbi.samples
 
         public IProductPages CreatePages(IProject project, IProductProject open) => new Pages(project, (Opened)open);
 
-        /// <summary>A project of two sizes and two ducts, the second with no size yet.</summary>
+        /// <summary>A project of two sizes and two ducts, the second with no size yet, and two fittings on the first.</summary>
         /// <param name="scheduler">When its checks run; a window gives its host's.</param>
         public static SampleProject Sample(IValidationScheduler scheduler) => new SampleProject(new DuctX(), "Level 3 ducts", scheduler,
-            new[] { Sizes, Ducts, Settings },
+            new[] { Sizes, Ducts, Fittings, Settings },
             new[]
             {
                 new[] { Row("A", 600.0, 300.0), Row("B", 400.0, 250.0) },
                 new[] { Row("D-01", "A", 4200.0), Row("D-02", null, 3100.0) },
+                new[] { Row("D-01", 1.0, "Bend"), Row("D-01", 2.0, "Damper") },
                 new[] { Row("Level 3 ducts", null) },
             });
 
@@ -99,7 +108,8 @@ namespace mbi.samples
                 Dictionary<string, RowSnapshot> sizes = _project.Edits.Current.Tables[Sizes.TableId].Rows.ToDictionary(r => r.Key, StringComparer.OrdinalIgnoreCase);
                 foreach (RowSnapshot duct in _project.Edits.Current.Tables[Ducts.TableId].Rows)
                 {
-                    if (duct["Size"].IsBlank || duct["Length"].IsBlank || !sizes.TryGetValue(duct["Size"].Text, out RowSnapshot size)) continue;
+                    if (duct["Size"].IsBlank || duct["Length"].IsBlank || !sizes.TryGetValue(duct["Size"].Text, out RowSnapshot size)
+                        || size["Height"].Kind != CellKind.Number || size["Height"].Number <= 0) continue;
                     yield return (duct.Key, Math.Round(duct["Length"].Number / size["Height"].Number, 1));
                 }
             }
@@ -115,38 +125,99 @@ namespace mbi.samples
         {
             private readonly IProject _project;
             private readonly Opened _open;
-            private readonly WindowPage _ducts = new WindowPage(DuctsPage, "Ducts", opensWithTab: DrawingTab);
-            private DrawingView _plan;
+            // A page is one object for as long as the window shows the project, so its channel and its count stay with it.
+            private readonly WindowPage _ducts, _fittings, _losses, _settings, _start;
+            private readonly StatusItem _state;
+            private string _duct;                 // the duct whose fittings show
+            private string _view = "plan";
+            private DrawingView _plan, _sheet;
+            private bool _calculated;
 
             public Pages(IProject project, Opened open)
             {
                 _project = project;
                 _open = open;
-                Content = new WindowContent(new[]
+                _ducts = new WindowPage(DuctsPage, "Ducts", new[]
                 {
-                    new PageGroup("ductx", "DuctX", PageGroupKind.Module, new[]
-                    {
-                        new PageElement("duct", "Ducts", new[]
-                        {
-                            _ducts, new WindowPage(LossesPage, "Pressure loss"),
-                            new WindowPage(SettingsPage, "Settings"), new WindowPage(StartPage, "Start"),
-                        }),
-                    }),
-                }, new[] { new SideTab(DrawingTab, "Drawing"), new SideTab(IssuesTab, "Issues") });
+                    new PageAction("calculate", "Calculate", "calculator", new ButtonAction(Calculate, emphasis: ButtonEmphasis.Primary)),
+                    new PageAction("add-fitting", "Add fitting", "plus", new ButtonAction(AddFitting, () => Marks().Any(), () => "No ducts yet.")),
+                }, opensWithTab: DrawingTab);
+                _fittings = new WindowPage(FittingsPage, "Fittings", emptyText: "No ducts yet.",
+                    emptyAction: new PageAction("add-duct", "Add duct", "plus", new ButtonAction(() => Going?.Invoke(PagePlace.NewRow(DuctsPage, Ducts.TableId)))));
+                _losses = new WindowPage(LossesPage, "Pressure loss");
+                _settings = new WindowPage(SettingsPage, "Settings");
+                _start = new WindowPage(StartPage, "Start");
+                _state = new StatusItem(LossesItem, "Calculate · inputs changed");
+                Tell();
+                Content = Made();
                 _project.Edits.ModelChanged += OnModelChanged;
-                _ducts.Selection.Changed += (s, e) => BodyChanged?.Invoke(DrawingTab);
+                _ducts.Selection.Changed += OnSelected;
             }
 
-            public WindowContent Content { get; }
+            public WindowContent Content { get; private set; }
 
-            // DuctX's pages never come or go, so its content is one for good.
-            public event Action ContentChanged { add { } remove { } }
-
+            public event Action ContentChanged;
+            public event Action StatusChanged;
             public event Action<string> BodyChanged;
+            public event Action<PagePlace> Going;
+
+            // Pressure loss is there only once a duct has one, so a page comes and goes.
+            private bool HasLosses => _open.Results().Any();
+
+            private WindowContent Made()
+            {
+                var pages = new List<WindowPage> { _ducts, _fittings, _settings, _start };
+                if (HasLosses) pages.Insert(2, _losses);
+                return new WindowContent(new[] { new PageGroup("ductx", "DuctX", PageGroupKind.Module, new[] { new PageElement("duct", "Ducts", pages) }) },
+                                         new[] { new SideTab(DrawingTab, "Drawing"), new SideTab(IssuesTab, "Issues") }, new[] { _state });
+            }
+
+            // The counts, the empty state and the status line, as the tables are now.
+            private void Tell()
+            {
+                IReadOnlyList<string> marks = Marks();
+                if (_duct == null || !marks.Contains(_duct, StringComparer.OrdinalIgnoreCase)) _duct = marks.FirstOrDefault();
+                _ducts.Count = marks.Count;
+                _fittings.State = marks.Count == 0 ? PageState.Empty : PageState.Content;
+                _state.Text = _calculated ? "Pressure loss calculated" : "Calculate · inputs changed";
+            }
+
+            private IReadOnlyList<string> Marks() => RowsOf(Ducts).Select(d => d.Key).Where(k => k.Length > 0).ToList();
+
+            private void Calculate()
+            {
+                if (_open.Calculate() != null) return;
+                _calculated = true;
+                Tell();
+                StatusChanged?.Invoke();
+                Going?.Invoke(PagePlace.Of(DrawingTab));
+            }
+
+            // The selected duct's fittings, ready for one more.
+            private void AddFitting()
+            {
+                Choose(_ducts.Selection.Current?.Key ?? _duct);
+                Going?.Invoke(PagePlace.NewRow(FittingsPage, Fittings.TableId));
+            }
+
+            private void Choose(string duct)
+            {
+                if (duct == _duct || !Marks().Contains(duct)) return;
+                _duct = duct;
+                BodyChanged?.Invoke(FittingsPage);
+            }
+
+            private void Show(string view)
+            {
+                _view = view;
+                BodyChanged?.Invoke(DrawingTab);
+            }
+
+            private void OnSelected(object sender, SelectionChangedEventArgs e) => BodyChanged?.Invoke(DrawingTab);
 
             private IReadOnlyList<RowSnapshot> RowsOf(TableSchema schema) => _project.Edits.Current.Tables[schema.TableId].Rows;
 
-            public PageBody Body(string pageOrTabId)
+            public PageData Body(string pageOrTabId)
             {
                 switch (pageOrTabId)
                 {
@@ -158,6 +229,13 @@ namespace mbi.samples
                                                                        description: "The size's area by the length.") })
                                 .WithFaultsInFindings(),
                             new TablePart(Sizes).WithCaption("Duct sizes").WithWords(new TablePartWords("Add size", "New size", "No sizes yet.")));
+                    case FittingsPage:
+                        if (_duct == null) return new StartBody("No ducts yet.", "A duct's fittings are typed here.");
+                        return new TablesBody(
+                            new RowChoice("Duct", RowsOf(Ducts).Where(d => d.Key.Length > 0).Select(d => new ChoiceRowItem(d.Key, d["Size"].IsBlank ? "Duct " + d.Key + " has no size." : null)),
+                                          _duct, Choose, About(_duct)),
+                            new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
+                                .Showing(row => IsOf(row["Duct"], _duct)).WithNewRow(NextFitting, "Duct", "No.").WithAfterDelete(Renumbered));
                     case SettingsPage:
                         return new RecordBody(
                             new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),
@@ -169,17 +247,51 @@ namespace mbi.samples
                             new[] { new PageAction("read", "Read from the model", "download", new ButtonAction(() => { }, () => false, () => "No model is open.")) },
                             "The numbers here mean nothing.");
                     case DrawingTab:
-                        return new DrawingBody(new[] { Plan() }, "plan", Marked(), duct => new PagePlace(DuctsPage, duct));
+                        return new DrawingBody(new[] { _view == "plan" ? Plan() : DrawingView.NotMade("plan", "Plan"), _view == "sheet" ? SheetView() : DrawingView.NotMade("sheet", "Sheet") },
+                            _view, Show, null, Notes(), Marked(), duct => PagePlace.Of(DuctsPage, duct));
                     case IssuesTab:
-                        return new FindingsBody(f => "Ducts", f => new PagePlace(DuctsPage, f.Subjects[0]), (f, ended) => "This duct can't be shown now.",
+                        return new FindingsBody(f => "Ducts", f => PagePlace.Of(DuctsPage, f.Subjects[0]), (f, ended) => "This duct can't be shown now.",
                                                 new FindingsListOptions(f => f.Subjects.Count > 0, "DuctX's checks failed.",
-                                                                        "DuctX's checks failed. Reading the tables found nothing wrong.", null));
+                                                                        "DuctX's checks failed. Reading the tables found nothing wrong.", _project.Check));
                     default:
                         throw new ArgumentException("DuctX has no page and no tab " + pageOrTabId + ".", nameof(pageOrTabId));
                 }
             }
 
-            public void Typing(TypedRow row) => _open.Typed = row;
+            public void Typing(TypedRow row)
+            {
+                _open.Typed = row;
+                _project.Check();
+            }
+
+            private static bool IsOf(CellValue value, string duct) => string.Equals(value.ToString().Trim(), duct, StringComparison.OrdinalIgnoreCase);
+
+            // «D-01 · size A · 4200 mm · 2 fittings», the last worked out.
+            private IEnumerable<ChoiceRowRun> About(string duct)
+            {
+                RowSnapshot row = RowsOf(Ducts).First(d => IsOf(CellValue.FromText(d.Key), duct));
+                yield return new ChoiceRowRun(duct);
+                if (!row["Size"].IsBlank) yield return new ChoiceRowRun("size ", row["Size"].ToString());
+                if (!row["Length"].IsBlank) yield return new ChoiceRowRun(string.Empty, row["Length"].Number.ToString(TableNumbers.Whole, CultureInfo.CurrentCulture) + " mm");
+                yield return new ChoiceRowRun(string.Empty, RowsOf(Fittings).Count(f => IsOf(f["Duct"], duct)) + " fittings", FallbackKind.Derived, "The rows of Fittings that name the duct.");
+            }
+
+            // A new fitting is the chosen duct's, numbered after its last, those on their way to Excel counted too.
+            private NewRowFill NextFitting(NewRowRead read)
+            {
+                int held = read.Table?.Rows.Count(f => IsOf(f["Duct"], _duct)) ?? 0, sent = read.Placed.Count(p => IsOf(p.Values["Duct"], _duct));
+                return new NewRowFill(new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Duct"] = CellValue.FromText(_duct), ["No."] = CellValue.FromNumber(held + sent + 1),
+                }, read.Table?.BodyRowCount ?? 0);
+            }
+
+            private IReadOnlyList<RowSet> Renumbered(RowsDeleted deleted) => deleted.Left.GroupBy(f => f["Duct"].ToString(), StringComparer.OrdinalIgnoreCase)
+                .SelectMany(duct => duct.Select((f, i) => (Row: f, No: i + 1.0))).Where(f => f.Row["No."].Kind != CellKind.Number || f.Row["No."].Number != f.No)
+                .Select(f => new RowSet(f.Row, "No.", CellValue.FromNumber(f.No))).ToList();
+
+            private IEnumerable<BodyNote> Notes() => RowsOf(Ducts).Where(d => d["Length"].IsBlank)
+                .Select(d => new BodyNote("Not drawn: " + d.Key + " (no length)", () => PagePlace.Of(DuctsPage, TableEntities.Cell(Ducts.TableId, d.Key, "Length"))));
 
             private IReadOnlyList<CellValue> Volumes(IReadOnlyList<TableEditorRow> rows)
             {
@@ -210,8 +322,19 @@ namespace mbi.samples
                         new[] { new Point2(0, i), new Point2(length, i), new Point2(length, i + 0.6), new Point2(0, i + 0.6) }, null, DrawingRoles.ConcreteArea,
                         new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
                 }).ToArray();
-                return _plan = outlines.Length == 0 ? DrawingView.None("plan", "Ducts", "No duct has a length yet.")
-                    : DrawingView.Of("plan", "Ducts", new Scene(new Point2(0, 0), new[] { new Layer("ducts", "drawing.structure", outlines, 0) }, 1, _project.Edits.Current.Fingerprint));
+                return _plan = outlines.Length == 0 ? DrawingView.None("plan", "Plan", "No duct has a length yet.")
+                    : DrawingView.Of("plan", "Plan", new Scene(new Point2(0, 0), new[] { new Layer("ducts", "drawing.structure", outlines, 0) }, 1, _project.Edits.Current.Fingerprint));
+            }
+
+            private DrawingView SheetView()
+            {
+                if (_sheet != null) return _sheet;
+                Scene plan = Plan().Scene;
+                return _sheet = plan == null ? DrawingView.None("sheet", "Sheet", "No duct has a length yet.") : DrawingView.Of("sheet", "Sheet", new Sheet(SheetSize.A4, new[]
+                {
+                    Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "paper"), SheetSize.A4),
+                    new Viewport("plan", plan, PaperTransform.AtRatio(new Bounds(20, 20, 190, 200), 50, 1, new Point2(2, 1))),
+                }));
             }
 
             private IEnumerable<EntityRef> Marked()
@@ -220,18 +343,34 @@ namespace mbi.samples
                 return selected?.Key == null || selected.TableId != Ducts.TableId ? new EntityRef[0] : new[] { TableEntities.Row(Ducts.TableId, selected.Key) };
             }
 
-            // What a change reaches: the drawing and the losses from either table; the ducts' list and volumes from the sizes.
+            // What a change reaches: the status line and the counts always; the drawing and the losses from either table; the ducts'
+            // list and volumes from the sizes; the fittings' choices from the ducts; and the pages themselves, where one came or went.
             private void OnModelChanged(object sender, ModelChange change)
             {
                 bool ducts = change.Tables.Contains(Ducts.TableId), sizes = change.Tables.Contains(Sizes.TableId);
+                _calculated = false;
+                Tell();
+                bool had = Content.Page(LossesPage) != null;
+                if (had != HasLosses)
+                {
+                    Content = Made();
+                    ContentChanged?.Invoke();
+                }
+                else StatusChanged?.Invoke();
                 if (sizes) BodyChanged?.Invoke(DuctsPage);
+                if (ducts || change.Tables.Contains(Fittings.TableId)) BodyChanged?.Invoke(FittingsPage);
                 if (!ducts && !sizes) return;
                 _plan = null;
+                _sheet = null;
                 BodyChanged?.Invoke(DrawingTab);
                 BodyChanged?.Invoke(LossesPage);
             }
 
-            public void Dispose() => _project.Edits.ModelChanged -= OnModelChanged;   // the page and its channel go with the content
+            public void Dispose()
+            {
+                _project.Edits.ModelChanged -= OnModelChanged;
+                _ducts.Selection.Changed -= OnSelected;
+            }
         }
     }
 
@@ -262,7 +401,6 @@ namespace mbi.samples
         public IFindingsView Findings => _checks;
         public string ReadOnlyReason => null;
 
-        /// <summary>Runs the checks now.</summary>
         public void Check() => _checks.Start();
 
         public ReadResult ReadResults(TableSchema schema) => ReadResult.Fail(WriteOutcome.Missing, "A sample keeps no results.");

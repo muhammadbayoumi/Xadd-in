@@ -44,6 +44,12 @@ namespace mbi.platform.modules
         /// <summary>The latest findings of its checks. The result of an older check never replaces them.</summary>
         IFindingsView Findings { get; }
 
+        /// <summary>
+        /// Runs the checks now, on the tables as they are, with no wait: as the row being typed changes, and for Check again. Every
+        /// change of the tables runs them by itself.
+        /// </summary>
+        void Check();
+
         /// <summary>Why it cannot change now, or null while it can.</summary>
         string ReadOnlyReason { get; }
 

@@ -15,10 +15,10 @@ namespace mbi.window.pages
     /// for every product. The six are <see cref="TablesBody"/>, <see cref="RecordBody"/>, <see cref="DrawingBody"/>,
     /// <see cref="ResultsBody"/>, <see cref="FindingsBody"/> and <see cref="StartBody"/>.
     /// </summary>
-    public abstract class PageBody
+    public abstract class PageData
     {
         // Only this assembly adds a kind, since every window has to draw it.
-        internal PageBody()
+        internal PageData()
         {
         }
 
@@ -32,35 +32,49 @@ namespace mbi.window.pages
     }
 
     /// <summary>One or more tables the user types in, in the order the page shows them.</summary>
-    public sealed class TablesBody : PageBody
+    public sealed class TablesBody : PageData
     {
         /// <summary>Creates the body of a page of tables.</summary>
         /// <exception cref="ArgumentException">There is no table, one is null, or two are of one table.</exception>
         public TablesBody(params TablePart[] tables)
+            : this(null, tables)
         {
+        }
+
+        /// <summary>Creates the body of a page of tables that show what is chosen in the row over them.</summary>
+        /// <param name="choice">The row of choices, or null for none.</param>
+        /// <param name="tables">The tables, in the page's order.</param>
+        /// <exception cref="ArgumentException">There is no table, one is null, or two are of one table.</exception>
+        public TablesBody(RowChoice choice, params TablePart[] tables)
+        {
+            Choice = choice;
             Tables = Copy(tables, nameof(tables));
             if (Tables.Count == 0) throw new ArgumentException("A page of tables has at least one.", nameof(tables));
             if (Tables.Select(t => t.Schema.TableId).Distinct(StringComparer.Ordinal).Count() != Tables.Count)
                 throw new ArgumentException("A page shows a table once.", nameof(tables));
         }
 
+        /// <summary>The row of choices over the tables, or null.</summary>
+        public RowChoice Choice { get; }
+
         /// <summary>The tables, in the page's order.</summary>
         public IReadOnlyList<TablePart> Tables { get; }
     }
 
     /// <summary>A table of one row, such as a project's settings, shown as titled rows of Column, Value, Unit and Source.</summary>
-    public sealed class RecordBody : PageBody
+    public sealed class RecordBody : PageData
     {
         /// <summary>Creates the body of a record.</summary>
         /// <param name="table">The table whose one row it is, with its lists and what a blank cell shows.</param>
         /// <param name="sections">The titled groups of its columns, in order.</param>
         /// <exception cref="ArgumentNullException"><paramref name="table"/> is null.</exception>
-        /// <exception cref="ArgumentException">There is no section, or one is null.</exception>
+        /// <exception cref="ArgumentException">There is no section, one is null, or a row names a column the table does not have.</exception>
         public RecordBody(TablePart table, IEnumerable<RecordSection> sections)
         {
             Table = table ?? throw new ArgumentNullException(nameof(table));
             Sections = Copy(sections, nameof(sections));
             if (Sections.Count == 0) throw new ArgumentException("A record has at least one section.", nameof(sections));
+            foreach (RecordRow row in Sections.SelectMany(section => section.Rows).Where(row => !row.IsFixed)) table.Need(row.Header, nameof(sections));
         }
 
         /// <summary>The table whose one row it is.</summary>
@@ -71,15 +85,22 @@ namespace mbi.window.pages
     }
 
     /// <summary>Drawings the user looks at and picks from: scenes, sheets, or both, each one view of the page.</summary>
-    public sealed class DrawingBody : PageBody
+    public sealed class DrawingBody : PageData
     {
         /// <summary>Creates the body of a drawing.</summary>
         /// <param name="views">The views, in the order their choices stand.</param>
-        /// <param name="shown">The id of the view shown now.</param>
+        /// <param name="shown">The id of the view shown now, which has to be made (<see cref="DrawingView.IsMade"/>).</param>
+        /// <param name="show">Tells the product that the user chose another view, by its id; null where there is one view.</param>
+        /// <param name="choice">The row of choices over the drawing, such as the pile type drawn, or null.</param>
+        /// <param name="notes">Lines over the drawing, or null for none.</param>
         /// <param name="marked">What is marked in the view, such as the shapes of the selected row, or null for nothing.</param>
         /// <param name="picked">Where a press on a shape goes, from what the shape draws, or null where a press goes nowhere.</param>
-        /// <exception cref="ArgumentException">There is no view, one is null, two have one id, or none is <paramref name="shown"/>.</exception>
-        public DrawingBody(IEnumerable<DrawingView> views, string shown, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null)
+        /// <exception cref="ArgumentException">
+        /// There is no view, one is null, two have one id, none is <paramref name="shown"/>, the one shown is not made, or there are
+        /// several and no <paramref name="show"/>.
+        /// </exception>
+        public DrawingBody(IEnumerable<DrawingView> views, string shown, Action<string> show = null, RowChoice choice = null,
+                           IEnumerable<BodyNote> notes = null, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null)
         {
             Views = Copy(views, nameof(views));
             if (Views.Count == 0) throw new ArgumentException("A drawing has at least one view.", nameof(views));
@@ -87,6 +108,11 @@ namespace mbi.window.pages
                 throw new ArgumentException("Two views have one id.", nameof(views));
             Shown = Views.FirstOrDefault(v => string.Equals(v.Id, shown, StringComparison.Ordinal))
                     ?? throw new ArgumentException("No view has the id shown.", nameof(shown));
+            if (!Shown.IsMade) throw new ArgumentException("The view shown is not made.", nameof(shown));
+            if (Views.Count > 1 && show == null) throw new ArgumentException("Nobody hears which of the views the user chooses.", nameof(show));
+            Show = show;
+            Choice = choice;
+            Notes = Copy(notes, nameof(notes));
             Marked = (marked ?? Enumerable.Empty<EntityRef>()).Where(e => !e.IsEmpty).Distinct().ToList().AsReadOnly();
             Picked = picked;
         }
@@ -94,8 +120,20 @@ namespace mbi.window.pages
         /// <summary>The views, in the order their choices stand.</summary>
         public IReadOnlyList<DrawingView> Views { get; }
 
-        /// <summary>The view shown now, one of <see cref="Views"/>.</summary>
+        /// <summary>The view shown now, one of <see cref="Views"/>, and always one that is made.</summary>
         public DrawingView Shown { get; }
+
+        /// <summary>
+        /// Tells the product that the user chose another view, by its id. The product keeps the choice, makes the view, and raises
+        /// <see cref="IProductPages.BodyChanged"/>; its export goes by the same choice. Null where there is one view.
+        /// </summary>
+        public Action<string> Show { get; }
+
+        /// <summary>The row of choices over the drawing, or null.</summary>
+        public RowChoice Choice { get; }
+
+        /// <summary>Lines over the drawing, whether something is drawn or not, such as what is left out and why.</summary>
+        public IReadOnlyList<BodyNote> Notes { get; }
 
         /// <summary>
         /// What is marked now. A body whose view holds the same scene or sheet as the one before is the same drawing: the window
@@ -104,36 +142,36 @@ namespace mbi.window.pages
         public IReadOnlyList<EntityRef> Marked { get; }
 
         /// <summary>
-        /// Where a press on a shape goes. The place, or null where this shape goes nowhere; null itself where no shape does.
+        /// Where a press on a shape goes: the place, or null where this shape goes nowhere; null itself where no shape does. Asked
+        /// on a press alone, since the product may show what the place needs before it answers.
         /// </summary>
         public Func<EntityRef, PagePlace> Picked { get; }
     }
 
-    /// <summary>
-    /// Where a window goes: a page, and the row or the cell on it, as <c>TableEntities</c> names it. The product says where, and
-    /// first shows what the place needs, such as the type whose zones hold the row; the window opens the page and puts its
-    /// cursor there.
-    /// </summary>
-    public sealed class PagePlace
+    /// <summary>A line over a drawing, and where a press on it goes, if anywhere.</summary>
+    public sealed class BodyNote
     {
-        /// <summary>Names a place.</summary>
-        /// <exception cref="ArgumentException"><paramref name="pageId"/> is blank, or <paramref name="entity"/> names nothing.</exception>
-        public PagePlace(string pageId, EntityRef entity)
+        /// <summary>Creates a line.</summary>
+        /// <param name="text">Its words, such as "Not drawn: P3 (no cage length)".</param>
+        /// <param name="goTo">Where a press on it goes, or null for words alone.</param>
+        /// <exception cref="ArgumentException"><paramref name="text"/> is blank.</exception>
+        public BodyNote(string text, Func<PagePlace> goTo = null)
         {
-            if (string.IsNullOrWhiteSpace(pageId)) throw new ArgumentException("The page is missing.", nameof(pageId));
-            if (entity.IsEmpty) throw new ArgumentException("The place names no row and no cell.", nameof(entity));
-            PageId = pageId;
-            Entity = entity;
+            Text = string.IsNullOrWhiteSpace(text) ? throw new ArgumentException("The words are missing.", nameof(text)) : text;
+            GoTo = goTo;
         }
 
-        /// <summary>The page's id in the window's content.</summary>
-        public string PageId { get; }
+        /// <summary>Its words.</summary>
+        public string Text { get; }
 
-        /// <summary>The row, the column or the cell on it.</summary>
-        public EntityRef Entity { get; }
+        /// <summary>Where a press on it goes, asked on the press alone; null for words alone.</summary>
+        public Func<PagePlace> GoTo { get; }
     }
 
-    /// <summary>One view of a drawing: a scene, a sheet, or the reason there is none.</summary>
+    /// <summary>
+    /// One view of a drawing: a scene, a sheet, or the reason there is none. Drawings that stand together, such as an elevation and
+    /// its sections, are one sheet of several viewports.
+    /// </summary>
     public sealed class DrawingView
     {
         private DrawingView(string id, string title, Scene scene, Sheet sheet, string whyNone)
@@ -155,6 +193,12 @@ namespace mbi.window.pages
         public static DrawingView Of(string id, string title, Sheet sheet)
             => new DrawingView(id, title, null, sheet ?? throw new ArgumentNullException(nameof(sheet)), null);
 
+        /// <summary>
+        /// A view the product has not made yet, since nobody looks at it: its choice stands, and it is made once the user chooses
+        /// it (<see cref="DrawingBody.Show"/>). So an edit makes the drawing on the screen, and no other.
+        /// </summary>
+        public static DrawingView NotMade(string id, string title) => new DrawingView(id, title, null, null, null);
+
         /// <summary>A view with nothing to draw, and why, in the user's words.</summary>
         /// <exception cref="ArgumentException"><paramref name="whyNone"/> is blank.</exception>
         public static DrawingView None(string id, string title, string whyNone)
@@ -172,7 +216,10 @@ namespace mbi.window.pages
         /// <summary>The sheet, or null.</summary>
         public Sheet Sheet { get; }
 
-        /// <summary>Why there is nothing to draw, or null where there is.</summary>
+        /// <summary>Whether it holds a scene, a sheet, or the reason there is none.</summary>
+        public bool IsMade => Scene != null || Sheet != null || WhyNone != null;
+
+        /// <summary>Why there is nothing to draw, or null where there is, and in a view not made yet.</summary>
         public string WhyNone { get; }
 
         private static string Need(string text, string name)
@@ -180,7 +227,7 @@ namespace mbi.window.pages
     }
 
     /// <summary>A table the product worked out, which takes no typing, such as a bar schedule or a list of projects.</summary>
-    public sealed class ResultsBody : PageBody
+    public sealed class ResultsBody : PageData
     {
         /// <summary>Creates the body of a page of results.</summary>
         /// <param name="schema">The table's columns.</param>
@@ -209,7 +256,7 @@ namespace mbi.window.pages
     }
 
     /// <summary>The findings of the project's checks, each with its way to the cell it is about.</summary>
-    public sealed class FindingsBody : PageBody
+    public sealed class FindingsBody : PageData
     {
         /// <summary>Creates the body of a list of findings.</summary>
         /// <param name="place">Where a finding is, in the user's words, such as "Piles · P1".</param>
@@ -228,7 +275,10 @@ namespace mbi.window.pages
         /// <summary>Where a finding is, in the user's words.</summary>
         public Func<Finding, string> Place { get; }
 
-        /// <summary>Where a press on a finding goes, or null for one that goes nowhere.</summary>
+        /// <summary>
+        /// Where a press on a finding goes, or null for one that goes nowhere. Asked on a press alone; which rows go somewhere is
+        /// <see cref="FindingsListOptions.CanGoTo"/>'s to say.
+        /// </summary>
         public Func<Finding, PagePlace> GoTo { get; }
 
         /// <summary>What the list says where the window could not reach the place. Never asked for one it reached.</summary>
@@ -239,7 +289,7 @@ namespace mbi.window.pages
     }
 
     /// <summary>A page with nothing of its own yet: a title, what it says, and what the user can do there.</summary>
-    public sealed class StartBody : PageBody
+    public sealed class StartBody : PageData
     {
         /// <summary>Creates the body of a start page or an empty one.</summary>
         /// <param name="title">The page's few large words.</param>

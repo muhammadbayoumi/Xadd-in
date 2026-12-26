@@ -19,7 +19,7 @@ namespace Window.Pages.Tests
         /// <summary>Code shapes the core must never contain.</summary>
         private static readonly string[] Forbidden =
         {
-            "System.Net", "System.Windows", "System.Drawing.Imaging", "System.Drawing.Drawing2D", "Graphics", "Bitmap", "Microsoft.",
+            "System.IO", "System.Net", "System.Windows", "System.Drawing.Imaging", "System.Drawing.Drawing2D", "Graphics", "Bitmap", "Microsoft.",
             "File.", "Directory.", "Registry.", "Dispatcher", "FileStream", "StreamWriter", "mbi.platform.hosting", "mbi.rebarx",
             "mbi.stationx", "mbi.cad",
         };
@@ -46,10 +46,10 @@ namespace Window.Pages.Tests
         [Fact]
         public void The_pages_reference_the_base_class_library_and_the_three_cores_only()
         {
-            List<string> references = typeof(PageBody).Assembly.GetReferencedAssemblies().Select(a => a.Name)
+            List<string> references = typeof(PageData).Assembly.GetReferencedAssemblies().Select(a => a.Name)
                 .Where(n => n != "mbi.window.core" && n != "mbi.project.core" && n != "mbi.drawing.core").ToList();
 
-            Assert.Equal("mbi.window.pages", typeof(PageBody).Assembly.GetName().Name);
+            Assert.Equal("mbi.window.pages", typeof(PageData).Assembly.GetName().Name);
             Assert.NotEmpty(references);
             Assert.All(references, name =>
             {

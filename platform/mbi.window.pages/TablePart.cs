@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.window;
 
@@ -26,6 +27,7 @@ namespace mbi.window.pages
             Lists = from.Lists;
             Shows = from.Shows;
             NewRow = from.NewRow;
+            Filled = from.Filled;
             AfterDelete = from.AfterDelete;
             RefusalWords = from.RefusalWords;
             FaultsInFindings = from.FaultsInFindings;
@@ -58,6 +60,12 @@ namespace mbi.window.pages
         /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.</summary>
         public Func<NewRowRead, NewRowFill> NewRow { get; private set; }
 
+        /// <summary>
+        /// The columns the page fills itself, such as the type and the number of a chosen type's zones: the user types and pastes
+        /// nothing there, and their values look worked out.
+        /// </summary>
+        public IReadOnlyList<string> Filled { get; private set; } = new string[0];
+
         /// <summary>The cells set on the rows left as the user deletes rows, in the same step, or null.</summary>
         public Func<RowsDeleted, IReadOnlyList<RowSet>> AfterDelete { get; private set; }
 
@@ -77,19 +85,40 @@ namespace mbi.window.pages
         public TablePart WithWords(TablePartWords words) => With(p => p.Words = words);
 
         /// <summary>The same part with columns the product works out.</summary>
-        public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p => p.Derived = PageBody.Copy(derived, nameof(derived)));
+        public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p => p.Derived = PageData.Copy(derived, nameof(derived)));
 
         /// <summary>The same part with what its blank cells show.</summary>
-        public TablePart WithFallbacks(IEnumerable<BlankFallback> fallbacks) => With(p => p.Fallbacks = PageBody.Copy(fallbacks, nameof(fallbacks)));
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public TablePart WithFallbacks(IEnumerable<BlankFallback> fallbacks) => With(p =>
+        {
+            p.Fallbacks = PageData.Copy(fallbacks, nameof(fallbacks));
+            foreach (BlankFallback fallback in p.Fallbacks) p.Need(fallback.Header, nameof(fallbacks));
+        });
 
         /// <summary>The same part with columns that offer a list.</summary>
-        public TablePart WithLists(params PickList[] lists) => With(p => p.Lists = PageBody.Copy(lists, nameof(lists)));
+        /// <exception cref="ArgumentException">The table has no such column, or a column has two lists.</exception>
+        public TablePart WithLists(params PickList[] lists) => With(p =>
+        {
+            p.Lists = PageData.Copy(lists, nameof(lists));
+            foreach (PickList list in p.Lists) p.Need(list.Header, nameof(lists));
+            if (p.Lists.Select(l => TableHeaders.Normalize(l.Header)).Distinct(TableHeaders.Comparer).Count() != p.Lists.Count)
+                throw new ArgumentException("A column has one list.", nameof(lists));
+        });
 
         /// <summary>The same part, showing only the rows this accepts.</summary>
         public TablePart Showing(Func<IReadOnlyDictionary<string, CellValue>, bool> shows) => With(p => p.Shows = shows);
 
-        /// <summary>The same part, giving an added row its values and its place.</summary>
-        public TablePart WithNewRow(Func<NewRowRead, NewRowFill> newRow) => With(p => p.NewRow = newRow);
+        /// <summary>
+        /// The same part, giving an added row its values and its place. Every column it fills itself is named in
+        /// <paramref name="filled"/>, so that nothing typed there is lost.
+        /// </summary>
+        /// <exception cref="ArgumentException">The table has no such column.</exception>
+        public TablePart WithNewRow(Func<NewRowRead, NewRowFill> newRow, params string[] filled) => With(p =>
+        {
+            p.NewRow = newRow;
+            p.Filled = PageData.Copy(filled, nameof(filled));
+            foreach (string header in p.Filled) p.Need(header, nameof(filled));
+        });
 
         /// <summary>The same part, setting cells on the rows a delete leaves.</summary>
         public TablePart WithAfterDelete(Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete) => With(p => p.AfterDelete = afterDelete);
@@ -99,6 +128,13 @@ namespace mbi.window.pages
 
         /// <summary>The same part, leaving a row's own faults to the project's findings.</summary>
         public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
+
+        // Refused as the part is made, not once a window draws it.
+        internal void Need(string header, string name)
+        {
+            if (!Schema.Columns.Any(c => TableHeaders.Comparer.Equals(c.Header, TableHeaders.Normalize(header))))
+                throw new ArgumentException(Schema.DefaultName + " has no column " + header + ".", name);
+        }
 
         private TablePart With(Action<TablePart> set)
         {
@@ -152,7 +188,7 @@ namespace mbi.window.pages
         public PickList(string header, IEnumerable<string> items, Func<string, string> offList = null)
         {
             Header = header ?? throw new ArgumentNullException(nameof(header));
-            Items = PageBody.Copy(items ?? throw new ArgumentNullException(nameof(items)), nameof(items));
+            Items = PageData.Copy(items ?? throw new ArgumentNullException(nameof(items)), nameof(items));
             OffList = offList;
         }
 
