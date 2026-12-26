@@ -4,8 +4,8 @@
     mbi.platform: the module contract and runtime, and the window shell every module and Xadd-in's own tools share
     (design: STATIONX-DESIGN.md 2.2, 2.3.1, 2.4, 2.6 and section 3).
 
-    - The base class library, WinForms, System.Drawing, Accessibility and the window core (mbi.window.core, the
-      data the window draws, #306 part 6; H2, #588) only. No Office and no VSTO: the code that
+    - The base class library, WinForms, System.Drawing, Accessibility, the window core (mbi.window.core, the
+      data the window draws, #306 part 6; H2, #588) and the project core (mbi.project.core, #1956) only. No Office and no VSTO: the code that
       talks to Excel lives in the add-in, under mbiXaddin/PlatformBridge/ (owner decision D-S7 A), so this project
       builds on CI and in the gallery. tests/Modules.Tests holds the dependency rule (guard G7).
     - net48, the runtime Excel loads the add-in on, in 32-bit and 64-bit Excel (AnyCPU).
@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\mbi.project.core\mbi.project.core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

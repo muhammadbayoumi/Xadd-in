@@ -5,7 +5,7 @@ using mbi.platform.editing;
 
 namespace mbi.platform.modules
 {
-    /// <summary>How a write through <see cref="IResultSheets"/> ended (#638).</summary>
+    /// <summary>How a write through <c>IResultSheets</c> ended (#638).</summary>
     public enum ResultSheetsWriteStatus
     {
         /// <summary>Every sheet of the set was written.</summary>
@@ -92,7 +92,7 @@ namespace mbi.platform.modules
         public bool PageSetupApplied { get; }
     }
 
-    /// <summary>What a write through <see cref="IResultSheets"/> did (#638). The host builds it through the four factories.</summary>
+    /// <summary>What a write through <c>IResultSheets</c> did (#638). The host builds it through the four factories.</summary>
     public sealed class ResultSheetsWrite
     {
         private static readonly IReadOnlyList<WrittenResultSheet> NoSheets = new WrittenResultSheet[0];
@@ -232,7 +232,7 @@ namespace mbi.platform.modules
     }
 
     /// <summary>
-    /// The words a module shows after a write through <see cref="IResultSheets"/> (#638). The first is the message after a write
+    /// The words a module shows after a write through <c>IResultSheets</c> (#638). The first is the message after a write
     /// cut off midway (#533 item 1): the sheet is left as far as the write got and the next press may refuse it, so the words say
     /// what to do. The owner chose these words on 2026-12-17 (#638 -7799091212).
     /// </summary>

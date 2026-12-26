@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using mbi.platform;
 using mbi.platform.editing;
@@ -76,12 +77,13 @@ namespace Modules.Tests
             // or base-library type, and none is object or an interop type.
             Type[] parameters = typeof(IResultSheets).GetMethods().SelectMany(m => m.GetParameters()).Select(p => p.ParameterType).ToArray();
             Type[] members = typeof(ResultSheetsWrite).GetProperties().Concat(typeof(WrittenResultSheet).GetProperties()).Select(p => p.PropertyType).ToArray();
-            var platform = typeof(IModuleHost).Assembly;
+            // The platform's two assemblies: its own and the project core's, where the tables are (#1956 task 1).
+            Assembly[] platform = { typeof(IModuleHost).Assembly, typeof(TableSchema).Assembly };
             foreach (Type type in parameters.Concat(members).SelectMany(t => new[] { t }.Concat(t.GetGenericArguments())))
             {
                 Assert.NotEqual(typeof(object), type);
                 Assert.False(type.IsImport, type.FullName);
-                Assert.True(type.Assembly == platform || type.Assembly == typeof(string).Assembly, type.FullName);
+                Assert.True(platform.Contains(type.Assembly) || type.Assembly == typeof(string).Assembly, type.FullName);
             }
         }
 
