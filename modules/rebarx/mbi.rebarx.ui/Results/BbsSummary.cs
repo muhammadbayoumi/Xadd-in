@@ -53,9 +53,11 @@ namespace mbi.rebarx.ui.results
             ISet<TableProblem> told = KeyFaults.Told(input, issues);
             IReadOnlyDictionary<Issue, TableProblem> cells = CellFaults.Told(input, issues);
             told.UnionWith(cells.Values);
+            IReadOnlyDictionary<TableProblem, (string Title, string Detail)> unread = CellFaults.Unread(input, told);
             foreach (CellFindings group in BbsFindings.Group(input, issues))
             {
-                List<string> said = group.Problems.Where(p => !told.Contains(p)).Select(p => p.Message.TrimEnd('.'))
+                List<string> said = group.Problems.Where(p => !told.Contains(p))
+                                         .Select(p => unread.TryGetValue(p, out (string Title, string Detail) own) ? (own.Title + " " + own.Detail).TrimEnd('.') : p.Message.TrimEnd('.'))
                                          .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells)))).Distinct().ToList();
                 if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
             }
