@@ -2267,12 +2267,10 @@ namespace mbi.rebarx.core
         private double Closing(List<PileZoneRow> zones, List<double> laps, double foot, Piece run)
         {
             if (laps.Count == 0 || _level.Contains(run.Bar)) return 0;
-            int Past(double x)
-            {
-                PileZoneRow past = _turned ? zones.LastOrDefault(z => z.From < -x - Tol) : zones.FirstOrDefault(z => z.To > x + Tol);
-                return past == null ? 1 : BarsPerBundle((LongitudinalZoneRow)past);
-            }
-            double up = _preferences.StockLength - FirstStockBar(Math.Min(laps.Max(Past), Past(foot)) - 1, LongestLap(run));
+            // The bars of a bundle that go on from a lap past the foot: those in every zone between, not two that stand there one after the other.
+            int GoOn(double x) => zones.Where(z => (_turned ? -z.From : z.To) > x + Tol && (_turned ? -z.To : z.From) <= foot + Tol)
+                                       .Select(z => BarsPerBundle((LongitudinalZoneRow)z)).DefaultIfEmpty(1).Min();
+            double up = _preferences.StockLength - FirstStockBar(laps.Max(GoOn) - 1, LongestLap(run));
             return foot - up > laps[laps.Count - 1] + Tol ? up : 0;
         }
 
@@ -2316,11 +2314,12 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// The <paramref name="cages"/> with every bar line in them (#1222): a line of a larger bar than the first starts its
-        /// lower cage's bar higher, by its own longer lap, and the crane lifts that length. A bar is in the cage its foot is in.
+        /// lower cage's bar higher, by its own longer lap, and so does a bundle's staggered bar; the crane lifts that length. A bar is in the
+        /// cage its foot is in.
         /// </summary>
         private List<Piece> FullLength(List<Piece> cages, List<Line> lines)
         {
-            List<Piece> bars = lines.SelectMany(line => line.Runs).SelectMany(run => CutRun(Turn(run), double.NaN)).ToList();
+            List<Piece> bars = lines.SelectMany(line => line.Runs.SelectMany((run, r) => CutRun(Turn(run), line.Groups[r].First))).ToList();
             return cages.Select((cage, c) => new Piece(
                 bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
                     .DefaultIfEmpty(cage.From).Min(), cage.To, cage.Bar)).ToList();

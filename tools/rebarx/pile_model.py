@@ -859,15 +859,16 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
     before its last, or its last bar would be all lap (#1903): so each cage ends below the one before it, and the walk ends."""
     lap_of, limit, stagger = laps_of or MainLaps(s, zones), lift_limit(s), BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
 
-    def bundle_past(x):
-        return next((bundle_of(z) for z in zones if z["to"] > x + TOL), 1)
+    def go_on(x, foot):
+        """The bars of a bundle in every zone from `x` to past `foot`: the same bars, not two that stand there one after the other."""
+        return min((bundle_of(z) for z in zones if z["to"] > x + TOL and z["from"] <= foot + TOL), default=1)
 
     def closing(laps, foot, d, lap):
         """How much higher a cage's foot is than `foot`, its last stock bar's: `laps` are the feet its run laps at in it."""
         if not laps or d in level:
             return 0.0
         first = float(stock)
-        for _ in range(min(max(bundle_past(x) for x in laps), bundle_past(foot)) - 1):
+        for _ in range(max(go_on(x, foot) for x in laps) - 1):
             first = float(floor_mm(first - stagger * (lap.longest if callable(lap) else lap), step))
         return stock - first if foot - (stock - first) > laps[-1] + TOL else 0.0
 
@@ -3620,10 +3621,16 @@ def cage_cases():
             # Bundles that run on through a short zone of single bars (Z-04): the joint is raised for the bars that are there (#2083).
             ("joint-through-singles", "Pairs, 2,900 of single bars, pairs, from the bottom: two cages, the joint raised by the stagger.",
              paired(27400.0, (0.0, 14500.0, 16, 2), (14500.0, 17400.0, 8, 1), (17400.0, 27400.0, 16, 2), lifted=24000.0, added="OneLapAbove", full="FromBottom")),
-            ("joint-through-singles-threes", "Threes, 2,400 of single bars, threes, H32, stopped bars one lap past: from the top the joint is at 15,808.",
+            ("joint-through-singles-threes", "Threes, 2,400 of single bars, threes, H32, stopped bars one lap past: from the top the joint is at 15,800, each stagger of 2,496 rounded to the 25 of the cut.",
              paired(23500.0, (0.0, 9700.0, 24, 3, 32.0), (9700.0, 12100.0, 8, 1, 32.0), (12100.0, 23500.0, 24, 3, 32.0), lifted=24000.0, stopping="OneLap")),
+            ("joint-two-stretches", "Pairs at the lap, 9,000 to 12,000, and others at the joint, from 20,100: not the same bars, so the joint stays at 21,500 "
+             "(ChatGPT's review of #2248).", paired(30000.0, (0.0, 9000.0, 8, 1), (9000.0, 12000.0, 16, 2), (12000.0, 20100.0, 8, 1), (20100.0, 21000.0, 16, 2),
+                                                    (21000.0, 22000.0, 8, 1), (22000.0, 30000.0, 16, 2), lifted=24000.0, added="AtZoneTop")),
+            ("staggered-bar-lengthens-cage", "H32 pairs to 8,050, H25 pairs to 13,350, single below: the staggered second bar starts at 9,130, so the lower cage is "
+             "15,220, over the 15,000 lifted, K-12.", paired(24350.0, (0.0, 8050.0, 16, 2, 32.0), (8050.0, 13350.0, 16, 2), (13350.0, 24350.0, 8, 1), lifted=15000.0,
+                                                             stock=6000.0, laps=(None, 48.0, 48.0), added="AtZoneTop", stagger="OneLap", past_size="Smaller")),
             # Blank laps beside threes that are longer than the stock bar, met only once a run is parted at a joint (#2190).
-            ("uncut-after-a-joint", "Stock 2,500: the H16 bars never meet a lap over it until a joint parts their line. K-01, and no main bars.",
+            ("uncut-after-a-joint", "Stock 2,500: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
              paired(24000.0, (0.0, 2500.0, 12, 1, 40.0), (2500.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=6000.0, stock=2500.0,
                     laps=(None, None, None), stopping="TypedLength", stopping_length=4400.0)),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "

@@ -764,6 +764,37 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
+        /// Pairs at the first bars' lap, 9,000 to 12,000, and pairs again at the joint, from 20,100: two sets of second bars, neither with a lap in
+        /// the upper cage. So the joint is not raised, and the cage takes its two whole bars, −1,000 to 21,500 (ChatGPT's review of #2248).
+        /// </summary>
+        [Fact]
+        public void A_joint_is_not_raised_for_bundles_that_are_not_the_same_bars()
+        {
+            Input input = Pile(30000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.AtZoneTop, projection: 40, bottomCover: 75, maxLiftedCageLength: 24000);
+            double[] ends = { 0, 9000, 12000, 20100, 21000, 22000, 30000 };
+            input.Longitudinal = Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", ends[i], ends[i + 1], i % 2 == 0 ? 8 : 16, 25, i % 2 == 0 ? 1 : 2)).ToList();
+            Assert.Equal(new[] { (-1000.0, 21500.0), (20000.0, 30000.0) }, input.Build().Types[0].Cages.Select(k => (k.From, k.To)));
+        }
+
+        /// <summary>
+        /// A cage is as long as its highest and lowest bars, the staggered ones too: a pair's second H25 starts at 9,130 and the first at 10,630, so the
+        /// lower cage is 15,220 and not 13,720, and K-12 says that 15,000 does not lift it.
+        /// </summary>
+        [Fact]
+        public void A_cages_length_counts_a_bundles_staggered_bar()
+        {
+            Input input = Pile(24350);
+            input.Preferences = new PilePreferences(6000, double.NaN, 48, 48, 100, BarPastSizeChange.Smaller, AddedBarsStart.AtZoneTop, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 15000, bundleLapStagger: BundleLapStagger.OneLap);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 8050, 16, 32, 2), new LongitudinalZoneRow(1, "P1", 8050, 13350, 16, 25, 2),
+                                                                 new LongitudinalZoneRow(2, "P1", 13350, 24350, 8, 25) };
+            PileSchedule schedule = input.Build();
+            Assert.Equal((9130.0, 24350.0), (schedule.Types[0].Cages.Last().From, schedule.Types[0].Cages.Last().To));
+            Assert.Equal("15220", Expect.Single(schedule, PileRules.CageOverLimit).Data[CageKeys.Length]);
+        }
+
+        /// <summary>
         /// #2190: 2,500 stock bars, blank laps: an H16's lap beside threes is under them, but an H40's from the first zone, 2,880, is not, and a line
         /// parted at a joint met it. The cut ran for ever. Now K-01 names that lap and the main bars are left out. Bars of 3,000 take it.
         /// </summary>
