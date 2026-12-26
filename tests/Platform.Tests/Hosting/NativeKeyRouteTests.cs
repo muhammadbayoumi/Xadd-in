@@ -657,6 +657,54 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
         }
 
+        // #1788: Windows selects the text that equals an item as the list closes, so the next digit took its place: 1, then 2,
+        // stored 2 and not 12.
+        [Theory]
+        [InlineData(Keys.F4)]
+        [InlineData(Keys.Escape)]
+        public void Typing_goes_on_after_the_list_was_opened_and_closed(Keys close)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("1");
+                Press(Keys.F4);
+                Assert.True(((ComboBox)grid.EditingControl).DroppedDown);
+                Press(close);
+                Assert.False(((ComboBox)grid.EditingControl).DroppedDown);
+                Type("2");
+                Assert.Equal("12", grid.EditingControl.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(12), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", new[] { "1", "12", "20" }, v => v + " is not a bar size."));
+        }
+
+        // #1788: after a pick with the arrows the pointer moved the list's highlight, and Enter stored another item than it showed.
+        [Fact]
+        public void Enter_takes_the_item_the_open_list_shows_after_an_arrow_and_the_pointer()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                Press(Keys.F4);
+                Press(Keys.Down);
+                var box = (ComboBox)grid.EditingControl;
+                Assert.Equal("1", box.Text);
+                // The pointer resting on an item highlights it, and leaves the box's text as it is.
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+                Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                SendMessage(info.List, 0x0186, (IntPtr)2, IntPtr.Zero); // LB_SETCURSEL
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(20), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", new[] { "1", "12", "20" }, v => v + " is not a bar size."));
+        }
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
         [Fact]
         public void The_caret_keys_move_inside_the_text_of_a_list_cell_as_in_a_text_cell()
         {

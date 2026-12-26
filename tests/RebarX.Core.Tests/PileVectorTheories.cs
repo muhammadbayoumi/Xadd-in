@@ -151,7 +151,7 @@ namespace RebarX.Core.Tests
                 { "laps-each-bar-alone", 439 },
                 { "rings-even", 247 },
                 { "rings-from-top", 247 },
-                { "head-zones-in-the-top-75", 362 },     // #1561: a first zone that ends above, at and just below 75
+                { "head-zones-in-the-top-75", 363 },     // #1561: a first zone that ends above, at and just below 75
                 { "rings-bs8666-2020", 247 },     // #1555: rings-from-top under BS 8666:2020, every ring 25 mm longer
                 { "bottom-cover", 890 },
                 { "bottom-cover-refused", 225 },
@@ -282,6 +282,14 @@ namespace RebarX.Core.Tests
                 { "cages-from-bottom-size-change", 192 },
                 { "cages-from-bottom-threes-end-at-joint", 289 },
                 { "cages-from-bottom-rise-of-three", 150 },
+                { "cages-ring-zone-empty", 118 },
+                { "caps-past-fits", 86 },
+                { "caps-past-h16", 87 },
+                { "caps-past-mm", 87 },
+                { "caps-past-no-room", 87 },
+                { "caps-past-thin", 87 },
+                { "caps-past-two-caps", 88 },
+                { "caps-past-two-sizes", 103 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },

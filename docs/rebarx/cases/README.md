@@ -17,7 +17,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214); sheet 3's sections have no titles (#1412); the same spiral bars have two marks (#1459) |
 | [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. Sheet 2 cannot fit the 9 mm cage (#1839) |
-| [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right; the bars come out of the cap with no finding (#1747) |
+| [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right, with the warning that the cap has no room for the bars (C-05, #1747) |
 | [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,785 apart and labelled @2000 (#1746) |
 | [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, in three cages: a pair laps level at a joint | **Fails:** one bar has three marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note says how a pair's laps stand (#1809) |
 | [17-larger-bars-below](17-larger-bars-below/README.md) | Two longitudinal zones, larger bars below: they run up past the change (#1558) | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
