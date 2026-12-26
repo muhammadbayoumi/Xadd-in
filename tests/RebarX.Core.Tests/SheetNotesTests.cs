@@ -270,9 +270,6 @@ namespace RebarX.Core.Tests
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
             " AND WHERE THE BARS CHANGE SIZE,",
             " AND STAGGERED BY AT LEAST 1,425 mm (H25) ELSEWHERE.")]
-        [InlineData(24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 26, 25, 2 },   // docs/rebarx/cases/21
-            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
-            " AND WHERE THE BARS CHANGE SIZE.")]
         [InlineData(14000, Blank, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },     // the joint is at the change
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
         [InlineData(9000, Blank, new double[] { 0, 9000, 26, 32, 2 })]                             // no lap
@@ -280,9 +277,23 @@ namespace RebarX.Core.Tests
         [InlineData(14000, 60000, new double[] { 0, 8000, 26, 32, 1, 8000, 14000, 26, 25, 1 })]    // not bundled
         public void How_a_bundle_s_laps_stand_prints_before_the_stock_length(double cage, double lift, double[] zones, params string[] expected)
         {
+            BundleNoteIs(expected, cage, lift, zones, 0);
+        }
+
+        [Fact]
+        public void A_bundle_s_laps_level_at_a_joint_and_at_a_change_of_size_say_both()
+        {
+            // docs/rebarx/cases/21: with the bars 53.125 bar diameters above the pile head, the joints end at 10,300 and
+            // 20,900 mm and the change of size laps by itself, from 20,900 to 22,300. No bundle's lap is staggered.
+            BundleNoteIs(new[] { "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES", " AND WHERE THE BARS CHANGE SIZE." },
+                         24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 26, 25, 2 }, 53.125);
+        }
+
+        private static void BundleNoteIs(string[] expected, double cage, double lift, double[] zones, double projection)
+        {
             var input = new Input
             {
-                Preferences = Input.With(lapLong: 43.75, lapSpiral: 50, lapRing: 48, minimum: 80, lifted: Math.Abs(lift),
+                Preferences = Input.With(lapLong: 43.75, lapSpiral: 50, lapRing: 48, minimum: 80, lifted: Math.Abs(lift), projection: projection,
                                          stagger: lift < 0 ? BundleLapStagger.OneLap : BundleLapStagger.OnePointThreeLaps),
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 100, cage, 2) },
                 Longitudinal = Enumerable.Range(0, zones.Length / 5).Select(i => new LongitudinalZoneRow(
