@@ -83,6 +83,10 @@ namespace mbi.rebarx.ui.drawing
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
 
+        /// <summary>The deepest main bar end, mm below the cut-off, across all bar lines.</summary>
+        internal static double MainBarBottom(PileTypeSchedule type)
+            => type.Lines.SelectMany(line => line.Bars).Select(bar => bar.To).DefaultIfEmpty(type.Row.CageLength).Max();
+
         private static readonly Point2 Origin = new Point2(0, 0);
         private static readonly int[] Sides = { -1, 1 };
 
@@ -179,14 +183,14 @@ namespace mbi.rebarx.ui.drawing
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double across = type.Row.Diameter / PageWidth;       // mm: one of the R2 drawing page's pixels, across
             // Read once for the type: the spiral's stretches, which its turns and its texts are both drawn from, and the cuts.
-            IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
+            IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type, exaggeration);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
             // The longitudinal bars, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
             var bars = roles.ToDictionary(role => role, role => new List<Primitive>());
-            AddBars(bars, type, PileRoles.BarRolesBySize(type), inside);
+            var drawn = AddBars(bars, type, PileRoles.BarRolesBySize(type), inside);
             // On paper the concrete runs on under the cage to the toe (#1523, PileBottom); mm of the model, and how many a mm of paper is, down.
             double mm = paperRatio.HasValue ? paperRatio.Value / exaggeration : 0, length = type.Row.CageLength;
             double toe = paperRatio.HasValue ? length + PileBottom.Depth(type, length / mm) : length;
@@ -195,7 +199,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
             // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
             bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
-            List<Primitive> texts = Texts(pile, type, stretches, cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under);
+            List<Primitive> texts = Texts(pile, type, drawn, stretches, cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under);
             texts.AddRange(bottom);
             var layers = new List<Layer>
             {
@@ -255,64 +259,111 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The longitudinal bars, added to the lists of their roles. Two bar lines that run alike, bar by bar, are one
-        /// pattern, drawn once on each side of the axis: the left side's bars in the core's order, then the right side's. A
-        /// pattern stands at a share of the radius of each of its bars, the circle of the spiral's inside diameter less the
-        /// bar's own size (<see cref="Patterns"/>), and within it a bar is moved in one track for each track that
-        /// <see cref="Tracks"/> gives it.
+        /// Draw each distinct bundle or single line on both sides of the axis. Single lines keep the core's order.
+        /// A bundle takes tracks in start order, with ties in the core's order. Return the right-hand bars in drawing
+        /// order so the marks and bundle names point to exactly the same tracks.
         /// </summary>
         /// <param name="bars">Each bar role's primitives, in drawing order.</param>
         /// <param name="type">The pile type's bar lines, as the core computed them.</param>
         /// <param name="rolesBySize">Each bar size's role, read once for the type (<see cref="PileRoles.BarRolesBySize"/>).</param>
         /// <param name="inside">The spiral's inside diameter, mm.</param>
-        private static void AddBars(Dictionary<string, List<Primitive>> bars, PileTypeSchedule type, IReadOnlyDictionary<double, string> rolesBySize,
-                                    double inside)
+        private static List<(CageBar Bar, double X, bool First)> AddBars(Dictionary<string, List<Primitive>> bars, PileTypeSchedule type,
+                                                                        IReadOnlyDictionary<double, string> rolesBySize, double inside)
         {
-            List<IReadOnlyList<CageBar>> patterns = Patterns(type.Lines);
+            var drawn = new List<(CageBar Bar, double X, bool First)>();
+            var patterns = Patterns(type);
             for (int p = 0; p < patterns.Count; p++)
             {
-                IReadOnlyList<CageBar> pattern = patterns[p];
+                CageLine[] lines = patterns[p];
+                IReadOnlyList<CageBar> pattern = lines.Length == 1 ? lines[0].Bars : lines.SelectMany(l => l.Bars).OrderBy(b => b.From).ToArray();
                 int[] tracks = Tracks(pattern);
-                foreach (int side in Sides)
+                double largest = lines.Length > 1 ? pattern.Max(b => b.Bar) : 0;
+                int start = drawn.Count;
+                for (int j = 0; j < pattern.Count; j++)
                 {
-                    for (int j = 0; j < pattern.Count; j++)
+                    CageBar bar = pattern[j];
+                    drawn.Add((bar, BarX(inside, bar, p, patterns.Count, tracks[j], largest),
+                               p == 0 && (lines.Length == 1 || lines[0].Bars.Contains(bar))));
+                }
+                foreach (int side in Sides)
+                    for (int j = start; j < drawn.Count; j++)
                     {
-                        CageBar bar = pattern[j];
+                        CageBar bar = drawn[j].Bar;
                         string role = rolesBySize[bar.Bar];
-                        double x = side * BarX(inside, bar, p, patterns.Count, tracks[j]);      // mm
+                        double x = side * drawn[j].X;
                         bars[role].Add(Line(new EntityRef(PileEntities.Bar, bar.Mark), x, bar.From, x, bar.To,
                                             new StrokeStyle(role, LineKind.Solid, BarWidth, SizeUnit.Device)));
                     }
+            }
+            return drawn;
+        }
+
+        /// <summary>
+        /// A pattern's share of the radius, mm to the right of the axis. Tracks in a bundle are one largest diameter
+        /// apart. A line alone keeps its own <see cref="TrackStep"/> spacing.
+        /// </summary>
+        private static double BarX(double inside, CageBar bar, int pattern, int patterns, int track, double largest)
+        {
+            double offset = largest > 0 ? track * largest : track * TrackStep * bar.Bar;
+            return (inside - bar.Bar) / 2 * (1 - (double)pattern / patterns) - offset;
+        }
+
+        /// <summary>
+        /// Join lines sharing a place over a common length in a bundled zone, including links through another line.
+        /// Draw each set of runs once, regardless of order but keeping repeated runs. Longest spans come first,
+        /// with the core's order breaking ties.
+        /// </summary>
+        private static List<CageLine[]> Patterns(PileTypeSchedule type)
+        {
+            var lines = type.Lines;
+            int[] parent = Enumerable.Range(0, lines.Count).ToArray();
+            int Root(int i)
+            {
+                while (parent[i] != i)
+                {
+                    parent[i] = parent[parent[i]];
+                    i = parent[i];
+                }
+                return i;
+            }
+
+            foreach (var zone in PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1))
+            {
+                var parts = lines.SelectMany((line, i) => line.Bars.Select(b => (Line: i, b.Place, From: Math.Max(zone.From, b.From), To: Math.Min(zone.To, b.To))));
+                foreach (var place in parts.Where(b => b.To - b.From > Slack).GroupBy(b => b.Place))
+                {
+                    // In start order a part overlaps the group if it starts before the farthest end so far.
+                    int previous = -1;
+                    double end = double.NegativeInfinity;
+                    foreach (var part in place.OrderBy(b => b.From))
+                    {
+                        if (part.From < end - Slack) parent[Root(part.Line)] = Root(previous);
+                        if (part.To > end) { end = part.To; previous = part.Line; }
+                    }
                 }
             }
-        }
 
-        /// <summary>
-        /// A longitudinal bar's place right of the axis, mm: pattern <paramref name="pattern"/> of <paramref name="patterns"/>
-        /// stands at a share of the radius of the circle of the spiral's inside diameter less the bar's own size, the
-        /// outermost at all of it and each further in at one pattern's share less, and the bar is moved in one
-        /// <see cref="TrackStep"/> of its diameter for each track (<see cref="AddBars"/>, and the callouts' dots).
-        /// </summary>
-        private static double BarX(double inside, CageBar bar, int pattern, int patterns, int track)
-        {
-            return (inside - bar.Bar) / 2 * (1 - (double)pattern / patterns) - track * TrackStep * bar.Bar;
-        }
-
-        /// <summary>
-        /// The ways the type's bar lines run, each taken once at its first line among them: two lines are one pattern when
-        /// their bars are the same one by one. A pattern's span is from where its bars start to where they end. The patterns
-        /// of the largest span come first, and those of one span keep the core's order.
-        /// </summary>
-        /// <param name="lines">The type's bar lines, as the core computed them.</param>
-        private static List<IReadOnlyList<CageBar>> Patterns(IReadOnlyList<CageLine> lines)
-        {
-            var patterns = new List<IReadOnlyList<CageBar>>();
-            foreach (CageLine line in lines)
+            var patterns = new List<CageLine[]>();
+            foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(Root))
             {
-                if (!patterns.Any(pattern => RunAlike(pattern, line.Bars))) patterns.Add(line.Bars);
+                var bundle = group.Select(i => lines[i]).ToArray();
+                if (!patterns.Any(pattern => SameRuns(pattern, bundle))) patterns.Add(bundle);
             }
+            return patterns.OrderByDescending(group => group.Max(l => l.Bars.Max(b => b.To)) - group.Min(l => l.Bars.Min(b => b.From))).ToList();
+        }
 
-            return patterns.OrderByDescending(pattern => pattern.Max(bar => bar.To) - pattern.Min(bar => bar.From)).ToList();
+        private static bool SameRuns(CageLine[] one, CageLine[] other)
+        {
+            if (one.Length != other.Length) return false;
+            if (one.Length == 1) return RunAlike(one[0].Bars, other[0].Bars);
+            var left = other.ToList();
+            foreach (CageLine line in one)
+            {
+                int match = left.FindIndex(l => RunAlike(line.Bars, l.Bars));
+                if (match < 0) return false;
+                left.RemoveAt(match);
+            }
+            return true;
         }
 
         /// <summary>Whether two bar lines run alike: as many bars, and each pair with the same mark, start, end and size.</summary>
@@ -363,14 +414,14 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
         /// <param name="exaggeration">The scene's vertical exaggeration.</param>
-        private static List<Primitive> Turns(IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, PileTypeSchedule type, double exaggeration)
+        private static List<Primitive> Turns(IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, PileTypeSchedule type, double exaggeration)
         {
             var turns = new List<Primitive>();
-            foreach (ScheduleBar stretch in stretches.Select(s => s.Bar))
+            foreach (BarPlacement stretch in stretches.Select(s => s.Bar))
             {
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
-                var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar), SizeUnit.World);
-                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar) * Helix.BackShare, SizeUnit.World);
+                var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar.Bar), SizeUnit.World);
+                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar.Bar) * Helix.BackShare, SizeUnit.World);
                 foreach (SpiralHalf half in Winding(type, stretch, exaggeration))
                     turns.Add(new Polyline(spiral, half.Points.Select(p => new Point2(Metres(p.X), Metres(p.Y))).ToArray(), false, half.Front ? solid : dashed));
             }
@@ -379,7 +430,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // A stretch's half turns (SpiralWinding), its flat turns as far apart on the drawing as the bar's width makes them.
-        private static IReadOnlyList<SpiralHalf> Winding(PileTypeSchedule type, ScheduleBar stretch, double exaggeration)
+        private static IReadOnlyList<SpiralHalf> Winding(PileTypeSchedule type, BarPlacement stretch, double exaggeration)
             => SpiralWinding.Of(type, stretch, 1 / exaggeration);
 
         /// <summary>
@@ -445,13 +496,14 @@ namespace mbi.rebarx.ui.drawing
         /// zone's bars and each spiral stretch's pitch, 30 pixels outside the right face, a spiral's 14 pixels below the
         /// middle of its stretch. Then, on the screen, the title 18 pixels under the cage and the note on the cage's proportion
         /// 34 pixels under it. Each is 11 px, level, and stands for the type. On paper, the zones' bars and pitches are
-        /// written as rev 7's callouts in the one label form instead, every ring zone among them (<see cref="Callouts"/>;
+        /// written as rev 7's callouts in the one label form instead, every ring run among them (<see cref="Callouts"/>;
         /// the coordinator's ruling on #1328, -7958417386), and the elevation's name takes the title's and the note's place
         /// (#1361: the note is the screen's, and rev 7 has neither): «ELEVATION P1 · NTS», 5 mm of paper, centred on the
         /// pile's axis, its line 13 mm of paper under the cage's foot (<see cref="NameUnderFootMm"/>).
         /// </summary>
         /// <param name="pile">What each text stands for: the type.</param>
         /// <param name="type">The pile type's schedule: its cage and its zones.</param>
+        /// <param name="drawn">The bars right of the axis, with their drawn x and whether they belong to the first line.</param>
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
         /// <param name="cuts">The type's cuts, read once (<see cref="PileSections.Cuts"/>).</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
@@ -461,7 +513,8 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
         /// <param name="nameDown">Whether the pile's diameter (<see cref="Width"/>) or a toe's range on two lines stands under the toe, which moves the elevation's name down.</param>
-        private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches,
+        private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
+                                             IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches,
                                              IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall,
                                              double toe, double reach, double? paperRatio, bool nameDown)
         {
@@ -501,7 +554,7 @@ namespace mbi.rebarx.ui.drawing
                 // A millimetre of paper down is paperRatio / exaggeration of the model's: the sheet draws the scene's y at
                 // 1000 × exaggeration / paperRatio mm of paper a metre (RebarXSheet2's Placed).
                 var reserved = cuts.Select(c => c.At).Concat(letters).Distinct().ToArray();
-                texts.AddRange(Callouts(type, stretches, reserved, toe, reach, paperRatio.Value, paperRatio.Value / exaggeration, nameDown));
+                texts.AddRange(Callouts(type, drawn, stretches, reserved, toe, reach, paperRatio.Value, paperRatio.Value / exaggeration, nameDown));
                 texts.Add(new Label(pile, Place(0, Math.Max(toe, length + PileBottom.SteelBelowCage(type)) + (NameUnderFootMm + (nameDown ? NameDownMm : 0)) * paperRatio.Value / exaggeration),
                                     "ELEVATION " + type.Mark + " \u00B7 NTS", NameMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0,
                                     PileRoles.Annotation));
@@ -512,9 +565,9 @@ namespace mbi.rebarx.ui.drawing
             foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
                                BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
-            foreach (ScheduleBar stretch in stretches.Select(s => s.Bar))
+            foreach (BarPlacement stretch in stretches.Select(s => s.Bar))
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
-                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
+                               steel + Number(stretch.Bar.Bar) + "@" + Number(stretch.Bar.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
 
             texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, paperRatio.HasValue));
             texts.Add(Text(pile, 0, length + 34 * down,
@@ -525,87 +578,103 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// On paper, the elevation's callouts, rev 7's (s2:564-621) in the one label form (decision 4; <see cref="BarLabels"/>):
-        /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring zone's
+        /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring run's
         /// «(09) · 10 H20 @2000», and each lap's «LAP 1500 mm (60d)» over «TOP −12.000». Each has a dot on what it names and a
-        /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it:
+        /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it, among the places where the
+        /// dot touches what it names alone (<see cref="ClearDots"/>, #1987):
         /// <list type="bullet">
-        /// <item>a longitudinal mark's dot is on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
-        /// and tracks, anywhere along that bar. It would stand at the bar's middle in the outermost pattern and 0.3 of the
-        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines that hold the mark,
-        /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
-        /// <item>a spiral stretch names its zone's marks in its cage (<see cref="PileScenes.SpiralStretches"/>), and its
-        /// dot is on the helix's right edge, where a drawn front half ends (<see cref="Winding"/>), nearest the stretch's
-        /// middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
-        /// <item>a ring zone names the marks of the rings the core placed in it (<see cref="CageZone.Marks"/>, #1532), so a
-        /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the zone's spacing.
-        /// Its dot is on one of those rings' right end, nearest the zone's middle. Every ring zone that holds a ring has one,
-        /// so sheet 2 gives every such zone's bar and spacing, a #1406 fallback sheet's included (the coordinator's ruling
-        /// on #1328, -7958417386). A zone whose rings all stand in the zones beside it, as «From top» can leave one, has
-        /// none (#1581).</item>
+        /// <item>each cage names each longitudinal mark on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
+        /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the outermost pattern and 0.3 of the
+        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
+        /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
+        /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
+        /// <item>a bundled zone is named once. When its top bundle has different marks, name them and restrict the
+        /// dot to the stretch before any main bar starts or ends. Otherwise use the whole zone. Aim for the middle, using
+        /// the same clear places as a mark first, after the other callouts and before the cover.</item>
+        /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
+        /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
+        /// of a partial half if clear. Without a place for the dot there is no callout.</item>
+        /// <item>each run of one ring mark in a zone names that mark, its count and its gaps. The dot stands on the right
+        /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
+        /// middle. A zone that placed no rings has no callout (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
         /// overlap, a lap where the bar size changes included (#1583), and a line that stops at a zone change and is added again
-        /// lower down; each lap once. Its dot is on the right edge of its box, anywhere along the lap, nearest its middle. Its words
-        /// are the bars beside the pile's (<see cref="BarLap.Words"/>), and its TOP is where it starts, as <see cref="Level"/>
-        /// writes it.</item>
+        /// lower down; each lap once. Its dot is on the right edge of its box, clear as a bar's is, nearest its middle. Its words
+        /// are the bars beside the pile's (<see cref="BarLap.Words"/>), then, if only some lines lap, how many of the lines
+        /// with a bar in its length lap there. Its TOP is where it starts, as <see cref="Level"/> writes it.</item>
         /// </list>
         /// The cover to the spiral is called out too (#1412), «COVER 75», where the schedule has one: its dot is on the pile's
         /// right face, 750 mm over the cage's foot or at the middle of a shorter cage, or at the nearest depth the other callouts
         /// leave free, and a line runs from it in over the cover.
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
+        /// <param name="drawn">The bars right of the axis, with their drawn x and whether they belong to the first line.</param>
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
         /// <param name="cuts">The type's cuts.</param>
         /// <param name="toe">Where the pile's concrete ends, mm down.</param>
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        /// <param name="byCage">Whether to name marks per cage and count partial laps. Give up both first if short of room.</param>
+        /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
         /// <param name="nameDown">Whether the pile's diameter, or a toe's range on two lines, stands right under the toe.</param>
-        private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
-                                                double toe, double reach, double across, double down, bool nameDown, bool turns = true)
+        private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
+                                                IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
+                                                double toe, double reach, double across, double down, bool nameDown,
+                                                bool byCage = true, bool insideTops = true, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
+            double above = type.Cap != null ? Soffit(type.Cap) : 0;
+            var clear = new ClearDots(stretches.SelectMany(s => Winding(type, s.Bar, across / down)).ToList(), type.Rings.Select(ring => ring.At).ToArray(),
+                                      MainBarsScene.Laps(type).Select(lap => (lap.From, lap.To)).ToArray(), above + ClearMm * down, down);
             var callouts = new List<Callout>();
 
-            List<IReadOnlyList<CageBar>> patterns = Patterns(type.Lines);
-            var named = new HashSet<string>(StringComparer.Ordinal);
-            for (int p = 0; p < patterns.Count; p++)
+            PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
+            var named = new HashSet<(string Mark, PileCage Cage, bool Ends)>();
+            double lowest = MainBarBottom(type);
+            foreach (var (bar, x, first) in drawn)
             {
-                int[] tracks = Tracks(patterns[p]);
-                for (int j = 0; j < patterns[p].Count; j++)
-                {
-                    CageBar bar = patterns[p][j];
-                    ScheduleBar scheduled = type.Bars.FirstOrDefault(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark);
-                    if (scheduled == null || !named.Add(bar.Mark)) continue;
-                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                             new[] { BarLabels.Of(new[] { bar.Mark }, MainBarsScene.Lines(type.Lines, bar.Mark), bar.Bar, type.ShapeReference, null, null) },
-                                             new[] { (bar.From, bar.To, BarX(inside, bar, p, patterns.Count, tracks[j])) },
-                                             p == 0 ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
-                }
+                var cage = Cage(bar);
+                // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
+                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
+                if (!named.Add((bar.Mark, cage, ends)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
+                int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
+                string name = BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null);
+                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
+                                         ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
+                                         clear.OnBar(bar.From, bar.To, x, lap: false),
+                                         first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
-            foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
+            double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
+            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches)
             {
                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
                 // It names the pitch, so it points at a turn that has it, where the stretch holds one.
-                (double First, double Last, double X)[] places = (front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch) : front)
-                    .Select(half => (half.To, half.To, half.Points.Last().X)).ToArray();
+                (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
                 if (places.Length == 0) continue;
-                string name = BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
-                                         new[] { name }.Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
+                string name = BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null);
+                var words = new List<string> { name };
+                if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
+                    words.Add("TOP " + Level(type, stretch.From));
+                if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
+                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
             bool hasLastGap = false;
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var (marks, rings, firstGap, lastGap) = DetailParts.RingZone(type, zone);
-                if (rings.Length == 0) continue;
-                hasLastGap |= lastGap != null;
-                string label = BarLabels.Of(marks, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
-                                         lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
-                                         rings.Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray(), (zone.From + zone.To) / 2));
+                var runs = DetailParts.RingRuns(type, zone).ToArray();
+                foreach (var (mark, rings, firstGap, lastGap) in runs)
+                {
+                    hasLastGap |= lastGap != null;
+                    string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
+                    double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark),
+                                             lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
+                                             clear.OnRings(rings), middle));
+                }
             }
 
             // Each lap of the main bars (MainBarsScene.Laps), once for where it runs and its size: two runs can lap at one place.
@@ -614,13 +683,22 @@ namespace mbi.rebarx.ui.drawing
             foreach (BarLap lap in MainBarsScene.Laps(type))
             {
                 if (!laps.Add((lap.From, lap.To, lap.Words))) continue;
-                string[] words = { lap.Words, "TOP " + Level(type, lap.From) };
+                double middle = (lap.From + lap.To) / 2;
+                var words = new List<string> { lap.Words };
+                if (byCage)
+                {
+                    int lapping = type.Lines.Count(line => line.Laps.Any(l => Math.Abs(l.From - lap.From) <= Slack && Math.Abs(l.To - lap.To) <= Slack));
+                    // A bar that stops anywhere inside the lap stands there too.
+                    int total = type.Lines.Count(line => line.Bars.Any(b => b.From < lap.To - Slack && b.To > lap.From + Slack));
+                    if (lapping != total) words.Add(lapping + " OF " + total + " BARS");
+                }
+                words.Add("TOP " + Level(type, lap.From));
                 // A cage is lifted in one piece: a lap that ends one is where it is joined to the next on site (#1222).
                 // Cut from the bottom, the upper bars' feet there can stand at two levels, and the lower bars start at one.
                 if (type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - lap.To) < Slack)
-                    || type.Cages.Skip(1).Any(cage => Math.Abs(cage.From - lap.From) < Slack)) words = words.Append("CAGE JOINT").ToArray();
-                callouts.Add(new Callout(pile, words,
-                                         new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
+                    || type.Cages.Skip(1).Any(cage => Math.Abs(cage.From - lap.From) < Slack)) words.Add("CAGE JOINT");
+                callouts.Add(new Callout(pile, words.ToArray(),
+                                         clear.OnBar(lap.From, lap.To, inside / 2, lap: true), middle));
             }
 
             // What is left below a cage that is not broken there, at its own middle, or higher where its last line would else hang under
@@ -645,18 +723,61 @@ namespace mbi.rebarx.ui.drawing
             // Only where the column would run into what stands under the toe, the diameter, the toe detail's leader or the elevation's name, do its
             // callouts leave one another room over the foot: that can slope a leader that would run level (the review of #1874).
             double bottomLimit = toe + (nameDown ? OverDiameterMm : OverLeaderMm) * down;
-            List<Primitive> Column(bool tight, bool dense = false)
-                => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
-                          bottomLimit, across, down, tight, dense);
-            List<Primitive> column = Column(false);
+            bool tight = false, dense = false, byPlace = false;
+            List<Primitive> Ordered(bool nearest)
+                => Placed(callouts, type.Row.Diameter / 2, cuts, above, type.Row.CageLength, foot, bottomLimit, across, down, tight, dense, nearest);
+            List<Primitive> Column()
+            {
+                // Choose the order with fewer sloping leaders before adding any bundle names.
+                int Sloped(List<Primitive> placed) => placed.OfType<Polyline>().Count(line => line.Points.Count == 3);
+                List<Primitive> asked = Ordered(false), nearest = Ordered(true);
+                byPlace = Sloped(nearest) < Sloped(asked);
+                return byPlace ? nearest : asked;
+            }
+
+            List<Primitive> column = Column();
             bool PastToe() => column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack);
-            if (PastToe()) column = Column(true);
+            if (PastToe())
+            {
+                tight = true;
+                column = Column();
+            }
             // Keep LAST on its own line. If there is no room for the cover, reserve
             // its row alongside the rings and reduce the pitch without shrinking the text.
-            if (hasLastGap && PastToe()) column = Column(true, dense: true);
-            // Keep the toe and the cover clear on a short cage. The spiral detail still says the extra turns.
-            return turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0)
-                ? Callouts(type, stretches, cuts, toe, reach, across, down, nameDown, false) : column;
+            if (hasLastGap && PastToe())
+            {
+                dense = true;
+                column = Column();
+            }
+            // Give up per-cage names and lap counts, then starts inside a cage, then the turns (also on the spiral detail). Keep every joint's TOP.
+            if (turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0))
+                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown,
+                                byCage: false, insideTops: byCage, turns: insideTops);
+
+            // Keep the column's order and pitch even if a short zone has to put its name below the column.
+            int before = callouts.Count;
+            foreach (var zone in PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1))
+            {
+                string name = BarLabels.Zone(zone, type.ShapeReference);
+                string marks = SectionScene.BundleMarks(type, zone.From + 1, zone);
+                double end = zone.To;
+                if (marks != null)
+                {
+                    name += " \u00B7 " + marks;
+                    end = type.Lines.SelectMany(l => l.Bars).SelectMany(b => new[] { b.From, b.To })
+                              .Where(at => at > zone.From && at < zone.To).DefaultIfEmpty(zone.To).Min();
+                }
+                // A bar of the other size laps into the zone too, and the name is not its own.
+                var bars = drawn.Where(b => b.Bar.Bar == zone.Bar).Select(b => (First: Math.Max(b.Bar.From, zone.From), Last: Math.Min(b.Bar.To, end), b.X))
+                                .Where(b => b.Last - b.First > Slack).ToArray();
+                if (bars.Length == 0) continue;
+                // As in #2070 cases A and C, look for a clear dot on the first drawn bar.
+                // If the column has no room there, any bar inside this zone can take the name.
+                var first = bars[0];
+                var places = clear.OnBar(first.First, first.Last, first.X, lap: false);
+                callouts.Add(new Callout(pile, new[] { name }, places, (zone.From + end) / 2, bundle: bars));
+            }
+            return callouts.Count == before ? column : Ordered(byPlace);
         }
 
         /// <summary>
@@ -680,8 +801,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
         /// <param name="tight">Whether each callout leaves the ones after it their room over the foot.</param>
         /// <param name="dense">Reserve a row for the cover and use a shorter pitch for crowded ring zones.</param>
+        /// <param name="byPlace">Whether the callouts are placed in the order of their dots' places nearest the depths they would stand at.</param>
         private static List<Primitive> Placed(IEnumerable<Callout> callouts, double face, IReadOnlyList<double> cuts, double above,
-                                              double length, double foot, double bottomLimit, double across, double down, bool tight, bool dense)
+                                              double length, double foot, double bottomLimit, double across, double down, bool tight, bool dense, bool byPlace)
         {
             double pitch = (dense ? 1.2 * CalloutMm : CalloutPitchMm) * down, clear = ClearMm * down;                     // mm down
             double bend = face + (CutBandMm + CalloutBendInMm) * across, text = face + (CutBandMm + CalloutTextInMm) * across;
@@ -691,10 +813,11 @@ namespace mbi.rebarx.ui.drawing
             double low = above + clear;          // mm: the highest a callout's first line may stand, under the one before it
             // Where the texts and the sloped leaders of the callouts already placed run, from a first text's middle to a last's.
             var taken = new List<(double From, double To)>();
-            // Normally the cover takes a free place on the pile's face after the other callouts.
-            // In a dense column it needs a place of its own in the depth order.
-            bool FloatingCover(Callout c) => !dense && c.Inner.HasValue;
-            List<Callout> column = callouts.OrderBy(FloatingCover).ThenBy(c => c.Preferred).ToList();
+            // A dense column must reserve the cover's row as before, even when a bundle will take first choice of free space.
+            var column = callouts.Where(c => c.Bundle == null && (dense || !c.Inner.HasValue))
+                .OrderBy(c => byPlace ? c.Nearest : c.Preferred).ThenBy(c => c.Preferred).ToList();
+            var floating = callouts.Where(c => c.Bundle != null).OrderBy(c => c.Preferred).ToList();
+            if (!dense || floating.Count > 0) floating.AddRange(callouts.Where(c => c.Inner.HasValue));
             // Where a callout's first line would bring one of its lines to a cut's very distance, and whether all are clear there.
             double[] Edges(int lines) => cuts.SelectMany(cut => Enumerable.Range(0, lines)
                                              .SelectMany(i => new[] { cut - i * pitch - clear, cut - i * pitch + clear })).ToArray();
@@ -709,7 +832,6 @@ namespace mbi.rebarx.ui.drawing
                 for (int i = column.Count - 1; i >= 0; i--)
                 {
                     Callout callout = column[i];
-                    if (FloatingCover(callout)) continue;
                     int lines = callout.Lines.Length;
                     double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
                     latest[callout] = new[] { last }.Concat(Edges(lines)).Where(at => at <= last && IsClear(at, lines)).DefaultIfEmpty(last).Max();
@@ -733,14 +855,16 @@ namespace mbi.rebarx.ui.drawing
                 pitch = lower;
                 Reserve();
             }
-            foreach (Callout callout in column)
+            for (int row = 0; row < column.Count + floating.Count; row++)
             {
+                bool free = row >= column.Count;
+                Callout callout = free ? floating[row - column.Count] : column[row];
                 int lines = callout.Lines.Length;
                 double span = (lines - 1) * pitch, preferred = callout.Preferred;
                 double[] edges = Edges(lines);
                 bool Clear(double at) => IsClear(at, lines);
                 // Under the callouts before it all the same, where the column has no room for all of them.
-                double limit = latest.TryGetValue(callout, out double lowest) ? Math.Max(lowest, low) : double.PositiveInfinity;
+                double limit = !free && latest.TryGetValue(callout, out double lowest) ? Math.Max(lowest, low) : double.PositiveInfinity;
 
                 (double At, double X)? level = null;
                 foreach ((double first, double last, double x) in callout.Places)
@@ -754,17 +878,33 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 double textAt, dotAt, dotX;
-                double[] free = !FloatingCover(callout) ? new double[0]
-                    : new[] { preferred, above + clear, foot }.Concat(edges).Concat(taken.SelectMany(t => new[] { t.From - pitch, t.To + pitch }))
-                          .Where(at => at >= above + clear - Slack && at <= foot + Slack && Clear(at)
-                                       && taken.All(t => at <= t.From - pitch + Slack || at >= t.To + pitch - Slack))
-                          .OrderBy(at => Math.Abs(at - preferred)).ToArray();
-                if (free.Length > 0)
+                if (free)
                 {
-                    textAt = dotAt = free[0];
-                    dotX = callout.Places[0].X;
+                    // A free interval can start or end at a cut, a neighbouring callout or a bar end.
+                    var candidates = new[] { preferred, above + clear, foot }.Concat(edges)
+                        .Concat(taken.SelectMany(t => new[] { t.From - pitch, t.To + pitch })).ToArray();
+                    (double At, double X)? Free((double First, double Last, double X)[] places)
+                    {
+                        (double At, double X)? best = null;
+                        foreach (var place in places)
+                        {
+                            // Most narrowed places are a single turn. Only an interval needs the column's edges.
+                            void Try(double at)
+                            {
+                                if (at < place.First - Slack || at > place.Last + Slack || at < above + clear - Slack || at > foot + Slack) return;
+                                if (best.HasValue && Math.Abs(at - preferred) >= Math.Abs(best.Value.At - preferred)) return;
+                                if (Clear(at) && taken.All(t => at <= t.From - pitch + Slack || at >= t.To + pitch - Slack)) best = (at, place.X);
+                            }
+                            if (place.First != place.Last)
+                                foreach (double at in candidates) Try(at);
+                            Try(place.First);
+                            if (place.First != place.Last) Try(place.Last);
+                        }
+                        return best;
+                    }
+                    level = Free(callout.Places) ?? (callout.Bundle == null ? null : Free(callout.Bundle)) ?? level;
                 }
-                else if (level.HasValue)
+                if (level.HasValue)
                 {
                     textAt = dotAt = level.Value.At;
                     dotX = level.Value.X;
@@ -777,6 +917,10 @@ namespace mbi.rebarx.ui.drawing
                     (dotAt, dotX) = callout.Places.Select(place => (At: Math.Min(Math.Max(wanted, place.First), place.Last), place.X))
                                                    .OrderBy(place => Math.Abs(place.At - wanted)).First();
                 }
+
+                low = Math.Max(low, textAt + span + pitch);
+                // The cover's reserved row has kept the other labels in place. Draw the cover only after the names.
+                if (!free && callout.Inner.HasValue && floating.Count > 0) continue;
 
                 // If the slope would pass a section letter, finish the slope between the face
                 // and the letter. Its level leg is already clear of every letter and cut.
@@ -800,7 +944,6 @@ namespace mbi.rebarx.ui.drawing
                 if (callout.Inner.HasValue)
                     primitives.Add(new Polyline(callout.Entity, new[] { Place(callout.Inner.Value, dotAt), Place(dotX, dotAt) }, false, leader));
                 taken.Add((Math.Min(textAt, dotAt), Math.Max(textAt + span, dotAt)));
-                low = textAt + span + pitch;
             }
 
             return primitives;
@@ -813,13 +956,15 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         private sealed class Callout
         {
-            internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred, double? inner = null)
+            internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred, double? inner = null,
+                             (double First, double Last, double X)[] bundle = null)
             {
                 Entity = entity;
                 Lines = lines;
                 Places = places;
                 Preferred = preferred;
                 Inner = inner;
+                Bundle = bundle;
             }
 
             internal EntityRef Entity { get; }
@@ -830,7 +975,128 @@ namespace mbi.rebarx.ui.drawing
 
             internal double Preferred { get; }
 
+            /// <summary>The depth of its places nearest the one it would stand at.</summary>
+            internal double Nearest => Places.Select(p => Math.Min(Math.Max(Preferred, p.First), p.Last)).OrderBy(at => Math.Abs(at - Preferred)).First();
+
             internal double? Inner { get; }
+
+            /// <summary>For a bundle name, its bars inside the zone before the search for clear dots.</summary>
+            internal (double First, double Last, double X)[] Bundle { get; }
+        }
+
+        // How near the farthest a depth counts as one, mm of paper (#1987).
+        private const double NearMm = 0.02;
+
+        /// <summary>
+        /// Where a spiral's dot may stand: where one of its front half turns crosses the pile's axis, clear of the rings, or
+        /// farthest from them.
+        /// </summary>
+        /// <param name="front">The front half turns it may stand on.</param>
+        /// <param name="rings">Every ring's depth, in order down.</param>
+        /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        internal static (double First, double Last, double X)[] SpiralDots(SpiralHalf[] front, double[] rings, double down)
+        {
+            // The last of a stretch can be part of a half turn, which ends short of the right (Helix.LastPart): its middle is not on the axis.
+            double[] at = front.Where(half => half.Points.Last().X >= -half.Points[0].X - Slack).Select(half => (half.From + half.To) / 2).ToArray();
+            return at.Length == 0 ? front.Where(half => Off(half.To, rings) >= ClearMm * down - Slack)
+                                       .Select(half => (half.To, half.To, half.Points.Last().X)).ToArray()
+                                  : FarEnough(at, rings, ClearMm, down).Select(d => (d, d, 0.0)).ToArray();
+        }
+
+        /// <summary>The depths that are the distance given, mm of paper, from every mark, the marks in order; or, where none is, the farthest from them.</summary>
+        internal static double[] FarEnough(double[] at, double[] marks, double mm, double down) => FarEnough(at, d => Off(d, marks), mm, down);
+
+        private static double[] FarEnough(double[] at, Func<double, double> room, double mm, double down)
+        {
+            double[] rooms = at.Select(room).ToArray();
+            double most = rooms.Max(), least = most >= mm * down - Slack ? mm * down - Slack : most - NearMm * down;
+            return at.Where((d, i) => rooms[i] >= least).ToArray();
+        }
+
+        // How far a depth is from the nearest of marks in order.
+        private static double Off(double at, double[] marks)
+        {
+            int i = Array.BinarySearch(marks, at);
+            if (i >= 0) return 0;
+            i = ~i;
+            return Math.Min(i < marks.Length ? marks[i] - at : double.MaxValue, i > 0 ? at - marks[i - 1] : double.MaxValue);
+        }
+
+        /// <summary>
+        /// Where a callout's dot touches its own bar alone (the owner on #1735, «A نقطة في مكان فاضي»; #1987): depths down the
+        /// cage, mm, clear of the rings, of the spiral's turns at the cage's edges and of the laps, as far as the cage has any.
+        /// </summary>
+        private sealed class ClearDots
+        {
+            // Mm of paper: from a turn at the right for a dot at a left end, from a lap, and for a ring from a turn at the right; the
+            // step the whole of a bar is looked at in. The task's own (#1987).
+            private const double TurnMm = 0.5, LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
+
+            private readonly double[] _right, _left, _rings;
+            private readonly (double From, double To)[] _laps;
+            private readonly double _top, _down;
+
+            /// <param name="turns">Every stretch's half turns.</param>
+            /// <param name="rings">Every ring's depth.</param>
+            /// <param name="laps">Every lap's depths.</param>
+            /// <param name="top">The highest a dot stands on a bar or a lap.</param>
+            /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+            internal ClearDots(IReadOnlyList<SpiralHalf> turns, double[] rings, (double From, double To)[] laps, double top, double down)
+            {
+                _right = turns.Select(half => half.Front ? half.To : half.From).OrderBy(at => at).ToArray();
+                _left = turns.Select(half => half.Front ? half.From : half.To).Distinct().OrderBy(at => at).ToArray();
+                _rings = rings.OrderBy(at => at).ToArray();
+                _laps = laps;
+                _top = top;
+                _down = down;
+            }
+
+            /// <summary>
+            /// On a main bar or a lap: where the spiral is on the other side of the cage, clear of the rings; else wherever along it is
+            /// clear of both, or farthest from the nearer; and a main bar's out of the laps where one of these is.
+            /// </summary>
+            internal (double First, double Last, double X)[] OnBar(double from, double to, double x, bool lap)
+            {
+                double first = Math.Max(from, _top);
+                var whole = new[] { (from, to, x) };
+                if (first > to + Slack) return whole;
+                (double, double, double)[] Out((double First, double Last)[] places)
+                    => places.Select(p => (p.First, p.Last, x)).ToArray();
+
+                (double First, double Last)[] opposite = _left.Where(at => at >= first - Slack && at <= to + Slack && Off(at, _right) >= TurnMm * _down - Slack
+                                                                           && Off(at, _rings) >= ClearMm * _down - Slack).Select(at => (at, at)).ToArray();
+                if (opposite.Length > 0 && lap) return Out(opposite);
+                (double First, double Last)[] free = opposite.Where(p => OutOfLaps(p.First)).ToArray();
+                if (free.Length > 0) return Out(free);
+
+                double[] steps = Enumerable.Range(0, (int)Math.Floor((to - first) / (StepMm * _down) + 1e-9) + 1).Select(i => first + i * StepMm * _down).ToArray();
+                double Room(double at) => Math.Min(Off(at, _rings), Off(at, _right));
+                double[] along = FarEnough(steps, Room, ClearMm, _down), clear = lap ? along : along.Where(OutOfLaps).ToArray();
+                return clear.Length > 0 ? Out(Runs(clear)) : opposite.Length > 0 ? Out(opposite) : Out(Runs(along));
+            }
+
+            /// <summary>On a spiral: where one of the front half turns given crosses the pile's axis, clear of the rings, or farthest from them.</summary>
+            internal (double First, double Last, double X)[] OnSpiral(SpiralHalf[] front)
+                => SpiralDots(front, _rings, _down);
+
+            /// <summary>On a run's rings: one clear of the spiral's turns at the right, or the farthest from them.</summary>
+            internal (double First, double Last, double X)[] OnRings(CageRing[] rings)
+            {
+                double[] clear = FarEnough(rings.Select(ring => ring.At).ToArray(), _right, RingTurnMm, _down);
+                return rings.Where(ring => clear.Contains(ring.At)).Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray();
+            }
+
+            private bool OutOfLaps(double at) => _laps.All(lap => at <= lap.From - LapMm * _down + Slack || at >= lap.To + LapMm * _down - Slack);
+
+            // Steps that follow one another as one stretch.
+            private (double First, double Last)[] Runs(double[] steps)
+            {
+                var runs = new List<(double First, double Last)>();
+                foreach (double at in steps)
+                    if (runs.Count > 0 && at - runs[runs.Count - 1].Last <= 1.5 * StepMm * _down) runs[runs.Count - 1] = (runs[runs.Count - 1].First, at);
+                    else runs.Add((at, at));
+                return runs.ToArray();
+            }
         }
 
         /// <summary>

@@ -28,6 +28,10 @@
 
   <ItemGroup>
     <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
+    <Compile Include="..\Window.Pages.Tests\DuctX.cs" Link="DuctX.cs" />
+    <!-- The edit service's test stores: one copy, so the page is told of the same project as the service holds. -->
+    <Compile Include="..\Project.Core.Tests\Editing\GateStore.cs" Link="Shared\GateStore.cs" />
+    <Compile Include="..\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
   </ItemGroup>
 
   <ItemGroup>

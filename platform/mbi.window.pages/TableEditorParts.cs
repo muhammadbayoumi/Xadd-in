@@ -42,13 +42,17 @@ namespace mbi.platform.window
         public string OneRowRule { get; set; } = Pending;
 
         /// <summary>A paste wider than the columns from the current one to the last.</summary>
-        public string PastePastLastColumn { get; set; } = Pending;
+        public string PastePastLastColumn { get; set; } = "You copied more columns than there are from here to {0}, the last one. Copy fewer, or start further left.";
 
         /// <summary>A paste that reaches a column the window derives, when the column says nothing of its own.</summary>
-        public string PasteOverDerived { get; set; } = Pending;
+        public string PasteOverDerived { get; set; } = "{0} is worked out, so nothing can be pasted in it. Paste the columns on each side of it separately.";
+
+        /// <summary>When the paste could use only Excel's displayed numbers.</summary>
+        public string PasteAsShown { get; set; } = "The numbers were pasted as Excel shows them, so decimals it does not show are missing. " +
+            "To keep them, show all the rows and columns you are copying, then copy again.";
 
         /// <summary>A paste Windows refused because another program holds the clipboard.</summary>
-        public string ClipboardBusy { get; set; } = Pending;
+        public string ClipboardBusy { get; set; } = "Another program is using the clipboard, so nothing was pasted. Try again.";
 
         /// <summary>A finding that is a warning starts with this, on its glyph (#147 item 4).</summary>
         public string WarningPrefix { get; set; } = "Warning:";
@@ -60,7 +64,7 @@ namespace mbi.platform.window
         public string AlreadyDeleting { get; set; } = Pending;
 
         /// <summary>Why a row waiting to be deleted takes no edit, paste or clear (#147 N10).</summary>
-        public string DeletingRowLocked { get; set; } = Pending;
+        public string DeletingRowLocked { get; set; } = "This row is being deleted, so it takes no changes.";
 
         /// <summary>A batch Excel took only in part (#555's PartlyWritten), said once (#147 item 4).</summary>
         public string PartlyWritten { get; set; } = Pending;
@@ -298,6 +302,21 @@ namespace mbi.platform.window
         /// <summary>The values, by header.</summary>
         public IReadOnlyDictionary<string, CellValue> Values => _values;
 
+        /// <summary>The row of the read it was last read from, or null for one no read held yet.</summary>
+        internal RowSnapshot Read { get; private set; }
+
+        /// <summary>Where the project holds an added row while the rest of its step waits, or null.</summary>
+        internal RowRef Placed { get; set; }
+
+        /// <summary>The columns of that read.</summary>
+        internal IReadOnlyList<string> ReadHeaders { get; private set; }
+
+        internal void ReadFrom(RowSnapshot read, IReadOnlyList<string> headers)
+        {
+            Read = read;
+            ReadHeaders = headers;
+        }
+
         internal void Set(string header, CellValue value) => _values[TableHeaders.Normalize(header)] = value;
     }
 
@@ -346,11 +365,15 @@ namespace mbi.platform.window
     /// </summary>
     public sealed class EditsCommittedEventArgs : EventArgs
     {
-        internal EditsCommittedEventArgs(IReadOnlyList<CellEditedEventArgs> edits, IReadOnlyList<TableEditorRow> inserted)
+        internal EditsCommittedEventArgs(string name, IReadOnlyList<CellEditedEventArgs> edits, IReadOnlyList<TableEditorRow> inserted)
         {
+            Name = name;
             Edits = edits;
             Inserted = inserted;
         }
+
+        /// <summary>The name of the step in the undo history.</summary>
+        public string Name { get; }
 
         /// <summary>The values set in rows the grid already showed, in the grid's order.</summary>
         public IReadOnlyList<CellEditedEventArgs> Edits { get; }

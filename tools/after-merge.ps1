@@ -93,6 +93,28 @@ function Die([string]$what, [string]$fix) {
     throw (New-Object System.Management.Automation.RuntimeException ("MBIXSTOP`n" + $what + "`n" + $fix))
 }
 
+# MSBuild cannot restore a packages.config by itself (docs/SETUP-NEW-MACHINE.md), so a merge that adds a package would
+# stop the build on a type it cannot find, which looks like a code fault (#2251). Nothing runs while every package it
+# names has its folder.
+function Restore-MissingPackages([string]$root) {
+    $config = Join-Path $root 'mbiXaddin\packages.config'
+    $folder = Join-Path $root 'packages'
+    $named = @(([xml](Get-Content -LiteralPath $config -Raw)).packages.package)
+    $missing = { @($named | Where-Object { -not (Test-Path -LiteralPath (Join-Path $folder ($_.id + '.' + $_.version))) } | ForEach-Object { $_.id + ' ' + $_.version }) }
+    $before = @(& $missing)
+    if ($before.Count -eq 0) { Ok ([string]$named.Count + ' packages, all in packages\'); return }
+
+    Info ('not in packages\ yet: ' + ($before -join ', '))
+    $byHand = 'Run this from the repository folder, then run this script again:  nuget restore mbiXaddin\packages.config -PackagesDirectory packages'
+    $nuget = Get-Command nuget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $nuget) { Die 'nuget.exe is not on the PATH, so the new packages cannot be restored.' ('Step 3 of docs\SETUP-NEW-MACHINE.md puts it there. ' + $byHand) }
+    & $nuget.Source restore $config -PackagesDirectory $folder -NonInteractive | ForEach-Object { Info $_ }
+    if ($LASTEXITCODE -ne 0) { Die ('nuget could not restore ' + ($before -join ', ') + '.') ('Its own words are above. ' + $byHand) }
+    $after = @(& $missing)
+    if ($after.Count -gt 0) { Die ('nuget ended well, and these are still not in packages\: ' + ($after -join ', ') + '.') $byHand }
+    Ok ('restored ' + ($before -join ', '))
+}
+
 # A patch and state file per checkout, not per machine: several worktrees share one %TEMP%, and a
 # fixed name lets one run read another's state.
 function Get-Tag([string]$path) {
@@ -403,7 +425,7 @@ if ($Plan) {
         '  delete bin and obj        the failure here was stale SOURCE, never stale intermediates',
         '  /t:Rebuild                slow, and it restamps the DLL whether or not anything compiled',
         '  build the .slnx           a failing test project then blocks the add-in build',
-        '  nuget restore every time  packages.config was untouched; restore only when it changes',
+        '  nuget restore every time  packages.config was untouched; the build step restores only what is missing',
         '  use-addin.ps1 -Dev        a successful full build writes that registration itself',
         '  use-addin.ps1 -Repair     LoadBehavior 2 is a symptom; repairing a 3 trains you to skip it',
         '  clear %LOCALAPPDATA%\Apps\2.0   nothing is there: |vstolocal loads in place',
@@ -669,6 +691,18 @@ try {
     $lr = (Get-GitValue $R @('rev-list','--left-right','--count','HEAD...@{u}'))
     if ($lr -notmatch '^0\s+0$') { Die ('HEAD and the upstream differ: ' + $lr + '  (ahead / behind)') 'main should carry no local commits and be level with origin/main.' }
     Ok 'HEAD is level with the upstream (0 0)'
+    # The web window's page ships as built files, and those are built in batches (#1969). An add-in that carries the window
+    # must not carry a page older than its sources, so the test that compares them is asked to fail here.
+    if (Select-String -LiteralPath $Csproj -Pattern 'mbi\.window\.web' -Quiet) {
+        $env:MBI_PAGE_MUST_MATCH = '1'
+        try { $said = @(& dotnet test (Join-Path $R 'tests\Web.Tests') --filter 'FullyQualifiedName~The_committed_page_is_what_its_sources_build_where_it_ships' --nologo -v q) }
+        finally { Remove-Item Env:\MBI_PAGE_MUST_MATCH -ErrorAction SilentlyContinue }
+        $code = $LASTEXITCODE
+        $said | ForEach-Object { Info $_ }
+        # A filter that finds no test ends with 0 too, so the one pass is read and not only the code.
+        if ($code -ne 0 -or -not ($said -match 'Passed:\s+1,')) { Die 'the web window''s built page is older than its sources, or could not be compared.' 'The test above says which. Merge the pull request that builds the page (npm run build in platform\mbi.window.web\app), then run this again.' }
+        Ok 'the web window''s page is what its sources build'
+    }
 
     Step 'Fingerprint the tree, so a writer during the build cannot hide'
     $fpBefore = (@((Get-GitValue $R @('rev-parse','HEAD')), (Invoke-Git $R @('status','--porcelain')).Out, (Invoke-Git $R @('diff')).Out) -join "`n")
@@ -689,6 +723,7 @@ try {
     }
     else {
         Step ('Build ' + $Config + ', full Build target, this csproj only')
+        Restore-MissingPackages $R
         $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
         if (-not (Test-Path $vswhere)) { Die 'vswhere.exe not found, so MSBuild cannot be located.' 'Build in Visual Studio instead, then re-run with -SkipBuild.' }
         $msbuild = (& $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1)
@@ -760,6 +795,26 @@ try {
         }
     }
     else { Ok 'the DLL changed' }
+
+    # The page of the web window is in a DLL of its own, and the proofs beside this one say nothing about it: a merge
+    # that brings only a new page moves no byte of the add-in's DLL. So the page is read out of it and held against the
+    # files of this tree, whoever built it.
+    if (Select-String -LiteralPath $Csproj -Pattern 'mbi\.window\.web' -Quiet) {
+        $webDll = Join-Path (Split-Path -Parent $Dll) 'mbi.window.web.dll'
+        if (-not (Test-Path $webDll)) { Die ('no DLL at ' + $webDll) 'The add-in carries the web window and its DLL is not beside it. Build again.' }
+        $web = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($webDll))
+        foreach ($file in @(Get-ChildItem (Join-Path $R 'platform\mbi.window.web\page') -File)) {
+            $stream = $web.GetManifestResourceStream('page/' + $file.Name)
+            $same = $false
+            if ($stream) {
+                $held = New-Object IO.MemoryStream
+                $stream.CopyTo($held)
+                $same = [Convert]::ToBase64String($held.ToArray()) -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($file.FullName))
+            }
+            if (-not $same) { Die ('the built web window holds another ' + $file.Name + ' than this tree.') 'Its DLL was not built from the pulled tree. Build now, in Visual Studio if you use -SkipBuild, then run this script again.' }
+        }
+        Ok 'the built web window holds the page of this tree'
+    }
 
     # The second proof: against THIS run's own start (#483). The one above holds the DLL against
     # the kept baseline, from before the run that stopped. It cannot tell a DLL rebuilt after

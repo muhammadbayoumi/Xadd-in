@@ -175,6 +175,7 @@ namespace Platform.Tests.Window
                 table.FindForm().Show();
                 table.FindForm().Height = 260;
                 Application.DoEvents();
+                table.FindForm().Activate();
                 TableRecord page = table.Record;
                 Assert.True(page.VerticalScroll.Visible, "the page is short enough to scroll");
                 TextBox box = Open(table, Notes);
@@ -187,7 +188,8 @@ namespace Platform.Tests.Window
 
                 // A key that grows no row brings the caret's line back too.
                 page.AutoScrollPosition = Point.Empty;
-                Application.DoEvents();
+                // Reactivating the form can scroll the editor back into view before Left gets a chance to do it.
+                page.PerformLayout();
                 Assert.False(InSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal)), "the test scrolls it away");
                 SendMessage(box.Handle, WmKeyDown, (IntPtr)(int)Keys.Left, IntPtr.Zero);
                 AssertInSight(page, box, box.Text.IndexOf("Eight", StringComparison.Ordinal));

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace mbi.window.web
@@ -39,6 +40,13 @@ namespace mbi.window.web
 
         /// <summary>Adds a list of texts and returns this object.</summary>
         public JsonText Add(string name, IEnumerable<string> values) => AddList(name, values, Quoted);
+
+        /// <summary>Adds a list of whole numbers and returns this object.</summary>
+        public JsonText Add(string name, IEnumerable<int> values)
+        {
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            return AddLiteral(name, "[" + string.Join(",", values.Select(value => value.ToString(CultureInfo.InvariantCulture))) + "]");
+        }
 
         /// <summary>The complete JSON object, including the braces.</summary>
         public override string ToString() => "{" + _fields.ToString() + "}";
@@ -80,7 +88,10 @@ namespace mbi.window.web
                     written.Append('\\').Append(c);
                 else if (char.IsSurrogatePair(text, i))
                     written.Append(c).Append(text[++i]);
-                else if (c < ' ' || char.IsSurrogate(c))
+                else if (char.IsSurrogate(c))
+                    // Half an emoji, as Excel's LEFT can leave: WebView2 refuses the whole message for it, even escaped.
+                    written.Append('\ufffd');
+                else if (c < ' ')
                     written.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
                 else
                     written.Append(c);

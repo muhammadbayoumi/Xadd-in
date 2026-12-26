@@ -865,11 +865,11 @@ namespace mbi.platform.editing
         }
 
         /// <summary>
-        /// The rows of the other batches in this table, still there, the rows written batches inserted whose tickets are not
-        /// given yet, and those the caller follows too.
+        /// The rows of the other batches in this table, still there, with those they have inserted while the rest of them waits, the
+        /// rows written batches inserted whose tickets are not given yet, and those the caller follows too.
         /// </summary>
         private IEnumerable<PlannedRow> Following(Work running, string tableId, IEnumerable<PlannedRow> also) =>
-            _queue.Where(w => w != running).SelectMany(w => w.Rows)
+            _queue.Where(w => w != running).SelectMany(w => w.Rows.Concat(w.InsertedAt.Values))
                   .Concat(_insertedUntilFlush.SelectMany(e => e.Work.InsertedAt.Values))
                   .Concat(also).Where(r => r.TableId == tableId && !r.Gone);
 
@@ -905,10 +905,10 @@ namespace mbi.platform.editing
                 insert.Position += count;
         }
 
-        /// <summary>A key the window wrote is carried into the batches still waiting, which named the row by its old key.</summary>
+        /// <summary>A key the window wrote is carried into every row still followed (<see cref="Following"/>), which was named by its old key.</summary>
         private void Remap(string tableId, RowRef old, RowRef now)
         {
-            foreach (PlannedRow row in _queue.SelectMany(w => w.Rows).Where(r => r.TableId == tableId && !r.Gone && EditBatch.SameRow(r.Row, old)))
+            foreach (PlannedRow row in Following(null, tableId, Enumerable.Empty<PlannedRow>()).Where(r => EditBatch.SameRow(r.Row, old)).ToList())
                 row.Row = now;
         }
 
@@ -1098,8 +1098,9 @@ namespace mbi.platform.editing
                 _reads++;
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
             }
-            foreach (Notes notes in all.Where(notes => notes.Tables.Count > 0))
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed));
+            List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
+            foreach (Notes notes in changes)
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
             foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
@@ -1144,6 +1145,9 @@ namespace mbi.platform.editing
                 if (Origin == null || origin == ChangeOrigin.Window) Origin = origin;
             }
         }
+
+        /// <summary>Whether the window wrote to the table and could not read it back yet: <see cref="Current"/> holds it as it was before that write.</summary>
+        internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
 
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
@@ -1320,7 +1324,8 @@ namespace mbi.platform.editing
             public PendingEdit ToPending() => new PendingEdit(Batch, WaitingFor,
                 new ReadOnlyCollection<CellSet>(Sets.Select(s => new CellSet(s.TableId, s.Row, s.Header, s.Value)).ToList()),
                 new ReadOnlyCollection<RowInsert>(Inserts.Select(i => i.Source).ToList()),
-                new ReadOnlyCollection<RowDelete>(Deletes.Select(d => new RowDelete(d.TableId, d.Row)).ToList()));
+                new ReadOnlyCollection<RowDelete>(Deletes.Select(d => new RowDelete(d.TableId, d.Row)).ToList()),
+                InsertedAt.Where(i => !i.Value.Gone).ToDictionary(i => i.Key, i => i.Value.Row));
         }
     }
 }

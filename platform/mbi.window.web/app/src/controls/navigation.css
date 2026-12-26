@@ -1,0 +1,131 @@
+/* Sizes from the drawn frame (F0, 2026-12-26), unless noted. The caller supplies the
+   icons, a .fade for the words, and a sibling icon button for an optional menu. */
+.navigation {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+  padding: 6px 8px 8px;                       /* F0 nav */
+}
+
+.nav-row, .nav-foot {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--color-foreground);
+  text-align: start;
+}
+
+.nav-row {
+  height: 32px;
+  margin-bottom: 2px;                        /* F0 row pitch 34 */
+  padding: 0 8px 0 11px;                     /* F0 icon at 19 */
+  border-radius: var(--button-corner);
+}
+
+.nav-row > svg, .nav-foot > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;                              /* F0 icons */
+}
+
+.nav-row > svg:first-child { margin-right: 8px; } /* F0 words at 43 */
+.nav-row[data-level="2"] { padding-left: 35px; }
+.nav-row[data-level="3"] { padding-left: 56px; } /* F0 words at 64 */
+
+.nav-count, .nav-chevron, .nav-muted, .nav-heading {
+  color: var(--nav-quiet, var(--color-muted-foreground));
+}
+
+.nav-count {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 12px;                           /* F0 count */
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-row > .nav-chevron {
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;                          /* F0 fold sign */
+}
+
+.nav-heading {
+  padding: 8px 0 4px 56px;                   /* F0 group */
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.nav-gap { height: 14px; }                   /* F0 gap */
+
+.nav-fold { position: relative; }
+
+.nav-fold > .button {
+  position: absolute;
+  top: 2px;
+  right: 2px;                                /* issue 2209: centre the 28px icon button */
+  opacity: var(--nav-show-more, 0);           /* still reachable by Tab */
+}
+
+.nav-fold:is(:hover, :has(:focus-visible, .button[aria-expanded="true"])) {
+  --nav-show-more: 1;
+}
+
+@media (hover: none) {
+  .nav-fold { --nav-show-more: 1; }
+}
+
+.nav-fold:has(> .button) > .nav-row {
+  padding-right: calc(8px + 26px * var(--nav-show-more, 0)); /* issue 2209: 34 instead of 8 */
+}
+
+.nav-row:hover, .nav-fold:where(:hover, :has(.button[aria-expanded="true"])) > .nav-row,
+.nav-foot:is(:hover, [aria-expanded="true"]) {
+  background: var(--color-accent);
+}
+
+.nav-row[aria-current="page"] { background: var(--color-tertiary); }
+
+.nav-row[aria-disabled="true"] {
+  background: none;
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+  --nav-quiet: currentColor;
+}
+
+.nav-row[aria-disabled="true"] > svg { opacity: var(--button-off-icon-share, .5); } /* F0 */
+
+.nav-row:focus-visible, .nav-foot:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;                      /* icon button */
+}
+
+/* F0 foot and avatar. */
+.nav-foot {
+  flex: none;
+  height: 40px;
+  gap: 8px;
+  padding: 0 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.nav-foot > svg { margin-left: auto; }
+
+.nav-letter {
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+}

@@ -288,12 +288,19 @@ namespace mbi.platform.editing
     /// <summary>The tables changed; <see cref="EditService.Current"/> already shows it.</summary>
     public sealed class ModelChange : EventArgs
     {
-        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed)
+        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed, bool last = true)
         {
+            IsLast = last;
             Origin = origin;
             Tables = new ReadOnlyCollection<string>(new List<string>(tables));
             Rekeyed = new ReadOnlyCollection<KeyChange>(new List<KeyChange>(rekeyed));
         }
+
+        /// <summary>
+        /// Whether no other change is told after this one for the same call. The tables already stand as they are after the last
+        /// one, so who follows rows by <see cref="Rekeyed"/> takes every change's first, and reads the tables at the last.
+        /// </summary>
+        internal bool IsLast { get; }
 
         /// <summary>Who changed them.</summary>
         public ChangeOrigin Origin { get; }
@@ -309,8 +316,9 @@ namespace mbi.platform.editing
     public sealed class PendingEdit
     {
         internal PendingEdit(EditBatch batch, WaitReason waitingFor, IReadOnlyList<CellSet> sets, IReadOnlyList<RowInsert> inserts,
-                             IReadOnlyList<RowDelete> deletes)
+                             IReadOnlyList<RowDelete> deletes, IReadOnlyDictionary<RowInsert, RowRef> insertedAt)
         {
+            InsertedAt = insertedAt;
             Batch = batch;
             WaitingFor = waitingFor;
             Sets = sets;
@@ -329,6 +337,9 @@ namespace mbi.platform.editing
 
         /// <summary>The rows still to insert.</summary>
         public IReadOnlyList<RowInsert> Inserts { get; }
+
+        /// <summary>Where each row it has inserted stands now: a row with a key is where that key is, if the table still has it.</summary>
+        internal IReadOnlyDictionary<RowInsert, RowRef> InsertedAt { get; }
 
         /// <summary>The rows still to delete.</summary>
         public IReadOnlyList<RowDelete> Deletes { get; }

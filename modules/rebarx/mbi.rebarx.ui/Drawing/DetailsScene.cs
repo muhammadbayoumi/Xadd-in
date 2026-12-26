@@ -29,9 +29,10 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="zone">A <see cref="SpiralZoneRow"/> for a spiral, a <see cref="RingZoneRow"/> for a ring.</param>
         /// <param name="at">The cut's level, mm down from the top of the cage (<see cref="SectionCut.At"/>).</param>
         /// <param name="halves">How many half turns a spiral's helix is drawn with (<see cref="HalfTurns"/>).</param>
+        /// <param name="beside">Whether it stands right of the details under one another (<see cref="Beside"/>).</param>
         /// <exception cref="ArgumentNullException"><paramref name="zone"/> is null.</exception>
         /// <exception cref="ArgumentException">The zone is not of the kind's rows.</exception>
-        internal DetailItem(DetailKind kind, PileZoneRow zone, double at, int halves = FullHalfTurns)
+        internal DetailItem(DetailKind kind, PileZoneRow zone, double at, int halves = FullHalfTurns, bool beside = false)
         {
             if (zone == null) throw new ArgumentNullException(nameof(zone));
             if (kind == DetailKind.Spiral ? !(zone is SpiralZoneRow) : !(zone is RingZoneRow))
@@ -40,6 +41,7 @@ namespace mbi.rebarx.ui.drawing
             Zone = zone;
             At = at;
             HalfTurns = halves;
+            Beside = beside;
         }
 
         /// <summary>A spiral's half turns where there is room: rev 7's three turns (s2:711).</summary>
@@ -55,7 +57,16 @@ namespace mbi.rebarx.ui.drawing
         internal int HalfTurns { get; }
 
         /// <summary>The same detail with another number of half turns.</summary>
-        internal DetailItem With(int halves) => new DetailItem(Kind, Zone, At, halves);
+        internal DetailItem With(int halves) => new DetailItem(Kind, Zone, At, halves, Beside);
+
+        /// <summary>
+        /// Whether it stands in a column of its own, right of the section's other details, where they are too tall for the sheet
+        /// under one another (#2081). A detail with none to stand beside stands as the others do.
+        /// </summary>
+        internal bool Beside { get; }
+
+        /// <summary>The same detail in the column on the right.</summary>
+        internal DetailItem ToTheRight() => new DetailItem(Kind, Zone, At, HalfTurns, true);
 
         /// <summary>Spiral or ring.</summary>
         internal DetailKind Kind { get; }
@@ -76,7 +87,7 @@ namespace mbi.rebarx.ui.drawing
     /// sections' scale (#1521, the owner's answer: «التفاصيل يجب ان تكون بنفس scale»), as the owner's reference page draws
     /// them at 1:10: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2" (rev 7), spiral_detail() at
     /// s2:707-738 and ring_detail() at s2:741-776. The details stand one under the other, from y = 0 down, 6 mm of paper
-    /// apart (s2:855-858).
+    /// apart (s2:855-858), and the ring's in a column of its own on the right where they would be too tall (#2081).
     /// <para>
     /// The world is metres at the scale given, 1:ratio, y up, no exaggeration: a millimetre of paper is ratio / 1000 m. The
     /// bars are drawn at that scale: a helix A / ratio wide and B / ratio a turn, a ring A / ratio across, the helix's line the
@@ -122,7 +133,7 @@ namespace mbi.rebarx.ui.drawing
         private static readonly Point2 Origin = new Point2(0, 0);
 
         /// <summary>
-        /// Draws a section's details, one under the other from y = 0 down, at the scale of the section they stand beside.
+        /// Draws a section's details, each column one under the other from y = 0 down (<see cref="Columns"/>), at the scale of the section they stand beside.
         /// </summary>
         /// <param name="type">The pile type's schedule: its spiral and ring bars.</param>
         /// <param name="items">The details, in their order down: one or more.</param>
@@ -147,13 +158,17 @@ namespace mbi.rebarx.ui.drawing
             var bars = new List<Primitive>();
             var dims = new List<Primitive>();
             var texts = new List<Primitive>();
-            double top = 0;
-            foreach (DetailItem item in items)
+            foreach (DetailItem[] column in Columns(items))
             {
-                double height = item.Kind == DetailKind.Spiral
-                    ? DrawSpiral(type, item, paper, top, pile, bars, dims, texts)
-                    : DrawRing(type, item, paper, top, pile, bars, dims, texts);
-                top -= height + GapMm;
+                double top = 0;
+                foreach (DetailItem item in column)
+                {
+                    double height = item.Kind == DetailKind.Spiral
+                        ? DrawSpiral(type, item, paper, top, pile, bars, dims, texts)
+                        : DrawRing(type, item, paper, top, pile, bars, dims, texts);
+                    top -= height + GapMm;
+                }
+                paper = new Paper(ratio, SectionUnits.DetailsWidth(type, ratio) + SectionUnits.DetailsGapMm);
             }
 
             // The bars' layer takes the first detail's role; each stroke keeps its own.
@@ -169,7 +184,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The details' height on paper, mm, at the scale given, from the formulas <see cref="Draw"/> places them by (s2:738,
-        /// s2:776): each detail's, from its top to its foot, and the 6 mm between them.
+        /// s2:776): each detail's, from its top to its foot, and the 6 mm between them; the taller column's where they stand in two.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="items"/> is null, or an item is.</exception>
         /// <exception cref="ArgumentException"><paramref name="items"/> is empty.</exception>
@@ -178,18 +193,25 @@ namespace mbi.rebarx.ui.drawing
         internal static double Height(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
             Require(type, items, ratio);
-            double height = 0;
-            foreach (DetailItem item in items)
-                height += item.Kind == DetailKind.Spiral
-                    ? SpiralHeight(type, item, ratio)
-                    : RingHeight(type, Rings(type, item), ratio);
-            return height + GapMm * (items.Count - 1);
+            return Columns(items).Max(column => GapMm * (column.Length - 1) + column.Sum(item => item.Kind == DetailKind.Spiral
+                ? SpiralHeight(type, item, ratio) : RingHeight(type, Rings(type, item), ratio)));
+        }
+
+        /// <summary>
+        /// The details as they stand, each column from its top: those under one another, then those to their right
+        /// (<see cref="DetailItem.Beside"/>), if any.
+        /// </summary>
+        internal static IReadOnlyList<DetailItem[]> Columns(IReadOnlyList<DetailItem> items)
+        {
+            DetailItem[] first = items.Where(i => !i.Beside).ToArray(), right = items.Where(i => i.Beside).ToArray();
+            return first.Length == 0 ? new[] { right } : right.Length == 0 ? new[] { first } : new[] { first, right };
         }
 
         /// <summary>How far right of the details' left the words under them reach at most, mm of paper (<see cref="DetailParts.Width"/>).</summary>
         internal static double WordsWidth(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
             => Draw(type, items, ratio, "words").Layers.SelectMany(l => l.Primitives).OfType<Label>()
-                                                .Where(l => l.Size == RebarXSheet2.TextMm).Select(l => DetailParts.Width(l.Text)).DefaultIfEmpty(0).Max();
+                                                .Where(l => l.Size == RebarXSheet2.TextMm)
+                                                .Select(l => (l.Alignment == LabelAlignment.BottomLeft ? l.Anchor.X * 1000 / ratio : 0) + DetailParts.Width(l.Text)).DefaultIfEmpty(0).Max();
 
         private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
@@ -203,62 +225,62 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the spiral (s2:707-738) ---------------------------------------------------------------------------------------
 
-        // The zone's spiral bars: the type's spiral bars of its stretch, in mark order (s2:710).
-        private static List<ScheduleBar> Spirals(PileTypeSchedule type, SpiralZoneRow zone)
+        // The zone's spiral bars: the bars the core made in it, in mark order (s2:710).
+        private static List<BarPlacement> Spirals(PileTypeSchedule type, SpiralZoneRow zone)
         {
-            List<ScheduleBar> bars = PileSections.SpiralBars(type, zone).ToList();
-            if (bars.Count == 0 || !bars[0].A.HasValue || !bars[0].B.HasValue)
+            List<BarPlacement> bars = PileSections.SpiralBars(type, zone).ToList();
+            if (bars.Count == 0 || !bars[0].Bar.A.HasValue || !bars[0].Bar.B.HasValue)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                     "The spiral zone {0:g} to {1:g} mm has no spiral bar of its A and B in the schedule: its detail is not drawn.", zone.From, zone.To));
             return bars;
         }
 
         // A spiral detail's title, and a mark's line under it.
-        private static string SpiralTitle(List<ScheduleBar> bars, double ratio) => "SPIRAL " + BarLabels.Numbers(bars.Select(b => b.Mark)) + new Paper(ratio).Scale;
+        private static string SpiralTitle(List<BarPlacement> bars, double ratio) => "SPIRAL " + BarLabels.Numbers(bars.Select(b => b.Mark)) + new Paper(ratio).Scale;
 
-        private static string SpiralLine(PileTypeSchedule type, ScheduleBar bar)
-            => BarLabels.Of(bar.Mark, bar.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar.Bar, type.ShapeReference), bar.Length);
+        private static string SpiralLine(PileTypeSchedule type, BarPlacement bar)
+            => BarLabels.Of(bar.Mark, bar.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar.Bar.Bar, type.ShapeReference), bar.Bar.Length);
 
         // s2:738: from the detail's top to 2 mm over the line after its last label, its turns at the scale.
         private static double SpiralHeight(PileTypeSchedule type, DetailItem item, double ratio)
         {
             CageZone zone = ZoneOf(type, (SpiralZoneRow)item.Zone);
-            List<ScheduleBar> bars = Spirals(type, (SpiralZoneRow)item.Zone);
-            double p = bars[0].B.Value / ratio;
-            int rows = bars.Count + Turns(type, zone, ratio).Length;
+            List<BarPlacement> bars = Spirals(type, (SpiralZoneRow)item.Zone);
+            double p = bars[0].Bar.B.Value / ratio;
+            int rows = bars.Count + Turns(type, bars, ratio).Length;
             return BodyTopMm + Splice(zone, bars[0], ratio) + item.HalfTurns * p / 2 + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
         }
 
-        // The extra turns' words, on two lines where the details' box is narrower than one: its edge would cut them.
-        private static string[] Turns(PileTypeSchedule type, CageZone zone, double ratio)
-            => SpiralWinding.DetailLines(zone, SectionUnits.DetailsWidth(type, ratio));
+        // Measure and draw the same wrapped notes in the spiral's own column.
+        private static string[] Turns(PileTypeSchedule type, IReadOnlyList<BarPlacement> bars, double ratio)
+            => SpiralWinding.DetailLines(type, bars, SectionUnits.DetailsWidth(type, ratio));
 
         private static CageZone ZoneOf(PileTypeSchedule type, SpiralZoneRow zone) => type.Zones.First(z => z.Table == PileTables.Spiral && z.Row == zone.Row);
 
         // How far right of the detail's left a helix narrower than its A's words stands, mm of paper, so that they start there (#1978).
-        private static double SpiralShift(ScheduleBar bar, double ratio)
-            => Math.Max(0, (DetailParts.Width(AWords(bar)) - bar.A.Value / ratio) / 2);
+        private static double SpiralShift(BarPlacement bar, double ratio)
+            => Math.Max(0, (DetailParts.Width(AWords(bar)) - bar.Bar.A.Value / ratio) / 2);
 
-        private static string AWords(ScheduleBar bar) => "A = " + Thousands(bar.A.Value);
+        private static string AWords(BarPlacement bar) => "A = " + Thousands(bar.Bar.A.Value);
 
         // The row the splice's words take over the turns, mm: none for a zone made in one piece.
-        private static double Splice(CageZone zone, ScheduleBar bar, double ratio)
+        private static double Splice(CageZone zone, BarPlacement bar, double ratio)
             => zone.SpiralLap.HasValue ? SpliceRowMm - SpliceWordsMm + SpliceWords(bar, ratio) : 0;
 
         // How far over the turns' top the splice's words stand, mm: more where a thick bar's second piece would run into them.
-        private static double SpliceWords(ScheduleBar bar, double ratio)
+        private static double SpliceWords(BarPlacement bar, double ratio)
         {
-            double half = Math.Asin(Math.Min(1, SpliceWordsHalfMm / (bar.A.Value / ratio / 2)));
-            return Math.Max(SpliceWordsMm, (SpliceApart + 0.5) * bar.Bar / ratio - bar.B.Value / ratio / 2 * (0.5 - half / Math.PI) + SpliceClearMm);
+            double half = Math.Asin(Math.Min(1, SpliceWordsHalfMm / (bar.Bar.A.Value / ratio / 2)));
+            return Math.Max(SpliceWordsMm, (SpliceApart + 0.5) * bar.Bar.Bar / ratio - bar.Bar.B.Value / ratio / 2 * (0.5 - half / Math.PI) + SpliceClearMm);
         }
 
         private static double DrawSpiral(PileTypeSchedule type, DetailItem item, Paper paper, double top, EntityRef pile,
                                          List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
         {
             var zone = (SpiralZoneRow)item.Zone;
-            List<ScheduleBar> bars = Spirals(type, zone);
+            List<BarPlacement> bars = Spirals(type, zone);
             CageZone scheduled = ZoneOf(type, zone);
-            double a = bars[0].A.Value, b = bars[0].B.Value, d = bars[0].Bar;
+            double a = bars[0].Bar.A.Value, b = bars[0].Bar.B.Value, d = bars[0].Bar.Bar;
             double w = a / paper.Ratio, p = b / paper.Ratio;                                // mm of paper
             double left = SpiralShift(bars[0], paper.Ratio), right = left + w, middle = left + w / 2;
             double bodyTop = top - BodyTopMm - Splice(scheduled, bars[0], paper.Ratio), foot = bodyTop - item.HalfTurns * p / 2;
@@ -315,7 +337,7 @@ namespace mbi.rebarx.ui.drawing
 
             // s2:730-732, decision 4: one label a bar.
             double y = foot - ADownMm - LabelsUnderAMm;
-            foreach (ScheduleBar bar in bars)
+            foreach (BarPlacement bar in bars)
             {
                 texts.Add(new Label(new EntityRef(PileEntities.Bar, bar.Mark), paper.P(0, y), SpiralLine(type, bar), TextMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
@@ -323,7 +345,7 @@ namespace mbi.rebarx.ui.drawing
             }
 
             // s2:733-738: the extra turns at the spiral's ends, where this zone has one (#1374).
-            foreach (string extra in Turns(type, scheduled, paper.Ratio))
+            foreach (string extra in Turns(type, bars, paper.Ratio))
             {
                 texts.Add(new Label(pile, paper.P(0, y), extra, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 y -= LabelStepMm;
@@ -381,9 +403,9 @@ namespace mbi.rebarx.ui.drawing
                 words = rings.Select(b => RingLine(type, b, Alike(rings))).Concat(new[] { LapNote(ring) ?? "" })
                              .Select(line => RingWidth(line, TextMm)).Concat(new[] { words, RingWidth(RingTitle(rings, ratio), TitleMm) }).Max();
             }
-            foreach (List<ScheduleBar> bars in type.SpiralZones.Select(z => PileSections.SpiralBars(type, z).ToList()).Where(bars => bars.Count > 0))
+            foreach (List<BarPlacement> bars in type.SpiralZones.Select(z => PileSections.SpiralBars(type, z).ToList()).Where(bars => bars.Count > 0))
             {
-                if (bars[0].A.HasValue) body = Math.Max(body, SpiralShift(bars[0], ratio) + bars[0].A.Value / ratio);
+                if (bars[0].Bar.A.HasValue) body = Math.Max(body, SpiralShift(bars[0], ratio) + bars[0].Bar.A.Value / ratio);
                 words = bars.Select(b => DetailParts.Width(SpiralLine(type, b)))
                             .Concat(new[] { words, DetailParts.Width(SpiralTitle(bars, ratio)) * TitleMm / TextMm }).Max();
             }
@@ -493,10 +515,13 @@ namespace mbi.rebarx.ui.drawing
         // The details' paper at their scale, 1:Ratio: a millimetre of paper is Mm of the scene's metres.
         private readonly struct Paper
         {
-            internal Paper(double ratio)
+            private readonly double _left;
+
+            internal Paper(double ratio, double left = 0)
             {
                 Ratio = ratio;
                 Mm = ratio / 1000;
+                _left = left;
             }
 
             internal double Ratio { get; }
@@ -506,8 +531,8 @@ namespace mbi.rebarx.ui.drawing
             // s2:714, s2:746: the title's scale, three spaces after its marks: the scale the details are drawn at.
             internal string Scale => "   " + SectionUnits.Scale(Ratio);
 
-            // A point given in mm of paper, in the scene's metres.
-            internal Point2 P(double x, double y) => new Point2(x * Mm, y * Mm);
+            // A point given in mm of paper from its column's left, in the scene's metres.
+            internal Point2 P(double x, double y) => new Point2((_left + x) * Mm, y * Mm);
         }
     }
 }

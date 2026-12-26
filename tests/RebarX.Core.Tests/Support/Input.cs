@@ -18,7 +18,7 @@ namespace RebarX.Core.Tests.Support
     internal sealed class Input
     {
         public PilePreferences Preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005,
-                                                                   maxLiftedCageLength: AnyCage);
+                                                                   maxLiftedCageLength: AnyCage, bottomCover: 75);
 
         /// <summary>A crane that lifts every cage: the longest RebarX takes.</summary>
         public const double AnyCage = PileTables.MaxCageLength;
@@ -36,9 +36,19 @@ namespace RebarX.Core.Tests.Support
 
         public List<PileRow> Piles = new List<PileRow>
         {
-            new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5),
-            new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5),
+            // Their toes are 75 below the 12 m cage, so its last ring and turn stand at its end; HeadRuleTests holds the rule (#1561).
+            new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.575),
+            new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.575),
         };
+
+        /// <summary>The same with its cage on the toe and no bottom cover, for the tests of levels and lengths: its last ring and turn rise 75, Z-06 (#1561).</summary>
+        public static Input OnItsToe()
+        {
+            var input = new Input { Preferences = new PilePreferences(12000, 40, 60, 40, 100, barShapeReference: BarShapeReference.Bs8666Of2005, maxLiftedCageLength: AnyCage) };
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5);
+            return input;
+        }
 
         /// <summary>The pile caps table (#788): none, so no pile stands under a cap.</summary>
         public List<PileCapRow> Caps = new List<PileCapRow>();
@@ -70,7 +80,7 @@ namespace RebarX.Core.Tests.Support
             return new PilePreferences(stock, lapLong, lapSpiral, lapRing, minimum, pastSize, addedStart, lapSpacing,
                                     rings, endTurns, roundAsCode, shapes, keyPlan, projection: projection, embedment: embedment,
                                     barsPastZoneChange: pastChange, barsPastZoneChangeLength: pastChangeLength,
-                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted);
+                                    bundleLapStagger: stagger, steelGrade: steel, concreteGrade: concrete, maxLiftedCageLength: lifted, bottomCover: 75);
         }
 
         /// <summary>P1's longitudinal zones, each (from, to, count, bar), in place of the one full-length zone.</summary>
@@ -124,7 +134,8 @@ namespace RebarX.Core.Tests.Support
         public static void BuiltAs(PileSchedule expected, PileSchedule schedule, string rule = null)
         {
             string Bar(ScheduleBar b) => string.Join(" | ", b.Mark, b.Role, b.ShapeCode, b.ShapeReference, b.Bar, b.Length, b.PerPile,
-                                                     b.Total, b.A, b.B, b.C, b.From, b.To);
+                                                     b.Total, b.A, b.B, b.C);
+            string Place(BarPlacement p) => string.Join(" | ", p.Mark, p.PerPile, p.From, p.To, p.Run, p.Table, p.Row);
             string Text(Issue i) => i.RuleId + " " + i.Severity + " {" + string.Join(", ", i.Data.Select(d => d.Key + "=" + d.Value)) + "}";
             IEnumerable<string> Others(PileSchedule s) =>
                 s.Issues.Where(i => i.RuleId != PileRules.ValueImpossible && i.RuleId != rule).Select(Text);
@@ -132,6 +143,7 @@ namespace RebarX.Core.Tests.Support
             Assert.Equal(expected.Types.Select(t => t.Mark), schedule.Types.Select(t => t.Mark));
             Assert.All(expected.Types, t => Assert.NotEmpty(t.Bars));
             Assert.Equal(expected.Types.SelectMany(t => t.Bars).Select(Bar), schedule.Types.SelectMany(t => t.Bars).Select(Bar));
+            Assert.Equal(expected.Types.SelectMany(t => t.Placements).Select(Place), schedule.Types.SelectMany(t => t.Placements).Select(Place));
             Assert.Equal(Others(expected), Others(schedule));
         }
 
@@ -202,7 +214,11 @@ namespace RebarX.Core.Tests.Support
                 bool helix = spiral && !type.IsBlocked(BarRole.Spiral);
                 Assert.True(helix == zone.Turns.HasValue && helix == zone.SpiralLength.HasValue,
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
-                bool wound = row.To > PilePreferences.FirstTransverseBelowHead + BarCutting.Tolerance;
+                // Z-06 gives the lowest level a turn may stand at, where the cage goes below it (#1561).
+                Issue end = schedule.Issues.FirstOrDefault(x => x.RuleId == PileRules.TransverseAboveToe && x.Data["type"] == type.Mark);
+                bool wound = row.To > PilePreferences.FirstTransverseBelowHead + BarCutting.Tolerance
+                             && (end == null || rows.Any(r => r.Table == PileTables.Spiral && r.Zone.To > type.Row.CageLength + BarCutting.Tolerance)     // made as typed
+                                 || row.From < double.Parse(end.Data["last"], CultureInfo.InvariantCulture) - BarCutting.Tolerance);
                 Assert.True(!helix || (wound ? zone.Turns.Value > 0 && zone.SpiralLength.Value > 0
                                              : zone.Turns.Value == 0 && zone.SpiralLength.Value == 0 && zone.Marks.Count == 0),
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
@@ -258,6 +274,9 @@ namespace RebarX.Core.Tests.Support
         {
             return type.Bars.Where(b => b.Role == role);
         }
+
+        /// <summary>Where the type's bars of a role stand (#1459).</summary>
+        public static IEnumerable<BarPlacement> Placed(PileTypeSchedule type, BarRole role) => type.Placements.Where(p => p.Role == role);
 
         public static void Blocks(Issue issue, params (OutputKind Kind, string Subject)[] keys)
         {

@@ -1,0 +1,4 @@
+/* The muted fill disappears into the table in a Windows contrast theme. */
+:root[data-theme="contrast"] {
+  --loading-edge: 1px solid GrayText;
+}

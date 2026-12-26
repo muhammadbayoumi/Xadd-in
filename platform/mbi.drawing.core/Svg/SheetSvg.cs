@@ -69,7 +69,7 @@ namespace mbi.platform.drawing.svg
         // upper edge, so a paper height is written as that edge's without it, a curve's control points and a rectangle's
         // far edge too. A path is gathered as the text of a d attribute until it is painted, a stroke, a fill or a clip,
         // and is begun again after.
-        internal sealed class Page : IPaperPage
+        internal sealed class Page : IScenePage
         {
             private readonly StringBuilder text = new StringBuilder();
             private readonly StringBuilder path = new StringBuilder();
@@ -83,20 +83,22 @@ namespace mbi.platform.drawing.svg
             private bool butt;
             private int groups, clips;
 
-            // What the shapes drawn now stand for, until the walk names the next.
+            // What the shapes drawn now stand for, until the walk names the next, and their layer's priority for a press.
             private EntityRef entity;
+            private int priority;
 
             // Each save's state, in its order, for the restore that matches it.
             private readonly Stack<(string StrokeRole, string FillRole, double Width, string Dashes, bool Butt, double Opacity, int Groups)> saved
                 = new Stack<(string, string, double, string, bool, double, int)>();
 
-            // The rectangle the drawing falls in, and the start of the ids its clips take: null for a drawing with none.
-            public Page(Bounds paper, string prefix)
+            // The rectangle the drawing falls in, and the start of the ids its clips take: null for a drawing with none. `most`
+            // is how far a scene on its own zooms in, in CSS pixels a user unit; null for a sheet.
+            public Page(Bounds paper, string prefix, double? most = null)
             {
                 this.paper = paper;
                 this.prefix = prefix;
                 text.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"").Append(Number(paper.MinX)).Append(" 0 ")
-                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
+                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append(Most(most)).Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
                     .Append(Family).Append("\">");
             }
 
@@ -200,7 +202,7 @@ namespace mbi.platform.drawing.svg
             {
                 string start = Number(x) + " " + Number(FromTop(y));
                 text.Append("<text");
-                if (!entity.IsEmpty) text.Append(" data-entity=\"").Append(Escape(entity.ToString())).Append('"');
+                Named();
                 text.Append(" fill=\"").Append(Colour(fillRole)).Append('"');
                 Alpha();
                 text.Append(" x=\"").Append(Number(x)).Append("\" y=\"").Append(Number(FromTop(y))).Append("\" font-size=\"")
@@ -219,9 +221,20 @@ namespace mbi.platform.drawing.svg
 
             // A label or a marker that keeps its size: a group with its anchor, which the page scales about it (SceneSvg).
             public void StartFixedSize(double x, double y)
-                => text.Append("<g data-anchor=\"").Append(Number(x)).Append(' ').Append(Number(FromTop(y))).Append("\">");
+                => StartFixedSize(x, y, null);
+
+            public void StartFixedSize(double x, double y, string shortText)
+            {
+                text.Append("<g data-anchor=\"").Append(Number(x)).Append(' ').Append(Number(FromTop(y))).Append('"');
+                if (shortText != null) text.Append(" data-short=\"").Append(Escape(shortText)).Append('"');
+                text.Append('>');
+            }
 
             public void EndFixedSize() => text.Append("</g>");
+
+            public void HitPriority(int priority) => this.priority = priority;
+
+            private static string Most(double? most) => most == null ? "" : "\" data-most=\"" + Number(most.Value);
 
             // A paper height as the SVG writes it: from the rectangle's upper edge.
             private double FromTop(double y) => paper.MaxY - y;
@@ -231,7 +244,16 @@ namespace mbi.platform.drawing.svg
             private void Start()
             {
                 text.Append("<path");
-                if (!entity.IsEmpty) text.Append(" data-entity=\"").Append(Escape(entity.ToString())).Append('"');
+                Named();
+            }
+
+            // What a path or a text stands for, where it is something, and its layer's priority, where it is not 0. What stands
+            // for nothing is never pressed, so its priority is not written.
+            private void Named()
+            {
+                if (entity.IsEmpty) return;
+                text.Append(" data-entity=\"").Append(Escape(entity.ToString())).Append('"');
+                if (priority != 0) text.Append(" data-hit=\"").Append(priority.ToString(CultureInfo.InvariantCulture)).Append('"');
             }
 
             // How opaque a fill is, where it is not fully: a number from 0 to 1.

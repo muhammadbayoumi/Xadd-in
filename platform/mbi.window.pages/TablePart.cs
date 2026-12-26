@@ -31,6 +31,7 @@ namespace mbi.window.pages
             AfterDelete = from.AfterDelete;
             RefusalWords = from.RefusalWords;
             FaultsInFindings = from.FaultsInFindings;
+            AddCopiesLast = from.AddCopiesLast;
         }
 
         /// <summary>The table's columns.</summary>
@@ -75,6 +76,23 @@ namespace mbi.window.pages
         /// <summary>Whether a row's own faults come with the project's findings, so that a cell carries one note and not two.</summary>
         public bool FaultsInFindings { get; private set; }
 
+        /// <summary>Whether the Add button starts a row with the last one's values (<see cref="AddedRow"/>). The empty last line never does.</summary>
+        public bool AddCopiesLast { get; private set; }
+
+        /// <summary>
+        /// The values a row added by the Add button starts with, by header: all that the last one holds but its key, which the
+        /// user types, and an error, which is no value to copy. None where the part does not copy, or there is no last row.
+        /// </summary>
+        /// <param name="last">The last row shown that holds a value, or null for none.</param>
+        public IReadOnlyDictionary<string, CellValue> AddedRow(IReadOnlyDictionary<string, CellValue> last)
+        {
+            var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+            if (!AddCopiesLast || last == null) return values;
+            foreach (ColumnSpec column in Schema.Columns.Where(c => !Schema.KeyHeaders.Contains(c.Header, TableHeaders.Comparer)))
+                if (last.TryGetValue(column.Header, out CellValue value) && !value.IsBlank && value.Kind != CellKind.Error) values[column.Header] = value;
+            return values;
+        }
+
         /// <summary>The same part with words over the table.</summary>
         public TablePart WithCaption(string caption) => With(p => p.Caption = caption);
 
@@ -85,11 +103,16 @@ namespace mbi.window.pages
         public TablePart WithWords(TablePartWords words) => With(p => p.Words = words);
 
         /// <summary>The same part with columns the product works out.</summary>
-        /// <exception cref="ArgumentException">The table has no such column for one to follow.</exception>
+        /// <exception cref="ArgumentException">The table has no such column for one to follow, or a column has the header already: a window finds a column by it.</exception>
         public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p =>
         {
             p.Derived = PageData.Copy(derived, nameof(derived));
-            foreach (DerivedColumn column in p.Derived) p.Need(column.After, nameof(derived));
+            var headers = new HashSet<string>(p.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer);
+            foreach (DerivedColumn column in p.Derived)
+            {
+                p.Need(column.After, nameof(derived));
+                if (!headers.Add(TableHeaders.Normalize(column.Header))) throw new ArgumentException(p.Schema.DefaultName + " already has a column " + column.Header + ".", nameof(derived));
+            }
         });
 
         /// <summary>The same part with what its blank cells show.</summary>
@@ -133,6 +156,9 @@ namespace mbi.window.pages
         /// <summary>The same part, leaving a row's own faults to the project's findings.</summary>
         public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
 
+        /// <summary>The same part, whose Add button starts a row with the last one's values but its key.</summary>
+        public TablePart WithAddCopyingLast() => With(p => p.AddCopiesLast = true);
+
         // Refused as the part is made, not once a window draws it; the header as the table names it.
         internal string Need(string header, string name)
         {
@@ -155,7 +181,7 @@ namespace mbi.window.pages
         /// <param name="add">The button that adds a row, such as "Add pile type".</param>
         /// <param name="newRow">What the empty last row says, such as "New pile type".</param>
         /// <param name="empty">What the table says while it has no row, or none that is shown.</param>
-        /// <param name="rowMarks">Whether each row carries its number at its left.</param>
+        /// <param name="rowMarks">Whether a narrow column stands at the left of the rows, with the new row's star. It holds no number (#1887).</param>
         /// <exception cref="ArgumentException">A word is blank.</exception>
         public TablePartWords(string add, string newRow, string empty, bool rowMarks = false)
         {
@@ -174,7 +200,7 @@ namespace mbi.window.pages
         /// <summary>What the table says while it shows no row.</summary>
         public string Empty { get; }
 
-        /// <summary>Whether each row carries its number at its left.</summary>
+        /// <summary>Whether a narrow column stands at the left of the rows, with the new row's star. It holds no number (#1887).</summary>
         public bool RowMarks { get; }
 
         private static string Need(string text, string name)
