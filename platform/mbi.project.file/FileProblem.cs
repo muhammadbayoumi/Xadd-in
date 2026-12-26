@@ -73,9 +73,9 @@ namespace mbi.project.file
         {
             int code = error.HResult & 0xFFFF;
             if (error is PathTooLongException || (error is DirectoryNotFoundException && path.Length > LongestPath)) return FileProblem.PathTooLong;
-            if (error is UnauthorizedAccessException) return IsReadOnly(path, disk) ? FileProblem.ReadOnlyFile : FileProblem.NotAllowed;
+            if (error is UnauthorizedAccessException) return Asked(() => disk.IsReadOnly(path)) ? FileProblem.ReadOnlyFile : FileProblem.NotAllowed;
             if (error is FileNotFoundException) return FileProblem.FileGone;
-            if (error is DirectoryNotFoundException) return FileProblem.FolderGone;
+            if (error is DirectoryNotFoundException) return Asked(() => disk.HasRoot(path)) ? FileProblem.FolderGone : FileProblem.DriveGone;
             if (HeldCodes.Contains(code)) return FileProblem.Held;
             if (ThereCodes.Contains(code)) return FileProblem.AlreadyThere;
             if (FullCodes.Contains(code)) return FileProblem.DiskFull;
@@ -84,7 +84,12 @@ namespace mbi.project.file
         }
 
         /// <summary>The reason in words for the user, and what to do about it.</summary>
-        internal static string Said(FileProblem problem, string path, bool saving, Exception error)
+        /// <param name="problem">What went wrong.</param>
+        /// <param name="path">The project's file.</param>
+        /// <param name="saving">Whether it was being saved, and not opened.</param>
+        /// <param name="error">What Windows said, or null.</param>
+        /// <param name="besideIt">Whether the save had written in the file's folder already, so that only the file itself is closed to it.</param>
+        internal static string Said(FileProblem problem, string path, bool saving, Exception error, bool besideIt = false)
         {
             string file = "'" + Path.GetFileName(path) + "'", again = saving ? "save again" : "open it again";
             switch (problem)
@@ -92,17 +97,18 @@ namespace mbi.project.file
                 case FileProblem.Held:
                     return file + " is open in another program, such as Excel. Close it there, then " + again + ".";
                 case FileProblem.AlreadyThere:
-                    return "A file named " + file + " is there already.";
+                    return "A file named " + file + " is there already. Choose another name, or say that it may go.";
                 case FileProblem.ReadOnlyFile:
                     return file + " is marked read-only. Save the project under another name, or take the mark off in the file's properties.";
                 case FileProblem.NotAllowed:
+                    if (saving && besideIt) return "You may not change " + file + ". Save the project under another name.";
                     return saving ? "You may not write in the folder of " + file + ". Save the project in another folder." : "You may not read " + file + ". Ask whoever owns it.";
                 case FileProblem.FileGone:
-                    return file + " is not there any more. It was moved, renamed or deleted.";
+                    return file + " is not there any more. It was moved, renamed or deleted." + (saving ? " Save again to write it anew." : "");
                 case FileProblem.FolderGone:
                     return "The folder of " + file + " is not there any more." + (saving ? " Save the project in another folder." : "");
                 case FileProblem.PathTooLong:
-                    return "The path of " + file + " has " + path.Length + " letters, which is more than Windows takes. " +
+                    return "The path of " + file + " is longer than Windows takes. " +
                            (saving ? "Save the project under a shorter name, or in a folder nearer the top." : "Move the file to a folder nearer the top.");
                 case FileProblem.DriveGone:
                     return "The drive or the network place that holds " + file + " does not answer. Check the connection, then " + again + ".";
@@ -115,11 +121,12 @@ namespace mbi.project.file
             }
         }
 
-        private static bool IsReadOnly(string path, IProjectDisk disk)
+        // What the disk answers, or no where it cannot.
+        private static bool Asked(Func<bool> question)
         {
             try
             {
-                return disk.IsReadOnly(path);
+                return question();
             }
             catch (Exception error) when (IsOfTheDisk(error))
             {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
 
@@ -86,6 +87,10 @@ namespace mbi.project.file
         private readonly ProjectFileFormat _format;
         private readonly IProjectDisk _disk;
         private readonly Writer _write;
+        private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
+
+        // The bytes this store last put in a project's place, or tried to.
+        private string _written;
 
         /// <summary>Opens and saves a product's files.</summary>
         /// <param name="format">What the product says of its file.</param>
@@ -126,7 +131,22 @@ namespace mbi.project.file
         {
             CheckPath(path);
             if (content == null) throw new ArgumentNullException(nameof(content));
-            if (version?.Content.ReadOnlyReason != null) return Not(FileProblem.NewerVersion, version.Content.ReadOnlyReason + " Save the project under another name.");
+
+            // One save at a time: a later one never overtakes one that waits for a held file.
+            await _one.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await SaveOne(path, content, version, over).ConfigureAwait(false);
+            }
+            finally
+            {
+                _one.Release();
+            }
+        }
+
+        private async Task<ProjectFileSaved> SaveOne(string path, ProjectFileContent content, FileVersion version, bool over)
+        {
+            if (version?.Content.ReadOnlyReason != null) return Not(FileProblem.NewerVersion, version.Content.ReadOnlyReason + UnderAnotherName);
             string refusal = ProjectFileWriter.Refusal(_format, content);
             if (refusal != null) return Not(FileProblem.Content, refusal);
 
@@ -138,54 +158,134 @@ namespace mbi.project.file
             var saved = new FileVersion(HashOf(bytes), written);
 
             // The file that is there now is the one the project knows, or nothing goes over it.
-            bool there = false;
-            ProjectFileSaved stop = null;
-            Exception error = await Try(() =>
-            {
-                there = _disk.Exists(path);
-                if (there) stop = Stop(path, version, over);
-            }, path).ConfigureAwait(false);
-            if (error != null) return Failed(error, path, null);
-            if (stop != null) return stop;
+            var old = new OldFile();
+            Exception error = await Try(() => Look(path, version, over, saved.Hash, old), path).ConfigureAwait(false);
+            if (error != null) return Failed(error, path, false, null, null);
+            if (old.Stop != null) return old.Stop;
+            if (old.IsSaved) return new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, null);
 
-            string folder = Path.GetDirectoryName(path), own = Path.Combine(folder, "~" + Guid.NewGuid().ToString("N").Substring(0, 8)), file = own + ".new.tmp", backup = own + ".old.tmp";
-            // Once: no other program knows this file's name, so none can hold it.
-            error = await Try(() => _disk.WriteNew(file, bytes), path, 0).ConfigureAwait(false);
-            if (error != null)
+            // Beside it, under a name of its own.
+            string file;
+            for (int i = 0; ; i++)
             {
-                await Clear(file).ConfigureAwait(false);
-                return Failed(error, path, null);
+                bool made = false;
+                file = OwnName(path);
+
+                // Once: no other program knows this name, so none can hold the file.
+                error = await Try(() => _disk.WriteNew(file, bytes, () => made = true), path, 0).ConfigureAwait(false);
+                if (error == null) break;
+                if (made) return Failed(error, path, false, await Clear(file).ConfigureAwait(false) ? null : file, null);
+                if (i == 20 || DiskErrors.Meaning(error, path, _disk) != FileProblem.AlreadyThere) return Failed(error, path, false, null, null);
             }
+            string backup = OwnName(path);
+            for (int i = 0; i < 100 && (backup == file || _disk.Exists(backup)); i++) backup = OwnName(path);
 
+            // In its place. While it waits for a program that holds the old file, that program may save it, so it is looked at again each time.
+            _written = saved.Hash;
+            bool asked = false;
             error = await Try(() =>
             {
-                if (there) _disk.Replace(file, path, backup);
+                Look(path, version, over, saved.Hash, old);
+                if (old.Stop != null || old.IsSaved) return;
+                asked |= old.There;
+                if (old.There) _disk.Replace(file, path, backup);
                 else _disk.Move(file, path);
             }, path).ConfigureAwait(false);
+            if (error == null && old.Stop != null)
+                return new ProjectFileSaved(old.Stop.Problem, old.Stop.Reason, null, null, await Clear(file).ConfigureAwait(false) ? null : file);
             if (error == null || Holds(path, saved.Hash))
-                return new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, there && !await Clear(backup).ConfigureAwait(false) ? backup : null);
+            {
+                string left = await Clear(file).ConfigureAwait(false) ? null : file;
+                return asked ? await SetAside(path, file, backup, old, saved, resultsReason, left).ConfigureAwait(false)
+                    : new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, left);
+            }
 
-            // It failed. The file that was there comes first: where Windows had taken it away already, it is put back. Only a disk that shows it
-            // loses the new one; a drive that went away shows nothing, and then nothing is deleted.
-            if (there && !_disk.Exists(path) && _disk.Exists(backup)) await Try(() => _disk.Move(backup, path), path).ConfigureAwait(false);
-            if (there && _disk.Exists(path)) return Failed(error, path, await Clear(file).ConfigureAwait(false) ? null : file);
-            if (!there && !_disk.Exists(file)) return Failed(error, path, null);
-            return Failed(error, path, file);
+            // It failed. The file that was there comes first: where Windows had taken it away already, it is put back. Only a disk that shows a file
+            // in the project's place loses the new one; a drive that went away shows nothing, and then nothing is deleted.
+            if (asked && !_disk.Exists(path) && _disk.Exists(backup)) await Try(() => _disk.Move(backup, path), path).ConfigureAwait(false);
+            if (_disk.Exists(path)) return Failed(error, path, true, await Clear(file).ConfigureAwait(false) ? null : file, asked && _disk.Exists(backup) ? backup : null);
+            bool shown = _disk.Exists(file);
+            return Failed(error, path, true, file, asked && (!shown || _disk.Exists(backup)) ? backup : null, shown);
         }
 
-        // Why the file that is there may not go, or null.
-        private ProjectFileSaved Stop(string path, FileVersion version, bool over)
+        // The old file, which now has the backup's name, goes; but not before it is seen to be the one that was looked at. Another program can have
+        // saved in the moment between, and then what it saved is put back.
+        private async Task<ProjectFileSaved> SetAside(string path, string file, string backup, OldFile old, FileVersion saved, string resultsReason, string left)
         {
-            string name = "'" + Path.GetFileName(path) + "'";
-            if (version == null) return over ? null : Not(FileProblem.AlreadyThere, DiskErrors.Said(FileProblem.AlreadyThere, path, true, null));
-            byte[] now = _disk.Read(path, ProjectFileReader.MostBytes);
-            if (now != null && HashOf(now) == version.Hash) return null;
+            byte[] aside = null;
+            Exception error = await Try(() => aside = _disk.Read(backup, ProjectFileReader.MostBytes), backup).ConfigureAwait(false);
+            if (error != null) return new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, backup);
+            if ((aside == null ? null : HashOf(aside)) == old.Hash)
+                return new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, await Clear(backup).ConfigureAwait(false) ? left : backup);
 
-            // Excel writes other bytes each time, also when nothing was changed. What counts is what they hold.
+            string name = "'" + Path.GetFileName(path) + "'";
+            error = await Try(() => _disk.Replace(backup, path, file), path).ConfigureAwait(false);
+            if (error == null || (aside != null && Holds(path, HashOf(aside))))
+                return new ProjectFileSaved(FileProblem.Changed, Changed(name), null, null, await Clear(file).ConfigureAwait(false) ? null : file);
+            return new ProjectFileSaved(FileProblem.Changed, "Another program saved " + name + " at the same moment. What it saved is kept in '" + Path.GetFileName(backup) +
+                "' in the same folder, and " + name + " holds this project.", null, null, backup);
+        }
+
+        // What stands at the project's path, as a save finds it.
+        private sealed class OldFile
+        {
+            internal bool There;
+
+            // Of its bytes; null where they are too many to be a project's.
+            internal string Hash;
+
+            // Of the bytes that were found to be ones that may go.
+            internal string Known;
+
+            // It holds the very bytes being saved.
+            internal bool IsSaved;
+
+            // Why it may not go, or null.
+            internal ProjectFileSaved Stop;
+        }
+
+        private void Look(string path, FileVersion version, bool over, string saving, OldFile old)
+        {
+            old.Stop = null;
+            old.IsSaved = false;
+            old.Hash = null;
+            old.There = _disk.Exists(path);
+            if (!old.There) return;
+            if (version == null && !over)
+            {
+                old.Stop = Not(FileProblem.AlreadyThere, DiskErrors.Said(FileProblem.AlreadyThere, path, true, null));
+                return;
+            }
+            byte[] now = _disk.Read(path, ProjectFileReader.MostBytes);
+            old.Hash = now == null ? null : HashOf(now);
+            old.IsSaved = old.Hash == saving;
+
+            // The one the project knows, one found good a moment ago, or one this store wrote itself in a save whose answer was lost.
+            if (old.IsSaved || (now != null && (old.Hash == version?.Hash || old.Hash == old.Known || old.Hash == _written))) old.Known = old.Hash;
+            if (now != null && old.Hash == old.Known) return;
+
             ProjectFileRead read = ProjectFileReader.ReadBytes(now, _format);
-            return read.Outcome == FileOutcome.Read && read.ReadOnlyReason == null && read.OpenQuestions == version.Content.OpenQuestions && read.Date1904 == version.Content.Date1904 &&
-                   read.Tables.Zip(version.Content.Tables, (a, b) => IsSame(a, b, true)).All(same => same) ? null
-                : Not(FileProblem.Changed, "Another program changed " + name + " since this project last read or saved it. Save the project under another name to keep both.");
+            if (read.ReadOnlyReason != null) old.Stop = Not(FileProblem.NewerVersion, read.ReadOnlyReason + UnderAnotherName);
+            else if (version != null && !IsSame(read, version.Content)) old.Stop = Not(FileProblem.Changed, Changed("'" + Path.GetFileName(path) + "'"));
+            else old.Known = old.Hash;
+        }
+
+        // Excel writes other bytes each time, also when nothing was changed. What counts is what they hold.
+        private static bool IsSame(ProjectFileRead read, ProjectFileRead known) =>
+            read.Outcome == FileOutcome.Read && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => IsSame(a, b, true)).All(same => same);
+
+        private const string UnderAnotherName = " Save the project under another name.";
+
+        private static string Changed(string name) => "Another program changed " + name + " since this project last read or saved it. Save the project under another name to keep both.";
+
+        // A name beside the project's file that is no longer than its own, so that a path Windows takes for the one is taken for the other. The ending
+        // keeps OneDrive from sending it anywhere.
+        private static string OwnName(string path)
+        {
+            const string Letters = "0123456789abcdefghijklmnopqrstuvwxyz";
+            byte[] random = Guid.NewGuid().ToByteArray();
+            int length = Math.Max(1, Math.Min(8, Path.GetFileName(path).Length - "~.tmp".Length));
+            return Path.Combine(Path.GetDirectoryName(path), "~" + new string(random.Take(length).Select(b => Letters[b % Letters.Length]).ToArray()) + ".tmp");
         }
 
         // A disk call, tried again for a short while where another program holds the file. The error, or null.
@@ -226,11 +326,15 @@ namespace mbi.project.file
 
         private static ProjectFileSaved Not(FileProblem problem, string reason) => new ProjectFileSaved(problem, reason, null, null, null);
 
-        private ProjectFileSaved Failed(Exception error, string path, string left)
+        // A save that failed: why, and where the project, and the file that was there, are kept meanwhile.
+        private ProjectFileSaved Failed(Exception error, string path, bool besideIt, string left, string old, bool shown = true)
         {
             FileProblem problem = DiskErrors.Meaning(error, path, _disk);
-            string reason = DiskErrors.Said(problem, path, true, error);
-            return new ProjectFileSaved(problem, left == null ? reason : reason + " Until then the project is in '" + Path.GetFileName(left) + "' in the same folder.", null, null, left);
+            string reason = DiskErrors.Said(problem, path, true, error, besideIt);
+            string kept = shown ? " is kept in '" : " may be in '";
+            if (left != null) reason += " The project" + kept + Path.GetFileName(left) + "' in the same folder.";
+            if (old != null) reason += " The file that was there" + kept + Path.GetFileName(old) + "'" + (left == null ? " in the same folder." : ".");
+            return new ProjectFileSaved(problem, reason, null, null, left);
         }
 
         // Whether a file read back is the project it was written from: every value, under the headers the writer gives, and in its row.
@@ -263,10 +367,14 @@ namespace mbi.project.file
             using (SHA256 sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(bytes));
         }
 
+        // Refused before anything is written: a name Windows does not take, or a path that would mean another folder a moment later.
         private static void CheckPath(string path)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));
-            if (string.IsNullOrEmpty(Path.GetFileName(path)) || string.IsNullOrEmpty(Path.GetDirectoryName(path))) throw new ArgumentException("A file with its whole path.", nameof(path));
+            int slash = path.LastIndexOfAny(new[] { '\\', '/' });
+            string root = path.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ? string.Empty : Path.GetPathRoot(path);
+            if (slash < 0 || slash == path.Length - 1 || path.IndexOfAny(Path.GetInvalidFileNameChars(), slash + 1) >= 0 || !(root.StartsWith(@"\\", StringComparison.Ordinal) || root.Length == 3))
+                throw new ArgumentException("A file with its whole path.", nameof(path));
         }
     }
 }

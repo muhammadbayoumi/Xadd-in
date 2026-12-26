@@ -10,14 +10,17 @@ namespace mbi.project.file
         /// <summary>Whether a file stands there. False too where the disk itself does not answer, so nothing is deleted on its word alone.</summary>
         bool Exists(string path);
 
+        /// <summary>Whether the drive or the network place of a path is there.</summary>
+        bool HasRoot(string path);
+
         /// <summary>Whether the file is marked read-only.</summary>
         bool IsReadOnly(string path);
 
         /// <summary>A file's bytes, while another program may have it open; null when it is longer than <paramref name="most"/>.</summary>
         byte[] Read(string path, int most);
 
-        /// <summary>Writes a file that is not there yet, down to the disk itself.</summary>
-        void WriteNew(string path, byte[] bytes);
+        /// <summary>Writes a file that is not there yet, down to the disk itself. <paramref name="made"/> is called once it is there, whole or not.</summary>
+        void WriteNew(string path, byte[] bytes, Action made);
 
         /// <summary>Puts a file in another's place, which goes to the backup's name.</summary>
         void Replace(string file, string over, string backup);
@@ -41,6 +44,8 @@ namespace mbi.project.file
 
         public bool Exists(string path) => File.Exists(path);
 
+        public bool HasRoot(string path) => Directory.Exists(Path.GetPathRoot(path));
+
         public bool IsReadOnly(string path) => File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
 
         // Excel lets others read a file it has open, but only one who lets it write.
@@ -57,16 +62,19 @@ namespace mbi.project.file
             }
         }
 
-        public void WriteNew(string path, byte[] bytes)
+        public void WriteNew(string path, byte[] bytes, Action made)
         {
             using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
+                made();
                 file.Write(bytes, 0, bytes.Length);
                 file.Flush(true);
             }
         }
 
-        public void Replace(string file, string over, string backup) => File.Replace(file, over, backup);
+        // Without the last word Windows asks for the right to change the new file's permissions, which a company's folder often withholds, and
+        // refuses a save that it can do (measured by #2044's code reviewer).
+        public void Replace(string file, string over, string backup) => File.Replace(file, over, backup, ignoreMetadataErrors: true);
 
         public void Move(string file, string to) => File.Move(file, to);
 
