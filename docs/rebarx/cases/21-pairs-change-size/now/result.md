@@ -1,31 +1,6 @@
-# 21-pairs-change-size: printed by RebarX at `5905c431 + changes`
+# 21-pairs-change-size: printed by RebarX at `5e719e24`
 
-**Against expected.json: 24 differences**
-
-- findings: expected ['K-04', 'K-06', 'S-01', 'Z-03'], got ['K-04', 'K-11', 'K-14', 'K-15', 'S-01', 'S-01', 'Z-03']
-- TP1-01 No. in each: expected 39, got 52
-- TP1-01 Total no.: expected 156, got 208
-- TP1-02 No. in each: expected 13, got 26
-- TP1-02 Total no.: expected 52, got 104
-- TP1-03 Type and size: expected H32, got H25
-- TP1-03 No. in each: expected 13, got 26
-- TP1-03 Total no.: expected 52, got 104
-- TP1-03 Length: expected 10175, got 4000
-- TP1-04 Type and size: expected H32, got H16
-- TP1-04 No. in each: expected 13, got 15
-- TP1-04 Total no.: expected 52, got 60
-- TP1-04 Length: expected 4625, got 12000
-- TP1-04 Shape code: expected 00, got 77
-- TP1-05 Type and size: expected H25, got H16
-- TP1-05 No. in each: expected 26, got 1
-- TP1-05 Total no.: expected 104, got 4
-- TP1-05 Length: expected 4000, got 4725
-- TP1-05 Shape code: expected 00, got 77
-- TP1-06 No. in each: expected 30, got 15
-- TP1-06 Total no.: expected 120, got 60
-- TP1-06 Mass: expected 2272.8, got 1136.4
-- TP1-07 Length: expected 11100, got 7200
-- TP1-07 Mass: expected 70.1, got 45.5
+**Against expected.json: matches**
 
 ## Sheets
 

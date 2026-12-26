@@ -1,4 +1,4 @@
-# 16-bundled-bars: printed by RebarX at `5905c431 + changes`
+# 16-bundled-bars: printed by RebarX at `5e719e24`
 
 **Against expected.json: 38 differences**
 

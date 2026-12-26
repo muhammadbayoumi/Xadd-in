@@ -24,7 +24,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [18-all-in-metres](18-all-in-metres/README.md) | Case 13 with the zones typed in metres too | The bars are made, with a Warning that the cage is shorter than the pile is wide, and one that no spiral or ring is made (#1839) |
 | [19-zones-too-short](19-zones-too-short/README.md) | The main bars' zones stop 1,000 short of the cage's end | Main bars end at 8,000 mm. Z-01 reports the 1,000 mm shortfall (#1839) |
 | [20-zones-too-long](20-zones-too-long/README.md) | The main bars' zones run 1,000 past the cage's end | Main bars end at 10,000 mm. Z-01 reports the 900 mm extension below the toe (#1839) |
-| [21-pairs-change-size](21-pairs-change-size/README.md) | Main bars in pairs, H32 then H25 | Drawn with Z-03 (#1579). The 39 full-length H32 bars still have two marks (#1459) |
+| [21-pairs-change-size](21-pairs-change-size/README.md) | Main bars in pairs, H32 then H25 | Schedule right, in three cages (#1222), with Z-03 (#1579) |
 | [22-full-bars-from-bottom](22-full-bars-from-bottom/README.md) | Case 02 with the full stock bars from the bottom (#1222) | Schedule and sheet right |
 
 **Every sheet's PDF, by revision, is in [pdf/](pdf/README.md).**
