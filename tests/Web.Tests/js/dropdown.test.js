@@ -87,6 +87,37 @@ test('A held key presses nothing a second time', async () => {
   equal([isOpen(), chosen], [false, ['Auger']]);
 });
 
+test('A letter opens on the first row that begins so', async () => {
+  for (const value of ['', 'Bored', 'Barrette']) {
+    const { isOpen, current } = await openForms({ texts: ['Auger', 'Bored', 'Barrette', 'Bucket'], value });
+    await press('b');
+    equal([value, isOpen(), current()], [value, true, 'Bored']);
+  }
+});
+
+test('A held key does not type in the search', async () => {
+  for (const key of [' ', 'Enter', 'F4', 'ArrowDown']) {
+    const { isOpen, search, rows, current } = await openForms({ texts: numbered(100), value: 'P40' });
+    await press(key, { times: 4 });
+    equal([key, isOpen(), search().value, rows().length, current()], [key, true, '', 100, 'P40']);
+  }
+});
+
+test('Each key takes a row of a long list too', async () => {
+  const { button, isOpen, chosen, focus, current } = await openForms({ texts: numbered(100), value: 'P2' });
+  for (const [open, take] of [['Enter', 'F4'], [' ', 'Alt+ArrowUp'], ['ArrowUp', 'Enter'], ['Alt+ArrowDown', 'F4'], ['ArrowDown', 'Enter']]) {
+    await press(open);
+    const from = current();
+    await press('ArrowDown');
+    await press(take);
+    equal([open, take, isOpen(), chosen.at(-1), focus() === button], [open, take, false, `P${Number(from.slice(1)) + 1}`, true]);
+  }
+  await press('F4');
+  await press('ArrowUp');
+  await press('Tab');
+  equal([isOpen(), chosen.at(-1), focus().id], [false, 'P6', 'other']);
+});
+
 test('Letters go to a row of a short list', async () => {
   const { page, isOpen, current } = await openForms({ texts: ['Auger', 'Bored', 'Barrette', 'Bucket'] });
   const later = () => new Promise((resolve) => page.setTimeout(resolve, 600));
@@ -204,10 +235,25 @@ test('A press in the search keeps the list', async () => {
   await press('P');
   await click(search());
   equal([isOpen(), focus() === search()], [true, true]);
-  const at = popup.getBoundingClientRect();
-  await mouse('mousePressed', at.left + 2, at.bottom - 40, { button: 'left', clickCount: 1 });
-  await mouse('mouseReleased', at.left + 2, at.bottom - 40, { button: 'left', clickCount: 1 });
-  equal([isOpen(), focus() === search()], [true, true]);
+  const drawn = page.document.createElement('style');
+  drawn.textContent = '.list-rows { scrollbar-width: auto; scrollbar-color: auto; } .list-rows::-webkit-scrollbar { width: 14px; }';
+  page.document.head.append(drawn);
+  const list = popup.querySelector('.list-rows');
+  // Its edge, then its scrollbar until that answers.
+  for (const from of ['left', 'right']) {
+    await until(async () => {
+      const at = list.getBoundingClientRect(), x = from === 'left' ? at.left - 3 : at.right - 7;
+      for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, x, at.bottom - 20, { button: 'left', clickCount: 1 });
+      return from === 'left' || list.scrollTop > 0;
+    });
+    equal([from, isOpen(), focus() === search()], [from, true, true]);
+  }
+  // The browser may still be scrolling: a row is pressed once it stands still.
+  await until(async () => {
+    list.scrollTop = 0;
+    await new Promise((resolve) => page.setTimeout(resolve, 100));
+    return list.scrollTop === 0;
+  });
   await click(rows()[1]);
   equal([isOpen(), chosen, focus() === button], [false, ['P2'], true]);
   await press('F4');
@@ -224,13 +270,22 @@ test('The search opens upwards and stays there', async () => {
   equal([popup.dataset.side, gap()], ['over', 0]);
   await type('39');
   equal([popup.dataset.side, gap(), focus().value], ['over', 0, '39']);
+  // The words that say so have a height of their own, and it comes and goes.
+  for (const key of ['z', 'Backspace', 'Backspace', 'Backspace']) {
+    await press(key);
+    equal([key, focus().value, popup.dataset.side, gap()], [key, focus().value, 'over', 0]);
+  }
+  equal(focus().value, '');
 });
 
 test('What is off or to be read does not open', async () => {
   const { button, isOpen, search, seen, focus } = await openForms();
   for (const name of ['aria-disabled', 'aria-readonly']) {
     button.setAttribute(name, 'true');
-    for (const key of ['Enter', ' ', 'ArrowDown', 'F4', 'b']) await press(key);
+    for (const key of ['Enter', ' ', 'ArrowDown', 'F4', 'b']) {
+      await press(key);
+      equal([name, key, isOpen()], [name, key, false]);
+    }
     await click(button);
     equal([name, isOpen(), seen(search()), focus() === button], [name, false, false, true]);
     button.removeAttribute(name);
@@ -244,7 +299,18 @@ test('A screen reader is told of both', async () => {
   const rows = popup.querySelector('[role="listbox"]');
   const told = (element) => ['role', 'aria-haspopup', 'aria-expanded', 'aria-controls', 'aria-labelledby', 'aria-label'].map((name) => element.getAttribute(name));
   equal(told(button), ['combobox', 'listbox', 'false', rows.id, 'name', null]);
+  await press('F4');
   equal(told(search()), ['combobox', 'listbox', 'true', rows.id, 'name', null]);
+  await press('Escape');
+  // The page can name the button anew while the list is on it.
+  button.setAttribute('aria-label', 'Client');
+  button.removeAttribute('aria-labelledby');
+  popup.setAttribute('aria-label', 'Client');
+  await press('F4');
+  equal([told(search()).slice(4), rows.getAttribute('aria-label')], [[null, 'Client'], 'Client']);
+  await press('Escape');
+  button.setAttribute('aria-labelledby', 'name');
+  button.removeAttribute('aria-label');
   takeOff();
   equal([told(button), popup.children.length], [[null, null, null, null, 'name', null], 0]);
 });
@@ -266,6 +332,46 @@ test('Each look of the button has its plate', async () => {
   equal(seen(), [30, clear, '1px', roles.border]);
   button.setAttribute('aria-invalid', 'true');
   equal(seen()[3], roles['border-destructive']);
+});
+
+test('A value reads from its own side', async () => {
+  const { button, style } = await openForms({ value: 'قاعدة 12 (أ)' });
+  const [words, chevron] = button.children;
+  equal([style(words).direction, words.getBoundingClientRect().right <= chevron.getBoundingClientRect().left], ['rtl', true]);
+  // At the side its text begins from, as in the input box.
+  const range = words.ownerDocument.createRange();
+  range.selectNodeContents(words);
+  equal(Math.round(range.getBoundingClientRect().right), Math.round(words.getBoundingClientRect().right));
+});
+
+test('Every kind shows its states in every look', async () => {
+  for (const look of ['clay.light', 'clay.dark', 'supabase.light', 'supabase.dark', 'contrast']) {
+    const { page, button, style } = await openForms({ value: 'Bored', look });
+    const probe = page.document.createElement('i');
+    probe.style.color = 'HighlightText';
+    page.document.body.append(probe);
+    const contrast = look === 'contrast', on = contrast ? style(probe).color : roles.foreground, at = button.getBoundingClientRect();
+    const wrong = style(button).getPropertyValue('--input-wrong-edge') === '' ? roles['border-destructive'] : contrast ? null : roles['destructive-600'];
+    for (const kind of ['', 'quiet', 'plain']) {
+      if (kind) button.dataset.kind = kind;
+      // The keyboard's ring, at rest and under the pointer.
+      await press('Shift+Tab');
+      await press('Tab');
+      if (page.document.activeElement !== button) button.focus({ focusVisible: true });
+      equal([look, kind, style(button).outlineStyle, style(button).outlineColor], [look, kind, 'solid', roles.ring]);
+      await mouse('mouseMoved', at.left + 20, at.top + 10);
+      equal([look, kind, style(button).color, `${style(button).backgroundImage} ${style(button).backgroundColor}`.includes(roles.accent)], [look, kind, on, true]);
+      // To be read: nothing lights, and the ring keeps the colour that is seen on the page.
+      button.setAttribute('aria-readonly', 'true');
+      equal([look, kind, style(button).color, style(button).backgroundColor, style(button).backgroundImage, style(button).outlineColor], [look, kind, roles.foreground, clear, 'none', roles.ring]);
+      button.removeAttribute('aria-readonly');
+      button.setAttribute('aria-invalid', 'true');
+      equal([look, kind, style(button).borderTopWidth, style(button).borderTopStyle], [look, kind, '1px', 'solid']);
+      if (wrong) equal([look, kind, style(button).borderTopColor], [look, kind, wrong]);
+      button.removeAttribute('aria-invalid');
+      await mouse('mouseMoved', 790, 590);
+    }
+  }
 });
 
 test('The box takes any text, and its chevron opens', async () => {

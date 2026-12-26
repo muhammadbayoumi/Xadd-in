@@ -17,7 +17,8 @@ const low = (text) => text.toLocaleLowerCase();
 /**
  * Puts a list on a button that shows the value: the press, the keys, and what a screen reader hears. A list of more than 8 rows
  * has a search box at its top. The function it gives takes all of it off again.
- * @param {HTMLElement} button <button class="button dropdown">, named by aria-label or aria-labelledby; its words are the value
+ * @param {HTMLElement} button <button class="button dropdown">, named by aria-label or aria-labelledby; its value stands in a
+ *   <span dir="auto">
  * @param {HTMLElement} popup an empty <div class="list">, named as the button
  * @param {object} options
  * @param {() => { texts: string[], value: string }} options.read
@@ -42,11 +43,13 @@ export function putDropDownOn(button, popup, { read, choose, words }) {
   }
 
   const filter = () => {
-    const part = low(search.value), count = list.only((text) => low(text).includes(part));
-    // Nothing typed: the list stands on its value again.
-    if (part === '') list.to(value);
+    const part = low(search.value), count = texts.filter((text) => low(text).includes(part)).length;
+    // Before the rows: the list is placed by its whole height, and these words are part of it.
     note.textContent = count === 0 ? words.none : part === '' ? '' : words.left(count);
     note.toggleAttribute('data-none', count === 0);
+    list.only((text) => low(text).includes(part));
+    // Nothing typed: the list stands on its value again.
+    if (part === '') list.to(value);
   };
 
   /** @param {string} [letter] */
@@ -62,9 +65,19 @@ export function putDropDownOn(button, popup, { read, choose, words }) {
     search.value = letter;
     note.textContent = '';
     note.removeAttribute('data-none');
+    // Copied each time: the page may have named the button anew.
+    for (const name of ['aria-label', 'aria-labelledby']) {
+      const said = button.getAttribute(name);
+      if (said === null) search.removeAttribute(name);
+      else search.setAttribute(name, said);
+    }
     if (!list.open(value, long ? search : undefined) || letter === '') return;
     if (long) filter();
-    else goTo(letter, -Infinity);
+    else {
+      // The first row that begins so, wherever the value stands.
+      list.to(-1);
+      goTo(letter, -Infinity);
+    }
   };
 
   /** Goes to the row that begins with the letters typed together. @param {string} letter @param {number} at */
@@ -86,7 +99,11 @@ export function putDropDownOn(button, popup, { read, choose, words }) {
     const inText = event.target === search;
     if (!list.isOpen()) {
       if (held || !(isLetter || ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(key)) || (altKey && key !== 'ArrowDown')) return;
-      if (!repeat) open(isLetter ? key : '');
+      if (!repeat) {
+        open(isLetter ? key : '');
+        // Held on, the key would move in the list, or type in the search box, which has the focus now.
+        if (!isLetter) ignoreHeldKey(page);
+      }
     } else if (key === 'Tab') {
       // The key goes on from the button, which has the focus again.
       take(list.current());
@@ -130,10 +147,9 @@ export function putDropDownOn(button, popup, { read, choose, words }) {
   popup.append(note);
   button.setAttribute('role', 'combobox');
   button.setAttribute('aria-haspopup', 'listbox');
-  for (const name of ['role', 'aria-haspopup', 'aria-controls', 'aria-label', 'aria-labelledby']) {
-    const said = button.getAttribute(name);
-    if (said !== null) search.setAttribute(name, said);
-  }
+  search.setAttribute('role', 'combobox');
+  search.setAttribute('aria-haspopup', 'listbox');
+  search.setAttribute('aria-controls', button.getAttribute('aria-controls') ?? '');
   search.setAttribute('aria-expanded', 'true');
   search.addEventListener('input', filter, { signal });
   button.addEventListener('keydown', onKey, { signal });

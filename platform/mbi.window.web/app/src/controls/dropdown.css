@@ -1,21 +1,28 @@
 /* The drop-down list's two forms, which dropdown.js puts a list on. Both start from another control and add only a chevron, which is
    any SVG drawn in currentColor:
-     <button class="button dropdown"><span>the value</span><svg/></button>, with the button's own kinds: none has an edge, "quiet"
+     <button class="button dropdown"><span dir="auto">the value</span><svg/></button>, with the button's own kinds: none has an edge, "quiet"
        is a filled ground for a form, and "plain" is the value and the chevron alone, at the end of a settings row. As the input box
        it takes aria-invalid="true", and aria-readonly="true"
      <label class="input dropdown-box"><input><button class="dropdown-chevron" tabindex="-1" aria-hidden="true"><svg/></button></label>
    The search box and the note of a long list stand in the list's own box. Sizes name their source.
-   A page may set what the button, the input box and the list let it set. */
+   This file comes after button.css and input.css. A page may set what the button, the input box and the list let it set. */
 .dropdown {
   justify-content: space-between;
   padding: 0 8px;                            /* as the input box */
 }
 
 .dropdown > span {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-align: start;
   text-overflow: ellipsis;
+}
+
+.dropdown[aria-readonly="true"] {
+  /* Nothing lights it up, so its ring and its words never stand on the pointer's fill. */
+  --button-on-accent: initial;
+  --button-on-accent-ring: initial;
 }
 
 .dropdown[aria-readonly="true"],
@@ -27,7 +34,7 @@
 
 .dropdown[aria-invalid="true"],
 .dropdown[aria-invalid="true"]:hover {
-  border-color: var(--input-wrong-edge, var(--color-border-destructive));
+  border: 1px solid var(--input-wrong-edge, var(--color-border-destructive)); /* the plain kind has no edge of its own */
   box-shadow: inset 0 0 0 calc(var(--input-wrong-width, 1px) - 1px) var(--input-wrong-edge, var(--color-border-destructive));
 }
 

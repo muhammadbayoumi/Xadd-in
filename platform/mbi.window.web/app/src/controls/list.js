@@ -75,8 +75,6 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
   rows.className = 'list-rows';
   rows.id = `list-${++ids}`;
   rows.setAttribute('role', 'listbox');
-  const name = popup.getAttribute('aria-label');
-  if (name !== null) rows.setAttribute('aria-label', name);
   popup.append(rows);
   popup.popover = 'manual';
   owner.setAttribute('aria-expanded', 'false');
@@ -121,6 +119,8 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
     open(index, search) {
       if (rows.children.length === 0) return false;
       if (!isOpen()) {
+        // Read each time: the page may have named it anew.
+        rows.setAttribute('aria-label', popup.getAttribute('aria-label') ?? '');
         popup.showPopover();
         place(popup, at, { gap: 0, atLeast: () => at.getBoundingClientRect().width });
         wide = popup.offsetWidth;
