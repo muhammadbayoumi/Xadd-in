@@ -79,6 +79,8 @@ namespace mbi.Tests.Web
         public async Task A_page_test_that_fails_fails_here_with_a_picture(string file, string name, string says)
         {
             string picture = Path.Combine(Browser.PictureFolder, file + " " + name + ".png");
+            // The folder is not there on a fresh copy, and File.Delete refuses a path whose folder is missing.
+            Directory.CreateDirectory(Browser.PictureFolder);
             File.Delete(picture);
 
             FailException failure = await Assert.ThrowsAsync<FailException>(() => _browser.Run(file, name));

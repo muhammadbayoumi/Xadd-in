@@ -41,5 +41,6 @@ test('It does not await a key', async () => {
   press('a');
 });
 test('It awaits until too late', () => {
-  (async () => { await null; await until(() => false); })();
+  // The helper waits first, so its until starts only after the runner's first look.
+  (async () => { await new Promise((resolve) => setTimeout(resolve, 1)); await until(() => false); })();
 });
