@@ -482,10 +482,10 @@ namespace RebarX.UI.Tests
         [Fact]
         public void SheetView_OfATypeWithNoSheet2_SaysSoAndWhy_AndExportGivesTheReason()
         {
-            // At 700 mm across the ring detail passes its box (#1608), so P1 has no sheet 2: the view was blank and the export
-            // off, with no word of either (#1748).
-            const string why = "P1 has no Sheet 2: the ring and spiral details of a 700 mm pile don't fit on the sheet.";
-            using (var content = Content(new Context(), NarrowP1()))
+            // At 2700 mm across no scale fits P1's drawings on sheet 2: the view was blank and the export off, with no word of
+            // either (#1748).
+            const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+            using (var content = Content(new Context(), WideP1()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 Choices(body)[1].Checked = true;
@@ -538,7 +538,7 @@ namespace RebarX.UI.Tests
             Reader reader = FourCuts(2700);
             object[][] types = Example.Rows()[PileTables.Types];
             types[0] = (object[])types[0].Clone();
-            types[0][1] = 700;
+            types[0][1] = 2700;
             reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, types.Concat(new[] { Sheet.Row("P5", 2700, 75, 18000, null) }).ToArray()) });
             using (var content = Content(context, reader))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
@@ -767,18 +767,18 @@ namespace RebarX.UI.Tests
             InvalidOperationException fit = Assert.Throws<InvalidOperationException>(
                 () => RebarXSheet2.Check(new[] { ("a", Bounds.Of(new[] { new Point2(0, 0), new Point2(9999, 9999) })) }, Bounds.Of(new[] { new Point2(0, 0), new Point2(1, 1) })));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, fit));
-            // A bar missing from the schedule, or an arc over a full turn (#1456): no cause the user can be told.
+            // A bar missing from the schedule: no cause the user can be told.
             Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
                          RebarXSheets.NoSheetText("P1", "Sheet 2", type, new InvalidOperationException("no bar")));
         }
 
-        // The example's tables with P1 made 700 mm across.
-        private static Reader NarrowP1()
+        // The example's tables with P1 made 2700 mm across.
+        private static Reader WideP1()
         {
             Dictionary<string, object[][]> rows = Example.Rows();
             Reader reader = Reader.Example();
             object[] p1 = (object[])rows[PileTables.Types][0].Clone();
-            p1[1] = 700;
+            p1[1] = 2700;
             rows[PileTables.Types][0] = p1;
             reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, rows[PileTables.Types]) });
             return reader;
