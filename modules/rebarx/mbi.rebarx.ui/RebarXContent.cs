@@ -970,6 +970,7 @@ namespace mbi.rebarx.ui
                 if (words != null) view.SetEmpty(EmptyWords(schema, words), null, null);
             }
             else view.SetEmpty(part == null ? Unread(schema, read) : part.WhyNoRows, null, null);
+            if (part != null) view.AddedRow = part.AddedRow;
             if (takesData) Attach(view, schema, words, part == null ? KeyFaults.Refused : part.RefusalWords);
             return view;
         }

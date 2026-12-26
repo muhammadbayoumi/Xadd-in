@@ -112,6 +112,12 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// The values of the last row shown that holds any, one the window added and Excel does not hold yet included; null for none.
+        /// The «*» row is blank, so it is never the last.
+        /// </summary>
+        internal IReadOnlyDictionary<string, CellValue> LastValues() => _rows.LastOrDefault(row => row.Values.Values.Any(value => !value.IsBlank))?.Values;
+
+        /// <summary>
         /// Writes into a row the window added the values a page gives it (<see cref="TableEdits.Attach"/>): into the row and its
         /// cells, raising no <see cref="CellEdited"/> and no <see cref="EditsCommitted"/>, as the values go to Excel with the
         /// row's own insert. The row then holds what was sent, so nothing more is set on it once the insert is written.
