@@ -25,7 +25,12 @@ namespace mbi.window.pages
     /// </summary>
     public interface IProductPages : IDisposable
     {
-        /// <summary>The pages, side tabs, buttons, banners and status items.</summary>
+        /// <summary>
+        /// The pages, side tabs, buttons, banners and status items. What the user selects goes to the product through them: the
+        /// window tells the page's own channel (<see cref="WindowPage.Selection"/>) the row and the column its cursor is on, and
+        /// null where it is on none or on a row not written yet. The product listens there, and raises <see cref="BodyChanged"/>
+        /// for each tab that follows. After <see cref="ContentChanged"/> the window tells the new page's channel again.
+        /// </summary>
         WindowContent Content { get; }
 
         /// <summary><see cref="Content"/> is another one: the window draws its frame and navigation again.</summary>
@@ -46,7 +51,8 @@ namespace mbi.window.pages
         event Action<string> BodyChanged;
 
         /// <summary>
-        /// The row the user is typing now, whose blanks are not faults yet; null, once it is left or finished.
+        /// The row the user is typing now, whose blanks are not faults yet; null, once its edit is left or finished. The cursor may
+        /// stay on the row after that: what is selected is the page's own channel's (<see cref="Content"/>).
         /// </summary>
         void Typing(TypedRow row);
     }

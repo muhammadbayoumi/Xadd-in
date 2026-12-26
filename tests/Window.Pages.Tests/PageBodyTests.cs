@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.window;
@@ -60,6 +61,18 @@ namespace Window.Pages.Tests
             Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, DrawingView.Of("1", "Again", scene) }, "1"));
             Assert.Throws<ArgumentException>(() => new DrawingBody(new DrawingView[0], null));
             Assert.Throws<ArgumentException>(() => DrawingView.None("2", "Sheet 2", " "));   // nothing to draw always says why
+
+            EntityRef pile = TableEntities.Row("piles", "P1");
+            Assert.Equal(new[] { pile }, new DrawingBody(new[] { one }, "1", new[] { pile, default(EntityRef), pile }).Marked);
+            Assert.Null(body.Picked);
+            Assert.Empty(body.Marked);
+        }
+
+        [Fact]
+        public void A_place_names_a_page_and_what_is_on_it()
+        {
+            Assert.Throws<ArgumentException>(() => new PagePlace(" ", TableEntities.Row("piles", "P1")));
+            Assert.Throws<ArgumentException>(() => new PagePlace("piles", default(EntityRef)));
         }
 
         [Fact]

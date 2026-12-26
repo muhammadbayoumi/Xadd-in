@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
@@ -72,7 +73,7 @@ namespace Window.Pages.Tests
 
             Assert.Equal(new[] { DuctX.DrawingTab, DuctX.LossesPage }, _changed);
             Assert.Equal(20, ((ResultsBody)_pages.Body(DuctX.LossesPage)).Table.Rows.Single()["Loss"].Number);
-            Assert.Equal(6, ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Scene.Layers.Single().Primitives.Single().Bounds.MaxX);
+            Assert.Equal(6, ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Scene.Layers.Single().Primitives.Max(p => p.Bounds.MaxX));
         }
 
         [Fact]
@@ -103,6 +104,37 @@ namespace Window.Pages.Tests
         {
             Set(DuctX.Settings, _project.Edits.Current.Tables["settings"].Rows.Single().Key, "Air density", CellValue.FromNumber(1.1));
             Assert.Empty(_changed);
+        }
+
+        [Fact]
+        public void A_selected_row_is_marked_in_the_drawing_which_stays_the_same_drawing()
+        {
+            var before = (DrawingBody)_pages.Body(DuctX.DrawingTab);
+            Assert.Empty(before.Marked);
+
+            _pages.Content.Page(DuctX.DuctsPage).Selection.Select(new PageSelection("ducts", "D-02", column: "Length"), SelectionSource.Page);
+
+            Assert.Equal(new[] { DuctX.DrawingTab }, _changed);
+            var after = (DrawingBody)_pages.Body(DuctX.DrawingTab);
+            Assert.Equal(TableEntities.Row("ducts", "D-02"), Assert.Single(after.Marked));
+            Assert.Same(before.Shown.Scene, after.Shown.Scene);   // so the window keeps its zoom
+
+            _pages.Content.Page(DuctX.DuctsPage).Selection.Select(null, SelectionSource.Page);
+            Assert.Empty(((DrawingBody)_pages.Body(DuctX.DrawingTab)).Marked);
+        }
+
+        [Fact]
+        public void A_press_on_a_shape_and_on_a_finding_goes_to_its_row()
+        {
+            var drawing = (DrawingBody)_pages.Body(DuctX.DrawingTab);
+            PagePlace shape = drawing.Picked(drawing.Shown.Scene.Layers.Single().Primitives[1].Entity);
+            Assert.Equal((DuctX.DuctsPage, TableEntities.Row("ducts", "D-02")), (shape.PageId, shape.Entity));
+
+            _project.Check();
+            var issues = (FindingsBody)_pages.Body(DuctX.IssuesTab);
+            Finding finding = Assert.Single(_project.Findings.Current.Findings);
+            Assert.Equal((DuctX.DuctsPage, TableEntities.Row("ducts", "D-02")), (issues.GoTo(finding).PageId, issues.GoTo(finding).Entity));
+            Assert.Equal("This duct can't be shown now.", issues.Unreached(finding, TableGoTo.Gone));
         }
 
         [Fact]

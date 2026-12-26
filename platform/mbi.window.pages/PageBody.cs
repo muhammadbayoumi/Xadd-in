@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.validation;
@@ -75,8 +76,10 @@ namespace mbi.window.pages
         /// <summary>Creates the body of a drawing.</summary>
         /// <param name="views">The views, in the order their choices stand.</param>
         /// <param name="shown">The id of the view shown now.</param>
+        /// <param name="marked">What is marked in the view, such as the shapes of the selected row, or null for nothing.</param>
+        /// <param name="picked">Where a press on a shape goes, from what the shape draws, or null where a press goes nowhere.</param>
         /// <exception cref="ArgumentException">There is no view, one is null, two have one id, or none is <paramref name="shown"/>.</exception>
-        public DrawingBody(IEnumerable<DrawingView> views, string shown)
+        public DrawingBody(IEnumerable<DrawingView> views, string shown, IEnumerable<EntityRef> marked = null, Func<EntityRef, PagePlace> picked = null)
         {
             Views = Copy(views, nameof(views));
             if (Views.Count == 0) throw new ArgumentException("A drawing has at least one view.", nameof(views));
@@ -84,6 +87,8 @@ namespace mbi.window.pages
                 throw new ArgumentException("Two views have one id.", nameof(views));
             Shown = Views.FirstOrDefault(v => string.Equals(v.Id, shown, StringComparison.Ordinal))
                     ?? throw new ArgumentException("No view has the id shown.", nameof(shown));
+            Marked = (marked ?? Enumerable.Empty<EntityRef>()).Where(e => !e.IsEmpty).Distinct().ToList().AsReadOnly();
+            Picked = picked;
         }
 
         /// <summary>The views, in the order their choices stand.</summary>
@@ -91,6 +96,41 @@ namespace mbi.window.pages
 
         /// <summary>The view shown now, one of <see cref="Views"/>.</summary>
         public DrawingView Shown { get; }
+
+        /// <summary>
+        /// What is marked now. A body whose view holds the same scene or sheet as the one before is the same drawing: the window
+        /// keeps its zoom, and draws the marks alone again. So a product keeps a scene until something it draws changes.
+        /// </summary>
+        public IReadOnlyList<EntityRef> Marked { get; }
+
+        /// <summary>
+        /// Where a press on a shape goes. The place, or null where this shape goes nowhere; null itself where no shape does.
+        /// </summary>
+        public Func<EntityRef, PagePlace> Picked { get; }
+    }
+
+    /// <summary>
+    /// Where a window goes: a page, and the row or the cell on it, as <c>TableEntities</c> names it. The product says where, and
+    /// first shows what the place needs, such as the type whose zones hold the row; the window opens the page and puts its
+    /// cursor there.
+    /// </summary>
+    public sealed class PagePlace
+    {
+        /// <summary>Names a place.</summary>
+        /// <exception cref="ArgumentException"><paramref name="pageId"/> is blank, or <paramref name="entity"/> names nothing.</exception>
+        public PagePlace(string pageId, EntityRef entity)
+        {
+            if (string.IsNullOrWhiteSpace(pageId)) throw new ArgumentException("The page is missing.", nameof(pageId));
+            if (entity.IsEmpty) throw new ArgumentException("The place names no row and no cell.", nameof(entity));
+            PageId = pageId;
+            Entity = entity;
+        }
+
+        /// <summary>The page's id in the window's content.</summary>
+        public string PageId { get; }
+
+        /// <summary>The row, the column or the cell on it.</summary>
+        public EntityRef Entity { get; }
     }
 
     /// <summary>One view of a drawing: a scene, a sheet, or the reason there is none.</summary>
@@ -173,21 +213,26 @@ namespace mbi.window.pages
     {
         /// <summary>Creates the body of a list of findings.</summary>
         /// <param name="place">Where a finding is, in the user's words, such as "Piles · P1".</param>
-        /// <param name="goTo">Goes to what a finding is about, and says how that ended.</param>
+        /// <param name="goTo">Where a press on a finding goes, or null for one that goes nowhere.</param>
+        /// <param name="unreached">What the list says where the window could not reach that place, from how it ended.</param>
         /// <param name="options">Which rows go somewhere, the words of the list's states, and how the checks run again.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public FindingsBody(Func<Finding, string> place, Func<Finding, TableGoTo> goTo, FindingsListOptions options)
+        public FindingsBody(Func<Finding, string> place, Func<Finding, PagePlace> goTo, Func<Finding, TableGoTo, string> unreached, FindingsListOptions options)
         {
             Place = place ?? throw new ArgumentNullException(nameof(place));
             GoTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
+            Unreached = unreached ?? throw new ArgumentNullException(nameof(unreached));
             Options = options ?? throw new ArgumentNullException(nameof(options));
         }
 
         /// <summary>Where a finding is, in the user's words.</summary>
         public Func<Finding, string> Place { get; }
 
-        /// <summary>Goes to what a finding is about.</summary>
-        public Func<Finding, TableGoTo> GoTo { get; }
+        /// <summary>Where a press on a finding goes, or null for one that goes nowhere.</summary>
+        public Func<Finding, PagePlace> GoTo { get; }
+
+        /// <summary>What the list says where the window could not reach the place. Never asked for one it reached.</summary>
+        public Func<Finding, TableGoTo, string> Unreached { get; }
 
         /// <summary>The list's words and choices.</summary>
         public FindingsListOptions Options { get; }

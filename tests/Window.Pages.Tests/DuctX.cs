@@ -115,6 +115,8 @@ namespace mbi.samples
         {
             private readonly IProject _project;
             private readonly Opened _open;
+            private readonly WindowPage _ducts = new WindowPage(DuctsPage, "Ducts", opensWithTab: DrawingTab);
+            private DrawingView _plan;
 
             public Pages(IProject project, Opened open)
             {
@@ -126,12 +128,13 @@ namespace mbi.samples
                     {
                         new PageElement("duct", "Ducts", new[]
                         {
-                            new WindowPage(DuctsPage, "Ducts", opensWithTab: DrawingTab), new WindowPage(LossesPage, "Pressure loss"),
+                            _ducts, new WindowPage(LossesPage, "Pressure loss"),
                             new WindowPage(SettingsPage, "Settings"), new WindowPage(StartPage, "Start"),
                         }),
                     }),
                 }, new[] { new SideTab(DrawingTab, "Drawing"), new SideTab(IssuesTab, "Issues") });
                 _project.Edits.ModelChanged += OnModelChanged;
+                _ducts.Selection.Changed += (s, e) => BodyChanged?.Invoke(DrawingTab);
             }
 
             public WindowContent Content { get; }
@@ -166,11 +169,11 @@ namespace mbi.samples
                             new[] { new PageAction("read", "Read from the model", "download", new ButtonAction(() => { }, () => false, () => "No model is open.")) },
                             "The numbers here mean nothing.");
                     case DrawingTab:
-                        return new DrawingBody(RowsOf(Ducts).Select(ViewOf).DefaultIfEmpty(DrawingView.None("none", "Ducts", "No ducts yet.")),
-                                               RowsOf(Ducts).FirstOrDefault()?.Key ?? "none");
+                        return new DrawingBody(new[] { Plan() }, "plan", Marked(), duct => new PagePlace(DuctsPage, duct));
                     case IssuesTab:
-                        return new FindingsBody(f => "Ducts", f => TableGoTo.NotThisTable,
-                                                new FindingsListOptions(f => false, "DuctX's checks failed.", "DuctX's checks failed. Reading the tables found nothing wrong.", null));
+                        return new FindingsBody(f => "Ducts", f => new PagePlace(DuctsPage, f.Subjects[0]), (f, ended) => "This duct can't be shown now.",
+                                                new FindingsListOptions(f => f.Subjects.Count > 0, "DuctX's checks failed.",
+                                                                        "DuctX's checks failed. Reading the tables found nothing wrong.", null));
                     default:
                         throw new ArgumentException("DuctX has no page and no tab " + pageOrTabId + ".", nameof(pageOrTabId));
                 }
@@ -196,15 +199,25 @@ namespace mbi.samples
                 return table.Read(Losses).Snapshot;
             }
 
-            private DrawingView ViewOf(RowSnapshot duct)
+            // Every duct with a length, one over the other. Kept until a table it draws changes, so a mark alone is no new drawing.
+            private DrawingView Plan()
             {
-                if (duct["Length"].IsBlank) return DrawingView.None(duct.Key, duct.Key, "Duct " + duct.Key + " has no length yet.");
-                double length = duct["Length"].Number / 1000;
-                var outline = new Polygon(TableEntities.Row(Ducts.TableId, duct.Key),
-                    new[] { new Point2(0, 0), new Point2(length, 0), new Point2(length, 0.6), new Point2(0, 0.6) }, null, DrawingRoles.ConcreteArea,
-                    new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
-                return DrawingView.Of(duct.Key, duct.Key, new Scene(new Point2(0, 0), new[] { new Layer("duct", "drawing.structure", new Primitive[] { outline }, 0) },
-                                                                    1, _project.Edits.Current.Fingerprint));
+                if (_plan != null) return _plan;
+                Primitive[] outlines = RowsOf(Ducts).Where(d => !d["Length"].IsBlank).Select((duct, i) =>
+                {
+                    double length = duct["Length"].Number / 1000;
+                    return (Primitive)new Polygon(TableEntities.Row(Ducts.TableId, duct.Key),
+                        new[] { new Point2(0, i), new Point2(length, i), new Point2(length, i + 0.6), new Point2(0, i + 0.6) }, null, DrawingRoles.ConcreteArea,
+                        new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
+                }).ToArray();
+                return _plan = outlines.Length == 0 ? DrawingView.None("plan", "Ducts", "No duct has a length yet.")
+                    : DrawingView.Of("plan", "Ducts", new Scene(new Point2(0, 0), new[] { new Layer("ducts", "drawing.structure", outlines, 0) }, 1, _project.Edits.Current.Fingerprint));
+            }
+
+            private IEnumerable<EntityRef> Marked()
+            {
+                PageSelection selected = _ducts.Selection.Current;
+                return selected?.Key == null || selected.TableId != Ducts.TableId ? new EntityRef[0] : new[] { TableEntities.Row(Ducts.TableId, selected.Key) };
             }
 
             // What a change reaches: the drawing and the losses from either table; the ducts' list and volumes from the sizes.
@@ -213,11 +226,12 @@ namespace mbi.samples
                 bool ducts = change.Tables.Contains(Ducts.TableId), sizes = change.Tables.Contains(Sizes.TableId);
                 if (sizes) BodyChanged?.Invoke(DuctsPage);
                 if (!ducts && !sizes) return;
+                _plan = null;
                 BodyChanged?.Invoke(DrawingTab);
                 BodyChanged?.Invoke(LossesPage);
             }
 
-            public void Dispose() => _project.Edits.ModelChanged -= OnModelChanged;
+            public void Dispose() => _project.Edits.ModelChanged -= OnModelChanged;   // the page and its channel go with the content
         }
     }
 
