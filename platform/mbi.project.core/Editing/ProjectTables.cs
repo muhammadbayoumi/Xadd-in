@@ -7,82 +7,62 @@ using mbi.platform.hosting;
 namespace mbi.platform.editing
 {
     /// <summary>
-    /// A table store in memory that keeps <see cref="ITableStore"/>'s promises with no Excel, for the edit model's tests and
-    /// the window's gallery (design 3.6.1). A read goes through <see cref="TableReading.Read"/>, so it is the real read path.
-    /// It can also play the user (<see cref="SetCell"/>, <see cref="MoveRow"/>, <see cref="Remove"/>) and a refusing Excel
-    /// (<see cref="FailNext"/>).
+    /// A project's tables, held in memory (#1956, task 2): the store its <see cref="EditService"/> writes to, on every host and
+    /// with no workbook. A table is whole: a column the product does not know, such as one a newer build added, keeps its header
+    /// and its values through every write, so it goes back to the file as it came. Rows stand one under the other from the row
+    /// under the headers, as in a sheet, so a <see cref="RowRef"/> means the same here and there.
+    /// <para>
+    /// A table that something else changed, such as a file read again, is put here whole (<see cref="Put"/>); then the project marks
+    /// it (<see cref="EditService.MarkChanged(ChangeOrigin, string)"/>) and the service reads it and tells its views. Used on one
+    /// thread, the project's own.
+    /// </para>
     /// </summary>
-    public sealed class InMemoryTableStore : ITableStore
+    public sealed class ProjectTables : ITableStore
     {
         private readonly IContentHasher _hasher;
         private readonly Dictionary<string, Table> _tables = new Dictionary<string, Table>(StringComparer.Ordinal);
-        private WriteOutcome _failWith;
-        private int _failCount;
 
-        /// <summary>Creates an empty store.</summary>
-        public InMemoryTableStore(IContentHasher hasher)
+        /// <summary>Creates a project with no table.</summary>
+        /// <param name="hasher">What a read's fingerprint is made with.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="hasher"/> is null.</exception>
+        public ProjectTables(IContentHasher hasher)
         {
             _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
         }
 
-        /// <summary>How many writes, inserts and deletes were asked for, refused or not.</summary>
-        public int Calls { get; private set; }
+        /// <summary>The ids of its tables, in the order they came.</summary>
+        public IReadOnlyList<string> TableIds => _tables.Keys.ToList();
 
-        /// <summary>Puts a table in. Its rows sit at the sheet rows under the header row.</summary>
-        public void Add(string tableId, string excelName, int headerRow, IReadOnlyList<string> headers,
-                        IEnumerable<IReadOnlyList<CellValue>> rows)
+        /// <summary>
+        /// Puts tables in, each whole, in place of the one with its id. All or none: where one is refused, nothing changes. It is no
+        /// edit: Undo knows nothing of it, and the service learns of it only as its caller marks the tables.
+        /// </summary>
+        /// <exception cref="ArgumentException">A table is null, or two have one id.</exception>
+        public void Put(params TableContent[] tables)
         {
-            if (tableId == null) throw new ArgumentNullException(nameof(tableId));
-            if (excelName == null) throw new ArgumentNullException(nameof(excelName));
-            if (headers == null) throw new ArgumentNullException(nameof(headers));
-            if (rows == null) throw new ArgumentNullException(nameof(rows));
-            if (headers.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(headers));
-            if (headerRow < 1 || headerRow >= RawTable.LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
-            if (_tables.ContainsKey(tableId)) throw new ArgumentException("The table '" + tableId + "' is already in.", nameof(tableId));
-
-            var table = new Table(excelName, headerRow, headers.ToArray());
-            foreach (IReadOnlyList<CellValue> row in rows)
+            if (tables == null || tables.Any(t => t == null)) throw new ArgumentException("A table is missing.", nameof(tables));
+            if (tables.Select(t => t.TableId).Distinct(StringComparer.Ordinal).Count() != tables.Length)
+                throw new ArgumentException("Two tables have one id.", nameof(tables));
+            foreach (TableContent content in tables)
             {
-                if (row == null || row.Count != headers.Count)
-                    throw new ArgumentException("Every row needs one value per header.", nameof(rows));
-                table.Rows.Add(row.ToArray());
+                var table = new Table(content.ExcelName, content.HeaderRow, content.Headers.ToArray());
+                table.Rows.AddRange(content.Rows.Select(row => row.ToArray()));
+                _tables[content.TableId] = table;
             }
-            _tables.Add(tableId, table);
         }
 
-        /// <summary>Changes one cell, as the user does by hand.</summary>
-        public void SetCell(string tableId, int sheetRow, string header, CellValue value)
+        /// <summary>Takes a table out, or does nothing where there is none.</summary>
+        public void Drop(string tableId)
         {
-            Table table = Get(tableId);
-            int column = table.ColumnOf(header);
-            if (column < 0) throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
-            table.Rows[table.IndexOf(sheetRow)][column] = value;
+            if (tableId != null) _tables.Remove(tableId);
         }
 
-        /// <summary>Moves one row, the rows between shifting, as a sort moves them.</summary>
-        public void MoveRow(string tableId, int fromSheetRow, int toSheetRow)
+        /// <summary>A table as it is now, every column and row of it, or null where there is none: what a file holds.</summary>
+        public TableContent ContentOf(string tableId)
         {
-            Table table = Get(tableId);
-            int from = table.IndexOf(fromSheetRow), to = table.IndexOf(toSheetRow);
-            CellValue[] row = table.Rows[from];
-            table.Rows.RemoveAt(from);
-            table.Rows.Insert(to, row);
-        }
-
-        /// <summary>Deletes a table, as the user does by deleting its sheet.</summary>
-        public void Remove(string tableId)
-        {
-            Get(tableId);
-            _tables.Remove(tableId);
-        }
-
-        /// <summary>The next <paramref name="count"/> writes, inserts or deletes end with this outcome and change nothing.</summary>
-        public void FailNext(WriteOutcome outcome, int count = 1)
-        {
-            if (outcome == WriteOutcome.Written) throw new ArgumentException("A failure needs an outcome other than Written.", nameof(outcome));
-            if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
-            _failWith = outcome;
-            _failCount = count;
+            Table table;
+            return tableId == null || !_tables.TryGetValue(tableId, out table) ? null
+                : new TableContent(tableId, table.ExcelName, table.HeaderRow, table.Headers, table.Rows);
         }
 
         /// <inheritdoc />
@@ -189,20 +169,10 @@ namespace mbi.platform.editing
             return WriteResult.Written;
         }
 
-        /// <summary>Counts the call, plays a refusal asked for with <see cref="FailNext"/>, and finds the table.</summary>
+        // The table a write goes to, or why there is none.
         private WriteResult Begin(TableSchema schema, out Table table)
-        {
-            Calls++;
-            table = null;
-            if (_failCount > 0)
-            {
-                _failCount--;
-                return WriteResult.Fail(_failWith, "Refused as asked (" + _failWith + ").");
-            }
-            return _tables.TryGetValue(schema.TableId, out table) ? null : WriteResult.Fail(WriteOutcome.Missing, NoTable(schema));
-        }
+            => _tables.TryGetValue(schema.TableId, out table) ? null : WriteResult.Fail(WriteOutcome.Missing, NoTable(schema));
 
-        /// <summary>The row's index when its key is still at its sheet row; otherwise <see cref="WriteOutcome.Moved"/>.</summary>
         private static WriteResult Prove(TableSchema schema, Table table, RowRef row, out int index)
         {
             index = row.SheetRow - table.HeaderRow - 1;
@@ -229,15 +199,7 @@ namespace mbi.platform.editing
             return values;
         }
 
-        private Table Get(string tableId)
-        {
-            Table table;
-            if (tableId == null || !_tables.TryGetValue(tableId, out table))
-                throw new ArgumentException("No table '" + tableId + "' is in the store.", nameof(tableId));
-            return table;
-        }
-
-        private static string NoTable(TableSchema schema) => "The table '" + schema.DefaultName + "' is not in the workbook.";
+        private static string NoTable(TableSchema schema) => "The table '" + schema.DefaultName + "' is not in the project.";
 
         private static string Row(int number) => number.ToString(CultureInfo.InvariantCulture);
 
@@ -271,13 +233,48 @@ namespace mbi.platform.editing
                 }
                 return -1;
             }
-
-            public int IndexOf(int sheetRow)
-            {
-                int index = sheetRow - HeaderRow - 1;
-                if (index < 0 || index >= Rows.Count) throw new ArgumentOutOfRangeException(nameof(sheetRow));
-                return index;
-            }
         }
+    }
+
+    /// <summary>A whole table: its name, its headers as they stand, and its rows, the columns nobody knows included.</summary>
+    public sealed class TableContent
+    {
+        /// <summary>Copies a table's headers and rows.</summary>
+        /// <param name="tableId">Its id in the schema.</param>
+        /// <param name="excelName">Its name in a workbook.</param>
+        /// <param name="headerRow">The sheet row of its headers.</param>
+        /// <param name="headers">Its headers, as they stand.</param>
+        /// <param name="rows">Its rows, each with one value for each header.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException">There is no header, or a row has another number of values.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="headerRow"/> is no sheet row with one under it.</exception>
+        public TableContent(string tableId, string excelName, int headerRow, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<CellValue>> rows)
+        {
+            TableId = tableId ?? throw new ArgumentNullException(nameof(tableId));
+            ExcelName = excelName ?? throw new ArgumentNullException(nameof(excelName));
+            if (headers == null) throw new ArgumentNullException(nameof(headers));
+            if (rows == null) throw new ArgumentNullException(nameof(rows));
+            if (headers.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(headers));
+            if (headerRow < 1 || headerRow >= RawTable.LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
+            HeaderRow = headerRow;
+            Headers = headers.ToList().AsReadOnly();
+            Rows = rows.Select(row => row != null && row.Count == headers.Count ? (IReadOnlyList<CellValue>)row.ToList().AsReadOnly()
+                : throw new ArgumentException("Every row needs one value per header.", nameof(rows))).ToList().AsReadOnly();
+        }
+
+        /// <summary>Its id in the schema.</summary>
+        public string TableId { get; }
+
+        /// <summary>Its name in a workbook.</summary>
+        public string ExcelName { get; }
+
+        /// <summary>The sheet row of its headers.</summary>
+        public int HeaderRow { get; }
+
+        /// <summary>Its headers, as they stand.</summary>
+        public IReadOnlyList<string> Headers { get; }
+
+        /// <summary>Its rows, in order, each with one value for each header.</summary>
+        public IReadOnlyList<IReadOnlyList<CellValue>> Rows { get; }
     }
 }

@@ -39,6 +39,8 @@
     <!-- The section pictures (plan #310, part R2d): fixtures that SectionSceneTests compares a fresh drawing against. -->
     <Compile Include="..\Drawing.Core.Tests\SvgPicture.cs" Link="Drawing\SvgPicture.cs" />
     <Compile Include="..\Drawing.Core.Tests\PictureCheck.cs" Link="Drawing\PictureCheck.cs" />
+    <!-- A workbook's tables in memory, with the user and a refusing Excel (#1956 task 2). -->
+    <Compile Include="..\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
     <EmbeddedResource Include="Drawing\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
   </ItemGroup>
 

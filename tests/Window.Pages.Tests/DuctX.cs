@@ -305,9 +305,9 @@ namespace mbi.samples
             {
                 List<(string Mark, double Loss)> results = _open.Results().ToList();
                 if (results.Count == 0) return null;
-                var table = new InMemoryTableStore(_project.Hasher);
-                table.Add(Losses.TableId, Losses.DefaultName, TableSheetLayout.HeaderRow, Losses.Columns.Select(c => c.Header).ToArray(),
-                          results.Select(r => new[] { CellValue.FromText(r.Mark), CellValue.FromNumber(r.Loss) }).ToArray());
+                var table = new ProjectTables(_project.Hasher);
+                table.Put(new TableContent(Losses.TableId, Losses.DefaultName, TableSheetLayout.HeaderRow, Losses.Columns.Select(c => c.Header).ToArray(),
+                                           results.Select(r => new[] { CellValue.FromText(r.Mark), CellValue.FromNumber(r.Loss) })));
                 return table.Read(Losses).Snapshot;
             }
 
@@ -382,9 +382,9 @@ namespace mbi.samples
         public SampleProject(IProduct product, string name, IValidationScheduler scheduler, IReadOnlyList<TableSchema> tables, IReadOnlyList<CellValue[][]> rows)
         {
             Name = name;
-            var store = new InMemoryTableStore(this);
+            var store = new ProjectTables(this);
             for (int i = 0; i < tables.Count; i++)
-                store.Add(tables[i].TableId, tables[i].DefaultName, TableSheetLayout.HeaderRow, tables[i].Columns.Select(c => c.Header).ToArray(), rows[i]);
+                store.Put(new TableContent(tables[i].TableId, tables[i].DefaultName, TableSheetLayout.HeaderRow, tables[i].Columns.Select(c => c.Header).ToArray(), rows[i]));
             Edits = new EditService(tables, store, this);
             Edits.Reload();
             Open = product.Open(this, this);
