@@ -6,10 +6,12 @@ import { flushSync } from 'react-dom';
 // alone. Gives the part, to be put on the page once, and show(change), which draws the change at once.
 export function place<Shown extends object>(first: Shown, Draw: ComponentType<Shown>) {
   let shown = first;
+  let drawn = first;
   let part: Part | null = null;
 
   // It catches what fails while Draw draws: the part is then empty, the parts beside it stay, and the next show draws it again.
-  // It holds the change itself, since a store that Draw subscribes to would lose its reader with the failure.
+  // The change that failed is dropped then, or it would fail the next one too. It holds what is shown itself, since a store
+  // that Draw subscribes to would lose its reader with the failure.
   class Part extends Component<object, { failed: boolean }> {
     override state = { failed: false };
 
@@ -19,6 +21,19 @@ export function place<Shown extends object>(first: Shown, Draw: ComponentType<Sh
 
     override componentDidMount() {
       part = this;
+      this.keep();
+    }
+
+    override componentDidUpdate() {
+      this.keep();
+    }
+
+    override componentDidCatch() {
+      shown = drawn;
+    }
+
+    keep() {
+      if (!this.state.failed) drawn = shown;
     }
 
     override componentWillUnmount() {
