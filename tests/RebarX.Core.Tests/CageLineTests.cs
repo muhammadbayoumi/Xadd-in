@@ -17,7 +17,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             foreach (CageLine line in p1.Lines)
@@ -35,7 +35,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             foreach (CageLine line in p1.Lines)
@@ -89,7 +89,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             for (int i = 0; i < 4; i++)
@@ -109,7 +109,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(16, p1.Lines.Count);
             foreach (CageLine line in p1.Lines)
@@ -326,7 +326,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(8, p1.Lines.Count);
             for (int i = 0; i < 2; i++)

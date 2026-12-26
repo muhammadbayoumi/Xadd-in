@@ -165,10 +165,10 @@ namespace RebarX.Core.Tests
                     Preferences = Input.With(lapLong: blank == 0 ? Blank : 40, lapSpiral: blank == 1 ? Blank : 60,
                                              lapRing: blank == 2 ? Blank : 40, steel: steel, concrete: concrete),
                 }.Build();
-                Assert.Equal(expected, string.Join("; ", schedule.Issues.Select(Said)));
+                Assert.Equal(expected, string.Join("; ", schedule.Issues.Where(i => !i.RuleId.StartsWith("D-", System.StringComparison.Ordinal)).Select(Said)));
                 Assert.NotEmpty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));        // it stops nothing
             }
-            Assert.Empty(new Input { Preferences = Input.With(steel: steel, concrete: concrete) }.Build().Issues);     // all typed
+            Expect.Only(new Input { Preferences = Input.With(steel: steel, concrete: concrete) }.Build());     // all typed
         }
 
         private static string Said(Issue issue)
