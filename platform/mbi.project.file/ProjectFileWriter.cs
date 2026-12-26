@@ -165,8 +165,9 @@ namespace mbi.project.file
                     IReadOnlyList<CellValue> total = result.Tables.Single(t => t.Name == table.Name).TotalRow;
                     for (int c = 0; total != null && c < total.Count; c++)
                     {
-                        sheet[table.TotalRow, c + 1].Value = total[c];
-                        sheet[table.TotalRow, c + 1].IsTotal = total[c].Kind == CellKind.Number;
+                        bool number = total[c].Kind == CellKind.Number;
+                        sheet[table.TotalRow, c + 1].Value = number ? CellValue.FromNumber(WorkbookWriter.InFormula(total[c].Number)) : total[c];
+                        sheet[table.TotalRow, c + 1].IsTotal = number;
                     }
                     var whole = new SheetRange(table.Range.FirstRow, total == null ? table.Range.LastRow : table.TotalRow, 1, table.Range.LastColumn);
                     sheet.Tables.Add(new TableToWrite

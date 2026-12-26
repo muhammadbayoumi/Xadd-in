@@ -286,6 +286,16 @@ namespace Project.File.Tests
         [InlineData(double.MaxValue, "1.7976931348623157E+308")]
         public void A_number_is_written_with_every_digit_it_has(double number, string expected) => Assert.Equal(expected, WorkbookWriter.Number(number));
 
+        // Excel reads 15 digits of a number in a formula and cuts the rest off: with all of them, 1908.0999999999999, the total would be another
+        // number there and the sheet's stamp would say that somebody changed it.
+        [Theory]
+        [InlineData(1908.1, 1908.1)]
+        [InlineData(6554.400000000001, 6554.4)]
+        [InlineData(1.0 / 3, 0.333333333333333)]
+        [InlineData(1e300, 1e300)]
+        [InlineData(double.MaxValue, double.MaxValue)]
+        public void A_total_holds_the_digits_a_formula_can(double total, double held) => Assert.Equal(held, WorkbookWriter.InFormula(total));
+
         // Pieces that look like an escape, begin one or are one, side by side in every order.
         [Fact]
         public void No_text_and_no_header_is_read_back_as_another()
@@ -381,8 +391,8 @@ namespace Project.File.Tests
             Assert.Equal(("1", "A" + top + ":C" + (last - 1)), ((string)table.Attribute("totalsRowCount"), (string)table.Element(Main + "autoFilter").Attribute("ref")));
             XElement[] columns = table.Descendants(Main + "tableColumn").ToArray();
             Assert.Equal(("Total", null, null), ((string)columns[0].Attribute("totalsRowLabel"), (string)columns[0].Attribute("totalsRowFunction"), columns[0].Element(Main + "totalsRowFormula")));
-            Assert.Equal(("custom", "2531.4000000000001"), ((string)columns[1].Attribute("totalsRowFunction"), columns[1].Element(Main + "totalsRowFormula").Value));
-            Assert.Equal(("2531.4000000000001", "2531.4000000000001"), (Cell(sheet, "B" + last).Element(Main + "f").Value, Cell(sheet, "B" + last).Element(Main + "v").Value));
+            Assert.Equal(("custom", "2531.4"), ((string)columns[1].Attribute("totalsRowFunction"), columns[1].Element(Main + "totalsRowFormula").Value));
+            Assert.Equal(("2531.4", "2531.4000000000001"), (Cell(sheet, "B" + last).Element(Main + "f").Value, Cell(sheet, "B" + last).Element(Main + "v").Value));
             Assert.Null(Part(file, "xl/tables/table4.xml").Attribute("totalsRowCount"));
 
             // The stamp, the headers and the text column are text, so that a mark such as 007 typed there later stays one; a number has its own format.

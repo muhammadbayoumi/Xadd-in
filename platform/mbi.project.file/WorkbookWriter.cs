@@ -61,7 +61,8 @@ namespace mbi.project.file
         // Whether the text breaks into lines in the cell.
         internal bool Wraps;
 
-        // A number in a table's totals row: Excel keeps it as a formula there, and as text when it is a number alone.
+        // A number in a table's totals row: Excel keeps it as a formula there, and as text when it is a number alone. It has at most the digits a
+        // formula holds (WorkbookWriter.InFormula).
         internal bool IsTotal;
     }
 
@@ -335,7 +336,7 @@ namespace mbi.project.file
             {
                 case CellKind.Number:
                     Start(x, "c", "r", place, "s", s);
-                    if (cell.IsTotal) x.WriteElementString("f", Main, Number(value.Number));
+                    if (cell.IsTotal) x.WriteElementString("f", Main, FormulaText(value.Number));
                     x.WriteElementString("v", Main, Number(value.Number));
                     x.WriteEndElement();
                     break;
@@ -381,7 +382,7 @@ namespace mbi.project.file
                 Start(x, "tableColumn", "id", Text(i + 1), "name", Encoded(table.Columns[i], true),
                       "totalsRowLabel", total.Kind == CellKind.Text ? Encoded(total.Text, true) : null, "totalsRowFunction", total.Kind == CellKind.Number ? "custom" : null,
                       "dataDxfId", table.Formats[i] == null ? null : Text(ofColumns.IndexOf(table.Formats[i])));
-                if (total.Kind == CellKind.Number) x.WriteElementString("totalsRowFormula", Main, Number(total.Number));
+                if (total.Kind == CellKind.Number) x.WriteElementString("totalsRowFormula", Main, FormulaText(total.Number));
                 x.WriteEndElement();
             }
             x.WriteEndElement();
@@ -437,6 +438,17 @@ namespace mbi.project.file
         // Enough digits for every number to read back as itself. A shorter text can be proven only by reading it back, and .NET Framework
         // reads some numbers one bit off.
         internal static string Number(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+
+        // In a formula Excel reads 15 digits of a number and cuts off the rest, without rounding: 1908.0999999999999, which is 1908.1 with every
+        // digit it has, would be another number there (measured in Excel 16, 2026-12-26).
+        private static string FormulaText(double value) => value.ToString("G15", CultureInfo.InvariantCulture);
+
+        /// <summary>A number as Excel has it once it stood in a formula.</summary>
+        internal static double InFormula(double value)
+        {
+            double held;
+            return double.TryParse(FormulaText(value), NumberStyles.Float, CultureInfo.InvariantCulture, out held) && !double.IsInfinity(held) ? held : value;
+        }
 
         // Excel itself writes the newer errors, such as #SPILL!, as #VALUE! in a file.
         private static string ErrorName(int code)
