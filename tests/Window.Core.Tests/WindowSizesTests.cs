@@ -21,6 +21,9 @@ namespace Window.Core.Tests
             Assert.Equal(1040, WindowSizes.ActivityPanelShownFrom);
             Assert.Equal(700, WindowSizes.SidebarHiddenUpTo);
             Assert.Equal(320, WindowSizes.SidebarWidth);
+            Assert.Equal(216, WindowSizes.SidebarNarrowest);
+            Assert.Equal(420, WindowSizes.SidebarWidest);
+            Assert.Equal(332, WindowSizes.DraggedSidePaneNarrowest);
             Assert.Equal(48, WindowSizes.SidebarCompactWidth);
             Assert.Equal(45, WindowSizes.TopRowHeight);
             Assert.Equal(40, WindowSizes.StatusLineHeight);
