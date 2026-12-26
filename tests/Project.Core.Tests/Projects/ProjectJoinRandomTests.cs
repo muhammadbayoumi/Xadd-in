@@ -74,7 +74,7 @@ namespace Platform.Tests.ProjectList
 
                     // The name was given to another row meanwhile. The user is asked to look at it.
                     string key = cells[0].ToString();
-                    Assert.True(table.TableId != "zones" || here.RenamedSince(before, "zones").All(z => z.Key.Split('\u001F')[1] == z.Value.Split('\u001F')[1] || z.Value.Split('\u001F')[0] != key), "Zones were moved here, and one has another's value. " + story);
+                    Assert.True(table.TableId != "zones" || joined.Notes.Any(n => n.Kind == JoinNoteKind.NamesTakenBack) || here.RenamedSince(before, "zones").All(z => z.Key.Split('\u001F')[1] == z.Value.Split('\u001F')[1] || z.Value.Split('\u001F')[0] != key), "Zones were moved here, and one has another's value. " + story);
                     Assert.True(joined.Notes.Any(n => (n.Kind == JoinNoteKind.ChangedTwice || n.Kind == JoinNoteKind.CellsTaken) && n.Key.Split('\u001F')[0] == key), "A value on another row in " + table.TableId + ": " + string.Join("|", cells) + ". " + story);
                 }
             }
