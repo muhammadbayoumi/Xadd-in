@@ -167,6 +167,7 @@ namespace mbi.platform.window
         {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             bool fill = block == null;
+            if (!fill) SetPasteWarning(null);
             ClearRefusal();
             if (_readOnlyReason != null)
             {
@@ -237,7 +238,6 @@ namespace mbi.platform.window
 
             var edits = plan.Edits;
             var insertedValues = plan.Inserted;
-            if (edits.Count == 0 && insertedValues.Count == 0) return true;
             foreach (CellEditedEventArgs edit in edits) SetValue(edit.Row, edit.Header, edit.After);
             var insertedRows = new List<TableEditorRow>();
             foreach (Dictionary<string, CellValue> values in insertedValues)
@@ -246,6 +246,12 @@ namespace mbi.platform.window
                 AddRow(row, star == null ? -1 : GridRowOf(star).Index);
                 insertedRows.Add(row);
             }
+            if (plan.UsedShownNumbers)
+            {
+                var first = apart ? selection.Where(c => c.RowIndex == top).OrderBy(c => c.OwningColumn.DisplayIndex).First() : start;
+                SetPasteWarning(new TableMarks.PasteWarning(TableRowAt(top), first.OwningColumn.Name, _words));
+            }
+            if (edits.Count == 0 && insertedValues.Count == 0) return true;
             Recompute();
             ApplyTips();
             EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(fill ? "Fill down" : "Paste", edits.AsReadOnly(), insertedRows.AsReadOnly()));
@@ -282,8 +288,9 @@ namespace mbi.platform.window
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
             if (text == null) return false;
-            string xml = ExcelClipboard.ReadSpreadsheet(text, readSpreadsheet ?? (() => null));
-            return Paste(TablePaste.ClipboardBlock(text), ExactNumbers.Read(xml));
+            string xml = ExcelClipboard.ReadSpreadsheet(text, readSpreadsheet ?? (() => null), out bool failed);
+            // No second format is normal for plain text. A failed read has no trustworthy places to match.
+            return Paste(TablePaste.ClipboardBlock(text), xml == null && !failed ? null : ExactNumbers.Read(xml));
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>

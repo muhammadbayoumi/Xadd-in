@@ -752,6 +752,67 @@ namespace Platform.Tests.Window
             });
         }
 
+        private const string ShownWarning = "Warning: The numbers were pasted as Excel shows them, so decimals it does not show are missing. " +
+            "To keep them, show all the rows and columns you are copying, then copy again.";
+        private const string ExactCell = "<s:Table xmlns:s='urn:schemas-microsoft-com:office:spreadsheet'><s:Row><s:Cell>" +
+            "<s:Data s:Type='Number'>12.123456</s:Data></s:Cell></s:Row></s:Table>";
+
+        [Fact]
+        public void Mismatched_forms_warn_once_through_a_read_until_that_cell_changes()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12\t7", () => ExactCell));
+                Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Empty(editor.Refused);
+                editor.Bind(PilesRead());
+                Assert.Equal(ShownWarning, editor.Rows[0].Cells["Easting"].ErrorText);
+                Assert.Empty(editor.Rows[0].Cells["Length"].ErrorText);
+                editor.Type(0, "Length", "8");
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Equal(ShownWarning, editor.CurrentCell.ErrorText);
+                editor.Type(0, "Easting", "9");
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Empty(editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Theory]
+        [InlineData(ExactCell, 12.123456)]
+        [InlineData(null, 12.12)]
+        public void Matching_or_text_only_paste_leaves_no_warning(string xml, double expected)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => xml));
+                Assert.Equal(N(expected), editor.FindRow("A-01")["Easting"]);
+                editor.Bind(PilesRead());
+                Assert.Empty(editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Theory]
+        [InlineData("<broken")]
+        [InlineData("invalid number")]
+        [InlineData("99")]
+        public void Unusable_exact_number_warns_until_another_paste_and_only_for_numbers(string second)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                string xml = second == "<broken" ? second : ExactCell.Replace("12.123456", second);
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => xml));
+                Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(ShownWarning, editor.CurrentCell.ErrorText);
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteFromClipboard(() => "123", () => "<broken"));
+                Assert.Empty(editor.CurrentCell.ErrorText);
+                Assert.Empty(editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
         [Fact]
         public void An_exact_number_the_clipboard_will_not_give_leaves_the_plain_text()
         {
@@ -760,6 +821,7 @@ namespace Platform.Tests.Window
                 editor.CurrentCell = editor.Rows[0].Cells["Easting"];
                 Assert.True(editor.PasteFromClipboard(() => "12,12", () => throw new System.Runtime.InteropServices.ExternalException()));
                 Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(ShownWarning, editor.CurrentCell.ErrorText);
             });
         }
 
@@ -770,9 +832,7 @@ namespace Platform.Tests.Window
             {
                 editor.CurrentCell = editor.Rows[1].Cells["Easting"];
                 editor.Rows[0].Cells["Easting"].Selected = true;
-                const string xml = "<s:Table xmlns:s='urn:schemas-microsoft-com:office:spreadsheet'><s:Row><s:Cell>" +
-                    "<s:Data s:Type='Number'>12.123456</s:Data></s:Cell></s:Row></s:Table>";
-                Assert.True(editor.PasteFromClipboard(() => "12,12", () => xml));
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => ExactCell));
                 Assert.Equal(new[] { N(12.123456), N(12.123456) }, Assert.Single(editor.Batches).Edits.Select(e => e.After));
             });
         }

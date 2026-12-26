@@ -31,6 +31,9 @@ namespace mbi.window.pages
     internal sealed class ExactNumbers : System.Collections.ObjectModel.ReadOnlyCollection<ExactNumber>
     {
         private readonly HashSet<(int Row, int Column)> _filled = new HashSet<(int, int)>();
+        private readonly HashSet<(int Row, int Column)> _unreadable = new HashSet<(int, int)>();
+
+        internal bool UnreadableNumber(int row, int column) => _unreadable.Contains((row, column));
 
         private ExactNumbers() : base(new List<ExactNumber>()) { }
 
@@ -74,10 +77,11 @@ namespace mbi.window.pages
                     if (data == null || data.Value.Length == 0) continue;
                     numbers._filled.Add((r, c));
                     // .NET Framework refuses a number too large for a double; .NET reads it as infinity, which CellValue refuses.
-                    if ((string)data.Attribute(Ss + "Type") == "Number"
-                        && double.TryParse(data.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                    if ((string)data.Attribute(Ss + "Type") != "Number") continue;
+                    if (double.TryParse(data.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
                         && !double.IsNaN(number) && !double.IsInfinity(number))
                         numbers.Items.Add(new ExactNumber(r, c, CellValue.FromNumber(number)));
+                    else numbers._unreadable.Add((r, c));
                 }
             }
             return numbers;

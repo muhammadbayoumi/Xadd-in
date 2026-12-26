@@ -544,6 +544,11 @@ namespace mbi.platform.window
         /// </summary>
         private void RestoreWaits(Waits waits)
         {
+            if (_pasteWarning != null)
+            {
+                if (_gridRowOf.ContainsKey(_pasteWarning.Row)) RefreshCell(CellOf(_pasteWarning.Row, _pasteWarning.Header));
+                else if (!_hidden.Contains(_pasteWarning.Row)) _pasteWarning = null;
+            }
             foreach (TableEditorRow gone in _answers.Keys.Where(r => !_gridRowOf.ContainsKey(r) && !_hidden.Contains(r)).ToList()) _answers.Remove(gone);
             // Every wait first, then each cell's own padding. The columns' room is not laid out here: Bind lays every column out
             // once after this (FitColumns), and that pads the waiting cells of a column that takes room (#1143's gate).
@@ -668,12 +673,26 @@ namespace mbi.platform.window
             return row != null && _answers.TryGetValue(row, out answers) && answers.TryGetValue(header, out answer) ? answer : null;
         }
 
-        /// <summary>A cell's glyph: Excel's refusal of it, else the read's finding.</summary>
+        private TableMarks.PasteWarning _pasteWarning;
+
+        private void SetPasteWarning(TableMarks.PasteWarning warning)
+        {
+            var changed = warning ?? _pasteWarning;
+            _pasteWarning = warning;
+            if (changed == null || !_gridRowOf.TryGetValue(changed.Row, out DataGridViewRow gridRow)) return;
+            RefreshCell(CellOf(changed.Row, changed.Header));
+            RowChanged(gridRow);
+        }
+
+        /// <summary>A cell's glyph, including any warning from the last paste.</summary>
         private TableMark MarkOf(DataGridViewCell cell)
         {
-            TableMark answer = cell.ColumnIndex < 0 ? null : AnswerOf(cell.OwningRow?.Tag as TableEditorRow, Columns[cell.ColumnIndex].Name);
+            var row = cell.OwningRow?.Tag as TableEditorRow;
+            string header = cell.ColumnIndex < 0 ? null : Columns[cell.ColumnIndex].Name;
+            TableMark answer = header == null ? null : AnswerOf(row, header);
             _offList.TryGetValue(cell, out string offList);
-            return TableMarks.Cell(_words, Get(_findings, cell), Get(_moduleCells, cell), answer, offList);
+            var mark = TableMarks.Cell(_words, Get(_findings, cell), Get(_moduleCells, cell), answer, offList);
+            return _pasteWarning?.At(row, header) == true ? TableMark.Joined(_words, mark, _pasteWarning.Mark) : mark;
         }
 
         /// <summary>
@@ -682,6 +701,7 @@ namespace mbi.platform.window
         /// </summary>
         private void EndAnswers(TableEditorRow row, string header)
         {
+            if (_pasteWarning?.At(row, header) == true) SetPasteWarning(null);
             // The cell's new value may be on its list, or off it (SetList).
             MarkOffList(row, header);
             Dictionary<string, TableMark> answers;
