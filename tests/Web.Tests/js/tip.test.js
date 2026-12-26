@@ -44,8 +44,12 @@ test('The keyboard brings it, a press does not', async () => {
   equal(page.document.activeElement.id, 'back');
   await comes();
   equal(says(), ['Back']);
-  await click(get('pane'));
+  // Held down longer than the wait: the press has given the focus, and still none comes.
+  const at = get('pane').getBoundingClientRect(), x = at.left + 14, y = at.top + 14;
+  await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+  await wait(400);
   equal([page.document.activeElement.id, tip()], ['pane', null]);
+  await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
   await wait(400);
   equal(tip(), null);
 });
