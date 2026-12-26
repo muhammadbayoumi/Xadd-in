@@ -796,6 +796,26 @@ namespace RebarX.Core.Tests
         }
 
         /// <summary>
+        /// A second bar that reaches the joint in one stock bar has no lap to stagger, and raises nothing (ChatGPT's third review of #2248). From the top it
+        /// starts at 10,500, 11,000 above the foot at 21,500; from the bottom it ends at 21,000, 11,500 below the lower cage's top at 9,500.
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop, 21500, 20000)]
+        [InlineData(FullStockBars.FromBottom, 11000, 9500)]
+        public void A_joint_is_not_raised_for_a_second_bar_that_reaches_it_whole(FullStockBars full, double foot, double top)
+        {
+            bool down = full == FullStockBars.FromTop;
+            Input input = Pile(32000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove, barsPastZoneChange: BarsPastZoneChange.OneLap,
+                                                    projection: 40, bottomCover: 75, maxLiftedCageLength: 24000, fullStockBars: full);
+            input.Longitudinal = down
+                ? new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25), new LongitudinalZoneRow(1, "P1", 12000, 32000, 16, 25, 2) }
+                : new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 19500, 16, 25, 2), new LongitudinalZoneRow(1, "P1", 19500, 32000, 8, 25) };
+            PileTypeSchedule type = input.Build().Types[0];
+            Assert.Equal((foot, top), (type.Cages[0].To, type.Cages[1].From));
+        }
+
+        /// <summary>
         /// A cage is as long as its highest and lowest bars, the staggered ones too: a pair's second H25 starts at 9,130 and the first at 10,630, so the
         /// lower cage is 15,220 and not 13,720, and K-12 says that 15,000 does not lift it.
         /// </summary>

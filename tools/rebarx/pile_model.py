@@ -859,16 +859,17 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None, fellows=())
     before its last, or its last bar would be all lap (#1903): so each cage ends below the one before it, and the walk ends."""
     lap_of, limit, stagger = laps_of or MainLaps(s, zones), lift_limit(s), BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
 
-    def go_on(x, foot):
-        """The highest rank of `fellows`, the runs (from, to, rank) of the bars after a bundle's first, that goes on from before `x` past `foot`."""
-        return max((rank for a, b, rank in fellows if a < x - TOL and b > foot + TOL), default=0)
+    def go_on(foot):
+        """The highest rank of `fellows`, the runs (from, to, rank) of the bars after a bundle's first, that need a lap of their own to
+        reach `foot` and go on past it. One that reaches it in one stock bar has no lap to stagger."""
+        return max((rank for a, b, rank in fellows if foot - a > stock + TOL and b > foot + TOL), default=0)
 
     def closing(laps, foot, d, lap):
         """How much higher a cage's foot is than `foot`, its last stock bar's: `laps` are the feet its run laps at in it."""
         if not laps or d in level:
             return 0.0
         first = float(stock)
-        for _ in range(max(go_on(x, foot) for x in laps)):
+        for _ in range(go_on(foot)):
             first = float(floor_mm(first - stagger * (lap.longest if callable(lap) else lap), step))
         return stock - first if foot - (stock - first) > laps[-1] + TOL else 0.0
 
@@ -3633,6 +3634,8 @@ def cage_cases():
                                                              stock=6000.0, laps=(None, 48.0, 48.0), added="AtZoneTop", stagger="OneLap", past_size="Smaller")),
             ("joint-pairs-named-single", "Pairs to 12,000 and from 16,000, the same 16 bars named single between (Z-03): the second bars go on, so the joint is "
              "raised to 19,550.", paired(30000.0, (0.0, 12000.0, 16, 2), (12000.0, 16000.0, 16, 1), (16000.0, 30000.0, 16, 2), lifted=24000.0, added="AtZoneTop")),
+            ("joint-second-bar-whole", "Second bars from 10,500 reach the joint in one stock bar, 11,000: no lap of theirs to stagger, so it stays at 21,500.",
+             paired(32000.0, (0.0, 12000.0, 8, 1), (12000.0, 32000.0, 16, 2), lifted=24000.0, added="OneLapAbove")),
             # Blank laps beside threes that are longer than the stock bar, met only once a run is parted at a joint (#2190).
             ("uncut-after-a-joint", "Stock 2,500: the H40 bars meet their lap beside the threes, 2,880, only once a joint parts their line. K-01, and no main bars.",
              paired(24000.0, (0.0, 2500.0, 12, 1, 40.0), (2500.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=6000.0, stock=2500.0,

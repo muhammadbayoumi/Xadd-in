@@ -2273,8 +2273,9 @@ namespace mbi.rebarx.core
         private double Closing(List<(Piece Run, int Rank)> fellows, List<double> laps, double foot, Piece run)
         {
             if (laps.Count == 0 || _level.Contains(run.Bar)) return 0;
-            int GoOn(double x) => fellows.Where(f => f.Run.From < x - Tol && f.Run.To > foot + Tol).Select(f => f.Rank).DefaultIfEmpty(0).Max();
-            double up = _preferences.StockLength - FirstStockBar(laps.Max(GoOn), LongestLap(run));
+            // A bar that reaches the foot in one stock bar has no lap here to stagger.
+            int rank = fellows.Where(f => foot - f.Run.From > _preferences.StockLength + Tol && f.Run.To > foot + Tol).Select(f => f.Rank).DefaultIfEmpty(0).Max();
+            double up = _preferences.StockLength - FirstStockBar(rank, LongestLap(run));
             return foot - up > laps[laps.Count - 1] + Tol ? up : 0;
         }
 
