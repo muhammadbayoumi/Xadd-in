@@ -38,10 +38,10 @@ namespace mbi.Tests.Web
         public static readonly string TestFolder = Path.Combine(Repository(), "tests", "Web.Tests", "js");
 
         /// <summary>
-        /// The folder of the window's built page in the repository, its three files. A tab is given them at the site's root,
-        /// as the window gives them to the page.
+        /// The folder of the window's committed page, its three files. It is built in batches (issue 1969), so between two of them it
+        /// is older than its sources: a tab is given the page of <see cref="PageBuild.PageAsync"/>, never this one.
         /// </summary>
-        public static readonly string PageFolder = Path.Combine(Repository(), "platform", "mbi.window.web", "page");
+        public static readonly string CommittedPage = Path.Combine(Repository(), "platform", "mbi.window.web", "page");
 
         /// <summary>What the name of every profile's folder starts with.</summary>
         internal const string ProfileName = "mbi-web-tests-";
@@ -80,8 +80,12 @@ namespace mbi.Tests.Web
         /// <summary>The folder Edge keeps its own files in. It is new for each Edge.</summary>
         internal string Profile { get; private set; }
 
-        /// <summary>Starts Edge, so that every test of a class shares one.</summary>
-        public Task InitializeAsync() => Start(Program());
+        /// <summary>Builds the page from its sources, once for a test run, and starts Edge, so that every test of a class shares one.</summary>
+        public async Task InitializeAsync()
+        {
+            await PageBuild.PageAsync();
+            await Start(Program());
+        }
 
         /// <summary>Starts the Edge whose program is <paramref name="edge"/>, and reads from it.</summary>
         internal async Task Start(string edge)
@@ -535,9 +539,8 @@ namespace mbi.Tests.Web
             }
         }
 
-        // The file an address stands for: the tests' files under TestFolder, the page's sources, the page's own under
-        // PageFolder, an empty text
-        // for a path that leaves either, or null for any other address.
+        // The file an address stands for: the tests' files under TestFolder, the page's sources, the page as they build it, an
+        // empty text for a path that leaves its folder, or null for any other address.
         private static string FileOf(string address)
         {
             string folder, path;
@@ -553,7 +556,7 @@ namespace mbi.Tests.Web
             }
             else if (address.StartsWith(Site, StringComparison.Ordinal))
             {
-                folder = PageFolder;
+                folder = PageBuild.BuiltPage;
                 path = address.Substring(Site.Length);
             }
             else
