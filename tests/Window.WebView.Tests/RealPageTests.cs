@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using mbi.window.web;
+using mbi.window.webview;
+using mbiXaddin.PlatformBridge;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Xunit;
+
+namespace Window.WebView.Tests
+{
+    /// <summary>A test with the real browser. It is skipped where the browser is missing, and on GitHub, where no required test may depend on it.</summary>
+    public sealed class RealBrowserFactAttribute : FactAttribute
+    {
+        public RealBrowserFactAttribute()
+        {
+            Skip = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" ? "The real browser is tested on a developer's computer." : WebRuntime.Problem();
+        }
+    }
+
+    public class RealPageTests
+    {
+        private static readonly string[] Off =
+        {
+            "AreHostObjectsAllowed", "AreDefaultScriptDialogsEnabled", "AreDevToolsEnabled", "AreDefaultContextMenusEnabled", "AreBrowserAcceleratorKeysEnabled",
+            "IsStatusBarEnabled", "IsBuiltInErrorPageEnabled", "IsZoomControlEnabled", "IsPinchZoomEnabled", "IsSwipeNavigationEnabled", "IsGeneralAutofillEnabled",
+            "IsPasswordAutosaveEnabled",
+        };
+
+        private readonly RecordingLog _log = new RecordingLog();
+        private WebEngine _engine;
+        private string _root;
+
+        [RealBrowserFact]
+        public void It_shows_the_page_over_the_whole_window_sharp_and_locked()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    shown.Page.Send(WebMessages.WordsText("Hello"));
+                    Until(() => Script(shown.Core, "document.getElementById('words').textContent") == "\"Hello\"");
+                    Assert.Equal("true", Script(shown.Core, "document.hasFocus()"));
+                    double ratio = shown.Window.Dpi / 96.0;
+                    Assert.Equal("true", Script(shown.Core, "Math.abs(devicePixelRatio - " + ratio.ToString(System.Globalization.CultureInfo.InvariantCulture) + ") < 0.01"));
+                    Assert.InRange(int.Parse(Script(shown.Core, "innerWidth")) * ratio, shown.Window.ClientSize.Width - 2, shown.Window.ClientSize.Width + 2);
+                    Assert.InRange(int.Parse(Script(shown.Core, "innerHeight")) * ratio, shown.Window.ClientSize.Height - 2, shown.Window.ClientSize.Height + 2);
+
+                    var inside = new List<bool>();
+                    EnumChildWindows(shown.Window.Handle, (child, _) =>
+                    {
+                        inside.Add(AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(child), new IntPtr(-4)));
+                        return true;
+                    }, IntPtr.Zero);
+                    Assert.True(inside.Count > 1, "The browser made no window of its own.");
+                    Assert.DoesNotContain(false, inside);
+                    foreach (string name in Off) Assert.False((bool)typeof(CoreWebView2Settings).GetProperty(name).GetValue(shown.Core.Settings), name);
+
+                    // A message that breaks its handler in the page is told: WebView2 gives the error to the page's own error event.
+                    shown.Page.Send("{\"t\":\"theme\",\"v\":1}");
+                    Until(() => _log.Warnings.Count == 1);
+                    Assert.StartsWith("The page failed at \"https://mbi-window.invalid/main.js:", _log.Warnings[0]);
+                }
+            });
+        }
+
+        [RealBrowserFact]
+        public void The_page_cannot_leave_open_or_fetch_anything()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    var seen = new List<string>();
+                    CoreWebView2 core = shown.Core;
+                    core.NavigationStarting += (s, e) => seen.Add("page " + e.Cancel);
+                    core.FrameNavigationStarting += (s, e) => seen.Add("frame " + e.Cancel);
+                    core.NewWindowRequested += (s, e) => seen.Add("window " + e.Handled);
+                    core.DownloadStarting += (s, e) => seen.Add("download " + e.Cancel);
+                    core.PermissionRequested += (s, e) => seen.Add("permission " + e.State);
+                    foreach (string script in new[]
+                    {
+                        "location.href = 'https://example.com/'",
+                        "location.href = 'main.css'",
+                        "document.body.append(document.createElement('iframe'))",
+                        "window.open('https://example.com/')",
+                        "a = document.createElement('a'), a.href = 'main.js', a.download = 'x.js', a.click()",
+                        "Notification.requestPermission()",
+                    })
+                    {
+                        int before = seen.Count;
+                        Script(core, "void (" + script + ")");
+                        Until(() => seen.Count > before);
+                    }
+
+                    Assert.Equal(new[] { "page True", "page True", "frame True", "window True", "download True", "permission Deny" }, seen);
+                    Assert.Equal(new[] { "The page was kept from opening another address.", "The page was kept from opening another address." }, _log.Warnings);
+                    Script(core, "fetch('https://example.com/', { mode: 'no-cors' }).then(() => window.got = 'it', () => window.got = 'nothing')");
+                    Until(() => Script(core, "window.got") == "\"nothing\"");
+                    Assert.Equal("https://mbi-window.invalid/index.html", core.Source);
+
+                    // A connection with no request, which neither the policy nor the window's answer sees.
+                    var listener = new TcpListener(IPAddress.Loopback, 0);
+                    listener.Start();
+                    try
+                    {
+                        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                        Script(core, "l = document.createElement('link'), l.rel = 'preconnect', l.href = 'http://localhost:" + port + "/', void document.head.append(l)");
+                        Held(() => listener.Pending(), 3000);
+                        Assert.False(listener.Pending(), "The page opened a connection.");
+                    }
+                    finally
+                    {
+                        listener.Stop();
+                    }
+
+                    // Without the page's own policy, only the window's answer keeps a request from the network.
+                    var asked = new List<string>();
+                    core.WebResourceRequested += (s, e) => asked.Add(e.Request.Uri + " " + e.Response?.StatusCode);
+                    Task<string> off = core.CallDevToolsProtocolMethodAsync("Page.setBypassCSP", "{\"enabled\":true}");
+                    Until(() => off.IsCompleted);
+                    core.Reload();
+                    Until(() => shown.Ready == 2);
+                    Script(core, "void (new Image().src = 'https://example.com/a.png')");
+                    Until(() => asked.Contains("https://example.com/a.png 404"));
+                }
+            });
+        }
+
+        [RealBrowserFact]
+        public void It_comes_back_after_its_page_and_its_browser_end_and_a_second_window_joins()
+        {
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    Task<CoreWebView2Environment> first = _engine.EnvironmentAsync();
+                    Assert.Same(first, _engine.EnvironmentAsync());
+                    shown.Core.CallDevToolsProtocolMethodAsync("Page.crash", "{}");
+                    Until(() => shown.Ready == 2);
+                    Assert.Contains("WebView2 reports RenderProcessExited, Crashed.", _log.Warnings);
+                    Process.GetProcessById((int)shown.Core.BrowserProcessId).Kill();
+                    Until(() => shown.Ready == 3);
+                    Assert.Contains(_log.Warnings, line => line.StartsWith("WebView2 reports BrowserProcessExited, "));
+                    using (var second = new Shown(this)) Assert.Equal(shown.Core.BrowserProcessId, second.Core.BrowserProcessId);
+                    Assert.Empty(_log.Errors);
+                    Task<CoreWebView2Environment> next = _engine.EnvironmentAsync();
+                    Assert.NotSame(first, next);
+
+                    // A browser that could not open leaves no environment behind for the next one.
+                    var failed = new WebViewBrowser(shown.Window, _engine, _log);
+                    failed.Dispose();
+                    Task opened = failed.OpenAsync();
+                    Until(() => opened.IsCompleted);
+                    Assert.NotNull(opened.Exception);
+                    Assert.NotSame(next, _engine.EnvironmentAsync());
+                }
+            });
+        }
+
+        [RealBrowserFact]
+        public void A_browser_that_does_not_answer_is_ended_and_does_not_hold_the_thread()
+        {
+            const string ended = "The page's browser does not answer and is ended.";
+            // Given up at the end of the wait: the next window of the same engine opens at its first start, in the next folder.
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready))
+                {
+                    Suspended(window, ready, () =>
+                    {
+                        long held = Held(() => window.Controls.OfType<Label>().Any(), 10000);
+                        Assert.Single(window.Controls.OfType<Label>());
+                        return held;
+                    });
+                    Assert.Single(_log.Warnings, ended);
+                }
+
+                using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                Assert.Empty(_log.Errors);
+            });
+
+            // Closed by the user during the wait: so does a window of a new engine on the same root.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready))
+                {
+                    Suspended(window, ready, () =>
+                    {
+                        long held = Held(() => false, 2000);
+                        var clock = Stopwatch.StartNew();
+                        window.Close();
+                        return Math.Max(held, clock.ElapsedMilliseconds);
+                    });
+                    Assert.Single(_log.Warnings, ended);
+                }
+
+                _engine.Dispose();
+                using (_engine = new WebEngine(_root))
+                using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                Assert.Empty(_log.Errors);
+            });
+
+            // A page that is never ready in a browser that answers: the browser is left alone, and another window goes on in it.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
+                using (var second = new Shown(this))
+                {
+                    uint process = second.Core.BrowserProcessId;
+                    using (WebWindow window = Waiting(out int[] ready))
+                    {
+                        window.Controls.OfType<WebView2>().Single().CoreWebView2InitializationCompleted +=
+                            (s, e) => ((WebView2)s).CoreWebView2.NavigationStarting += (o, n) => n.Cancel = true;
+                        Until(() => window.Controls.OfType<Label>().Any());
+                        Assert.Equal(0, ready[0]);
+                    }
+
+                    Assert.DoesNotContain(ended, _log.Warnings);
+                    Assert.Equal("1", Script(second.Core, "1"));
+                    Assert.Equal(process, second.Core.BrowserProcessId);
+                    Assert.Equal(1, second.Ready);
+                }
+            });
+        }
+
+        // Suspends the browser of a window once it has opened, before its page is ready. Then nothing may hold the thread for
+        // more than a second, and the browser ends.
+        private static void Suspended(WebWindow window, int[] ready, Func<long> then)
+        {
+            Until(() => window.Controls.OfType<WebView2>().SingleOrDefault()?.CoreWebView2 != null);
+            Assert.Equal(0, ready[0]);
+            using (Process browser = Process.GetProcessById((int)window.Controls.OfType<WebView2>().Single().CoreWebView2.BrowserProcessId))
+            {
+                Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                Assert.InRange(then(), 0, 1000);
+                Until(() => browser.HasExited);
+            }
+        }
+
+        // A window whose page has six seconds to be ready: on a full computer a browser alone can take three to start.
+        private WebWindow Waiting(out int[] ready)
+        {
+            var count = new int[1];
+            ready = count;
+            WebWindow window = WebWindow.Create(NativeShellWindowApi.Instance, NativeDpiApi.Instance, _log, "Title", IntPtr.Zero, null);
+            var page = new WebPage(window, _log, () => new WebViewBrowser(window, _engine, _log), () => Task.Delay(1000), 6000);
+            page.Received += message => count[0]++;
+            page.Open();
+            window.Open();
+            return window;
+        }
+
+        // Reads messages until it is done or the time is over, and gives the longest that one round held the thread, ms.
+        private static long Held(Func<bool> done, int most)
+        {
+            long longest = 0;
+            var all = Stopwatch.StartNew();
+            while (!done() && all.ElapsedMilliseconds < most)
+            {
+                var one = Stopwatch.StartNew();
+                Application.DoEvents();
+                longest = Math.Max(longest, one.ElapsedMilliseconds);
+                Thread.Sleep(5);
+            }
+
+            return longest;
+        }
+
+        [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
+
+        /// <summary>A window with its page, shown and ready.</summary>
+        private sealed class Shown : IDisposable
+        {
+            public readonly WebWindow Window;
+            public readonly WebPage Page;
+            public int Ready;
+
+            public Shown(RealPageTests test)
+            {
+                Window = WebWindow.Create(NativeShellWindowApi.Instance, NativeDpiApi.Instance, test._log, "Title", IntPtr.Zero, null);
+                Page = new WebPage(Window, test._engine, test._log);
+                Page.Received += message => Ready++;
+                Page.Open();
+                Window.Open();
+                try { Until(() => Ready == 1); }
+                catch { Dispose(); throw; }
+            }
+
+            public CoreWebView2 Core => Window.Controls.OfType<WebView2>().Single().CoreWebView2;
+
+            public void Dispose() => Window.Dispose();
+        }
+
+        // WebView2 needs a thread of the kind Excel's is, with a message loop.
+        private void Run(Action body)
+        {
+            string root = _root = Path.Combine(Path.GetTempPath(), "mbi-webview-" + Guid.NewGuid().ToString("N"));
+            ExceptionDispatchInfo problem = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    using (_engine = new WebEngine(root)) body();
+                }
+                catch (Exception caught)
+                {
+                    problem = ExceptionDispatchInfo.Capture(caught);
+                }
+
+                WebEngine.ReleaseAbandoned();
+                try
+                {
+                    // The browser ends a little after its last window has closed, and only while messages are read. A test that
+                    // did not wait for it here would leave its processes running, and dotnet test would never end.
+                    Until(() =>
+                    {
+                        if (!Directory.Exists(root)) return true;
+                        try { Directory.Delete(root, true); }
+                        catch (Exception wait) when (wait is IOException || wait is UnauthorizedAccessException) { return false; }
+                        return true;
+                    });
+                }
+                catch (Exception caught)
+                {
+                    // The test's own failure is the one to read.
+                    if (problem == null) problem = ExceptionDispatchInfo.Capture(caught);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+            problem?.Throw();
+        }
+
+        private static void Until(Func<bool> done)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!done())
+            {
+                Assert.True(clock.Elapsed.TotalSeconds < 120, "It did not happen within 120 seconds.");
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+        }
+
+        private static string Script(CoreWebView2 core, string script)
+        {
+            Task<string> answer = core.ExecuteScriptAsync(script);
+            Until(() => answer.IsCompleted);
+            return answer.Result;
+        }
+
+        private delegate bool EachWindow(IntPtr window, IntPtr data);
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EachWindow each, IntPtr data);
+        [DllImport("user32.dll")] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+        [DllImport("user32.dll")] private static extern bool AreDpiAwarenessContextsEqual(IntPtr one, IntPtr other);
+    }
+}

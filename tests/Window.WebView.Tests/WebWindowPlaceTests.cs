@@ -36,6 +36,11 @@ namespace Window.WebView.Tests
             windows = new FakeWindows();
             using (WebWindowTests.Create(windows, near: FakeWindows.Near)) { }
             Assert.Equal(new[] { PlacementRules.FirstOpen(FakeWindows.Second, new Point(0, 40), 600, 400) }, windows.Placed);
+
+            // A saved size under the smallest one is opened at the smallest.
+            windows = new FakeWindows();
+            using (WebWindowTests.Create(windows, new WindowPlacementRecord(Layout, new Rectangle(50, 60, 10, 10), false, 96))) { }
+            Assert.Equal(new[] { new Rectangle(50, 60, 600, 400) }, windows.Placed);
         }
 
         [Fact]
@@ -69,6 +74,13 @@ namespace Window.WebView.Tests
 
                 window.WindowState = FormWindowState.Minimized; // the inside is then empty, and is no frame
                 Assert.Equal(new Size(width, height) + frame, SmallestTrack(window));
+
+                // The frame is read again each time, not once.
+                window.WindowState = FormWindowState.Normal;
+                window.FormBorderStyle = FormBorderStyle.None;
+                Assert.Equal(new Size(width, height), SmallestTrack(window));
+                window.WindowState = FormWindowState.Minimized;
+                Assert.Equal(new Size(width, height), SmallestTrack(window));
             }
         }
 
@@ -113,6 +125,21 @@ namespace Window.WebView.Tests
                 Assert.Equal(new Rectangle(30, 40, 900, 650), Rectangle.FromLTRB(at[0], at[1], at[2], at[3]));
                 window.Size = new Size(700, 700);
                 Assert.Equal(new Size(700, 700), window.Size);
+
+                // A handler that throws must not leave the window refusing every later size.
+                // WinForms hands what is thrown inside a message to ThreadException; with no one there it opens a dialog, which
+                // waits on the hidden desktop where nobody sees it.
+                var thrown = new List<string>();
+                ThreadExceptionEventHandler heard = (s, e) => thrown.Add(e.Exception.Message);
+                EventHandler fail = (s, e) => throw new InvalidOperationException("Oh.");
+                Application.ThreadException += heard;
+                window.SizeChanged += fail;
+                window.Size = new Size(720, 720);
+                window.SizeChanged -= fail;
+                Application.ThreadException -= heard;
+                Assert.Equal(new[] { "Oh." }, thrown);
+                window.Size = new Size(740, 740);
+                Assert.Equal(new Size(740, 740), window.Size);
             }
         }
 
