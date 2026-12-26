@@ -9,7 +9,7 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// DETAIL: PILE TOE (#1411): the lowest part of the cage and the pile under it, true to scale both ways, as rev 7 drew it
-    /// (s2:408-464, toe_detail()): the main bars and the spiral ending over the toe, the ring at the cage's bottom, the bottom
+    /// (s2:408-464, toe_detail()): the main bars, the last ring and the end of the spiral, the bottom
     /// cover, the side cover and one pitch dimensioned, and CAGE BOTTOM and TOE in one column. It is laid out as the pile head's
     /// detail beside it is, its dimensions left of the pile and its levels right, under the callouts. A shaft long enough for the
     /// elevation's break line has one here too (<see cref="PileBottom"/>). Every length and level is the schedule's.
@@ -253,8 +253,18 @@ namespace mbi.rebarx.ui.drawing
                 notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, middle), paper.P(end, middle) }, false, DetailParts.Leader));
             }
 
-            string shaft = Shaft(type, !double.IsInfinity(plan.Room));
-            if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
+            // Where the last ring and turn stop above the cage bottom, give their distance to the toe.
+            // The levels already give the short shaft's length, whose dimension would overlap this one.
+            double cross = type.Rings.Select(r => r.At)
+                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => b.To)).DefaultIfEmpty(from).Max();
+            bool same = type.BelowCage == null || type.BelowCage.Most - type.BelowCage.Least <= BarCutting.Tolerance;
+            if (cross > from && cross < length - BarCutting.Tolerance && same && !PileBottom.Broken(type))
+                Down(-cross / sc, toe, DetailParts.Length(length + Math.Max(0, PileBottom.Left(type)) - cross));
+            else
+            {
+                string shaft = Shaft(type, !double.IsInfinity(plan.Room));
+                if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
+            }
             if (PileBottom.Broken(type)) Down(cage, toe, Unreinforced(type, plan), 1);
             (double High, double Low, string Words)? pitch = Pitch(type, plan);
             // Not beside the side cover's words, under the break: a short cage's few turns can leave it no other place, and its callout gives it.
