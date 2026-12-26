@@ -87,7 +87,7 @@ namespace mbi.rebarx.ui.drawing
     /// sections' scale (#1521, the owner's answer: «التفاصيل يجب ان تكون بنفس scale»), as the owner's reference page draws
     /// them at 1:10: docs/rebarx/pages/2026-12-21-sheet-2-content/build.py, cited as "s2" (rev 7), spiral_detail() at
     /// s2:707-738 and ring_detail() at s2:741-776. The details stand one under the other, from y = 0 down, 6 mm of paper
-    /// apart (s2:855-858).
+    /// apart (s2:855-858), and the ring's in a column of its own on the right where they would be too tall (#2081).
     /// <para>
     /// The world is metres at the scale given, 1:ratio, y up, no exaggeration: a millimetre of paper is ratio / 1000 m. The
     /// bars are drawn at that scale: a helix A / ratio wide and B / ratio a turn, a ring A / ratio across, the helix's line the
@@ -133,7 +133,7 @@ namespace mbi.rebarx.ui.drawing
         private static readonly Point2 Origin = new Point2(0, 0);
 
         /// <summary>
-        /// Draws a section's details, one under the other from y = 0 down, at the scale of the section they stand beside.
+        /// Draws a section's details, each column one under the other from y = 0 down (<see cref="Columns"/>), at the scale of the section they stand beside.
         /// </summary>
         /// <param name="type">The pile type's schedule: its spiral and ring bars.</param>
         /// <param name="items">The details, in their order down: one or more.</param>
@@ -210,7 +210,8 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>How far right of the details' left the words under them reach at most, mm of paper (<see cref="DetailParts.Width"/>).</summary>
         internal static double WordsWidth(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
             => Draw(type, items, ratio, "words").Layers.SelectMany(l => l.Primitives).OfType<Label>()
-                                                .Where(l => l.Size == RebarXSheet2.TextMm).Select(l => DetailParts.Width(l.Text)).DefaultIfEmpty(0).Max();
+                                                .Where(l => l.Size == RebarXSheet2.TextMm)
+                                                .Select(l => (l.Alignment == LabelAlignment.BottomLeft ? l.Anchor.X * 1000 / ratio : 0) + DetailParts.Width(l.Text)).DefaultIfEmpty(0).Max();
 
         private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {

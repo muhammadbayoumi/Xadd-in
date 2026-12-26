@@ -979,7 +979,7 @@ namespace mbi.rebarx.ui.drawing
                     }
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and
-                    // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.
+                    // empty, and the reason kept: their height one under another, as there is no room to the right either.
                     Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
                     if ((refusal = without.Refusal(inside)) != null) continue;
                     string left = string.Format(CultureInfo.InvariantCulture,
