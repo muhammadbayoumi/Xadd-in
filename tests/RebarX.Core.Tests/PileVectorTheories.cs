@@ -213,6 +213,8 @@ namespace RebarX.Core.Tests
                 { "warned-lap-stock", 161 },
                 { "warned-no-zones", 22 },     // #1886: an Info
                 { "warned-one-level", 121 },     // K-14 measures the final zero spacing
+                { "warned-pairs-half", 121 },
+                { "warned-pairs-long", 122 },
                 { "warned-past-the-end", 102 },
                 { "warned-pile", 101 },
                 { "warned-cage-in-metres", 39 },
@@ -257,6 +259,13 @@ namespace RebarX.Core.Tests
                 { "cages-threes-two-bars", 358 },
                 { "cages-pairs-end-at-two-bar-joint", 241 },
                 { "cages-pairs-many-bars", 381 },
+                { "cages-long-lap-into-pairs", 238 },
+                { "cages-long-lap-from-bottom", 237 },
+                { "cages-long-lap-small-raise", 286 },
+                { "cages-blank-lap-beside-threes", 444 },
+                { "cages-from-bottom-foot-inside", 374 },
+                { "cages-from-bottom-pairs-decimal-lap", 321 },
+                { "cages-laps-from-one-level", 225 },
                 { "cages-under-stock-order", 193 },
                 { "cages-pairs-close", 204 },
                 { "counted-as-typed", 299 },

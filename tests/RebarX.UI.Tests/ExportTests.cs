@@ -882,11 +882,32 @@ namespace RebarX.UI.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_WhenDetailsDoNotFit_WarnsOnceForTheAffectedType(bool cad)
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Overflowing()))
+            {
+                // Export P1 without previewing P4. The warnings cover the whole project.
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 2." + (cad ? "dwg" : "pdf"))));
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            string warning = Squeezed("Sheet 2 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet. "
+                                      + "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.");
+            Assert.Contains(warning, text);
+            Assert.Equal(text.IndexOf(warning, StringComparison.Ordinal), text.LastIndexOf(warning, StringComparison.Ordinal));
+            Assert.DoesNotContain(Squeezed("Sheet 2 for pile type P1 omits"), text);
+            Assert.DoesNotContain(Squeezed("middle column"), text);
+        }
+
         [Fact]
         public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
         {
-            // #1406 tests round 2, SHOULD-1: the tab's warning is the only place a user hears that sheet 2 was drawn without the
-            // spiral and ring details. P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
+            // P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
             var context = new Context();
             using (var content = Content(context, Overflowing()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))

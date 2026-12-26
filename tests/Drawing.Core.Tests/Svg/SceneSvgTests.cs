@@ -18,7 +18,7 @@ namespace Platform.Tests.Drawing.Svg
     /// </summary>
     public class SceneSvgTests
     {
-        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
+        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" data-most=\"1000\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
         private const string Annotation = "drawing.annotation";
 
         private static readonly EntityRef Bar = new EntityRef("bar", "P1-02");
@@ -203,10 +203,51 @@ namespace Platform.Tests.Drawing.Svg
         {
             var sheet = new Sheet(SheetSize.A4, new[]
             {
-                new Viewport("model", SceneOf(1, KindSamples.All(unit, Origin).ToArray()), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
+                new Viewport("model", new Scene(Origin, new[] { new Layer("layer", "drawing.structure", KindSamples.All(unit, Origin).ToArray(), 3) }, 1, "model"), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
             });
 
-            Assert.DoesNotContain("data-anchor", SheetSvg.Write(sheet, SegoeUI, "p"));
+            string svg = SheetSvg.Write(sheet, SegoeUI, "p");
+            Assert.DoesNotContain("data-anchor", svg);
+            Assert.DoesNotContain("data-most", svg);
+            Assert.DoesNotContain("data-hit", svg);
+        }
+
+        // ---------- what the page is told ----------
+
+        [Fact]
+        public void A_shape_and_a_label_say_their_layers_priority_when_it_is_not_0()
+        {
+            var line = new Polyline(Bar, new[] { Origin, new Point2(1, 0) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+            Label label = TheLabel("P1", 3.5, SizeUnit.Paper);
+            var scene = new Scene(Origin, new[]
+            {
+                new Layer("low", "drawing.structure", new Primitive[] { line, label }, 0),
+                new Layer("high", "drawing.structure", new Primitive[] { line, label, Line(1) }, 2),
+                new Layer("low again", "drawing.structure", new Primitive[] { line }, 0),
+            }, 1, "model");
+
+            XElement svg = XDocument.Parse(SceneSvg.Write(scene, Pane, SegoeUI)).Root;
+
+            Assert.Equal(new[] { null, "2", null, null }, Of(svg, "path").Select(p => At(p, "data-hit")));   // the third stands for nothing
+            Assert.Equal(new[] { null, "2" }, Of(svg, "text").Select(t => At(t, "data-hit")));
+        }
+
+        [Fact]
+        public void The_paper_of_a_scene_is_its_extents_and_1_mm_at_least()
+        {
+            // The site plan's five piles, with the room round them: 8.16 by 4.56 m.
+            Scene plan = SceneOf(1, new Polyline(Bar, new[] { new Point2(-0.48, -0.48), new Point2(7.68, 4.08) }, false, new StrokeStyle("r", LineKind.Solid, 1, SizeUnit.Device)));
+            PaperTransform paper = SceneSvg.PaperOf(plan, 40);
+            Assert.Equal((0.0, 0.0), (paper.Paper.MinX, paper.Paper.MinY));
+            Assert.Equal(326.4, paper.Paper.Width, 9);
+            Assert.Equal(182.4, paper.Paper.Height, 9);
+            Assert.Equal(0, paper.ToPaper(new Point2(-0.48, -0.48)).X, 9);
+            Assert.Equal(182.4, paper.ToPaper(new Point2(7.68, 4.08)).Y, 9);
+
+            Assert.Equal(91.2, SceneSvg.PaperOf(SceneOf(0.5, plan.Layers[0].Primitives.ToArray()), 40).Paper.Height, 9);
+            Assert.Equal((400.0, 1.0), (SceneSvg.PaperOf(SceneOf(1, Line(10)), 40).Paper.Width, SceneSvg.PaperOf(SceneOf(1, Line(10)), 40).Paper.Height));
+            Assert.Equal((1.0, 1.0), (SceneSvg.PaperOf(new Scene(Origin, new Layer[0], 1, "model"), 40).Paper.Width, SceneSvg.PaperOf(new Scene(Origin, new Layer[0], 1, "model"), 40).Paper.Height));
+            Assert.Equal("scene", Assert.Throws<ArgumentNullException>(() => SceneSvg.PaperOf(null, 40)).ParamName);
         }
 
         // ---------- what it is given ----------

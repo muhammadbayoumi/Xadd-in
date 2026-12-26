@@ -295,11 +295,17 @@ namespace mbi.window.web
             bool readTab = tab != null && staleTab;
             stalePage = staleTab = false;
 
+            // A product or a listener may close the project, open another page or end the window while it is asked. What was read
+            // is then no longer what is shown, and the turn that this has asked for reads again.
+            var project = current;
+            string pageRead = page, tabRead = tab;
+            bool Moved() => disposed || current != project || page != pageRead;
+
             // A body that fails holds nothing back: the frame goes without it, never with the words of the page before, and the
             // next change asks again. The failure is thrown on its own turn, inside the caller's guard.
             PageData Read(string id)
             {
-                try { return current.Pages.Body(id); }
+                try { return project.Pages.Body(id); }
                 catch (Exception problem)
                 {
                     later(() => ExceptionDispatchInfo.Capture(problem).Throw());
@@ -307,19 +313,40 @@ namespace mbi.window.web
                 }
             }
 
-            if (!content) pageBody = null;
-            if (readPage) pageBody = Read(page);
-            var tabBody = readTab ? Read(tab) : null;
-
-            string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen);
-            if (message != last)
+            try
             {
-                send(message);
-                last = message;
-            }
+                if (!content) pageBody = null;
+                if (readPage)
+                {
+                    pageBody = null;
+                    var body = Read(pageRead);
+                    if (!Moved()) pageBody = body;
+                }
+                var tabBody = readTab && !Moved() ? Read(tabRead) : null;
+                if (Moved())
+                {
+                    staleTab |= readTab;
+                    return;
+                }
+                if (readTab && tabBody == null) staleTab = true;
 
-            if (pageBody != null && readPage && !disposed) BodyShown?.Invoke(current, page, pageBody);
-            if (tabBody != null && !disposed) BodyShown?.Invoke(current, tab, tabBody);
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen);
+                if (message != last)
+                {
+                    send(message);
+                    last = message;
+                }
+
+                if (readPage && pageBody != null) BodyShown?.Invoke(project, pageRead, pageBody);
+                if (tabBody != null && !Moved() && tab == tabRead) BodyShown?.Invoke(project, tabRead, tabBody);
+            }
+            catch
+            {
+                // What was due and may not have been told is due again.
+                stalePage |= readPage;
+                staleTab |= readTab;
+                throw;
+            }
         }
 
         /// <summary>Stop listening and cancel any pending refresh.</summary>

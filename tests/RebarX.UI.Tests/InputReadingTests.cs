@@ -115,7 +115,7 @@ namespace RebarX.UI.Tests
                 {
                     PileInput input = PileInput.Read(Sheet.Workbook(Example.Settings(SettingsWith(option.Key, choice))));
                     object value = Enum.ToObject(option.Value, Options.Of(input.Project.Preferences, option.Key));
-                    string name = value is BarShapeReference reference ? BarShapes.Name(reference)
+                    string name = value is DetailingReference code ? DetailingReferences.Name(code) : value is BarShapeReference reference ? BarShapes.Name(reference)
                         : value is CoordinateGrid grid ? CoordinateGrids.Name(grid)
                         // The titles' own words, the owner's answer to #1132's Q1 (-7983077358).
                         : value is TestPileTitle title ? (title == TestPileTitle.TestPileType ? "TEST PILE TYPE <type>" : "PILE TYPE <type> (TEST PILE)")
@@ -124,7 +124,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(31, read);     // Includes the three ways of joining cage spirals.
+            Assert.Equal(32, read);     // Includes the three ways of joining cage spirals.
         }
 
         /// <summary>
@@ -198,6 +198,23 @@ namespace RebarX.UI.Tests
             Assert.Equal(RingDistribution.FromTopWithBottomRing, schedule.Preferences.RingDistribution);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
         }
+
+        [Theory]
+        [InlineData("ACI 318-25", 0)]
+        [InlineData(null, 0)]               // an older workbook's, or a blank
+        [InlineData("ACI 318-19", 1)]       // RebarX has no rules for it: warned, and the default used
+        public void The_detailing_reference_is_read_by_its_name(object typed, int warnings)
+        {
+            WorkbookSnapshot book = Example.Workbook(Example.Settings(SettingsWith(PileTables.DetailingReference, typed)));
+            Assert.Equal(DetailingReference.Aci318Of2025, PileSchedule.Build(PileInput.Read(book).Project).Preferences.DetailingReference);
+            var told = RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings.Where(f => (f.Title + f.Detail).Contains("Detailing reference")).ToList();
+            Assert.Equal(warnings, told.Count);
+            Assert.All(told, f => Assert.Equal(Severity.Warning, f.Severity));
+        }
+
+        [Fact]
+        public void The_detailing_references_offered_are_the_ones_with_rules()
+            => Assert.Equal(new[] { "ACI 318-25" }, RebarXTables.Settings.FindColumn(RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference)).Choices);
 
         [Theory]
         [InlineData("From top", FullStockBars.FromTop, 0)]
@@ -1095,10 +1112,12 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(31, settings.Problems.Count);
+            Assert.Equal(32, settings.Problems.Count);
             Assert.Equal(FullStockBars.FromTop, input.Project.Preferences.FullStockBars);
+            Assert.Equal(DetailingReference.Aci318Of2025, input.Project.Preferences.DetailingReference);
             Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
             Assert.True(input.Project.Preferences.ShowLapSections);

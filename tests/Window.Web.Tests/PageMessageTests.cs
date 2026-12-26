@@ -51,10 +51,14 @@ namespace Window.Web.Tests
             var characters = new StringBuilder();
             for (int i = 0; i <= 0xfffd; i++)
                 if (!char.IsSurrogate((char)i)) characters.Append((char)i);
-            characters.Append((char)0xd83d).Append((char)0xde00).Append((char)0xd83d);
+            characters.Append((char)0xd83d).Append((char)0xde00);
             string text = characters.ToString();
             var json = new JsonText().Add("t", "failed").Add("v", 1).Add("text", text);
             Assert.Equal(text, PageMessage.Read(json.ToString()).Text("text"));
+
+            // Half of a pair, which JsonText never writes, as JSON text by hand.
+            string half = PageMessage.Read("{\"t\":\"failed\",\"v\":1,\"text\":\"\\ud83d\"}").Text("text");
+            Assert.Equal(((char)0xd83d).ToString(), half);
         }
 
         [Fact]
