@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="/source/controls/button.css">
 <style>
   body { margin: 40px; font: 14px/20px "Segoe UI", sans-serif; }
-  button { margin: 20px !important; transition: none !important; }
+  .button, .button-split { transition: none !important; }
+  body > .button, .button-split { margin: 20px; }
   button::before, button::after { transition: none !important; }
 </style>
 <body>
@@ -14,6 +15,8 @@
 <button class="button" id="main" data-kind="main">Calculate</button>
 <button class="button" id="quiet" data-kind="quiet">Close</button>
 <button class="button" id="add" data-kind="add">Add</button>
+<button class="button" id="plain" data-kind="plain">Export</button>
+<span class="button-split" id="split"><button class="button" id="first" data-kind="plain">Export PDF</button><button class="button" id="second" data-kind="plain" aria-label="Other exports"></button></span>
 <button class="button" id="off" aria-disabled="true" aria-description="Nothing to export yet.">Export</button>
 </body>
 </html>

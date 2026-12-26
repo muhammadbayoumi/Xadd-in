@@ -14,11 +14,14 @@ function shape(text) {
   return { tag, fields: Object.fromEntries(values.map((value, index) => [fields[tag][index], value])) };
 }
 
+// A product's own mark is in that list too. The window sends it with the product's content, since no page file names a product.
+const marks = ['rebarx'];
+
 // Every icon of the window by its name, each with its shapes.
 export async function readShapes() {
   const source = await readFile(join(import.meta.dirname, '..', '..', 'mbi.platform', 'Window', 'LucideIcons.cs'), 'utf8');
   const rows = [...source.matchAll(/^\s*\{ "([a-z0-9-]+)", new\[\] \{ (.+) \} \},/gm)];
-  return Object.fromEntries(rows.map(([, name, texts]) => [name, [...texts.matchAll(/"([^"]+)"/g)].map(([, text]) => shape(text))]));
+  return Object.fromEntries(rows.filter(([, name]) => !marks.includes(name)).map(([, name, texts]) => [name, [...texts.matchAll(/"([^"]+)"/g)].map(([, text]) => shape(text))]));
 }
 
 // './lucide' is no file: it is written here from today's window's own list of icons, so that there is one list.
