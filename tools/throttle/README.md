@@ -41,11 +41,32 @@ Two files are written as the tools run, and both are git-ignored:
    Each answer shows the mode and the bytes so far.
 6. At the end, run `run_env.ps1 -ProxyOff`. Then restore the folders as #195's "Restore the machine" says.
 
+Use the same Windows account and checkout for both proxy commands. The PAC URL
+includes an identifier for that user, path and recovery file. Keep the checkout
+in place and leave `restore-state.json` unchanged until restoration finishes.
+If policy changes the manual proxy server during the test, `-ProxyOff` keeps
+the new server and its current enable flag when restoring the original PAC.
+
+If a previous version installed the plain `/proxy.pac` URL, first verify that
+this checkout's backup contains your original settings. Only then use
+`run_env.ps1 -ProxyOff -RestoreLegacy` to restore that older backup.
+
 **Run `run_env.ps1` in a real terminal:**
 ```
 powershell.exe -ExecutionPolicy Bypass -File tools\throttle\run_env.ps1 -ProxyOn
 ```
 Where a Claude session's shell is sandboxed, its writes to the registry and under `%LOCALAPPDATA%` never reach Windows. The proxy is a system setting, so the owner says yes before it changes (#195).
+
+## Regression tests
+
+From the repository root, run the PowerShell script in a fresh process on
+Windows. It simulates the registry, WinINet and file operations. The Python
+tests need Python 3.8 or newer and Node.js on PATH to evaluate the PAC.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\throttle\test_run_env.ps1
+python -B -m unittest -v tools.throttle.test_throttle_proxy
+```
 
 ## What it can do, against #195's needs
 

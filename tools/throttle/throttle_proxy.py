@@ -23,6 +23,7 @@ ADDIN_HOSTS = [
     'script.googleusercontent.com', 'googleusercontent.com', 'muhammadbayoumi.github.io',
 ]
 
+SLICE_SIZE = 1024
 STATE = {'rate': 0, 'stall': 0, 'refuse': 0}
 STATS = {'down': 0, 'up': 0, 'tunnels': 0}
 LOG = None
@@ -52,7 +53,8 @@ class Bucket:
             if rate <= 0:
                 return
             now = time.monotonic()
-            self.tokens = min(rate, self.tokens + (now - self.last) * rate)
+            capacity = max(rate, SLICE_SIZE)
+            self.tokens = min(capacity, self.tokens + (now - self.last) * rate)
             self.last = now
             if self.tokens >= n:
                 self.tokens -= n
@@ -64,8 +66,10 @@ BUCKET = Bucket()
 
 
 def pac(port):
-    conds = ' || '.join(f'dnsDomainIs(host, "{h}")' for h in ADDIN_HOSTS)
+    conds = ' || '.join(f'host === "{h}"' for h in ADDIN_HOSTS)
+    conds += ' || dnsDomainIs(host, ".googleusercontent.com")'
     return ('function FindProxyForURL(url, host) {\n'
+            '  host = host.toLowerCase();\n'
             f'  if ({conds}) return "PROXY 127.0.0.1:{port}";\n'
             '  return "DIRECT";\n}\n')
 
@@ -79,8 +83,8 @@ async def pipe(reader, writer, direction, host):
                 break
             if direction == 'down':
                 # Throttle in small slices so the bucket shapes the stream evenly.
-                for i in range(0, len(data), 1024):
-                    piece = data[i:i + 1024]
+                for i in range(0, len(data), SLICE_SIZE):
+                    piece = data[i:i + SLICE_SIZE]
                     await BUCKET.take(len(piece))
                     writer.write(piece)
                     await writer.drain()
