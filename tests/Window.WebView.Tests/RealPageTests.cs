@@ -245,6 +245,48 @@ namespace Window.WebView.Tests
                 Assert.Empty(_log.Errors);
             });
 
+            // The X in the same moment as the hang: the window goes at once, the thread stays free, and the browser is ended.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready))
+                {
+                    Until(() => ready[0] == 1);
+                    window.WindowState = FormWindowState.Maximized;
+                    bool maximized = false;
+                    window.FormClosing += (s, e) => maximized = window.CapturePlacement().Maximized;
+                    using (Process browser = Process.GetProcessById((int)window.Controls.OfType<WebView2>().Single().CoreWebView2.BrowserProcessId))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        var clock = Stopwatch.StartNew();
+                        SendMessage(window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                        Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+                        Assert.Equal(0, window.Opacity);
+                        Assert.InRange(Held(() => window.IsDisposed, 30000), 0, 1000);
+                        Assert.True(window.IsDisposed);
+                        Assert.True(maximized, "The place was read wrong from the hidden window.");
+                        Assert.Single(_log.Warnings, ended);
+                        Until(() => browser.HasExited);
+                    }
+                }
+
+                Assert.Empty(_log.Errors);
+            });
+
+            // The X with a browser that answers: closed soon, and the browser is not ended.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
+                using (var shown = new Shown(this))
+                {
+                    var clock = Stopwatch.StartNew();
+                    SendMessage(shown.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                    Until(() => shown.Window.IsDisposed);
+                    Assert.InRange(clock.ElapsedMilliseconds, 0, 4000);
+                    Assert.Empty(_log.Warnings);
+                }
+            });
+
             // A page that is never ready in a browser that answers: the browser is left alone, and another window goes on in it.
             _log.Warnings.Clear();
             Run(() =>
@@ -311,6 +353,7 @@ namespace Window.WebView.Tests
             return longest;
         }
 
+        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
         [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
 
         /// <summary>A window with its page, shown and ready.</summary>

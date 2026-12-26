@@ -23,7 +23,9 @@ namespace mbi.window.webview
         private const int WM_GETMINMAXINFO = 0x0024;
         private const int WM_WINDOWPOSCHANGING = 0x0046;
         private const int WM_WINDOWPOSCHANGED = 0x0047;
+        private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
+        private const int SC_CLOSE = 0xF060;
         private const int SWP_NOSIZE = 0x0001;
         private const int SWP_NOMOVE = 0x0002;
 
@@ -52,6 +54,11 @@ namespace mbi.window.webview
 
         /// <summary>The smallest inside of the window, in device pixels at <see cref="Dpi"/>.</summary>
         public Size MinimumPixels { get; private set; }
+
+        /// <summary>
+        /// Asked when the user closes the window. Where it says yes the window is only made invisible, and whoever said so closes it soon.
+        /// </summary>
+        internal Func<bool> PutOffClosing { get; set; }
 
         /// <summary>Whether the caller is on the thread that made the window.</summary>
         public bool IsUiThread => Thread.CurrentThread.ManagedThreadId == _threadId;
@@ -159,6 +166,13 @@ namespace mbi.window.webview
         {
             switch (m.Msg)
             {
+                // The user's own close. A program's Close() does not come this way, and is never put off.
+                case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE && PutOffClosing != null && PutOffClosing():
+                    // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
+                    Opacity = 0;
+                    m.Result = IntPtr.Zero;
+                    return;
+
                 case WM_GETMINMAXINFO:
                     base.WndProc(ref m);
                     // A minimized window has no inside, so the frame is read only while the window is normal.
