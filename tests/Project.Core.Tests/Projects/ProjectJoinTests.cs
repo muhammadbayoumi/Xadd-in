@@ -915,15 +915,16 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(("K1 P1; K1 P1", "ColumnGone piles K1 [piles K1 Level ht -9|]"), (Rows(joined, "piles"), Notes(joined)));
         }
 
-        // Of piles that share a mark, or have none, nobody can say which is which: a level that one of them had is no typed one.
+        // Of piles that share a mark, or have none, nobody can say which was which. Where it is in doubt whether a level under a column that is gone was
+        // typed, it is told: two that were swapped, and one that another pile had.
         [Theory]
-        [InlineData("K1 P1 -1; K1 P1 -2", "K1 P2 -1; K1 P1 -9", "K1 P1; K1 P1", "K1 P2; K1 P1", "[piles K1 Level ht -9|]")]
-        [InlineData("_ P1 -1; _ P2 -2", "_ P2 -1; _ P3 -2", "_ P1; _ P2", "_ P2; _ P3", "")]
-        public void A_level_nobody_changed_is_not_told_as_typed_under_a_column_that_is_gone(string before, string here, string there, string piles, string told)
+        [InlineData("K1 P1 -1; K1 P2 -2", "K1 P1 -2; K1 P2 -1", "K1 P1; K1 P2", "K1", "-2 -1")]
+        [InlineData("_ P1 -1; _ P2 -2", "_ P1 -2; _ P2 -3", "_ P1; _ P2", "", "-2 -3")]
+        public void A_level_under_a_column_that_is_gone_is_told_where_it_may_have_been_typed(string before, string here, string there, string name, string told)
         {
-            const string types = "P1 600 1; P2 700 1; P3 800 1";
+            const string types = "P1 600 1; P2 700 1";
             Joined joined = Join(Project(types, "", here), Project(types, "", "").Select(t => t.TableId == "piles" ? Table("piles", there, "Mark", "Type") : t).ToArray(), before: Project(types, "", before));
-            Assert.Equal((piles, told.Length == 0 ? "" : "ColumnGone piles K1 " + told), (Rows(joined, "piles"), Notes(joined)));
+            Assert.Equal((there, string.Join("\n", told.Split(' ').Select(l => "ColumnGone piles " + name + " [piles " + name + " Level ht " + l + "|]"))), (Rows(joined, "piles"), Notes(joined)));
         }
 
         // Excel copies a pile and leaves its mark, or puts two in the place of one.
