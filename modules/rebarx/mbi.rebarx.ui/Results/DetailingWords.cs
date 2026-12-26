@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using mbi.rebarx.core;
 
-namespace mbi.rebarx.ui.Results
+namespace mbi.rebarx.ui.results
 {
     /// <summary>
     /// The words of D-01 to D-08 (#1522): what is wrong, that the bars are made as typed, the clause that asks for it, and the
@@ -42,7 +42,7 @@ namespace mbi.rebarx.ui.Results
                              + FindingWords.Cell(PileTables.Longitudinal, RebarXTables.Length) + ".";
                     return true;
                 case PileRules.DetailingTieSize:
-                    title = type + "'s spiral is a " + Number(data.Number("value")) + " mm bar, under the smallest, " + Number(data.Number("limit")) + " mm.";
+                    title = type + "'s spiral is " + (data.Number("value") == 8 ? "an " : "a ") + Number(data.Number("value")) + " mm bar, under the smallest, " + Number(data.Number("limit")) + " mm.";
                     detail = "It is made as typed. " + clause + " asks for this size"
                              + (data.Text("large") == "true" ? " round main bars that are large or bundled." : ".") + Correct(PileTables.Spiral, PileTables.Bar);
                     return true;

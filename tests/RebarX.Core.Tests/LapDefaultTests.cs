@@ -20,7 +20,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(lapLong: Blank, lapSpiral: Blank, lapRing: Blank) }.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule type = Expect.Type(schedule, "P1");
             Assert.NotEmpty(Expect.Bars(type, BarRole.Longitudinal));
             Assert.NotEmpty(Expect.Bars(type, BarRole.Spiral));
@@ -103,7 +103,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = Rings(Blank).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(Bars(Rings(48).Build(), BarRole.Ring), Bars(schedule, BarRole.Ring));
         }
 
@@ -123,9 +123,9 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = Spiral(Blank).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(Bars(Spiral(60).Build(), BarRole.Spiral), Bars(schedule, BarRole.Spiral));
-            Assert.Equal(PileRules.LapTooShort, Assert.Single(Spiral(48).Build().Issues).RuleId);
+            Expect.Only(Spiral(48).Build(), PileRules.LapTooShort);
         }
 
         /// <summary>A T6 longitudinal bar's 48Ø is 288 mm: raised to 300 mm, it schedules as 50Ø typed.</summary>
@@ -185,7 +185,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 4800);
             Assert.DoesNotContain(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 5200);
         }
@@ -202,7 +202,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.To == 6768);
         }
 

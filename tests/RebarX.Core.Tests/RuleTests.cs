@@ -30,7 +30,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = new Input().Build();
 
             Assert.True(schedule.IsComplete, Expect.Describe(schedule));
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Empty(p1.Blocked);
             Assert.Equal(new[] { "P1-01", "P1-02", "P1-03", "P1-04" }, p1.Bars.Select(b => b.Mark));
@@ -412,7 +412,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(schedule.Types[0].Mark, schedule.Piles.Single().TypeMark);
 
             PileSchedule longest = Marked(new string('P', 32767 - 8)).Build();
-            Assert.Empty(longest.Issues);
+            Expect.Only(longest);
             Assert.All(longest.Types.Single().Bars, b => Assert.True(b.Mark.Length <= 32767));
             Assert.Equal(longest.Types[0].Bars.Select(b => (b.Mark, b.Length, b.PerPile)),
                          schedule.Types[0].Bars.Select(b => (b.Mark, b.Length, b.PerPile)));
@@ -622,7 +622,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.True(schedule.IsComplete);
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Empty(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring));
         }
 
@@ -778,7 +778,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (20.0, 12000, 10, 0.0, 12000.0), (20.0, 8000, 2, 4000.0, 12000.0), (20.0, 5000, 4, 4000.0, 9000.0) },
                          Lines(schedule));
         }
@@ -797,7 +797,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (above, (int)upperEnd, 16, 0.0, upperEnd), (below, (int)(12000 - lowerStart), 16, lowerStart, 12000.0) },
                          Lines(schedule));
             // Each ring sits inside the largest bar where it is (#231 issuecomment-7517656844, decision 4). They sit at 75,
@@ -814,7 +814,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (3, 0.0, 7000.0, RingLength(25)), (2, 7000.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
 
@@ -844,7 +844,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             var expected = past == BarPastSizeChange.Larger
                 ? new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 6000, 10, 6000.0, 12000.0) }
                 : new[] { (25.0, 6000, 20, 0.0, 6000.0), (20.0, 7000, 10, 5000.0, 12000.0) };
@@ -863,7 +863,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             var expected = past == BarPastSizeChange.Larger
                 ? new[] { (25.0, 7000, 20, 0.0, 7000.0), (20.0, 6000, 10, 6000.0, 12000.0) }
                 : new[] { (25.0, 7000, 10, 0.0, 7000.0), (25.0, 6000, 10, 0.0, 6000.0), (20.0, 7000, 10, 5000.0, 12000.0) };
@@ -1138,7 +1138,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (3, 0.0, 6000.0, RingLength(4)), (3, 6000.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
 
@@ -1345,7 +1345,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (3, 0.0, 7000.0, RingLength(25)), (3, 7000.0, 12000.0, RingLength(20)) }, Rings(schedule));
         }
 
@@ -1365,7 +1365,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)end, 4, 0.0, end) }, Lines(schedule));
         }
 
@@ -1379,7 +1379,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (20.0, 12000, 12, 0.0, 12000.0), (20.0, (int)end, 4, 0.0, end) }, Lines(schedule));
         }
 
@@ -1393,7 +1393,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { (20.0, 12000, 16, 0.0, 12000.0) }, Lines(schedule));
         }
 
@@ -1405,7 +1405,7 @@ namespace RebarX.Core.Tests
             // S-01, where one lap past gives 20 places there (Bars_that_stop_at_a_lap_are_counted_there).
             var input = new Input().WithLongitudinal(0, 6000, 20, 25, 6000, 12000, 10, 20);
 
-            Assert.Empty(input.Build().Issues);
+            Expect.Only(input.Build());
         }
 
         [Theory]
@@ -1753,7 +1753,7 @@ namespace RebarX.Core.Tests
             var at = new Input { Preferences = Input.With(minimum: clear) }.Build();
             var under = new Input { Preferences = Input.With(minimum: clear + 0.01) }.Build();
 
-            Assert.Empty(at.Issues);
+            Expect.Only(at);
             Issue issue = Expect.Single(under, PileRules.ClearSpacing);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Empty(issue.Blocks);
@@ -1835,7 +1835,7 @@ namespace RebarX.Core.Tests
             var input = new Input { Preferences = Input.With(minimum: 1000) };
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 1, 20);
 
-            Assert.Empty(input.Build().Issues);
+            Expect.Only(input.Build());
         }
 
         // ---- S-01 at the laps --------------------------------------------------------------------------------
@@ -1969,7 +1969,7 @@ namespace RebarX.Core.Tests
                                                             pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 500) }
                 .WithLongitudinal(0, 6000, 16, 25, 6000, 6500, 10, 25, 6500, 12000, 16, 25);
 
-            Assert.Empty(input.Build().Issues);
+            Expect.Only(input.Build());
         }
 
         [Fact]
@@ -2158,7 +2158,7 @@ namespace RebarX.Core.Tests
             // 1T25 then 1T20: the one bar line laps its own continuation, and has no neighbour to space from.
             var input = new Input { Preferences = Input.With(minimum: 1000) }.WithLongitudinal(0, 6000, 1, 25, 6000, 12000, 1, 20);
 
-            Assert.Empty(input.Build().Issues);
+            Expect.Only(input.Build());
         }
 
         // ---- P-01 to P-05 --------------------------------------------------------------------------------------
@@ -2200,7 +2200,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { "P1", "P1" }, schedule.Piles.Select(p => p.TypeMark));
         }
 
@@ -2253,7 +2253,7 @@ namespace RebarX.Core.Tests
                 Expect.Cell(Expect.Single(schedule, PileRules.ValueImpossible).Cells.Single(), PileTables.Types, 0, PileTables.PileCount);
                 return;
             }
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(rows, Expect.Type(schedule, "P1").Piles);
         }
 
@@ -2427,7 +2427,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
         }
 
         [Fact]
@@ -2458,7 +2458,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(880.0, Expect.Type(schedule, "P1").SpiralInsideDiameter);
         }
 
@@ -2469,7 +2469,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(830.0, Expect.Type(schedule, "P1").SpiralInsideDiameter);     // 1000 - 2 x 75 - 2 x 10
         }
 
@@ -2524,7 +2524,7 @@ namespace RebarX.Core.Tests
         {
             var input = new Input { Preferences = new PilePreferences(12000, 40, 60, 40, 100, cover: double.NaN) };
 
-            Assert.Empty(input.Build().Issues);
+            Expect.Only(input.Build());
         }
 
         [Fact]
@@ -2608,7 +2608,7 @@ namespace RebarX.Core.Tests
             var input = new Input();
             input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, cutOff, toe);
 
-            Assert.Empty(input.Build().Issues);
+            Expect.Only(input.Build());
         }
 
         [Theory]
@@ -2925,7 +2925,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             var rings = Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).ToList();
             Assert.Equal(new[] { 4, 1, 2 }, rings.Select(r => r.PerPile));
             Assert.Equal(new[] { 0.0, 6000.0, 7000.0 }, rings.Select(r => r.From));
@@ -2954,7 +2954,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(perPile, Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).Select(r => r.PerPile));
         }
 
@@ -2970,7 +2970,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             ScheduleBar line = Assert.Single(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal));
             Assert.Equal(12000, line.Length);
             Assert.Equal(16, line.PerPile);
@@ -2986,7 +2986,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(818.0, Expect.Type(schedule, "P1").SpiralInsideDiameter.Value, 9);   // 1000 - 2 x 75 - 2 x 16
         }
 
@@ -3051,7 +3051,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(perPile, Rings(schedule).Select(r => r.Item1));
         }
 
@@ -3062,7 +3062,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(endTurns: endTurns) }.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             BarRun cut = BarCutting.Cut((11925.0 / 150 + extra) * BarCutting.HelixTurn(840, 150), 12000, 60 * 10, 25);
             Assert.Equal(new[] { (cut.FullBars, 12000), (1, cut.LastLength) },
                          Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Spiral).Select(b => (b.PerPile, b.Length)));
@@ -3079,7 +3079,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             BarRun top = BarCutting.Cut((2925.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100), 12000, 600, 25);     // from 75 (#1561)
             // The middle and the bottom each run on by their lap with the zone above, 600 (#1214).
             BarRun end = BarCutting.Cut((3000.0 / 100 + 1.5) * BarCutting.HelixTurn(840, 100) + 600, 12000, 600, 25);
@@ -3110,7 +3110,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             double inside = 1000 - 2 * 75 - 2 * Math.Max(above, below);
             double upper = 5925.0 / 100 * BarCutting.HelixTurn(inside + above, 100);        // from 75 (#1561)
             double lower = 6000.0 / 150 * BarCutting.HelixTurn(inside + below, 150);
@@ -3134,7 +3134,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             CageZone[] zones = Expect.Type(schedule, "P1").Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
             double inside = 1000 - 2 * 75 - 2 * 12;
             Assert.Equal(3925.0 / 100 * BarCutting.HelixTurn(inside + 12, 100), zones[0].SpiralLength.Value, 6);
@@ -3177,7 +3177,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = PileSchedule.Build(new PileProject(Input.With(), null, null, null, null, null));
 
             Assert.Empty(schedule.Types);
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(0.0, schedule.KgTotal);
         }
 
@@ -3214,7 +3214,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(KeyPlanPiles.Type, schedule.KeyPlanPiles);
             Assert.Equal("A1* A2*", Plan(schedule, "P1"));
             Assert.Equal("B1*", Plan(schedule, "P2"));
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
         }
 
         [Fact]
@@ -3321,7 +3321,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(projection: 0) }.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.All(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), bar => Assert.Equal(0.0, bar.From));
         }
 
@@ -3397,7 +3397,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(Lines(single), Lines(schedule));
         }
 
