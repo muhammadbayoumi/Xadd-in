@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>أسماء الخوازيق في الموقع المزدحم</title><meta name="claude:search" content="صفحة عربي بتقارن 3 طرق لعرض أسماء الخوازيق في رسمة موقع مزدحم، جنب تصميم v26. فيها موقعين وأزرار تكبير، والرسومات بتتحرك مع بعض. A comparison of three ways to show pile names on a crowded site plan, with zoom.">
+<style>
+:root{--ground:#f0eee6;--card:#faf9f5;--ink:#141413;--quiet:#6b6a63;--line:#dad7cc;--pick:#ae5630;--good:#1f7a4d;
+--drawing-annotation:#2b2b2b;--drawing-ink:#141413;--drawing-paper:#faf9f5}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ground:#1f1e1d;--card:#262624;--ink:#f5f4ee;--quiet:#a9a79d;--line:#45443f;--pick:#d97757;--good:#58b98a;--drawing-annotation:#d6d4ca;--drawing-ink:#f5f4ee;--drawing-paper:#262624}}:root[data-theme=dark]{--ground:#1f1e1d;--card:#262624;--ink:#f5f4ee;--quiet:#a9a79d;--line:#45443f;--pick:#d97757;--good:#58b98a;--drawing-annotation:#d6d4ca;--drawing-ink:#f5f4ee;--drawing-paper:#262624}
+*{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.7 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1440px;margin:0 auto;padding:20px 16px 60px}h1{font-size:24px;line-height:1.4;margin:0 0 6px}p{margin:0 0 10px;max-width:75ch}.q{color:var(--quiet)}
+.bar{position:sticky;top:0;z-index:2;background:var(--ground);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.bar b{font-weight:600}.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;color:inherit;background:none;border:0;padding:5px 13px;cursor:pointer;min-height:36px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--ground)}.seg button:focus-visible{outline:2px solid var(--pick);outline-offset:-3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(334px,1fr));gap:18px;margin-top:16px}
+.opt{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;width:334px}.opt.best{border-color:var(--good);box-shadow:0 0 0 1px var(--good)}
+.opt h2{font-size:16px;margin:0;padding:10px 14px 0}.opt p{font-size:14px;padding:0 14px;margin:2px 0 8px;min-height:72px}.tag{color:var(--good);font-size:13px;font-weight:600}
+.pane{direction:ltr;width:332px;height:300px;background:var(--drawing-paper);border-block:1px solid var(--line);touch-action:none;cursor:grab}.pane svg{display:block;width:332px;height:300px}.pane text{font-kerning:none;font-variant-ligatures:none}
+.n{padding:8px 14px 12px;font-size:14px}.n b{font-size:17px;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;margin-top:8px;font-size:14px;background:var(--card)}td,th{border:1px solid var(--line);padding:6px 12px;text-align:start}td{font-variant-numeric:tabular-nums}.wrap{overflow-x:auto}
+</style></head><body><main>
+<h1>الأسماء بتركب على علامات الخوازيق لما الموقع يبقى زحمة. نعمل إيه قبل ما تكبّر؟</h1>
+<p>الرسومات دي طالعة من كود رسمة الموقع نفسه، في لوحة عرضها 332 زي ما بتفتح. كبّر من الأزرار أو بعجلة الماوس، واسحب الرسمة، وكلهم بيتحركوا مع بعض. الخازوق البرتقالي هو المختار، واسمه مابيختفيش أبدًا.</p>
+<div class="bar"><b>الموقع</b><span class="seg" id="site"><button data-v="p24" aria-pressed="true">24 خازوق، بينهم 3.6 م</button><button data-v="p120" aria-pressed="false">120 خازوق، بينهم 2.4 م</button></span>
+<b>التكبير</b><span class="seg" id="zoom"><button data-v="1" aria-pressed="true">أول ما تفتح</button><button data-v="1.5" aria-pressed="false">1.5×</button><button data-v="2" aria-pressed="false">2×</button><button data-v="3" aria-pressed="false">3×</button></span></div>
+<div class="grid">
+<section class="opt best"><h2>1. يقصّر الأول، وبعدين يختفي <span class="tag">المُوصى به</span></h2><p>يكتب «P7» لوحده، والأنواع تظهر كلها مع بعض لما يبقى ليها مكان. واللي اسمه لوحده مالوش مكان بيختفي لحد ما تكبّر.</p><div class="pane" data-o="short"></div><div class="n"></div></section>
+<section class="opt"><h2>2. الاسم كامل أو يختفي</h2><p>الاسم ومعاه النوع. واللي هيركب على غيره بيختفي لحد ما تكبّر.</p><div class="pane" data-o="hide"></div><div class="n"></div></section>
+<section class="opt"><h2>3. زي ما هو دلوقتي</h2><p>كل الأسماء ظاهرة، حتى لو راكبة على علامة أو على اسم تاني.</p><div class="pane" data-o="all"></div><div class="n"></div></section>
+<section class="opt"><h2>تصميم v26، للمقارنة</h2><p>نفس الخوازيق برسمة v26، في لوحة بنفس العرض. رسمته ثابتة، مابتتكبّرش.</p><div class="pane" data-o="v26" style="cursor:default"></div><div class="n"></div></section>
+</div>
+<h2 style="font-size:18px;margin:26px 0 4px">محتاج تكبّر قد إيه عشان تشوف كل الأسماء؟</h2><div class="wrap"><table id="t"></table></div>
+<p class="q" style="margin-top:14px">الأرقام دي الصفحة بتحسبها من الرسمة نفسها وهي مفتوحة، مش مكتوبة بالإيد. <a href="https://docs.mapbox.com/help/dive-deeper/optimize-map-label-placement/" style="color:inherit">خرائط Mapbox</a> بتخفي الاسم اللي هيركب على غيره كإعداد أساسي، و<a href="https://developers.google.com/maps/documentation/android-sdk/advanced-markers/collision-behavior" style="color:inherit">خرائط Google</a> عندها نفس الاختيار.</p>
+</main>
+<script>
+const SITES=/*SITES*/;
+const P=96/25.4,W=332,H=300,NS='http://www.w3.org/2000/svg',PICK=7;
+let site='p24',zoom=1,at=null;
+const panes=[...document.querySelectorAll('.pane')];
+// a scratch svg, for measuring words as they are drawn
+const probe=document.body.appendChild(document.createElementNS(NS,'svg'));probe.style.cssText='position:absolute;visibility:hidden;width:10px;height:10px';probe.setAttribute('viewBox','0 0 10 10');
+const widthOf=(t,like)=>{const n=like.cloneNode();n.removeAttribute('textLength');n.textContent=t;n.style.cssText='font-kerning:none;font-variant-ligatures:none;font-family:"Segoe UI"';probe.append(n);const w=n.getBBox().width;n.remove();return w*P};
+const model={};
+for(const [k,v] of Object.entries(SITES)){const d=new DOMParser().parseFromString(v.svg,'image/svg+xml').documentElement;
+  const names=[],marks=[];
+  for(const g of d.querySelectorAll('g[data-anchor]')){const [x,y]=g.dataset.anchor.split(' ').map(Number),t=g.querySelector('text');
+    if(!t){if(!marks.some(m=>m.x===x&&m.y===y))marks.push({x,y});continue}
+    if(t.textContent.length<2)continue;                                   // the letters N and E
+    const full=t.textContent,short=full.split(' · ')[0],tx=(t.x.baseVal[0].value-x)*P,ty=(t.y.baseVal[0].value-y)*P,em=parseFloat(t.getAttribute('font-size'))*P;
+    names.push({x,y,full,short,tx,top:ty-em*.72,bottom:ty+em*.03,wf:widthOf(full,t),ws:widthOf(short,t)})}
+  model[k]={text:v.svg,names,marks,v26:v.v26}}
+const R=9.95;                                                             // the ring's outer edge, in px
+function place(k,o,z){                                                    // which form each name takes at a zoom: 'full', 'short' or ''
+  const {names,marks}=model[k],s=P*z,box=(n,f)=>({l:n.x*s+n.tx,r:n.x*s+n.tx+(f==='full'?n.wf:n.ws),t:n.y*s+n.top,b:n.y*s+n.bottom});
+  const hits=(b,n)=>marks.some(m=>{if(m.x===n.x&&m.y===n.y)return false;const cx=m.x*s,cy=m.y*s,dx=cx-Math.max(b.l,Math.min(cx,b.r)),dy=cy-Math.max(b.t,Math.min(cy,b.b));return dx*dx+dy*dy<R*R});
+  const cross=(a,b)=>a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;
+  if(o==='all'){const bs=names.map(n=>box(n,'full'));return{form:names.map(()=>'full'),bad:names.filter((n,i)=>hits(bs[i],n)||bs.some((b,j)=>j!==i&&cross(bs[i],b))).length}}
+  const run=f=>{const form=names.map(()=>''),taken=[];const order=[PICK,...names.keys()].filter((i,j)=>j===0||i!==PICK);
+    for(const i of order){const n=names[i],b=box(n,f);if(i!==PICK&&(hits(b,n)||taken.some(t=>cross(t,b))))continue;form[i]=f;taken.push(b)}
+    return{form,bad:hits(box(names[PICK],f),names[PICK])?1:0}};
+  const full=run('full');if(o==='hide'||(full.bad===0&&full.form.every(Boolean)))return full;return run('short')}      // the types come together, once there is room for all of them
+function draw(){const m=model[site];if(!at)at=[W/2/P,H/2/P];
+  const w=W/P/zoom,h=H/P/zoom,vb=`${at[0]-w/2} ${at[1]-h/2} ${w} ${h}`;
+  for(const p of panes){const o=p.dataset.o,out=p.nextElementSibling;
+    if(o==='v26'){p.innerHTML=m.v26;const cs=[...p.querySelectorAll('circle')].map(c=>c.getBBox()),ts=[...p.querySelectorAll('text')].filter(t=>t.textContent.length>1).map(t=>t.getBBox());
+      const on=ts.filter((t,i)=>cs.some((c,j)=>{if(j===i)return false;const cx=c.x+9,cy=c.y+9,dx=cx-Math.max(t.x,Math.min(cx,t.x+t.width)),dy=cy-Math.max(t.y+3,Math.min(cy,t.y+t.height-3));return dx*dx+dy*dy<92})).length,cut=ts.filter(t=>t.x+t.width>380).length;
+      out.dataset.on=on;out.dataset.cut=cut;out.innerHTML=`ظاهر <b>${ts.length}</b> من ${ts.length}، منهم <b>${on}</b> راكبين على علامة، و<b>${cut}</b> مقصوصين من اليمين.`;continue}
+    if(p.dataset.site!==site){p.innerHTML=m.text;p.dataset.site=site}
+    const svg=p.firstElementChild,{form,bad}=place(site,o,zoom);svg.setAttribute('viewBox',vb);let i=0;const all=[...svg.querySelectorAll('g[data-anchor]')];if(!svg.dataset.ready){all.forEach(g=>{const t=g.querySelector('text');if(t&&t.textContent.length>1)t.dataset.i=i++});svg.dataset.ready=1;svg.querySelectorAll('text[data-i]').forEach(t=>t.removeAttribute('textLength'))}
+    for(const g of all){const [x,y]=g.dataset.anchor.split(' ');g.setAttribute('transform',`translate(${x} ${y}) scale(${1/zoom}) translate(${-x} ${-y})`);
+      const t=g.querySelector('text');if(!t){const n=m.names[PICK],on=o!=='x'&&+x===n.x&&+y===n.y;g.querySelector('path').style.stroke=on&&g.querySelector('path').getAttribute('stroke')?'var(--pick)':'';continue}
+      if(!t.dataset.i)continue;const n=m.names[+t.dataset.i],f=form[+t.dataset.i];
+      t.textContent=f==='short'?n.short:n.full;g.style.display=f?'':'none';const me=+t.dataset.i===PICK;t.style.cssText=me?`fill:var(--pick);paint-order:stroke;stroke:var(--drawing-paper);stroke-width:${4/P}px`:'';if(me)g.parentNode.append(g)}
+    const shown=form.filter(Boolean).length,types=form.filter(f=>f==='full').length;
+    out.dataset.shown=shown;out.dataset.types=types;out.dataset.bad=bad;
+    out.innerHTML=o==='all'?`ظاهر <b>${shown}</b> من ${form.length}، منهم <b>${bad}</b> راكبين على علامة أو على اسم.`:`ظاهر <b>${shown}</b> من ${form.length} اسم، ${types?'ومعاهم النوع':'من غير النوع'}. ${bad?'المختار بس هو اللي راكب على علامة، وتحته أرضية.':'مفيش اسم راكب.'}`}
+  for(const [id,v] of [['site',site],['zoom',String(zoom)]])for(const b of document.querySelectorAll(`#${id} button`))b.setAttribute('aria-pressed',b.dataset.v===v)}
+function first(k,o,test){for(let z=1;z<=20;z+=.02){const f=place(k,o,z);if(test(f))return z===1?'أول ما تفتح':z.toFixed(1)+'×'}return'أكتر من 20×'}
+document.getElementById('t').innerHTML='<tr><th>الموقع</th><th>1. كل الأسماء من غير النوع</th><th>1. كل الأسماء بالنوع</th><th>2. كل الأسماء بالنوع</th><th>3. ولا اسم راكب</th></tr>'+Object.keys(SITES).map(k=>`<tr><td>${k==='p24'?'24 خازوق، بينهم 3.6 م':'120 خازوق، بينهم 2.4 م'}</td><td>${first(k,'short',f=>f.form.every(Boolean))}</td><td>${first(k,'short',f=>f.form.every(x=>x==='full'))}</td><td>${first(k,'hide',f=>f.form.every(Boolean))}</td><td>${first(k,'all',f=>f.bad===0)}</td></tr>`).join('');
+const set=z=>{zoom=Math.max(1,Math.min(20,z));if(zoom===1)at=null;draw()};
+document.getElementById('site').onclick=e=>{if(e.target.dataset.v){site=e.target.dataset.v;at=null;zoom=1;draw()}};
+document.getElementById('zoom').onclick=e=>{if(e.target.dataset.v)set(+e.target.dataset.v)};
+for(const p of panes)if(p.dataset.o!=='v26'){p.addEventListener('wheel',e=>{e.preventDefault();set(zoom*Math.pow(1.2,-Math.sign(e.deltaY)))},{passive:false});
+  p.addEventListener('pointerdown',e=>{p.setPointerCapture(e.pointerId);let x=e.clientX,y=e.clientY;const mv=m=>{at[0]-=(m.clientX-x)/P/zoom;at[1]-=(m.clientY-y)/P/zoom;x=m.clientX;y=m.clientY;draw()};p.addEventListener('pointermove',mv);p.addEventListener('pointerup',()=>p.removeEventListener('pointermove',mv),{once:true})})}
+const h=location.hash.slice(1).replace('check','').split(',');if(SITES[h[0]]){site=h[0];zoom=+h[1]||1}
+draw();
+if(location.hash.includes('check')){const bad=[...document.querySelectorAll('h1,h2,p,.n,td,th,button')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline').map(e=>e.textContent.slice(0,30));
+  const r=[];for(const k of Object.keys(SITES))for(const z of [1,1.5,2,3]){site=k;zoom=z;at=null;draw();r.push(k+' x'+z+' '+panes.map(p=>{const d=p.nextElementSibling.dataset;return p.dataset.o+':'+(d.shown??'-')+'/'+(d.types??'-')+'/'+(d.bad??d.on+'on'+d.cut+'cut')}).join(' '))}
+  document.body.innerHTML='<pre id=o></pre>';document.getElementById('o').textContent='cut: '+JSON.stringify(bad)+' page '+document.documentElement.scrollWidth+' of '+innerWidth+'\n'+r.join('\n')}
+</script></body></html>
