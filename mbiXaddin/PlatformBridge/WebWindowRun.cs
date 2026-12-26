@@ -28,6 +28,7 @@ namespace mbiXaddin.PlatformBridge
         // Filled at the press (rule L5), so Excel's start loads none of it.
         private static WebWindow _window;
         private static WebEngine _engine;
+        private static ClicksOnExcel _clicks;
 
         /// <summary>
         /// Opens the window, or brings the open one to the front. Gives null when it is open, and else why it is not, in words
@@ -70,6 +71,7 @@ namespace mbiXaddin.PlatformBridge
                 throw;
             }
 
+            _clicks = new ClicksOnExcel(log);
             // After the page's own handler, so the browser has ended before its engine lets the folder go.
             _window.Disposed += (s, e) => ModuleGuard.Run(log, "Ending the web window", () =>
             {
@@ -89,6 +91,8 @@ namespace mbiXaddin.PlatformBridge
         private static void Ended()
         {
             _window = null;
+            _clicks?.Dispose();
+            _clicks = null;
             _engine?.Dispose();
             _engine = null;
         }
@@ -122,6 +126,100 @@ namespace mbiXaddin.PlatformBridge
 
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             return new WebSheets(sheets, font, FirstLook, null);
+        }
+
+        /// <summary>
+        /// Gives a workbook's window the front and the keyboard when it is clicked while the web window has them. A click on
+        /// Excel from a window of its own process selects the cell but does not bring Excel to the front, so the next key would
+        /// go to the page; and the web window is never deactivated, so nothing of its own can tell. A mouse hook on Excel's
+        /// thread sees the click first. It is there only while the web window is open.
+        /// </summary>
+        private sealed class ClicksOnExcel : IDisposable
+        {
+            private const int WH_MOUSE = 7;
+            private const uint GA_ROOT = 2;
+
+            // The three buttons going down, on a window and on its frame.
+            private static readonly int[] Down = { 0x0201, 0x0204, 0x0207, 0x00A1, 0x00A4, 0x00A7 };
+
+            private readonly IModuleLog _log;
+            // Held here for as long as the hook is: Windows keeps no reference to it.
+            private readonly MouseProc _proc;
+            private IntPtr _hook;
+
+            public ClicksOnExcel(IModuleLog log)
+            {
+                _log = log;
+                _proc = OnMouse;
+                _hook = SetWindowsHookEx(WH_MOUSE, _proc, IntPtr.Zero, GetCurrentThreadId());
+                if (_hook == IntPtr.Zero) log.Warning("Clicks on Excel are not watched, so a key after one can reach the web window.");
+            }
+
+            public void Dispose()
+            {
+                if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
+                _hook = IntPtr.Zero;
+            }
+
+            private IntPtr OnMouse(int code, IntPtr message, IntPtr data)
+            {
+                if (code == 0 && Array.IndexOf(Down, (int)message) >= 0)
+                    ModuleGuard.Run(_log, "Giving Excel the keyboard", () => Give(Marshal.ReadIntPtr(data, 8))); // MOUSEHOOKSTRUCT.hwnd
+                return CallNextHookEx(IntPtr.Zero, code, message, data);
+            }
+
+            private static void Give(IntPtr clicked)
+            {
+                IntPtr top = GetAncestor(clicked, GA_ROOT), front = GetForegroundWindow();
+                if (top == front) return;
+                // Another program's window in front is Windows' to handle.
+                GetWindowThreadProcessId(front, out uint process);
+                if (process != GetCurrentProcessId()) return;
+                // Only a workbook's window has a desk, and in it the grid.
+                IntPtr desk = FindWindowEx(top, IntPtr.Zero, "XLDESK", null);
+                if (desk == IntPtr.Zero) return;
+                SetForegroundWindow(top);
+                // The grid takes the keyboard before Excel handles the click, which moves it on where the click was elsewhere.
+                IntPtr grid = FindWindowEx(desk, IntPtr.Zero, "EXCEL7", null);
+                if (grid != IntPtr.Zero) SetFocus(grid);
+            }
+
+            private delegate IntPtr MouseProc(int code, IntPtr message, IntPtr data);
+
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern IntPtr SetWindowsHookEx(int kind, MouseProc proc, IntPtr module, uint thread);
+
+            [DllImport("user32.dll")]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool UnhookWindowsHookEx(IntPtr hook);
+
+            [DllImport("user32.dll")]
+            private static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+
+            [DllImport("kernel32.dll")]
+            private static extern uint GetCurrentThreadId();
+
+            [DllImport("kernel32.dll")]
+            private static extern uint GetCurrentProcessId();
+
+            [DllImport("user32.dll")]
+            private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
+
+            [DllImport("user32.dll")]
+            private static extern IntPtr GetAncestor(IntPtr hwnd, uint which);
+
+            [DllImport("user32.dll")]
+            private static extern IntPtr GetForegroundWindow();
+
+            [DllImport("user32.dll")]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+            [DllImport("user32.dll")]
+            private static extern IntPtr SetFocus(IntPtr hwnd);
+
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+            private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
         }
 
         private const int SW_MINIMIZE = 6;
