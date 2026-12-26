@@ -381,11 +381,12 @@ namespace mbi.platform.window
             row.Placed = null;
             bool delete = _deleteOnEnd.Remove(row);
             RowSnapshot held = at != null && _edits.Current.Tables.TryGetValue(_tableId, out TableSnapshot table) ? TableRows.Find(table, at) : null;
-            if (held == null && _editor.Has(row) && !row.IsNew)
+            if (held == null && !row.IsNew)
             {
                 // A read gave it to the table, and it was changed in Excel since: another row may stand in its place. A row that the
                 // user deleted leaves with that delete's own answer.
                 Forget(row);
+                if (!_editor.Has(row)) return;
                 if (delete) _editor.ShowRefusedDelete(row, RowChangedWords);
                 else if (row.Pending != RowPending.Deleted && typed != null && sent != null)
                 {

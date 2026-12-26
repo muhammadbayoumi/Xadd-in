@@ -905,10 +905,10 @@ namespace mbi.platform.editing
                 insert.Position += count;
         }
 
-        /// <summary>A key the window wrote is carried into the batches still waiting, which named the row by its old key.</summary>
+        /// <summary>A key the window wrote is carried into every row still followed (<see cref="Following"/>), which was named by its old key.</summary>
         private void Remap(string tableId, RowRef old, RowRef now)
         {
-            foreach (PlannedRow row in _queue.SelectMany(w => w.Rows.Concat(w.InsertedAt.Values)).Where(r => r.TableId == tableId && !r.Gone && EditBatch.SameRow(r.Row, old)))
+            foreach (PlannedRow row in Following(null, tableId, Enumerable.Empty<PlannedRow>()).Where(r => EditBatch.SameRow(r.Row, old)).ToList())
                 row.Row = now;
         }
 

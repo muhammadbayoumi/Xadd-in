@@ -55,9 +55,12 @@ namespace mbi.platform.window
             var pairs = new int[were.Count];
             if (were.Any(ByPlace))
             {
-                pairs = RowPairs.ByContents(were.Select(r => (r.SheetRow, CellsOf(schema, read, r, waits))).ToList(), RowPairs.Of(read));
+                // A row the window added is told already, so it is none of those that may hold the same as before.
+                IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> all = RowPairs.Of(read);
+                int[] others = Enumerable.Range(0, match.Length).Where(i => match[i]?.IsNew != true).ToArray();
+                pairs = RowPairs.ByContents(were.Select(r => (r.SheetRow, CellsOf(schema, read, r, waits))).ToList(), others.Select(i => all[i]).ToList());
                 for (int r = 0; r < were.Count; r++)
-                    if (ByPlace(were[r]) && pairs[r] >= 0) Take(pairs[r], were[r]);
+                    if (ByPlace(were[r]) && pairs[r] >= 0) Take(others[pairs[r]], were[r]);
             }
             foreach (IGrouping<string, TableEditorRow> named in added.Where(a => a.Key.Length > 0))
             {
