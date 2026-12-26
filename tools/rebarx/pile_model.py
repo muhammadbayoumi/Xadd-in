@@ -542,7 +542,7 @@ def in_bundle(s, z, typed=False):
     return 1.2 if bundle_of(z) == 3 and (lap is None or not typed and not cuts(s, lap * z["bar"])) else 1.0
 
 
-def lap_findings(s, zones, role, mark, issues):
+def lap_findings(s, zones, role, mark, issues, level):
     """K-03, a typed lap under 300 mm, and K-01, a lap of half a stock bar or more: Warnings (#1839), the typed lap used. One
     as long as the stock bar is what a blank takes (lap_mm). True where that cannot be cut either: the bars are left out."""
     if role == "ring" or not zones:
@@ -556,9 +556,14 @@ def lap_findings(s, zones, role, mark, issues):
     if max(typed) < s["stockLength"] / 2:
         return False
     at = typed.index(max(typed))
-    issues.append(issue("K-01", "Warning", type=mark, role=role, lap=typed[at], stock=s["stockLength"],
-                        **({"used": used[at]} if used[at] < typed[at] and all(cuts(s, u) for u in used) else {})))
-    return not all(cuts(s, u) for u in used)
+    cut = all(cuts(s, u) for u in used)
+    finding = issue("K-01", "Warning", type=mark, role=role, lap=typed[at], stock=s["stockLength"])
+    if cut and used[at] < typed[at]:
+        finding["data"]["used"] = used[at]
+    if cut and main and level:
+        finding["data"]["level"] = "true"
+    issues.append(finding)
+    return not cut
 
 
 def coverage(zones, cage, mark, role, issues, shortest, distribution, made=None):
@@ -2136,10 +2141,10 @@ def schedule(case, suggest=True, rise=None):
         changes = bundle_changes(zones["longitudinal"], mark)
         issues += changes
 
-        for role in ("longitudinal", "spiral"):         # K-01 and K-03: only a lap no bar can be cut with stops its bars
-            if lap_findings(s, zones[role], role, mark, issues):
-                blocked |= {role, "ring"} if role == "longitudinal" and sizes_vary else {role}
         level = unstaggered(s, zones["longitudinal"], mark, issues)
+        for role in ("longitudinal", "spiral"):         # K-01 and K-03: only a lap no bar can be cut with stops its bars
+            if lap_findings(s, zones[role], role, mark, issues, level):
+                blocked |= {role, "ring"} if role == "longitudinal" and sizes_vary else {role}
         issues += bundle_lap_issues(s, zones["longitudinal"], mark)
         main = MainLaps(s, zones["longitudinal"])
         Di = inside
@@ -3424,6 +3429,10 @@ def warned_cases():
         if name == "cover-negative":
             pile["preferences"]["cover"] = 100.0
         yield dict(id="warned-" + name, note="#1839: " + note, input=pile)
+    yield dict(id="warned-pairs-long", note="#1901: six pairs of H32 lap at one level with 3,200 mm laps in 6 m stock.",
+               input=warned_pile(cage=18000.0, bar=32.0, bundle=2, stock=6000.0, laps=(100.0, 48.0, 48.0)))
+    yield dict(id="warned-pairs-half", note="#1901: a blank lap on pairs of H50 is exactly half of 6 m stock.",
+               input=warned_pile(cage=18000.0, bar=50.0, bundle=2, stock=6000.0, laps=(None, 48.0, 48.0)))
     empty = warned_pile(spacing=None)
     empty["longitudinal"], empty["spiral"] = [], []
     yield dict(id="warned-no-zones", note="#1886: a type with no zones in any table is not finished yet: Z-02 is an Info.", input=empty)

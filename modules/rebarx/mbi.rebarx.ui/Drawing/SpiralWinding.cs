@@ -72,10 +72,9 @@ namespace mbi.rebarx.ui.drawing
                     at = start + (i - 1) * step;
                     Add(step, true);
                 }
-                // A stretch beyond the cage can finish part way through a half turn. Continue
-                // from the last point actually drawn, including the flat turns at the top.
+                // Continue from the last full half to the scheduled end, including at a lap joint.
                 bool front = halves.Count % 2 == 0;
-                Point2[] last = Helix.LastPart(radius, at, end, bar.B.Value, type.Row.CageLength, front);
+                Point2[] last = Helix.LastPart(radius, at, end, bar.B.Value, front);
                 if (last.Length > 0) halves.Add(new SpiralHalf(front, at, end, false, last));
                 return halves;
             }
