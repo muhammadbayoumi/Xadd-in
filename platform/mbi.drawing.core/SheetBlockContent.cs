@@ -107,13 +107,27 @@ namespace mbi.platform.drawing
         /// <summary>The project block's height: 22 mm, the example's.</summary>
         public static double ProjectHeightMm() => Band + 18;
 
-        /// <summary>The project's block: three centred lines, 5.5, 11 and 15.8 mm below the label band, at 4.2, 3.6 and 2.0 mm.</summary>
+        /// <summary>The project's block: three centred fields, or up to three fitted lines for the project name alone.</summary>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="ProjectHeightMm"/>.</exception>
-        public static IReadOnlyList<Primitive> Project(Bounds box, string englishName, string arabicName, string line)
+        public static IReadOnlyList<Primitive> Project(Bounds box, string englishName, string arabicName, string line,
+                                                       Func<string, double> widthAtOne = null)
         {
             Fits(box, ProjectHeightMm());
             double top = box.MaxY - Band, cx = box.Centre.X;
             var primitives = new List<Primitive>();
+            if (widthAtOne != null && string.IsNullOrWhiteSpace(arabicName) && string.IsNullOrWhiteSpace(line))
+            {
+                const double pitch = 1.33;
+                var fit = NameFit.Of(englishName, 144, 15, 4.2, 1.8 / Label.CapHeightPerEm, 3, pitch, widthAtOne);
+                int count = fit.Lines.Length;
+                if (count != 1 || fit.Em != 4.2)
+                {
+                    double first = top - 8 + (count - 2) * pitch * fit.Em / 2;
+                    for (int i = 0; i < count; i++)
+                        AddText(primitives, cx, first - i * pitch * fit.Em, fit.Lines[i], fit.Em, LabelAlignment.BottomCentre, SheetRoles.Text);
+                    return primitives.AsReadOnly();
+                }
+            }
             AddText(primitives, cx, top - 5.5, englishName, 4.2, LabelAlignment.BottomCentre, SheetRoles.Text);
             AddText(primitives, cx, top - 11, arabicName, 3.6, LabelAlignment.BottomCentre, SheetRoles.Text);
             AddText(primitives, cx, top - 15.8, line, 2.0, LabelAlignment.BottomCentre, SheetRoles.Text);
