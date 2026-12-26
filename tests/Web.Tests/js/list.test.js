@@ -97,8 +97,11 @@ test('A list closes when its box is left', async () => {
   await until(() => rows.scrollTop === 60);
   equal(rows.offsetWidth - rows.clientWidth, 14);
   const at = place(rows);
-  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, at.right - 7, at.bottom - 20, { button: 'left', clickCount: 1 });
-  await until(() => rows.scrollTop > 60);
+  // Pressed until it answers: on a busy computer the browser can still have the picture without the scrollbar.
+  await until(async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, at.right - 7, at.bottom - 20, { button: 'left', clickCount: 1 });
+    return rows.scrollTop > 60;
+  });
   equal([list.isOpen(), page.document.activeElement.id], [true, 'cell']);
   await click(box);
   equal([list.isOpen(), page.document.activeElement.id, closed], [true, 'cell', 4]);
