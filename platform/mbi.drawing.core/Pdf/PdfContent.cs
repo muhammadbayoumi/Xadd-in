@@ -276,6 +276,8 @@ namespace mbi.platform.drawing.pdf
         void IPaperPage.Entity(EntityRef entity) { }
         void IPaperPage.StrokeRole(string role) { }
         void IPaperPage.FillRole(string role) { }
+        void IPaperPage.StartFixedLabel(double x, double y) { }
+        void IPaperPage.EndFixedLabel() { }
 
         // A coordinate or length: finite, else refused under its parameter's name, and written as Number writes it.
         private static string Written(double value, string name) => Number(Require.Finite(value, name));
