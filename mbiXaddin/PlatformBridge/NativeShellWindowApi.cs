@@ -17,6 +17,7 @@ namespace mbiXaddin.PlatformBridge
         public static readonly NativeShellWindowApi Instance = new NativeShellWindowApi();
 
         private const int SW_HIDE = 0;
+        private const int SW_SHOWMINIMIZED = 2;
         private const int SW_SHOWMAXIMIZED = 3;
         private const int SW_RESTORE = 9;
         private const int WPF_RESTORETOMAXIMIZED = 0x0002;
@@ -56,8 +57,10 @@ namespace mbiXaddin.PlatformBridge
             }
 
             normal = wp.rcNormalPosition.ToRectangle();
-            // A maximised window that is minimised keeps WPF_RESTORETOMAXIMIZED: it is remembered as maximised.
-            maximized = wp.showCmd == SW_SHOWMAXIMIZED || (wp.flags & WPF_RESTORETOMAXIMIZED) != 0;
+            // A maximised window that is minimised keeps WPF_RESTORETOMAXIMIZED: it is remembered as maximised. Windows
+            // leaves the flag set once the window is back, so it counts only while the window is minimised.
+            maximized = wp.showCmd == SW_SHOWMAXIMIZED ||
+                        (wp.showCmd == SW_SHOWMINIMIZED && (wp.flags & WPF_RESTORETOMAXIMIZED) != 0);
             return true;
         }
 

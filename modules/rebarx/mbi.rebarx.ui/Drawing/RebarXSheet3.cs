@@ -151,7 +151,7 @@ namespace mbi.rebarx.ui.drawing
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
         // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
-        // it). A type that fits neither is refused, the 1:20 step saying why.
+        // it), each with fewer spiral turns and then with the rings elsewhere before the next. A type that fits neither is refused, the 1:20 step saying why.
         internal static SectionsLayout Layout(PileTypeSchedule type)
         {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
@@ -163,6 +163,13 @@ namespace mbi.rebarx.ui.drawing
                 foreach (int halves in DetailItem.HalfTurnSteps)
                 {
                     SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(details, halves), ratio, out refusal);
+                    if (refusal == null) return sections;
+                }
+
+                // Then the rings beside the cuts with the most room, as on sheet 2 (#1976).
+                foreach (int halves in DetailItem.HalfTurnSteps)
+                {
+                    SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(details, halves), ratio), ratio, out refusal);
                     if (refusal == null) return sections;
                 }
             }
