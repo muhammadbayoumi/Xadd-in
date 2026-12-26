@@ -201,6 +201,23 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(Lines("P1-01").OrderByDescending(x => x).First(x => lower.All(y => Math.Abs(x - y) >= 0.001)), Dot("P1-01"), 9);
         }
 
+        /// <summary>With an odd count the bar farthest right can be one at the back, which is not drawn: each dot is on a drawn line.</summary>
+        [Theory]
+        [InlineData(12)]
+        [InlineData(13)]
+        [InlineData(14)]
+        [InlineData(15)]
+        [InlineData(17)]
+        public void Each_dot_stands_on_a_line_of_its_mark(int count)
+        {
+            var view = Toe(Lapped(count));
+            foreach (string mark in new[] { "P1-01", "P1-02" })
+            {
+                double dot = All(view).OfType<Marker>().Single(m => m.Entity.Key == mark).Point.X;
+                Assert.Contains(MainBars(view), b => b.Entity.Key == mark && Math.Abs(b.Points[0].X - dot) < 1e-9);
+            }
+        }
+
         /// <summary>Callouts count the whole cage.</summary>
         [Fact]
         public void Both_lapped_marks_keep_the_full_count()

@@ -369,7 +369,8 @@ namespace mbi.rebarx.ui.drawing
                 ? above.GroupBy(b => Math.Round(b.Bar.To)).OrderBy(g => g.Key).SelectMany(g => Named(g.ToList())
                     .Select(c => new DetailCallout(c.Entity, c.Words + "\nBOTTOM " + ElevationScene.Level(type, g.Key), c.X, c.Places)))
                 : Named(above);
-            if (above.Count > 0 && type.Laps.Any(lap => lap.To > from))
+            IEnumerable<DetailCallout> goingOn = Named(ending);
+            if (type.Laps.Any(lap => lap.To > from))
             {
                 var near = Bars(type, plan, nearOnly: true);
                 var drawn = near.Ending.Concat(near.Above).ToList();
@@ -381,8 +382,11 @@ namespace mbi.rebarx.ui.drawing
                         .Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max();
                     return new DetailCallout(c.Entity, c.Words, x, c.Places);
                 });
+                // The bar farthest right can be one at the back, which is not drawn: with an odd count, none stands before it.
+                goingOn = goingOn.Select(c => new DetailCallout(c.Entity, c.Words,
+                    near.Ending.Where(b => b.Bar.Mark == c.Entity.Key).Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max(), c.Places));
             }
-            return stopped.Concat(Named(ending)).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
+            return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
                           .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
         }
 
