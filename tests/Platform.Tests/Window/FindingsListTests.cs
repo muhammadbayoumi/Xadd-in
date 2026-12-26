@@ -945,15 +945,26 @@ namespace Platform.Tests.Window
                 using (FindingsList list = ListOn(form, findings, new FindingsListOptions(null, "Failed.", "Failed.", null, log)))
                 {
                     list.Grid.HeightOf = (item, width) => heights[item.Finding.Title];
+                    // A slow slice leaves unmeasured rows at the template height until a later timer tick.
+                    void WaitForHeights()
+                    {
+                        var clock = Stopwatch.StartNew();
+                        do
+                        {
+                            Application.DoEvents();
+                        } while (!list.Grid.Settled && clock.ElapsedMilliseconds < 10000);
+                        Assert.True(list.Grid.Settled, "The grid did not finish measuring the rows.");
+                    }
+
                     findings.Raise(Set(false, Titled(first.Select(Name))));
-                    Assert.True(Until(() => list.Grid.Settled));
+                    WaitForHeights();
                     list.Grid.CurrentCell = list.Grid.Rows[current].Cells[0];
                     foreach (IEnumerable<int> set in after)
                     {
                         list.Grid.FirstDisplayedScrollingRowIndex = list.Grid.Rows.Count - 1;
                         string[] titles = set.Select(Name).ToArray();
                         findings.Raise(Set(false, Titled(titles)));
-                        Application.DoEvents();
+                        WaitForHeights();
                         Assert.Empty(log.Thrown);
                         Assert.Empty(thrown);
                         Assert.Null(list.Note);

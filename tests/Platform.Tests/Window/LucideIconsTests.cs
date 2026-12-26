@@ -23,6 +23,19 @@ namespace Platform.Tests.Window
 
         private static IEnumerable<string> AllIcons => LucideIcons.Names;
 
+        [Fact]
+        public void The_frame_can_draw_every_shape_and_receives_its_own_copy()
+        {
+            Assert.Equal(5, LucideIcons.ShapesOf("rebarx").Count);
+            Assert.Equal(3, LucideIcons.ShapesOf("menu").Count);
+            Assert.NotSame(LucideIcons.ShapesOf("menu"), LucideIcons.ShapesOf("menu"));
+            Assert.Empty(LucideIcons.ShapesOf("none"));
+            Assert.Empty(LucideIcons.ShapesOf(null));
+            foreach (string name in AllIcons)
+                foreach (string shape in LucideIcons.ShapesOf(name))
+                    Assert.Contains(shape.Split(' ')[0], new[] { "path", "polyline", "line", "circle", "rect" });
+        }
+
         private static IEnumerable<object[]> Of(params string[] icons)
         {
             foreach (string icon in icons)

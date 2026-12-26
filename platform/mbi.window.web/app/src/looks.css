@@ -16,6 +16,9 @@
   --button-corner: 6px;                      /* Mint: Supabase's */
   --button-main-words: var(--color-foreground);
   --button-main-hover: var(--color-brand-default);
+  --button-danger-edge: var(--color-border-destructive);
+  --button-danger-words: var(--color-foreground);
+  --button-danger-ring: var(--color-ring);
 }
 
 :root[data-theme="supabase.light"] {
@@ -31,6 +34,7 @@
   --button-main-edge: var(--color-brand-default);
   --button-main-edge-share: .3;
   --button-main-hover-share: .5;
+  --button-danger: var(--color-destructive-400);
   --button-main-hover-edge: var(--color-brand-default);
 }
 
@@ -48,4 +52,8 @@
   --button-main-edge: var(--color-border);
   --button-main-hover-edge: var(--color-border-control-hover);
   --button-main-hover-share: 1;
+  --button-danger: Highlight;
+  --button-danger-edge: var(--color-border);
+  --button-danger-words: HighlightText;
+  --button-danger-ring: var(--color-ring);
 }
