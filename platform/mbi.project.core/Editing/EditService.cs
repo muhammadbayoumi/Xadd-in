@@ -1098,8 +1098,9 @@ namespace mbi.platform.editing
                 _reads++;
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
             }
-            foreach (Notes notes in all.Where(notes => notes.Tables.Count > 0))
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed));
+            List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
+            foreach (Notes notes in changes)
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
             foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
@@ -1144,6 +1145,9 @@ namespace mbi.platform.editing
                 if (Origin == null || origin == ChangeOrigin.Window) Origin = origin;
             }
         }
+
+        /// <summary>Whether the window wrote to the table and could not read it back yet: <see cref="Current"/> holds it as it was before that write.</summary>
+        internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
 
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread

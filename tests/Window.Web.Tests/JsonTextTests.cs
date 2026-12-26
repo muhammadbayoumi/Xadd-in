@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using mbi.window.web;
 using Xunit;
@@ -7,6 +8,13 @@ namespace Window.Web.Tests
 {
     public class JsonTextTests
     {
+        [Fact]
+        public void A_list_of_whole_numbers_is_written_as_it_is()
+        {
+            Assert.Equal(@"{""a"":[4,1,-3],""b"":[]}", new JsonText().Add("a", new[] { 4, 1, -3 }).Add("b", new int[0]).ToString());
+            Assert.Throws<ArgumentNullException>(() => new JsonText().Add("a", (IEnumerable<int>)null));
+        }
+
         [Fact]
         public void The_fields_are_written_in_the_order_they_are_added()
         {
