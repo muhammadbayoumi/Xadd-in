@@ -13,10 +13,11 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
+- The update is about 30% smaller to download. The license works as before.
 
 ## Unreleased
 
-- The update is about 30% smaller to download. The license works as before.
+- In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
 

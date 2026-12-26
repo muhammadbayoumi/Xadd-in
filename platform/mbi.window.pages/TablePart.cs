@@ -62,7 +62,7 @@ namespace mbi.window.pages
 
         /// <summary>
         /// The columns the page fills itself, such as the type and the number of a chosen type's zones: the user types and pastes
-        /// nothing there, and their values look worked out.
+        /// nothing there, and their values look worked out. Named as the table names them.
         /// </summary>
         public IReadOnlyList<string> Filled { get; private set; } = new string[0];
 
@@ -85,7 +85,12 @@ namespace mbi.window.pages
         public TablePart WithWords(TablePartWords words) => With(p => p.Words = words);
 
         /// <summary>The same part with columns the product works out.</summary>
-        public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p => p.Derived = PageData.Copy(derived, nameof(derived)));
+        /// <exception cref="ArgumentException">The table has no such column for one to follow.</exception>
+        public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p =>
+        {
+            p.Derived = PageData.Copy(derived, nameof(derived));
+            foreach (DerivedColumn column in p.Derived) p.Need(column.After, nameof(derived));
+        });
 
         /// <summary>The same part with what its blank cells show.</summary>
         /// <exception cref="ArgumentException">The table has no such column.</exception>
@@ -116,8 +121,7 @@ namespace mbi.window.pages
         public TablePart WithNewRow(Func<NewRowRead, NewRowFill> newRow, params string[] filled) => With(p =>
         {
             p.NewRow = newRow;
-            p.Filled = PageData.Copy(filled, nameof(filled));
-            foreach (string header in p.Filled) p.Need(header, nameof(filled));
+            p.Filled = PageData.Copy(PageData.Copy(filled, nameof(filled)).Select(header => p.Need(header, nameof(filled))), nameof(filled));
         });
 
         /// <summary>The same part, setting cells on the rows a delete leaves.</summary>
@@ -129,11 +133,11 @@ namespace mbi.window.pages
         /// <summary>The same part, leaving a row's own faults to the project's findings.</summary>
         public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
 
-        // Refused as the part is made, not once a window draws it.
-        internal void Need(string header, string name)
+        // Refused as the part is made, not once a window draws it; the header as the table names it.
+        internal string Need(string header, string name)
         {
-            if (!Schema.Columns.Any(c => TableHeaders.Comparer.Equals(c.Header, TableHeaders.Normalize(header))))
-                throw new ArgumentException(Schema.DefaultName + " has no column " + header + ".", name);
+            ColumnSpec column = Schema.Columns.FirstOrDefault(c => TableHeaders.Comparer.Equals(c.Header, TableHeaders.Normalize(header)));
+            return column?.Header ?? throw new ArgumentException(Schema.DefaultName + " has no column " + header + ".", name);
         }
 
         private TablePart With(Action<TablePart> set)
