@@ -26,6 +26,7 @@ namespace Window.Web.Tests
         private readonly PaneView pane;
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
+        private readonly List<string> framed = new();
         private static readonly TrueTypeFont Font = new(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
         private DrawingBody drawing;
 
@@ -33,7 +34,7 @@ namespace Window.Web.Tests
         {
             project = DuctX.Sample(this);
             ducts = new DuctX().CreatePages(project, project.Open);
-            frame = new WindowFrame(_ => { }, later.Enqueue, regions);
+            frame = new WindowFrame(framed.Add, later.Enqueue, regions);
             pane = new PaneView(frame, regions, Font, sent.Add, () => 600);
         }
 
@@ -46,7 +47,7 @@ namespace Window.Web.Tests
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged;
-        public PageData Body(string id) => id == "drawing" ? drawing : ducts.Body(id);
+        public PageData Body(string id) => id != "drawing" ? ducts.Body(id) : drawing ?? throw new InvalidOperationException("No drawing");
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }
@@ -116,15 +117,18 @@ namespace Window.Web.Tests
             var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
                 new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
             var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
-            var view = DrawingView.Of("v", "View", new[] { new DrawingPart("One", scene, 480, "{shown}/{all}"), new DrawingPart("Two", scene, 240) });
+            var view = DrawingView.Of("v", "View", new[] { new DrawingPart("One", scene, 480, "{shown}/{all}"), new DrawingPart("Two", scene, 240), new DrawingPart("Rest", scene, 0) });
             var picks = new List<EntityRef>();
-            Open(new DrawingBody(new[] { view }, "v", picked: e => { picks.Add(e); return PagePlace.Of("ducts"); }));
+            Open(new DrawingBody(new[] { view }, "v", picked: e => { picks.Add(e); return PagePlace.Of("settings"); }));
             Assert.Contains(" 118.533\\\"", sent[1]);
             Assert.Contains(" 55.033\\\"", sent[1]);
+            Assert.Contains(" 150.283\\\"", sent[1]);   // All the 600 px there are.
             Assert.Contains("\"height\":480,\"hidden\":\"{shown}/{all}\"", sent[1]);
             Assert.Contains("\"height\":240,\"hidden\":\"\"", sent[1]);
             FrameAnswer Pick(string key) => pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("entity", key).ToString()));
             Assert.Equal(FrameAnswer.Done, Pick("row:t/a:b/c"));
+            Flush();
+            Assert.Contains("\"page\":\"settings\"", framed.Last());
             Assert.Equal(FrameAnswer.Dropped, Pick("row:missing"));
             Pick("");
             Assert.Equal(entity, Assert.Single(picks));
@@ -133,6 +137,47 @@ namespace Window.Web.Tests
             BodyChanged("drawing");
             Flush();
             Assert.Contains("New", Assert.Single(sent));
+
+            // The same scene under another caption, or with other words for what it hides, is another drawing.
+            foreach (var part in new[] { new DrawingPart("Other", scene, 480, "{shown}/{all}"), new DrawingPart("Other", scene, 480, "{all}"), new DrawingPart("Third", scene, 480, "{all}") })
+            {
+                sent.Clear();
+                drawing = new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v", notes: drawing.Notes);
+                BodyChanged("drawing");
+                Flush();
+                Assert.StartsWith("{\"t\":\"drawing\"", Assert.Single(sent));
+            }
+
+            sent.Clear();
+            frame.ShowPane(false);
+            Flush();
+            Assert.Empty(sent);
+            Assert.Equal(FrameAnswer.Dropped, Pick("row:t/a:b/c"));
+        }
+
+        [Fact]
+        public void A_shape_of_a_sheet_can_be_picked()
+        {
+            var entity = new EntityRef("row", "D-01");
+            var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
+                new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper));
+            var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
+            var picks = new List<EntityRef>();
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(e); return null; }));
+            Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("entity", "row:D-01").ToString())));
+            Assert.Equal(entity, Assert.Single(picks));
+        }
+
+        [Fact]
+        public void A_project_that_was_left_hears_nothing_when_the_next_one_cannot_draw()
+        {
+            Open();
+            using var next = DuctX.Sample(this);
+            frame.Add(new FrameProject(next, this, Array.Empty<string>()));
+            Assert.True(frame.Open(next.Key, "ducts"));
+            Assert.Throws<InvalidOperationException>(Flush);
+            Assert.Equal(FrameAnswer.Dropped, Choose("view", "sheet"));
         }
 
         [Fact]
@@ -141,7 +186,7 @@ namespace Window.Web.Tests
             var heard = new List<string>();
             DrawingBody BodyFor(string name) => new(new[] { DrawingView.None("v", "View", "No data"), DrawingView.NotMade("w", "Other") },
                 "v", heard.Add, new RowChoice("Type", new[] { new ChoiceRowItem("A") }, "A", _ => heard.Add(name)),
-                new[] { new BodyNote(name, () => { heard.Add("note"); return PagePlace.Of("ducts"); }) });
+                new[] { new BodyNote(name, () => { heard.Add("note"); return PagePlace.Of("settings"); }) });
             Open(BodyFor("old"));
             Assert.Contains("\"none\":\"No data\"", sent[0]);
             Assert.Equal("""{"t":"drawing","v":1,"parts":[]}""", sent[1]);
@@ -151,6 +196,8 @@ namespace Window.Web.Tests
             Assert.Contains("new", sent.Last());
             Assert.Equal(FrameAnswer.Done, Choose("view", "w"));
             Assert.Equal(FrameAnswer.Done, Choose("note", "new"));
+            Flush();
+            Assert.Contains("\"page\":\"settings\"", framed.Last());
             foreach (string what in new[] { "choice", "view", "note" })
                 Assert.Equal(FrameAnswer.Dropped, Choose(what, "old"));
             Assert.Equal(FrameAnswer.NotMine, Choose("choice", "A", ""));
