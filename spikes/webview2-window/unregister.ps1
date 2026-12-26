@@ -4,7 +4,13 @@
 $here = $PSScriptRoot; $out = Join-Path $here 'out'
 $manifest = 'spikes/webview2-window/addin/bin/Debug/MbiWebWindowTest.vsto'
 $addin = 'HKCU:\Software\Microsoft\Office\Excel\Addins\MbiWebWindowTest'
+if (Get-Process EXCEL -ErrorAction SilentlyContinue) { 'STOP: an Excel is open'; exit 1 }
 if (Test-Path $addin) { Remove-Item $addin -Recurse -Confirm:$false }
+# Excel's own notes about the add-in: keys and values with exactly its name.
+Get-ChildItem 'HKCU:\Software\Microsoft\Office' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.PSChildName -eq 'MbiWebWindowTest') { Remove-Item $_.PSPath -Recurse -Confirm:$false }
+    elseif ($_.GetValueNames() -contains 'MbiWebWindowTest') { Remove-ItemProperty $_.PSPath -Name 'MbiWebWindowTest' }
+}
 Get-ChildItem 'HKCU:\Software\Microsoft\VSTO\Security\Inclusion' -ErrorAction SilentlyContinue |
     Where-Object { [string]$_.GetValue('Url') -like "*$manifest" } | ForEach-Object { Remove-Item $_.PSPath -Recurse -Confirm:$false }
 $meta = 'HKCU:\Software\Microsoft\VSTO\SolutionMetadata'
@@ -22,7 +28,7 @@ if (Test-Path $thumb) {
     if ((Test-Path $cert) -and (Get-Item $cert).Subject -eq 'CN=MbiWebWindowTest (throwaway)') { Remove-Item $cert -DeleteKey -Confirm:$false }
 }
 $data = Join-Path $env:LOCALAPPDATA 'MbiWebWindowTest'
-if (Test-Path $data) { Remove-Item $data -Recurse -Force -Confirm:$false }
+for ($i = 0; $i -lt 20 -and (Test-Path $data); $i++) { Remove-Item $data -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 }
 & (Join-Path $here 'status.ps1') -Name after | Out-Null
 $diff = Compare-Object (Get-Content (Join-Path $out 'before.txt')) (Get-Content (Join-Path $out 'after.txt'))
-if ($diff) { 'DIFFERENT FROM BEFORE:'; $diff | Format-Table -AutoSize -Wrap } else { 'SAME AS BEFORE: nothing of the test add-in is left.' }
+$(if ($diff) { 'DIFFERENT FROM BEFORE:'; $diff | ForEach-Object { $_.SideIndicator + ' ' + $_.InputObject } } else { 'SAME AS BEFORE: nothing of the test add-in is left.' }) | Tee-Object (Join-Path $out 'removed.txt')

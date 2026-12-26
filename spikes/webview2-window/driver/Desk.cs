@@ -225,10 +225,12 @@ internal sealed class Desk
         IntPtr top = ExcelInFront() ? Front() : ExcelWindow;
         AutomationElement excel = AutomationElement.FromHandle(top), found = null;
         AutomationElement Find(string name) => excel.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+        var clock = Stopwatch.StartNew();
         Wait("the ribbon button " + button, 12, () =>
         {
             found = Find(button);
             if (found != null && !found.Current.BoundingRectangle.IsEmpty && !found.Current.IsOffscreen && found.Current.IsEnabled) return true;
+            if (clock.ElapsedMilliseconds > 3000 && !IsZoomed(top)) { ShowWindow(top, 3); Thread.Sleep(500); }
             AutomationElement tab = Find("Web window test");
             if (tab != null && !tab.Current.BoundingRectangle.IsEmpty) { var t = tab.Current.BoundingRectangle; Click(t.X + t.Width / 2, t.Y + t.Height / 2); Thread.Sleep(300); }
             return false;
@@ -241,6 +243,13 @@ internal sealed class Desk
     internal void BringExcel()
     {
         Raise(Tops("XLMAIN").First(IsWindowVisible), () => ExcelInFront());
+    }
+    /// <summary>Setup: one workbook's own window in front, as if the user had clicked it.</summary>
+    internal void BringBook(dynamic book)
+    {
+        IntPtr w = Ask(() => { book.Activate(); return new IntPtr((int)book.Windows[1].Hwnd); });
+        Raise(w, () => Front() == w);
+        Thread.Sleep(300);
     }
     /// <summary>Setup too: the test's window in front, when something outside the test covered it.</summary>
     internal void BringWindow()

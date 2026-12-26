@@ -128,6 +128,7 @@ internal static partial class Program
     private static void Flow(Desk d, int from, int to)
     {
         dynamic other = Book(d, "Other.xlsx");
+        if (d.Window() == IntPtr.Zero || !Desk.IsWindowVisible(d.Window())) { d.BringExcel(); d.OpenWindow(); }
         string otherBefore = d.Everything(other), path = Books("Flow.xlsx"), model = Path.Combine(Desk.Out, "flow-model.json");
         var want = from > 1 ? Desk.Json.Deserialize<List<string[]>>(File.ReadAllText(model)) : new List<string[]>();
         if (from == 1) { File.Delete(path); if (Desk.Rows(d.Project()).Count > 0) { d.ClickPage("new"); Desk.Wait("a new project", 5, () => Desk.Rows(d.Project()).Count == 0); } }
@@ -279,6 +280,8 @@ internal static partial class Program
         Process excel = Process.GetProcessById(d.Pid);
         // What Close window on Excel's taskbar button does, for every Excel window, without saving the sample workbooks.
         d.Ask(() => { foreach (dynamic b in d.App.Workbooks) b.Saved = true; return 0; });
+        // Excel stays alive while another program holds it, so this one lets go first.
+        d.App = null; GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); GC.WaitForPendingFinalizers();
         foreach (IntPtr h in d.Tops("XLMAIN").Where(Desk.IsWindowVisible)) Desk.PostMessage(h, 0x112, (IntPtr)0xF060, IntPtr.Zero);
         IntPtr q = IntPtr.Zero;
         Desk.Wait("the question before Excel closes", 20, () => (q = d.Tops("#32770").FirstOrDefault(Desk.IsWindowVisible)) != IntPtr.Zero);
@@ -308,6 +311,7 @@ internal static partial class Program
             dynamic range = sheet.Range["A1:I500"]; range.Value2 = cells; sheet.Columns["A:I"].AutoFit(); book.Activate(); range.Select();
             return 0;
         });
+        d.BringBook(book);
         Thread.Sleep(300);
         d.Key('C', ctrl: true); Thread.Sleep(400);
         d.OpenWindow();
@@ -331,7 +335,7 @@ internal static partial class Program
         dynamic pasted = Book(d, "Pasted.xlsx");
         Record("the same 500 rows reached the table in Excel", Compare(want, TableRows(d, pasted)) == "", Compare(want, TableRows(d, pasted)));
         dynamic blank = d.Ask(() => { dynamic s = book.Worksheets.Add(); book.Activate(); s.Activate(); s.Range["A1"].Select(); return s; });
-        Desk.Wait("the workbook in front", 10, () => d.ExcelInFront()); Thread.Sleep(500);
+        d.BringBook(book);
         d.Key('V', ctrl: true); Thread.Sleep(1500);
         string back = Compare(want, SheetRows(d, d.Ask(() => blank.Range["A1:I500"])));
         Record("500 rows copied in the window match in Excel", back == "", back);
@@ -353,7 +357,7 @@ internal static partial class Program
         Record("Excel's own Application.WindowState = minimized", null, "before: " + before + " | after: " + All());
         Desk.ShowWindow(W("One"), 9); Desk.ShowWindow(W("Two"), 3); Desk.ShowWindow(W("Three"), 6);
         d.Ask(() => { d.App.Workbooks["One.xlsx"].Activate(); return 0; }); Thread.Sleep(600);
-        d.BringExcel(); before = All();
+        d.BringBook(d.Ask(() => d.App.Workbooks["One.xlsx"])); before = All();
         d.OpenWindow();
         Record("the test add-in's button", null, "before: " + before + " | after: " + All());
         d.Click(Right2(d.Window()).Item1, Right2(d.Window()).Item2);
