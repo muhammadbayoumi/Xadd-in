@@ -78,7 +78,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 
 **A rename made in the window** is recorded from the window's own write of the key. `EditService` raises a `KeyChange` for that write, and also for renames it guesses by sheet row when it reads (`EditService.cs`, line 1015). The project records the first kind only. It keeps them since each remembered version.
 
-- **The join first reads Excel and the remembered version with the window's new names**: with P1 renamed P9 here, every row there that names P1 names P9. So Excel's changes follow, and so does a pile that Excel added to P1 meanwhile.
+- **The join reads Excel and the remembered version with the window's new names**, unless the next point takes those names back: with P1 renamed P9 here, every row there that names P1 names P9. So Excel's changes follow, and so does a pile that Excel added to P1 meanwhile.
 - **When Excel changed the names as well, the window's renames in that table are taken back before the join**, all of them together. That is so when a new name is a row that Excel added since the remembered version, or when an old name is gone from Excel. Every row in the window that names a new name then names the old one. The banner says "The names in Excel changed too, so P9 is P1 again here." The join then goes on with the old names, and a rename taken back counts as a change to its row, so the row is not lost. Two unrelated rows are never merged. If this gives two rows one name, the line for a repeated key applies.
 
 **When P1 is gone from Excel**, what happens depends on the window:
