@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using mbi.platform.drawing.pdf;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
@@ -781,6 +783,19 @@ namespace mbi.gallery
         // A row typed short, blank to its table's last column, so a column appended to the table leaves the row whole (#1501).
         private static CellValue[] Full(CellValue[] row, TableSchema schema) =>
             row.Concat(Enumerable.Repeat(CellValue.Empty, schema.Columns.Count - row.Length)).ToArray();
+
+        /// <summary>
+        /// The samples' sheets for the web window. P1's cage isn't entered yet, so it has no sheet and a reason in its place;
+        /// P4 is a copy of P1 with its cage.
+        /// </summary>
+        internal static WebSheets SampleSheets(string look, string type, mbi.platform.modules.IModuleLog log)
+        {
+            IReadOnlyList<CellValue[]> samples = TableEditorSamples.PileTypesRows();
+            InMemoryTableStore tables = Tables(samples.Concat(new[] { Marked(samples[0], "P4") }).ToList(), noZones: new[] { "P1" });
+            var reads = RebarXTables.All.ToDictionary(schema => schema, schema => tables.Read(schema));
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            return new WebSheets(RebarXSheets.Of(RebarXRead.Of(reads, TableEditorSamples.Hasher.Instance), log), font, look, type);
+        }
 
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();

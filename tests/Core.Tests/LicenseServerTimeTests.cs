@@ -12,7 +12,7 @@ namespace Core.Tests
     /// Under a Hijri (Umm-al-Qura) ambient culture — an ar-SA machine, the product's own target region —
     /// the old culture-less DateTime.TryParse rejected every Gregorian year, which stranded paying customers
     /// on Free and deleted valid offline proofs. The helper is unit-tested here because LicenseService itself
-    /// drags BouncyCastle/_db/_security and cannot be file-linked.
+    /// drags _db/_security and cannot be file-linked.
     /// </summary>
     public class LicenseServerTimeTests
     {
