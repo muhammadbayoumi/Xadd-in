@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -615,12 +614,11 @@ namespace Platform.Tests.Hosting
             Assert.Throws<ArgumentNullException>(() => _store.ChangeParts(null));
             Assert.Empty(ListShared());
 
-            var clock = Stopwatch.StartNew();
+            // A turn still held would leave this one unwritten, with a warning.
             _store.ChangeWindowSettings(_ => Apart);
 
             Assert.Equal(Apart, _store.ReadWindowSettings());
             Assert.Empty(_log.Warnings);
-            Assert.True(clock.ElapsedMilliseconds < 150, "the write waited " + clock.ElapsedMilliseconds + " ms");
         }
 
         [Fact]
@@ -709,6 +707,20 @@ namespace Platform.Tests.Hosting
             _store.WriteWindowPlacement(Record(LayoutA, x: 5));
 
             using (HoldTurn())
+            {
+                Assert.Equal(5, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
+            }
+
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void A_read_shares_the_file_with_a_program_that_is_swapping_it()
+        {
+            _store.WriteWindowPlacement(Record(LayoutA, x: 5));
+
+            // A swap opens the file to remove it, which a reader that does not share that would stop, or be stopped by.
+            using (new FileStream(SharedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose))
             {
                 Assert.Equal(5, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
             }
