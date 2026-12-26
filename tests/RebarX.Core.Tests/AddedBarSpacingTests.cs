@@ -97,6 +97,27 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Bars_raised_to_the_joint_keep_their_angles_as_intermediate_places_fill_and_empty()
+        {
+            var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart)
+                .WithLongitudinal(0, 11000, 10, 32, 11000, 12000, 14, 32, 12000, 14000, 12, 32, 14000, 18000, 18, 32);
+            var type = Assert.Single(input.Build().Types);
+            int[] Keys(int depth) => type.Lines.SelectMany(l => l.Bars).Where(b => b.From < depth && b.To > depth)
+                .Select(b => b.Place).Distinct().OrderBy(p => p).ToArray();
+            var sparse = Keys(10500);
+            Assert.Equal(Enumerable.Range(0, 18).Except(new[] { 12, 13 }), sparse);
+            Assert.Equal(Enumerable.Range(0, 18), Keys(11500));
+            Assert.Equal(sparse, Keys(13000));
+            foreach (int key in sparse)
+            {
+                int index = Array.IndexOf(sparse, key);
+                double angle = type.Layout.AngleAt(10500, index, sparse.Length);
+                Assert.Equal(angle, type.Layout.AngleAt(11500, key, 18), 9);
+                Assert.Equal(angle, type.Layout.AngleAt(13000, index, sparse.Length), 9);
+            }
+        }
+
+        [Fact]
         public void Joined_additions_check_the_actual_bars_across_intermediate_zones()
         {
             var input = Pile(10, 14, AddedBarsStart.AtLowerCageStart)

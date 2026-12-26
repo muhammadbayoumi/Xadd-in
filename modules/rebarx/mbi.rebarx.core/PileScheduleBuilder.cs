@@ -1509,6 +1509,50 @@ namespace mbi.rebarx.core
             }
         }
 
+        // Count occupied places on the same intervals as the gap check. A stock splice
+        // or a stopped bar overlapped by its return never vacates a place. A line with
+        // two runs at the cut still counts once when deciding whether this is a bundle.
+        private static void PlanPlaces(CageLayout layout, Arrangement arrangement, List<double> ends)
+        {
+            var events = arrangement.Lines.SelectMany(line => line.Runs.SelectMany((run, r) => new[]
+            {
+                (At: run.From, Line: line.Index, Place: line.Places[r], Delta: 1),
+                (At: run.To, Line: line.Index, Place: line.Places[r], Delta: -1)
+            })).OrderBy(e => e.At).ToArray();
+            var lines = new int[arrangement.Lines.Count];
+            var places = new int[arrangement.Lines.Count];
+            var changes = new List<(double From, HashSet<int> Places, bool Reset)>();
+            var occupied = new HashSet<int>();
+            int cursor = 0, active = 0;
+            for (int i = 1; i < ends.Count; i++)
+            {
+                if (ends[i] <= Tol) continue;
+                double middle = (ends[i - 1] + ends[i]) / 2;
+                int before = cursor;
+                while (cursor < events.Length && events[cursor].At < middle)
+                {
+                    var e = events[cursor++];
+                    if (e.Delta > 0)
+                    {
+                        if (++lines[e.Line] == 1) active++;
+                        if (++places[e.Place] == 1) occupied.Add(e.Place);
+                    }
+                    else
+                    {
+                        if (--lines[e.Line] == 0) active--;
+                        if (--places[e.Place] == 0) occupied.Remove(e.Place);
+                    }
+                }
+                if (cursor == before) continue;
+                var previous = changes.Count > 0 ? changes[changes.Count - 1].Places : null;
+                if (previous != null && previous.SetEquals(occupied)) continue;
+                // As before, an increase into bundles starts a new uniform grid.
+                bool reset = occupied.Count > (previous?.Count ?? 0) && occupied.Count != active;
+                changes.Add((ends[i - 1], new HashSet<int>(occupied), reset));
+            }
+            layout.Plan(changes);
+        }
+
         /// <summary>
         /// S-01 wherever bars stand side by side (#231 issuecomment-7550283817, issuecomment-7564656022): where a bar line's
         /// bars overlap, at a stock-length lap, at the lap where the bar size changes, or where a bar added stands beside the
@@ -1536,6 +1580,7 @@ namespace mbi.rebarx.core
                 if (ends.Count == 0 || at - ends[ends.Count - 1] >= Tol) ends.Add(at);
             }
 
+            PlanPlaces(layout, arrangement, ends);
             var laps = new List<LapStretch>();
             var checkedZones = zoneGaps.Keys.ToArray();
             LapStretch lap = null;      // the lap the stretch above this one belongs to, if any
@@ -1543,7 +1588,7 @@ namespace mbi.rebarx.core
             {
                 double middle = (ends[i - 1] + ends[i]) / 2;
                 var pieces = new Dictionary<int, List<double>>();
-                int bars = 0, activeLines = 0;
+                int bars = 0;
                 double largest = 0;
                 bool lapped = false;
                 foreach (List<KeyValuePair<int, Piece>> line in lines)
@@ -1559,17 +1604,15 @@ namespace mbi.rebarx.core
                         sizes.Add(piece.Bar);
                     }
                     bars += here;
-                    if (here > 0) activeLines++;
                     lapped |= here > 1;
                 }
-                if (ends[i] > Tol) layout.Visit(ends[i - 1], pieces.Count, pieces.Count == activeLines);
                 // Use the bar positions for the actual stretch, including bars added before the
                 // design change and bundles that inherit uneven places. A nominal count may never occur.
                 double[] turns = layout.TurnsAt(middle, pieces.Count);
                 double? measured = null;
                 if (pieces.Count >= 2 && (turns != null || lapped || (changedPlaces && pieces.Count < bars)))
                 {
-                    // SectionScene keeps line order for uniform centres and sorts inherited places by key.
+                    // As in SectionScene, use place keys wherever the layout assigns the turns.
                     var groups = turns == null ? pieces.Values.ToArray() : pieces.OrderBy(p => p.Key).Select(p => p.Value).ToArray();
                     measured = CageLayout.MinimumGap(turns, inner, groups);
                 }

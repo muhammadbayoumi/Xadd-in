@@ -1916,9 +1916,9 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [InlineData(LapClearSpacing.PairAsOneBar, 20, 45.0)]     // 10 lapped pairs and the 10 T25 bars that stop
-        [InlineData(LapClearSpacing.EachBarAlone, 30, 25.0)]
-        public void Bars_that_stop_at_a_lap_are_counted_there(LapClearSpacing lapSpacing, int count, double width)
+        [InlineData(LapClearSpacing.PairAsOneBar, 20)]
+        [InlineData(LapClearSpacing.EachBarAlone, 30)]
+        public void Bars_that_stop_at_a_lap_are_counted_there(LapClearSpacing lapSpacing, int count)
         {
             // 20T25 then 10T20 at 6 m: the 10 bars that go on lap 1000 down to 7 m, and the 10 that stop run their lap there
             // (BarsPastZoneChange OneLap; under the default they end at 6000: The_bars_that_stop_at_their_zone_are_not_at_the_lap).
@@ -1931,7 +1931,9 @@ namespace RebarX.Core.Tests
             Assert.Equal(6000.0, Number(issue, "from"));
             Assert.Equal(7000.0, Number(issue, "to"));
             Assert.Equal(count.ToString(CultureInfo.InvariantCulture), issue.Data["count"]);
-            Assert.Equal(width == 25 ? SectionGap(count, 25) : SectionGap(count, 25, width - 25), Number(issue, "clear"), 9);
+            // Each 25/20 pair is between singles. Its 25 faces a 25 across the narrower of its two gaps.
+            double pairedGap = 805 * Math.Sin(Math.PI / 20 - Math.Asin(22.5 / 805) / 2) - 25;
+            Assert.Equal(lapSpacing == LapClearSpacing.PairAsOneBar ? pairedGap : SectionGap(count, 25), Number(issue, "clear"), 9);
         }
 
         [Theory]

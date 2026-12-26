@@ -108,7 +108,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void Only_the_five_returning_bars_continue_and_spacing_uses_fifteen()
+        public void Only_the_five_returning_bars_continue_and_the_fifteen_keep_their_positions()
         {
             var input = Pile(500, AddedBarsStart.AtZoneTop, back: 15);
             var schedule = input.Build();
@@ -116,7 +116,8 @@ namespace RebarX.Core.Tests
             Assert.Equal("15", Expect.Single(schedule, PileRules.BarsContinue).Data["actual"]);
             Assert.Equal(5, type.Lines.Count(l => l.Bars.Last().To == 6000));
             Assert.Equal(15, type.Lines.Count(l => l.Bars.First().To == 12000));
-            Assert.Equal((1200 - 200 - 24 - 25) * Math.Sin(Math.PI / 15) - 25, type.Zones[1].ClearSpacing.Value, 8);
+            // Fifteen of the twenty positions continue. Neighbours one original step apart set the minimum.
+            Assert.Equal((1200 - 200 - 24 - 25) * Math.Sin(Math.PI / 20) - 25, type.Zones[1].ClearSpacing.Value, 8);
         }
 
         [Theory]

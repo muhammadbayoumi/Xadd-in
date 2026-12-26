@@ -480,13 +480,18 @@ namespace RebarX.UI.Tests
             Assert.Equal(2, cuts.Count);
             Marker[] bars = Dots(SectionScene.Draw(type, At(cuts, 1, "B", 9000), "v1"), "bar.1");
 
-            Assert.Equal(12, bars.Length);
+            // Four stops, one in each quadrant. The other twelve do not move to a new uniform circle.
+            int[] kept = { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
+            Assert.Equal(kept.Length, bars.Length);
             for (int k = 0; k < bars.Length; k++)
             {
-                (double x, double y) = Place(k, 12, 0.405, 0);
+                (double x, double y) = Place(kept[k], 16, 0.405, 0);
                 AssertDot(bars[k], x, y, 0.02, Bar1, "bar", "P1-01");
             }
-            AssertDot(bars[3], 0.405, 0, 0.02, Bar1, "bar", "P1-01");     // a quarter turn is three places of twelve
+            var gaps = MeasuredGaps(bars);
+            Assert.Equal(8, gaps.Count(g => Math.Abs(g - (810 * Math.Sin(Math.PI / 16) - 20)) < 1e-6));
+            Assert.Equal(4, gaps.Count(g => Math.Abs(g - (810 * Math.Sin(Math.PI / 8) - 20)) < 1e-6));
+            Assert.Equal(type.Zones[1].ClearSpacing.Value, gaps.Min(), 6);
         }
 
         [Fact]
