@@ -211,10 +211,10 @@ namespace mbi.cad
                 {
                     PaperTransform paper = viewport.Transform;
                     Bounds window = paper.VisibleWorld(0);
-                    // A point placed on a paper edge can round just outside when mapped back to the scene (#1928).
-                    // Allow for that on anchors only. Lines, arcs and fills still clip to the exact rectangle.
+                    // Test anchors in paper mm. Near a distant world origin, rounding a grown world bound
+                    // can move it a whole millimetre on paper (#1928). Keep the exact window for geometry.
                     const double anchorToleranceMm = 1e-7;
-                    Bounds anchors = paper.VisibleWorld(anchorToleranceMm);
+                    Bounds anchors = paper.Paper.Inflate(anchorToleranceMm, anchorToleranceMm);
                     foreach (SceneLayer layer in viewport.Scene.Layers)
                     {
                         Layer cad = LayerOf(layer);
@@ -240,6 +240,8 @@ namespace mbi.cad
 
             private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window, Bounds anchors)
             {
+                bool OnPaper(Point2 anchor) => anchors.Contains(paper.ToPaper(anchor));
+
                 switch (primitive)
                 {
                     case Polyline line:
@@ -252,10 +254,10 @@ namespace mbi.cad
                         Area(area, layer, paper, window);
                         return;
                     case Label label:
-                        if (anchors.Contains(label.Anchor)) Text(label, layer, paper);
+                        if (OnPaper(label.Anchor)) Text(label, layer, paper);
                         return;
                     case Dimension dimension:
-                        if (anchors.Contains(dimension.From) && anchors.Contains(dimension.To)) Measure(dimension, layer, paper);
+                        if (OnPaper(dimension.From) && OnPaper(dimension.To)) Measure(dimension, layer, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (paper.VerticalExaggeration == 1 && window.Contains(arcDimension.Bounds))
@@ -264,10 +266,10 @@ namespace mbi.cad
                             foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window, anchors);
                         return;
                     case Marker marker:
-                        if (anchors.Contains(marker.Point)) Mark(marker, layer, paper);
+                        if (OnPaper(marker.Point)) Mark(marker, layer, paper);
                         return;
                     case Symbol symbol:
-                        if (anchors.Contains(symbol.Anchor)) Sign(symbol, layer, paper);
+                        if (OnPaper(symbol.Anchor)) Sign(symbol, layer, paper);
                         return;
                     default:
                         throw new InvalidOperationException("The CAD writer has no drawing for " + primitive.GetType().Name + ".");
@@ -391,6 +393,9 @@ namespace mbi.cad
                 Add(hatch, layer, null, LineKind.Solid);
             }
 
+            // ACadSharp's default (None) makes AutoCAD repair DWG text on AUDIT, including text inside dimension blocks.
+            private const LineSpacingStyleType TextSpacingStyle = LineSpacingStyleType.AtLeast;
+
             // A label: an MTEXT whose attachment point is the label's alignment, over a background mask for a halo.
             private void Text(Label label, Layer layer, PaperTransform paper) => Add(TextOf(label, paper), layer, label.Role, LineKind.Solid);
 
@@ -401,8 +406,7 @@ namespace mbi.cad
                 {
                     InsertPoint = XYZ(Up(paper.ToPaper(label.Anchor), LettersUp(label.Alignment) * height / Label.CapHeightPerEm, angle)),
                     Height = height,
-                    // ACadSharp's default (None) makes AutoCAD repair every DWG label on AUDIT.
-                    LineSpacingStyle = LineSpacingStyleType.AtLeast,
+                    LineSpacingStyle = TextSpacingStyle,
                     LineSpacing = LineSpacing,
                     // MTEXT keeps its direction as the x axis's direction vector (DXF code 11).
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
@@ -559,6 +563,7 @@ namespace mbi.cad
                 if (parts.Count == 0)
                 {
                     cad.UpdateBlock();
+                    foreach (MText text in cad.Block.Entities.OfType<MText>()) text.LineSpacingStyle = TextSpacingStyle;
                     return;
                 }
 
@@ -645,7 +650,7 @@ namespace mbi.cad
                 {
                     InsertPoint = new XYZ(x, y + LettersUp(LabelAlignment.BottomCentre) * em, 0),
                     Height = em * Label.CapHeightPerEm,
-                    LineSpacingStyle = LineSpacingStyleType.AtLeast,
+                    LineSpacingStyle = TextSpacingStyle,
                     AttachmentPoint = AttachmentPointType.BottomCenter,
                     Value = MTextValue(value),
                     Style = textStyle,

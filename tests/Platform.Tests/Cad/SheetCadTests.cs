@@ -315,8 +315,9 @@ namespace Platform.Tests.Cad
             }
         }
 
-        [Fact]
-        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own()
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own(string format)
         {
             // At 1:1,000,000,000 a millimetre of paper is a million metres, so an extension line's 6 DIP past the dimension
             // line, 1.6e6 m, would pass the scene's edge for a dimension 5e5 m inside it: the layout lays out nothing, on
@@ -327,10 +328,14 @@ namespace Platform.Tests.Cad
             var viewport = new Viewport("far", model, new PaperTransform(ModelPaper, 1e-6, 1, new Point2(9.9925e8, 0)));
             Assert.Empty(dimension.Parts(viewport.Transform.View));
 
-            DimensionAligned cad = SheetCad.Build(new Sheet(SheetSize.A3, new[] { viewport })).Entities.OfType<DimensionAligned>().Single();
+            var sheet = new Sheet(SheetSize.A3, new[] { viewport });
+            DimensionAligned cad = SheetCad.Build(sheet).Entities.OfType<DimensionAligned>().Single();
 
             Assert.Equal("500", cad.Text);
             Assert.False(cad.IsTextUserDefinedLocation);
+            var read = Assert.Single(RoundTrip(format, sheet).Entities.OfType<DimensionAligned>());
+            var text = Assert.Single(read.Block.Entities.OfType<MText>());
+            Assert.Equal(LineSpacingStyleType.AtLeast, text.LineSpacingStyle);
         }
 
         [Fact]
@@ -702,6 +707,21 @@ namespace Platform.Tests.Cad
             Assert.Equal(new[] { "EDGE", "N" }, read.Entities.OfType<MText>().Select(t => t.Value).OrderBy(t => t, StringComparer.Ordinal));
             Assert.Equal("A", Assert.Single(read.Entities.OfType<DimensionAligned>()).Text);
             Assert.Equal(ModelPaper.MaxY, Assert.Single(read.Entities.OfType<Circle>()).Center.Y, 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void An_anchor_half_a_millimetre_outside_stays_out_at_a_large_world_origin(string format)
+        {
+            // Here the next representable world Y is 1 mm away on paper. Growing a world bound can round it up by that much.
+            var paper = new PaperTransform(new Bounds(40, 0, 240, 201), 128, 65536, new Point2(0, 9e8));
+            var outside = new Point2(0, 9e8 + 101 * Math.Pow(2, -23));
+            Assert.Equal(201.5, paper.ToPaper(outside).Y);
+            Label Note(Point2 point, string text) => new Label(default, point, text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+            var notes = new Primitive[] { Note(paper.WorldCentre, "IN"), Note(outside, "OUT") };
+            var scene = new Scene(default, new[] { new Layer("notes", Dimensions, notes, 0) }, paper.VerticalExaggeration, "far");
+            var sheet = new Sheet(SheetSize.A3, new[] { new Viewport("far", scene, paper) });
+            Assert.Equal("IN", Assert.Single(RoundTrip(format, sheet).Entities.OfType<MText>()).Value);
         }
 
         [Theory]
