@@ -69,7 +69,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 | A changed cell | It is taken | Excel's value is used. The banner names the cell and both values, with a button that puts the typed one back. From four cells on, it names three and counts the rest, with one button for all. |
 | An added row | It is added | The same new key on both: joined cell by cell, by the line above |
 | A row that is gone | It is deleted | Gone on one side, changed on the other: the changed row stays, and the banner says so |
-| A type changed in different cells: its row and its zones together | It is taken | Both changes are taken, and the banner names the type: "P1 was changed in both places: Diameter in Excel, Pitch here. Check it." Excel may have given P1's name to another type. |
+| One row changed in different cells (a type counts with its zones) | It is taken | Both changes are taken, and the banner names the row: "P1 was changed in both places: Diameter in Excel, Pitch here. Check it." Excel may have given P1's name to another row. |
 | A key renamed in the window | It is taken | Excel's changes to that row follow it, by the rule below |
 | A key renamed in Excel | Excel cannot tell it from one row deleted and another added, so it is read as those two | The rule below |
 | A blank or repeated key | The table is taken from the side that changed | Excel's table, with the window's changed rows added after it and named |
@@ -79,22 +79,22 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 **A rename made in the window** is recorded from the window's own write of the key. `EditService` raises a `KeyChange` for that write, and also for renames it guesses by sheet row when it reads (`EditService.cs`, line 1015). The project records the first kind only. It keeps them since each remembered version.
 
 - Excel's changes to that row follow the new name. A zone or a pile is a row of its own table, so it follows when the window changed its Type too.
-- **When Excel has a row of its own with the new name, the two are never merged.** The window's rename is taken back first: the row, and the zones and piles the window moved with it, are P1's again. The banner says "Excel has its own P9, so P1 kept its name here." Then P1 is joined like any other row.
+- **When Excel changed the names as well, the window's renames in that table are taken back before the join**, all of them together. That is so when a new name is a row that Excel added since the remembered version, or when an old name is gone from Excel. Every row in the window that names a new name then names the old one. The banner says "The names in Excel changed too, so P9 is P1 again here." The join then goes on with the old names, and a rename taken back counts as a change to its row, so the row is not lost. Two unrelated rows are never merged. If this gives two rows one name, the line for a repeated key applies.
 
 **When P1 is gone from Excel**, what happens depends on the window:
 
 | In the window | In Excel | What stays | What is said |
 |---|---|---|---|
 | Nothing that names P1 changed | | What Excel has | "What came from Excel" counts it: rows added and deleted |
-| A row that names P1 changed, in any table | No new row in P1's table | P1, with the window's row and its zones, whole | "P1 is gone from Excel. You changed it here, so it was kept." |
+| A row that names P1 changed, in any table | No new row in P1's table | P1, with the window's row and its zones, whole | "P1 is gone from Excel. You changed it here, so it was kept. It can still count in the bar schedule." |
 | The same | One new row, P9 | P1 as above, and P9 as Excel has it | "Excel has no P1 any more, and P9 is new there. You changed P1 here, so both are kept. Both can count in the bar schedule." with **Keep both** and **P9 is P1 renamed** |
-| The same | Several new rows | The same | The same words with their names, then "If one of them replaces P1, delete P1." There are no buttons. |
+| The same | Several new rows | The same | The same words with their names, then "If one of them replaces P1, delete P1." with **Keep all** |
 
-A pile keeps the type it names after the join, so renaming a type never counts a pile twice. Renaming a pile can: K1 and K1a are two rows of Piles until the user answers, and the banner says so in the same words.
+A pile keeps the type it names after the join, so renaming a type never counts a row of Piles twice. A typed Pile count can be counted twice, and so can a renamed pile: K1 and K1a are two rows of Piles until the user answers, and the banner says so in the same words.
 
 - **P9 is P1 renamed** joins the two as one row: the window's edits go to P9, what still names P1 names P9, and P1 goes. It is one step for Undo.
-- **Keep both** ends the question and changes nothing.
-- **The question is kept until it is answered**, with P1's rows as Excel last had them, since the remembered versions move forward at the next read. The recovery copy holds it too. The banner's × answers nothing: it hides the banner until the next hand-over or save. If P1 or P9 is deleted or renamed meanwhile, the question ends. Several questions are asked one at a time.
+- **Keep both** and **Keep all** end the question and change nothing.
+- **The question belongs to P1 and is kept until it is answered**, with P1's rows as Excel last had them, since the remembered versions move forward at the next read. The recovery copy holds it too. Each join brings its names up to date: a new row that Excel renames again or deletes leaves the question, and the row that is new in its place enters it. It ends with an answer, when P1 is deleted, or when no new row is left. The banner's × answers nothing: it hides the banner until the next hand-over or save. Several questions are asked one at a time.
 
 **Saving with the question open** asks nothing. It writes both types as they stand, with no value changed or invented. The totals can then be wrong with no other warning: with a pile count of 4 typed for both types, case 01 counts 5,557 kg where 2,800 is right ([measured](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085464147)). **Open for the owner:** whether this notice comes back when the file is opened again (section 9, question 6).
 
@@ -290,7 +290,7 @@ public interface IProductProject : IDisposable
 }
 ```
 
-Every signal of the project is raised on the thread that caused it, so also on a background thread when a check ends. A view passes it to its own thread.
+Every signal of the project is raised on the thread that caused it, so also on a background thread when a check ends. The project holds no lock while it raises one. A view posts it to its own thread and does not wait.
 
 ```csharp
 // mbi.window.pages. RebarX's half of it is mbi.rebarx.pages.
@@ -470,6 +470,7 @@ Run on 2026-12-25 with the files in [study/](study).
 | Size | 20 KB becomes 16 to 17 KB |
 | Excel's save keeps `RebarX.FileFormat` | Yes |
 | The layers of section 5, compiled apart from today's files on net8.0 with no UI (`noui.py`, 2026-12-26) | 0 errors. Project: 42 platform files and 38 of RebarX's 50. Drawings: 42 of 51. Pages: 2 of RebarX's and 2 of the window's; the mixed files are task 11's. |
+| The order of the checks with no dispatcher (`order.cs`, run by `noui.py`, 2026-12-26) | B that ends before A stays, a change drops the result before it, and a listener that waits for another thread does not block. The first two fail without the latest-run rule, and the third fails when `Changed` is raised inside the lock. |
 | Locks, and minimizing with two workbooks open | In 4.3 and 4.5 |
 
 **Not measured:** a file on OneDrive or a network drive (task 5 starts with it), the window's own taskbar button inside Excel (task 9), Excel's event for a failed save and a Save As (task 14), and a project of several hundred piles (task 13).
@@ -493,19 +494,19 @@ Each task is one PR, except 11, which is three. Nothing starts before the web-wi
 
 **Part A: the project and its file.** No screen, so it holds whichever window is chosen. Nothing the user sees changes.
 
-1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the five files they need: `IContentHasher`, `IModuleLog`, `ResultSheetsWrite`, `EntityRef` and `TableEntities`. **One thing changes: `Validator` takes no dispatcher.** Today it is safe because every result comes back on the window's thread. Without a view the project keeps the order itself: one lock covers every use of its state (a change, a start, a cancel and a result), a result is taken only from the latest run, and `Changed` is raised on the thread that finished. Today's window passes it to its own thread. These files compile alone with that change, with no error (`noui.py`). Check: every test passes on both, and with no view: a check B that ends before an older check A keeps B's findings when A arrives, and a change that arrives while a result is being taken drops that result.
+1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the five files they need: `IContentHasher`, `IModuleLog`, `ResultSheetsWrite`, `EntityRef` and `TableEntities`. **One thing changes: `Validator` takes no dispatcher.** Today it is safe because every result comes back on the window's thread. Without a view the project keeps the order itself: one lock covers every use of its state (a change, a start, a cancel and a result), a result is taken only from the latest run, and `Changed` is raised on the thread that finished, after the lock is released. A view posts it to its own thread, never waits for that thread, and reads the findings that hold when it gets there. These files compile alone with that change, with no error (`noui.py`). Check: every test passes on both, and with no view: a check B that ends before an older check A keeps B's findings when A arrives, a change that arrives before a result is taken drops that result, and a listener that waits for another thread's change does not block. `noui.py` runs these three already, on the changed file.
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version, the result sheets and the notice in A2. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
-5. **Saving**: 4.3, with each failure and its reason and the file changed meanwhile. It starts by measuring a network drive and OneDrive.
+5. **Saving**: 4.3, with each failure and its reason. A file changed meanwhile is found here and stops the save until task 7 joins it. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice, one product to a project. It owns the `EditService` and records the window's renames from its own writes only. The guard test on window types starts here.
-7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save and after a recovery. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
-8. **The recovery copy**: 4.4, with the renames and the open questions, with no question and no screen.
+7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save, and after Excel renamed the new row again. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a save onto a file changed meanwhile (4.3), a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
+8. **The recovery copy**: 4.4, with the renames and the open questions, and with no screen. Check: an open question comes back and can be answered.
 
 **Part B: RebarX without Excel.** It draws the window the owner picks. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
 
 9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. `ShellHost` is not touched.
-10. **The host's places**, as data in `mbi.window.pages` and drawn by the window: #1193's join with the project's key, the start page with its notice, New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, and the work that comes back.
+10. **The host's places**, as data in `mbi.window.pages` and drawn by the window: #1193's join with the project's key, the start page with its notice, New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, the work that comes back, and the banners of the join with their buttons (4.1, pictures 10, 21 and 23), since a save can join from task 12 on.
 11. **RebarX in three layers, in three PRs.** Today's window keeps working after each. Check for each: every test passes, and what moved builds on net8.0.
     - **The drawings' geometry** to `mbi.drawing.core`: 42 of the 51 files in `Drawing/`. RebarX's results need it: its findings and bar schedule ask `PileScenes` which types are drawn.
     - **RebarX's project half** to `mbi.rebarx.project`: 38 of the 50 files in `mbi.rebarx.ui`. Two names move out of window files with them, `RebarXContent.SectionOf` and `RebarXModule.Version`. Two files are split: what `RebarXCalculate` works out moves and its writing to a workbook stays until task 12, and `RebarXRead` leaves `RebarXResults`. Check: **the 21 cases on both frameworks: open the `.xlsx`, edit one cell, validate, calculate, save, reopen and compare, with no workbook, window or dispatcher.**
@@ -517,7 +518,7 @@ Until task 14, a workbook open in Excel is opened by its last save, and has to b
 **Part C: to Excel and back.** At its end the owner's whole flow works.
 
 13. **Open in Excel, and minimizing**: the hand-over through the open workbook, and through the file for the hosts to come. It starts by measuring a project of several hundred piles.
-14. **Reading back**: the banners of the join, with the two buttons of picture 23, saving into the open workbook, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and its own line in `RELEASE_NOTES.md`.
+14. **Reading back**: the join with a workbook open in Excel, saving into it, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and its own line in `RELEASE_NOTES.md`.
 
 Part A does not depend on the test, and this study recommended starting it at once. The owner chose to wait, so that all 14 tasks run in order after the choice of window. A CAD host is not built until the owner asks for it.
 
@@ -545,9 +546,11 @@ A fourth review, by a new reviewer, read those two corrections on 2026-12-26: 4 
 - The question is kept until it is answered, also after a save and a recovery (4.1, 4.4).
 - The pages had been compiled together with the project's files. The four parts now compile as four assemblies (8).
 
+The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points left, all accepted: the window's renames in a table are taken back together, the question belongs to the type that is gone and cannot end unanswered (4.1), and the join's banners come before a save can join (task 10).
+
 ## 12. The files here
 
 - `index.html`: the page for the owner, and `build.py`, which makes it from the pictures and its words.
 - `shots/`: the pictures, `<light or dark>-<number>-<state>[-small].png`.
 - `study/capture.ps1` and `study/compose.py`: how the pictures are made. A hidden desktop draws the dim behind a card as opaque black, so `compose.py` puts the 40 % dim back over the picture of the same window.
-- `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
+- `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.

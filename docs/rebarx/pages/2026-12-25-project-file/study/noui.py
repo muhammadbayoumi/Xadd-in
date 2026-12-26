@@ -22,11 +22,14 @@ def write(name, text):
     return W + name
 
 
-# Task 1: the Validator with no dispatcher. One lock covers a change, a start, a stop and a result.
+# Task 1: the Validator with no dispatcher. One lock covers a change, a start, a stop and a result; Changed is raised after it.
 v = src(P + "Validation/Validator.cs")
 for a, b in ((", IShellDispatcher dispatcher,", ","), ("            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));\n", ""),
              ("private readonly IShellDispatcher _dispatcher;", "private readonly object _gate = new object();"),
-             ("done => _dispatcher.Post(() => Finish(run, snapshot, stageOne, done))", "done => { lock (_gate) Finish(run, snapshot, stageOne, done); }")):
+             ("done => _dispatcher.Post(() => Finish(run, snapshot, stageOne, done))", "done =>\n            {\n                FindingsChanged changed;\n                lock (_gate) changed = Finish(run, snapshot, stageOne, done);\n"
+              "                if (changed != null) Changed?.Invoke(this, changed);\n            }"),
+             ("private void Finish(", "private FindingsChanged Finish("), ("return;   // Dispose and", "return null;   // Dispose and"),
+             ("            Changed?.Invoke(this, changed);\n        }\n", "            return changed;\n        }\n")):
     assert v.replace("\r\n", "\n").count(a) == 1, a
     v = v.replace("\r\n", "\n").replace(a, b)
 for head in ("        public void Start()\n        {\n", "        public void Dispose()\n        {\n", "        private void OnModelChanged(object sender, ModelChange change)\n        {\n",
@@ -59,14 +62,14 @@ visible = write("visible.cs", '[assembly: System.Runtime.CompilerServices.Intern
                 '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("mbi.drawing.core")]')
 
 
-def build(folder, assembly, items, refs, extra):
+def build(folder, assembly, items, refs, extra, exe=False):
     os.makedirs(W + folder, exist_ok=True)
     body = "".join(f'<Compile Include="{f}" />' for f in items) + "".join(f'<ProjectReference Include="{x}" />' for x in refs) + extra
     path = f"{W}{folder}/{folder}.csproj"
     open(path, "w", encoding="utf-8").write(
         '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><LangVersion>7.3</LangVersion>'
         "<EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>"
-        f"<AssemblyName>{assembly}</AssemblyName></PropertyGroup><ItemGroup>{body}</ItemGroup></Project>")
+        f"<AssemblyName>{assembly}</AssemblyName>{'<OutputType>Exe</OutputType>' if exe else ''}</PropertyGroup><ItemGroup>{body}</ItemGroup></Project>")
     out = subprocess.run(["dotnet", "build", path, "-v", "q", "-nologo", "-clp:NoSummary"], capture_output=True, text=True,
                          encoding="utf-8", errors="replace").stdout
     return sorted(set(re.findall(r"^(.*?\.cs)\((\d+),\d+\): error (\w+): (.*?) \[", out, re.M))), " error " in out, out
@@ -92,6 +95,9 @@ def layer(folder, assembly, items, fixed=(), refs=(), extra=""):
 editing = [f for f in files(P + "Editing/") + files(P + "Validation/") if not f.endswith("/Validation/Validator.cs")]
 five = [P + x for x in ("Hosting/IContentHasher.cs", "Modules/IModuleLog.cs", "Modules/ResultSheetsWrite.cs", "EntityRef.cs", "TableEntities.cs")]
 layer("project", "mbi.project.core", [validator] + editing + five, [visible])
+errors, failed, out = build("order", "order", [os.path.join(os.path.dirname(os.path.abspath(__file__)), "order.cs")], [W + "project/project.csproj"], "", exe=True)
+print("order of the checks, with no dispatcher:", errors[:4] or (out[-300:] if failed else ""))
+if not failed: print(subprocess.run(["dotnet", glob.glob(W + "order/bin/*/net8.0/order.dll")[0]], capture_output=True, text=True).stdout.rstrip())
 drawing = [f for f in files(P + "Drawing/") if "System.Windows.Forms" not in src(f)]
 print("   Drawing/ holds", len(files(P + "Drawing/")), "files")
 layer("drawing", "mbi.drawing.core", drawing, [visible], [W + "project/project.csproj"])
