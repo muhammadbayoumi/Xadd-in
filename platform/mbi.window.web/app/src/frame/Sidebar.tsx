@@ -1,0 +1,166 @@
+import { useId, useLayoutEffect, useRef } from 'react';
+import type { FocusEvent, ReactNode } from 'react';
+import { putMenuOn } from '../controls/menu.js';
+import type { Placing } from '../controls/place.js';
+import { post } from '../host';
+import { Icon, Picture } from '../Icon';
+import { place } from '../place';
+import { MenuRows } from './MenuRows';
+import type { FrameAccount, FrameButton, FrameProject, FrameToPage, PageRow } from './messages';
+import { pressButton } from './press';
+
+type Frame = FrameToPage['frame'];
+
+interface Shown {
+  frame: Frame | null;
+  // Whether the sidebar is on the screen. While it is not, nothing can be scrolled to.
+  there: boolean;
+  // What is open of the parts that fold, by the key of each. What is not here is as it starts: a project shut, an element open.
+  // It stands here and not inside a component, so that it outlives a sidebar that failed to draw.
+  folds: Record<string, boolean>;
+}
+
+// Two projects of one product have the same ids, so a part is known by all the ids above it too.
+const keyOf = (...ids: string[]) => JSON.stringify(ids);
+const openPage = (frame: Frame | null) => (frame?.open ? keyOf(frame.open.project, frame.open.page) : null);
+
+// What was drawn last. A frame that failed to draw is not here.
+let drawn: Shown = { frame: null, there: false, folds: {} };
+
+// The pages that stand together under one heading. The first run with no heading after one that has one stands apart by a gap.
+function runsOf(pages: PageRow[]) {
+  const runs: { key: string; section: string | null; pages: PageRow[] }[] = [];
+  for (const page of pages) {
+    const last = runs.at(-1);
+    if (last && last.section === page.section) last.pages.push(page);
+    else runs.push({ key: keyOf(page.section ?? '', String(runs.filter((run) => run.section === page.section).length)), section: page.section, pages: [page] });
+  }
+  return runs;
+}
+
+const Words = ({ children }: { children: ReactNode }) => <span className="fade" dir="auto">{children}</span>;
+
+function Fold({ open, level, words, children, onFold }: { open: boolean; level?: number; words: string; children?: ReactNode; onFold: () => void }) {
+  return <button className="nav-row" data-level={level} aria-expanded={open} onClick={onFold}>
+    {children}
+    <Words>{words}</Words>
+    <Icon name={open ? 'chevron-down' : 'chevron-right'} className="nav-chevron" />
+  </button>;
+}
+
+// A button with a menu of its own. The menu is always in the page, closed, as controls/menu.js wants it.
+function WithMenu({ name, groups, words, placing, className, kind, label, children }: { name: string; groups: { buttons: FrameButton[] }[]; words?: ReactNode;
+  placing: (button: HTMLElement) => Placing; className: string; kind?: string; label?: string; children: ReactNode }) {
+  const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), who = useId();
+  // Once: what the menu holds can change while it is open.
+  useLayoutEffect(() => putMenuOn(button.current!, menu.current!, placing(button.current!)), []);
+  return <>
+    <button ref={button} className={className} data-kind={kind} aria-label={label}>{children}</button>
+    <div ref={menu} className="menu" role="menu" aria-label={name} aria-describedby={words === undefined ? undefined : who}>
+      {words !== undefined && <div className="menu-words" id={who} dir="auto">{words}</div>}
+      <MenuRows groups={groups} />
+    </div>
+  </>;
+}
+
+function Project({ project, open, folds, fold }: { project: FrameProject; open: Frame['open']; folds: Shown['folds']; fold: (key: string, open: boolean) => void }) {
+  const key = keyOf(project.id), shown = folds[key] ?? false;
+  return <div data-project={project.id}>
+    <div className="nav-fold">
+      <Fold open={shown} words={project.title} onFold={() => fold(key, !shown)}><Picture parts={project.mark} /></Fold>
+      {project.menu.length > 0 && <WithMenu name={`More for ${project.title}`} label={`More for ${project.title}`} groups={project.menu}
+        className="button" kind="icon" placing={() => ({ line: 'end' })}><Icon name="ellipsis" /></WithMenu>}
+    </div>
+    {shown && <div role="group" aria-label={project.title}>
+      {project.elements.map((element) => {
+        const part = keyOf(project.id, element.group, element.id), unfolded = folds[part] ?? true;
+        return <div key={part}>
+          <div className="nav-fold"><Fold open={unfolded} level={2} words={element.title} onFold={() => fold(part, !unfolded)} /></div>
+          {unfolded && <div role="group" aria-label={element.title}>{runsOf(element.pages).map((run, at) => {
+            const rows = run.pages.map((page) => <button key={page.id} className="nav-row" data-level={3}
+              aria-current={open?.project === project.id && open.page === page.id ? 'page' : undefined}
+              onClick={() => post('open', { project: project.id, page: page.id, tab: '' })}>
+              <Words>{page.title}</Words>
+              {page.count !== null && <span className="nav-count">{page.count}</span>}
+            </button>);
+            return run.section !== null
+              ? <div key={run.key} role="group" aria-label={run.section}><div className="nav-heading" aria-hidden="true">{run.section}</div>{rows}</div>
+              : <div key={run.key}>{at > 0 && <div className="nav-gap" />}{rows}</div>;
+          })}</div>}
+        </div>;
+      })}
+    </div>}
+  </div>;
+}
+
+function Account({ account: { name, plan, letter, menu } }: { account: FrameAccount }) {
+  const words = plan === null ? name : `${name} · ${plan}`;
+  return <WithMenu name="Account" groups={menu} words={words} className="nav-foot"
+    placing={(button) => ({ side: 'over', inset: 8, width: () => button.offsetWidth - 16 })}>
+    <span className="nav-letter" aria-hidden="true">{letter}</span>
+    <Words>{name}{plan !== null && <span className="nav-muted"> · {plan}</span>}</Words>
+    <Icon name="chevron-down" />
+  </WithMenu>;
+}
+
+function Tree(shown: Shown) {
+  const { frame, there, folds } = shown, current = openPage(frame);
+  const nav = useRef<HTMLElement>(null);
+  // What has the focus in the sidebar, and whose it is. The browser tells nobody when an element with the focus is taken away.
+  const held = useRef<{ element: Element; menu: Element | null; project: string | undefined } | null>(null);
+
+  useLayoutEffect(() => {
+    drawn = shown;
+    const lost = held.current;
+    if (lost === null || lost.element.isConnected || lost.menu?.isConnected) return;
+    held.current = null;
+    const rows = [...nav.current!.querySelectorAll<HTMLElement>('.nav-row')];
+    const home = rows.find((row) => lost.project !== undefined && row.closest<HTMLElement>('[data-project]')?.dataset.project === lost.project);
+    (home ?? rows.find((row) => row.ariaCurrent === 'page') ?? rows[0])?.focus();
+  });
+
+  // Another page, or the sidebar back on the screen: its row is brought into view. The same page again moves nothing.
+  useLayoutEffect(() => {
+    if (there) nav.current!.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [current, there]);
+
+  const focused = ({ target }: FocusEvent) => {
+    held.current = { element: target, menu: target.closest('.menu'), project: target.closest<HTMLElement>('[data-project]')?.dataset.project };
+  };
+  const left = ({ target }: FocusEvent) => {
+    if (target.isConnected) held.current = null;
+  };
+
+  return <div className="sidebar" onFocus={focused} onBlur={left}>
+    <nav className="navigation" aria-label="Pages" ref={nav}>
+      {frame?.top.map((button) => <button key={button.press} className="nav-row" aria-disabled={!button.on || undefined}
+        aria-description={button.why ?? undefined} onClick={() => pressButton(button)}>
+        {button.glyph !== null && <Icon name={button.glyph} />}
+        <Words>{button.label}</Words>
+      </button>)}
+      {frame !== null && frame.top.length > 0 && frame.projects.length > 0 && <div className="nav-gap" />}
+      {frame?.projects.map((project) => <Project key={project.id} project={project} open={frame.open} folds={folds}
+        fold={(key, open) => show({ folds: { ...folds, [key]: open } })} />)}
+    </nav>
+    {frame?.account && <Account account={frame.account} />}
+  </div>;
+}
+
+// A place of its own inside the region: a frame that fails to draw takes the sidebar away and never the page beside it.
+const [Part, show] = place<Shown>(drawn, Tree);
+export const Sidebar = Part;
+
+// Whether the region is there. Said at each width too, which draws again a sidebar that failed.
+export const showSidebar = (there: boolean) => show({ there });
+
+// A new frame. When the open page is another one its project and element unfold, so that its row is seen; the same page again
+// leaves what the user folded.
+export function tellSidebar(frame: Frame) {
+  const { open } = frame, folds = { ...drawn.folds };
+  if (open !== null && openPage(frame) !== openPage(drawn.frame)) {
+    folds[keyOf(open.project)] = true;
+    const element = frame.projects.find((project) => project.id === open.project)?.elements.find(({ pages }) => pages.some((page) => page.id === open.page));
+    if (element) folds[keyOf(open.project, element.group, element.id)] = true;
+  }
+  show({ frame, folds });
+}
