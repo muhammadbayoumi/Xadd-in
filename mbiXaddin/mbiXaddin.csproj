@@ -606,6 +606,10 @@
       <Name>mbi.project.core</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.drawing.core\mbi.drawing.core.csproj">
+      <Name>mbi.drawing.core</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\platform\mbi.cad\mbi.cad.csproj">
       <Name>mbi.cad</Name>
       <Private>True</Private>

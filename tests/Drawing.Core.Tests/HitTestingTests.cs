@@ -5,6 +5,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using Xunit;
+using static Platform.Tests.Drawing.DrawingSamples;
 
 namespace Platform.Tests.Drawing
 {
@@ -16,9 +17,6 @@ namespace Platform.Tests.Drawing
     /// </summary>
     public class HitTestingTests
     {
-        internal static readonly Point2 Grid = new Point2(2_700_100.125, 1_234_050.25);
-        internal static readonly Size Screen = new Size(640, 480);
-
         /// <summary>2 device-independent pixels wide: 2 px at 96 DPI, so half its width is 1 px.</summary>
         private static readonly StrokeStyle Pen = new StrokeStyle("drawing.structure", LineKind.Solid, 2, SizeUnit.Device);
 
@@ -349,10 +347,6 @@ namespace Platform.Tests.Drawing
             Assert.Equal("point", Assert.Throws<ArgumentOutOfRangeException>(() => HitTesting.Distance(dot, view, new Point2(2e9, 0), Box)).ParamName);
         }
 
-        /// <summary>The point <paramref name="u"/> pixels across and <paramref name="v"/> pixels up from <see cref="Grid"/> in the view.</summary>
-        internal static Point2 At(ViewTransform view, double u, double v)
-            => new Point2(Grid.X + u / view.Scale, Grid.Y + v / view.ScaleUp);
-
         /// <summary>How far that point is from the shape, with the test's box should the shape be a label.</summary>
         private static double Far(Primitive shape, ViewTransform view, double u, double v)
             => HitTesting.Distance(shape, view, At(view, u, v), Box);
@@ -375,15 +369,5 @@ namespace Platform.Tests.Drawing
         /// <summary>A quarter turn of 30 px from the angle 0, its centre on <see cref="Grid"/>, drawn with <see cref="Pen"/>.</summary>
         private static Arc Quarter(ViewTransform view)
             => new Arc(new EntityRef("t", "arc"), At(view, 0, 0), 30 / view.Scale, 0, Math.PI / 2, Pen);
-
-        /// <summary>
-        /// The test's canvas: a label's box is half an em wide for each character of its longest line, and one and a
-        /// quarter em tall for each of its lines.
-        /// </summary>
-        internal static SizeF Box(Label label, double em)
-        {
-            string[] lines = label.Text.Split('\n');
-            return new SizeF((float)(0.5 * em * lines.Max(line => line.Length)), (float)(1.25 * em * lines.Length));
-        }
     }
 }

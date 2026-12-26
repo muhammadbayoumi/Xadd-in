@@ -244,7 +244,7 @@ namespace mbi.platform.drawing
             drawn.Add(new Polyline(entity, new[] { new Point2(x, y), new Point2(x + s, y) }, false, thin));
             drawn.Add(new Polyline(entity, new[] { new Point2(x, y - tick), new Point2(x, y + tick) }, false, thin));
             drawn.Add(new Polyline(entity, new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false, thin));
-            drawn.Add(new Label(entity, new Point2(x + s / 2, y + s / 6), SceneRenderer.ScaleBarText(paper.View, s), s / 3 * Label.CapHeightPerEm, SizeUnit.World,
+            drawn.Add(new Label(entity, new Point2(x + s / 2, y + s / 6), SymbolLayout.ScaleBarText(paper.View, s), s / 3 * Label.CapHeightPerEm, SizeUnit.World,
                                 LabelAlignment.BottomCentre, 0, SheetRoles.Symbol));
         }
     }

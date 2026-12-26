@@ -66,7 +66,7 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void Every_screen_role_has_a_print_weight()
         {
-            foreach (string role in DrawingPalettes.Roles)
+            foreach (string role in DrawingRoles.All)
             {
                 double mm = PrintPalette.WeightMm(role);
                 Assert.True(mm == PrintPalette.ThinMm || mm == PrintPalette.ThickMm, role + " prints at " + mm + " mm.");
@@ -74,7 +74,7 @@ namespace Platform.Tests.Drawing
 
             // Every thick role is a screen role or one of the sheet's paper roles (#1118); they are ten, each once, in order.
             foreach (string role in PrintPalette.ThickRoles)
-                Assert.True(DrawingPalettes.Roles.Contains(role) || role.StartsWith("drawing.sheet.", StringComparison.Ordinal), role);
+                Assert.True(DrawingRoles.All.Contains(role) || role.StartsWith("drawing.sheet.", StringComparison.Ordinal), role);
             Assert.Equal(10, PrintPalette.ThickRoles.Count);
             Assert.Equal(10, PrintPalette.ThickRoles.Distinct().Count());
             Assert.Equal(
@@ -98,14 +98,14 @@ namespace Platform.Tests.Drawing
         {
             DrawingPalette print = PrintPalette.Colours();
 
-            foreach (string role in DrawingPalettes.Roles.Where(r => r != DrawingPalettes.ConcreteArea))
+            foreach (string role in DrawingRoles.All.Where(r => r != DrawingRoles.ConcreteArea))
             {
                 Assert.True(print.Names(role), role);
                 Assert.Equal(Color.Black.ToArgb(), print.Of(role).ToArgb());
             }
 
             // A concrete area is not tinted on paper: its outline carries it, as in a contrast theme.
-            Assert.Equal(Color.White.ToArgb(), print.Of(DrawingPalettes.ConcreteArea).ToArgb());
+            Assert.Equal(Color.White.ToArgb(), print.Of(DrawingRoles.ConcreteArea).ToArgb());
             Assert.Equal(Color.Black.ToArgb(), print.Of("drawing.unknown").ToArgb());
         }
     }

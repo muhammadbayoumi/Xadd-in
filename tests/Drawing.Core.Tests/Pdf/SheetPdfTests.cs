@@ -273,7 +273,7 @@ namespace Platform.Tests.Drawing.Pdf
             string bar = ContentOf(ModelOnly(Bars, 1,
                 new Polygon(default(EntityRef), Square(0, 0, 1, 1), new[] { (IReadOnlyList<Point2>)Square(0.25, 0.25, 0.75, 0.75) }, Bars, null)));
             string concrete = ContentOf(ModelOnly(Concrete, 1,
-                new Polygon(default(EntityRef), Square(0, 0, 1, 1), null, DrawingPalettes.ConcreteArea, Stroke(Concrete))));
+                new Polygon(default(EntityRef), Square(0, 0, 1, 1), null, DrawingRoles.ConcreteArea, Stroke(Concrete))));
 
             Assert.Contains("q\n/A0 gs\n0 g\n70 70 m\n90 70 l\n90 90 l\n70 90 l\nh\n75 75 m\n85 75 l\n85 85 l\n75 85 l\nh\nf*\nQ\n", bar);
             Assert.DoesNotContain("gs", concrete);

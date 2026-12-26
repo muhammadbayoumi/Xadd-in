@@ -83,9 +83,9 @@ namespace mbi.platform.drawing
         {
             Color white = Color.FromArgb(255, 255, 255, 255), black = Color.FromArgb(255, 0, 0, 0);
             var roles = new Dictionary<string, Color>();
-            foreach (string role in DrawingPalettes.Roles) roles[role] = black;
+            foreach (string role in DrawingRoles.All) roles[role] = black;
             // A concrete area is not tinted on paper, so its outline carries it, as Contrast() does.
-            roles[DrawingPalettes.ConcreteArea] = white;
+            roles[DrawingRoles.ConcreteArea] = white;
             roles[SheetRoles.BlockLabel] = Color.FromArgb(255, 0x77, 0x77, 0x77);
             return new DrawingPalette(white, black, black, black, roles);
         }

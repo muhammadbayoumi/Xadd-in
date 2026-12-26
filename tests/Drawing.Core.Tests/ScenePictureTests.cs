@@ -9,7 +9,7 @@ using Xunit;
 namespace Platform.Tests.Drawing
 {
     /// <summary>
-    /// The scene pictures shown in the pull request (Drawing/Pictures), kept as fixtures. Each test scene is drawn
+    /// The scene pictures shown in the pull request (Pictures), kept as fixtures. Each test scene is drawn
     /// again by <see cref="SvgPicture"/> and must match its committed picture, so a change to a primitive's bounds, or to
     /// what a scene holds, changes a picture that a reviewer sees. To draw them afresh after a deliberate change, see
     /// <see cref="PictureCheck"/>.
@@ -80,12 +80,12 @@ namespace Platform.Tests.Drawing
             var arcs = new List<Primitive>();
             var notes = new List<Primitive>();
             int i = 0;
-            foreach (object[] arcCase in PrimitiveTests.ArcCases)
+            foreach (object[] arcCase in DrawingSamples.ArcCases)
             {
                 double start = (double)arcCase[0], sweep = (double)arcCase[1];
                 var centre = new Point2(i % 3 * 7, -(i / 3) * 7);
                 arcs.Add(new Arc(new EntityRef("case", (i + 1).ToString(Invariant)), centre, 2,
-                    PrimitiveTests.Radians(start), PrimitiveTests.Radians(sweep), Thin));
+                    DrawingSamples.Radians(start), DrawingSamples.Radians(sweep), Thin));
                 notes.Add(new Marker(default(EntityRef), centre, MarkerKind.Cross, 6, SizeUnit.Device, "drawing.annotation"));
                 notes.Add(Note(new Point2(centre.X, centre.Y - 2.6), Degrees(start) + " " + (sweep > 0 ? "+" : "") + Degrees(sweep),
                     LabelAlignment.TopCentre));
