@@ -220,8 +220,10 @@ The add-in already took this path for PDF (its own writer, #1106). Excel's own t
 
 ```
 mbi.window.core     net48 + net8.0   layout as data: pages, groups, banners. Exists. Knows no product and no file.
-mbi.project.core    net48 + net8.0   new. Editing/ and Validation/ moved, the project, the list of projects,
-                                     the join, the .xlsx reader and writer, saving, recovery. No UI, no window type, no dispatcher.
+mbi.project.core    net48 + net8.0   new. Editing/ and Validation/ moved, the project, the list of projects, the join and its
+                                     questions. No UI, no window type, no dispatcher, no file.
+mbi.project.file    net48 + net8.0   new. The .xlsx reader and writer, saving, the format version, the recovery copy. References
+                                     mbi.project.core only. No UI, and no Excel.
 mbi.window.pages    net48 + net8.0   new. Projects turned into pages as data: the products' pages joined in one window, the Projects
                                      page, New, Save, the banners and questions of section 4. Knows no product and draws nothing.
 mbi.drawing.core    net48 + net8.0   new. The drawings' geometry, moved from mbi.platform/Drawing. No UI.
@@ -233,7 +235,9 @@ modules/rebarx      core             the calculations. Unchanged.
                     ui               what draws them.
 ```
 
-**If the window becomes a web page**, only what draws is replaced: `mbi.platform`'s window and `mbi.rebarx.ui`. The project, the pages, the calculations and the file stay. `RebarXContent`, `RebarXDrawingTab` and `RebarXIssuesTab` (3,535 lines) mix pages and controls today, so task 11 takes the pages out of them. A guard test fails the build when a project assembly names `mbi.window.core` or a dispatcher.
+This is the owner's separation rule for every product ([CLAUDE.md](https://github.com/muhammadbayoumi/Xadd-in/blob/main/CLAUDE.md), #1964): the core, the project file, the host adapter and the interface are apart, and a core never holds a file. Each new assembly gets its row in `DependencyRuleTests.cs`, and each core its `CoreRuleGuardTests`, in the PR that adds it.
+
+**With the web window**, only what draws is replaced: `mbi.platform`'s window and `mbi.rebarx.ui`. The project, the pages, the calculations and the file stay. `RebarXContent`, `RebarXDrawingTab` and `RebarXIssuesTab` (3,535 lines) mix pages and controls today, so task 11 takes the pages out of them. A guard test fails the build when a project assembly names `mbi.window.core` or a dispatcher.
 
 The assembly's name is an engineering name and can change.
 
@@ -262,7 +266,7 @@ It has three layers, settled in the discussion on [PR #1955](https://github.com/
 
 | Layer | Holds | May name |
 |---|---|---|
-| **Project** | Tables, edits, checks, the join, calculation, the file | No window type and no dispatcher |
+| **Project** | Tables, edits, checks, the join and calculation, with the file in an assembly of its own | No window type and no dispatcher |
 | **Pages** | What the window shows, as data | The project, and `mbi.window.core` |
 | **View** | The controls, the thread they need, and their own tests against Oxygen's behaviour | Everything |
 
@@ -507,10 +511,10 @@ Each task is one PR, except 11, which is three, and 12, which is one for each pa
 
 1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the five files they need: `IContentHasher`, `IModuleLog`, `ResultSheetsWrite`, `EntityRef` and `TableEntities`. **One thing changes: `Validator` takes no dispatcher.** Today it is safe because every result comes back on the window's thread. Without a view the project keeps the order itself: one lock covers every use of its state (a change, a start, a cancel and a result), a result is taken only from the latest run, and `Changed` is raised on the thread that finished, after the lock is released. A view posts it to its own thread, never waits for that thread, and reads the findings that hold when it gets there. **And one comparer of keys, our own:** on .NET 8 today's comparer also ignores case outside the first 65,536 characters, and the findings' keys do not. Tried on 2026-12-26 with the shipped tests: 848 of 848 pass on net48, and that one of 848 fails on net8.0. These files compile alone with that change, with no error (`noui.py`). Check: every test passes on both, and with no view: a check B that ends before an older check A keeps B's findings when A arrives, a change that arrives before a result is taken drops that result, and a listener that waits for another thread's change does not block. `noui.py` runs these three already, on the changed file.
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
-3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
+3. **The reader**, with the files in 4.2. It creates `mbi.project.file`, which tasks 4, 5 and 8 fill. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version, the open questions, the result sheets and the notice in A2. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
 5. **Saving**: 4.3, with each failure and its reason. A file changed meanwhile is found here and stops the save until task 7 joins it. It starts by measuring a network drive and OneDrive.
-6. **The project and the list of projects**: names, states, the same file twice, one product to a project. It owns the `EditService` and records the window's renames from its own writes only. The guard test on window types starts here.
+6. **The project and the list of projects**: names, states, the same file twice, one product to a project. It owns the `EditService` and records the window's renames from its own writes only. The guard test of `mbi.project.core`, which task 1 brings, holds it off windows, dispatchers and files.
 7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save, after the file is closed and opened again, and after P1 was changed or its name given to another type in Excel meanwhile; and the same after a further save here; an answer undone, and the deletion of P1 undone; a question that another window on the same file asked; and after Excel renamed the new row again or deleted it; a pile that Excel adds to P1 while the window renamed P1 and added a new P1; a pile moved to P1 here while Excel gave P1's name to another type. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a save onto a file changed meanwhile (4.3), a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with the renames and the open questions, and with no screen. Check: an open question comes back and can be answered.
 
