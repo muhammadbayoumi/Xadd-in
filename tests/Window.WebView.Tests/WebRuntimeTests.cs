@@ -34,6 +34,11 @@ namespace Window.WebView.Tests
         {
             Assert.Throws<DllNotFoundException>(() => WebRuntime.Problem(() => throw new DllNotFoundException()));
             Assert.Throws<ArgumentNullException>(() => WebRuntime.UseLoader(null));
+
+            // WebView2 is in use here from now on, so it refuses the folder: that shows it was given one.
+            Assert.Null(WebRuntime.Problem(() => "159.0.4402.78"));
+            Assert.Throws<InvalidOperationException>(() => WebRuntime.UseLoader("any"));
+            Assert.Throws<InvalidOperationException>(() => WebRuntime.UseLoader("any"));
         }
 
         // In a domain of its own, because the other tests have used WebView2 in this one.
