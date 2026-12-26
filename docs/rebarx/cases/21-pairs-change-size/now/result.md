@@ -1,4 +1,4 @@
-# 21-pairs-change-size: printed by RebarX at `90ceffcf + changes`
+# 21-pairs-change-size: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: 24 differences**
 

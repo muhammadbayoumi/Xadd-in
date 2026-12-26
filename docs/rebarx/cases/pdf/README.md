@@ -29,6 +29,7 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [08-no-cap - P1 - Sheet 2 - rev 0.pdf](<08-no-cap - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [08-no-cap - P1 - Sheet 2 - rev 1.pdf](<08-no-cap - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
 | [08-no-cap - P1 - Sheet 2 - rev 2.pdf](<08-no-cap - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [09-diameter-700 - P1 - Sheet 2 - rev 0.pdf](<09-diameter-700 - P1 - Sheet 2 - rev 0.pdf>) | `5905c431 + changes` | Small piles' spiral and ring details are drawn whole (#1978), and what main merged with it |
 | [10-diameter-2000 - P1 - Sheet 2 - rev 0.pdf](<10-diameter-2000 - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [10-diameter-2000 - P1 - Sheet 2 - rev 1.pdf](<10-diameter-2000 - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
 | [10-diameter-2000 - P1 - Sheet 2 - rev 2.pdf](<10-diameter-2000 - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |

@@ -1,12 +1,10 @@
-# 09-diameter-700: printed by RebarX at `90ceffcf + changes`
+# 09-diameter-700: printed by RebarX at `5905c431 + changes`
 
-**Against expected.json: 1 differences**
-
-- refused sheets: expected [], got ['P1 - Sheet 2']
+**Against expected.json: matches**
 
 ## Sheets
 
-- P1 - Sheet 2: refused, InvalidOperationException: The box "details-A" (371.72, 143.4)-(441.72, 321.5) does not hold its drawing (371.28, 155.3)-(424.22, 305.9): the pile type does not fit sheet 2.
+- P1 - Sheet 2: [PDF](<P1 - Sheet 2.pdf>), [PNG](<P1 - Sheet 2.png>)
 
 ## RebarX's findings
 

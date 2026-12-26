@@ -1,4 +1,4 @@
-# 17-larger-bars-below: printed by RebarX at `90ceffcf + changes`
+# 17-larger-bars-below: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: matches**
 

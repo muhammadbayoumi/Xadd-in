@@ -1,4 +1,4 @@
-# 22-full-bars-from-bottom: printed by RebarX at `90ceffcf + changes`
+# 22-full-bars-from-bottom: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: matches**
 

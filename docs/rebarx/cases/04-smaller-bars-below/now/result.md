@@ -1,4 +1,4 @@
-# 04-smaller-bars-below: printed by RebarX at `90ceffcf + changes`
+# 04-smaller-bars-below: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: matches**
 
