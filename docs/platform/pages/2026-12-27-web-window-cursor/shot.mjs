@@ -13,10 +13,11 @@ const here = dirname(fileURLToPath(import.meta.url)), repository = join(here, '.
 const app = join(repository, 'platform', 'mbi.window.web', 'app'), built = mkdtempSync(join(tmpdir(), 'web-table-'));
 execFileSync(process.execPath, [join(app, 'build.mjs'), built]);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+// A hidden Edge has no contrast theme on, so the one system colour the page names itself is put in by hand.
 const server = createServer((asked, answer) => {
   const name = asked.url === '/' ? 'index.html' : asked.url.slice(1);
   if (!['index.html', 'main.js', 'main.css'].includes(name)) return answer.writeHead(404).end();
-  answer.writeHead(200, { 'content-type': types[extname(name)] }).end(readFileSync(join(built, name)));
+  answer.writeHead(200, { 'content-type': types[extname(name)] }).end(name === 'main.css' ? readFileSync(join(built, name), 'utf8').replace(/\bhighlighttext\b/gi, night.HighlightText) : readFileSync(join(built, name)));
 });
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 

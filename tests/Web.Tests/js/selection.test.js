@@ -4,11 +4,13 @@ import { tableOf, changed } from './tables.js';
 
 // The cursor and the selection of a table, by real keys and a real pointer. Five columns, and a card of ten rows.
 const roles = { card: 'rgb(2, 2, 2)', border: 'rgb(4, 4, 4)', foreground: 'rgb(5, 5, 5)', 'muted-foreground': 'rgb(6, 6, 6)', 'destructive-600': 'rgb(8, 8, 8)', 'warning-600': 'rgb(9, 9, 9)',
-  tertiary: 'rgb(11, 11, 11)', ring: 'rgb(12, 12, 12)', 'brand-link': 'rgb(13, 13, 13)' };
+  tertiary: 'rgb(11, 11, 11)', ring: 'rgb(12, 12, 12)', 'brand-link': 'rgb(13, 13, 13)', 'tertiary-foreground': 'rgb(7, 7, 7)' };
+
+const dress = (page, theme) => page.say({ t: 'theme', v: 1, id: theme, dark: false, contrast: theme === 'contrast', values: Object.fromEntries(Object.entries(roles).map(([role, colour]) => ['--color-' + role, colour])) });
 
 async function openTable({ count = 100, theme = 'clay.light', width = 800, message = tableOf(count, 5) } = {}) {
   const page = await openPage(width, 34 * 11 + 2 + 28 + 26);
-  page.say({ t: 'theme', v: 1, id: theme, dark: false, contrast: theme === 'contrast', values: Object.fromEntries(Object.entries(roles).map(([role, colour]) => ['--color-' + role, colour])) });
+  dress(page, theme);
   page.say(message);
   const grid = () => page.document.querySelector('[role="grid"]'), card = () => page.document.querySelector('.table-card');
   const all = (selector) => [...grid().querySelectorAll(selector)], place = (element) => element.getBoundingClientRect(), style = (element) => page.getComputedStyle(element);
@@ -73,8 +75,13 @@ test('Whole rows, all of it, and a column of rows', async () => {
   await press('ArrowDown');
   await press('Shift+ ');
   equal([at(), picked()], ['2/0', [0, 1, 2, 3, 4].map((column) => `2/${column}`)]);
+  await press('ArrowDown');
   await press('Ctrl+a');
   equal([picked().length, picked().some((each) => each.startsWith('0/')), all('tr[aria-selected]').length], [30, false, 6]);
+  // No range takes the new-row line in.
+  await press('Ctrl+End');
+  await press('Shift+ArrowDown');
+  equal([at(), picked()], ['6/4', []]);
 });
 
 test('The pointer selects as the keys do', async () => {
@@ -112,6 +119,11 @@ test('The selection stays on its rows', async () => {
   equal([at(), picked()], ['5/0', ['3/0', '4/0', '5/0']]);
   page.say(changed({ order: [8, 5, 1, 2, 6, 7, 4] }));
   equal([at(), picked()], ['5/0', ['5/0', '4/0']]);
+  // One row left is no range. Its cell is where the next one begins, since the first is gone.
+  page.say(changed({ order: [8, 5, 1, 2, 6, 7] }));
+  equal([at(), picked()], ['5/0', []]);
+  await press('Shift+ArrowDown');
+  equal([at(), picked()], ['1/0', ['5/0', '1/0']]);
 });
 
 test('A row that goes hands the cursor to the nearest', async () => {
@@ -147,6 +159,14 @@ test('A table takes no focus, and keeps its own', async () => {
   equal([page.document.activeElement === button, at()], [true, '2/0']);
 });
 
+test('A column that is gone gives the first', async () => {
+  const { page, at } = await openTable();
+  await press('ArrowDown');
+  await press('End');
+  page.say(tableOf(100, 4));
+  equal(at(), '2/0');
+});
+
 test('The window hears where the cursor is, once a frame', async () => {
   const { page, selects, frame } = await openTable();
   await frame();
@@ -161,6 +181,11 @@ test('The window hears where the cursor is, once a frame', async () => {
   await press('ArrowDown');
   await frame();
   equal(selects().at(-1), '0/C4');
+  // The same place again is not news.
+  const told = selects().length;
+  page.say(changed({ cells: [{ row: 100, at: 1, text: '9' }] }));
+  await frame();
+  equal(selects().length, told);
   page.say({ ...tableOf(0, 0, { head: { newRow: undefined } }), page: 'other' });
   await frame();
   equal(page.sent.filter(({ t }) => t === 'select').at(-1), { t: 'select', v: 1, page: 'other', table: 'made', row: 0, column: '' });
@@ -191,4 +216,71 @@ test('A contrast theme fills the range and rings one', async () => {
   page.document.body.append(probe);
   equal([style(cell(1, 0)).backgroundColor, style(cell(1, 0)).color, style(cell(1, 0)).boxShadow], [roles.tertiary, style(probe).color, 'none']);
   equal([style(cell(2, 0)).backgroundColor, style(cell(2, 0)).backgroundImage, style(cell(2, 0)).outlineStyle, style(cell(2, 0)).boxShadow], [roles.card, 'none', 'solid', 'none']);
+});
+
+test('A row of a fault stays readable on the shade', async () => {
+  const rows = { 1: { mark: 'error', note: 'A', more: [{ at: 1, open: '', kind: 'inherited' }, { at: 2, kind: 'derived' }] }, 2: { more: [{ at: 1, open: '', kind: 'inherited' }, { at: 2, kind: 'derived' }] } };
+  const { cell, style } = await openTable({ message: tableOf(3, 4, { rows }) });
+  const colours = (row) => [0, 1, 2, 3].map((column) => style(cell(row, column)).color);
+  equal([colours(1), colours(2)], [Array(4).fill(roles.foreground), [roles.foreground, roles['tertiary-foreground'], roles['muted-foreground'], roles.foreground]]);
+  await press('ArrowDown');
+  equal([colours(1), colours(2)], [Array(4).fill(roles['destructive-600']), [roles.foreground, roles['muted-foreground'], roles['muted-foreground'], roles.foreground]]);
+  // In a range every word is the foreground's, but for the current cell's.
+  await press('Ctrl+a');
+  equal([colours(1), colours(2)], [Array(4).fill(roles.foreground), Array(4).fill(roles.foreground)]);
+});
+
+test('The sign of a warning on the shade, in Mint light', async () => {
+  for (const [theme, wanted] of [['supabase.light', roles.foreground], ['clay.light', roles['warning-600']]]) {
+    const { grid, style } = await openTable({ theme, message: tableOf(2, 3, { rows: { 1: { more: [{ at: 1, mark: 'warning', note: 'A' }] } } }) });
+    equal([theme, style(grid().querySelector('[data-sign="warning"]')).color], [theme, wanted]);
+  }
+});
+
+test('The ring goes round the first column too', async () => {
+  // Without numbers the first column has the fault's edge and the current row's bar beside it.
+  const { cell, style } = await openTable({ message: tableOf(4, 3, { rows: { 3: { mark: 'error', note: 'A' } } }) });
+  for (const key of ['Ctrl+End', 'ArrowLeft', 'Shift+ArrowUp', 'Shift+ArrowUp', 'Shift+ArrowLeft']) await press(key);
+  // The sides that the ring has there, the edge under it, and the ring's colour on the line between two rows.
+  const ring = { top: '0px 2px', left: '2px 0px', bottom: '0px -2px', right: '-2px 0px' };
+  const seen = (row, column) => { const { boxShadow, borderImageSource } = style(cell(row, column)); return [Object.keys(ring).filter((side) => boxShadow.includes(`${roles.ring} ${ring[side]} `)).join(), borderImageSource.split(roles.ring).length - 1]; };
+  equal([2, 3, 4].map((row) => [seen(row, 0), seen(row, 1)]), [[['top,left', 1], ['top,right', 1]], [['left', 1], ['right', 1]], [['left,bottom', 1], ['bottom,right', 1]]]);
+  equal([style(cell(3, 0)).boxShadow.includes(roles['destructive-600']), style(cell(2, 0)).boxShadow.includes(roles['brand-link'])], [true, true]);
+});
+
+test('Of several tables, the one with the keys is shaded', async () => {
+  const page = await openPage(800, 300), made = tableOf(12, 3);
+  dress(page, 'clay.light');
+  for (const id of ['a', 'b']) page.say({ ...made, tables: ['a', 'b'], id, head: { ...made.head, caption: id } });
+  const [first, second] = page.document.querySelectorAll('[role="grid"]');
+  const looks = () => [first, second].map((grid) => { const cell = grid.querySelector('[data-cursor]'), { backgroundImage, outlineStyle } = page.getComputedStyle(cell); return [backgroundImage !== 'none', outlineStyle]; });
+  equal(looks(), [[false, 'none'], [false, 'none']]);
+  second.focus();
+  equal(looks(), [[false, 'none'], [true, 'solid']]);
+  // Each is as high as its rows, and the page scrolls to the row.
+  await press('Ctrl+End');
+  const { top, bottom } = second.querySelector('[data-cursor]').getBoundingClientRect();
+  equal([top >= 0, bottom <= 300, first.getAttribute('aria-activedescendant') === second.getAttribute('aria-activedescendant')], [true, true, false]);
+});
+
+test('One table keeps its shade without the keys', async () => {
+  const { page, cell, style } = await openTable();
+  page.document.activeElement.blur();
+  equal([style(cell(1, 0)).backgroundImage !== 'none', style(cell(1, 0)).outlineStyle], [true, 'none']);
+});
+
+test('The words of a new row give way to the ring', async () => {
+  const { page, style } = await openTable({ count: 1, message: tableOf(1, 3, { name: () => 'A', head: { newRow: 'A new row with words that run on over the next cell' } }) });
+  const words = page.document.querySelector('.table-new b'), seen = [style(words).visibility];
+  for (const key of ['ArrowDown', 'ArrowRight', 'ArrowUp']) { await press(key); seen.push(style(words).visibility); }
+  equal(seen, ['visible', 'hidden', 'hidden', 'visible']);
+});
+
+test('A cut name is said whole, and many lines scroll', async () => {
+  const long = 'A long name '.repeat(20).trim();
+  const { page } = await openTable({ message: tableOf(2, 5, { name: (row) => (row === 1 ? long : 'B') }) });
+  const words = page.document.querySelector('.table-words');
+  equal([words.textContent, words.scrollHeight > words.clientHeight], [long, false]);
+  page.say(changed({ cells: [{ row: 1, at: 0, text: 'x', state: 'refused', reason: 'One line.\n'.repeat(12), held: 'N' }] }));
+  equal([words.offsetHeight, words.scrollHeight > words.clientHeight], [120, true]);
 });
