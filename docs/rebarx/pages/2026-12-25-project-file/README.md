@@ -93,7 +93,7 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 | A column is missing or a value cannot be read | It is reported as main reports it today, and the drawing goes on (#1839). |
 | No table of any product in this host | It is not opened. The Projects page says so. |
 | Tables of two products in this host | One project with both products' pages under it, so saving one never drops the other's tables. |
-| Tables of a product this host does not run, StationX included until its turn | It opens. They are other content, and a save that writes the file does not keep them. |
+| Tables of a product this host does not run, StationX included until its turn | It opens. **What a save does with them is open** (section 9, question 5). They are our own product's data, not something the user added. |
 | A column of RebarX's own tables that this build does not know | It is kept as it is and written back. Release builds leave 16 input columns out (`RebarXTables.IsLeftOut`), so a file from a Developer build must not lose them. |
 
 **The reader takes files that Excel or other programs wrote.** It reads shared and inline text, Strict and Transitional names, both date systems and a table with only its blank first row. A formula inside a RebarX table is read by its last value, and the next save from the window writes that value. A formula with no saved value is reported, never read as blank. The reader refuses DTDs and limits each part's size, since a file can come from outside. The writer writes text that starts with `=` as text.
@@ -407,6 +407,8 @@ Asked one at a time, with the drawn page. The words are on #1956.
 | 3. The screens, with the new uses and places marked **D** in section 7 | Approved ([-8084922794](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084922794)). |
 | 4. When the build starts | After the web-window test's result ([-8084942630](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084942630)). |
 
+**Open: question 5.** A save that writes the file itself keeps RebarX's tables only, so it would erase StationX's tables in the same file. The answer to question 1 is about what a user adds, so it may not cover another of our products. The reader already meets every table by its name, so telling StationX's apart needs no search for additions. The coordinator is putting it to the owner. It is settled before task 5.
+
 ## 10. The build, in order
 
 Each task is one PR. Nothing starts before the web-window test has its result (the owner, section 9), and #328 gives the place in the order. Every part that is not finished merges hidden.
@@ -417,7 +419,7 @@ Each task is one PR. Nothing starts before the web-window test has its result (t
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version and the result sheets. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
-5. **Saving**: 4.3, with each failure and its reason and the file changed meanwhile. It starts by measuring a network drive and OneDrive.
+5. **Saving** (after question 5 of section 9): 4.3, with each failure and its reason and the file changed meanwhile. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice. #1193's join with the project's key goes here.
 7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with no question and no screen.
