@@ -1,8 +1,6 @@
-# 10-diameter-2000: printed by RebarX at `9174f720`
+# 10-diameter-2000: printed by RebarX at `10af0beb`
 
-**Against expected.json: 1 differences**
-
-- findings: expected [], got ['D-02']
+**Against expected.json: matches**
 
 ## Sheets
 
@@ -10,7 +8,7 @@
 
 ## RebarX's findings
 
-- Warning D-02: P1's main bars are 0.18 % of the pile's area, under the least, 0.25 %. They are made as typed. ACI 318-25, 13.4.4.1.1(b) asks for this much, unless the design shows that less is enough. Correct Count in Longitudinal zones, or Bar in Longitudinal zones.
+- Warning D-02: P1's main bars are 0.19 % of the pile's area, under the least, 0.25 %. They are made as typed. ACI 318-25, 13.4.4.1.1(b) asks for this much, unless the design shows that less is enough. Correct Count or Bar in Longitudinal zones.
 
 ## Bar bending schedule
 
