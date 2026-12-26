@@ -70,7 +70,7 @@ namespace mbi.gallery
                     yield return Project(n + "22-same-names" + w, theme, size, new State { Name = "Tower A (Zone 2)", Status = "Unsaved changes", Dirty = true, Others = 2,
                         Names = new[] { "Northern interchange, ramp C, west approach", "Tower A (Zone 1)" } });
                     yield return Project(n + "23-renamed" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true, Renamed = true,
-                        Banner = new PageBanner("mock.renamed", "Excel has no P2 any more, and a new P9 with P2\u2019s old values. You changed P2 here, so both are kept. Both can count in the bar schedule.", BannerKind.Warning,
+                        Banner = new PageBanner("mock.renamed", "Excel has no P2 any more, and P9 is new there. You changed P2 here, so both are kept. Both can count in the bar schedule.", BannerKind.Warning,
                             new[] { ProjectMock.Do("mock.keepboth", "Keep both"), ProjectMock.Do("mock.isrenamed", "P9 is P2 renamed") }) });
                 }
             }
