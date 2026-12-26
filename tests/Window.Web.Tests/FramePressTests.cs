@@ -21,6 +21,7 @@ namespace Window.Web.Tests
 {
     public sealed class FramePressTests : IValidationScheduler, IProductPages
     {
+        private readonly WindowRegions regions = new(1100, true, KeptParts.Install, _ => { });
         private readonly SampleProject project;
         private readonly IProductPages ducts;
         private readonly WindowFrame frame;
@@ -40,7 +41,7 @@ namespace Window.Web.Tests
             {
                 lock (later) later.Enqueue(action);
                 if (workEnded) posted.TrySetResult(true);
-            });
+            }, regions);
         }
 
         private volatile bool workEnded;
@@ -103,6 +104,91 @@ namespace Window.Web.Tests
 
         private static XElement Button(XElement root, string label) =>
             root.Descendants("press").Select(e => e.Parent).Single(b => b.Element("label").Value == label);
+
+        [Fact]
+        public void Widths_precede_the_frame()
+        {
+            var first = Start();
+            Assert.Equal("Collapse navigation", first.Element("sidebar").Element("label").Value);
+            Assert.Equal("Side pane", first.Element("sidePane").Element("label").Value);
+            var widths = new List<string>();
+            regions.Changed += () => widths.Add(regions.Message());
+            Assert.Equal(Done, Press(5));
+            Assert.Contains("\"sidebar\":{\"width\":0", Assert.Single(widths));
+            Assert.Empty(sent);
+            Assert.Equal("Expand navigation", Read("ducts").Element("sidebar").Element("label").Value);
+            Assert.Equal(Done, Press(6));
+            Assert.Contains("\"pane\":{\"width\":332", widths.Last());
+            Assert.Equal("drawing", Read("ducts").Element("open").Element("tab").Value);
+            Assert.Equal(Done, Press(6));
+            Assert.Contains("\"pane\":{\"width\":0", widths.Last());
+            Assert.Equal("null", (string)Read("ducts").Element("open").Element("tab").Attribute("type"));
+        }
+
+        [Fact]
+        public void Page_visits_clear_the_overlay_even_on_the_current_page()
+        {
+            Start();
+            regions.Resize(600);
+            Read("ducts");
+            void Overlay()
+            {
+                Assert.Equal(Done, Press(5));
+                Assert.True(regions.SidebarOverPage);
+            }
+            Overlay();
+            Read("ducts");
+            Assert.Equal(Done, Open("ducts"));
+            Assert.False(regions.SidebarOverPage);
+            Read("ducts");
+            Overlay();
+            Read("ducts");
+            Assert.Equal(Done, Open("fittings"));
+            Assert.False(regions.SidebarOverPage);
+            Read("fittings");
+            Overlay();
+            Read("fittings");
+            Assert.Equal(Done, Press(3));
+            Assert.False(regions.SidebarOverPage);
+            Read("ducts");
+            Overlay();
+            var root = Read("ducts");
+            Assert.Equal(Done, Press((int)Button(root, "Add fitting").Element("press")));
+            Assert.False(regions.SidebarOverPage);
+            Read("fittings");
+        }
+
+        [Fact]
+        public void A_tab_keeps_the_overlay_and_forward_clears_both_obstructions_together()
+        {
+            Start();
+            Assert.Equal(Done, Open("fittings"));
+            Read("fittings");
+            Assert.Equal(Done, Press(3));
+            Read("ducts");
+            regions.Resize(600);
+            Assert.Equal(Done, Press(5));
+            Assert.Equal(Done, Open("", "drawing"));
+            Assert.True(regions.SidebarOverPage);
+            regions.Change(s => s.ToggleExpand());
+            int changes = 0;
+            regions.Changed += () => changes++;
+            Assert.Equal(Done, Press(4));
+            Assert.Equal(1, changes);
+            Assert.False(regions.SidebarOverPage);
+            Assert.Contains("\"expanded\":false", regions.Message());
+        }
+
+        [Fact]
+        public void Visiting_a_page_ends_expansion_but_keeps_the_pane()
+        {
+            Start();
+            frame.ShowPane(true);
+            regions.Change(s => s.ToggleExpand());
+            Assert.Equal(Done, Open("fittings"));
+            Assert.True(regions.SidePaneOpen);
+            Assert.Contains("\"expanded\":false", regions.Message());
+        }
 
         [Fact]
         public async Task The_rest_of_the_window_is_free_while_work_runs()
@@ -222,6 +308,7 @@ namespace Window.Web.Tests
             Assert.Equal(Done, Press(1));
             var root = Read("ducts");
             Assert.Equal("drawing", root.Element("open").Element("tab").Value);
+            Assert.Contains("\"width\":332", regions.Message());
             Assert.Contains("Pressure loss calculated", root.Value);
         }
 
@@ -241,10 +328,13 @@ namespace Window.Web.Tests
                 Assert.Equal(Done, Open(id));
                 Read(id);
             }
+            regions.Resize(600);
+            regions.Change(s => s.ToggleSidebar());
             var row = project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01");
             var batch = new EditBatch("Size").Set("ducts", new RowRef(row.Key, row.SheetRow), "Size", CellValue.Empty);
             Assert.Equal(EditStatus.Written, project.Edits.Submit(batch).Status);
             Assert.Equal(Dropped, Open("losses"));
+            Assert.True(regions.SidebarOverPage);
             Assert.Single(sent);
             Assert.False((bool)Read("ducts").Element("forward").Element("on"));
             Assert.Equal(Done, Press(3));

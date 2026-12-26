@@ -112,6 +112,13 @@ namespace mbi.rebarx.ui.drawing
             return Math.Max(body + DetailsMore, words);
         }
 
+        /// <summary>The box's width for one section's details: twice as wide, with a gap between, where they stand in two columns (#2081).</summary>
+        internal static double DetailsWidth(PileTypeSchedule type, double ratio, IReadOnlyList<DetailItem> details)
+        {
+            double one = DetailsWidth(type, ratio);
+            return DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
+        }
+
         /// <summary>
         /// A unit's height with its details beside it, at 1:<paramref name="ratio"/>: the section's own, or its details' with
         /// 3 mm above and below where they need more (#1373, the owner's answer 2).

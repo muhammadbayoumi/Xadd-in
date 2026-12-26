@@ -26,6 +26,9 @@ namespace Window.Web.Tests
         private static void Check(WindowRegions regions, int sidebar, bool over, int? sidebarLimit,
             int pane, bool left, bool expanded, int? paneLimit)
         {
+            Assert.Equal(sidebar > 0, regions.SidebarOpen);
+            Assert.Equal(over, regions.SidebarOverPage);
+            Assert.Equal(pane > 0, regions.SidePaneOpen);
             string Edge(int least, int? most) => most.HasValue ? $$"""{"least":{{least}},"most":{{most}}}""" : "null";
             string Flag(bool value) => value ? "true" : "false";
             Assert.Equal("""{"t":"widths","v":1,"sidebar":""" +

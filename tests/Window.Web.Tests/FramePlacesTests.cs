@@ -19,6 +19,7 @@ namespace Window.Web.Tests
 {
     public sealed class FramePlacesTests : IValidationScheduler, IDisposable
     {
+        private readonly WindowRegions regions = new(1100, true, KeptParts.Install, _ => { });
         private readonly SampleProject project;
         private readonly IProductPages ducts;
         private readonly List<XElement> sent = new();
@@ -43,11 +44,11 @@ namespace Window.Web.Tests
         [Fact]
         public void Without_places_the_original_four_numbers_stay()
         {
-            frame = new WindowFrame(Send, action => action());
+            frame = new WindowFrame(Send, action => action(), regions);
             frame.Add(new FrameProject(project, ducts, Array.Empty<string>()));
             var root = Assert.Single(sent);
             Assert.Equal("ducts", (string)root.Element("open").Element("page"));
-            Assert.Equal(new[] { 1, 2, 3, 4 }, root.Descendants("press").Select(p => (int)p));
+            Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, root.Descendants("press").Select(p => (int)p));
             Assert.Empty(Assert.Single(root.Descendants("menu")).Elements());
             Assert.Empty(root.Element("top").Elements());
             Assert.Equal("null", (string)root.Element("account").Attribute("type"));
@@ -55,7 +56,7 @@ namespace Window.Web.Tests
 
         private XElement Start(FramePlaces places, Func<string> title = null)
         {
-            frame = new WindowFrame(Send, action => action(), places);
+            frame = new WindowFrame(Send, action => action(), regions, places);
             frame.Add(new FrameProject(project, ducts, Array.Empty<string>(), title));
             return Assert.Single(sent);
         }
@@ -75,6 +76,8 @@ namespace Window.Web.Tests
             var open = Job("Open");
             var top = Start(new FramePlaces(top: () => new[] { new FrameButton(slot, "New"), open })).Element("top");
             Assert.Equal(new[] { "New", "Open" }, top.Descendants("label").Select(e => e.Value));
+            Assert.Equal("Ctrl+N", top.Descendants("key").First().Value);
+            Assert.Empty(top.Descendants("from"));
             Assert.Empty(top.Descendants("shortcut"));
             var numbers = top.Descendants("press").Select(e => (int)e).ToArray();
             Assert.Equal(2, numbers.Distinct().Count());
@@ -116,11 +119,16 @@ namespace Window.Web.Tests
         public void Confirmed_close_removes_the_project_and_its_numbers()
         {
             int runs = 0;
-            var save = Job("Save");
+            var save = new FrameButton(new ButtonSlot(ButtonScope.PerProduct, "save", null,
+                new ButtonAction(() => { }, shortcut: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control))), "Save", 760);
+            Assert.Throws<ArgumentOutOfRangeException>(() => new FrameButton(save.Slot, "Save", -1));
             var close = Job("Close project", () => { runs++; frame.Remove(project.Key); }, new ConfirmRequest("Close?", null, "Close"));
             var root = Start(new FramePlaces(menu: key => new[] { new[] { save }, new[] { close } }));
             var groups = root.Descendants("menu").Single().Elements().Select(g => Assert.Single(g.Element("buttons").Elements())).ToArray();
             Assert.Equal(new[] { "Save", "Close project" }, groups.Select(g => (string)g.Element("label")));
+            Assert.Equal("Ctrl+S", groups[0].Element("key").Value);
+            Assert.Equal("null", (string)groups[1].Element("key").Attribute("type"));
+            Assert.Equal(new[] { 760, 0 }, groups.Select(g => (int)g.Element("from")));
             int number = (int)groups[1].Element("press");
             Assert.Equal("Close?", (string)groups[1].Element("confirm").Element("title"));
             Assert.Equal(Dropped, Press(number));
@@ -154,6 +162,7 @@ namespace Window.Web.Tests
         {
             var settings = Job(WindowButtons.SettingsId);
             var account = Start(new FramePlaces(account: () => new FrameAccount(name, plan, new[] { new[] { settings } }))).Element("account");
+            Assert.Empty(account.Descendants("from"));
             Assert.Equal(name.Trim(), (string)account.Element("name"));
             Assert.Equal(letter, (string)account.Element("letter"));
             if (plan == null) Assert.Equal("null", (string)account.Element("plan").Attribute("type"));

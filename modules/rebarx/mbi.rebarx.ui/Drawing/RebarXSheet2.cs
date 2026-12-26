@@ -590,6 +590,10 @@ namespace mbi.rebarx.ui.drawing
             return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
         }
 
+        /// <summary>The details with every ring's in the column right of its section's spirals (<see cref="DetailItem.Beside"/>).</summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsToTheRight(IReadOnlyList<IReadOnlyList<DetailItem>> details)
+            => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.Kind == DetailKind.Ring ? i.ToTheRight() : i).ToList()).ToList();
+
         // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
         internal static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
         {
@@ -917,7 +921,7 @@ namespace mbi.rebarx.ui.drawing
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
             // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with
-            // the most room (#1976); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // the most room (#1976), then the rings right of their spirals (#2081); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
@@ -965,8 +969,17 @@ namespace mbi.rebarx.ui.drawing
                             return Roomier(spread, type, inside, (head, aside) => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside, head: head));
                     }
 
+                    // The rings right of their spirals, up to the blocks column, before any detail is left out (#2081).
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        var right = RingsWithMostRoom(type, RingsToTheRight(With(details, halves)), ratio);
+                        Layout wide = OffTheMark(type, inside, aside => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside));
+                        if (wide.Refusal(inside) == null)
+                            return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
+                    }
+
                     // The details make the column overflow: the sections at this scale with each details box reserved and
-                    // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.
+                    // empty, and the reason kept: their height one under another, as there is no room to the right either.
                     Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
                     if ((refusal = without.Refusal(inside)) != null) continue;
                     string left = string.Format(CultureInfo.InvariantCulture,
@@ -1079,13 +1092,13 @@ namespace mbi.rebarx.ui.drawing
                     .First(pair => pair.Toe != null);
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
-                double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm, detailsRight = detailsX + SectionUnits.DetailsWidth(type, ratio);
+                double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
                 y += rowHeight + clear;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
                     layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)),
-                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsRight, Up(y)));
+                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
                     y += units[i];
                 }
                 layout.Slots.AddRange(layout.Sections.Slots());
