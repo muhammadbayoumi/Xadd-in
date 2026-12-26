@@ -247,13 +247,11 @@ namespace Platform.Tests.Window
         {
             With((form, editor) =>
             {
-                // Ctrl+A, then Ctrl+C: every row whole. In a grid that selects rows, Windows' copy carries no column header
-                // (its EnableWithAutoHeaderText, as found here), so a paste over Excel's table reaches its rows, never its
-                // header row, and no unit leaves the window.
+                editor.NewRowLineOn = true;
                 editor.SelectAll();
                 DataObject copied = editor.GetClipboardContent();
                 string text = copied.GetText();
-                Assert.Contains("A-01", text.Split(new[] { "\r\n" }, StringSplitOptions.None)[0]);
+                Assert.Equal("A-01\t12000\t500\t4\tP1\t16\tBored\r\nA-02\t14500\t500\t6\tP2\t20\tDriven", text);
                 string csv = TextOf(copied.GetData(DataFormats.CommaSeparatedValue));
                 string html = TextOf(copied.GetData(DataFormats.Html));
                 foreach (string words in new[] { "Pile", "Length", "Span", "Count", "Type", "Bar", "Kind", "(mm)" })
@@ -266,6 +264,66 @@ namespace Platform.Tests.Window
                 Assert.Equal("Length (mm)", editor.Columns["Length"].HeaderText);
                 Assert.Equal("Span (mm)", editor.Columns["Span"].HeaderText);
             }, e => e.AddDerived(Span()));
+        }
+
+        [Fact]
+        public void A_row_header_copy_pastes_back_in_visible_order_without_the_hidden_column()
+        {
+            With((form, editor) =>
+            {
+                editor.Columns["Count"].Visible = false;
+                editor.Columns["Type"].DisplayIndex = editor.Columns["Length"].DisplayIndex;
+                editor.ClearSelection();
+                editor.Rows[0].Selected = true;
+                string text = editor.GetClipboardContent().GetText();
+                Assert.Equal("A-01\tP1\t12000\t16\tBored", text);
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(new[] { T("A-01"), N(12000), N(6), T("P1"), N(16), T("Bored") },
+                    Piles.Columns.Select(c => editor.EditorRows[1][c.Header]));
+            });
+        }
+
+        [Fact]
+        public void A_block_keeps_the_exact_number_with_the_tables_decimal_comma_on_paste()
+        {
+            With((form, editor) =>
+            {
+                editor.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+                editor.ClearSelection();
+                editor.Rows[0].Cells["Length"].Selected = true;
+                editor.Rows[0].Cells["Count"].Selected = true;
+                Assert.Equal("1234,123456789", editor.Rows[0].Cells["Length"].FormattedValue);
+                string text = editor.GetClipboardContent().GetText();
+                Assert.Equal("1234,12345678901\t4", text);
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(N(1234.12345678901), editor.EditorRows[1]["Length"]);
+                Assert.Equal(N(4), editor.EditorRows[1]["Count"]);
+            }, read: Read(new[] { T("A"), N(1234.12345678901), N(4), T("P1"), N(16), T("Bored") },
+                          new[] { T("B"), N(1), N(6), T("P2"), N(20), T("Driven") }));
+        }
+
+        [Fact]
+        public void Cells_apart_keep_empty_spaces_between_them_on_paste_and_ignore_the_delete_button()
+        {
+            With((form, editor) =>
+            {
+                editor.ClearSelection();
+                editor.Rows[0].Cells["Length"].Selected = true;
+                editor.Rows[1].Cells["Type"].Selected = true;
+                editor.Rows[1].Cells[editor.DeleteColumn.Index].Selected = true;
+                string text = editor.GetClipboardContent().GetText();
+                Assert.Equal("12000\t\t\r\n\t\tP2", text);
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(N(12000), editor.EditorRows[1]["Length"]);
+                Assert.True(editor.EditorRows[1]["Count"].IsBlank);
+                Assert.True(editor.EditorRows[1]["Type"].IsBlank);
+                Assert.True(editor.EditorRows[2]["Length"].IsBlank);
+                Assert.True(editor.EditorRows[2]["Count"].IsBlank);
+                Assert.Equal(T("P2"), editor.EditorRows[2]["Type"]);
+            });
         }
 
         [Fact]
