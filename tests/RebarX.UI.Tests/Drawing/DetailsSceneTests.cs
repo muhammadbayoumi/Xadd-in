@@ -217,11 +217,21 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 8, 20) }, new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
                 new RingZoneRow[0], new PileRow[0]);
             PileTypeSchedule type = PileSchedule.Build(project).Types[0];
-            string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>()
-                                 .Select(l => l.Text).ToArray();
-            Assert.Equal("SPIRAL 03\u201306   1:10", texts[0]);
-            Assert.Equal(7, texts.Length);          // with the splice's words and the end turns' line (#1892)
-            Assert.Equal("+1.5 TURNS AT TOP AND TOE", texts[6]);
+            foreach (double ratio in new[] { Ratio, 20.0 })
+            {
+                string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, ratio, "v1"), "details.texts").Primitives.Cast<Label>()
+                                     .Select(l => l.Text).ToArray();
+                Assert.Equal($"SPIRAL 03\u201306   1:{ratio}", texts[0]);
+                string[] notes = texts.Skip(6).ToArray();
+                Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", notes));
+                Assert.All(notes, line => Assert.True(DetailParts.Width(line) <= SectionUnits.DetailsWidth(type, ratio), line));
+                if (ratio == 20) Assert.Contains("AT TOP", notes);
+            }
+            // A box narrower than the marks with their count, as a small pile's with many cages: the marks take a line of their own.
+            BarPlacement[] bars = type.Zones.First(z => z.Table == PileTables.Spiral).Placements.ToArray();
+            string[] narrow = SpiralWinding.DetailLines(type, bars, 25);
+            Assert.All(narrow, line => Assert.True(DetailParts.Width(line) <= 25, line));
+            Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", narrow));
         }
 
         [Fact]

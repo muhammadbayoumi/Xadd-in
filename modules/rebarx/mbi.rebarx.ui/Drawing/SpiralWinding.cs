@@ -118,21 +118,34 @@ namespace mbi.rebarx.ui.drawing
             return At(upper.Turns, top ? "TOP & JOINT" : toe ? "JOINT & TOE" : "BOTH JOINTS");
         }
 
-        /// <summary>The spiral detail lists the ends and any joint closing turns once for the whole zone.</summary>
-        internal static string[] DetailLines(CageZone zone, double room)
+        /// <summary>Keep a shared note only if every mark has the same turns, including marks with none.</summary>
+        internal static string[] DetailLines(PileTypeSchedule type, IReadOnlyList<BarPlacement> bars, double room)
         {
-            string[] ends = Lines(Words(zone), room);
-            var joints = new Dictionary<double, double>();
-            foreach (SpiralStretch part in zone.SpiralStretches)
+            var groups = bars.GroupBy(bar => Words(type, bar)).ToList();
+            if (groups.Count == 1) return Lines(groups[0].Key, room);
+
+            var lines = new List<string>();
+            foreach (var group in groups)
             {
-                if (part.UpperTurns != null && part.UpperTurns != zone.TopTurns) joints[part.From] = part.UpperTurns.Turns;
-                if (part.LowerTurns != null && part.LowerTurns != zone.ToeTurns)
+                if (group.Key == null) continue;
+                string marks = BarLabels.Numbers(group.Select(bar => bar.Mark));
+                foreach (string line in Lines("(" + marks + ") \u00B7 " + group.Key, room))
                 {
-                    double toe = zone.ToeTurns?.To == part.To ? zone.ToeTurns.Turns : 0;
-                    joints[part.To] = part.LowerTurns.Turns - toe;
+                    // Even the marks and count before "AT" can be wider than a narrow detail.
+                    string rest = line;
+                    while (DetailParts.Width(rest) > room)
+                    {
+                        int split = rest.LastIndexOf(' ');
+                        while (split > 0 && DetailParts.Width(rest.Substring(0, split)) > room)
+                            split = rest.LastIndexOf(' ', split - 1);
+                        if (split <= 0) break;
+                        lines.Add(rest.Substring(0, split));
+                        rest = rest.Substring(split + 1);
+                    }
+                    lines.Add(rest);
                 }
             }
-            return joints.Count == 0 ? ends : ends.Concat(Lines(At(joints.First().Value, joints.Count == 1 ? "JOINT" : "EACH JOINT"), room)).ToArray();
+            return lines.ToArray();
         }
 
         /// <summary>
