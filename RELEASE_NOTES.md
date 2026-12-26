@@ -16,7 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
-- In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, a note such as «الغطاء ≥ 75 mm», cover at least 75 mm, printed as if it said at most.
+- In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
 

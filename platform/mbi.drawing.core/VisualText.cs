@@ -19,8 +19,8 @@ namespace mbi.platform.drawing
     /// strong letter sets the line's direction), W1 to W7, N1 and N2, I1 and I2, L1 and L2, and L4 for the paired
     /// brackets, quotation marks and comparison signs of <see cref="Mirrors"/>. Explicit embeddings, overrides and
     /// isolates (X1 to X8) and bracket pairs (N0) are not resolved: their format characters, with the other boundary
-    /// neutrals, are removed as X9 says. L3 is not applied: a mark is reversed with the run, so it comes before its letter in display order, where the
-    /// font's zero-width marks sit over the letter after them.</item>
+    /// neutrals, are removed as X9 says. L3 is not applied: a mark is reversed with the run, so it comes before its letter
+    /// in display order, where the font's zero-width marks sit over the letter after them.</item>
     /// </list>
     /// A line with no right-to-left letter and no Arabic digit is given back as it is, the same string.
     /// </summary>

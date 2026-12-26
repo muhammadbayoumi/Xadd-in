@@ -96,7 +96,7 @@ namespace Platform.Tests.Drawing
             // الغطاء ≥ 75, cover at least 75: read from the right, the sign opens towards the cover, not towards 75.
             Shows("75 " + drawn + " " + Text(0xFE80, 0xFE8E, 0xFEC4, 0xFED0, 0xFEDF, 0xFE8D),
                   "\u0627\u0644\u063A\u0637\u0627\u0621 " + typed + " 75");
-            // In a line that reads from the left it is drawn as it was typed.
+            // Between words that read from the left it is drawn as it was typed.
             Shows("Cover " + typed + " 75 " + Text(0xFE83), "Cover " + typed + " 75 \u0623");
         }
 
