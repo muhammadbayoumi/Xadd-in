@@ -83,6 +83,17 @@ namespace Window.WebView.Tests
             }
         }
 
+        // The posts and the timer's turns run for that long. A sleep with one pump after it gives the timer one turn alone.
+        private static void PumpFor(int milliseconds)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < milliseconds)
+            {
+                Application.DoEvents();
+                Thread.Sleep(5);
+            }
+        }
+
         // The words in the window once the page is given up.
         private string Said() => Assert.IsType<Label>(Assert.Single(_window.Controls.Cast<Control>())).Text;
 
@@ -258,7 +269,7 @@ namespace Window.WebView.Tests
             Assert.Equal(4, _rests);
             Assert.All(_made, made => Assert.Equal(new[] { "open", "dispose" }, made.Did));
             Assert.Equal(Enumerable.Range(1, 5).Select(n => "The page did not open, start " + n + " of 5. No browser."), _log.Errors);
-            Assert.Equal("The page cannot be shown: No browser.\nClose this window and open it again.", Said());
+            Assert.Equal("The page cannot be shown: its browser did not start (No browser.).\nClose this window and open it again.", Said());
         }
 
         [Fact]
@@ -284,8 +295,7 @@ namespace Window.WebView.Tests
             Page(300).Open();
             _made[0].Send(Ready);
             Pump();
-            Thread.Sleep(400);
-            Pump();
+            PumpFor(900);
             Assert.Equal(new[] { "open" }, _made[0].Did);
 
             _made[0].End(PageRepair.LoadAgain);
@@ -306,8 +316,7 @@ namespace Window.WebView.Tests
             Assert.IsType<Label>(Assert.Single(_window.Controls.Cast<Control>()));
 
             // The wait stopped with the browser.
-            Thread.Sleep(150);
-            Pump();
+            PumpFor(900);
             Assert.Single(_log.Warnings);
         }
 
@@ -327,14 +336,47 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void A_browser_that_never_opens_is_given_up_too()
+        {
+            var opening = new TaskCompletionSource<bool>();
+            _opening = () => opening.Task;
+            try
+            {
+                Page(50).Open();
+                Pump(() => _made[0].Did.Count == 2);
+                Assert.Equal(new[] { "open", "dispose" }, _made[0].Did);
+                Assert.StartsWith("The page cannot be shown: ", Said());
+            }
+            finally
+            {
+                // The test runner waits for the opening's async void.
+                opening.SetResult(true);
+                Pump();
+            }
+
+            Assert.Single(_made);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void Time_in_which_the_thread_is_busy_does_not_count_against_the_page()
+        {
+            Page(300).Open();
+            Thread.Sleep(1500); // as while Excel calculates
+            Pump();
+            Assert.Equal(new[] { "open" }, _made[0].Did);
+            _made[0].Send(Ready);
+            Pump();
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
         public void The_wait_begins_again_with_each_load()
         {
             Page(2000).Open();
-            Thread.Sleep(1200);
+            PumpFor(1400);
             _made[0].End(PageRepair.LoadAgain);
-            Pump();
-            Thread.Sleep(1200);
-            Pump();
+            PumpFor(1400);
             Assert.Equal(new[] { "open", "reload" }, _made[0].Did);
         }
 
@@ -348,8 +390,7 @@ namespace Window.WebView.Tests
             Pump();
             opening.SetResult(true);
             Pump();
-            Thread.Sleep(150);
-            Pump();
+            PumpFor(900);
             Assert.Equal(new[] { "open" }, _made[0].Did);
         }
 
@@ -362,8 +403,7 @@ namespace Window.WebView.Tests
             _window.Close();
             opening.SetResult(true);
             Pump();
-            Thread.Sleep(150);
-            Pump();
+            PumpFor(900);
             Assert.Empty(_log.Warnings);
             Assert.Empty(_log.Errors);
         }

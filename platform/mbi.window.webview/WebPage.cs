@@ -19,6 +19,10 @@ namespace mbi.window.webview
         // page that ends each time it has opened cannot start for ever.
         private const int Most = 5;
 
+        // The wait for the page is this many turns of the timer, not one long one. Excel's thread can be busy for longer than the
+        // whole wait, and Windows gives a blocked thread one turn for it, so that time does not count against the page.
+        private const int Turns = 30;
+
         private readonly WebWindow _window;
         private readonly IModuleLog _log;
         private readonly Func<IPageBrowser> _make;
@@ -26,6 +30,7 @@ namespace mbi.window.webview
         private readonly System.Windows.Forms.Timer _patience;
         private IPageBrowser _browser;
         private int _starts;
+        private int _waited;
         private bool _ready;
 
         /// <summary>The page of <paramref name="window"/>, not opened yet.</summary>
@@ -41,8 +46,11 @@ namespace mbi.window.webview
             _make = make;
             _rest = rest;
             // A timer, not a Task: the test runner waits for every async void a test began, and ModuleGuard.Fire is one.
-            _patience = new System.Windows.Forms.Timer { Interval = patience };
-            _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", StopWaiting);
+            _patience = new System.Windows.Forms.Timer { Interval = Math.Max(1, patience / Turns) };
+            _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", () =>
+            {
+                if (++_waited >= Turns) StopWaiting();
+            });
             _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
             {
                 _patience.Dispose();
@@ -97,11 +105,13 @@ namespace mbi.window.webview
                         browser.Sent += (source, json) => Post(browser, "Reading the page's message", () => Read(source, json));
                         browser.Ended += repair => Post(browser, "Bringing the page back", () => BringBack(repair));
                         _window.SetContent(browser.Control);
+                        // From here, as a browser can hang while it starts; and from the beginning once it has opened.
+                        Wait();
                         opened = browser.OpenAsync();
                     }
 
                     await opened;
-                    if (ReferenceEquals(browser, _browser) && !_ready) _patience.Start();
+                    if (ReferenceEquals(browser, _browser) && !_ready) Wait();
                     return;
                 }
                 catch (Exception problem)
@@ -113,7 +123,7 @@ namespace mbi.window.webview
                     Drop();
                     if (_starts >= Most)
                     {
-                        GiveUp(problem.Message);
+                        GiveUp("its browser did not start (" + problem.Message + ").");
                         return;
                     }
                 }
@@ -209,9 +219,16 @@ namespace mbi.window.webview
 
             _starts++;
             // The wait first: where the reload throws, it still gives the page up with words.
+            Wait();
+            _browser.Reload();
+        }
+
+        // The wait for ready, from its beginning.
+        private void Wait()
+        {
+            _waited = 0;
             _patience.Stop();
             _patience.Start();
-            _browser.Reload();
         }
 
         // A page that fails while it loads never says that it is ready, and its window would stay white with no word.

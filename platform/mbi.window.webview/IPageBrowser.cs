@@ -23,7 +23,7 @@ namespace mbi.window.webview
         /// <summary>Starts the browser and loads the page from its start address.</summary>
         Task OpenAsync();
 
-        /// <summary>Loads the page again.</summary>
+        /// <summary>Loads the page again from its start address, also where its process ended before it had loaded.</summary>
         void Reload();
 
         /// <summary>Sends the page a message, one JSON object.</summary>
