@@ -1,0 +1,42 @@
+diff --git a/modules/rebarx/mbi.rebarx.core/SheetNotes.cs b/modules/rebarx/mbi.rebarx.core/SheetNotes.cs
+index 171c9b54..bf773448 100644
+--- a/modules/rebarx/mbi.rebarx.core/SheetNotes.cs
++++ b/modules/rebarx/mbi.rebarx.core/SheetNotes.cs
+@@ -92,6 +92,7 @@ namespace mbi.rebarx.core
+             }
+             else if (rings != null) lines.Add("LAPS: " + rings + ".");
+ 
++            lines.AddRange(BundleLaps(type, reference));
+             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
+             if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, type.Cages.Count > 1));
+             if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
+@@ -135,6 +136,29 @@ namespace mbi.rebarx.core
+                    + BarShapes.TypeAndSize(bar, reference) + ")";
+         }
+ 
++        /// <summary>
++        /// How the laps of a bundle's bars stand.
++        /// </summary>
++        private static IEnumerable<string> BundleLaps(PileTypeSchedule type, BarShapeReference reference)
++        {
++            double[] joints = type.Cages.Take(type.Cages.Count - 1).Select(c => c.To).ToArray();
++            bool AtJoint(CageLineLap lap) => joints.Any(foot => Math.Abs(foot - lap.To) <= BarCutting.Tolerance);
++            var places = type.Lines.Where(line => line.Laps.Count > 0)
++                                   .SelectMany((line, i) => line.Laps.Select(lap => (Line: i, Lap: lap))).GroupBy(x => x.Lap.Above.Place).ToList();
++            bool level = places.Any(place => place.Where(x => AtJoint(x.Lap)).GroupBy(x => x.Lap.To).Any(same => same.Count() > 1));
++            var apart = places.SelectMany(place =>
++            {
++                var inside = place.Where(x => !AtJoint(x.Lap)).ToList();
++                return inside.SelectMany(x => inside.Where(y => y.Line != x.Line).Select(y => (x.Lap.Above.Bar, By: Math.Abs(x.Lap.From - y.Lap.From))));
++            }).GroupBy(x => x.Bar).Select(size => (Bar: size.Key, By: size.Min(x => x.By))).ToList();
++            bool staggered = apart.Count > 0 && apart.All(x => x.By > BarCutting.Tolerance);
++            string by = string.Join(", ", apart.Select(x => Number(Math.Floor(x.By), "#,0") + " mm (" + BarShapes.TypeAndSize(x.Bar, reference) + ")"));
++            if (level && staggered)
++                return new[] { "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES,", " AND APART BY AT LEAST " + by + " INSIDE A CAGE." };
++            if (level) return new[] { "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES." };
++            return staggered ? new[] { "THE LAPS OF ONE BUNDLE'S BARS ARE APART BY AT LEAST " + by + "." } : new string[0];
++        }
++
+         /// <summary>
+         /// The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>), and,
+         /// for a pile made in more than one cage, what the spirals do where two meet (<see cref="SpiralAtCageJoint"/>, #1222), so
