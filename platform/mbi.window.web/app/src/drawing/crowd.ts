@@ -43,17 +43,14 @@ export function crowd(svg: SVGSVGElement, originals: ReturnType<typeof fixedIn>,
   if (!svg.querySelector('[data-short]')) return null;
   const pen = document.createElement('canvas').getContext('2d')!;
   pen.fontKerning = 'none';
-  const obstacles: (Words & { radius?: number })[] = [];
+  const obstacles: (Words & { radius?: number })[] = [], marks: { path: SVGPathElement; x: number; y: number }[] = [];
   const names: { group: SVGElement; entity?: string; whole: Words; small: Words; write: (cut: boolean) => void }[] = [];
   let next = 0;
   for (const fixed of originals) {
     const { group, x, y } = fixed;
     const line = group.querySelector('text');
     if (!line) {
-      for (const path of group.querySelectorAll('path')) {
-        const radius = (path.getBBox().width + Number(path.getAttribute('stroke-width'))) * pixels / 2;
-        obstacles.push({ x, y, left: -radius, right: radius, top: -radius, bottom: radius, radius });
-      }
+      for (const path of group.querySelectorAll('path')) marks.push({ path, x, y });
       continue;
     }
     // wordsOf omits undersized text and marks its group as hidden.
@@ -83,6 +80,12 @@ export function crowd(svg: SVGSVGElement, originals: ReturnType<typeof fixedIn>,
     if (scale === lastScale && choice === lastChoice) return;
     lastScale = scale;
     lastChoice = choice;
+    // A drawing can come while its pane is closed, and a shape that is not laid out has no size. The view calls this only
+    // when there is room to draw.
+    for (const { path, x, y } of marks.splice(0)) {
+      const radius = (path.getBBox().width + Number(path.getAttribute('stroke-width'))) * pixels / 2;
+      obstacles.push({ x, y, left: -radius, right: radius, top: -radius, bottom: radius, radius });
+    }
     function layout(cut: boolean) {
       const cells = new Cells();
       for (const word of obstacles) cells.place({ ...at(word, scale), radius: word.radius }, true);

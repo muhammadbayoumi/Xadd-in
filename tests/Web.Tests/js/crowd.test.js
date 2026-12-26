@@ -82,6 +82,16 @@ test('The count follows zoom and choice but not pan', async () => {
   equal(count, '11 of 120 names shown. Zoom in for the rest.');
 });
 
+test('A plan sent to a closed pane finds its room', async () => {
+  const page = await plan(grid(5));
+  const pane = page.document.querySelector('.body');
+  pane.style.display = 'none';
+  page.say({ t: 'drawing', v: 1, caption: 'Other', svg: grid(120), hidden });
+  pane.style.display = '';
+  await resize(page, 332, 300);
+  equal(status(page), '10 of 120 names shown. Zoom in for the rest.');
+});
+
 test('First wins unless the second is chosen', async () => {
   const page = await plan(svg(60, 40, label(20, 20, 'First', 'A') + label(20, 20, 'Second', 'B') +
     '<path data-entity="B" stroke="black" d="M28 20H32"/>'));
