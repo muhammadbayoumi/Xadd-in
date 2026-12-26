@@ -34,7 +34,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes,
                 Sheet.Row("P1", "wide", 75, "long", null),
                 Sheet.Row(null, 1200, 75, 18000, 24));
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.575));
             PileInput input = PileInput.Read(Example.Workbook(types, piles));
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
@@ -51,8 +51,8 @@ namespace RebarX.UI.Tests
         public void An_issue_that_cites_several_cells_is_listed_under_its_first()
         {
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
             PileInput input = PileInput.Read(Example.Workbook(piles));
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
@@ -71,8 +71,8 @@ namespace RebarX.UI.Tests
         {
             object[] headers = RebarXTables.Piles.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Type").ToArray();
             TableSnapshot piles = Sheet.ReadUnder(RebarXTables.Piles, headers,
-                Sheet.Row("A1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row(null, 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row(null, 1003.6, 2000, -2.5, -20.575));
             PileInput input = PileInput.Read(Example.Workbook(piles));
 
             IReadOnlyList<CellFindings> groups = BbsFindings.Group(input, PileSchedule.Build(input.Project).Issues);
@@ -146,8 +146,8 @@ namespace RebarX.UI.Tests
             // The platform finds the key A1 on rows 5 and 6 (two Errors), one key typed twice; the core's P-01 Warning is on
             // row 5's cell: the three are one finding, an Error. Only two piles name P1, which types 24: P-06, a Warning on the types' row.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
 
             Assert.Equal("E1 W1 I2", Counts(piles));
         }
@@ -216,7 +216,7 @@ namespace RebarX.UI.Tests
             // piles and one names it: P-06, a Warning.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, "high", "low"));
 
-            Assert.Equal("E2 W1 I2", Counts(piles));
+            Assert.Equal("E2 W1 I3", Counts(piles));      // and no level: the cage stands on the toe, Z-06 (#1561)
         }
 
         [Fact]
@@ -225,8 +225,8 @@ namespace RebarX.UI.Tests
             // Row 6 has no mark: the platform's missing key (an Error) and then the core's P-02 (a Warning), on one cell. P1
             // types 24 piles and one names it: P-06, a Warning.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row(null, "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row(null, "P1", 1003.6, 2000, -2.5, -20.575));
 
             Assert.Equal("E1 W1 I2", Counts(piles));
         }
@@ -259,7 +259,7 @@ namespace RebarX.UI.Tests
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles);
 
-            Assert.Equal("E0 W0 I3", Counts(types, piles));
+            Assert.Equal("E0 W0 I4", Counts(types, piles));       // and Z-06, no pile giving a toe (#1561)
         }
 
         [Fact]
@@ -270,8 +270,8 @@ namespace RebarX.UI.Tests
             // No pile has a type, so P1 is counted from its typed count: one Info more, P-08 (#1962).
             object[] headers = RebarXTables.Piles.Columns.Select(c => (object)c.Header).Where(h => (string)h != "Type").ToArray();
             TableSnapshot piles = Sheet.ReadUnder(RebarXTables.Piles, headers,
-                Sheet.Row("A1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row(null, 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row(null, 1003.6, 2000, -2.5, -20.575));
             PileInput input = PileInput.Read(Example.Workbook(piles));
             IReadOnlyList<Issue> issues = PileSchedule.Build(input.Project).Issues;
             int pilesFindings = BbsFindings.Group(input, issues).Count(g => g.Cell != null && g.Cell.TableId == PileTables.Piles);
@@ -279,7 +279,7 @@ namespace RebarX.UI.Tests
             FindingCounts counts = BbsFindings.Count(input, issues);
 
             Assert.Equal(2, pilesFindings);
-            Assert.Equal("E2 W0 I3", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
+            Assert.Equal("E2 W0 I4", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
         }
 
         [Fact]
