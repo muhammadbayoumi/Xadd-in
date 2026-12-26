@@ -1058,6 +1058,40 @@ namespace RebarX.UI.Tests.Drawing
             AssertClearOfToeLeader(view, cover);
         }
 
+        [Theory]
+        [InlineData(40, 83)]
+        [InlineData(45, 74)]
+        [InlineData(50, 67)]
+        public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing)
+        {
+            int height = 9000 / zones;
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", 1500) });
+            var type = Assert.Single(PileSchedule.Build(project).Types);
+            var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            var labels = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
+            Assert.Single(labels, l => l.Text == "COVER 100");
+            Assert.Single(labels, l => l.Text == "BOTTOM COVER 100");
+            Assert.Equal(zones, labels.Count(l => l.Text.Contains(" H20 @" + spacing)));
+            Assert.Equal(zones - 1, labels.Count(l => l.Text.EndsWith("LAST " + (height - 2 * spacing), StringComparison.Ordinal)));
+            Assert.Single(labels, l => l.Text.EndsWith("LAST " + (height - 75 - spacing), StringComparison.Ordinal));
+            var centres = labels.Select(l => view.Transform.ToPaper(l.Anchor).Y).OrderBy(y => y).ToArray();
+            Assert.All(centres.Zip(centres.Skip(1), (a, b) => b - a), gap => Assert.True(gap > RebarXSheet2.TextMm));
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Assert.All(labels, label =>
+            {
+                AssertClearOfToeLeader(view, label);
+                Assert.True(view.Paper.Contains(OnPaper(view, label, font)), label.Text);
+            });
+        }
+
         private static void AssertClearOfToeLeader(Viewport view, Label cover)
         {
             // The leader slopes down to the name. The cover can miss its long leg and still

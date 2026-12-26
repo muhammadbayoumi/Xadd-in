@@ -596,10 +596,12 @@ namespace mbi.rebarx.ui.drawing
                                          new[] { name }.Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
+            bool hasLastGap = false;
             foreach (RingZoneRow zone in type.RingZones)
             {
                 var (marks, rings, firstGap, lastGap) = DetailParts.RingZone(type, zone);
                 if (rings.Length == 0) continue;
+                hasLastGap |= lastGap != null;
                 string label = BarLabels.Of(marks, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
                                          lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
@@ -641,12 +643,15 @@ namespace mbi.rebarx.ui.drawing
             // Only where the column would run into what stands under the toe, the diameter, the toe detail's leader or the elevation's name, do its
             // callouts leave one another room over the foot: that can slope a leader that would run level (the review of #1874).
             double bottomLimit = toe + (nameDown ? OverDiameterMm : OverLeaderMm) * down;
-            List<Primitive> Column(bool tight)
+            List<Primitive> Column(bool tight, bool dense = false)
                 => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
-                          bottomLimit, across, down, tight);
+                          bottomLimit, across, down, tight, dense);
             List<Primitive> column = Column(false);
-            if (column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack))
-                column = Column(true);
+            bool PastToe() => column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack);
+            if (PastToe()) column = Column(true);
+            // Keep LAST on its own line. If there is no room for the cover, reserve
+            // its row alongside the rings and reduce the pitch without shrinking the text.
+            if (hasLastGap && PastToe()) column = Column(true, dense: true);
             // Keep the toe and the cover clear on a short cage. The spiral detail still says the extra turns.
             return turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0)
                 ? Callouts(type, stretches, cuts, toe, reach, across, down, nameDown, false) : column;
@@ -672,10 +677,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
         /// <param name="tight">Whether each callout leaves the ones after it their room over the foot.</param>
+        /// <param name="dense">Reserve a row for the cover and use a shorter pitch for crowded ring zones.</param>
         private static List<Primitive> Placed(IEnumerable<Callout> callouts, double face, IReadOnlyList<double> cuts, double above,
-                                              double length, double foot, double bottomLimit, double across, double down, bool tight)
+                                              double length, double foot, double bottomLimit, double across, double down, bool tight, bool dense)
         {
-            double pitch = CalloutPitchMm * down, clear = ClearMm * down;                                                // mm down
+            double pitch = (dense ? 1.2 * CalloutMm : CalloutPitchMm) * down, clear = ClearMm * down;                     // mm down
             double bend = face + (CutBandMm + CalloutBendInMm) * across, text = face + (CutBandMm + CalloutTextInMm) * across;
             double leaderEnd = text - LeaderShortMm * across;                                                                // mm across
             var leader = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, LeaderMm, SizeUnit.Paper);
@@ -683,9 +689,10 @@ namespace mbi.rebarx.ui.drawing
             double low = above + clear;          // mm: the highest a callout's first line may stand, under the one before it
             // Where the texts and the sloped leaders of the callouts already placed run, from a first text's middle to a last's.
             var taken = new List<(double From, double To)>();
-            // The cover, the one callout with a line in from its dot, goes last: it may stand at any depth of the pile's face,
-            // so it takes the free place nearest its own and moves no other callout.
-            List<Callout> column = callouts.OrderBy(c => c.Inner.HasValue).ThenBy(c => c.Preferred).ToList();
+            // Normally the cover takes a free place on the pile's face after the other callouts.
+            // In a dense column it needs a place of its own in the depth order.
+            bool FloatingCover(Callout c) => !dense && c.Inner.HasValue;
+            List<Callout> column = callouts.OrderBy(FloatingCover).ThenBy(c => c.Preferred).ToList();
             // Where a callout's first line would bring one of its lines to a cut's very distance, and whether all are clear there.
             double[] Edges(int lines) => cuts.SelectMany(cut => Enumerable.Range(0, lines)
                                              .SelectMany(i => new[] { cut - i * pitch - clear, cut - i * pitch + clear })).ToArray();
@@ -695,7 +702,7 @@ namespace mbi.rebarx.ui.drawing
             // The bottom cover can start below the cage. A cut letter may force it up, so reserve
             // its actual lines before fitting the callouts above it.
             double under = bottomLimit;
-            foreach (Callout callout in Enumerable.Reverse(column).Where(c => tight && !c.Inner.HasValue))
+            foreach (Callout callout in Enumerable.Reverse(column).Where(c => tight && !FloatingCover(c)))
             {
                 int lines = callout.Lines.Length;
                 double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
@@ -723,7 +730,7 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 double textAt, dotAt, dotX;
-                double[] free = !callout.Inner.HasValue ? new double[0]
+                double[] free = !FloatingCover(callout) ? new double[0]
                     : new[] { preferred, above + clear, foot }.Concat(edges).Concat(taken.SelectMany(t => new[] { t.From - pitch, t.To + pitch }))
                           .Where(at => at >= above + clear - Slack && at <= foot + Slack && Clear(at)
                                        && taken.All(t => at <= t.From - pitch + Slack || at >= t.To + pitch - Slack))

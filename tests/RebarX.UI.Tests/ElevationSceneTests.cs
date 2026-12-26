@@ -830,12 +830,21 @@ namespace RebarX.UI.Tests
             Assert.EndsWith("6 H20 @2000, / LAST 925", callout);
         }
 
-        private static PileTypeSchedule NineMetreRings(RingDistribution distribution)
+        [Fact]
+        public void An_exact_half_millimetre_difference_needs_no_last_line_for_fractional_spacing()
+        {
+            // The last interval is 445.775 mm. Its difference from 446.275 mm is exactly the threshold.
+            var type = NineMetreRings(RingDistribution.FromTopWithBottomRing, 446.275);
+            var callout = Assert.Single(PaperCallouts(type), text => text.Contains("21 H20 @"));
+            Assert.EndsWith("21 H20 @446", callout);
+        }
+
+        private static PileTypeSchedule NineMetreRings(RingDistribution distribution, double spacing = 2000)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 9000, 2), "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, toe: -11.5, ringDistribution: distribution));
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, spacing) }, toe: -11.5, ringDistribution: distribution));
         }
 
         [Fact]

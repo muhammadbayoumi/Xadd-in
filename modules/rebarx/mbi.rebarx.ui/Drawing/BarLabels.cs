@@ -131,12 +131,14 @@ namespace mbi.rebarx.ui.drawing
         {
             if (at.Count < 2) return (Plain(typed), null);
             var depths = at.OrderBy(d => d).ToArray();
-            double first = depths[1] - depths[0];
-            double last = depths[depths.Length - 1] - depths[depths.Length - 2];
+            // Subtract decimal millimetres so a half-millimetre tie survives the
+            // binary representation of depths such as 3000.9 and 5001.4.
+            decimal Gap(int i) => (decimal)depths[i] - (decimal)depths[i - 1];
+            decimal first = Gap(1), last = Gap(depths.Length - 1);
             // A fractional input can leave a positive remainder that would print as LAST 0.
-            string Millimetres(double gap) => gap < 0.5 ? gap.ToString("0.######", CultureInfo.InvariantCulture)
-                                                       : Plain(Math.Round(gap, MidpointRounding.AwayFromZero));
-            return (Millimetres(first), first - last > 0.5 ? Millimetres(last) : null);
+            string Millimetres(decimal gap) => gap < 0.5m ? gap.ToString("0.######", CultureInfo.InvariantCulture)
+                                                        : Math.Round(gap, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+            return (Millimetres(first), first - last > 0.5m ? Millimetres(last) : null);
         }
 
         /// <summary>
