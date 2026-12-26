@@ -1,0 +1,11 @@
+# Close-ups for the sheet tasks of 2026-12-26
+
+Each picture shows what a build task asks for, printed from a local trial on main `699aef8d`. The trial is `rings-and-small-piles.patch`: a drawing aid, not code to copy, and it is not merged.
+
+| Picture | Task |
+|---|---|
+| `ring-details.png` | One ring detail with a line for each mark (#1744) |
+| `ring-spacing.png` | The spacing the rings are drawn at (#1746) |
+| `small-piles.png` | Ring and spiral details of small piles (#1456, #1608, #1927) |
+
+In the trial the head's and the toe's details also said LAST. That is not wanted: the extra line made the head's detail smaller, 1:50 in place of 1:20 on one tested pile.
