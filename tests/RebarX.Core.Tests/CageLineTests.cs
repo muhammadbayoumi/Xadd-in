@@ -58,8 +58,8 @@ namespace RebarX.Core.Tests
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
                 Piles = new List<PileRow>
                 {
-                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5),
-                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.5),
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.575),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.575),
                 },
             }.WithLongitudinal(0, 10000, 20, 25, 10000, 18000, 10, 25);
 
@@ -152,8 +152,8 @@ namespace RebarX.Core.Tests
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 30000, 16, 2500) },
                 Piles = new List<PileRow>
                 {
-                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.5),
-                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.5),
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.575),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.575),
                 },
             };
 
@@ -184,8 +184,8 @@ namespace RebarX.Core.Tests
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 30000, 16, 2500) },
                 Piles = new List<PileRow>
                 {
-                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.5),
-                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.5),
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.575),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.575),
                 },
             };
 
@@ -297,8 +297,8 @@ namespace RebarX.Core.Tests
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 30000, 16, 2500) },
                 Piles = new List<PileRow>
                 {
-                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.5),
-                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.5),
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -32.575),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -32.575),
                 },
             };
 
@@ -348,8 +348,8 @@ namespace RebarX.Core.Tests
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) },
                 Piles = new List<PileRow>
                 {
-                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5),
-                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.5),
+                    new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.575),
+                    new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -20.575),
                 },
             }.WithLongitudinal(0, 6000, 16, 20, 6000, 12000, 8, 20, 12000, 18000, 16, 20);
 
@@ -563,7 +563,7 @@ namespace RebarX.Core.Tests
                 Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 75, 18000, 1) },
                 Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) },
                 Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, 18000, 16, 2500) },
-                Piles = new List<PileRow> { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.5) },
+                Piles = new List<PileRow> { new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -20.575) },
             };
         }
 

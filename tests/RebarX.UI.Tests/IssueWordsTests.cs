@@ -426,7 +426,7 @@ namespace RebarX.UI.Tests
             object[] settings = SettingsWith(PileTables.BarPastSizeChange, barPastSizeChange, PileTables.Projection, 40,
                                              PileTables.Embedment, 75);
             return Example.Workbook(Example.Settings(settings),
-                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null)),
+                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null, 75)),
                                     Sheet.Read(RebarXTables.LongitudinalZones, zones.Select(z => new object[] { "P1" }.Concat(z).ToArray()).ToArray()),
                                     Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, cage, 16, 125)),
                                     Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, cage, 25, 1600)),
@@ -502,7 +502,8 @@ namespace RebarX.UI.Tests
         {
             var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, "From top")),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 19000, 12, 25)),
-                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)));
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("P-01", "P1", 1000, 2000, -2.5, -20.5)));     // the cage on its toe
             var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == PileRules.ZonesDoNotCover).ToList();
             Assert.Equal(2, warnings.Count);
             Assert.Contains(warnings, f => f.Title.Contains("longitudinal") && f.Detail.Contains("extend 1,000 mm past the toe"));

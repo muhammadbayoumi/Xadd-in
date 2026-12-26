@@ -677,6 +677,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double FirstTransverseBelowHead = 75;
 
+        /// <summary>How far above the pile's toe the last ring and the last spiral turn stand at the least, mm: the owner's same rule for the bottom (#1561).</summary>
+        public const double LastTransverseAboveToe = 75;
+
         /// <summary>
         /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420
         /// steel and f'c 30: the owner's own rounding (#1368) of ACI 318-25's Class B splice, 58.6Ø

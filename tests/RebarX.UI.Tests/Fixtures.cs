@@ -166,11 +166,11 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, 20, 2000) },
-                Enumerable.Range(0, 24).Select(i => new PileRow(i, Mark(i), "P1", X(i), Y(i), -2.5, -20.5, cap: "PC1")),
+                Enumerable.Range(0, 24).Select(i => new PileRow(i, Mark(i), "P1", X(i), Y(i), -2.5, -20.575, cap: "PC1")),
                 new[] { new PileCapRow(0, "PC1", 1500) });
         }
 
-        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.5, null, null, "PC1"));
+        private static IEnumerable<object[]> PileCells() => Enumerable.Range(0, 24).Select(i => Sheet.Row(Mark(i), "P1", X(i), Y(i), -2.5, -20.575, null, null, "PC1"));
 
         private static string Mark(int i) => "P" + (i + 1).ToString(CultureInfo.InvariantCulture);
 

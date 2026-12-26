@@ -103,13 +103,25 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.EmptyRingZone:
                     title = data.Text("type") + "'s ring zone from " + data.Mm("from") + " to " + data.Mm("to") + " mm has no ring of its own.";
-                    detail = (data.Text("problem") == "head"
+                    detail = (data.Text("problem") == "toe" ? "No ring of its own fits above " + data.Mm("first") + " mm, the lowest a ring may stand, 75 mm above the pile's toe."
+                              : data.Text("problem") == "head"
                                  ? "It ends before the first ring's level, " + data.Mm("first") + " mm down."
                                  : "The zone above already has a ring at " + data.Mm("first") + " mm, and the next one, " + data.Mm("spacing")
                                    + " mm further, is past this zone's end.")
                              + " The other zones' rings are made. Correct "
                              + (data.Text("problem") == "head" ? "" : RebarXTables.HeaderOf(PileTables.Rings, PileTables.Spacing) + " or ")
-                             + FindingWords.Cell(PileTables.Rings, RebarXTables.Length) + ".";
+                             // Where the toe leaves it none, its own length can only push it past the cage: it has to start higher.
+                             + (data.Text("problem") == "toe" ? "the " + RebarXTables.HeaderOf(PileTables.Rings, RebarXTables.Length) + " of the zones above it in "
+                                                                + RebarXTables.Words(PileTables.Rings) + ", so that it starts higher"
+                                                              : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
+                    return true;
+                case PileRules.TransverseAboveToe:
+                    title = data.Text("type") + "'s last ring and spiral turn stand no lower than " + data.Mm("last") + " mm, 75 mm above the pile's toe.";
+                    detail = "The cage ends " + data.Mm("gap") + " mm above the toe, and only its main bars go on to its end, at " + data.Mm("cage")
+                             + " mm. To take the spiral and the rings to it, leave 75 mm or more below the cage: correct "
+                             + (data.Text("by") == "levels" ? FindingWords.Cell(PileTables.Piles, PileTables.Toe) + ", or "
+                                                            : RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " or ")
+                             + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + ".";
                     return true;
                 case PileRules.BarsContinue:
                     title = data.Text("type") + " has " + Of(data.Count("actual"), "main bar") + " from " + data.Mm("from")

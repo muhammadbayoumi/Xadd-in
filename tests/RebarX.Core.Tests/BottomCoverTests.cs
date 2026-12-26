@@ -37,7 +37,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = WithToes(-14.5, Bottom(double.NaN)).Build();
 
-            Expect.Only(schedule, PileRules.LevelsDoNotHoldCage);
+            Expect.Only(schedule, PileRules.LevelsDoNotHoldCage, PileRules.TransverseAboveToe);
             var found = schedule.Issues.Where(i => i.RuleId == PileRules.LevelsDoNotHoldCage).ToList();
             Assert.Equal(2, found.Count);
             Assert.Equal(new[] { "A1", "A2" }, found.Select(i => i.Data["pile"]).ToArray());
@@ -70,7 +70,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_type_s_own_bottom_cover_wins()
         {
-            Assert.Empty(WithToes(-14.5, Bottom(75), typeBottomCover: 0).Build().Issues);
+            Expect.Only(WithToes(-14.5, Bottom(75), typeBottomCover: 0).Build(), PileRules.TransverseAboveToe);
 
             PileSchedule schedule = WithToes(-14.575, Bottom(0), typeBottomCover: 100).Build();
 
@@ -165,7 +165,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_preferences_bottom_cover_no_type_takes_is_not_read()
         {
-            Assert.Empty(WithToes(-14.5, Bottom(600), typeBottomCover: 0).Build().Issues);
+            Expect.Only(WithToes(-14.5, Bottom(600), typeBottomCover: 0).Build(), PileRules.TransverseAboveToe);
         }
     }
 }

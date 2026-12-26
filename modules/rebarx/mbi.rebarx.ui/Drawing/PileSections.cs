@@ -55,7 +55,18 @@ namespace mbi.rebarx.ui.drawing
         {
             return PlanCuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
                         PileScenes.SpiralZones(type).Where(zone => !Empty(type, PileTables.Spiral, zone)),
-                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps);
+                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps,
+                        LowestSteel(type));
+        }
+
+        /// <summary>
+        /// The lowest level a section may cut at: the spiral's end where the toe raised it (#1561), so that it shows steel that is there; else
+        /// the cage's, as where a spiral is typed short of it.
+        /// </summary>
+        private static double LowestSteel(PileTypeSchedule type)
+        {
+            double cage = type.Row.CageLength, spiral = type.Zones.SelectMany(z => z.SpiralStretches).Select(z => z.To).DefaultIfEmpty(cage).Max();
+            return cage - spiral <= PilePreferences.LastTransverseAboveToe + BarCutting.Tolerance ? Math.Min(cage, spiral) : cage;
         }
 
         /// <summary>Whether the core placed no bar in a zone whose bar type is not left out (<see cref="CageZone.Marks"/>).</summary>
@@ -86,11 +97,11 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException">A list holds a null row.</exception>
         public static IReadOnlyList<SectionCut> Cuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
-            => PlanCuts(cageLength, longitudinal, spiral, rings, Array.Empty<CageLap>());
+            => PlanCuts(cageLength, longitudinal, spiral, rings, Array.Empty<CageLap>(), cageLength);
 
         private static IReadOnlyList<SectionCut> PlanCuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                       IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings,
-                                                      IReadOnlyList<CageLap> laps)
+                                                      IReadOnlyList<CageLap> laps, double lowest)
         {
             List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
             List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
@@ -105,6 +116,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double start = levels[i];
                 double end = i + 1 < levels.Count ? levels[i + 1] : cageLength;
+                if ((start + end) / 2 > lowest && start < lowest) end = lowest;     // else the cut would pass under the last turn (#1561)
                 double mid = (start + end) / 2.0;
 
                 LongitudinalZoneRow longZone = ZoneAt(longRows, mid);

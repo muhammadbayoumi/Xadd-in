@@ -21,7 +21,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 100), new SpiralZoneRow(1, "P1", end, 18000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, end, 20, 1000), new RingZoneRow(1, "P1", end, 18000, 20, 2000) },
-                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -20.5), new PileRow(1, "A2", "P1", 1003.6, 2000, -2.5, -20.5) })).Types.Single();
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -20.575), new PileRow(1, "A2", "P1", 1003.6, 2000, -2.5, -20.575) })).Types.Single();
         }
 
         [Theory]

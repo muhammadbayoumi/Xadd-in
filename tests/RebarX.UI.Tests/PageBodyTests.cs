@@ -1169,7 +1169,7 @@ namespace RebarX.UI.Tests
         }
 
         // The Piles table with one pile, as a workbook holds it after the example's 24 were cut to one.
-        private static TableSnapshot OnePile() => Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"));
+        private static TableSnapshot OnePile() => Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"));
 
         // Presses Recognize again on a page, as the window does.
         private static void RecognizeAgain(RebarXContent content, string pageId) =>

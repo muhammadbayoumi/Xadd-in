@@ -126,6 +126,7 @@ namespace RebarX.Core.Tests
                 { "BundleChange", "Z-03" },
                 { "BarsContinue", "Z-04" },
                 { "EmptyRingZone", "Z-05" },
+                { "TransverseAboveToe", "Z-06" },
                 { "NoRoom", "F-01" },
                 { "LapTooLong", "K-01" },
                 { "RingLongerThanStock", "K-02" },

@@ -138,7 +138,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
+            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info", PileRules.TransverseAboveToe + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
             PileTypeSchedule type = schedule.Types.Single();
             Assert.True(type.KgPerPile > 0);
 
@@ -239,7 +239,7 @@ namespace RebarX.UI.Tests
         {
             // No pile names P1, and it types 2.5: 0 piles, which nobody typed.
             PileSchedule schedule = Schedule(0,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5) },
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5, 75) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new RingZoneRow[0]);
@@ -282,8 +282,8 @@ namespace RebarX.UI.Tests
             // Two piles share the mark A1: the platform's repeated key is an Error, though the core's P-01 is a Warning and
             // every type is written.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
             BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Example.Workbook(piles)));
             Assert.True(bbs.Schedule.IsComplete);
 
@@ -301,7 +301,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) },
-                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.5) });
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.575) });
             PileSchedule schedule = PileSchedule.Build(project);
 
             BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
@@ -573,7 +573,7 @@ namespace RebarX.UI.Tests
             foreach (PileTypeRow type in types)
             {
                 for (int i = 0; i < piles; i++)
-                    rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.5));
+                    rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.575));
             }
             // BS 8666:2005, the edition the cases were chosen under (#1449): under 2020 the rings' 25 mm more (#1555) makes the
             // Mass over two and three piles print as one pile's unrounded mass, and the cases no longer tell the rules apart.
