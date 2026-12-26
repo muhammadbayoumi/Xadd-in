@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/looks/menu.css">
+<link rel="stylesheet" href="/source/looks/tip.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/menu.css">
+<link rel="stylesheet" href="/source/controls/tip.css">
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; font: 14px/20px "Segoe UI", sans-serif; }
+  body > .button, h1, #cell { position: absolute; margin: 0; }
+  .button { transition: none !important; }
+  .menu { animation: none !important; }
+  #words { overflow: hidden; }
+</style>
+<body>
+<button class="button" data-kind="icon" id="back" aria-label="Back" style="left: 300px; top: 100px"></button>
+<button class="button" data-kind="icon" id="pane" aria-label="Side pane" data-key="Ctrl+B" style="left: 400px; top: 100px"></button>
+<button class="button" data-kind="icon" id="off" aria-label="Export" aria-disabled="true" aria-description="Nothing is calculated yet." style="left: 500px; top: 100px"></button>
+<button class="button" id="words" style="left: 300px; top: 200px">Recognize again</button>
+<h1 id="title" data-tip="Tower A / Piles" style="left: 500px; top: 200px; font-size: 14px">Piles</h1>
+<input id="cell" style="left: 300px; top: 400px">
+<button class="button" id="opens" style="left: 40px; top: 100px">Menu</button>
+<div class="menu" id="menu" role="menu" aria-label="Menu">
+  <button role="menuitem" tabindex="-1" id="row"><span>Save</span><kbd aria-hidden="true">Ctrl+S</kbd></button>
+  <button role="menuitem" tabindex="-1" id="row-off" aria-disabled="true" aria-description="There is no project."><span>Close</span></button>
+</div>
+</body>
+</html>
