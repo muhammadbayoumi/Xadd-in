@@ -36,6 +36,7 @@
   <ItemGroup>
     <ProjectReference Include="..\mbi.window.core\mbi.window.core.csproj" />
     <ProjectReference Include="..\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\mbi.drawing.core\mbi.drawing.core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

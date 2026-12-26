@@ -348,7 +348,7 @@ namespace mbi.platform.drawing.pdf
                 Trace(new[] { new Point2(x, y - tick), new Point2(x, y + tick) }, false);
                 Trace(new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false);
                 content.Stroke();
-                string metres = SceneRenderer.ScaleBarText(paper.View, s);
+                string metres = SymbolLayout.ScaleBarText(paper.View, s);
                 Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, false, ink);
             }
 

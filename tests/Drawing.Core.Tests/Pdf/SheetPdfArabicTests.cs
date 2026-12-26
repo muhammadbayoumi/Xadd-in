@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -31,6 +34,10 @@ namespace Platform.Tests.Drawing.Pdf
         // 2026-12-23, on a machine whose Segoe UI is the measured font (MeasuredSegoeUI).
         private const string LatinSheetBefore = "f25786e1c3e4299a4cb49a684cd112d69c9e46bb64802eb43f2154c0537eaaaa";
 
+        // The SHA-256 of the same file with its streams unpacked and up to its table of offsets. .NET 8 packs the same content
+        // into other bytes than .NET Framework, so this is what both write (#1956 task 11).
+        private const string LatinSheetUnpacked = "9f9387e65352cd3ccc015a04a011924ce51b499839fa1d902f84247d572955bd";
+
         private static readonly Bounds ModelPaper = new Bounds(20, 20, 120, 120);
 
         private const string Dimensions = "drawing.dimension";
@@ -43,6 +50,30 @@ namespace Platform.Tests.Drawing.Pdf
 
         private static Label LabelOf(string text, double x, double y)
             => new Label(default(EntityRef), new Point2(x, y), text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+
+        // The file as text, one character a byte: each packed stream in its unpacked form with its unpacked length, and nothing
+        // from the table of offsets on, since the offsets follow the packed lengths.
+        private static byte[] Unpacked(byte[] file)
+        {
+            Encoding bytes = Encoding.GetEncoding(28591);
+            string text = bytes.GetString(file);
+            var unpacked = new StringBuilder();
+            int at = 0;
+            foreach (Match head in Regex.Matches(text, @"<< /Length (\d+)([^>]*) /Filter /FlateDecode >>\nstream\n"))
+            {
+                int packed = int.Parse(head.Groups[1].Value, CultureInfo.InvariantCulture), start = head.Index + head.Length;
+                using (var read = new DeflateStream(new MemoryStream(file, start + 2, packed - 2), CompressionMode.Decompress))   // past zlib's two bytes
+                using (var whole = new MemoryStream())
+                {
+                    read.CopyTo(whole);
+                    unpacked.Append(text, at, head.Index - at).Append("<< /Length ").Append(whole.Length).Append(head.Groups[2].Value)
+                            .Append(" >>\nstream\n").Append(bytes.GetString(whole.ToArray()));
+                }
+                at = start + packed;
+            }
+            unpacked.Append(text, at, text.LastIndexOf("\nxref\n", StringComparison.Ordinal) - at);
+            return bytes.GetBytes(unpacked.ToString());
+        }
 
         // An A4 with its frame and one 1:50 model viewport holding the given labels.
         private static Sheet SheetOf(params string[] texts)
@@ -72,8 +103,11 @@ namespace Platform.Tests.Drawing.Pdf
         {
             byte[] bytes = SheetPdf.Write(LatinSheet(), SegoeUI);
             // The bytes hang on the machine's Segoe UI: pinned where it is the one they were measured on.
-            if (Sha256(SegoeUIBytes) == MeasuredSegoeUI)
-                Assert.Equal(LatinSheetBefore, Sha256(bytes));
+            if (Sha256(SegoeUIBytes) != MeasuredSegoeUI) return;
+            Assert.Equal(LatinSheetUnpacked, Sha256(Unpacked(bytes)));
+#if NETFRAMEWORK
+            Assert.Equal(LatinSheetBefore, Sha256(bytes));
+#endif
         }
 
         [Fact]

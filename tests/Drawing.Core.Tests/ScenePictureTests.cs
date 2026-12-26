@@ -9,7 +9,7 @@ using Xunit;
 namespace Platform.Tests.Drawing
 {
     /// <summary>
-    /// The scene pictures shown in the pull request (Drawing/Pictures), kept as fixtures. Each test scene is drawn
+    /// The scene pictures shown in the pull request (Pictures), kept as fixtures. Each test scene is drawn
     /// again by <see cref="SvgPicture"/> and must match its committed picture, so a change to a primitive's bounds, or to
     /// what a scene holds, changes a picture that a reviewer sees. To draw them afresh after a deliberate change, see
     /// <see cref="PictureCheck"/>.

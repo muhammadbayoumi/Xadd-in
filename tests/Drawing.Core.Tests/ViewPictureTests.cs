@@ -12,7 +12,7 @@ using Xunit;
 namespace Platform.Tests.Drawing
 {
     /// <summary>
-    /// Views of the test scenes drawn through part 2's pieces (Drawing/Pictures, view-*.svg), kept as fixtures like the
+    /// Views of the test scenes drawn through part 2's pieces (Pictures, view-*.svg), kept as fixtures like the
     /// scene pictures: zoomed in on piles built from grid coordinates, deep on a pile's edge, and on the lap of a pile's
     /// elevation drawn at 0.3. Every kind of primitive is drawn through both picture writers.
     /// </summary>

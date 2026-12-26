@@ -603,7 +603,7 @@ namespace Platform.Tests.Drawing
                 Assert.Equal(bar, part.Entity);
             }
             Label metres = Assert.IsType<Label>(drawn[5]);
-            Assert.Equal(SceneRenderer.ScaleBarText(paper.View, b), metres.Text);
+            Assert.Equal(SymbolLayout.ScaleBarText(paper.View, b), metres.Text);
             AssertPoint(metres.Anchor, 70 + b / 2, 50 + b / 6);
             Assert.Equal(b / 3 * Label.CapHeightPerEm, metres.Size, Digits);
             Assert.Equal(LabelAlignment.BottomCentre, metres.Alignment);

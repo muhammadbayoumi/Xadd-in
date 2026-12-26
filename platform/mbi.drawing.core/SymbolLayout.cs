@@ -5,7 +5,7 @@ namespace mbi.platform.drawing
 {
     /// <summary>
     /// A symbol's proportions, as shares of its size, with y up, and a scale bar's text: the one source the screen
-    /// (<see cref="SceneRenderer"/>), the PDF writer (<see cref="pdf.SheetPdf"/>, #1257) and the CAD writer (mbi.cad's
+    /// (<c>SceneRenderer</c>), the PDF writer (<see cref="pdf.SheetPdf"/>, #1257) and the CAD writer (mbi.cad's
     /// SheetCad, #1200) all draw a north arrow and a scale bar from.
     /// </summary>
     internal static class SymbolLayout
@@ -34,5 +34,8 @@ namespace mbi.platform.drawing
         /// <summary>What a scale bar <paramref name="metres"/> long says: its length in metres, to the millimetre.</summary>
         internal static string ScaleBarText(double metres)
             => Math.Round(metres, 3, MidpointRounding.AwayFromZero).ToString("0.###", CultureInfo.InvariantCulture) + " m";
+
+        /// <summary>What a scale bar <paramref name="pixels"/> long in <paramref name="view"/> says.</summary>
+        internal static string ScaleBarText(ViewTransform view, double pixels) => ScaleBarText(view.DeviceToWorldLength(pixels));
     }
 }

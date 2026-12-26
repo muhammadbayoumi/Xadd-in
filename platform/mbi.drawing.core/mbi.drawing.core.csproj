@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.drawing.core: what a drawing is, with nothing that paints it (#1956, task 11): the shapes, the sheet, the picking,
+    and the sheet's PDF, written as text and never through a printer.
+
+    - BCL, mbi.project.core, and System.Drawing's value types (Color, SizeF). The net8.0 build has no GDI+ to use, so a Graphics, a
+      Bitmap or a Font fails to compile there. No WinForms, Office, mbi.platform or module.
+    - The namespaces are mbi.platform's, where these files were until #1956 task 11, so no code that uses them changed.
+    - What paints on the screen stays in mbi.platform: SceneRenderer, DrawingCanvas and the palettes of the packs.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.platform.drawing</RootNamespace>
+    <AssemblyName>mbi.drawing.core</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- For the name of what a shape draws (EntityRef), so a click on a bar finds its row. -->
+    <ProjectReference Include="..\mbi.project.core\mbi.project.core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The painter, the CAD writer and the tests read the drawing's own sizes and rules, never a copy (#1200). -->
+    <InternalsVisibleTo Include="mbi.platform" />
+    <InternalsVisibleTo Include="mbi.cad" />
+    <InternalsVisibleTo Include="mbi.gallery" />
+    <InternalsVisibleTo Include="Platform.Tests" />
+    <InternalsVisibleTo Include="Drawing.Core.Tests" />
+  </ItemGroup>
+
+</Project>

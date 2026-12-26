@@ -9,12 +9,12 @@ namespace Platform.Tests.Drawing
     /// Compares a picture as a test drew it with the picture committed for it, line by line with CRLF read as LF; with
     /// <see cref="WriteVariable"/> set to a folder, <see cref="WriteOrCompare"/> writes the picture there instead. It
     /// reads the committed picture embedded as <c>Pictures.&lt;name&gt;.svg</c> in the assembly that compiles the file,
-    /// so a project that links it embeds its own pictures the way Platform.Tests.csproj does, with
+    /// so a project that links it embeds its own pictures the way Drawing.Core.Tests.csproj does, with
     /// <c>&lt;EmbeddedResource Include="&lt;folder&gt;\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" /&gt;</c>.
     /// To draw the pictures afresh after a deliberate change, run
     /// <c>dotnet test &lt;the test project&gt; -e MBI_WRITE_PICTURES=&lt;folder&gt;</c>, where a relative folder is read
-    /// from the test's output folder (bin/Debug/net48): from there, ../../../Drawing/Pictures is the Drawing/Pictures
-    /// of Platform.Tests, the project it comes from.
+    /// from the test's output folder (bin/Debug/net48): from there, ../../../Pictures is the Pictures folder
+    /// of Drawing.Core.Tests, the project it comes from.
     /// </summary>
     internal static class PictureCheck
     {
