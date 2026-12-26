@@ -25,8 +25,17 @@ namespace mbi.window.pages
             public readonly List<int> Numbers = new List<int>();
             public readonly List<Piece> Parts = new List<Piece>();
             public EditBatch Batch;
-            // The refused texts that a clear took away: one that is refused leaves every cell as it was.
-            public readonly List<(Typing Cell, string Refused, string Reason)> Took = new List<(Typing, string, string)>();
+            // What the cells of a clear were before it: one that is refused leaves them so.
+            public readonly List<Was> Took = new List<Was>();
+        }
+
+        /// <summary>A cell as a clear found it: whose it was, its refused text, and the value that waited.</summary>
+        private sealed class Was
+        {
+            public Typing Cell;
+            public int Newest, Number;
+            public string Refused, Reason;
+            public Piece Waited;
         }
 
         /// <summary>One cell of a step: its value, and the text it was typed as; no text where it was cleared with others.</summary>
@@ -36,6 +45,8 @@ namespace mbi.window.pages
             public Line Line;
             public string Header, Text;
             public CellValue Value;
+            // A newer step took the cell before this one wrote it.
+            public bool Replaced;
         }
 
         /// <summary>
@@ -162,7 +173,7 @@ namespace mbi.window.pages
 
         /// <summary>
         /// Takes what the product gives of the same table now, after <see cref="IProductPages.BodyChanged"/>. Rows keep their ids, and
-        /// what was typed, waits or was refused stays. What it changes is told at once, in one answer with no number.
+        /// what was typed, waits or was refused stays. It is told at once, in one answer with no number (<see cref="TableAnswer.NewPart"/>).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="part"/> is null.</exception>
         /// <exception cref="ArgumentException">It is another table's.</exception>
@@ -172,10 +183,12 @@ namespace mbi.window.pages
             if (part.Schema.TableId != Part.Schema.TableId) throw new ArgumentException("The part is of the table '" + part.Schema.TableId + "', and this is '" + Part.Schema.TableId + "'.", nameof(part));
             _cells = new TableCells(part, _separators);
             Headers = HeadersOf(part);
-            bool columns = part.Schema != Part.Schema;
+            // Other columns need their values. A table that waits to be read back is shown as it was written, and is read then.
+            bool read = !part.Schema.Columns.Select(c => c.Header).SequenceEqual(Part.Schema.Columns.Select(c => c.Header), TableHeaders.Comparer) && !_edits.IsUnread(part.Schema.TableId);
+            bool other = part != Part;
             Part = part;
-            if (columns) Read();
-            TellChange();
+            if (read) Read();
+            TellChange(other);
         }
 
         /// <summary>
@@ -253,10 +266,10 @@ namespace mbi.window.pages
         }
 
         /// <summary>
-        /// Empties cells in one step. Those already blank, those worked out, and those of a row that is gone are left out. A refused
-        /// text goes first: the value under it is cleared with the rest, if there is one. It is taken whole or refused whole, and one
-        /// that is refused leaves every cell as it was, with the reason on the cells that refused it. It is answered as
-        /// <see cref="Type"/> is.
+        /// Empties cells in one step. Those already blank, those worked out, and those of a row that is gone are left out; a cell that
+        /// only waits to be blank is taken over from the step it waits with. A refused text goes first: the value under it is cleared
+        /// with the rest, if there is one. It is taken whole or refused whole, and one that is refused leaves every cell as it was,
+        /// with the reason on the cells that refused it. It is answered as <see cref="Type"/> is.
         /// </summary>
         /// <param name="number">The edit's number, above every one before it.</param>
         /// <param name="cells">The cells, each by its row's id and its header.</param>
@@ -270,34 +283,21 @@ namespace mbi.window.pages
             _numbers.Receive(number);
             Dictionary<int, Line> lines = _lines.ToDictionary(line => line.Id);
             var edit = new Edit();
-            Piece waits = null;
             foreach ((int row, string header) in named)
             {
                 if (!lines.TryGetValue(row, out Line line) || _cells.WorkedOut(header)) continue;
                 CloseDraft(line, header);
                 line.Typed.TryGetValue(header, out Typing cell);
-                if (cell?.Reason != null)
-                {
-                    edit.Took.Add((cell, cell.Refused, cell.Reason));
-                    cell.Newest = number;
-                    cell.Refused = cell.Reason = null;
-                }
-                if (line.Row[header].IsBlank)
-                {
-                    waits = waits ?? cell?.Open.LastOrDefault();
-                    continue;
-                }
-                TypingOf(line, header).Newest = number;
-                edit.Parts.Add(new Piece { Edit = edit, Line = line, Header = header, Value = CellValue.Empty });
+                bool blank = line.Row[header].IsBlank && !(cell?.Open.Count > 0);
+                if (blank && cell?.Reason == null) continue;
+                cell = TypingOf(line, header);
+                edit.Took.Add(new Was { Cell = cell, Number = number, Newest = cell.Newest, Refused = cell.Refused, Reason = cell.Reason, Waited = cell.Open.LastOrDefault() });
+                cell.Newest = number;
+                cell.Refused = cell.Reason = null;
+                if (!blank) edit.Parts.Add(new Piece { Edit = edit, Line = line, Header = header, Value = CellValue.Empty });
             }
-            if (edit.Parts.Count > 0)
-            {
-                Send(number, edit, edit.Parts.Count == 1 ? "Edit " + edit.Parts[0].Header : "Clear");
-                return;
-            }
-            // Nothing to write. A cell that waits to be blank is not written yet, so this edit ends with that one.
-            waits?.Edit.Numbers.Add(number);
-            Tell(number, waits == null ? CellState.Written : CellState.Waiting, null, Nothing);
+            if (edit.Parts.Count > 0) Send(number, edit, edit.Parts.Count == 1 ? "Edit " + edit.Parts[0].Header : "Clear");
+            else Tell(number, CellState.Written, null, Nothing);
         }
 
         private static readonly (Line, string)[] Nothing = new (Line, string)[0];
@@ -373,6 +373,7 @@ namespace mbi.window.pages
                 Piece part = edit.Parts[i];
                 if (!part.Line.Typed.TryGetValue(part.Header, out Typing cell)) continue;
                 cell.Open.Remove(part);
+                part.Replaced = ticket?.OutcomeOf(step.Cells[i].Part) == PartOutcome.Replaced;
                 // What was read after the write is what the project holds. Where the table was not read back, it holds what was written.
                 if (unread && ticket?.OutcomeOf(step.Cells[i].Part) == PartOutcome.Written) cell.Project = part.Value;
                 part.Line.Row.Set(part.Header, cell.Value);
@@ -387,11 +388,7 @@ namespace mbi.window.pages
         /// </summary>
         private static void Refuse(Edit edit, string words, EditTicket ticket)
         {
-            foreach ((Typing cell, string refused, string reason) in edit.Took.Where(took => edit.Numbers.Contains(took.Cell.Newest)))
-            {
-                cell.Refused = refused;
-                cell.Reason = reason;
-            }
+            List<Was> took = edit.Took.Where(was => was.Cell.Newest == was.Number).ToList();
             List<Piece> named = edit.Parts.Where(part => ticket != null && ticket.Problems.Any(problem => problem.SheetRow == part.Line.Row.SheetRow
                                                         && (problem.Header == null || TableHeaders.Comparer.Equals(problem.Header, part.Header)))).ToList();
             foreach (Piece part in edit.Parts)
@@ -400,6 +397,22 @@ namespace mbi.window.pages
                 if (!edit.Numbers.Contains(cell.Newest) || (part.Text == null && named.Count > 0 && !named.Contains(part))) continue;
                 if (part.Text != null) cell.Refused = part.Text;
                 cell.Reason = words;
+            }
+            foreach (Was was in took)
+            {
+                // A text that waited, and that this clear took the place of, was written by neither: it is given back.
+                if (was.Waited?.Replaced == true && was.Waited.Text != null && was.Refused == null)
+                {
+                    was.Cell.Refused = was.Waited.Text;
+                    was.Cell.Reason = words;
+                }
+                else if (was.Reason != null)
+                {
+                    was.Cell.Refused = was.Refused;
+                    // The clear's own reason, where it stands on this cell, is the newer one.
+                    was.Cell.Reason = was.Refused != null || was.Cell.Reason == null ? was.Reason : was.Cell.Reason;
+                }
+                was.Cell.Newest = was.Newest;
             }
         }
 
@@ -418,9 +431,10 @@ namespace mbi.window.pages
             Answered?.Invoke(this, TableAnswer.ToEdit(number, became, reason, news));
         }
 
-        private void TellChange()
+        private void TellChange(bool newPart = false)
         {
             News news = Changes();
+            news.Part = newPart;
             if (news.Any) Answered?.Invoke(this, TableAnswer.ToChange(news));
         }
 
@@ -436,7 +450,7 @@ namespace mbi.window.pages
             List<Line> shown = Part.Shows == null ? _lines : _lines.Where(line => Part.Shows(ProjectsOwn(line))).ToList();
             List<TableEditorRow> rows = shown.Select(line => line.Row).ToList();
             // A table whose rows' faults come with the project's findings says each of them once (#1887).
-            TableMarks read = TableMarks.Problems(rows, Headers, Part.FaultsInFindings && _findings != null ? _problems.Where(p => p.SheetRow <= 0) : _problems, _words);
+            TableMarks read = TableMarks.Problems(rows, Headers, Part.FaultsInFindings && _findings != null ? _problems.Where(p => p.Key == null) : _problems, _words);
             TableMarks found = TableMarks.Findings(Part.Schema, rows, Headers, _findings?.Current.Findings ?? new Finding[0], _words);
 
             var news = new News();
@@ -467,7 +481,7 @@ namespace mbi.window.pages
             return news;
         }
 
-        private static (string, string, string, bool) Saying(TableProblem problem) => (problem.Message, problem.Key, problem.Header, problem.IsWarning);
+        private static (string, string, string, int, bool) Saying(TableProblem problem) => (problem.Message, problem.Key, problem.Header, problem.SheetRow, problem.IsWarning);
 
         private static TableMark At<T>(IReadOnlyDictionary<T, TableMark> marks, T at) => marks.TryGetValue(at, out TableMark mark) ? mark : null;
 
