@@ -203,13 +203,28 @@ namespace Platform.Tests.Drawing.Svg
         {
             var sheet = new Sheet(SheetSize.A4, new[]
             {
-                new Viewport("model", new Scene(Origin, new[] { new Layer("layer", "drawing.structure", KindSamples.All(unit, Origin).ToArray(), 3) }, 1, "model"), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
+                new Viewport("model", new Scene(Origin, new[] { new Layer("layer", "drawing.structure", KindSamples.All(unit, Origin).Concat(new[] { TheLabel("Long", 4, unit).WithShort("L") }).ToArray(), 3) }, 1, "model"), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
             });
 
             string svg = SheetSvg.Write(sheet, SegoeUI, "p");
             Assert.DoesNotContain("data-anchor", svg);
+            Assert.DoesNotContain("data-short", svg);
             Assert.DoesNotContain("data-most", svg);
             Assert.DoesNotContain("data-hit", svg);
+        }
+
+        [Fact]
+        public void Only_the_new_label_offers_escaped_short_text()
+        {
+            Label whole = TheLabel("Long", 11 * Label.CapHeightPerEm, SizeUnit.Device);
+            Label copy = whole.WithShort("A<&\"");
+            Assert.Null(whole.Short);
+            Assert.Equal(whole.Text, copy.Text);
+            XElement group = TheGroup(Read(copy));
+            Assert.Equal(new[] { "data-anchor", "data-short" }, group.Attributes().Select(a => a.Name.LocalName));
+            Assert.Equal("A<&\"", At(group, "data-short"));
+            Assert.Throws<ArgumentException>(() => whole.WithShort(""));
+            Assert.Throws<ArgumentException>(() => whole.WithShort("  "));
         }
 
         // ---------- what the page is told ----------
