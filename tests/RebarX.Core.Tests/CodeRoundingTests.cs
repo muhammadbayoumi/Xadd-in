@@ -142,7 +142,7 @@ namespace RebarX.Core.Tests
         [InlineData(4.0, 4.5, 75.0)]        // down to nothing: no turn at all (a 4 mm bar laps 75 x 4 = 300 mm, K-03's least)
         public void A_pitch_within_a_step_above_its_bar_stays_as_given(double bar, double pitch, double lap)
         {
-            // V-01 asks only that a pitch be more than its bar, so rounding it down could put it on the bar or below.
+            // V-01 asks that a pitch be more than its bar and 1 mm at least, so rounding it down could put it on the bar or below.
             var input = new Input { Preferences = Input.With(lapSpiral: lap) };
             input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 12000, bar, pitch);
 

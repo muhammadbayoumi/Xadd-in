@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/base.css">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/looks/banner.css">
+<link rel="stylesheet" href="/source/looks/loading.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/banner.css">
+<link rel="stylesheet" href="/source/controls/empty.css">
+<link rel="stylesheet" href="/source/controls/loading.css">
+<style>
+  body { overflow: auto; }
+  main { height: 640px; }
+  svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+</style>
+<body>
+<main class="banner-page">
+  <div class="banner-pinned">
+    <div class="banner" data-kind="stop" role="alert">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6m0-6 6 6"/></svg>
+      <div class="banner-content"><p dir="auto">Tower A.xlsx is open in Excel, so it cannot be saved. Close it in Excel, then save again.</p>
+      <div class="banner-actions"><button class="button">Save again</button></div></div>
+    </div>
+  </div>
+  <div class="banner-scroll">
+    <div class="banner" data-kind="warning" role="status">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3ZM12 9v4m0 4h.01"/></svg>
+      <div class="banner-content"><p dir="auto">The bar schedule does not hold your last changes.</p>
+      <div class="banner-actions"><button class="button">Calculate</button></div></div>
+      <button class="button" data-kind="icon" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="banner" data-kind="info" role="status">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
+      <div class="banner-content"><p dir="auto">&lt;b&gt;x&lt;/b&gt;.xlsx</p></div>
+      <button class="button" data-kind="icon" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+  </div>
+  <div class="room">
+    <div class="empty">
+      <h2>Start or open a project</h2>
+      <p>Each project is saved as one .xlsx file. Anything else you add to that file is not kept.</p>
+      <div><button class="button">Open <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="button" data-kind="main">New project</button></div>
+    </div>
+  </div>
+</main>
+<div class="loading" role="status" aria-label="Loading"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</body>
+</html>
