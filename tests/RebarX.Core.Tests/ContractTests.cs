@@ -43,6 +43,7 @@ namespace RebarX.Core.Tests
                 { "BundleLapStagger", "BundleLapStagger" },
                 { "MaxLiftedCageLength", "MaxLiftedCageLength" },
                 { "SpiralAtCageJoint", "SpiralAtCageJoint" },
+                { "FullStockBars", "FullStockBars" },
                 { "LapClearSpacing", "LapClearSpacing" },
                 { "RingDistribution", "RingDistribution" },
                 { "SpiralEndTurns", "SpiralEndTurns" },
@@ -186,6 +187,7 @@ namespace RebarX.Core.Tests
                 { "SettingOutPiles", "KeyPlanPiles=0, Project=1, Type=2" },
                 { "CoordinateGrid", "Wgs84UtmZone38N=0" },
                 { "SpiralAtCageJoint", "Lap=0, ClosingTurns=1, LapAndClosingTurns=2" },
+                { "FullStockBars", "FromTop=0, FromBottom=1" },
             };
 
             List<ParameterInfo> options = typeof(PilePreferences).GetConstructors().Single().GetParameters()

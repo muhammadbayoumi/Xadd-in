@@ -47,6 +47,7 @@ namespace RebarX.UI.Tests
                 ["Pile tests"] = "CSL on every pile", ["Steel grade"] = "B500C", ["Test pile title"] = "PILE TYPE <type> (TEST PILE)",
                 ["Setting-out piles"] = "Type", ["Coordinate grid"] = "WGS 84 / UTM zone 38N",
                 ["Maximum lifted cage length"] = 9000, ["Spiral at a cage joint"] = "Closing turns",
+                ["Full stock bars"] = "From bottom",
             });
 
             Assert.Equal(new double[] { 60, 1100, 5, 2500, 900, 80, 100 },
@@ -57,6 +58,7 @@ namespace RebarX.UI.Tests
             Assert.Equal((TestPileTitle.PileTypeTestPile, SettingOutPiles.Type, CoordinateGrid.Wgs84UtmZone38N),
                          (read.TestPileTitle, read.SettingOutPiles, read.CoordinateGrid));
             Assert.Equal((9000, SpiralAtCageJoint.ClosingTurns), (read.MaxLiftedCageLength, read.SpiralAtCageJoint));     // #1222
+            Assert.Equal(FullStockBars.FromBottom, read.FullStockBars);
         }
 
         [Theory]

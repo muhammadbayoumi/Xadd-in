@@ -106,6 +106,7 @@ namespace RebarX.UI.Tests
                     "Show lap sections | Boolean | optional | ",
                     "Maximum lifted cage length | Number | optional | mm",
                     "Spiral at a cage joint | Choice | optional |  | Lap; Closing turns; Lap and closing turns",
+                    "Full stock bars | Choice | optional |  | From top; From bottom",
                 },
                 [PileTables.Types] = new[]
                 {

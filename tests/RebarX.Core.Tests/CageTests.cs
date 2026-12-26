@@ -573,5 +573,78 @@ namespace RebarX.Core.Tests
             foreach (double one in inside[0])
                 Assert.All(inside[1], other => Assert.True(Math.Abs(one - other) >= 975 - 1e-6, one + " and " + other));
         }
+
+        private static PileSchedule FromBottom(double cage, double lifted = double.NaN, params double[] zones)      // from, to, count, per bundle
+        {
+            Input input = Pile(cage, lifted);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted,
+                                                    fullStockBars: FullStockBars.FromBottom);
+            if (zones.Length > 0)
+                input.Longitudinal = Enumerable.Range(0, zones.Length / 4)
+                    .Select(i => new LongitudinalZoneRow(i, "P1", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], 25, (int)zones[4 * i + 3])).ToList();
+            return input.Build();
+        }
+
+        /// <summary>
+        /// 18 m with the full stock bars from the bottom (the owner's other choice, #1222): 6,000 to 18,000, and 8,500 on top, the
+        /// projection's 1,000 counted. The joint is their lap, 6,000 to 7,500, and the upper spiral runs a lap past 7,500.
+        /// </summary>
+        [Fact]
+        public void The_full_stock_bars_can_start_from_the_bottom()
+        {
+            PileSchedule schedule = FromBottom(18000);
+            Assert.Equal(new[] { "12x12000", "12x8500" }, Rows(schedule, BarRole.Longitudinal));
+            Assert.All(Cut(schedule), bars => Assert.Equal(new[] { (-1000.0, 7500.0), (6000.0, 18000.0) }, bars));
+            Assert.All(schedule.Types[0].Lines, l => Assert.Equal(new[] { "P1-02", "P1-01" }, l.Bars.Select(b => b.Mark)));
+            Assert.Equal(new[] { (-1000.0, 7500.0), (6000.0, 18000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
+            // 49.5 + 1.5 turns of 3,107.5 and a lap of 576; then 70 + 1.5 turns.
+            Assert.Equal(new[] { "13x12000", "1x10550", "19x12000", "1x5150" }, Rows(schedule, BarRole.Spiral));
+            Issue lap = Expect.Single(schedule, PileRules.RunOverStock);
+            Assert.Equal(("6000", "7500"), (lap.Data[CuttingKeys.LapFrom(1)], lap.Data[CuttingKeys.LapTo(1)]));
+        }
+
+        /// <summary>11.5 m: the first cage is 2,000 with a lap of 1,500, so K-11 gives the length of the first two as one, 12,500.</summary>
+        [Fact]
+        public void From_the_bottom_the_first_cage_is_the_short_one()
+        {
+            Issue split = Expect.Single(FromBottom(11500), PileRules.CageSplitByStock);
+            Assert.Equal(("12500", "first"), (split.Data[CageKeys.Whole], split.Data[CageKeys.Short]));
+            Assert.False(Expect.Single(Pile(11500).Build(), PileRules.CageSplitByStock).Data.ContainsKey(CageKeys.Short));
+        }
+
+        /// <summary>
+        /// A pile of one zone cut from the bottom is the same pile cut from the top, turned over: its bars from the projection's
+        /// top, 1,000 up, to the foot, so a level x is there cage - 1,000 - x. Single bars, pairs and threes, one, two and three
+        /// stock bars to a cage.
+        /// </summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void Cut_from_the_bottom_a_pile_is_the_one_cut_from_the_top_turned_over(int bundle)
+        {
+            foreach (double cage in new[] { 9000.0, 18000, 26000, 40000, 61000 })
+                foreach (double lifted in new[] { double.NaN, 24000, 35000, Input.AnyCage })
+                {
+                    string[] top = Cut(Paired(cage, lifted, 0, cage, 12 * bundle, bundle))
+                        .Select(bars => string.Join(" ", bars.Select(b => (cage - 1000 - b.To) + ".." + (cage - 1000 - b.From)).Reverse())).OrderBy(x => x).ToArray();
+                    string[] bottom = Cut(FromBottom(cage, lifted, 0, cage, 12 * bundle, bundle))
+                        .Select(bars => string.Join(" ", bars.Select(b => b.From + ".." + b.To))).OrderBy(x => x).ToArray();
+                    Assert.Equal(top, bottom);
+                }
+        }
+
+        /// <summary>
+        /// Second bars that stop at 21,000 beside first ones that go on to 40,000: inside a cage their laps still stand 1.3 laps,
+        /// 1,950 mm, from the first ones'.
+        /// </summary>
+        [Fact]
+        public void From_the_bottom_a_bundles_shorter_bar_is_staggered_from_the_longer_one()
+        {
+            var lines = Cut(FromBottom(40000, Input.AnyCage, 0, 21000, 24, 2, 21000, 40000, 12, 1)).GroupBy(l => string.Join(" ", l)).Select(g => g.First()).ToList();
+            Assert.Equal(2, lines.Count);
+            double[] one = lines[0].Skip(1).Select(b => b.From).ToArray(), other = lines[1].Skip(1).Select(b => b.From).ToArray();
+            Assert.All(one, x => Assert.All(other, y => Assert.True(Math.Abs(x - y) >= 1950 - 1e-6, x + " and " + y)));
+        }
     }
 }

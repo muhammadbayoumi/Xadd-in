@@ -138,7 +138,8 @@ namespace mbi.rebarx.ui.results
                     // Blank, or typed and refused: the rule is the same, and the cell's own finding says which.
                     detail = "With no usable " + MaxLifted + ", a cage is taken as no longer than a stock bar, " + data.Mm(CageKeys.Limit)
                              + " mm, and each has its own spiral."
-                             + (data.Has(CageKeys.Whole) ? " The last one is mostly lap: one cage in place of the last two would be "
+                             + (data.Has(CageKeys.Whole) ? " The " + (data.Has(CageKeys.Short) ? "first" : "last") + " one is mostly lap: one cage in place of the "
+                                                           + (data.Has(CageKeys.Short) ? "first" : "last") + " two would be "
                                                            + data.Mm(CageKeys.Whole) + " mm long." : "")
                              + " If the crane lifts a longer or a shorter one, type its length there.";
                     return true;
