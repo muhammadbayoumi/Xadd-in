@@ -900,6 +900,7 @@ namespace mbi.rebarx.core
                 if (!type.SizesVary) sizes = Profile.Uniform(dlMax);
                 else if (arrangement != null) sizes = Profile.Of(arrangement.Groups);
             }
+            PlaceLastTransverse(type);
             Dictionary<PileZoneRow, List<double>> rings = RingPositions(ringZones, type);
             var ringsLeftOut = new HashSet<PileZoneRow>();     // the ring zones with no room (F-01): the others are made
             var ringsThatFit = new List<KeyValuePair<PileZoneRow, List<double>>>();
@@ -962,6 +963,8 @@ namespace mbi.rebarx.core
                 bars.AddRange(RingBars(ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList(), rings, inner, sizes));
                 EmptyRingZones(type, ringZones, rings);
             }
+            EndsAboveToe(type, (type.IsBlocked(BarRole.Spiral) ? new List<PileZoneRow>() : spiralZones)
+                                .Concat(type.IsBlocked(BarRole.Ring) ? new List<PileZoneRow>() : ringZones));
 
             var schedule = new List<ScheduleBar>();
             var made = new Dictionary<PileZoneRow, List<string>>();     // each spiral and ring zone's marks, in mark order (#1532)
@@ -3036,19 +3039,22 @@ namespace mbi.rebarx.core
             double stock = _preferences.StockLength;
             double extra = _preferences.SpiralExtraTurns;
             var bars = new List<Pending>();
-            foreach (PileZoneRow above in zones.Where(z => z.To <= PilePreferences.FirstTransverseBelowHead + Tol)) results[above] = new SpiralHelix();
-            List<PileZoneRow> wound = zones.Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+            // A zone that ends above the first turn's level, or starts below the last one's, makes no turn (#1561).
+            bool Wound(PileZoneRow z) => z.To > PilePreferences.FirstTransverseBelowHead + Tol && FirstTransverse(z) < LastTransverse(z) - Tol;
+            foreach (PileZoneRow outside in zones.Where(z => !Wound(z))) results[outside] = new SpiralHelix();
+            List<PileZoneRow> wound = zones.Where(Wound).ToList();
             List<double> joints = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             var parts = new List<(PileZoneRow Zone, double From, double To)>();     // each zone's stretch in each cage
             foreach (PileZoneRow zone in wound)
             {
                 double from = FirstTransverse(zone);
-                foreach (double joint in joints.Where(j => from + Tol < j && j < zone.To - Tol).ToList())
+                double end = LastTransverse(zone);
+                foreach (double joint in joints.Where(j => from + Tol < j && j < end - Tol).ToList())
                 {
                     parts.Add((zone, from, joint));
                     from = joint;
                 }
-                parts.Add((zone, from, zone.To));
+                parts.Add((zone, from, end));
             }
             double[] laps = SpiralLaps(parts, joints);
             for (int i = 0; i < parts.Count; i++)
@@ -3151,6 +3157,40 @@ namespace mbi.rebarx.core
             return Math.Max(zone.From, PilePreferences.FirstTransverseBelowHead);
         }
 
+        /// <summary>Where a spiral or ring zone's last bar may sit, mm down: the zone's end, and no lower than <see cref="_last"/>.</summary>
+        private double LastTransverse(PileZoneRow zone) => Math.Min(zone.To, _last);
+
+        /// <summary>
+        /// The lowest level a ring or a spiral turn of the type at hand may stand at, mm down: 75 above the toe, as the first is 75
+        /// below the head (#1561, the owner's rule for both ends, issuecomment-7965409129); infinite where the cage ends higher.
+        /// </summary>
+        private double _last = double.PositiveInfinity;
+
+        /// <summary>
+        /// Finds <see cref="_last"/>. The toe is that of the shortest pile that holds the cage, or, with no levels, the bottom cover
+        /// below it. A cage that passes its toe keeps its spiral and rings as typed: P-05 tells of it.
+        /// </summary>
+        private void PlaceLastTransverse(TypeState type)
+        {
+            _last = double.PositiveInfinity;
+            if (!type.CageOk) return;
+            double cage = type.Row.CageLength;
+            List<double> gaps = type.Shafts.Where(s => s.HasValue && s.Value.CutOff > s.Value.Toe).Select(s => (s.Value.CutOff - s.Value.Toe) * 1000 - cage).ToList();
+            if (gaps.Count == 0 && type.BottomCoverOk) gaps.Add(type.BottomCover);
+            double gap = gaps.Where(g => g > -Tol).DefaultIfEmpty(double.PositiveInfinity).Min();
+            if (gap < PilePreferences.LastTransverseAboveToe - Tol) _last = cage + gap - PilePreferences.LastTransverseAboveToe;
+        }
+
+        /// <summary>Z-06 (#1561): the spiral or the rings end above the cage's end, 75 above the toe, where a zone of theirs goes lower.</summary>
+        private void EndsAboveToe(TypeState type, IEnumerable<PileZoneRow> made)
+        {
+            if (!made.Any(z => z.To > _last + Tol)) return;
+            double cage = type.Row.CageLength;
+            Add(PileRules.TransverseAboveToe, IssueSeverity.Info, Cells(type.BottomCoverCell, Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)), null,
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", _last + PilePreferences.LastTransverseAboveToe - cage),
+                        IssueText.Computed("last", _last), IssueText.Pair("cage", cage) });
+        }
+
         /// <summary>
         /// Each ring zone whose values are valid, with its rings, spread as <see cref="mbi.rebarx.core.RingDistribution"/>
         /// says; a ring on a zone boundary belongs to the zone above. The first ring is <see cref="FirstTransverse"/>'s, so a
@@ -3190,11 +3230,11 @@ namespace mbi.rebarx.core
             foreach (PileZoneRow zone in zones.Where(z => rings.TryGetValue(z, out List<double> at) && at.Count == 0))
             {
                 double first = FirstTransverse(zone);
-                bool above = first > zone.To + Tol;
+                bool above = first > LastTransverse(zone) + Tol;
                 Add(PileRules.EmptyRingZone, IssueSeverity.Warning,
                     above ? Cells(Cell(zone.Table, zone.Row, PileTables.To))
                           : Cells(Cell(zone.Table, zone.Row, PileTables.Spacing), Cell(zone.Table, zone.Row, PileTables.To)), null,
-                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", above ? "head" : "shared"), IssueText.Pair("from", zone.From),
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", !above ? "shared" : first > zone.To + Tol ? "head" : "toe"), IssueText.Pair("from", zone.From),
                             IssueText.Pair("to", zone.To), IssueText.Pair("first", first), IssueText.Pair("spacing", ((RingZoneRow)zone).Spacing) });
             }
         }
@@ -3206,11 +3246,11 @@ namespace mbi.rebarx.core
         /// </summary>
         private List<double> Spread(PileZoneRow zone)
         {
-            double from = FirstTransverse(zone);
-            double length = zone.To - from;
+            double from = FirstTransverse(zone), to = LastTransverse(zone);
+            double length = to - from;
             double spacing = ((RingZoneRow)zone).Spacing;
             var at = new List<double>();
-            if (length < -Tol) return at;       // the zone ends above the first ring's level
+            if (length < -Tol) return at;       // the zone ends above the first ring's level, or starts below the last one's
             if (_preferences.RingDistribution == RingDistribution.EvenWithBothEnds)
             {
                 int intervals = (int)Math.Ceiling((length - Tol) / spacing);
@@ -3226,8 +3266,8 @@ namespace mbi.rebarx.core
             int count = (int)Math.Floor((length + Tol) / spacing) + 1;
             for (int i = 0; i < count; i++)
                 at.Add(from + i * spacing);
-            if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < zone.To - Tol)
-                at.Add(zone.To);
+            if (_preferences.RingDistribution == RingDistribution.FromTopWithBottomRing && at[count - 1] < to - Tol)
+                at.Add(to);
             return at;
         }
 
