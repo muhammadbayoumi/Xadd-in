@@ -135,21 +135,23 @@ footer{padding-block:26px 40px;color:var(--soft);font-size:15px}a{color:inherit}
 </style></head><body>
 <header><div class="in"><div class="text"><h1>ملف مشروع RebarX</h1>
 <p>تشتغل في نافذة RebarX لوحدها، وكل مشروع بيتحفظ في ملف Excel واحد. Excel بيفتح بس لما تطلبه، والبيانات بتتنقل لما تبدّل بينهم.</p>
-<p>ده تصميم لسه. مفيش حاجة هتتبني قبل موافقتك، فاضل سؤالين في آخر الصفحة.</p></div><div>@HERO@</div></div></header>
+<p>وافقت على التصميم ده يوم ٢٦ ديسمبر ٢٠٢٦، ولسه مفيش حاجة منه اتبنت.</p></div><div>@HERO@</div></div></header>
 <main><div class="in">@STEPS@@EXCEL@@AFTER@</div>
 <div class="band"><div class="in"><h2>لو حصلت مشكلة، النافذة بتقولك السبب</h2><div class="grid">@TROUBLES@</div></div></div>
 <div class="in">@OTHER@
 <section><div class="say"><h2>في أصغر مقاس للنافذة</h2><p>الزراير اللي مالهاش مكان بتدخل قايمة ⋯، واسم المشروع بيتكتب تحت.</p></div><div class="grid three">@SMALL@</div></section></div>
 <div class="band"><div class="in"><h2>اللي اخترته</h2><div class="pick">
 <div><h3>الحفظ على طول من غير سؤال</h3><p>ملف المشروع لبيانات RebarX بس. أي حاجة تانية تضيفها فيه مش هتفضل لما النافذة تكتب الملف. ده مكتوب في أول صفحة وفي الملف نفسه، ومن غير ما RebarX يفتّش في الملف.</p></div>
-<div><h3>شغلك يرجع لوحده</h3><p>لو قفلت Excel وفيه مشروع ماتحفظش، يقفل من غير سؤال، والمشروع يرجعلك زي ما سبته أول ما تفتح RebarX تاني.</p></div></div></div></div>
-<div class="in"><section style="display:block"><h2>سؤال ٣: الجديد في شكل النافذة، ومحتاج موافقتك</h2><figure>@NEWS@<figcaption>الأربع حاجات الجديدة كلها في الصورة دي</figcaption></figure><div class="pick new">
+<div><h3>شغلك يرجع لوحده</h3><p>لو قفلت Excel وفيه مشروع ماتحفظش، يقفل من غير سؤال، والمشروع يرجعلك زي ما سبته أول ما تفتح RebarX تاني.</p></div>
+<div><h3>شكل الشاشات</h3><p>موافق عليها زي ما هي مرسومة هنا.</p></div>
+<div><h3>البنا يستنى نتيجة التجربة</h3><p>مفيش خطوة تبدأ قبل ما تجربة نافذة الويب تخلص وتختار نوع النافذة.</p></div></div></div></div>
+<div class="in"><section style="display:block"><h2>الجديد في شكل النافذة</h2><figure>@NEWS@<figcaption>الأربع حاجات الجديدة كلها في الصورة دي</figcaption></figure><div class="pick new">
 <div><h3 dir="ltr">Open in Excel, Save</h3><p>زرارين جداد فوق، جنب زرار الصفحة نفسها.</p></div>
 <div><h3 dir="ltr">New, Projects</h3><p>الزرارين دول موجودين على الشمال من غير شغلانة. الأول يعمل مشروع جديد، والتاني يفتح صفحة المشاريع.</p></div>
 <div><h3>اسم المشروع فوق</h3><p>بيتكتب قبل اسم الصفحة: <span dir="ltr">Tower A / Pile types</span>.</p></div>
 <div><h3>حالة الحفظ تحت</h3><p><span dir="ltr">Unsaved changes</span> أو وقت آخر حفظ. ولو ضغطت عليها بتحفظ.</p></div></div></section>
-<section style="display:block"><h2>سؤال ٤: هيتبني على تلات مراحل، تبدأ إمتى؟</h2><ol>@ORDERS@</ol>
-<p>المرحلة الأولى بتنفع سواء النافذة فضلت زي ما هي أو بقت صفحة ويب، فممكن تبدأ بدري. المرحلتين التانيين يستنوا تجربة نافذة الويب، علشان مايتبنوش مرتين.</p></section></div></main>
+<section style="display:block"><h2>هيتبني على تلات مراحل بعد التجربة</h2><ol>@ORDERS@</ol>
+<p>الـ ١٤ خطوة بيبدأوا بالترتيب بعد نتيجة تجربة نافذة الويب.</p></section></div></main>
 <footer class="in">الصور من نافذة RebarX نفسها في المعرض، ببيانات تجريبية، والشاشات الجديدة مرسومة فوقها. جدول Excel والمنتج DuctX توضيحيين.</footer>
 </body></html>
 """

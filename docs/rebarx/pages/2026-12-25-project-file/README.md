@@ -1,6 +1,6 @@
 # RebarX's project file: start, save, open, and the way to Excel and back
 
-A design, 2026-12-25. Nothing here is built. No product code is written before the owner approves it.
+A design, 2026-12-25, approved by the owner on 2026-12-26 (section 9). Nothing here is built. The build waits for the web-window test of PR #1955.
 
 - **The drawn page for the owner:** [index.html](index.html), in Arabic, with pictures of RebarX's shipped window.
 - **The mock-up:** branch [`mock/project-file`](https://github.com/muhammadbayoumi/Xadd-in/tree/mock/project-file), which never merges.
@@ -343,7 +343,7 @@ Every picture is RebarX's shipped window from the gallery, in Clay light and dar
 | Banners | The shipped `PageBanner` (#903) | M |
 | Save, Don't save, Cancel | The shipped `AlertCard` with a second answer (#995). Supabase's own dialog has two answers, because a form there has no file to save (`modality.mdx:78-99`). The two extra words are Windows' ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-confirm)); their order is `AlertCard`'s. | M |
 
-Every **D** is put to the owner with the screens (section 9).
+The owner approved the **D** rows with the screens (section 9).
 
 | State | Picture |
 |---|---|
@@ -396,7 +396,7 @@ Run on 2026-12-25 with the files in [study/](study).
 
 **Not measured:** a file on OneDrive or a network drive (task 5 starts with it), the window's own taskbar button inside Excel (task 9), and a project of several hundred piles (task 13).
 
-## 9. What is left for the owner
+## 9. The owner's answers, 2026-12-26
 
 Asked one at a time, with the drawn page. The words are on #1956.
 
@@ -404,12 +404,12 @@ Asked one at a time, with the drawn page. The words are on #1956.
 |---|---|
 | 1. A save into a file that holds other sheets | At once, with no search for additions. A fixed notice is enough (4.2). |
 | 2. Closing Excel while a project is unsaved | No question. The work comes back the next time (4.4). |
-| 3. The screens, with the new uses and places marked **D** in section 7 | Open |
-| 4. When the build starts | Open |
+| 3. The screens, with the new uses and places marked **D** in section 7 | Approved ([-8084922794](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084922794)). |
+| 4. When the build starts | After the web-window test's result ([-8084942630](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084942630)). |
 
 ## 10. The build, in order
 
-Each task is one PR. Nothing starts before the owner approves, and #328 decides when. Every part that is not finished merges hidden.
+Each task is one PR. Nothing starts before the web-window test has its result (the owner, section 9), and #328 gives the place in the order. Every part that is not finished merges hidden.
 
 **Part A: the project and its file.** No screen, so it holds whichever window the test picks. Nothing the user sees changes.
 
@@ -422,7 +422,7 @@ Each task is one PR. Nothing starts before the owner approves, and #328 decides 
 7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with no question and no screen.
 
-**Part B: RebarX without Excel.** It waits for the typing test. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
+**Part B: RebarX without Excel.** It draws the window the test picks. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
 
 9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. `ShellHost` is not touched.
 10. **The host's places**: New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, and the work that comes back.
@@ -436,7 +436,7 @@ Until task 14, a workbook open in Excel is opened by its last save, and has to b
 13. **Open in Excel, and minimizing**: the hand-over through the open workbook, and through the file for the hosts to come. It starts by measuring a project of several hundred piles.
 14. **Reading back**: the banners of the join, saving into the open workbook, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and the user's line in `RELEASE_NOTES.md`.
 
-**When it starts** is the owner's. The coordinator's order (#328, 2026-12-25) puts the build after this design and the typing test, with sheet 2 ahead of both. My recommendation: start Part A once this is approved, one task at a time beside sheet 2, because the test cannot change it. Part B waits for the test. A CAD host is not built until the owner asks for it.
+Part A does not depend on the test, and this study recommended starting it at once. The owner chose to wait, so that all 14 tasks run in order after the choice of window. A CAD host is not built until the owner asks for it.
 
 ## 11. The independent review
 
