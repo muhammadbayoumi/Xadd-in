@@ -2,6 +2,7 @@
    none     a page's button: an edge and a plate
    icon     an icon alone, named by aria-label
    main     the one action a page is there for
+   danger   an action that destroys, in the card that asks for it
    quiet    a plate with no edge
    add      above a table: words and an icon alone, until the pointer comes
    plain    the top row's words: no plate and no edge
@@ -10,7 +11,7 @@
    that is off: it keeps the focus and says why in aria-description, and button.js stops its press.
    An icon inside is any SVG drawn in currentColor.
    Sizes are "the frame's values" of Xadd-in issue 1969, which name their sources; the drawn frame is its F0, 2026-12-26.
-   A page may set: --button-corner and --button-height; the --button-main names below; and what a Windows contrast theme needs,
+   A page may set: --button-corner and --button-height; the --button-main and --button-danger names below; and what a Windows contrast theme needs,
    --button-on-accent, --button-on-accent-ring, --button-edge, --button-quiet-edge, --button-hover-edge and the --button-off names. */
 .button {
   box-sizing: border-box;
@@ -104,6 +105,23 @@
 .button[data-kind="icon"][aria-pressed="true"] {
   background: var(--color-tertiary);         /* Claude: stronger than the pointer's */
   color: var(--button-on-accent, var(--color-foreground));
+}
+
+/* The colours are today's card's, AlertCard.cs. */
+.button[data-kind="danger"] {
+  border-color: var(--button-danger-edge, transparent);
+  background: var(--button-danger, var(--color-destructive-300));
+  color: var(--button-danger-words, var(--color-destructive-600));
+}
+
+.button[data-kind="danger"]:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--button-hover-edge, var(--button-danger-edge, transparent));
+  background: linear-gradient(var(--color-accent), var(--color-accent)) var(--button-danger, var(--color-destructive-300));
+  color: var(--button-danger-words, var(--color-destructive-600));
+}
+
+.button[data-kind="danger"]:focus-visible {
+  outline-color: var(--button-danger-ring, var(--color-destructive-600));
 }
 
 /* The inner ring stands on that fill, so where the fill needs words of its own the ring takes their colour. */

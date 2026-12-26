@@ -1,0 +1,100 @@
+/* A card that asks, over the whole page. The caller writes it, and card.js opens it:
+   <dialog class="card" role="alertdialog"> named by its <h2> and described by its message, then <div class="card-message">, then
+   <div class="card-answers"> with its buttons in order: Cancel, a second answer or none, the action. Each says its answer in
+   data-answer: cancel, second or action.
+   Sizes are the drawn frame's of 2026-12-26 and Xadd-in issue 2140's. A page sets --card-dim, the dark layer, and may set the
+   other --card names below. */
+.card[open] {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: max-content;                        /* as wide as its buttons ask, between the next two */
+  min-width: min(var(--card-width, 400px), calc(100vw - 32px));
+  max-width: min(550px, calc(100vw - 32px));
+  height: max-content;
+  max-height: calc(100vh - 64px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--card-corner, 12px);
+  outline: none;
+  background: var(--card-ground, var(--color-card));
+  color: var(--color-foreground);
+}
+
+.card::backdrop {
+  background: var(--card-dim, transparent);
+}
+
+/* The title and the message take the card's width and never ask for one. */
+.card > h2,
+.card-message {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.card > h2 {
+  flex: none;
+  padding: var(--card-title-room, 24px 24px 0);
+  border-bottom: var(--card-line, 0) solid var(--color-border);
+  font: 600 16px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
+}
+
+.card-message {
+  min-height: 0;
+  padding: var(--card-message-room, 8px 24px 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+  color: var(--card-words, var(--color-tertiary-foreground));
+  white-space: pre-line;
+}
+
+.card-message:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.card-answers {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: var(--card-answers-room, 0 24px 24px);
+  border-top: var(--card-line, 0) solid var(--color-border);
+}
+
+.card-answers > .button {
+  --button-height: 28px;
+  min-width: 84px;
+  max-width: 100%;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card[open] {
+    animation: var(--card-move, card-grow) var(--card-time, .25s) var(--card-curve, cubic-bezier(0, 0, 0, 1));
+  }
+}
+
+@keyframes card-grow {
+  from {
+    opacity: 0;
+    transform: scale(.85);
+  }
+}
+
+@keyframes card-down {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
