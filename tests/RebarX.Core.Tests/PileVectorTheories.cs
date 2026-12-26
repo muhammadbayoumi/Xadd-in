@@ -213,6 +213,8 @@ namespace RebarX.Core.Tests
                 { "warned-lap-stock", 161 },
                 { "warned-no-zones", 22 },     // #1886: an Info
                 { "warned-one-level", 121 },     // K-14 measures the final zero spacing
+                { "warned-pairs-half", 121 },
+                { "warned-pairs-long", 122 },
                 { "warned-past-the-end", 102 },
                 { "warned-pile", 101 },
                 { "warned-cage-in-metres", 39 },

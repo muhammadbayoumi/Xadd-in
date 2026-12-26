@@ -1273,6 +1273,8 @@ namespace mbi.rebarx.core
             bool cut = over.All(z => Cuts(ZoneLap(role, z)));
             if (cut && ZoneLap(role, worst) < typed(worst)) data.Add(IssueText.Pair(UsablePreferences.UsedKey, ZoneLap(role, worst)));
             bool main = role == BarRole.Longitudinal;
+            // Report the lost stagger on this K-01, even when another zone has the longest lap.
+            if (cut && main && UnstaggeredZones(zones).Count > 0) data.Add(IssueText.Pair("level", "true"));
             Add(PileRules.LapTooLong, IssueSeverity.Warning, cells, cut ? null : main ? ArrangementKeys(type) : Keys(type.Mark, role), data);
             if (cut) return;
             if (main) StopArrangement(type);

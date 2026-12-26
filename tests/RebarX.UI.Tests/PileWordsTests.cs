@@ -291,6 +291,29 @@ namespace RebarX.UI.Tests
                           + " away from the joint: correct Length in Spiral zones."), Says(SpiralSizes(), PileRules.SpiralLapPastJoint));
         }
 
+        /// <summary>One K-01 explains both the long lap and the lost stagger, even at exactly half stock.</summary>
+        [Theory]
+        [InlineData(32, 100, "3,200")]
+        [InlineData(50, double.NaN, "3,000")]
+        [InlineData(32, 200, "6,400")]
+        public void A_long_bundle_lap_explains_the_lost_stagger(int bar, double lap, string length)
+        {
+            var project = new PileProject(
+                new PilePreferences(6000, lap, 48, 48, 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, bar, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.LapTooLong);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains(length + " mm", title);
+            Assert.Contains(lap == 200 ? "1,920 mm is used" : "half a 6,000 mm stock bar or more", title);
+            Assert.Contains("at one level", detail);
+            Assert.Contains("selected stagger", detail);
+            Assert.Contains("Longitudinal lap in Settings", detail);
+        }
+
         [Fact]
         public void A_short_bundle_stagger_names_both_bars_and_distinguishes_actual_from_required()
         {

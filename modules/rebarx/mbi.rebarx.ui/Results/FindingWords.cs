@@ -259,10 +259,13 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
+            string level = data.Has("level")
+                ? " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
+                : "";
             if (data.Has(Used))
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
-                detail = "No bar could be cut with it, so the lap of a blank cell is used. Correct " + LapOf(data.Text("role")) + ".";
+                detail = "No bar could be cut with it, so the lap of a blank cell is used." + level + " Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {
@@ -272,7 +275,8 @@ namespace mbi.rebarx.ui.results
             else
             {
                 title += ", half a " + stock + " or more.";
-                detail = "That lap is used, but the laps take much of the steel. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
+                detail = "That lap is used, but the laps take much of the steel." + level
+                       + " Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
         }
 
