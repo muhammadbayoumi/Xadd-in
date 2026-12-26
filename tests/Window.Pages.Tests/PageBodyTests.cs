@@ -127,7 +127,7 @@ namespace Window.Pages.Tests
             var usual = new BlankFallback("Length", row => CellValue.FromNumber(1), "The usual length.");
             TablePart full = plain.WithCaption("Ducts").WithNoRows("The table is gone.").WithWords(new TablePartWords("Add duct", "New duct", "No ducts.", rowMarks: true))
                 .WithDerived(new[] { volume }).WithFallbacks(new[] { usual }).WithLists(new PickList("Size", new[] { "A" })).Showing(shows)
-                .WithNewRow(read => null, "Mark").WithAfterDelete(deleted => null).WithRefusalWords((ticket, table) => null).WithFaultsInFindings()
+                .WithNewRow(read => null, "Mark").WithAfterDelete(deleted => null).WithRefusalWords((ticket, table) => null).WithFaultsInFindings().WithAddCopyingLast()
                 .WithCaption("Ducts");   // every one of them survives one more change
 
             Assert.Equal(("Ducts", "The table is gone.", "Add duct", true, 1), (full.Caption, full.WhyNoRows, full.Words.Add, full.Words.RowMarks, full.Lists.Count));
@@ -135,10 +135,27 @@ namespace Window.Pages.Tests
             Assert.Same(usual, Assert.Single(full.Fallbacks));
             Assert.Equal(new[] { "Mark" }, full.Filled);
             Assert.Same(shows, full.Shows);
-            Assert.True(full.NewRow != null && full.AfterDelete != null && full.RefusalWords != null && full.FaultsInFindings);
+            Assert.True(full.NewRow != null && full.AfterDelete != null && full.RefusalWords != null && full.FaultsInFindings && full.AddCopiesLast);
             Assert.True(plain.Caption == null && plain.WhyNoRows == null && plain.Words == null && plain.Lists.Count == 0 && plain.Shows == null
                         && plain.Derived.Count == 0 && plain.Fallbacks.Count == 0 && plain.Filled.Count == 0
-                        && plain.NewRow == null && plain.AfterDelete == null && plain.RefusalWords == null && !plain.FaultsInFindings);
+                        && plain.NewRow == null && plain.AfterDelete == null && plain.RefusalWords == null && !plain.FaultsInFindings && !plain.AddCopiesLast);
+        }
+
+        [Fact]
+        public void An_added_row_starts_with_the_last_ones_values_but_its_key()
+        {
+            TablePart copies = new TablePart(DuctX.Ducts).WithAddCopyingLast();
+            Dictionary<string, CellValue> Last(CellValue length) => new Dictionary<string, CellValue>
+            {
+                ["Mark"] = CellValue.FromText("D-02"), ["Size"] = CellValue.FromText("A"), ["Length"] = length,
+            };
+
+            IReadOnlyDictionary<string, CellValue> added = copies.AddedRow(Last(CellValue.FromNumber(4200)));
+            Assert.Equal(new[] { ("Length", CellValue.FromNumber(4200)), ("Size", CellValue.FromText("A")) }, added.OrderBy(v => v.Key).Select(v => (v.Key, v.Value)));
+            Assert.Equal(new[] { "Size" }, copies.AddedRow(Last(CellValue.FromError(2042))).Keys);
+            Assert.Equal(new[] { "Size" }, copies.AddedRow(Last(CellValue.Empty)).Keys);
+            Assert.Empty(copies.AddedRow(null));
+            Assert.Empty(new TablePart(DuctX.Ducts).AddedRow(Last(CellValue.FromNumber(4200))));
         }
 
         [Fact]

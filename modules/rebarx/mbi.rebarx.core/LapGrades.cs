@@ -51,6 +51,7 @@ namespace mbi.rebarx.core
 
         // The splice's 1.3, and the development length's 2.1 under 20 mm and 1.7 from 20 mm: Tables 25.5.2.1 and 25.4.2.3.
         private const double ClassB = 1.3;
+        private const double CastOver = 1.3;
         private const double SmallBar = 2.1;
         private const double LargeBar = 1.7;
 
@@ -144,8 +145,24 @@ namespace mbi.rebarx.core
             return Math.Ceiling(inBars - 1e-9);     // a whole number stays itself: 420 at f'c 25 is 52
         }
 
-        /// <summary>The Class B splice of a bar, mm, not rounded up to whole diameters as a blank lap is (Table 25.5.2.1; D-06).</summary>
-        internal double ClassBMm(double bar) => Math.Max(300, ClassB * DevelopmentInBars(bar, true) * bar);
+        /// <summary>
+        /// The least Class B splice of a wound bar, mm (D-06): 1.3 (Table 25.5.2.1) times Eq. 25.4.2.4a's length, which the code
+        /// lets a designer use in place of the short table a blank lap takes. It holds the 1.3 for a flat bar with over 300 mm of
+        /// concrete cast below it (Table 25.4.2.5; #2136), and no credit for steel across the bar.
+        /// </summary>
+        /// <param name="bar">The bar, mm.</param>
+        /// <param name="confined">
+        /// The cover to its centre, mm. The equation also reads the spacing of the bars spliced beside each other (R25.5.2.1); the
+        /// turns beside a wound bar's lap mostly run through, so the pitch is not that spacing and is left out: a check that only
+        /// warns may miss a short lap, and never names a sound one.
+        /// </param>
+        internal double WoundSpliceMm(double bar, double confined)
+        {
+            double size = bar < PilePreferences.LargeBarFrom ? 0.8 : 1;
+            double inBars = Steel * GradeFactor(Steel) * CastOver * size
+                            / (1.1 * Math.Min(Math.Sqrt(Concrete), MostRoot) * Math.Min(2.5, confined / bar));
+            return Math.Max(300, ClassB * inBars * bar);
+        }
 
         // ACI 318-25 SI, Tables 25.4.2.3 and 25.4.2.5. Straight, uncoated vertical bars in normal-weight
         // concrete. No credit for transverse steel in the cap. Use the other-cases row when spacing or cover falls short.

@@ -105,7 +105,7 @@ namespace mbi.platform.window
             {
                 // The ×, a derived column and one the page fills stay read-only.
                 foreach (DataGridViewColumn column in Columns)
-                    column.ReadOnly = column.Name == DeleteColumnName || WorkedOut(column.Name);
+                    column.ReadOnly = column.Name == DeleteColumnName || _cells.WorkedOut(column.Name);
                 foreach (DataGridViewRow gridRow in Rows) LockIfDeleting(gridRow);
             }
             // A table that cannot be changed has no «*» row; one that can again has it back (#1285 rule 6).
@@ -452,10 +452,10 @@ namespace mbi.platform.window
         /// <summary>Works every list column's off-list warnings out again, on each row the grid shows (<see cref="SetList"/>).</summary>
         private void MarkOffList()
         {
-            if (_lists.Count == 0) return;
+            if (_cells.Listed.Count == 0) return;
             foreach (TableEditorRow row in _rows.ToList())
             {
-                foreach (string header in _lists.Keys) MarkOffList(row, header);
+                foreach (string header in _cells.Listed) MarkOffList(row, header);
             }
         }
 
@@ -466,21 +466,17 @@ namespace mbi.platform.window
         /// </summary>
         private void MarkOffList(TableEditorRow row, string header)
         {
-            PickList list;
-            if (header == null || !_lists.TryGetValue(header, out list)) return;
+            if (header == null || !_cells.Listed.Contains(header, TableHeaders.Comparer)) return;
             DataGridViewRow gridRow = GridRowOf(row);
             if (gridRow == null) return;
             DataGridViewCell cell = gridRow.Cells[Columns[header].Index];
             Mark before = _offList.Remove(cell) && _findings.TryGetValue(cell, out before) ? before : null;
             if (before != null) _findings.Remove(cell);
 
-            CellValue value = row[header];
-            string shown = value.IsBlank ? null : Shown(value, FormatOf(header));
+            string words = _findings.ContainsKey(cell) ? null : _cells.OffListWords(header, row[header]);
             Mark mark = null;
-            if (shown != null && list.Items.Count > 0 && !_findings.ContainsKey(cell)
-                && !list.Items.Contains(shown.Trim(), StringComparer.OrdinalIgnoreCase))
+            if (words != null)
             {
-                string words = list.OffList(shown);
                 mark = new Mark(Severity.Warning, Prefixed(Severity.Warning, words), words);
                 _findings.Add(cell, mark);
                 _offList.Add(cell);

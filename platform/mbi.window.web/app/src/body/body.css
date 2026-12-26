@@ -1,0 +1,14 @@
+.body {
+  height: 100%;
+  position: relative;
+  box-sizing: border-box;
+  padding: 16px;
+  display: grid;
+  place-content: center;
+}
+
+#words {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
