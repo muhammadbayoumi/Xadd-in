@@ -197,6 +197,13 @@ namespace mbi.rebarx.core
         public const string BarsContinue = "Z-04";
 
         /// <summary>
+        /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
+        /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
+        /// zone's end, or head, the zone ends above that level. The cells are its spacing and its end, or its end alone.
+        /// </summary>
+        public const string EmptyRingZone = "Z-05";
+
+        /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
         /// </summary>
@@ -325,6 +332,33 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string ClearSpacing = "S-01";
 
+        /// <summary>
+        /// D-01, Warning: fewer main bars than the detailing reference asks for (data of every D rule: type; reference; clause;
+        /// value; limit). Here also from and to, the zone's, and small, true for a pile that may have a single centre bar. The rules and their limits are in <see cref="DetailingRules"/> (#1522).
+        /// </summary>
+        public const string DetailingBarCount = "D-01";
+
+        /// <summary>D-02, Warning: less main steel than the reference asks for, as a share of the pile's area (data: from, to).</summary>
+        public const string DetailingLeastSteel = "D-02";
+
+        /// <summary>D-03, Warning: the main bars stop too high, mm (data: whole, true where the limit is the whole pile).</summary>
+        public const string DetailingTopLength = "D-03";
+
+        /// <summary>D-04, Warning: too small a spiral bar, mm (data: from, to; large, true where the main bars raise the limit).</summary>
+        public const string DetailingTieSize = "D-04";
+
+        /// <summary>D-05, Warning: too few extra turns at the spiral's ends.</summary>
+        public const string DetailingEndTurns = "D-05";
+
+        /// <summary>D-06, Warning: a typed spiral lap under the Class B splice, mm (data: bar; steelMpa; concreteMpa; #1792).</summary>
+        public const string DetailingTieLap = "D-06";
+
+        /// <summary>D-07, Warning: too little cover, mm (data: own, true where the type gives it).</summary>
+        public const string DetailingCover = "D-07";
+
+        /// <summary>D-08, Warning: too wide a spiral pitch, mm, beside much main steel (data: from, to; steel, its share of the area).</summary>
+        public const string DetailingPitch = "D-08";
+
         /// <summary>P-01, Warning: two or more piles share a mark.</summary>
         public const string PileMarkRepeated = "P-01";
 
@@ -412,6 +446,16 @@ namespace mbi.rebarx.core
         /// the order of their rows, then those of thickness2, and so on.
         /// </summary>
         public const string CapThicknessesDiffer = "C-04";
+
+        /// <summary>
+        /// C-05, Warning: the typed Bar projection takes a type's main bars past the room in its thinnest cap, which is its
+        /// thickness less the embedment and the cap's top cover (#1747, the owner's «A تحذير»). The bars are made and drawn as typed.
+        /// Data: type; bar, the size that allows the least; projection and unit, d or mm, as typed; above, thickness, embedment,
+        /// cover and room, mm, room less than 0 where there is none; most, the largest whole projection that fits, in that unit; least, the
+        /// thinnest cap that takes the bars; piles, how many stand under a thinner one, under, under any with a thickness, and thickest, the thickest of those. The cells are Settings' projection,
+        /// then those piles' Cap.
+        /// </summary>
+        public const string BarsPassCap = "C-05";
     }
 
     /// <summary>The data keys of K-10 (<see cref="PileRules.BundleLapShort"/>), which the core writes and the window's words read.</summary>
@@ -478,6 +522,9 @@ namespace mbi.rebarx.core
 
         /// <summary>K-11: the length, mm, of the last two cages as one, where the last is half lap or more.</summary>
         public const string Whole = "whole";
+
+        /// <summary>K-11, beside <see cref="Whole"/>: "first" where the half-lap cage is the first, the full stock bars starting from the bottom; else none.</summary>
+        public const string Short = "short";
 
         /// <summary>K-12: the cage's length, mm.</summary>
         public const string Length = "length";

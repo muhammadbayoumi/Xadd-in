@@ -28,6 +28,9 @@ namespace mbi.Tests.Web
         /// <summary>The address every file of the tests has, under the site's folder of the tests.</summary>
         private const string Files = Site + "tests/";
 
+        /// <summary>The address of the page's sources, so that a test can open one control alone, as the browser reads it.</summary>
+        public const string Sources = Site + "source/";
+
         /// <summary>
         /// The folder of the JavaScript files in the repository: the first folder above the test's own that holds the solution.
         /// They are read from there, and not from the build output.
@@ -482,7 +485,8 @@ namespace mbi.Tests.Web
             }
         }
 
-        // The file an address stands for: the tests' files under TestFolder, the page's own under PageFolder, an empty text
+        // The file an address stands for: the tests' files under TestFolder, the page's sources, the page's own under
+        // PageFolder, an empty text
         // for a path that leaves either, or null for any other address.
         private static string FileOf(string address)
         {
@@ -491,6 +495,11 @@ namespace mbi.Tests.Web
             {
                 folder = TestFolder;
                 path = address.Substring(Files.Length);
+            }
+            else if (address.StartsWith(Sources, StringComparison.Ordinal))
+            {
+                folder = Path.Combine(PageBuild.AppFolder, "src");
+                path = address.Substring(Sources.Length);
             }
             else if (address.StartsWith(Site, StringComparison.Ordinal))
             {

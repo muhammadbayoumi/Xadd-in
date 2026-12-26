@@ -56,6 +56,7 @@ namespace Window.WebView.Tests
         [Fact]
         public void The_policy_is_the_one_the_page_says_itself()
         {
+            Assert.Equal("https://mbi-window.invalid/index.html", PageRequest.Start);
             Assert.Contains("content=\"" + PageRequest.Policy + "\"", new StreamReader(PageFiles.Open("index.html")).ReadToEnd());
         }
     }
