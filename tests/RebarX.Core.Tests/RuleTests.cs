@@ -565,8 +565,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(end > 12000 ? "beyond" : "uncovered", issue.Data["problem"]);
             Assert.Equal(Math.Min(12000, end), Number(issue, "from"));
             Assert.Equal(Math.Max(12000, end), Number(issue, "to"));
-            // Rings and turns stop 75 above the toe, 12,000 down, so only the main bars pass it (#1561).
-            if (end > 12000 && role == BarRole.Longitudinal) Assert.Equal(500, Number(issue, "pastToe"));
+            if (end > 12000) Assert.Equal(500, Number(issue, "pastToe"));
             else Assert.False(issue.Data.ContainsKey("pastToe"));
             Assert.Equal(2, issue.Cells.Count);
             string table = role == BarRole.Longitudinal ? PileTables.Longitudinal : role == BarRole.Spiral ? PileTables.Spiral : PileTables.Rings;
@@ -575,9 +574,8 @@ namespace RebarX.Core.Tests
             Assert.Empty(issue.Blocks);
             var type = Expect.Type(schedule, "P1");
             Assert.Equal(12000, type.Row.CageLength);
-            double last = role == BarRole.Longitudinal ? end : Math.Min(end, 11925);
-            if (role != BarRole.Ring) Assert.Equal(last, Expect.Bars(type, role).Max(b => b.To));
-            else Assert.Equal(last, type.Rings.Max(r => r.At));
+            Assert.Equal(end, Expect.Bars(type, role).Max(b => b.To));
+            if (role == BarRole.Ring) Assert.Equal(end, type.Rings.Max(r => r.At));      // as typed, past the cage or short of it (#1561)
             Assert.Empty(type.Blocked);
         }
 

@@ -1708,9 +1708,10 @@ def last_transverse(cage, shaft, bottom_cover):
     return cage + gap - LAST_TRANSVERSE if gap < LAST_TRANSVERSE - TOL else math.inf
 
 
-def within(zones, last):
-    """Spiral or ring zones, none lower than `last`; one that starts there or below keeps its From, past its To."""
-    return [dict(z, to=min(z["to"], last), typedTo=z["to"]) for z in zones]
+def within(zones, last, cage):
+    """Spiral or ring zones, none lower than `last`; one that starts there or below keeps its From, past its To, and one typed past
+    the cage is made as typed (Z-01)."""
+    return [dict(z, to=z["to"] if z["to"] > cage + TOL else min(z["to"], last), typedTo=z["to"]) for z in zones]
 
 
 def spiral_laps(zones, s):
@@ -2093,7 +2094,7 @@ def schedule(case, suggest=True, rise=None):
         n_long = len(bars)
         spiral_out, crossing = [], []
         last = last_transverse(cage, shafts.get(key(mark), []), bottoms[key(mark)])
-        spirals, ring_zones = within(zones["spiral"], last), within(zones["ring"], last)
+        spirals, ring_zones = within(zones["spiral"], last, cage), within(zones["ring"], last, cage)
         if "spiral" not in blocked:
             bars += spiral_bars(spirals, Di, stock, s, step, dim, [to for _, to in cages[:-1]], spiral_out, crossing)
             issues += [issue("K-16", "Warning", type=mark, at=at, joint=joint) for at, joint in crossing]
@@ -2111,7 +2112,7 @@ def schedule(case, suggest=True, rise=None):
             bars += ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s["ringDistribution"], step, dim, ring_extra)
 
-        if any(z["typedTo"] > last + TOL for role, own in (("spiral", spirals), ("ring", ring_zones)) if role not in blocked for z in own):
+        if any(z["typedTo"] > z["to"] + TOL for role, own in (("spiral", spirals), ("ring", ring_zones)) if role not in blocked for z in own):
             issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage))
 
         kg_pile, kg_type = 0.0, 0.0

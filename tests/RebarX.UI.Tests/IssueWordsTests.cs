@@ -426,7 +426,7 @@ namespace RebarX.UI.Tests
             object[] settings = SettingsWith(PileTables.BarPastSizeChange, barPastSizeChange, PileTables.Projection, 40,
                                              PileTables.Embedment, 75);
             return Example.Workbook(Example.Settings(settings),
-                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null)),
+                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null, 75)),
                                     Sheet.Read(RebarXTables.LongitudinalZones, zones.Select(z => new object[] { "P1" }.Concat(z).ToArray()).ToArray()),
                                     Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, cage, 16, 125)),
                                     Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, cage, 25, 1600)),

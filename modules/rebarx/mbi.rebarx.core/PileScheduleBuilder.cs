@@ -3160,8 +3160,13 @@ namespace mbi.rebarx.core
             return Math.Max(zone.From, PilePreferences.FirstTransverseBelowHead);
         }
 
-        /// <summary>Where a spiral or ring zone's last bar may sit, mm down: the zone's end, and no lower than <see cref="_last"/>.</summary>
-        private double LastTransverse(PileZoneRow zone) => Math.Min(zone.To, _last);
+        /// <summary>
+        /// Where a spiral or ring zone's last bar may sit, mm down: the zone's end, and no lower than <see cref="_last"/>. A zone typed
+        /// past the cage is made as typed, as Z-01 says of it.
+        /// </summary>
+        private double LastTransverse(PileZoneRow zone) => zone.To > _cageEnd + Tol ? zone.To : Math.Min(zone.To, _last);
+
+        private double _cageEnd;
 
         /// <summary>
         /// The lowest level a ring or a spiral turn of the type at hand may stand at, mm down: 75 above the toe, as the first is 75
@@ -3176,8 +3181,8 @@ namespace mbi.rebarx.core
         private void PlaceLastTransverse(TypeState type)
         {
             _last = double.PositiveInfinity;
+            double cage = _cageEnd = type.Row.CageLength;
             if (!type.CageOk) return;
-            double cage = type.Row.CageLength;
             List<double> gaps = type.Shafts.Where(s => s.HasValue && s.Value.CutOff > s.Value.Toe).Select(s => (s.Value.CutOff - s.Value.Toe) * 1000 - cage).ToList();
             if (gaps.Count == 0 && type.BottomCoverOk) gaps.Add(type.BottomCover);
             double gap = gaps.Where(g => g > -Tol).DefaultIfEmpty(double.PositiveInfinity).Min();
@@ -3187,7 +3192,7 @@ namespace mbi.rebarx.core
         /// <summary>Z-06 (#1561): the spiral or the rings end above the cage's end, 75 above the toe, where a zone of theirs goes lower.</summary>
         private void EndsAboveToe(TypeState type, IEnumerable<PileZoneRow> made)
         {
-            if (!made.Any(z => z.To > _last + Tol)) return;
+            if (!made.Any(z => z.To > LastTransverse(z) + Tol)) return;
             double cage = type.Row.CageLength;
             Add(PileRules.TransverseAboveToe, IssueSeverity.Info, Cells(type.BottomCoverCell, Cell(PileTables.Types, type.Row.Row, PileTables.CageLength)), null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, _last + PilePreferences.LastTransverseAboveToe - cage)),

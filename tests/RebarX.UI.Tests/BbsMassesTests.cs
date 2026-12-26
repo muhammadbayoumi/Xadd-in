@@ -138,7 +138,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
+            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info", PileRules.TransverseAboveToe + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
             PileTypeSchedule type = schedule.Types.Single();
             Assert.True(type.KgPerPile > 0);
 

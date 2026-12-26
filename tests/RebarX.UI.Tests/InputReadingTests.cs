@@ -1123,8 +1123,9 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_bottom_cover_is_read_and_P05_names_its_cell()
         {
-            // The example's 18 m cage fills its 18 m piles: a blank Bottom cover, 75 mm, leaves it no room.
-            PileInput blank = PileInput.Read(Example.Workbook(Example.Settings(FullSettings())));
+            // An 18 m cage in 18 m piles: a blank Bottom cover, 75 mm, leaves it no room.
+            TableSnapshot full = Sheet.Read(RebarXTables.Piles, Sheet.Row("P-01", "P1", 1000, 2000, -2.5, -20.5));
+            PileInput blank = PileInput.Read(Example.Workbook(Example.Settings(FullSettings()), full));
             Assert.True(double.IsNaN(blank.Project.Preferences.BottomCover));
             Assert.Null(blank.Project.Types.Single().BottomCover);
             Issue inherited = PileSchedule.Build(blank.Project).Issues.First(i => i.RuleId == PileRules.LevelsDoNotHoldCage);
@@ -1132,14 +1133,14 @@ namespace RebarX.UI.Tests
 
             // A type's own wins, and its cell is named.
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 24, 50));
-            PileInput own = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((PileTables.BottomCover, 0))), types));
+            PileInput own = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((PileTables.BottomCover, 0))), types, full));
             Assert.Equal(0, own.Project.Preferences.BottomCover);
             Assert.Equal(50, own.Project.Types.Single().BottomCover);
             Issue typed = PileSchedule.Build(own.Project).Issues.First(i => i.RuleId == PileRules.LevelsDoNotHoldCage);
             Assert.Equal("PileTypes RebarX_PileTypes 5 'P1' Bottom cover", Describe(own.Find(typed.Cells.Last())));
 
             // Settings' typed 0 is no bottom cover: the cage may reach the toe, so no P-05.
-            PileInput none = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((PileTables.BottomCover, 0)))));
+            PileInput none = PileInput.Read(Example.Workbook(Example.Settings(FullSettings((PileTables.BottomCover, 0))), full));
             Assert.DoesNotContain(PileSchedule.Build(none.Project).Issues, i => i.RuleId == PileRules.LevelsDoNotHoldCage);
         }
 
