@@ -685,7 +685,8 @@ namespace RebarX.UI.Tests.Drawing
             Label cover = Assert.Single(lines, l => l.Text == "COVER 75");
             double at = view.Transform.ToPaper(cover.Anchor).Y;
             Assert.InRange(cover.Anchor.Y, -1.5, 0);
-            // In the narrower elevation the old rows at 1.500 and 1.5283 m put the spiral
+            // The cage stands on its toe, so its last ring and turn are at 1.425 m (#1561). In the narrower elevation
+            // the rows they had at 1.500 and 1.5283 m put the spiral
             // pitch over DETAIL: PILE TOE. Fit both above the leader before finding room for COVER.
             var toe = view.Scene.Layers.Single(l => l.Id == "detail-box.toe");
             double caption = view.Transform.ToPaper(toe.Primitives.OfType<Label>().Single().Anchor).Y;
@@ -697,7 +698,7 @@ namespace RebarX.UI.Tests.Drawing
             });
             // Both ends now have a row. Each spiral points to a turn at its own pitch.
             Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, lines.Where(l => l.Text.StartsWith("+", StringComparison.Ordinal)).Select(l => l.Text));
-            Assert.Equal(new[] { -0.1701, -0.1984, -0.5, -0.5283, -0.8799, -0.9082, -1.1299, -1.1582 },
+            Assert.Equal(new[] { -0.1701, -0.1984, -0.5, -0.5283, -0.8049, -0.8332, -1.0549, -1.0832 },
                          lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
