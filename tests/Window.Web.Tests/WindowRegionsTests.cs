@@ -1,0 +1,168 @@
+using System;
+using mbi.window.core;
+using mbi.window.web;
+using Xunit;
+
+namespace Window.Web.Tests
+{
+    public class WindowRegionsTests
+    {
+        private KeptParts _file = KeptParts.Install;
+        private int _writes;
+
+        private void Keep(Func<KeptParts, KeptParts> change)
+        {
+            _file = change(_file);
+            _writes++;
+        }
+
+        private static PageMessage Drag(string edge, string state, int? width = null)
+        {
+            var message = new JsonText().Add("t", "drag").Add("v", 1).Add("edge", edge).Add("state", state);
+            if (width.HasValue) message.Add("width", width.Value);
+            return PageMessage.Read(message.ToString());
+        }
+
+        private static void Check(WindowRegions regions, int sidebar, bool over, int? sidebarLimit,
+            int pane, bool left, bool expanded, int? paneLimit)
+        {
+            string Edge(int least, int? most) => most.HasValue ? $$"""{"least":{{least}},"most":{{most}}}""" : "null";
+            string Flag(bool value) => value ? "true" : "false";
+            Assert.Equal("""{"t":"widths","v":1,"sidebar":""" +
+                $$"""{"width":{{sidebar}},"over":{{Flag(over)}},"edge":{{Edge(216, sidebarLimit)}}},"pane":""" +
+                $$"""{"width":{{pane}},"left":{{Flag(left)}},"expanded":{{Flag(expanded)}},"edge":{{Edge(332, paneLimit)}}}""" +
+                "}", regions.Message());
+        }
+
+        [Fact]
+        public void Each_edge_follows_the_room_left_by_the_other_part()
+        {
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            regions.Change(s => s.OpenSidePane());
+            Assert.Equal("""{"t":"widths","v":1,"sidebar":{"width":320,"over":false,"edge":{"least":216,"most":420}},"pane":{"width":332,"left":false,"expanded":false,"edge":{"least":332,"most":460}}}""", regions.Message());
+            regions.Drag(Drag("sidebar", "moving", 280));
+            Check(regions, 280, false, 420, 332, false, false, 500);
+            regions.Drag(Drag("pane", "moving", 400));
+            Check(regions, 280, false, 380, 400, false, false, 500);
+            regions.Change(s => s.PlacePane(true));
+            Check(regions, 280, false, 380, 400, true, false, 500);
+            regions.Change(s => s.ToggleExpand());
+            Check(regions, 280, false, 420, 820, true, true, null);
+            regions.Change(s => s.ToggleExpand());
+            regions.Resize(680);
+            Check(regions, 0, false, null, 360, true, false, 360);
+            regions.Change(s => s.ToggleSidebar());
+            Check(regions, 280, true, null, 360, true, false, 360);
+            regions.Resize(1100);
+            regions.Drag(Drag("sidebar", "restored"));
+            regions.Drag(Drag("pane", "restored"));
+            Check(regions, 320, false, 420, 332, true, false, 460);
+        }
+
+        [Fact]
+        public void Handles_appear_only_when_an_edge_can_move()
+        {
+            var regions = new WindowRegions(600, true, _file, Keep);
+            Check(regions, 0, false, null, 0, false, false, null);
+            regions.Change(s => s.OpenSidePane());
+            Check(regions, 0, false, null, 280, false, false, null);
+            regions.Resize(868);
+            Check(regions, 216, false, null, 332, false, false, null);
+            regions.Resize(869);
+            Check(regions, 217, false, 217, 332, false, false, null);
+            regions.Change(s => s.CloseSidePane());
+            regions.Resize(700);
+            Check(regions, 0, false, null, 0, false, false, null);
+            regions.Resize(701);
+            Check(regions, 320, false, 381, 0, false, false, null);
+        }
+
+        [Fact]
+        public void Starting_off_in_a_narrow_window_stays_off()
+        {
+            var regions = new WindowRegions(600, false, _file, Keep);
+            Check(regions, 0, false, null, 0, false, false, null);
+            regions.Resize(1100);
+            Check(regions, 0, false, null, 0, false, false, null);
+        }
+
+        [Fact]
+        public void Finishing_a_drag_keeps_both_widths_and_the_latest_side()
+        {
+            var regions = new WindowRegions(1100, true, new KeptParts(null, 700, false), Keep);
+            regions.Change(s => s.OpenSidePane());
+            regions.Drag(Drag("sidebar", "moving", 290));
+            regions.Drag(Drag("sidebar", "moving", 250));
+            Assert.Equal(0, _writes);
+            _file = new KeptParts(null, 700, true);
+            regions.Drag(Drag("sidebar", "done", 250));
+            Assert.Equal(1, _writes);
+            Assert.Equal(new KeptParts(250, 460, true), _file);
+            regions.Drag(Drag("sidebar", "restored"));
+            Assert.Equal(new KeptParts(null, 460, true), _file);
+            regions.Drag(Drag("pane", "restored"));
+            Assert.Equal(new KeptParts(null, null, true), _file);
+            Assert.Equal(3, _writes);
+        }
+
+        [Fact]
+        public void Moving_the_pane_keeps_the_latest_widths()
+        {
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            _file = new KeptParts(270, 410, false);
+            regions.Change(s => s.PlacePane(true));
+            Assert.Equal(new KeptParts(270, 410, true), _file);
+            var next = new WindowRegions(1100, true, _file, Keep);
+            next.Change(s => s.OpenSidePane());
+            Check(next, 270, false, 370, 410, true, false, 510);
+            Assert.Equal(1, _writes);
+        }
+
+        [Fact]
+        public void Only_a_different_message_raises_changed()
+        {
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            int count = 0;
+            regions.Changed += () => count++;
+            regions.Drag(Drag("sidebar", "moving", 0));
+            Check(regions, 216, false, 420, 0, false, false, null);
+            Assert.Equal(1, count);
+            regions.Drag(Drag("sidebar", "done", 100));
+            regions.Resize(1100);
+            regions.Change(s => { s.ToggleSidebar(); s.ToggleSidebar(); });
+            Assert.Equal(1, count);
+            regions.Change(s => s.OpenSidePane());
+            Assert.Equal(2, count);
+            regions.Resize(1099);
+            Assert.Equal(3, count);
+        }
+
+        [Theory]
+        [InlineData("page", "done", 280, "no edge named \"page\".")]
+        [InlineData("sidebar", "end", 280, "no state named \"end\".")]
+        [InlineData("sidebar", "moving", null, "no whole number in \"width\".")]
+        public void Refused_drags_leave_everything_alone(string edge, string state, int? width, string reason)
+        {
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            string before = regions.Message();
+            var error = Assert.Throws<PageMessageException>(() => regions.Drag(Drag(edge, state, width)));
+            Assert.Equal("The page's message \"drag\" has " + reason, error.Message);
+            Assert.Equal(before, regions.Message());
+            Assert.Equal(0, _writes);
+        }
+
+        [Fact]
+        public void Missing_arguments_and_failed_changes_raise_no_event()
+        {
+            Assert.Throws<ArgumentNullException>(() => new WindowRegions(1100, true, null, Keep));
+            Assert.Throws<ArgumentNullException>(() => new WindowRegions(1100, true, _file, null));
+            var regions = new WindowRegions(1100, true, _file, Keep);
+            int count = 0;
+            regions.Changed += () => count++;
+            Assert.Throws<ArgumentNullException>(() => regions.Change(null));
+            Assert.Throws<InvalidOperationException>(() => regions.Change(s => s.ToggleExpand()));
+            Assert.Equal(0, count);
+            Assert.Equal(0, _writes);
+        }
+    }
+}
