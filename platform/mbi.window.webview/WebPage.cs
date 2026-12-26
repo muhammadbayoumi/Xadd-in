@@ -59,6 +59,17 @@ namespace mbi.window.webview
         }
 
         /// <summary>
+        /// The page of <paramref name="window"/>, in the browser of <paramref name="engine"/>. Ask
+        /// <see cref="WebRuntime.Problem()"/> first; listen to <see cref="Received"/>, then call <see cref="Open"/>.
+        /// </summary>
+        public WebPage(WebWindow window, WebEngine engine, IModuleLog log)
+            // A second between two starts gives a browser that is still ending time to let its folder go. Thirty seconds for the
+            // page to say that it is ready is our own number.
+            : this(window, log, () => new WebViewBrowser(window, engine, log), () => Task.Delay(1000), 30000)
+        {
+        }
+
+        /// <summary>
         /// A message of the page, on the window's thread and outside the browser's own call. After each <c>ready</c> the page has
         /// lost everything it was sent, so the listener sends all of it again.
         /// </summary>
