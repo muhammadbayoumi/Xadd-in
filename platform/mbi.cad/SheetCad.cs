@@ -402,9 +402,12 @@ namespace mbi.cad
             private MText TextOf(Label label, PaperTransform paper)
             {
                 double height = paper.PaperLength(label.Size, label.Unit), angle = paper.ToPaperAngle(label.Angle);
+                // The offset can be under 0, which PaperLength refuses: it is taken by the length of one unit.
+                double unit = paper.PaperLength(1, label.Unit), across = label.OffsetAcross * unit;
+                Point2 at = paper.ToPaper(label.Anchor), beside = new Point2(at.X + across * Math.Cos(angle), at.Y + across * Math.Sin(angle));
                 var text = new MText
                 {
-                    InsertPoint = XYZ(Up(paper.ToPaper(label.Anchor), LettersUp(label.Alignment) * height / Label.CapHeightPerEm, angle)),
+                    InsertPoint = XYZ(Up(beside, LettersUp(label.Alignment) * height / Label.CapHeightPerEm + label.OffsetUp * unit, angle)),
                     Height = height,
                     LineSpacingStyle = TextSpacingStyle,
                     LineSpacing = LineSpacing,

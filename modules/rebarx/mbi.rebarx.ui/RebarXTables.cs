@@ -340,6 +340,7 @@ namespace mbi.rebarx.ui
                 // Keep existing workbook columns in place. A missing joint column gives the original lap (#1222, #1936).
                 Number(PileTables.MaxLiftedCageLength, required: false),
                 Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint", warnOnInvalidChoice: true),
+                Option<FullStockBars>(PileTables.FullStockBars, header: "Full stock bars", warnOnInvalidChoice: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

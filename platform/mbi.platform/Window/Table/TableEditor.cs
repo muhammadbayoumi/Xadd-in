@@ -9,6 +9,7 @@ using System.Windows.Forms.VisualStyles;
 using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.window.pages;
 
 namespace mbi.platform.window
 {
@@ -90,12 +91,8 @@ namespace mbi.platform.window
         // read holds it, with its values, its waits and Excel's refusals, so that the filter showing it again brings it back
         // as it was, and a late answer still finds it.
         private readonly HashSet<TableEditorRow> _hidden = new HashSet<TableEditorRow>();
-        private readonly Dictionary<string, DerivedColumn> _derived = new Dictionary<string, DerivedColumn>(TableHeaders.Comparer);
-        private readonly Dictionary<string, BlankFallback> _fallbacks = new Dictionary<string, BlankFallback>(TableHeaders.Comparer);
-        // The table's columns a page fills itself (SetFilled): read-only, in the derived look.
-        private readonly HashSet<string> _filled = new HashSet<string>(TableHeaders.Comparer);
-        // The columns a module gives a list of values to pick from at runtime (SetList), by header.
-        private readonly Dictionary<string, PickList> _lists = new Dictionary<string, PickList>(TableHeaders.Comparer);
+        // What the table's cells show and open with, their sides and their lists (#2097): the rules of every window.
+        private readonly TableCells _cells;
         // Whether a read was shown (Bind): a column becomes a list column only before.
         private bool _bound;
         private TableEditorColours _colours;
@@ -103,7 +100,6 @@ namespace mbi.platform.window
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
         private ComboBox _choiceEditor;
         private TableEditorWords _words = new TableEditorWords();
-        private NumberFormatInfo _numbers = CultureInfo.CurrentCulture.NumberFormat;
         private Font _italic;
         private Font _text;
         private Font _headerText;
@@ -118,6 +114,7 @@ namespace mbi.platform.window
         {
             _schema = schema ?? throw new ArgumentNullException(nameof(schema));
             _colours = colours ?? throw new ArgumentNullException(nameof(colours));
+            _cells = new TableCells(schema, CultureInfo.CurrentCulture.NumberFormat);
 
             DoubleBuffered = true;
             AutoGenerateColumns = false;
@@ -210,10 +207,10 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentNullException">The value is null.</exception>
         public NumberFormatInfo NumberFormat
         {
-            get => _numbers;
+            get => _cells.Numbers;
             set
             {
-                _numbers = value ?? throw new ArgumentNullException(nameof(value));
+                _cells.Numbers = value;
                 Invalidate();
             }
         }
@@ -243,19 +240,13 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The editor has a column of that header, or the table lacks the one it follows.</exception>
         public void AddDerived(DerivedColumn derived)
         {
-            if (derived == null) throw new ArgumentNullException(nameof(derived));
-            if (_schema.FindColumn(derived.Header) != null || _derived.ContainsKey(derived.Header))
-                throw new ArgumentException("The editor already has a column '" + derived.Header + "'.", nameof(derived));
-            DataGridViewColumn after = _schema.FindColumn(derived.After) == null ? null : ColumnOf(derived.After);
-            if (after == null) throw new ArgumentException("The table has no column '" + derived.After + "'.", nameof(derived));
-
+            _cells.Add(derived);
             DataGridViewTextBoxColumn column = TextColumn(derived.Header);
-            ShowHeader(column, derived.Unit, derived.Numeric);
+            ShowHeader(column);
             column.ReadOnly = true;
             column.ToolTipText = derived.Tip?.Text ?? string.Empty;
-            int before = _derived.Values.Count(d => TableHeaders.Comparer.Equals(d.After, derived.After));
-            Columns.Insert(after.Index + 1 + before, column);
-            _derived.Add(derived.Header, derived);
+            int before = _cells.Derived.Count(d => d != derived && TableHeaders.Comparer.Equals(d.After, derived.After));
+            Columns.Insert(ColumnOf(derived.After).Index + 1 + before, column);
             PlaceDelete();
             Recompute();
             ApplyTips();
@@ -266,9 +257,7 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The table has no such column.</exception>
         public void SetFallback(BlankFallback fallback)
         {
-            if (fallback == null) throw new ArgumentNullException(nameof(fallback));
-            ColumnSpec spec = _schema.FindColumn(fallback.Header) ?? throw new ArgumentException("The table has no column '" + fallback.Header + "'.", nameof(fallback));
-            _fallbacks[spec.Header] = fallback;
+            _cells.Set(fallback);
             ApplyTips();
             Invalidate();
         }
@@ -294,14 +283,13 @@ namespace mbi.platform.window
             ColumnSpec spec = _schema.FindColumn(header) ?? throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
             if (spec.Type == ColumnType.Choice) throw new ArgumentException("The column '" + spec.Header + "' is a choice column: its list is the schema's.", nameof(header));
 
-            List<string> kept = items.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             DataGridViewComboBoxColumn column;
-            if (!_lists.ContainsKey(spec.Header))
+            if (!_cells.Listed.Contains(spec.Header, TableHeaders.Comparer))
             {
                 if (_bound) throw new InvalidOperationException("The column '" + spec.Header + "' becomes a list column before the first read only.");
                 DataGridViewColumn old = Columns[spec.Header];
                 column = ChoiceColumn(spec.Header);
-                ShowHeader(column, spec);
+                ShowHeader(column);
                 // Its least width and its share of the grid's width before its width, which Windows keeps at least as wide
                 // (FitColumn).
                 column.MinimumWidth = old.MinimumWidth;
@@ -325,25 +313,12 @@ namespace mbi.platform.window
                 EndEditing();
                 column = (DataGridViewComboBoxColumn)Columns[spec.Header];
             }
+            _cells.Set(new PickList(spec.Header, items, offList));
             column.Items.Clear();
-            column.Items.AddRange(kept.Cast<object>().ToArray());
-            _lists[spec.Header] = new PickList(kept, offList);
+            column.Items.AddRange(_cells.ItemsOf(spec.Header).Cast<object>().ToArray());
             MarkOffList();
             ApplyTips();
             Invalidate();
-        }
-
-        /// <summary>A list column's items and the words for a value none of them holds (<see cref="SetList"/>).</summary>
-        private sealed class PickList
-        {
-            public PickList(IReadOnlyList<string> items, Func<string, string> offList)
-            {
-                Items = items;
-                OffList = offList;
-            }
-
-            public IReadOnlyList<string> Items { get; }
-            public Func<string, string> OffList { get; }
         }
 
         /// <summary>
@@ -356,10 +331,7 @@ namespace mbi.platform.window
         /// <exception cref="ArgumentException">The table has no such column: a column the window derives is not one of the table's.</exception>
         public void SetFilled(string header)
         {
-            if (header == null) throw new ArgumentNullException(nameof(header));
-            ColumnSpec spec = _schema.FindColumn(header) ?? throw new ArgumentException("The table has no column '" + header + "'.", nameof(header));
-            _filled.Add(spec.Header);
-            Columns[spec.Header].ReadOnly = true;
+            Columns[_cells.Fill(header)].ReadOnly = true;
             Invalidate();
         }
 
@@ -490,18 +462,7 @@ namespace mbi.platform.window
         public const string WholeNumberFormat = TableNumbers.Whole;
 
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
-        public string Shown(CellValue value, string numberFormat)
-        {
-            switch (value.Kind)
-            {
-                case CellKind.Number:
-                    return value.Number.ToString(string.IsNullOrEmpty(numberFormat) ? GeneralNumberFormat : numberFormat, _numbers);
-                case CellKind.Empty:
-                    return string.Empty;
-                default:
-                    return value.ToString();
-            }
-        }
+        public string Shown(CellValue value, string numberFormat) => _cells.Shown(value, numberFormat);
 
         /// <summary>
         /// Why a row's × is off, or <c>null</c> when the row can be deleted: a table that cannot be changed now, a table of
@@ -515,24 +476,11 @@ namespace mbi.platform.window
             return row != null && row.Pending == RowPending.Deleted ? _words.AlreadyDeleting : null;
         }
 
-        /// <summary>
-        /// Where a value of this kind sits in its cell, and in the editor that opens on it: a number to the right, TRUE,
-        /// FALSE and an error in the middle, as Excel shows them, and the rest to the left.
-        /// </summary>
-        internal static DataGridViewContentAlignment AlignmentOf(CellKind kind) =>
-            kind == CellKind.Number ? DataGridViewContentAlignment.MiddleRight
-            : kind == CellKind.Boolean || kind == CellKind.Error ? DataGridViewContentAlignment.MiddleCenter
+        /// <summary>A cell's side in Windows' words, for its value and for the editor that opens on it.</summary>
+        private static DataGridViewContentAlignment AlignmentOf(TextSide side) =>
+            side == TextSide.Right ? DataGridViewContentAlignment.MiddleRight
+            : side == TextSide.Middle ? DataGridViewContentAlignment.MiddleCenter
             : DataGridViewContentAlignment.MiddleLeft;
-
-        /// <summary>
-        /// Where a value of a table column sits in its cell and in its editor: on the side the column's table definition sets
-        /// (<see cref="ColumnSpec.Side"/>), else as its kind says (<see cref="AlignmentOf(CellKind)"/>). A column the table does
-        /// not hold, <paramref name="spec"/> <c>null</c>, goes by kind.
-        /// </summary>
-        private static DataGridViewContentAlignment AlignmentOf(ColumnSpec spec, CellKind kind) =>
-            spec?.Side == ColumnSide.Left ? DataGridViewContentAlignment.MiddleLeft
-            : spec?.Side == ColumnSide.Right ? DataGridViewContentAlignment.MiddleRight
-            : AlignmentOf(kind);
 
         /// <summary>The ×'s words: "Delete row" and the row's key (#147 item 3).</summary>
         internal string DeleteName(int rowIndex)
@@ -546,7 +494,7 @@ namespace mbi.platform.window
         {
             var e = new DataGridViewCellFormattingEventArgs(columnIndex, rowIndex, value, typeof(string), style);
             OnCellFormatting(e);
-            if (!e.FormattingApplied) e.Value = value is CellValue ? Shown((CellValue)value, FormatOf(Columns[columnIndex].Name)) : value?.ToString();
+            if (!e.FormattingApplied) e.Value = value is CellValue ? _cells.Shown(Columns[columnIndex].Name, (CellValue)value) : value?.ToString();
             return e;
         }
 
@@ -565,11 +513,11 @@ namespace mbi.platform.window
             if (row == null || column.Name == DeleteColumnName) return;
 
             CellValue value = e.Value is CellValue ? (CellValue)e.Value : CellValue.Empty;
-            ValueKind kind = KindOf(column.Name, row, ref value, out _);
+            ValueKind kind = _cells.KindOf(column.Name, row, ReferenceEquals(row, NewRowLine), ref value, out _);
 
-            e.Value = Shown(value, FormatOf(column.Name));
+            e.Value = _cells.Shown(column.Name, value);
             e.FormattingApplied = true;
-            e.CellStyle.Alignment = AlignmentOf(_schema.FindColumn(column.Name), value.Kind);
+            e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column.Name, value.Kind));
             // A value the table does not hold looks as its kind says (#1377 Q1 A, -7954919905): a derived one italic in
             // muted-foreground, on the right in a numeric derived column; an inherited one italic in tertiary-foreground,
             // with «↓» where it is drawn. The kind rides on the style to the cell, which adds the mark
@@ -582,9 +530,6 @@ namespace mbi.platform.window
                 e.CellStyle.ForeColor = current && kind == ValueKind.Inherited ? _colours.CurrentRowInherited : look.Text;
                 e.CellStyle.Font = Italic();
             }
-            DerivedColumn derived;
-            if (kind == ValueKind.Derived && _derived.TryGetValue(column.Name, out derived) && derived.Numeric)
-                e.CellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             FormatAnswers(e, row, look.Italic);
             // Record row 10 (#1377): the current cell's own selection is not drawn while the grid has neither the focus nor
             // its menu open (Studio hides only the active cell's ring, grid.css@86c813ec:42-45). Any other selected cell, such
@@ -613,7 +558,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The value the cell at <paramref name="columnIndex"/>, <paramref name="rowIndex"/> shows, as the one decider finds it
-        /// (<see cref="KindOf"/>): what it holds, or the value of the fallback that fills its blank; empty outside the table's
+        /// (<see cref="TableCells.KindOf"/>): what it holds, or the value of the fallback that fills its blank; empty outside the table's
         /// cells. A record's box reads its kind from it (#1556), never the words the value is drawn as.
         /// </summary>
         internal CellValue ShownValueAt(int columnIndex, int rowIndex)
@@ -636,39 +581,8 @@ namespace mbi.platform.window
             if (row == null || column.Name == DeleteColumnName) return ValueKind.Typed;
             object raw = Rows[rowIndex].Cells[columnIndex].Value;
             value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
-            return KindOf(column.Name, row, ref value, out shown);
+            return _cells.KindOf(column.Name, row, ReferenceEquals(row, NewRowLine), ref value, out shown);
         }
-
-        /// <summary>
-        /// The one place that decides what a cell of <paramref name="row"/> in the column <paramref name="columnName"/>
-        /// shows and where it comes from: a blank cell with a fallback shows the fallback's value, of the fallback's kind,
-        /// and <paramref name="shown"/> is that fallback; a derived column and a column the page fills hold derived values;
-        /// any other value is typed.
-        /// </summary>
-        private ValueKind KindOf(string columnName, TableEditorRow row, ref CellValue value, out BlankFallback shown)
-        {
-            shown = null;
-            BlankFallback fallback;
-            // The «*» row shows no fallback: it is blank until it takes a value (#1285 rule 6).
-            if (value.IsBlank && _fallbacks.TryGetValue(columnName, out fallback) && !ReferenceEquals(row, NewRowLine))
-            {
-                CellValue fallen = fallback.Value(row);
-                if (!fallen.IsBlank)
-                {
-                    value = fallen;
-                    shown = fallback;
-                    return fallback.Kind == FallbackKind.Derived ? ValueKind.Derived : ValueKind.Inherited;
-                }
-            }
-            return WorkedOut(columnName) ? ValueKind.Derived : ValueKind.Typed;
-        }
-
-        // A column whose values the window works out, so none is typed: a derived column, or one the page fills (#986).
-        private bool WorkedOut(string column) => _derived.ContainsKey(column) || _filled.Contains(column);
-
-        // A column whose cells can show a kind of value other than typed (KindOf): one worked out, or one whose blanks show
-        // a fallback. The legend's count reads only these (KindsShown).
-        private bool ShowsKinds(string column) => WorkedOut(column) || _fallbacks.ContainsKey(column);
 
         /// <summary>
         /// Which kinds of value other than typed the grid shows (#1377 Q1 A), for the page's legend
@@ -681,14 +595,14 @@ namespace mbi.platform.window
             foreach (DataGridViewColumn column in Columns)
             {
                 if (!column.Visible || column.Name == DeleteColumnName) continue;
-                if (!ShowsKinds(column.Name)) continue;
+                if (!_cells.ShowsKinds(column.Name)) continue;
                 for (int r = 0; r < Rows.Count; r++)
                 {
                     TableEditorRow row = TableRowAt(r);
                     if (row == null || !Rows[r].Visible) continue;
                     object raw = Rows[r].Cells[column.Index].Value;
                     CellValue value = raw is CellValue ? (CellValue)raw : CellValue.Empty;
-                    ValueKind kind = KindOf(column.Name, row, ref value, out _);
+                    ValueKind kind = _cells.KindOf(column.Name, row, ReferenceEquals(row, NewRowLine), ref value, out _);
                     if (value.IsBlank) continue;
                     inherited |= kind == ValueKind.Inherited;
                     derived |= kind == ValueKind.Derived;
@@ -1128,11 +1042,8 @@ namespace mbi.platform.window
         /// </summary>
         private string ItalicDescription(int columnIndex, int rowIndex)
         {
-            DerivedColumn derived;
-            if (_derived.TryGetValue(Columns[columnIndex].Name, out derived)) return derived.Description;
-            BlankFallback shown;
-            KindAt(columnIndex, rowIndex, out shown);
-            return shown?.Description;
+            KindAt(columnIndex, rowIndex, out BlankFallback shown);
+            return _cells.DescriptionOf(Columns[columnIndex].Name, shown);
         }
 
         private bool IsDelete(int columnIndex, int rowIndex) =>
@@ -1279,34 +1190,19 @@ namespace mbi.platform.window
         }
 
         /// <summary>A column of the table: a drop-down for a choice column (#147 item 10; map row 7), else a text column.</summary>
-        private static DataGridViewColumn DataColumn(ColumnSpec spec)
+        private DataGridViewColumn DataColumn(ColumnSpec spec)
         {
             DataGridViewColumn column;
             if (spec.Type == ColumnType.Choice)
             {
                 DataGridViewComboBoxColumn choice = ChoiceColumn(spec.Header);
-                choice.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+                choice.Items.AddRange(_cells.ItemsOf(spec.Header).Cast<object>().ToArray());
                 column = choice;
             }
             else column = TextColumn(spec.Header);
-            ShowHeader(column, spec);
+            ShowHeader(column);
             return column;
         }
-
-        /// <summary>
-        /// A table column's header (<see cref="ShowHeader(DataGridViewColumn, string, bool)"/>), on the side a value of its kind
-        /// takes (<see cref="AlignmentOf(ColumnSpec, CellKind)"/>): the side its table definition sets, else a number column's,
-        /// and a whole number column's, on the right.
-        /// </summary>
-        private static void ShowHeader(DataGridViewColumn column, ColumnSpec spec) =>
-            ShowHeader(column, spec.Unit,
-                       AlignmentOf(spec, HoldsNumbers(spec) ? CellKind.Number : CellKind.Text) == DataGridViewContentAlignment.MiddleRight);
-
-        /// <summary>
-        /// Whether a column holds numbers, whole or not: its header stands on the right (record row 9), and its blank cell's
-        /// editor lines its text up there (#147 O3), unless its table definition sets its side (<see cref="ColumnSpec.Side"/>).
-        /// </summary>
-        private static bool HoldsNumbers(ColumnSpec spec) => spec.Type == ColumnType.Number || spec.Type == ColumnType.Integer;
 
         /// <summary>
         /// A column's header (#1377 task 3; record rows 8 and 9): its words, then its unit in brackets, "Length (mm)", and a
@@ -1314,12 +1210,12 @@ namespace mbi.platform.window
         /// (apps/design-system/registry/default/example/table-demo.tsx@86c813ec:76). The unit is the schema's
         /// (<see cref="ColumnSpec.Unit"/>) or the derived column's, never read from the words (#310 answer 2). Only the window
         /// shows it: the column keeps its words as its name, and Excel's own headers stay words, so no workbook column is
-        /// renamed. A header <paramref name="right"/> stands on the right; any other takes the headers' own side, the left.
+        /// renamed. One not on the right takes the headers' own side, the left (<see cref="TableCells.HeaderOnTheRight"/>).
         /// </summary>
-        private static void ShowHeader(DataGridViewColumn column, string unit, bool right)
+        private void ShowHeader(DataGridViewColumn column)
         {
-            column.HeaderText = string.IsNullOrWhiteSpace(unit) ? column.Name : column.Name + " (" + unit + ")";
-            column.HeaderCell.Style.Alignment = right ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.NotSet;
+            column.HeaderText = _cells.HeaderText(column.Name);
+            column.HeaderCell.Style.Alignment = _cells.HeaderOnTheRight(column.Name) ? DataGridViewContentAlignment.MiddleRight : DataGridViewContentAlignment.NotSet;
         }
 
         /// <summary>Windows' drop-down column, its list empty: a choice column's, or a list column's (<see cref="SetList"/>).</summary>
@@ -1379,15 +1275,8 @@ namespace mbi.platform.window
         {
             if (header == null) return null;
             ColumnSpec spec = _schema.FindColumn(header);
-            string name = spec != null ? spec.Header : _derived.Keys.FirstOrDefault(k => TableHeaders.Comparer.Equals(k, header.Trim()));
+            string name = spec != null ? spec.Header : _cells.DerivedOf(header.Trim())?.Header;
             return name == null ? null : Columns[name];
-        }
-
-        private string FormatOf(string columnName)
-        {
-            DerivedColumn derived;
-            if (_derived.TryGetValue(columnName, out derived)) return derived.NumberFormat;
-            return _schema.FindColumn(columnName)?.NumberFormat;
         }
 
         private TableEditorRow TableRowAt(int rowIndex) => rowIndex >= 0 && rowIndex < Rows.Count ? Rows[rowIndex].Tag as TableEditorRow : null;
@@ -1458,10 +1347,10 @@ namespace mbi.platform.window
         /// <exception cref="InvalidOperationException">A derived column gave no value for each row.</exception>
         private void Recompute()
         {
-            if (_derived.Count == 0 || _rows.Count == 0) return;
+            if (_cells.Derived.Count == 0 || _rows.Count == 0) return;
             IReadOnlyList<TableEditorRow> rows = _rows.AsReadOnly();
             TableEditorRow star = NewRowLine;
-            foreach (DerivedColumn derived in _derived.Values)
+            foreach (DerivedColumn derived in _cells.Derived)
             {
                 IReadOnlyList<CellValue> values = derived.Values(rows);
                 if (values == null || values.Count != rows.Count)
@@ -1482,14 +1371,14 @@ namespace mbi.platform.window
         /// <exception cref="InvalidOperationException">A derived column gave no value for each row.</exception>
         public void RecomputeDerived()
         {
-            if (!_bound || _loading || _derived.Count == 0) return;
+            if (!_bound || _loading || _cells.Derived.Count == 0) return;
             Recompute();
             if (!IsHandleCreated) return;
             // Only the derived columns took new values, so only they are fitted again: one fitted to narrower values would cut
             // the new ones, such as «1 error · 1 warning» where the cell was empty. Every other column keeps its weight, one a
             // drag gave it included, as FitColumn leaves the fill while a column widens; and a large table is not measured
             // whole at each change (#1607's gate).
-            List<DataGridViewColumn> derived = _derived.Values.Select(d => Columns[d.Header]).ToList();
+            List<DataGridViewColumn> derived = _cells.Derived.Select(d => Columns[d.Header]).ToList();
             foreach (DataGridViewColumn column in derived) FitColumn(column);
             foreach (DataGridViewCell cell in GlyphCells().Where(c => derived.Contains(c.OwningColumn))) RefreshCell(cell);
         }

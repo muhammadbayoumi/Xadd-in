@@ -168,6 +168,89 @@ namespace Platform.Tests.Window
             });
         }
 
+        // #2097: the box opened with the text shown, so 512340.12345 was cut to 512340.123 by a character typed and taken back.
+        [Fact]
+        public void A_cell_opens_with_its_whole_number_and_a_value_typed_back_sends_nothing()
+        {
+            With(editor =>
+            {
+                editor.Bind(Read(Piles, Piles.Columns.Select(c => c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(512340.12345) : CellValue.Empty).ToArray()));
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.Equal("512340,12345", editor.EditingControl.Text);
+                editor.EditingControl.Text += "6";
+                editor.EditingControl.Text = "512340,12345";
+                Assert.True(editor.EndEdit());
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(512340.12345), editor.FindRow("A-01")["Easting"]);
+
+                editor.Type(0, "Easting", "612340,12345");
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Equal(N(612340.12345), Assert.Single(editor.Edited).After);
+            });
+        }
+
+        // 0.1 + 0.2 has more digits than a cell opens with: typed back as 0,3 it is the value held, and no edit.
+        [Fact]
+        public void A_number_of_more_digits_than_it_opens_with_typed_back_sends_nothing()
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Length", N(0.1 + 0.2)));
+                editor.Type(0, "Length", "0,3");
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(0.1 + 0.2), editor.Rows[0].Cells["Length"].Value);
+            });
+        }
+
+        // One pile whose cell of one column holds the value given.
+        private static TableSnapshot Holding(string column, CellValue value) =>
+            Read(Piles, Piles.Columns.Select(c => c.Header == column ? value : c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(1) : CellValue.Empty).ToArray());
+
+        // Excel's "number stored as text": typing the number, as the note asks, makes it one, and leaving the cell is let go.
+        [Theory]
+        [InlineData("12", 12)]
+        [InlineData(" 16 ", 16)]
+        [InlineData("1.200", 1200)]
+        public void A_number_held_as_text_becomes_one_by_typing_it(string held, double number)
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Easting", T(held)));
+                editor.Type(0, "Easting", held);
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Equal(N(number), Assert.Single(editor.Edited).After);
+            });
+        }
+
+        [Fact]
+        public void An_error_in_a_text_column_left_as_it_is_holds_nobody_and_stays()
+        {
+            With(editor =>
+            {
+                CellValue error = CellValue.FromError(2042);
+                editor.Bind(Holding("Pile", error));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Empty(editor.Edited);
+                Assert.Equal(error, editor.Rows[0].Cells["Pile"].Value);
+            });
+        }
+
+        [Fact]
+        public void A_cell_that_holds_only_a_space_opens_empty()
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Pile", T(" ")));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(false));
+                Assert.Equal(string.Empty, editor.EditingControl.Text);
+            });
+        }
+
         [Fact]
         public void A_value_that_passes_stage_1_is_sent_once_with_the_value_before()
         {
