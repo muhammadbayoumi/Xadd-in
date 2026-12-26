@@ -54,15 +54,15 @@ export function showTips(root) {
   let pointed = null;
   /** @type {HTMLElement | null} */
   let focused = null;
-  /** Put away by a press or by Escape, until the pointer or the focus comes to it again. @type {HTMLElement | null} */
-  let away = null;
+  /** Put away by a press or by Escape, each until the pointer or the focus comes to it again. @type {Set<HTMLElement>} */
+  const away = new Set();
   /** Whether the pointer moved last, or the focus. */
   let pointerLast = true;
   let timer = 0;
 
   /** @param {HTMLElement} control */
   const show = (control) => {
-    const texts = control.isConnected && control.getAttribute('aria-expanded') !== 'true' ? textsOf(control) : null;
+    const texts = control.checkVisibility() && control.getAttribute('aria-expanded') !== 'true' ? textsOf(control) : null;
     if (texts === null) return;
     const box = page.createElement('div'), had = control.getAttribute('aria-describedby');
     box.className = 'tip';
@@ -115,14 +115,14 @@ export function showTips(root) {
   /** Hides it at once, and keeps it away. @param {HTMLElement | null} control */
   const putAway = (control) => {
     clearTimeout(timer);
-    away = control;
+    if (control) away.add(control);
     shown?.hide();
   };
 
   // Where the pointer rests on one control and the keyboard is on another, what moved last has the tooltip, if it has one.
   const rest = () => {
     clearTimeout(timer);
-    const wanted = (pointerLast ? [pointed, focused] : [focused, pointed]).find((each) => each !== null && each !== away && textsOf(each) !== null) ?? null;
+    const wanted = (pointerLast ? [pointed, focused] : [focused, pointed]).find((each) => each !== null && !away.has(each) && textsOf(each) !== null) ?? null;
     if (wanted === (shown?.control ?? null)) return;
     timer = setTimeout(() => {
       shown?.hide();
@@ -136,7 +136,7 @@ export function showTips(root) {
     if (next === pointed) return;
     pointed = next;
     pointerLast = true;
-    if (next === away) away = null;
+    if (next) away.delete(next);
     rest();
   }, heard);
   page.addEventListener('pointerout', (event) => {
@@ -148,8 +148,10 @@ export function showTips(root) {
   page.addEventListener('focusin', (event) => {
     // The browser knows whether the keyboard brought it, also from outside the page. A press's focus opens none.
     focused = event.target instanceof Element && event.target.matches(':focus-visible') ? controlOf(event.target) : null;
-    if (focused) pointerLast = false;
-    if (focused === away) away = null;
+    if (focused) {
+      pointerLast = false;
+      away.delete(focused);
+    }
     rest();
   }, heard);
   page.addEventListener('focusout', () => {
@@ -161,6 +163,8 @@ export function showTips(root) {
   // What takes an open tooltip away also stops one that is on its way.
   const stop = () => clearTimeout(timer);
   page.addEventListener('scroll', stop, heard);
+  // A menu or a card that closes takes its controls along, and leaves them in the page.
+  for (const closing of ['toggle', 'close']) page.addEventListener(closing, () => { if (shown && !shown.control.checkVisibility()) putAway(shown.control); }, heard);
   for (const change of ['resize', 'blur']) page.defaultView?.addEventListener(change, stop, { signal: ending.signal });
   page.addEventListener('keydown', (event) => {
     // The press of a button that is off never becomes a click.

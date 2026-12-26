@@ -217,6 +217,92 @@ test('A press by a key puts it away too', async () => {
   }
 });
 
+test('Put away, it does not come back by itself', async () => {
+  const { get, tip, over, comes, away } = await openTips();
+  for (const put of [() => click(get('back')), () => press('Escape')]) {
+    await away();
+    await over('back');
+    await comes();
+    await put();
+    equal(tip(), null);
+    // The pointer rests on it still. What is typed and pressed elsewhere does not bring it back.
+    get('cell').focus();
+    await press('5');
+    await press('Enter');
+    get('words').focus();
+    await wait(400);
+    equal(tip(), null);
+  }
+});
+
+test('It never stands for a row that is not seen', async () => {
+  const { get, tip, over, comes, goes, putMenuOn } = await openTips();
+  putMenuOn(get('opens'), get('menu'));
+  // By the pointer, which rests where the row was.
+  await click(get('opens'));
+  await over('row-off');
+  await wait(100);
+  await press('Escape');
+  for (let at = 0; at < 20; at++) {
+    await wait(20);
+    equal(tip(), null);
+  }
+  for (const time of [100, 0]) {
+    get('opens').focus();
+    await press('ArrowUp');
+    await press('End');                      // the row that is off
+    if (time) await wait(time); else await comes();
+    await press('Tab');
+    equal(get('menu').matches(':popover-open'), false);
+    await wait(60);
+    equal([time, tip()], [time, null]);
+    await wait(400);
+    equal([time, tip()], [time, null]);
+  }
+  await goes();
+});
+
+test('A description it has already stays beside it', async () => {
+  const { get, over, comes, away, goes } = await openTips();
+  get('words').firstChild.before(Object.assign(get('words').ownerDocument.createElement('i'), { id: 'more' }));
+  get('pane').setAttribute('aria-describedby', 'more');
+  await over('pane');
+  await comes();
+  equal([get('pane').getAttribute('aria-describedby').split(' ')[0], get('pane').getAttribute('aria-describedby').split(' ').length], ['more', 2]);
+  await away();
+  await goes();
+  equal(get('pane').getAttribute('aria-describedby'), 'more');
+});
+
+test('A scroll takes it, open or on its way', async () => {
+  const { page, get, tip, over, comes, away } = await openTips();
+  const long = Object.assign(page.document.createElement('div'), { innerHTML: '<p style="height: 900px"></p>' });
+  long.style.cssText = 'position: absolute; top: 450px; height: 50px; width: 50px; overflow: auto';
+  page.document.body.append(long);
+  await over('back');
+  await comes();
+  long.scrollTop = 20;
+  await until(() => tip() === null);
+  await away();
+  await over('back');
+  await wait(100);
+  long.scrollTop = 40;
+  await wait(400);
+  equal([tip(), get('back').isConnected], [null, true]);
+});
+
+test('In a dialog it is part of the dialog', async () => {
+  const { page, get, tip, over, comes } = await openTips();
+  const card = page.document.createElement('dialog');
+  get('off').style.position = 'static';
+  card.append(get('off'));
+  page.document.body.append(card);
+  card.showModal();
+  await over('off');
+  await comes();
+  equal(card.contains(tip()), true);
+});
+
 test('One on its way is stopped by a new size', async () => {
   const { page, tip, over } = await openTips();
   await over('back');
