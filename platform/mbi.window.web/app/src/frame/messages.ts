@@ -5,7 +5,7 @@ import type { Shape } from '../lucide';
 export interface FrameToWindow {
   press: { button: number; confirmed: boolean };
   open: { project: string; page: string; tab: string };
-  drag: Record<string, never>;
+  drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
   setting: Record<string, never>;
 }
 
@@ -62,6 +62,15 @@ interface FramePage {
   } | null;
 }
 
+// How far an edge is dragged; null where it cannot move.
+export type Limits = { least: number; most: number } | null;
+
+// A width of 0 is a region that is not there.
+export interface Widths {
+  sidebar: { width: number; over: boolean; edge: Limits };
+  pane: { width: number; left: boolean; expanded: boolean; edge: Limits };
+}
+
 export interface FrameToPage {
   frame: {
     open: { project: string; page: string; tab: string | null } | null;
@@ -83,6 +92,6 @@ export interface FrameToPage {
     sidebar: FrameButton;
     sidePane: FrameButton | null;
   };
-  widths: Record<string, never>;
+  widths: Widths;
   settings: Record<string, never>;
 }
