@@ -80,7 +80,10 @@ namespace mbi.window.web
                     written.Append('\\').Append(c);
                 else if (char.IsSurrogatePair(text, i))
                     written.Append(c).Append(text[++i]);
-                else if (c < ' ' || char.IsSurrogate(c))
+                else if (char.IsSurrogate(c))
+                    // Half an emoji, as Excel's LEFT can leave: WebView2 refuses the whole message for it, even escaped.
+                    written.Append('\ufffd');
+                else if (c < ' ')
                     written.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
                 else
                     written.Append(c);
