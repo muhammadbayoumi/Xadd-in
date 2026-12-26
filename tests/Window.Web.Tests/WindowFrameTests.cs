@@ -16,6 +16,7 @@ namespace Window.Web.Tests
 {
     public sealed class WindowFrameTests : IValidationScheduler, IProductPages
     {
+        private readonly WindowRegions regions = new(1100, true, KeptParts.Install, _ => { });
         private readonly SampleProject project;
         private readonly IProductPages pages;
         private readonly Queue<Action> later = new();
@@ -56,9 +57,51 @@ namespace Window.Web.Tests
             Assert.NotEqual(project.Edits.Current.Fingerprint, early.Shown.Scene.Version);
         }
 
+        [Fact]
+        public void Regions_are_required() =>
+            Assert.Throws<ArgumentNullException>(() => new WindowFrame(sent.Add, later.Enqueue, null));
+
+        [Fact]
+        public void Only_visibility_changes_queue_a_frame()
+        {
+            using var frame = Start(false);
+            int widths = 0;
+            regions.Changed += () => widths++;
+            regions.Change(s => s.DragSidebar(300));
+            Assert.Equal(1, widths);
+            Assert.Empty(later);
+            regions.Resize(600);
+            Assert.Contains("Expand navigation", Run("frame"));
+            regions.Resize(1100);
+            Assert.Contains("Collapse navigation", Run("frame"));
+            regions.Change(s => s.OpenSidePane());
+            Assert.Contains("drawing", Run("frame", "drawing"));
+            regions.Change(s => s.CloseSidePane());
+            Assert.Contains("\"tab\":null", Run("frame"));
+        }
+
+        [Fact]
+        public void Losing_the_last_tab_closes_the_pane()
+        {
+            var groups = new[] { new PageGroup("group", "Group", PageGroupKind.Module,
+                new[] { new PageElement("element", "Element", new[] { new WindowPage("one", "One") }) }) };
+            Content = new WindowContent(groups, new[] { new SideTab("tab", "Tab") });
+            using var frame = new WindowFrame(sent.Add, later.Enqueue, regions);
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            frame.ShowPane(true);
+            later.Dequeue()();
+            Assert.True(regions.SidePaneOpen);
+            Content = new WindowContent(groups, new[] { new SideTab("tab", "Tab", inactive: InactiveReason.NotDecided) });
+            StatusChanged();
+            later.Dequeue()();
+            Assert.False(regions.SidePaneOpen);
+            Assert.Contains("\"sidePane\":null", sent.Last());
+            Assert.Contains("\"tab\":null", sent.Last());
+        }
+
         private WindowFrame Start(bool pane = true)
         {
-            var frame = new WindowFrame(text => { sent.Add(text); order.Add("frame"); }, later.Enqueue);
+            var frame = new WindowFrame(text => { sent.Add(text); order.Add("frame"); }, later.Enqueue, regions);
             frame.BodyShown += (source, id, body) =>
             {
                 order.Add(id);
@@ -194,6 +237,7 @@ namespace Window.Web.Tests
             var frame = Start();
             frame.Ready();
             frame.Dispose();
+            regions.Resize(600);
             Run();
             Edit(project, "Size", CellValue.Empty);
             Assert.Empty(later);
@@ -216,7 +260,7 @@ namespace Window.Web.Tests
             Content = new WindowContent(new[] { new PageGroup("group", "Group", PageGroupKind.Module,
                 new[] { new PageElement("element", "Element", new[] { page }) }) },
                 new[] { new SideTab("later", "Later", inactive: InactiveReason.NotDecided) });
-            using var frame = new WindowFrame(sent.Add, later.Enqueue);
+            using var frame = new WindowFrame(sent.Add, later.Enqueue, regions);
             frame.Add(new FrameProject(project, this, Array.Empty<string>()));
             Assert.False(frame.ShowTab("later"));
             later.Dequeue()();

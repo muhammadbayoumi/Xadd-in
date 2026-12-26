@@ -12,12 +12,14 @@ namespace mbi.window.web
     {
         private int last;
         private static readonly FramePlaces Empty = new FramePlaces();
-        private readonly ButtonSlot back, forward;
+        private readonly ButtonSlot back, forward, sidebar, sidePane;
 
-        internal FrameText() : this(new NavigationHistory(), () => { }) { }
+        internal FrameText() : this(new NavigationHistory(), () => { }, () => { }, () => { }) { }
 
-        internal FrameText(NavigationHistory history, Action show)
+        internal FrameText(NavigationHistory history, Action show, Action toggleSidebar, Action togglePane)
         {
+            sidebar = new ButtonSlot(ButtonScope.Fixed, WindowButtons.SidebarToggleId, "panel-left", toggleSidebar);
+            sidePane = new ButtonSlot(ButtonScope.Fixed, WindowButtons.SidePaneToggleId, "panel-right", togglePane);
             back = new ButtonSlot(ButtonScope.Fixed, NavigationButtons.BackId, "chevron-left",
                 new ButtonAction(() => { history.Back(); show(); }, () => history.CanGoBack, () => "No page before this one"));
             forward = new ButtonSlot(ButtonScope.Fixed, NavigationButtons.ForwardId, "chevron-right",
@@ -30,7 +32,7 @@ namespace mbi.window.web
         internal ButtonSlot Place(int press) => places.TryGetValue(press, out var slot) ? slot : null;
 
         internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body,
-            FramePlaces window = null)
+            FramePlaces window = null, bool sidebarOpen = true)
         {
             var content = open?.Pages.Content;
             var current = page == null ? null : content?.Page(page);
@@ -39,7 +41,7 @@ namespace mbi.window.web
             var buttons = new Buttons(this);
             window = window ?? Empty;
             string message = WebMessages.Message(WebMessages.Frame).Object("open", selection)
-                .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key)))))
+                .Add("projects", projects.Select(p => Project(p).Add("menu", buttons.Groups(window.Menu(p.Project.Key), project: true))))
                 .Object("page", current == null ? null : buttons.Page(current, body))
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
                     .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
@@ -48,6 +50,9 @@ namespace mbi.window.web
                 .Add("forward", buttons.WriteButton(forward, "Forward", () => forward))
                 .Add("top", buttons.Rows(window.Top()))
                 .Object("account", buttons.Account(window.Account()))
+                .Add("sidebar", buttons.WriteButton(sidebar, sidebarOpen ? "Collapse navigation" : "Expand navigation", () => sidebar))
+                .Object("sidePane", content?.Tabs.Any(t => t.IsActive) == true
+                    ? buttons.WriteButton(sidePane, "Side pane", () => sidePane) : null)
                 .ToString();
             presses = buttons.Presses;
             places = buttons.Places;
@@ -109,7 +114,7 @@ namespace mbi.window.web
             private JsonText Button(PageAction action) => action?.Action == null ? null :
                 WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
 
-            internal IEnumerable<JsonText> Rows(IEnumerable<FrameButton> rows)
+            internal IEnumerable<JsonText> Rows(IEnumerable<FrameButton> rows, bool project = false)
             {
                 foreach (var row in rows)
                 {
@@ -117,15 +122,16 @@ namespace mbi.window.web
                     if (slot.Action == null) continue;
                     var state = slot.State;
                     if (state == ButtonState.Hidden || state == ButtonState.LeftOut) continue;
-                    yield return WriteButton(slot, row.Label, () => slot, state);
+                    var button = WriteButton(slot, row.Label, () => slot, state);
+                    yield return project ? button.Add("from", row.From) : button;
                 }
             }
 
-            internal IEnumerable<JsonText> Groups(IEnumerable<IEnumerable<FrameButton>> menu)
+            internal IEnumerable<JsonText> Groups(IEnumerable<IEnumerable<FrameButton>> menu, bool project = false)
             {
                 foreach (var group in menu)
                 {
-                    var rows = Rows(group).ToList();
+                    var rows = Rows(group, project).ToList();
                     if (rows.Count != 0) yield return new JsonText().Add("buttons", rows);
                 }
             }
@@ -153,7 +159,8 @@ namespace mbi.window.web
                 return new JsonText().Add("id", slot.Id).Add("press", press).Add("label", label).Text("glyph", slot.Glyph)
                     .Add("emphasis", Word(slot.Emphasis)).Add("on", on).Text("why", why)
                     .Object("confirm", ask == null ? null : new JsonText().Add("title", ask.Title)
-                        .Text("text", ask.Message).Add("label", ask.Label));
+                        .Text("text", ask.Message).Add("label", ask.Label))
+                    .Text("key", slot.Shortcut == null ? null : ShortcutText.Of(slot.Shortcut));
             }
 
             private static string Word(Enum value) => value.ToString().ToLowerInvariant();

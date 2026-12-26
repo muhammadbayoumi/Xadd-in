@@ -92,12 +92,18 @@ namespace Window.Web.Tests
             Assert.Equal("4", root.Element("forward").Element("press").Value);
             Assert.False((bool)root.Element("back").Element("on"));
             Assert.Equal("No page before this one", root.Element("back").Element("why").Value);
+            Assert.All(root.Descendants("press"), press => Null(press.Parent.Element("key")));
+            Assert.Equal(5, (int)root.Element("sidebar").Element("press"));
+            Assert.Equal(6, (int)root.Element("sidePane").Element("press"));
             string path = Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/frame.data.js");
             string sample = "export const frame = " + message.Replace(project.Key, "project-1") + ";\n";
-            FrameButton Job(string id, string label, string glyph = null) =>
-                new(new ButtonSlot(ButtonScope.Fixed, id, glyph, () => { }), label);
-            var top = new[] { Job(WindowButtons.NewId, "New", "plus"), Job("open", "Open") };
-            var menu = new[] { new[] { Job("save", "Save") }, new[] { Job("close", "Close project") } };
+            FrameButton Job(string id, string label, string glyph = null, ButtonShortcut key = null, int from = 0) =>
+                new(new ButtonSlot(ButtonScope.Fixed, id, glyph, new ButtonAction(() => { }, shortcut: key)), label, from);
+            var top = new[] {
+                Job(WindowButtons.NewId, "New", "plus", new ButtonShortcut(ConsoleKey.N, ConsoleModifiers.Control)),
+                Job("open", "Open") };
+            var save = Job("save", "Save", key: new ButtonShortcut(ConsoleKey.S, ConsoleModifiers.Control), from: 760);
+            var menu = new[] { new[] { save }, new[] { Job("close", "Close project") } };
             var account = new FrameAccount("Sample user", "Premium", new[] {
                 new[] { Job(WindowButtons.SettingsId, "Settings") }, new[] { Job("logout", "Log out") } });
             var places = new FramePlaces(() => top, key => menu, () => account);
@@ -130,7 +136,8 @@ namespace Window.Web.Tests
         public void Nothing_open()
         {
             var root = Read(frame.Write(Array.Empty<FrameProject>(), null, null, null, null));
-            foreach (string key in new[] { "open", "page" }) Null(root.Element(key));
+            Assert.NotNull(root.Element("sidebar"));
+            foreach (string key in new[] { "open", "page", "sidePane" }) Null(root.Element(key));
             foreach (string key in new[] { "projects", "tabs", "status" }) Assert.Empty(root.Element(key).Elements());
             Assert.False((bool)root.Element("back").Element("on"));
             Assert.False((bool)root.Element("forward").Element("on"));
@@ -179,7 +186,7 @@ namespace Window.Web.Tests
             Assert.Same(slot, frame.Place(1));
             Show(new WindowPage("two", "Two"));
             Assert.Null(frame.Place(1));
-            Assert.Equal("4", Show(page).Element("page").Descendants("press").Single().Value);
+            Assert.Equal("5", Show(page).Element("page").Descendants("press").Single().Value);
         }
 
         [Fact]
