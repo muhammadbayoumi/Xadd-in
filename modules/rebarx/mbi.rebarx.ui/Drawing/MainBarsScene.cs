@@ -41,6 +41,10 @@ namespace mbi.rebarx.ui.drawing
         // for (RebarXSheet2.WidestMainBarsMm). This session's own.
         private const double WordsReachMm = 6, LapReachMm = 9.3, AfterLapMm = 1.5, BesideWordsMm = 6, AfterBarMm = 3.5;
 
+        // How far past WidestMainBarsMm the columns can go before the sheet is refused, mm: tried on 2,469 piles, the widest drawn was
+        // 5.9 past it and the least refused 6.1 (#2177).
+        private const double PastWidestMm = 6;
+
         // How far right of its line a column reaches in the main bars' box, whose edge is 3 mm further: s2:460 and s2:459.
         private const double BarEdgeMm = 1.2, LapEdgeMm = 7.2;
 
@@ -288,9 +292,9 @@ namespace mbi.rebarx.ui.drawing
                     Space(columns, down, mark, BesideWordsMm);
                 }
             }
-            // Closer together, clear of the frame's mark where there is room for that too.
-            foreach (double clearOf in new[] { mark, double.NaN })
-                if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, clearOf, AfterLapMm);
+            // Closer together; and over the frame's mark where the sheet would be refused for the room it takes.
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, mark, AfterLapMm);
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm + PastWidestMm) Space(columns, down, double.NaN, AfterLapMm);
             return columns;
         }
 
