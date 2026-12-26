@@ -38,6 +38,8 @@ namespace mbi.window.pages
 
         /// <summary>
         /// <see cref="Content"/> is another one, such as when a page comes or goes: the window draws its frame and navigation again.
+        /// It asks for the shown page's body once the change has ended, not inside this event: until <see cref="BodyChanged"/>
+        /// follows, the body may still be the one before the change.
         /// </summary>
         event Action ContentChanged;
 
@@ -62,8 +64,11 @@ namespace mbi.window.pages
 
         /// <summary>
         /// The body of the page or tab with this id is another one, such as a drawing after an edit. A typed cell raises it for the
-        /// pages it changes, and <see cref="StatusChanged"/> for the rest, never <see cref="ContentChanged"/>. The rows of a table are not a body's: the window follows those in
-        /// the project.
+        /// pages it changes, and <see cref="StatusChanged"/> for the rest, and <see cref="ContentChanged"/> only where a page comes or
+        /// goes. It is raised only for a page or tab that <see cref="Content"/> holds. The rows of a table are not a body's: the
+        /// window follows those in the project. A new <see cref="TablesBody"/> keeps the tables it shares with the old one, by the id
+        /// of their <see cref="TablePart.Schema"/>: the window gives such a table its new words, lists and marks, and leaves the cell
+        /// being typed as it is.
         /// </summary>
         event Action<string> BodyChanged;
 

@@ -256,6 +256,16 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void A_chosen_duct_renamed_in_its_letter_case_alone_stays_the_one_chosen()
+        {
+            FittingsOf().Choice.Choose("D-02");
+
+            Set(DuctX.Ducts, "D-02", "Mark", CellValue.FromText("d-02"));
+
+            Assert.Equal("d-02", FittingsOf().Choice.Chosen);
+        }
+
+        [Fact]
         public void A_page_that_goes_draws_the_whole_window_again_and_the_others_keep_their_selection()
         {
             WindowPage ducts = _pages.Content.Page(DuctX.DuctsPage);
@@ -265,6 +275,8 @@ namespace Window.Pages.Tests
 
             Assert.Contains("the whole window", _changed);
             Assert.Null(_pages.Content.Page(DuctX.LossesPage));
+            // Its body is not told of any more: a window that asked for it would be refused.
+            Assert.DoesNotContain(DuctX.LossesPage, _changed);
             Assert.Same(ducts, _pages.Content.Page(DuctX.DuctsPage));
             Assert.Equal("D-01", _pages.Content.Page(DuctX.DuctsPage).Selection.Current.Key);
         }
