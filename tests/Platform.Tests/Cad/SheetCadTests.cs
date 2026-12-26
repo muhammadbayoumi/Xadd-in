@@ -161,6 +161,21 @@ namespace Platform.Tests.Cad
             Assert.Equal(LineWeightType.W25, On(read, Bars, "bars").OfType<Hatch>().Single().LineWeight);
         }
 
+        [Fact]
+        public void The_default_table_style_has_valid_text_and_alignment_for_both_CAD_writers()
+        {
+            // ACadSharp's DXF reader does not restore the cell formats. Check the source fields of both writers.
+            var document = SheetCad.Build(Sample());
+            var table = Assert.Single(document.TableStyles);
+            foreach (var cell in new[] { table.TitleCellStyle, table.HeaderCellStyle, table.DataCellStyle })
+            {
+                Assert.Same(document.TextStyles[TextStyle.DefaultName], cell.TextStyle);
+                Assert.Equal(0.18, cell.TextHeight, 9);
+                Assert.Equal(TableStyle.CellAlignmentType.MiddleCenter, cell.CellAlignment);
+                Assert.Equal((int)cell.CellAlignment, cell.Alignment);
+            }
+        }
+
         [Theory]
         [MemberData(nameof(Formats))]
         public void Text_is_in_the_Segoe_UI_style_at_its_capital_height(string format)

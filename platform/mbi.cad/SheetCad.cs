@@ -180,6 +180,17 @@ namespace mbi.cad
                 this.coordinateSystem = string.IsNullOrWhiteSpace(coordinateSystem) ? null : coordinateSystem;
                 textStyle = new TextStyle(TextStyleName) { Filename = FontFile };
                 document.TextStyles.Add(textStyle);
+
+                // ACadSharp emits a default table style even on sheets without native tables.
+                // Supply the defaults AutoCAD AUDIT otherwise restores in all three row types.
+                var table = document.TableStyles.Single();
+                foreach (var cell in new[] { table.TitleCellStyle, table.HeaderCellStyle, table.DataCellStyle })
+                {
+                    cell.TextStyle = document.TextStyles[TextStyle.DefaultName];
+                    cell.TextHeight = 0.18;
+                    cell.CellAlignment = TableStyle.CellAlignmentType.MiddleCenter; // DXF
+                    cell.Alignment = (int)cell.CellAlignment;                       // DWG
+                }
             }
 
             public CadDocument Draw(Sheet sheet)
