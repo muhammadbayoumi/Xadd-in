@@ -161,6 +161,21 @@ namespace Platform.Tests.Cad
             Assert.Equal(LineWeightType.W25, On(read, Bars, "bars").OfType<Hatch>().Single().LineWeight);
         }
 
+        [Fact]
+        public void The_default_table_style_has_valid_text_and_alignment_for_both_CAD_writers()
+        {
+            // ACadSharp's DXF reader does not restore the cell formats. Check the source fields of both writers.
+            var document = SheetCad.Build(Sample());
+            var table = Assert.Single(document.TableStyles);
+            foreach (var cell in new[] { table.TitleCellStyle, table.HeaderCellStyle, table.DataCellStyle })
+            {
+                Assert.Same(document.TextStyles[TextStyle.DefaultName], cell.TextStyle);
+                Assert.Equal(0.18, cell.TextHeight, 9);
+                Assert.Equal(TableStyle.CellAlignmentType.MiddleCenter, cell.CellAlignment);
+                Assert.Equal((int)cell.CellAlignment, cell.Alignment);
+            }
+        }
+
         [Theory]
         [MemberData(nameof(Formats))]
         public void Text_is_in_the_Segoe_UI_style_at_its_capital_height(string format)
@@ -173,6 +188,8 @@ namespace Platform.Tests.Cad
             List<MText> texts = read.Entities.OfType<MText>().ToList();
             Assert.NotEmpty(texts);
             Assert.All(texts, t => Assert.Equal(SheetCad.TextStyleName, t.Style.Name));
+            // AutoCAD AUDIT changes an unset DWG spacing style to AtLeast, the value it reads from a DXF.
+            Assert.All(texts, t => Assert.Equal(LineSpacingStyleType.AtLeast, t.LineSpacingStyle));
 
             MText label = On(read, Dimensions, "dims").OfType<MText>().Single(t => t.Value.StartsWith("P1", StringComparison.Ordinal));
             Assert.Equal("P1\\PØ1000", label.Value);
@@ -298,8 +315,9 @@ namespace Platform.Tests.Cad
             }
         }
 
-        [Fact]
-        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own()
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own(string format)
         {
             // At 1:1,000,000,000 a millimetre of paper is a million metres, so an extension line's 6 DIP past the dimension
             // line, 1.6e6 m, would pass the scene's edge for a dimension 5e5 m inside it: the layout lays out nothing, on
@@ -310,10 +328,14 @@ namespace Platform.Tests.Cad
             var viewport = new Viewport("far", model, new PaperTransform(ModelPaper, 1e-6, 1, new Point2(9.9925e8, 0)));
             Assert.Empty(dimension.Parts(viewport.Transform.View));
 
-            DimensionAligned cad = SheetCad.Build(new Sheet(SheetSize.A3, new[] { viewport })).Entities.OfType<DimensionAligned>().Single();
+            var sheet = new Sheet(SheetSize.A3, new[] { viewport });
+            DimensionAligned cad = SheetCad.Build(sheet).Entities.OfType<DimensionAligned>().Single();
 
             Assert.Equal("500", cad.Text);
             Assert.False(cad.IsTextUserDefinedLocation);
+            var read = Assert.Single(RoundTrip(format, sheet).Entities.OfType<DimensionAligned>());
+            var text = Assert.Single(read.Block.Entities.OfType<MText>());
+            Assert.Equal(LineSpacingStyleType.AtLeast, text.LineSpacingStyle);
         }
 
         [Fact]
@@ -667,6 +689,39 @@ namespace Platform.Tests.Cad
             Assert.Equal(65, SheetCad.TransparencyPercent(Polygon.FillOpacity));
             Assert.Equal(0, SheetCad.TransparencyPercent(1));
             Assert.Equal(90, SheetCad.TransparencyPercent(0));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Roundoff_at_a_viewport_edge_keeps_anchored_annotations_but_not_those_outside(string format)
+        {
+            // The viewport runs from -5 to 5 m. Converting paper positions back to metres can miss an edge by one ulp (#1928).
+            const double edge = 5.000000000000001, outside = 5.0001;
+            Label Note(double x, string text) => new Label(default, new Point2(x, 0), text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+            Dimension Span(double x, string text) => new Dimension(default, new Point2(-x, 1), new Point2(x, 1), 0.5, text, 3.5, SizeUnit.Paper, null, Dimensions);
+            Marker Ring(double y) => new Marker(default, new Point2(0, y), MarkerKind.Ring, 2, SizeUnit.Paper, Bars);
+            Symbol North(double y) => new Symbol(default, SymbolKind.NorthArrow, new Point2(1, y), 40);
+            CadDocument read = RoundTrip(format, With(1, Note(-edge, "EDGE"), Note(-outside, "OUTSIDE"), Span(edge, "A"), Span(outside, "B"),
+                                                        Ring(edge), Ring(outside), North(-edge), North(-outside)));
+
+            Assert.Equal(new[] { "EDGE", "N" }, read.Entities.OfType<MText>().Select(t => t.Value).OrderBy(t => t, StringComparer.Ordinal));
+            Assert.Equal("A", Assert.Single(read.Entities.OfType<DimensionAligned>()).Text);
+            Assert.Equal(ModelPaper.MaxY, Assert.Single(read.Entities.OfType<Circle>()).Center.Y, 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void An_anchor_half_a_millimetre_outside_stays_out_at_a_large_world_origin(string format)
+        {
+            // Here the next representable world Y is 1 mm away on paper. Growing a world bound can round it up by that much.
+            var paper = new PaperTransform(new Bounds(40, 0, 240, 201), 128, 65536, new Point2(0, 9e8));
+            var outside = new Point2(0, 9e8 + 101 * Math.Pow(2, -23));
+            Assert.Equal(201.5, paper.ToPaper(outside).Y);
+            Label Note(Point2 point, string text) => new Label(default, point, text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+            var notes = new Primitive[] { Note(paper.WorldCentre, "IN"), Note(outside, "OUT") };
+            var scene = new Scene(default, new[] { new Layer("notes", Dimensions, notes, 0) }, paper.VerticalExaggeration, "far");
+            var sheet = new Sheet(SheetSize.A3, new[] { new Viewport("far", scene, paper) });
+            Assert.Equal("IN", Assert.Single(RoundTrip(format, sheet).Entities.OfType<MText>()).Value);
         }
 
         [Theory]

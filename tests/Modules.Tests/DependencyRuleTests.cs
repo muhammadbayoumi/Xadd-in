@@ -27,13 +27,16 @@ namespace Modules.Tests
     public class DependencyRuleTests
     {
         /// <summary>A referenced assembly, by the table's columns.</summary>
-        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, Core, Ui, AddIn, CadLibrary, CadAssembly, NotInTheTable }
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, ProjectCore, DrawingCore, Core, Ui, AddIn, CadLibrary, CadAssembly, NotInTheTable }
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
         /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library; the window core's
         /// column, which the platform and each module's ui may reference (H2, #588: the platform hosts the window's data,
-        /// #306 part 6, and a module's ui builds it); and RebarX's two,
+        /// #306 part 6, and a module's ui builds it); the project core's, held to the base library so that a project needs no
+        /// window and no dispatcher, and its column, which the platform and each module's ui may reference (#1956 task 1); the drawing core's, which takes
+        /// System.Drawing for its value types alone (Color, SizeF: its net8.0 build has no GDI+) and the project core for a row's name,
+        /// and its column, which the platform, the CAD assembly and each module's ui may reference (#1956 task 11); and RebarX's two,
         /// which take StationX's rows: its core, which its own guard (RebarX.Core.Tests' CoreRuleGuardTests) also holds to
         /// the base library, and its ui (plan #310, part R1). A module's Core and Ui are its own: no module references
         /// another's (<see cref="No_assembly_references_another_modules_assemblies"/>). The CAD assembly's row (#1106 T4a)
@@ -44,12 +47,14 @@ namespace Modules.Tests
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
             ["mbi.rebarx.core"] = new[] { Column.BaseLibrary },
-            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core, Column.CadAssembly },
+            ["mbi.rebarx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.Core, Column.CadAssembly },
             ["mbi.stationx.core"] = new[] { Column.BaseLibrary },
-            ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore },
-            ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.Core },
+            ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore, Column.ProjectCore, Column.DrawingCore },
+            ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.Core },
             ["mbi.window.core"] = new[] { Column.BaseLibrary },
-            ["mbi.cad"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.CadLibrary },
+            ["mbi.project.core"] = new[] { Column.BaseLibrary },
+            ["mbi.drawing.core"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.ProjectCore },
+            ["mbi.cad"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.DrawingCore, Column.CadLibrary },
         };
 
         public static IEnumerable<object[]> Assemblies() => Rows.Keys.Select(name => new object[] { name });
@@ -120,6 +125,8 @@ namespace Modules.Tests
             Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
             Assert.False(moduleOf.ContainsKey("mbi.platform"));
             Assert.False(moduleOf.ContainsKey("mbi.window.core"));
+            Assert.False(moduleOf.ContainsKey("mbi.project.core"));
+            Assert.False(moduleOf.ContainsKey("mbi.drawing.core"));
         }
 
         [Fact]
@@ -161,6 +168,10 @@ namespace Modules.Tests
         [InlineData("mbi.window.core", Column.WindowCore)]
         [InlineData("MBI.Window.Core", Column.WindowCore)]
         [InlineData("mbi.window.core.extra", Column.NotInTheTable)]
+        [InlineData("mbi.project.core", Column.ProjectCore)]
+        [InlineData("mbi.project.core.extra", Column.NotInTheTable)]
+        [InlineData("mbi.drawing.core", Column.DrawingCore)]
+        [InlineData("mbi.drawing.core.extra", Column.NotInTheTable)]
         [InlineData("mbi.stationx.core", Column.Core)]
         [InlineData("mbi.stationx.ui", Column.Ui)]
         [InlineData("mbi.rebarx.core", Column.Core)]
@@ -285,6 +296,8 @@ namespace Modules.Tests
         {
             if (Is(name, "mbi.platform")) return Column.Platform;
             if (Is(name, "mbi.window.core")) return Column.WindowCore;
+            if (Is(name, "mbi.project.core")) return Column.ProjectCore;
+            if (Is(name, "mbi.drawing.core")) return Column.DrawingCore;
             if (Is(name, "mbi.stationx.core") || Is(name, "mbi.rebarx.core")) return Column.Core;
             if (Is(name, "mbi.stationx.ui") || Is(name, "mbi.rebarx.ui")) return Column.Ui;
             if (Is(name, "mbiXaddin")) return Column.AddIn;

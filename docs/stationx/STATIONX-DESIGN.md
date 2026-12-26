@@ -331,7 +331,9 @@ members (CR-O10; MS 5.6).
 
 | Assembly | Project | References | Holds |
 |---|---|---|---|
-| `mbi.platform` | SDK-style, `net48`, C# 7.3 | BCL, `System.Windows.Forms`, `System.Drawing`, `Accessibility`; **no Office** | the module contract and runtime (2.2, 2.4, 2.6); the window shell, editing core, findings, drawing, theming contracts, placement, keyboard and threading helpers (section 3) |
+| `mbi.platform` | SDK-style, `net48`, C# 7.3 | BCL, `System.Windows.Forms`, `System.Drawing`, `Accessibility`, `mbi.project.core`, `mbi.drawing.core`; **no Office** | the module contract and runtime (2.2, 2.4, 2.6); the window shell, what paints a drawing, theming contracts, placement, keyboard and threading helpers (section 3) |
+| `mbi.project.core` | SDK-style, `net48;net8.0`, C# 7.3 | BCL only | the editing core and the findings, moved out of `mbi.platform` with their namespaces unchanged, so that a project needs no window (#1956, task 1) |
+| `mbi.drawing.core` | SDK-style, `net48;net8.0`, C# 7.3 | BCL, `mbi.project.core`, and `System.Drawing` for its value types only | the drawings' shapes, sheet, picking and PDF writer, moved out of `mbi.platform` with their namespaces unchanged; what paints stays there (#1956, task 11) |
 | `mbi.stationx.core` | SDK-style, `net48;net8.0`, C# 7.3 | BCL only | the engineering model, geometry, sections and templates, level comparison, StationX's table layout and its migrations, the reader, the checks, the availability graph, the LandXML reader (4.4) |
 | `mbi.stationx.ui` | SDK-style, `net48`, C# 7.3 | `mbi.platform`, `mbi.stationx.core` | `StationXModule : IModule`; the window content; mapping the core's layout to the shell's table schemas and its issues to findings; scene building; the result-sheet writer |
 | `mbiXaddin` (exists) | legacy VSTO csproj, `net48` | all three as Copy Local `ProjectReference`s, each listed because references are not transitive in .NET Framework (`facts-ui-build.md` 5.4) | the host; under `mbiXaddin/PlatformBridge/` only, the bridge and the Excel layer (2.4.2, 3.1) |
@@ -358,6 +360,10 @@ Dependency rules, enforced by G7 (reflection over the built assemblies) and G1c 
 | `mbi.stationx.ui` | yes | yes | no | yes | yes | | no |
 | `mbi.platform` | yes | yes | no | | no | no | no |
 | `mbiXaddin` | yes | yes | yes | under `PlatformBridge/` only | packaging; under `PlatformBridge/` only | packaging only; no type named | |
+
+`mbi.project.core` may reference the BCL only. `mbi.platform` and each module's `ui` may reference it, and `mbiXaddin`
+under `PlatformBridge/` only, as `mbi.platform` (#1956, task 1). `mbi.drawing.core` may reference the BCL, `System.Drawing` and
+`mbi.project.core`; `mbi.platform`, `mbi.cad` and each module's `ui` may reference it (#1956, task 11).
 
 #### 2.3.2 How they ship (question R16)
 

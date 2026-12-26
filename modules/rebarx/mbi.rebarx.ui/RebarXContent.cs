@@ -165,6 +165,8 @@ namespace mbi.rebarx.ui
         // (ValidateAsync), run after each change once the host's debounce ends. Null where there is no service, or the context
         // gives no scheduler (tests, the gallery), and then nothing is checked.
         private readonly Validator _validator;
+        // The same findings on the window's thread, which every view reads (#1956 task 1); null where there is no validator.
+        private readonly WindowFindings _findings;
         // The Issues tab and its status item (#1438), where the tables are checked; null where they are not.
         private readonly RebarXIssuesTab _issues;
         // Each table view's connection to the service, disposed with its view or with the content.
@@ -265,15 +267,17 @@ namespace mbi.rebarx.ui
                 // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
                 // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
-                // The validator publishes through the window's dispatcher and records a failed run in the module's log, so
-                // a context without either has none.
+                // The findings reach the views through the window's dispatcher, and the validator records a failed run in the
+                // module's log, so a context without either has none.
                 IValidationScheduler scheduler = _context.ValidationScheduler();
                 if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
-                    _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
-                                               ShellContextValidation.Debounce);
+                {
+                    _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Log, ShellContextValidation.Debounce);
+                    _findings = new WindowFindings(_validator, _edits, _context.Dispatcher);
+                }
                 _typedWait = scheduler;
                 if (_validator != null)
-                    _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageHasNoType, _edits, NotRead);
+                    _issues = new RebarXIssuesTab(_context, _findings, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageHasNoType, _edits, NotRead);
                 if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
                 _drawing.Exporting = EndTypedRow;
             }
@@ -289,7 +293,7 @@ namespace mbi.rebarx.ui
         /// The findings every view of RebarX reads (#870 parts 4-6; design-shell 6.2): the validator's; null where nothing is
         /// checked (<see cref="_validator"/>).
         /// </summary>
-        internal IFindingsView Findings => _validator;
+        internal IFindingsView Findings => _findings;
 
         /// <summary>
         /// Goes to the cell an entity names, for an Issues row (#1438): Cage first shows the type of a zone row of a type it
@@ -590,6 +594,7 @@ namespace mbi.rebarx.ui
             _leaving?.Dispose();
             // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
             _issues?.Dispose();
+            _findings?.Dispose();
             _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
@@ -994,7 +999,7 @@ namespace mbi.rebarx.ui
             if (_validator != null)
             {
                 view.LeavesRowsToFindings = schema != RebarXTables.Settings;
-                view.Follow(_validator);
+                view.Follow(_findings);
             }
             if (read.Found)
             {

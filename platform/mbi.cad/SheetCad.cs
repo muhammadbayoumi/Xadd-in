@@ -180,6 +180,17 @@ namespace mbi.cad
                 this.coordinateSystem = string.IsNullOrWhiteSpace(coordinateSystem) ? null : coordinateSystem;
                 textStyle = new TextStyle(TextStyleName) { Filename = FontFile };
                 document.TextStyles.Add(textStyle);
+
+                // ACadSharp emits a default table style even on sheets without native tables.
+                // Supply the defaults AutoCAD AUDIT otherwise restores in all three row types.
+                var table = document.TableStyles.Single();
+                foreach (var cell in new[] { table.TitleCellStyle, table.HeaderCellStyle, table.DataCellStyle })
+                {
+                    cell.TextStyle = document.TextStyles[TextStyle.DefaultName];
+                    cell.TextHeight = 0.18;
+                    cell.CellAlignment = TableStyle.CellAlignmentType.MiddleCenter; // DXF
+                    cell.Alignment = (int)cell.CellAlignment;                       // DWG
+                }
             }
 
             public CadDocument Draw(Sheet sheet)
@@ -200,10 +211,14 @@ namespace mbi.cad
                 {
                     PaperTransform paper = viewport.Transform;
                     Bounds window = paper.VisibleWorld(0);
+                    // Test anchors in paper mm. Near a distant world origin, rounding a grown world bound
+                    // can move it a whole millimetre on paper (#1928). Keep the exact window for geometry.
+                    const double anchorToleranceMm = 1e-7;
+                    Bounds anchors = paper.Paper.Inflate(anchorToleranceMm, anchorToleranceMm);
                     foreach (SceneLayer layer in viewport.Scene.Layers)
                     {
                         Layer cad = LayerOf(layer);
-                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window);
+                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window, anchors);
                     }
                 }
 
@@ -223,8 +238,10 @@ namespace mbi.cad
                 return cad;
             }
 
-            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window)
+            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window, Bounds anchors)
             {
+                bool OnPaper(Point2 anchor) => anchors.Contains(paper.ToPaper(anchor));
+
                 switch (primitive)
                 {
                     case Polyline line:
@@ -237,22 +254,22 @@ namespace mbi.cad
                         Area(area, layer, paper, window);
                         return;
                     case Label label:
-                        if (window.Contains(label.Anchor)) Text(label, layer, paper);
+                        if (OnPaper(label.Anchor)) Text(label, layer, paper);
                         return;
                     case Dimension dimension:
-                        if (window.Contains(dimension.From) && window.Contains(dimension.To)) Measure(dimension, layer, paper);
+                        if (OnPaper(dimension.From) && OnPaper(dimension.To)) Measure(dimension, layer, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (paper.VerticalExaggeration == 1 && window.Contains(arcDimension.Bounds))
                             ArcMeasure(arcDimension, layer, paper);
                         else
-                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window);
+                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window, anchors);
                         return;
                     case Marker marker:
-                        if (window.Contains(marker.Point)) Mark(marker, layer, paper);
+                        if (OnPaper(marker.Point)) Mark(marker, layer, paper);
                         return;
                     case Symbol symbol:
-                        if (window.Contains(symbol.Anchor)) Sign(symbol, layer, paper);
+                        if (OnPaper(symbol.Anchor)) Sign(symbol, layer, paper);
                         return;
                     default:
                         throw new InvalidOperationException("The CAD writer has no drawing for " + primitive.GetType().Name + ".");
@@ -376,6 +393,9 @@ namespace mbi.cad
                 Add(hatch, layer, null, LineKind.Solid);
             }
 
+            // ACadSharp's default (None) makes AutoCAD repair DWG text on AUDIT, including text inside dimension blocks.
+            private const LineSpacingStyleType TextSpacingStyle = LineSpacingStyleType.AtLeast;
+
             // A label: an MTEXT whose attachment point is the label's alignment, over a background mask for a halo.
             private void Text(Label label, Layer layer, PaperTransform paper) => Add(TextOf(label, paper), layer, label.Role, LineKind.Solid);
 
@@ -386,6 +406,7 @@ namespace mbi.cad
                 {
                     InsertPoint = XYZ(Up(paper.ToPaper(label.Anchor), LettersUp(label.Alignment) * height / Label.CapHeightPerEm, angle)),
                     Height = height,
+                    LineSpacingStyle = TextSpacingStyle,
                     LineSpacing = LineSpacing,
                     // MTEXT keeps its direction as the x axis's direction vector (DXF code 11).
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
@@ -542,6 +563,7 @@ namespace mbi.cad
                 if (parts.Count == 0)
                 {
                     cad.UpdateBlock();
+                    foreach (MText text in cad.Block.Entities.OfType<MText>()) text.LineSpacingStyle = TextSpacingStyle;
                     return;
                 }
 
@@ -628,6 +650,7 @@ namespace mbi.cad
                 {
                     InsertPoint = new XYZ(x, y + LettersUp(LabelAlignment.BottomCentre) * em, 0),
                     Height = em * Label.CapHeightPerEm,
+                    LineSpacingStyle = TextSpacingStyle,
                     AttachmentPoint = AttachmentPointType.BottomCenter,
                     Value = MTextValue(value),
                     Style = textStyle,

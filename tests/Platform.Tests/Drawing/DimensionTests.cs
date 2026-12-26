@@ -112,9 +112,9 @@ namespace Platform.Tests.Drawing
             // Sized in metres, the text's box joins the bounds, as a world-sized label's does: about the middle of the
             // line, (1, -1), 0.1 m to the em, a box 2 characters 0.15 m wide and one line 0.15 m tall reaches the diagonal, 0.335410197 m.
             // Placed away, the box lies about where the text is put, (1, 3), and the line's ends are still the bottom.
-            PrimitiveTests.AssertBounds(new Bounds(0, -1.335410197, 2, 0),
+            DrawingSamples.AssertBounds(new Bounds(0, -1.335410197, 2, 0),
                                        Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1 * Label.CapHeightPerEm, unit: SizeUnit.World).Bounds, 1e-9);
-            PrimitiveTests.AssertBounds(new Bounds(0, -1, 2, 3.335410197),
+            DrawingSamples.AssertBounds(new Bounds(0, -1, 2, 3.335410197),
                                        Make(P(0, 0), P(2, 0), offset: -1, text: "AB", size: 0.1 * Label.CapHeightPerEm, unit: SizeUnit.World, textAt: P(1, 3)).Bounds, 1e-9);
         }
 
@@ -356,17 +356,17 @@ namespace Platform.Tests.Drawing
             ViewTransform view = View();
             Scene scene = Scene(dimension);
 
-            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(-30, -20), 3, HitTestingTests.Box));
-            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -20), 3, HitTestingTests.Box));
+            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(-30, -20), 3, DrawingSamples.Box));
+            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -20), 3, DrawingSamples.Box));
 
             // 5 px above the line and past its own reach, 0.5 px, by more than the tolerance: the text's box alone holds
             // the point. The box stands on its anchor 2 px above the line (#1328 part a1) and is 17.5 px tall, so it reaches
             // from 2 px to 19.5 px above the line.
-            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -15), 3, HitTestingTests.Box));
+            Assert.Same(dimension, HitTesting.Pick(scene, view, new Point2(0, -15), 3, DrawingSamples.Box));
 
             // 15 px below the line, and about 13 px from the end of an extension line: past the tolerance.
-            Assert.Null(HitTesting.Pick(scene, view, new Point2(-30, -35), 3, HitTestingTests.Box));
-            Assert.Equal(0, HitTesting.Distance(dimension, view, new Point2(-30, -20), HitTestingTests.Box));
+            Assert.Null(HitTesting.Pick(scene, view, new Point2(-30, -35), 3, DrawingSamples.Box));
+            Assert.Equal(0, HitTesting.Distance(dimension, view, new Point2(-30, -20), DrawingSamples.Box));
         }
 
         [Fact]
@@ -413,7 +413,7 @@ namespace Platform.Tests.Drawing
             {
                 Assert.False(Inked(picture, 50, 50));
             }
-            Assert.Equal(double.PositiveInfinity, HitTesting.Distance(dimension, far, new Point2(0, -20), HitTestingTests.Box));
+            Assert.Equal(double.PositiveInfinity, HitTesting.Distance(dimension, far, new Point2(0, -20), DrawingSamples.Box));
 
             // A line an ulp or so long, after a huge offset, at the least scale: nothing, not a tick with no direction.
             Dimension hair = Make(P(5.57232282854849e-150, 0), P(7.928612624962455e-150, 1.898877200520926e-293), offset: 922551175.026658);

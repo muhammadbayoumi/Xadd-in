@@ -389,7 +389,7 @@ namespace mbi.gallery
             public void Focus() => _part.Focus();
         }
 
-        // The product's own words: EditService's refusal (platform/mbi.platform/Editing/EditService.cs:99). The warning is a
+        // The product's own words: EditService's refusal (platform/mbi.project.core/Editing/EditService.cs:99). The warning is a
         // fixture, marked so: ExcelTableCreation's ChoiceListsLeftOut has no sentence yet (#903 -7863016354, point 5).
         private static void ShowBanners(WindowPage page)
         {
