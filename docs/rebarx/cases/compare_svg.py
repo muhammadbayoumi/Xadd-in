@@ -5,7 +5,8 @@ usage: python -X utf8 docs/rebarx/cases/compare_svg.py [case ...]        no case
 Edge draws the SVG in the colours of the print and PyMuPDF draws the PDF, both in grey at 6 pixels a millimetre. A pixel
 differs when it is far darker or far lighter than everything around its place in the other picture, so the soft edges of the
 two programs do not count. A sheet's number is how many pixels differ in the worst of its squares of 10 mm; over LIMIT, the
-sheet differs. A fault that is in both pictures is not seen here.
+sheet differs. One wrong digit in the notes is too small for that, so the words of the two files are compared as well: a
+sheet differs when one of them holds a word that the other does not. A fault that is in both files is not seen here.
 
 Everything goes into a new folder, which stays and which the last line names: for each case its sheets' files and pictures
 (<sheet>.svg.png, <sheet>.pdf.png), and for a sheet that differs <sheet>.worst.png, its worst square with one square around
@@ -15,6 +16,7 @@ Exit code 0 when every sheet is alike, and 1 when one differs or when no sheet w
 Needs Windows with Edge, the .NET SDK, and openpyxl, PyMuPDF and Pillow. It opens no window.
 """
 import array
+import html
 import json
 import math
 import os
@@ -23,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import winreg
+from collections import Counter
 from pathlib import Path
 
 import pymupdf
@@ -35,7 +38,7 @@ SQUARE = 10 * SCALE
 FAR = 128           # of 255 greys: how much darker or lighter a pixel is than all those around its place to differ
 # Over the 22 sheets of the 21 cases the worst square held 7 (2026-12-26, Edge 159). Of the faults tried by hand in one
 # sheet, the smallest gave 14: a clip left out, or a "7." of 2.2 mm left out. The names of the title block's boxes, 1.7 mm
-# and light grey, are too faint for this check.
+# and light grey, are too faint for this check, and so is one other digit in the notes or the title block (at most 5).
 LIMIT = 10
 
 
@@ -85,6 +88,15 @@ def worst_square(a, b):
     return round(squares[at] * SQUARE * SQUARE), at % columns, at // columns
 
 
+def words_apart(sheet):
+    """The words only one of the two files holds, "" when none. Arabic is left out: the PDF holds it shaped and turned round."""
+    svg = re.findall(r"<text[^>]*>([^<]*)</text>", Path(sheet + ".svg").read_text(encoding="utf-8"))
+    with pymupdf.open(sheet + ".pdf") as doc:
+        texts = (html.unescape(" ".join(svg)), doc[0].get_text())
+    a, b = (Counter(w for w in text.split() if not re.search("[\u0600-\u06ff\ufb50-\ufeff]", w)) for text in texts)
+    return "".join("; only in the %s: %s" % (kind, " ".join(sorted(words))) for kind, words in (("SVG", a - b), ("PDF", b - a)) if words)
+
+
 def save_worst(a, b, column, row, path):
     box = (max(0, column - 1) * SQUARE, max(0, row - 1) * SQUARE,
            min(a.width, (column + 2) * SQUARE), min(a.height, (row + 2) * SQUARE))
@@ -96,7 +108,7 @@ def save_worst(a, b, column, row, path):
 
 
 def compare(browser, profile, sheet, colours):
-    """The sheet's number, or the words of its two sizes, and whether it differs. sheet is its path without an ending."""
+    """The sheet's number and the words apart, or its two sizes, and whether it differs. sheet is its path without an ending."""
     a = draw_svg(browser, profile, Path(sheet + ".svg"), colours)
     b = draw_pdf(Path(sheet + ".pdf"))
     if abs(a.width - b.width) > 1 or abs(a.height - b.height) > 1:
@@ -106,7 +118,8 @@ def compare(browser, profile, sheet, colours):
     count, column, row = worst_square(a, b)
     if count > LIMIT:
         save_worst(a, b, column, row, sheet + ".worst.png")
-    return str(count), count > LIMIT
+    words = words_apart(sheet)
+    return str(count) + words, count > LIMIT or words != ""
 
 
 def main():
