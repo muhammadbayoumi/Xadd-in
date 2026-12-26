@@ -633,7 +633,7 @@ def class_b(s, large):
     fy, factor = steel_of(s) or STEELS[""]
     strength = concrete(s)[0]
     needed = 1.3 * fy * factor / ((1.7 if large else 2.1) * min(math.sqrt(strength), 8.3))
-    return float(math.ceil(round(needed, 9)))
+    return float(math.ceil(needed - 1e-9))
 
 
 def lap_mm(s, role, bar):
@@ -1879,7 +1879,7 @@ def detailing(s, t, bottom, shaft, zones, blocked):
         # never over what a blank lap gives
         def need(z):
             d = z["bar"]
-            cb = min(z["pitch"] / 2, cover + d / 2)
+            cb = cover + max(x["bar"] for x in zones["spiral"]) - d / 2      # the largest sets the cage; the pitch is not read
             full = 1.3 * steel[0] * 1.3 * (0.8 if d < 20 else 1.0) * steel[1] / (1.1 * min(math.sqrt(strength), 8.3) * min(2.5, cb / d)) * d
             return min(max(300.0, full), raw_lap_mm(dict(s, lapSpiral=None), "spiral", d))
 
@@ -3636,11 +3636,12 @@ def detailing_cases():
     yield pile("turns-none", "D-05: no extra turns.", turns="None")
     yield pile("lap-under", "D-06: 37Ø of H12, 444, where 420 steel in f'c 30 needs 37.70Ø, 452.4.", laps=(60.0, 37.0, 48.0))
     yield pile("lap-over", "38Ø passes.", laps=(60.0, 38.0, 48.0))
-    yield pile("lap-tight-pitch", "D-06: at a pitch of 50 an H12 has cb/db 2.083, and needs 45.23Ø; 45Ø is short.", pitch=50.0, laps=(60.0, 45.0, 48.0))
-    yield pile("lap-tightest-pitch", "At a pitch of 40 the equation asks for 56.54Ø; the limit stays the 48Ø a blank gives.", pitch=40.0, laps=(60.0, 48.0, 48.0))
+    yield pile("lap-tight-pitch", "At a pitch of 50 too, 38Ø passes: the turns beside a lap run through.", pitch=50.0, laps=(60.0, 38.0, 48.0))
+    yield pile("lap-thin-cover", "D-06: 10 mm over an H12 is cb/db 1.333, and the limit stays the 48Ø a blank gives; D-07 names the cover.", cover=10.0, laps=(60.0, 47.0, 48.0))
+    yield pile("lap-thin-cover-blank", "The blank lap itself does not warn there.", cover=10.0, laps=(60.0, None, 48.0))
     yield pile("lap-large-bar", "D-06: an H20 takes the size factor 1.0: 47.12Ø; 47Ø is short.", spiral=20.0, laps=(60.0, 47.0, 48.0))
     yield pile("lap-k03", "K-03 names a lap of 240; D-06 is silent.", laps=(60.0, 20.0, 48.0))
-    yield pile("lap-unread", "A concrete grade RebarX cannot read judges no lap.", laps=(60.0, 40.0, 48.0), grade="strong")
+    yield pile("lap-unread", "A concrete grade RebarX cannot read judges no lap.", laps=(60.0, 30.0, 48.0), grade="strong")
     yield pile("cover-74", "D-07.", cover=74.0)
     yield pile("cover-75", "75 passes.", cover=75.0)
     yield pile("pitch-over", "D-08: 40 H16 in Ø1000 are 1.024 %; 257 is over 16 x 16.", diameter=1000.0, count=40, bar=16.0, pitch=257.0)

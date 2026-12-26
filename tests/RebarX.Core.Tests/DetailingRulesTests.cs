@@ -93,6 +93,17 @@ namespace RebarX.Core.Tests
             Assert.Empty(Detailing(Project(cage: double.NaN)));
         }
 
+        [Fact]
+        public void A_smaller_spiral_bar_has_the_cover_the_larger_one_leaves_it()
+        {
+            // Cover 75: the H50 is 100 to its centre and needs 58.9 diameters; the H40 is 75 + 50 - 20 = 105, and 47.1 is under the 48 typed.
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, cover: 75),
+                new[] { new PileTypeRow(0, "P1", 2000, null, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 40, 40) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 6000, 40, 250), new SpiralZoneRow(1, "P1", 6000, 12000, 50, 250) },
+                new RingZoneRow[0], new PileRow[0], new PileCapRow[0]);
+            Assert.Equal(new[] { PileTables.Settings + ".0.LapSpiral", PileTables.Spiral + ".1.Bar" }, CellsOf(Assert.Single(Detailing(project), i => i.RuleId == "D-06")));
+        }
+
         [Theory]
         // 1.3 x 1.3 x 0.8 x fy x grade factor / (1.1 x the root of f'c x 2.5): 420 x 1 in f'c 25 is 41.29 diameters; 500 x 1.15 in 25 is 56.54.
         [InlineData(null, "C25/30", 41.2, true)]

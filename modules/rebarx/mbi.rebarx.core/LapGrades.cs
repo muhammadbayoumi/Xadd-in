@@ -151,7 +151,11 @@ namespace mbi.rebarx.core
         /// concrete cast below it (Table 25.4.2.5; #2136), and no credit for steel across the bar.
         /// </summary>
         /// <param name="bar">The bar, mm.</param>
-        /// <param name="confined">The least of the cover to its centre and half its pitch, mm.</param>
+        /// <param name="confined">
+        /// The cover to its centre, mm. The equation also reads the spacing of the bars spliced beside each other (R25.5.2.1); the
+        /// turns beside a wound bar's lap mostly run through, so the pitch is not that spacing and is left out: a check that only
+        /// warns may miss a short lap, and never names a sound one.
+        /// </param>
         internal double WoundSpliceMm(double bar, double confined)
         {
             double size = bar < PilePreferences.LargeBarFrom ? 0.8 : 1;
