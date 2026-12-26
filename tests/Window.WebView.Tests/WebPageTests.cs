@@ -273,6 +273,20 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void Nothing_of_the_page_before_is_received_until_the_next_one_is_ready()
+        {
+            _page.Open();
+            _made[0].Send(Ready);
+            _made[0].End(PageRepair.LoadAgain);
+            _made[0].Send("{\"t\":\"picked\",\"v\":1,\"entity\":\"\"}");
+            _made[0].Send(Ready);
+            _made[0].Send("{\"t\":\"picked\",\"v\":1,\"entity\":\"\"}");
+            Pump();
+            Assert.Equal(new[] { "ready", "ready", "picked" }, _received);
+            Assert.Equal("The page sent \"picked\" before it was ready.", Assert.Single(_log.Infos));
+        }
+
+        [Fact]
         public void A_first_page_that_is_never_ready_is_given_up_too()
         {
             Page(50).Open();

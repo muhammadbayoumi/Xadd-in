@@ -167,6 +167,12 @@ namespace mbi.window.webview
                 return;
             }
 
+            if (!_ready && message.Name != WebMessages.Ready)
+            {
+                _log.Info("The page sent \"" + message.Name + "\" before it was ready.");
+                return;
+            }
+
             if (message.Name == WebMessages.Ready)
             {
                 _ready = true;
