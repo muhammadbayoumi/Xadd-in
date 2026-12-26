@@ -365,11 +365,10 @@ namespace mbi.rebarx.ui.results
         {
             var data = new IssueWords.Reader(issue);
             bool type = issue.RuleId == PileRules.UnknownType;
-            string table = issue.Cells[0].Table, field = type ? PileTables.Type : data.Text("field"), quoted = "'" + problem.Header + "'";
+            string table = issue.Cells[0].Table, field = type ? PileTables.Type : data.Text("field");
             bool key = problem.Kind == TableProblemKind.MissingKey, blank = key || problem.Kind == TableProblemKind.MissingValue;
             // "Key" is not a word the user types (#1897).
-            string cause = key ? problem.Header + " is empty" : problem.Message.TrimEnd('.');
-            if (cause.StartsWith(quoted, StringComparison.Ordinal)) cause = problem.Header + cause.Substring(quoted.Length);
+            string cause = key ? problem.Header + " is empty" : Cause(problem);
             string where = (blank ? "Type it in " : "Correct it in ") + RebarXTables.Words(table) + ".";
             detail = where;
             if (type) title = cause + ", so the " + (data.Has("pile") ? "pile" : "zone") + " is left out.";
@@ -396,6 +395,77 @@ namespace mbi.rebarx.ui.results
                 else if (!blank && line != null) detail = line;
             }
             return !data.Failed;
+        }
+
+        // The table's own words on a cell, its column's name with no quotes and no full stop.
+        private static string Cause(TableProblem problem)
+        {
+            string cause = problem.Message.TrimEnd('.'), quoted = "'" + problem.Header + "'";
+            return cause.StartsWith(quoted, StringComparison.Ordinal) ? problem.Header + cause.Substring(quoted.Length) : cause;
+        }
+
+        /// <summary>
+        /// A Settings cell that may be blank and holds no number (#1661), which RebarX reads as blank: what is wrong with it, what
+        /// is used, and why. False for a column that a blank does not leave to RebarX.
+        /// </summary>
+        /// <param name="problem">The table's own problem on the cell.</param>
+        /// <param name="field">The column, as the core names it.</param>
+        /// <param name="settings">The settings as read, whose grades give a blank lap.</param>
+        /// <param name="title">The cause and the effect.</param>
+        /// <param name="detail">Why, and where to put it right.</param>
+        internal static bool OfUnread(TableProblem problem, string field, PilePreferences settings, out string title, out string detail)
+        {
+            string effect, why = "It is what a blank cell takes.";
+            string Used(double value) => With(value, RebarXTables.Spec(PileTables.Settings, field).Unit) + " is used";
+            string Lap(BarRole role, double bar) => With(Math.Round(new LapGrades(settings.SteelGrade, settings.ConcreteGrade).LapInBars(role, bar), 2), "d");
+            switch (field)
+            {
+                case PileTables.LapLongitudinal:
+                case PileTables.LapSpiral:
+                    BarRole role = field == PileTables.LapSpiral ? BarRole.Spiral : BarRole.Longitudinal;
+                    string small = Lap(role, PilePreferences.LargeBarFrom - 1), large = Lap(role, PilePreferences.LargeBarFrom);
+                    effect = NoneOf(field) + " is used";
+                    why = "A blank cell takes " + (small == large ? small : small + " to 19 mm, " + large + " from 20 mm") + ".";
+                    break;
+                // Not the code's (RebarXSettings.LapSource), so its number is given.
+                case PileTables.LapRing: effect = Lap(BarRole.Ring, PilePreferences.LargeBarFrom) + " is used"; break;
+                // An error alone: text has the column's own warning. It is read as 0, and not as a blank.
+                case PileTables.Projection:
+                    effect = "no projection (0 mm) is used";
+                    why = "Only an empty cell takes the development length.";
+                    break;
+                case PileTables.Embedment:
+                case PileTables.MaxAggregateSize:
+                case PileTables.MaxLiftedCageLength: effect = NoneOf(field) + " is used"; break;
+                // Nothing takes its place. Where a type takes it, the core tells of it.
+                case PileTables.Cover:
+                    effect = "it is not used";
+                    why = "No pile type takes it now; one with no " + RebarXTables.HeaderOf(PileTables.Settings, field) + " of its own would be left out.";
+                    break;
+                case PileTables.BottomCover:
+                    effect = "a pile type with none of its own takes " + With(PilePreferences.DefaultBottomCover, RebarXTables.Millimetres);
+                    break;
+                // Read only with Typed length, where the core tells of it.
+                case PileTables.BarsPastZoneChangeLength:
+                    effect = "it is not used";
+                    why = RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarsPastZoneChange) + " is not "
+                          + RebarXTables.ChoiceText(PileTables.Settings, PileTables.BarsPastZoneChange, (int)BarsPastZoneChange.TypedLength) + ".";
+                    break;
+                case PileTables.CslTubeDiameter: effect = Used(CslTubes.DefaultTubeDiameter); break;
+                case PileTables.CslAboveCutOff: effect = Used(CslTubes.DefaultAboveCutOff); break;
+                case PileTables.SpacerFewest: effect = Used(Spacers.DefaultFewestPerLevel); break;
+                case PileTables.SpacerSpacing: effect = Used(Spacers.DefaultLevelSpacing); break;
+                case PileTables.OverCasting: effect = Used(PileLevels.DefaultOverCasting); break;
+                case PileTables.PositionTolerance: effect = Used(PilePreferences.DefaultPositionTolerance); break;
+                case PileTables.VerticalityTolerance:
+                    effect = "1:" + Number(PilePreferences.DefaultVerticalityTolerance) + " is used"; break;
+                default:
+                    title = detail = null;
+                    return false;
+            }
+            title = Cause(problem) + "; " + effect + ".";
+            detail = why + " Correct it in " + RebarXTables.Words(PileTables.Settings) + ".";
+            return true;
         }
 
         private static string CountedFromPiles(IssueWords.Reader data)
