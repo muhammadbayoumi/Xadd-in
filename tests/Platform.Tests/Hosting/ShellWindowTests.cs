@@ -713,5 +713,29 @@ namespace Platform.Tests.Hosting
                 Assert.False(maximized);
             }
         }
+
+        [Fact]
+        public void A_window_restored_down_after_it_was_minimized_maximized_is_not_told_maximized()
+        {
+            const int maximize = 0xF030, minimize = 0xF020, restore = 0xF120;
+            using (var form = new Form { ShowInTaskbar = false })
+            {
+                form.Show();
+                bool AfterCommand(int command)
+                {
+                    SendMessage(form.Handle, 0x0112, new IntPtr(command), IntPtr.Zero); // WM_SYSCOMMAND, as the title bar's buttons send it
+                    Assert.True(NativeShellWindowApi.Instance.TryGetPlacement(form.Handle, out _, out bool maximized));
+                    return maximized;
+                }
+
+                Assert.True(AfterCommand(maximize));
+                Assert.True(AfterCommand(minimize)); // Remembered: it comes back maximized.
+                Assert.True(AfterCommand(restore));
+                Assert.False(AfterCommand(restore)); // Restored down: Windows leaves its flag set.
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
     }
 }
