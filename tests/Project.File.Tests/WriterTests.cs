@@ -318,7 +318,7 @@ namespace Project.File.Tests
         private static ResultSheetSet Sheets(string name = "DuctX Schedule", bool calculated = true)
         {
             var schedule = new ResultTable("DuctX_Schedule", new[] { new ResultColumn("Mark", ResultColumnKind.Text), new ResultColumn("Mass", ResultColumnKind.Number, "#,##0.0"), new ResultColumn("Count", ResultColumnKind.Number) },
-                calculated ? new[] { new[] { T("007"), N(1849.6), N(4) }, new[] { T("D2"), N(681.8), CellValue.Empty } } : new CellValue[0][], calculated ? new[] { T("Total"), N(2531.4), CellValue.Empty } : null);
+                calculated ? new[] { new[] { T("007"), N(1849.6), N(4) }, new[] { T("D2"), N(681.8), CellValue.Empty } } : new CellValue[0][], calculated ? new[] { T("Total"), N(2531.4000000000005), CellValue.Empty } : null);   // a sum has such a tail
             var sizes = new ResultTable("DuctX_Sizes", new[] { new ResultColumn("Size", ResultColumnKind.Text) }, new[] { new[] { T("=S1") } });
             return new ResultSheetSet(new ResultStamp("DuctX results", new DateTimeOffset(2026, 12, 26, 17, 0, 0, TimeSpan.FromHours(3)), "1.2.3", 1, "Ducts.xlsx", "Written by DuctX. Edits here are lost."),
                 new[] { new ResultSheet(name, new[] { new ResultBlock("Schedule", new[] { calculated ? "Masses in kg." : "Not calculated: D1 has no length." }, schedule), new ResultBlock("Sizes", null, sizes) },
