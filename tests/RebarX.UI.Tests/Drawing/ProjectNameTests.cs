@@ -14,6 +14,13 @@ namespace RebarX.UI.Tests.Drawing
         internal const string Short = "MIXED-USE DEVELOPMENT, PHASE 2, FOUNDATIONS";
         internal const string Case = "RebarX case studies (#1513): a mixed-use development with a long name, phase 2, foundations package";
         internal const string Long = "Mixed-use development of two residential towers, a hotel, a shopping centre and an underground car park, phase 2, enabling works, shoring and deep foundations package, plots 14 to 22";
+        /// <summary>A missing font leaves even an unbreakable name unchecked.</summary>
+        [Fact]
+        public void MissingFontDoesNotReportOverflow()
+        {
+            Assert.True(SheetBlockContent.ProjectNameFits(new string('W', 360), null));
+        }
+
         /// <summary>Use four cuts so the pile has its own sections sheet.</summary>
         [Theory]
         [InlineData(Short, 1)]

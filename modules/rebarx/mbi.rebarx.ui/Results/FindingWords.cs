@@ -87,6 +87,10 @@ namespace mbi.rebarx.ui.results
                     title = PastTitle(data.Text("type"), new[] { data.Text("role") }, data.Number("to"), data.Number("from"));
                     detail = ZoneDifference(data, data.Number("to"), data.Number("from"), data.Text("role"));
                     return true;
+                case PileRules.ProjectNameTooLong:
+                    title = "The project's name is too long for its block on the sheets.";
+                    detail = "It prints past the block's edges. Shorten it in Settings.";
+                    return true;
                 case PileRules.CageShorterThanDiameter:
                     title = data.Text("type") + "'s cage is " + Number(data.Number("cage")) + " mm long, shorter than the pile is wide, "
                             + Number(data.Number("diameter")) + " mm.";

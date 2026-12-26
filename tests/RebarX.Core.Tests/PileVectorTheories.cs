@@ -96,6 +96,7 @@ namespace RebarX.Core.Tests
             // #1936 adds one count per wound zone and eight comparisons per stretch (bounds and two turn ranges).
             var pinned = new Dictionary<string, int>(StringComparer.Ordinal)
             {
+                { "project-name-overflow", 4 },
                 { "workbook-spiral", 103 },
                 { "example-p1", 276 },
                 { "example-p1-one-lap", 276 },     // #1500: the study example as before #1494, #670's case
@@ -498,7 +499,7 @@ namespace RebarX.Core.Tests
             var caps = input["caps"] == null ? Enumerable.Empty<PileCapRow>()
                 : Rows(input, "caps").Select((c, i) => new PileCapRow(i, (string)c["cap"], (double)c["thickness"]));
             return new PileProject(preferences, types.ToList(), longitudinal.ToList(), spiral.ToList(), rings.ToList(), piles.ToList(),
-                                   caps.ToList());
+                                   caps.ToList(), projectNameFits: (bool?)input["projectNameFits"] ?? true);
         }
 
         /// <summary>A Settings number the model may leave out (#1488): NaN, a blank, when absent or null.</summary>

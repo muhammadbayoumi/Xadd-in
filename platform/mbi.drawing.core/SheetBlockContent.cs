@@ -107,6 +107,15 @@ namespace mbi.platform.drawing
         /// <summary>The project block's height: 22 mm, the example's.</summary>
         public static double ProjectHeightMm() => Band + 18;
 
+        private const double ProjectPitch = 1.33;
+
+        private static (double Em, string[] Lines, bool Fits) FitProjectName(string name, Func<string, double> widthAtOne)
+            => NameFit.Of(name, 144, 15, 4.2, 1.8 / Label.CapHeightPerEm, 3, ProjectPitch, widthAtOne);
+
+        /// <summary>Whether a name alone fits the project block. Without font measurements assume it fits.</summary>
+        public static bool ProjectNameFits(string name, Func<string, double> widthAtOne)
+            => widthAtOne == null || FitProjectName(name, widthAtOne).Fits;
+
         /// <summary>The project's block: three centred fields, or up to three fitted lines for the project name alone.</summary>
         /// <exception cref="ArgumentException">The box is empty or lower than <see cref="ProjectHeightMm"/>.</exception>
         public static IReadOnlyList<Primitive> Project(Bounds box, string englishName, string arabicName, string line,
@@ -117,14 +126,13 @@ namespace mbi.platform.drawing
             var primitives = new List<Primitive>();
             if (widthAtOne != null && string.IsNullOrWhiteSpace(arabicName) && string.IsNullOrWhiteSpace(line))
             {
-                const double pitch = 1.33;
-                var fit = NameFit.Of(englishName, 144, 15, 4.2, 1.8 / Label.CapHeightPerEm, 3, pitch, widthAtOne);
+                var fit = FitProjectName(englishName, widthAtOne);
                 int count = fit.Lines.Length;
                 if (count != 1 || fit.Em != 4.2)
                 {
-                    double first = top - 8 + (count - 2) * pitch * fit.Em / 2;
+                    double first = top - 8 + (count - 2) * ProjectPitch * fit.Em / 2;
                     for (int i = 0; i < count; i++)
-                        AddText(primitives, cx, first - i * pitch * fit.Em, fit.Lines[i], fit.Em, LabelAlignment.BottomCentre, SheetRoles.Text);
+                        AddText(primitives, cx, first - i * ProjectPitch * fit.Em, fit.Lines[i], fit.Em, LabelAlignment.BottomCentre, SheetRoles.Text);
                     return primitives.AsReadOnly();
                 }
             }

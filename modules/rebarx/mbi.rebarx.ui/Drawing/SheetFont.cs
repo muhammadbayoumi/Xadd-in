@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 
 namespace mbi.rebarx.ui.drawing
@@ -23,6 +24,13 @@ namespace mbi.rebarx.ui.drawing
                     return null;
                 }
             }
+        }
+
+        internal static bool ProjectNameFits(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return true;
+            var font = Read(out _);
+            return SheetBlockContent.ProjectNameFits(name, font == null ? null : Width(font));
         }
 
         internal static Func<string, double> Width(TrueTypeFont font) => text =>
