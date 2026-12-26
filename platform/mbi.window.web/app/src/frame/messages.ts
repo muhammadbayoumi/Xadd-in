@@ -1,14 +1,85 @@
+import type { Shape } from '../lucide';
+
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface FrameToWindow {
-  press: Record<string, never>;
-  open: Record<string, never>;
+  press: { button: number; confirmed: boolean };
+  open: { project: string; page: string; tab: string };
   drag: Record<string, never>;
   setting: Record<string, never>;
 }
 
+export interface FrameButton {
+  id: string;
+  press: number;
+  label: string;
+  glyph: string | null;
+  emphasis: 'secondary' | 'primary' | 'destructive';
+  on: boolean;
+  why: string | null;
+  confirm: { title: string; text: string | null; label: string } | null;
+}
+
+export interface FrameGroup {
+  buttons: FrameButton[];
+}
+
+export interface FrameAccount {
+  name: string;
+  plan: string | null;
+  letter: string;
+  menu: FrameGroup[];
+}
+
+export interface PageRow {
+  id: string;
+  title: string;
+  section: string | null;
+  count: string | null;
+}
+
+export interface FrameProject {
+  id: string;
+  title: string;
+  mark: Shape[];
+  elements: { group: string; id: string; title: string; pages: PageRow[] }[];
+  menu: FrameGroup[];
+}
+
+interface FramePage {
+  state: 'content' | 'empty' | 'loading';
+  main: FrameButton | null;
+  more: FrameButton[];
+  export: (FrameButton & { others: FrameButton[] }) | null;
+  banners: { id: string; text: string; kind: 'info' | 'warning' | 'stop'; actions: FrameButton[] }[];
+  start: {
+    title: string | null;
+    text: string | null;
+    notice: string | null;
+    actions: FrameButton[];
+    choice: (Pick<FrameButton, 'id' | 'label' | 'glyph' | 'emphasis'> & { items: FrameButton[] }) | null;
+  } | null;
+}
+
 export interface FrameToPage {
-  frame: Record<string, never>;
+  frame: {
+    open: { project: string; page: string; tab: string | null } | null;
+    projects: FrameProject[];
+    page: FramePage | null;
+    tabs: { id: string; title: string }[];
+    status: {
+      id: string;
+      text: string;
+      tone: 'neutral' | 'info' | 'warning' | 'error' | 'success';
+      opensPage: string | null;
+      opensTab: string | null;
+      action: FrameButton | null;
+    }[];
+    back: FrameButton;
+    forward: FrameButton;
+    top: FrameButton[];
+    account: FrameAccount | null;
+  };
   widths: Record<string, never>;
   settings: Record<string, never>;
 }

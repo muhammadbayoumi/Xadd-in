@@ -199,9 +199,16 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
         /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
-        /// zone's end, or head, the zone ends above that level. The cells are its spacing and its end, or its end alone.
+        /// zone's end, head, the zone ends above that level, or toe, its rings would stand lower than 75 above the toe, first then giving that level (#1561). The cells are its spacing and its end, or its end alone.
         /// </summary>
         public const string EmptyRingZone = "Z-05";
+
+        /// <summary>
+        /// Z-06, Info: the spiral and the rings end 75 mm above the pile's toe, higher than the cage, whose main bars go on to its end
+        /// (#1561). Data: type; gap, the cage's end above the toe, mm; last, the lowest level they may stand at; cage, its length; by, levels where the
+        /// piles' toes decide and cover where none is given; part, spiral, rings or both, those that moved. The cells are the shortest piles' Toe, or the bottom cover's, then the cage length.
+        /// </summary>
+        public const string TransverseAboveToe = "Z-06";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -416,6 +423,13 @@ namespace mbi.rebarx.core
         /// project may be entered by counts alone, and none is raised.
         /// </summary>
         public const string CountedAsTyped = "P-08";
+
+        /// <summary>
+        /// P-09, Warning, once for a type: some of its piles have no cut-off or no toe, so the schedule has no toe and no length
+        /// below the cage for it, and sheet 2 does not write them (data: type; count, the piles with a blank; piles, the type's;
+        /// cutOffs and toes, how many of each are blank). The cells are the blanks, pile by pile. Silent if the type has no levels.
+        /// </summary>
+        public const string MissingPileLevels = "P-09";
 
         /// <summary>
         /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can

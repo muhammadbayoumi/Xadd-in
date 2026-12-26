@@ -728,7 +728,8 @@ namespace mbi.rebarx.ui.drawing
             int before = callouts.Count;
             foreach (var zone in PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1))
             {
-                var bars = drawn.Select(b => (First: Math.Max(b.Bar.From, zone.From), Last: Math.Min(b.Bar.To, zone.To), b.X))
+                // A bar of the other size laps into the zone too, and the name is not its own.
+                var bars = drawn.Where(b => b.Bar.Bar == zone.Bar).Select(b => (First: Math.Max(b.Bar.From, zone.From), Last: Math.Min(b.Bar.To, zone.To), b.X))
                                 .Where(b => b.Last - b.First > Slack).ToArray();
                 if (bars.Length == 0) continue;
                 // As in #2070 cases A and C, look for a clear dot on the first drawn bar.

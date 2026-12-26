@@ -23,8 +23,8 @@ namespace RebarX.Core.Tests
         private static Input Capped(string a1, string a2, double embedment = 75, params PileCapRow[] caps)
         {
             var input = new Input { Preferences = Input.With(embedment: embedment) };
-            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5, cap: a1);
-            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5, cap: a2);
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.575, cap: a1);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.575, cap: a2);
             input.Caps.AddRange(caps);
             return input;
         }
@@ -279,8 +279,8 @@ namespace RebarX.Core.Tests
             // the 1e-6 mm tolerance of the first; the third of the second, not of the first, so it starts a kind of its own.
             var input = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1500), new PileCapRow(1, "PC2", 1500.0000006),
                                new PileCapRow(2, "PC3", 1500.0000012), new PileCapRow(3, "PC4", 1800));
-            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.5, cap: "PC3"));
-            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.5, cap: "PC4"));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.575, cap: "PC3"));
+            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.575, cap: "PC4"));
 
             PileSchedule schedule = input.Build();
 
@@ -299,8 +299,8 @@ namespace RebarX.Core.Tests
         {
             // A1 under PC1, 1800 mm; A2 and A3 under PC2, 1500 mm; A4 under no cap.
             var input = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1800), new PileCapRow(1, "PC2", 1500));
-            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.5, cap: "pc2"));
-            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.5));
+            input.Piles.Add(new PileRow(2, "A3", "P1", 1007.2, 2000.0, -2.5, -14.575, cap: "pc2"));
+            input.Piles.Add(new PileRow(3, "A4", "P1", 1010.8, 2000.0, -2.5, -14.575));
 
             PileSchedule schedule = input.Build();
 
@@ -340,8 +340,8 @@ namespace RebarX.Core.Tests
             input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, null));
             input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
             input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
-            input.Piles.Add(new PileRow(2, "B1", "P2", 1007.2, 2000.0, -2.5, -14.5, cap: "PC2"));
-            input.Piles.Add(new PileRow(3, "B2", "P9", 1010.8, 2000.0, -2.5, -14.5, cap: "PC1"));
+            input.Piles.Add(new PileRow(2, "B1", "P2", 1007.2, 2000.0, -2.5, -14.575, cap: "PC2"));
+            input.Piles.Add(new PileRow(3, "B2", "P9", 1010.8, 2000.0, -2.5, -14.575, cap: "PC1"));
 
             PileSchedule schedule = input.Build();
 

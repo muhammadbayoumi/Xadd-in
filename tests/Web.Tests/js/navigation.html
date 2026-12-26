@@ -1,0 +1,27 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/fade.css">
+<link rel="stylesheet" href="/source/controls/navigation.css">
+<link rel="stylesheet" href="/source/looks/navigation.css">
+<style>
+  body { margin: 0; font: 14px/20px "Segoe UI"; width: 320px; box-sizing: border-box; border-right: 1px solid; }
+  .button { transition: none !important; }
+</style>
+<nav class="navigation" aria-label="Sections">
+  <button class="nav-row" id="first"><svg></svg><span class="fade">New</span></button>
+  <button class="nav-row" id="second"><svg></svg><span class="fade">Browse</span></button>
+  <div class="nav-gap"></div>
+  <div class="nav-fold">
+    <button class="nav-row" id="fold" aria-expanded="true"><svg id="icon"></svg><span class="fade" dir="auto" id="title">Example</span><svg class="nav-chevron" id="arrow"></svg></button>
+    <button class="button" data-kind="icon" id="more" aria-label="More" aria-haspopup="menu"><svg></svg></button>
+  </div>
+  <div class="nav-fold">
+    <button class="nav-row" id="child" data-level="2" aria-expanded="true"><span class="fade">Items</span><svg class="nav-chevron"></svg></button>
+  </div>
+  <div class="nav-heading" id="heading"><span>Input</span></div>
+  <button class="nav-row" id="current" data-level="3" aria-current="page"><span class="fade">Types</span><span class="nav-count" id="count">12</span></button>
+  <button class="nav-row" id="off" aria-disabled="true" aria-description="Unavailable">Later</button>
+</nav>
+<button class="nav-foot" id="foot" aria-haspopup="menu"><span class="nav-letter" id="letter">S</span><span class="fade" id="name">A sample account with a very long display name <span class="nav-muted">· Plan</span></span><svg id="end"></svg></button>
