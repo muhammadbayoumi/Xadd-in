@@ -217,7 +217,19 @@ namespace mbi.window.webview
         private void BringBack(PageRepair repair)
         {
             _ready = false;
-            _log.Warning("A process of the page's browser ended: " + repair + ".");
+            try
+            {
+                Repair(repair);
+            }
+            finally
+            {
+                // Last: a log that throws must not keep the page from coming back.
+                _log.Warning("A process of the page's browser ended: " + repair + ".");
+            }
+        }
+
+        private void Repair(PageRepair repair)
+        {
             if (_starts >= Most)
             {
                 Drop();

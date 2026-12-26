@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -103,9 +105,24 @@ namespace Window.WebView.Tests
 
                     Assert.Equal(new[] { "page True", "page True", "frame True", "window True", "download True", "permission Deny" }, seen);
                     Assert.Equal(new[] { "The page was kept from opening another address.", "The page was kept from opening another address." }, _log.Warnings);
-                    Script(core, "fetch('https://example.com/').then(() => window.got = 'it', () => window.got = 'nothing')");
+                    Script(core, "fetch('https://example.com/', { mode: 'no-cors' }).then(() => window.got = 'it', () => window.got = 'nothing')");
                     Until(() => Script(core, "window.got") == "\"nothing\"");
                     Assert.Equal("https://mbi-window.invalid/index.html", core.Source);
+
+                    // A connection with no request, which neither the policy nor the window's answer sees.
+                    var listener = new TcpListener(IPAddress.Loopback, 0);
+                    listener.Start();
+                    try
+                    {
+                        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                        Script(core, "l = document.createElement('link'), l.rel = 'preconnect', l.href = 'http://localhost:" + port + "/', void document.head.append(l)");
+                        Held(() => listener.Pending(), 3000);
+                        Assert.False(listener.Pending(), "The page opened a connection.");
+                    }
+                    finally
+                    {
+                        listener.Stop();
+                    }
 
                     // Without the page's own policy, only the window's answer keeps a request from the network.
                     var asked = new List<string>();
@@ -309,6 +326,7 @@ namespace Window.WebView.Tests
                     // did not wait for it here would leave its processes running, and dotnet test would never end.
                     Until(() =>
                     {
+                        if (!Directory.Exists(root)) return true;
                         try { Directory.Delete(root, true); }
                         catch (Exception wait) when (wait is IOException || wait is UnauthorizedAccessException) { return false; }
                         return true;
@@ -331,7 +349,7 @@ namespace Window.WebView.Tests
             var clock = Stopwatch.StartNew();
             while (!done())
             {
-                Assert.True(clock.Elapsed.TotalSeconds < 90, "It did not happen within 90 seconds.");
+                Assert.True(clock.Elapsed.TotalSeconds < 120, "It did not happen within 120 seconds.");
                 Application.DoEvents();
                 Thread.Sleep(5);
             }

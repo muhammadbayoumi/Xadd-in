@@ -6,13 +6,18 @@ using Microsoft.Web.WebView2.Core;
 namespace mbi.window.webview
 {
     /// <summary>
-    /// WebView2 in this process: one environment and one data folder for all its windows. The program makes one, and disposes it
-    /// when it ends.
+    /// WebView2 in this process: one environment and one data folder for all its windows. Whoever makes one disposes it after
+    /// its last window has closed.
     /// </summary>
     public sealed class WebEngine : IDisposable
     {
         // The folders no window of this program uses again. Their files stay open until the program ends, so that nobody takes them.
         private static readonly List<BrowserFolder> Abandoned = new List<BrowserFolder>();
+
+        // No name is looked up and no connection goes around a proxy. The page's requests are answered by WebViewBrowser, but a
+        // preconnect link and WebRTC open connections without a request, and the page's policy stops neither. Every environment
+        // of one folder needs the same options.
+        private const string NoNetwork = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --webrtc-ip-handling-policy=disable_non_proxied_udp";
 
         private readonly string _dataRoot;
         private BrowserFolder _folder;
@@ -20,7 +25,8 @@ namespace mbi.window.webview
 
         /// <summary>
         /// An engine that keeps its data under <paramref name="dataRoot"/>: a folder on this computer for this kind of program
-        /// alone, since another program's browser does not share one. The user's work is never kept there.
+        /// alone. Each program takes a folder of its own in it, since two that share one can fail to open. The user's work is
+        /// never kept there.
         /// </summary>
         public WebEngine(string dataRoot)
         {
@@ -31,7 +37,7 @@ namespace mbi.window.webview
         internal Task<CoreWebView2Environment> EnvironmentAsync()
         {
             if (_folder == null) _folder = BrowserFolder.Take(_dataRoot);
-            return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path));
+            return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path, new CoreWebView2EnvironmentOptions(NoNetwork)));
         }
 
         /// <summary>

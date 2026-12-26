@@ -171,10 +171,11 @@ namespace mbi.window.webview
 
         private void Failed(CoreWebView2ProcessFailedKind kind, CoreWebView2ProcessFailedReason reason)
         {
-            _log.Warning("WebView2 reports " + kind + ", " + reason + ".");
             PageRepair repair = PageRepairs.After(kind);
             if (repair == PageRepair.NewBrowser) _engine.Forget(_environment);
             if (repair != PageRepair.None) Ended?.Invoke(repair);
+            // Last: a log that throws must not keep the page from coming back.
+            _log.Warning("WebView2 reports " + kind + ", " + reason + ".");
         }
     }
 }
