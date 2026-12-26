@@ -403,7 +403,8 @@ test('The page behind hears no key of the menu', async () => {
   putMenuOn(get('account'), get('menu'));
   await click(get('account'));
   const heard = [];
-  page.document.addEventListener('keydown', (event) => heard.push(event.key));
+  // Ctrl alone is a key of its own in some builds of Edge, and no key of the menu's.
+  page.document.addEventListener('keydown', (event) => { if (event.key !== 'Control') heard.push(event.key); });
   for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Enter', ' ', 'Ctrl+s']) await press(key);
   equal(heard, ['s']);
 });
