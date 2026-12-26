@@ -2034,6 +2034,11 @@ def schedule(case, suggest=True, rise=None):
             issues.append(issue("P-06", "Warning", type=mark, count=int(typed), piles=counted))
         if not counted and piles > 0 and case["piles"]:       # the piles are all of other types, or of none (#1962)
             issues.append(issue("P-08", "Info", type=mark, count=piles))
+        members = [p for p in case["piles"] if key(p["type"]) == key(mark)]
+        if any(p.get("cutOff") is not None or p.get("toe") is not None for p in members):
+            for p in members:
+                if p.get("cutOff") is None or p.get("toe") is None:
+                    issues.append(issue("P-09", "Warning", type=mark, pile=p["mark"].strip()))
         lengths_found = kinds(lengths.get(key(mark), []))     # P-07, from the shortest
         if len(lengths_found) > 1:
             issues.append(issue("P-07", "Warning", **kinds_data(mark, "lengths", "length", lengths_found)))
