@@ -183,7 +183,8 @@ namespace RebarX.UI.Tests.Drawing
             bool outside = ends != SpiralEndTurns.None;
             Assert.Contains(words, l => l.Entity.Key == bars[0].Mark && l.Text.EndsWith(outside ? "AT TOP & JOINT" : "AT JOINT", StringComparison.Ordinal));
             Assert.Contains(words, l => l.Entity.Key == bars[1].Mark && l.Text.EndsWith(outside ? "AT JOINT & TOE" : "AT JOINT", StringComparison.Ordinal));
-            Assert.EndsWith("+1.5 TURNS AT JOINT", DetailText(type, 0));
+            Assert.EndsWith(outside ? "+1.5 TURNS AT JOINT & TOE" : "+1.5 TURNS AT JOINT", DetailText(type, 0));
+            if (outside) Assert.Contains("+1.5 TURNS AT TOP & JOINT", DetailText(type, 0));
         }
 
         // Read through a wrapped line break, keeping the printed count with its location.
@@ -219,7 +220,7 @@ namespace RebarX.UI.Tests.Drawing
             var middle = SpiralWinding.Of(type, bars[2]);
             Assert.All(middle.Take(3).Concat(middle.Skip(middle.Count - 3)), h => Assert.Equal(24, h.To - h.From, 6));
             Assert.Null(SpiralWinding.Within(type, bars[2], bars[2].From + 500, bars[2].To - 500));
-            Assert.EndsWith("+1.5 TURNS AT EACH JOINT", DetailText(type, 1));
+            Assert.EndsWith("(05, 06, 09, 10) \u00B7 +1.5 TURNS AT JOINT (07, 08) \u00B7 +1.5 TURNS AT BOTH JOINTS", DetailText(type, 1));
         }
 
         [Theory]
