@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
@@ -155,18 +156,132 @@ namespace mbi.Tests.Web
             await browser.InitializeAsync();
             Task run = browser.Run("broken.js", "It waits for ever");
             await Task.Delay(500);
-            int id = browser.Process.Id;
-            string profile = browser.Profile;
+            Process[] parts;
+            try
+            {
+                // A run beside this one removes old folders, and this one is in use: it stays whole, whatever its age.
+                Directory.SetCreationTimeUtc(browser.Profile, DateTime.UtcNow.AddDays(-1));
+                Browser.RemoveOldProfiles();
+                Assert.True(File.Exists(Path.Combine(browser.Profile, "DevToolsActivePort")));
+                parts = await PartsOf(browser);
+            }
+            finally
+            {
+                await browser.DisposeAsync();
+            }
+
+            // Edge itself, and one part at least that is not it.
+            Assert.InRange(parts.Length, 2, 100);
+
+            InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal("Edge has ended.", error.Message);
+            // On a busy computer Windows was seen to take 38 seconds for the last of them (#2049).
+            Assert.All(parts, part => Assert.True(part.WaitForExit(60000)));
+
+            // Ended again, as xunit does after a Start that failed: with no second error, and after the folder's 10 seconds at most.
+            await browser.DisposeAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        }
+
+        [Fact]
+        public async Task A_folder_that_Windows_holds_fails_no_test()
+        {
+            var browser = new Browser();
+            await browser.InitializeAsync();
+            string held = Path.Combine(browser.Profile, "held");
+            using (new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None))
+                await browser.DisposeAsync();
+
+            Assert.True(File.Exists(held));
+            // Its owner's file stays and is free, so a later run finds the folder.
+            File.Open(browser.Profile + Browser.OwnerName, FileMode.Open, FileAccess.Write, FileShare.None).Dispose();
+        }
+
+        [Fact]
+        public void A_folder_goes_when_nobody_owns_it_any_more()
+        {
+            string Folder(string start) => Directory.CreateTempSubdirectory(start).FullName;
+            string left = Folder(Browser.ProfileName), used = Folder(Browser.ProfileName), held = Folder(Browser.ProfileName), foreign = Folder(Browser.ProfileName);
+            string[] all = { left, used, held, foreign };
+            File.WriteAllText(Path.Combine(used, "part"), "");
+            try
+            {
+                // Each is held before its owner's file is there: a run beside this one removes old folders too.
+                using (new FileStream(used + Browser.OwnerName, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (new FileStream(Path.Combine(held, "part"), FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    File.WriteAllText(held + Browser.OwnerName, "");
+                    File.WriteAllText(left + Browser.OwnerName, "");
+
+                    Browser.RemoveOldProfiles();
+
+                    Assert.Equal(new[] { false, true, true, true }, all.Select(Directory.Exists));
+                    Assert.Equal(new[] { false, true, true, false }, all.Select(folder => File.Exists(folder + Browser.OwnerName)));
+                    Assert.True(File.Exists(Path.Combine(used, "part")));
+                }
+            }
+            finally
+            {
+                foreach (string folder in all)
+                {
+                    if (Directory.Exists(folder))
+                        Directory.Delete(folder, true);
+                    File.Delete(folder + Browser.OwnerName);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(30)]
+        public async Task A_run_that_the_end_of_Edge_cuts_says_so(int wait)
+        {
+            var browser = new Browser();
+            await browser.InitializeAsync();
+            Task run = browser.Run("broken.js", "It waits for ever");
+            await Task.Delay(wait);
 
             await browser.DisposeAsync();
 
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal("Edge has ended.", error.Message);
-            Assert.Throws<ArgumentException>(() => Process.GetProcessById(id));
-            Assert.False(Directory.Exists(profile));
+        }
 
-            // Ended again, with its folder gone, as xunit does after a Start that failed: at once, and with no second error.
-            await browser.DisposeAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        [Fact]
+        public async Task A_send_that_the_end_of_Edge_cuts_says_so()
+        {
+            var browser = new Browser();
+            await browser.InitializeAsync();
+            // Long enough that Edge goes in the middle of one: the socket then cancels it. Windows can take over 20 seconds to end
+            // Edge on a busy computer.
+            var sent = new JsonObject { ["nothing"] = new string('x', 20000000) };
+            Task<JsonObject>[] sends = Enumerable.Range(0, 5).Select(_ => browser.Command("Browser.getVersion", sent.DeepClone().AsObject(), limit: TimeSpan.FromMinutes(2))).ToArray();
+            browser.Process.Kill();
+
+            // Edge can still have answered the first ones.
+            Exception[] errors = await Task.WhenAll(sends.Select(send => Record.ExceptionAsync(() => send)));
+            Assert.NotNull(errors.Last());
+            Assert.All(errors.Where(error => error != null), error => Assert.Equal("InvalidOperationException: Edge has ended.", error.GetType().Name + ": " + error.Message));
+            await browser.DisposeAsync();
+        }
+
+        // Edge and its parts, as it names them itself. A part that has just gone is left out.
+        private static async Task<Process[]> PartsOf(Browser browser)
+        {
+            var parts = new List<Process>();
+            foreach (JsonNode part in (await browser.Command("SystemInfo.getProcessInfo"))["processInfo"].AsArray())
+            {
+                try
+                {
+                    Process process = Process.GetProcessById((int)part["id"]);
+                    // Its handle is taken now, so what is asked later is this process and not another one with its number.
+                    _ = process.Handle;
+                    parts.Add(process);
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+                {
+                }
+            }
+            return parts.ToArray();
         }
 
         [Fact]
