@@ -498,6 +498,22 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
+        public void The_ring_lines_end_inside_the_details_box()
+        {
+            // At 1:20 the box, A / 20 + 20 mm, is narrower than two marks' lines with their A: the PDF cut the last digit of L.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1250, 40000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 32), new LongitudinalZoneRow(1, "P1", 20000, 40000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 10000, 12, 100), new SpiralZoneRow(1, "P1", 10000, 40000, 12, 150) });
+            Label[] lines = Lines(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"));
+            Assert.Equal(2, lines.Length);
+            double widest = lines.Max(l => DetailParts.Width(l.Text)), a = type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value);
+            Assert.True(widest > a / 20 + 20, "the lines fit the box the bars alone take");
+            Assert.True(widest <= SectionUnits.DetailsWidth(type, 20) + 1e-9, "a line passes the box");
+            // At 1:10 the bars are wider than the lines, and the box is as it was.
+            Near(a / 10 + 20, SectionUnits.DetailsWidth(type, 10));
+        }
+
+        [Fact]
         public void Two_ring_bar_sizes_take_a_detail_each()
         {
             PileTypeSchedule type = TwoRingBars();

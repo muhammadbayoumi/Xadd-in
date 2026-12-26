@@ -62,7 +62,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The details stand 6 mm right of their unit (s2:593); so do two columns of units on the sections sheet.</summary>
         internal const double DetailsGapMm = 6;
 
-        // The details' box: as wide as the largest A of a spiral or a ring at the scale and 20 mm (s2:606).
+        // The details' box: as wide as the largest A of a spiral or a ring at the scale and 20 mm (s2:606), or the widest ring line.
         private const double DetailsMore = 20;
 
         // The room a unit keeps above and below its details where they make it grow (#1373, the owner's answer 2): the
@@ -96,12 +96,12 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The details' box's width, mm of paper, at 1:<paramref name="ratio"/>: the largest A of the type's spiral and ring
-        /// bars at the scale, and 20 mm (s2:606).
+        /// bars at the scale, and 20 mm (s2:606); more where a line under a ring is wider, as the box's edge would cut it (#1976).
         /// </summary>
         internal static double DetailsWidth(PileTypeSchedule type, double ratio)
         {
             double largest = type.Bars.Where(b => b.Role != BarRole.Longitudinal && b.A.HasValue).Select(b => b.A.Value).DefaultIfEmpty(0).Max();
-            return largest / ratio + DetailsMore;
+            return Math.Max(largest / ratio + DetailsMore, DetailsScene.RingLinesWidth(type));
         }
 
         /// <summary>

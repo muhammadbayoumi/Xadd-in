@@ -60,7 +60,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>Spiral or ring.</summary>
         internal DetailKind Kind { get; }
 
-        /// <summary>The zone the detail draws.</summary>
+        /// <summary>A spiral's zone; for a ring, the first zone of its bar size a cut shows.</summary>
         internal PileZoneRow Zone { get; }
 
         /// <summary>The cut's level, mm down from the top of the cage.</summary>
@@ -335,6 +335,19 @@ namespace mbi.rebarx.ui.drawing
         // The ring drawn: the first of the widest.
         private static ScheduleBar Widest(List<ScheduleBar> rings) => rings.OrderByDescending(b => b.A.Value).First();
 
+        // Whether every ring of a detail has the same A, which its dimension then writes in place of the lines.
+        private static bool Alike(List<ScheduleBar> rings) => rings.All(b => b.A.Value == rings[0].A.Value);
+
+        // A mark's line under the ring.
+        private static string RingLine(PileTypeSchedule type, ScheduleBar mark, bool alike)
+            => BarLabels.Of(mark.Mark, mark.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(mark.Bar, type.ShapeReference)
+                                       + (alike ? "" : " \u00B7 A = " + Thousands(mark.A.Value)), mark.Length);
+
+        /// <summary>The widest line under the type's ring details, mm of paper (<see cref="DetailParts.Width"/>); 0 for a type with no ring.</summary>
+        internal static double RingLinesWidth(PileTypeSchedule type)
+            => type.Bars.Where(b => b.Role == BarRole.Ring && b.A.HasValue && b.B.HasValue).GroupBy(b => b.Bar).Select(g => g.ToList())
+                   .SelectMany(rings => rings.Select(b => DetailParts.Width(RingLine(type, b, Alike(rings))))).DefaultIfEmpty(0).Max();
+
         // s2:776: from the detail's top to 1.5 mm under the last mark's line, the widest ring at the scale.
         private static double RingHeight(List<ScheduleBar> rings, double ratio)
         {
@@ -365,8 +378,8 @@ namespace mbi.rebarx.ui.drawing
         {
             List<ScheduleBar> rings = Rings(type, item);
             ScheduleBar ring = Widest(rings);
-            bool alike = rings.All(x => x.A.Value == ring.A.Value);
-            double a = ring.A.Value, b = ring.B.Value, bar = ring.Bar;
+            bool alike = Alike(rings);
+            double a = ring.A.Value, b = ring.B.Value;
             double r = a / 2 / paper.Ratio;                                                 // mm of paper
             double cy = top - RingTop(ring, paper.Ratio) - r;
             Point2 centre = paper.P(r, cy);
@@ -401,9 +414,7 @@ namespace mbi.rebarx.ui.drawing
             double y = cy - r - RingLabelUnder(ring, paper.Ratio);
             foreach (ScheduleBar mark in rings)
             {
-                string words = BarLabels.Of(mark.Mark, mark.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar, type.ShapeReference)
-                                                       + (alike ? "" : " \u00B7 A = " + Thousands(mark.A.Value)), mark.Length);
-                texts.Add(new Label(new EntityRef(PileEntities.Bar, mark.Mark), paper.P(0, y), words, TextMm, SizeUnit.Paper,
+                texts.Add(new Label(new EntityRef(PileEntities.Bar, mark.Mark), paper.P(0, y), RingLine(type, mark, alike), TextMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 y -= RingLineMm;
             }
