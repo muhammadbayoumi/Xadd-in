@@ -180,7 +180,15 @@ def floor_mm(x, step=1):
 
 
 # The end the full stock bars start from (#1222, the FullStockBars option), set by schedule for its case.
-CUT = {"bottom": False}
+# "step" is the step of the cut lengths and "uncut" the longest lap that stopped a cut (#2190).
+CUT = {"bottom": False, "step": 1, "uncut": 0}
+
+
+def uncut_lap(a, b, stock, lap, first=None):
+    """The lap that stops the cut of a run from its top, mm; 0 where none does."""
+    CUT["uncut"] = 0
+    top_cut(a, b, stock, lap, first)
+    return CUT["uncut"]
 
 
 def stock_pieces(a, b, stock, lap, first=None):
@@ -219,7 +227,12 @@ def top_cut(a, b, stock, lap, first=None):
         cut, end = [], a + (stock if first is None else first)
         while first is not None or b - a > stock + TOL:
             cut.append((a, end))
-            a, first = end - lap(end), None
+            length = lap(end)
+            if floor_mm(stock - length, CUT["step"]) < CUT["step"]:       # as long as the stock bar: no next bar reaches further (#2190)
+                CUT["uncut"] = max(CUT["uncut"], length)
+                a = end
+                break
+            a, first = end - length, None
             end = a + stock
         return cut + [(a, b)]
     if first is not None:
@@ -287,7 +300,8 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
         others = [y for other, ys in laid if other != line for y in ys]
 
         def clears(length):
-            return all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
+            return uncut_lap(a, b, stock, lap, length) == 0 and \
+                all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
                        for x, own in tops(a, b, lap, length) for y, other in others)
 
         if plain and clears(None):
@@ -1164,6 +1178,14 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
                 cut = bundle_firsts([(i, *chains[i][j][:3], chains[i][j][4]) for i, j in at], stock, lap_of, stagger, step, joints=feet)
             for (i, j), first in zip(at, cut):
                 chains[i][j] = (*chains[i][j][:4], first)
+        # Parted at a joint, or its first bar short for the stagger, a run is cut from levels the check above did not see (#2190).
+        if lap_of.threes:
+            stopped = max((uncut_lap(-b, -a, stock, getattr(lap_of.on(d, a, b), "turned", lap_of.on(d, a, b)), first) if CUT["bottom"]
+                           else uncut_lap(a, b, stock, lap_of.on(d, a, b), first) for line in chains for a, b, d, _, first in line), default=0)
+            if stopped:
+                if uncut is not None:
+                    uncut.append(stopped)
+                return (None, None, None, []) if with_ends else (None, None)
         cages = full_length(cages, chains, s, zones, stock)
     groups = []
     for a, b, d, _, first in (run for line in chains for run in line):
@@ -1962,6 +1984,7 @@ def schedule(case, suggest=True, rise=None):
     case, issues = usable(case)
     s = case["preferences"]
     CUT["bottom"] = s.get("fullStockBars") == "FromBottom"
+    CUT["step"] = steps(s)[0]
     stock, minimum = s["stockLength"], s["minClearSpacing"]
     reference = s.get("barShapeReference") or "Bs8666Of2020"
     step, dim = steps(s)

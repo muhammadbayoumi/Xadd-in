@@ -873,13 +873,13 @@ namespace mbi.rebarx.core
 
             // The longitudinal bars' arrangement, where no Error stopped it: the bars are cut from it, S-01 finds its laps, and
             // where the bar size changes the rings read it.
-            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, through, projections);
+            Arrangement arrangement = type.ArrangementStopped ? null : LongitudinalRuns(type, entered, longZones, through, projections);
             // Cut from the bottom, the short bar on top can lap at the cut-off itself: the bars there are then closer than single
             // ones, and a blank projection is the longer length (HeadProjections). The laps stand where they are, counted from the foot.
             if (FromBottom && arrangement != null && double.IsNaN(_preferences.Projection) && LapsAtHead(arrangement))
             {
                 projections = HeadProjections(entered, inner, type.Cover, true);
-                arrangement = LongitudinalRuns(type, entered, through, projections);
+                arrangement = LongitudinalRuns(type, entered, longZones, through, projections);
             }
             if (!_suggest) _priced = arrangement;
             var layout = new CageLayout();
@@ -1788,7 +1788,14 @@ namespace mbi.rebarx.core
                 while (staggered || run.To - at > stock + Tol)
                 {
                     yield return new Piece(at, end, run.Bar);
-                    at = end - LapEnding(run.Bar, end);
+                    double next = LapEnding(run.Bar, end);
+                    if (!Cuts(next))
+                    {
+                        _uncut = Math.Max(_uncut, next);        // the rest is one piece, and the bars are left out
+                        at = end;
+                        break;
+                    }
+                    at = end - next;
                     end = at + stock;
                     staggered = false;
                 }
@@ -1984,7 +1991,8 @@ namespace mbi.rebarx.core
         /// bars added last stop at the end of the zone above, or run past it as far as
         /// <see cref="mbi.rebarx.core.BarsPastZoneChange"/> says (#1494: none by default). Added bars start at their zone's top
         /// or one lap above it. Matching a lower cage can extend them once its joints are known.
-        /// Lines marked in <paramref name="through"/>
+        /// The cages read <paramref name="laid"/>, the zones with the bars that run on through a short one (Z-04), as a joint is raised for the
+        /// bundles that are there and not for those typed (#2083). Lines marked in <paramref name="through"/>
         /// skip both the stop and the restart. Where the bar size changes, every bar line ends
         /// and goes on in the new size, lapped by the larger bar's lap: the larger or the smaller bar runs on by it, down or up
         /// (<see cref="mbi.rebarx.core.BarPastSizeChange"/>, #1558), and the other stops at the change. No run starts above the
@@ -1995,7 +2003,7 @@ namespace mbi.rebarx.core
         /// rank i over them, and a run of a bar of rank 1 or more is cut with its laps a stagger or more from those of the
         /// bars before it in its bundle (#1501, #1624).
         /// </summary>
-        private Arrangement LongitudinalRuns(TypeState type, List<PileZoneRow> zones, HashSet<(int Zone, int Line)> through,
+        private Arrangement LongitudinalRuns(TypeState type, List<PileZoneRow> zones, List<PileZoneRow> laid, HashSet<(int Zone, int Line)> through,
                                              Dictionary<PileZoneRow, double> projections)
         {
             // The last typed zone sets the limit for a size lap and for bars extended past a change (#1839).
@@ -2079,31 +2087,51 @@ namespace mbi.rebarx.core
             if (_threes.Count > 0)
             {
                 double longest = every.SelectMany(line => line.Runs).Select(UncuttableLap).DefaultIfEmpty(0).Max();
-                if (longest > 0)
-                {
-                    // Replace the preliminary per-zone K-01 for these bars with the actual limiting lap.
-                    _issues.RemoveAll(i => i.RuleId == PileRules.LapTooLong && i.Data["type"] == type.Mark
-                                           && i.Data["role"] == RoleName(BarRole.Longitudinal));
-                    var cells = Cells(Cell(PileTables.Settings, 0, _laps[BarRole.Longitudinal].Column),
-                                      Cell(PileTables.Settings, 0, PileTables.StockLength));
-                    Add(PileRules.LapTooLong, IssueSeverity.Warning, cells, ArrangementKeys(type), new[]
-                    {
-                        IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(BarRole.Longitudinal)),
-                        IssueText.Pair("lap", longest), IssueText.Pair("stock", _preferences.StockLength),
-                    });
-                    StopArrangement(type);
-                    return null;
-                }
+                if (longest > 0) return Uncuttable(type, longest);
             }
             List<Piece> first = lines[0].Runs.Select(Turn).ToList();
             if (FromBottom) first.Reverse();
-            List<Piece> cages = InCutLevels(() => Cages(zones, first));       // in the levels and the order of the cut, till they are given
+            List<Piece> cages = InCutLevels(() => Cages(laid, first));       // in the levels and the order of the cut, till they are given
             if (align.Count > 0 && cages.Count > 1) AlignAddedBars(align, TopDown(cages), lines[0]);
             List<double> feet = cages.Take(Math.Max(0, cages.Count - 1)).Select(c => c.To).ToList();
             if (FromBottom) AnchorAtFeet(every);
             List<PlacedRun> split = InCutLevels(() => SplitAtJoints(ended, every, cages, zones.Any(z => BarsPerBundle((LongitudinalZoneRow)z) > 1)));
-            return new Arrangement(GroupRuns(split, feet), every, InCutLevels(() => TopDown(FullLength(cages, every))));
+            List<Group> groups = GroupRuns(split, feet);
+            // Parted at a joint, or its first bar cut short for the stagger, a run is cut from levels the check above did not see (#2190).
+            if (_threes.Count > 0)
+            {
+                double uncut = every.SelectMany(line => line.Runs.Select((run, r) => UncutLap(run, line.Groups[r].First))).DefaultIfEmpty(0).Max();
+                if (uncut > 0) return Uncuttable(type, uncut);
+            }
+            return new Arrangement(groups, every, InCutLevels(() => TopDown(FullLength(cages, every))));
         }
+
+        /// <summary>K-01 for main bars no stock bar can be cut for, by the lap that stops them, in place of the zones' own; the bars are left out.</summary>
+        private Arrangement Uncuttable(TypeState type, double lap)
+        {
+            _issues.RemoveAll(i => i.RuleId == PileRules.LapTooLong && i.Data["type"] == type.Mark && i.Data["role"] == RoleName(BarRole.Longitudinal));
+            var cells = Cells(Cell(PileTables.Settings, 0, _laps[BarRole.Longitudinal].Column), Cell(PileTables.Settings, 0, PileTables.StockLength));
+            Add(PileRules.LapTooLong, IssueSeverity.Warning, cells, ArrangementKeys(type), new[]
+            {
+                IssueText.Pair("type", type.Mark), IssueText.Pair("role", RoleName(BarRole.Longitudinal)),
+                IssueText.Pair("lap", lap), IssueText.Pair("stock", _preferences.StockLength),
+            });
+            StopArrangement(type);
+            return null;
+        }
+
+        /// <summary>The lap that stops a run's cut with this first bar, mm; 0 where none does. The run in the pile's levels.</summary>
+        private double UncutLap(Piece run, double first) => _turned ? UncutLapIn(run, first) : InCutLevels(() => UncutLapIn(Turn(run), first));
+
+        private double UncutLapIn(Piece run, double first)
+        {
+            _uncut = 0;
+            foreach (Piece _ in CutRun(run, first)) { }
+            return _uncut;
+        }
+
+        /// <summary>Set by <see cref="CutRun"/> where a lap is as long as the stock bar, so that no next bar would reach further (#2190).</summary>
+        private double _uncut;
 
         /// <summary>
         /// Cut from the bottom, a bundle's later bar counts its stagger from the foot of its first bar's run beside it, as the cut
@@ -2471,7 +2499,7 @@ namespace mbi.rebarx.core
                 }
                 Piece run = RunAsCut(p);
                 var others = laid.Where(x => x.Line != p.Line).Select(x => x.lap).ToList();
-                bool Clears(double first) => Inside(run, first).All(x => others.All(y => Clear(x, y)));
+                bool Clears(double first) => UncutLap(run, first) == 0 && Inside(run, first).All(x => others.All(y => Clear(x, y)));
                 if (plain && Clears(double.NaN)) yield return double.NaN;
                 if (Clears(grid)) yield return grid;
                 foreach (double first in LongestFirst(run, others))
