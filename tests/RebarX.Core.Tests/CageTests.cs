@@ -695,5 +695,20 @@ namespace RebarX.Core.Tests
             Assert.All(schedule.Types[0].Lines, l => Assert.Equal(-projection, l.Bars[0].From));
             Assert.Equal(projection.ToString(), Expect.Single(schedule, PileRules.AutomaticProjection).Data["length"]);
         }
+
+        /// <summary>
+        /// H25 to 20,900 with a lap of 1,500 past it, 23,400 from the projection's top: three bars, the short one on top. Two hold 22,500, so K-04 raises
+        /// the lap by 900 and the run is cut as two (the tests review of #2078).
+        /// </summary>
+        [Fact]
+        public void From_the_bottom_K04_raises_the_lap_by_what_the_short_bar_on_top_adds()
+        {
+            Input input = Pile(32000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: Input.AnyCage,
+                                                    fullStockBars: FullStockBars.FromBottom);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 20900, 12, 25), new LongitudinalZoneRow(1, "P1", 20900, 32000, 12, 20) };
+            Issue half = Of(input.Build(), PileRules.LastBarHalfLap).Single(i => i.Data[CuttingKeys.Bar] == "25");
+            Assert.Equal(("900", "2"), (half.Data[CuttingKeys.Rise], half.Data[CuttingKeys.RaisedBars]));
+        }
     }
 }

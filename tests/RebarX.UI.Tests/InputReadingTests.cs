@@ -210,7 +210,9 @@ namespace RebarX.UI.Tests
             PileSchedule schedule = PileSchedule.Build(PileInput.Read(book).Project);
             Assert.Equal(read, schedule.Preferences.FullStockBars);
             Assert.Empty(schedule.Types.Single().Blocked);
-            Assert.Equal(warnings, RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings.Count(f => (f.Title + f.Detail).Contains("Full stock bars")));
+            var told = RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings.Where(f => (f.Title + f.Detail).Contains("Full stock bars")).ToList();
+            Assert.Equal(warnings, told.Count);
+            Assert.All(told, f => Assert.Equal(Severity.Warning, f.Severity));
         }
 
         [Theory]

@@ -3384,6 +3384,8 @@ def cage_cases():
              "bars that lap there.", blank_head(warned_pile(cage=11000.0, full="FromBottom"))),
             ("from-bottom-no-lap-at-cut-off", "18 m, the same: the lap is far below, and the projection is the shorter one.",
              blank_head(warned_pile(cage=18000.0, full="FromBottom"))),
+            ("from-bottom-rise-of-three", "One cage of H25 to 20,900 and H20 to 32,000: the H25 run, 23,400, takes three bars, and its lap raised by the 900 past "
+             "two of them, 22,500, saves one.", zoned(32000.0, (0.0, 20900.0, 12, 25.0), (20900.0, 32000.0, 12, 20.0), lifted=200000.0, full="FromBottom")),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
                  dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),

@@ -281,6 +281,7 @@ namespace RebarX.Core.Tests
                 { "cages-from-bottom-no-lap-at-cut-off", 160 },
                 { "cages-from-bottom-size-change", 192 },
                 { "cages-from-bottom-threes-end-at-joint", 289 },
+                { "cages-from-bottom-rise-of-three", 150 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },
