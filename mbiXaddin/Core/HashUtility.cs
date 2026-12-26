@@ -33,6 +33,16 @@ namespace mbiXaddin.Core
         }
 
         /// <summary>
+        /// The SHA256 hash itself, 32 bytes, for a caller that compares or signs bytes and not text. Empty data is
+        /// hashed like any other, where the hex methods answer an empty text.
+        /// </summary>
+        public static byte[] Sha256(byte[] data)
+        {
+            using (var sha = SHA256.Create())
+                return sha.ComputeHash(data);
+        }
+
+        /// <summary>
         /// SHA256 hash of byte array → lowercase hex string.
         /// Used in UpdateService to verify the integrity of downloaded files.
         /// </summary>
@@ -40,11 +50,7 @@ namespace mbiXaddin.Core
         {
             if (data == null || data.Length == 0) return string.Empty;
 
-            using (var sha = SHA256.Create())
-            {
-                byte[] bytes = sha.ComputeHash(data);
-                return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
-            }
+            return BitConverter.ToString(Sha256(data)).Replace("-", "").ToLowerInvariant();
         }
 
         /// <summary>

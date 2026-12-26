@@ -545,9 +545,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
-        /// then each ring zone, in the cuts' order, beside the first cut that holds no detail yet, or the last cut when every
-        /// cut has one. A zone is told by its start and end. A ring's detail carries the level of the cut it stands beside
-        /// when that cut shows its zone, or else of the first cut that does, so its mark is one the zone holds there.
+        /// then one ring detail for each ring bar size, in the cuts' order, beside the first cut that holds no detail yet, or
+        /// the last cut when every cut has one. A spiral zone is told by its start and end. A ring's detail carries the first
+        /// zone of its size a cut shows, and names every ring mark of that size (#1744), whichever zone holds it.
         /// </summary>
         /// <param name="cuts">The type's cuts, in order down the cage (<see cref="PileSections.CutsOf"/>).</param>
         /// <returns>One list a cut, in the cuts' order: its details, top first; empty for a cut with none.</returns>
@@ -563,10 +563,10 @@ namespace mbi.rebarx.ui.drawing
                 if (zone != null && spirals.Add((zone.From, zone.To))) rows[i].Add(new DetailItem(DetailKind.Spiral, zone, cuts[i].At));
             }
 
-            var seen = new HashSet<(double, double)>();
+            var seen = new HashSet<double>();
             var rings = new List<(RingZoneRow Zone, double At)>();
             foreach (SectionCut cut in cuts)
-                if (cut.Ring != null && seen.Add((cut.Ring.From, cut.Ring.To))) rings.Add((cut.Ring, cut.At));
+                if (cut.Ring != null && seen.Add(cut.Ring.Bar)) rings.Add((cut.Ring, cut.At));
             foreach ((RingZoneRow zone, double first) in rings)
             {
                 int free = rows.FindIndex(r => r.Count == 0);
@@ -575,6 +575,18 @@ namespace mbi.rebarx.ui.drawing
                 double at = there != null && there.From == zone.From && there.To == zone.To ? cuts[free].At : first;
                 rows[free].Add(new DetailItem(DetailKind.Ring, zone, at));
             }
+            return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
+        }
+
+        /// <summary>
+        /// The details with each ring detail beside the cut whose unit it makes grow least, the first of equals: for a column too
+        /// short for them as <see cref="Assign"/> places them.
+        /// </summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsWithMostRoom(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details, double ratio)
+        {
+            List<List<DetailItem>> rows = details.Select(items => items.Where(i => i.Kind == DetailKind.Spiral).ToList()).ToList();
+            foreach (DetailItem ring in details.SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring))
+                rows.OrderBy(row => SectionUnits.HeightWith(type, row.Concat(new[] { ring }).ToList(), ratio) - SectionUnits.HeightWith(type, row, ratio)).First().Add(ring);
             return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
         }
 
@@ -607,7 +619,7 @@ namespace mbi.rebarx.ui.drawing
                 InvalidOperationException refusal = NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
                             + Show(paper) + ": the pile type does not fit sheet "
                             + sheet.ToString(CultureInfo.InvariantCulture) + ".");
-                // The details' box is as wide as the pile makes it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
+                // The details' box is as wide as the pile or a ring's words make it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
                 if (viewport.Id.StartsWith(Details, StringComparison.Ordinal)
                     && (paper.MinX < viewport.Paper.MinX - 1e-6 || paper.MaxX > viewport.Paper.MaxX + 1e-6)) refusal.Data[DetailsKey] = true;
                 throw refusal;
@@ -904,7 +916,8 @@ namespace mbi.rebarx.ui.drawing
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
-            // beside them at 1:10, the spirals in fewer turns where that makes them fit; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with
+            // the most room (#1976); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
@@ -941,6 +954,16 @@ namespace mbi.rebarx.ui.drawing
                             return Roomier(with, type, inside, (head, aside) => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside, head: head));
                     }
                     if (details.All(items => items.Count == 0)) continue;
+
+                    // A ring beside the last cut can stand under its tallest spiral: the rings beside the cuts with the most room
+                    // for them, before any detail is left out (#1976).
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        var moved = RingsWithMostRoom(type, With(details, halves), ratio);
+                        Layout spread = OffTheMark(type, inside, aside => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside));
+                        if (spread.Refusal(inside) == null)
+                            return Roomier(spread, type, inside, (head, aside) => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside, head: head));
+                    }
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and
                     // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.

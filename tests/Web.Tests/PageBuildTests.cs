@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -49,6 +51,52 @@ namespace mbi.Tests.Web
             {
                 Directory.Delete(built, true);
             }
+        }
+
+        [Fact]
+        public async Task The_page_draws_every_icon_of_today_s_window()
+        {
+            string list = File.ReadAllText(Path.Combine(PageBuild.AppFolder, "..", "..", "mbi.platform", "Window", "LucideIcons.cs"));
+            int start = list.IndexOf("Dictionary<string, string[]> Shapes", StringComparison.Ordinal);
+            list = list.Substring(start, list.IndexOf("        };", start, StringComparison.Ordinal) - start);
+            string[] names = Regex.Matches(list, @"\{ ""([^""]+)"", new").Select(match => match.Groups[1].Value).ToArray();
+
+            JsonObject shapes = JsonNode.Parse(await PageBuild.Node("-e", "import('./icons.mjs').then(async icons => console.log(JSON.stringify(await icons.readShapes())))")).AsObject();
+
+            Assert.NotEmpty(names);
+            // The product's own mark is no icon of the window: the window sends it with the product's content.
+            Assert.Equal(names.Where(name => name != "rebarx"), shapes.Select(pair => pair.Key));
+            Assert.All(shapes, pair => Assert.NotEmpty(pair.Value.AsArray()));
+            Assert.Equal(Regex.Matches(Regex.Replace(list, @"\{ ""rebarx"".*", ""), @"""(path|line|circle|rect|polyline) ").Count, shapes.Sum(pair => pair.Value.AsArray().Count));
+            Assert.Equal(@"[{""tag"":""rect"",""fields"":{""x"":""2"",""y"":""3"",""width"":""20"",""height"":""5"",""rx"":""1""}}," +
+                         @"{""tag"":""path"",""fields"":{""d"":""M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8""}},{""tag"":""path"",""fields"":{""d"":""M10 12h4""}}]",
+                         shapes["archive"].ToJsonString());
+            Assert.Equal(@"[{""tag"":""path"",""fields"":{""d"":""M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4""}},{""tag"":""polyline"",""fields"":{""points"":""17 8 12 3 7 8""}}," +
+                         @"{""tag"":""line"",""fields"":{""x1"":""12"",""y1"":""3"",""x2"":""12"",""y2"":""15""}}]",
+                         shapes["upload"].ToJsonString());
+            Assert.Contains(@"{""tag"":""circle"",""fields"":{""cx"":""12"",""cy"":""12"",""r"":""10""}}", shapes["info"].ToJsonString());
+        }
+
+        [Fact]
+        public async Task An_icon_is_drawn_and_one_that_is_not_there_is_an_empty_place()
+        {
+            // A small page that draws three icons, built as the page is and drawn as text. React's text renderer keeps a port open,
+            // so Node is ended by hand once the text is out.
+            const string page = "import { renderToStaticMarkup } from 'react-dom/server.browser'; import { Icon } from './Icon'; " +
+                                "console.log(renderToStaticMarkup(<><Icon name='chevron-left'/><Icon name='toString'/><Icon name='none'/></>));";
+            string printed = await PageBuild.Node("-e", "Promise.all([import('esbuild'), import('./icons.mjs')]).then(async ([{ build }, { icons }]) => { " +
+                "const text = (await build({ stdin: { contents: " + JsonSerializer.Serialize(page) + ", resolveDir: 'src', loader: 'tsx' }, bundle: true, write: false, format: 'iife', " +
+                "jsx: 'automatic', plugins: [icons], define: { 'process.env.NODE_ENV': '\"production\"' } })).outputFiles[0].text; " +
+                "console.log(/rebarx|stationx/i.test(text)); (0, eval)(text); process.stdout.write('', () => process.exit()); })");
+
+            string[] lines = printed.Split('\n');
+            Assert.Equal("false", lines[0]);
+            string[] icons = lines[1].Split("<svg", StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(3, icons.Length);
+            Assert.Equal(" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" " +
+                         "aria-hidden=\"true\"><path d=\"m15 18-6-6 6-6\"></path></svg>", icons[0]);
+            Assert.EndsWith("aria-hidden=\"true\"></svg>", icons[1]);
+            Assert.EndsWith("aria-hidden=\"true\"></svg>", icons[2]);
         }
 
         [Fact]
