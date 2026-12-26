@@ -95,7 +95,8 @@ namespace mbi.rebarx.ui.results
                 findings[merged.Key] = (merged.Value.Merged(IsOnPiles(findings[merged.Key].Issue) ? MostOfPiles : int.MaxValue), findings[merged.Key].Issue);
             CellFaults.Join(findings, input, issues);
             KeyFaults.Join(findings, input, at => told.TryGetValue(at, out Told all) ? all.Details : null);
-            return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i])).ToList();
+            return findings.Select((f, i) => (f.Finding, (IReadOnlyList<Issue>)issues[i]))
+                           .Concat(CellFaults.UnreadFindings(input, schedule.Issues).Select(f => (f, (IReadOnlyList<Issue>)new Issue[0]))).ToList();
         }
 
         // The issue as a finding; worded when IssueWords words its rule.

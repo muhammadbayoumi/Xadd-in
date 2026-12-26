@@ -145,6 +145,22 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_ring_zone_with_no_ring_says_why()
+        {
+            string Says(PileProject project)
+            {
+                Assert.True(IssueWords.TryWord(PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.EmptyRingZone), BarShapeReference.Bs8666Of2020,
+                                               out string title, out string detail));
+                return title + " | " + detail;
+            }
+
+            Assert.Equal("P1's ring zone from 6,075 to 7,000 mm has no ring of its own. | The zone above already has a ring at 6,075 mm, and the next one, 2,000 mm"
+                         + " further, is past this zone's end. The other zones' rings are made. Correct Spacing or Length in Ring zones.", Says(RingZones(6075, 7000)));
+            Assert.Equal("P1's ring zone from 0 to 40 mm has no ring of its own. | It ends before the first ring's level, 75 mm down. The other zones' rings are made."
+                         + " Correct Length in Ring zones.", Says(RingZones(40, 7000)));
+        }
+
+        [Fact]
         public void Short_zone_reports_the_actual_count_and_keeps_the_workbook_values()
         {
             var rows = Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25), Sheet.Row("P1", 3, 11500, 20, 25));
@@ -202,6 +218,41 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(Cage(length, lifted)).Issues.Single(i => i.RuleId == rule);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string saysTitle, out string saysDetail));
             Assert.Equal((title, detail), (saysTitle, saysDetail));
+        }
+
+        /// <summary>From the bottom the short cage is the first (#1222).</summary>
+        [Fact]
+        public void The_short_cage_is_told_at_the_end_it_is_at()
+        {
+            Issue issue = PileSchedule.Build(Cage(11500, double.NaN, FullStockBars.FromBottom)).Issues.Single(i => i.RuleId == PileRules.CageSplitByStock);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1 is made in 2 cages, 2,000 and 12,000 mm long.", title);
+            Assert.Contains(" The first one is mostly lap: one cage in place of the first two would be 12,500 mm long.", detail);
+        }
+
+        /// <summary>C-05 (#1747, the owner's «E والمثني بعدين»): the room, the most that fits if the designer confirms, or a thicker cap.</summary>
+        [Fact]
+        public void Bars_too_long_for_their_cap_are_told_in_words()
+        {
+            (string, string) Says(PileProject project)
+            {
+                Assert.True(IssueWords.TryWord(PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.BarsPassCap), BarShapeReference.Bs8666Of2020,
+                                               out string title, out string detail));
+                return (title, detail);
+            }
+
+            Assert.Equal(("P1's main bars project further than its pile cap has room for.",
+                          "They go 1,000 mm above the cut-off (40 bar diameters), and are listed and drawn so. The cap has room for 475 mm: 600 mm thick, less 75"
+                          + " embedment and 50 cover. If the designer confirms the anchorage, correct Bar projection in Settings: the most that fits is 19 bar"
+                          + " diameters. Or use a cap at least 1,125 mm thick: correct Thickness in Pile caps."), Says(ThinCap(600)));
+            Assert.EndsWith("The cap has no room for them: 100 mm thick, less 75 embedment and 50 cover. No projection fits. Use a cap at least 1,125 mm thick:"
+                            + " correct Thickness in Pile caps.", Says(ThinCap(100)).Item2);
+            Assert.EndsWith(" The thinnest of its caps is reported; 1 pile stands under a cap too thin for them.", Says(ThinCap(1500, 600)).Item2);
+            Assert.EndsWith(" The thinnest of its caps is reported; 2 piles stand under a cap too thin for them.", Says(ThinCap(1000, 900)).Item2);
+            Assert.Contains("the most that fits is 1 bar diameter. Or", Says(ThinCap(160)).Item2);
+            Assert.StartsWith("They go 800 mm above the cut-off, and are listed and drawn so. The cap has room for 550 mm: 600 mm thick, less 50 cover. If the designer"
+                              + " confirms the anchorage, correct Bar projection in Settings: the most that fits is 550 mm.",
+                              Says(ThinCap(600, projection: 800, unit: ProjectionUnit.Millimetres, embedment: 0)).Item2);
         }
 
         /// <summary>The two warnings at a cage joint (#1222): what stands there, why, and the cells to correct.</summary>
@@ -335,6 +386,7 @@ namespace RebarX.UI.Tests
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
+            [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
                                                        Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),
@@ -372,12 +424,21 @@ namespace RebarX.UI.Tests
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),
             [PileRules.UnknownCap] = () => With(Piles(Pile("A1", cap: "PC9"))),
+            [PileRules.BarsPassCap] = () => ThinCap(600),
             [PileRules.CapThicknessesDiffer] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800)), Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"))),
         };
 
+        // Case 14's 12 H25 in a 9 m cage, 40 diameters or mm typed above the cut-off, one pile under each cap (#1747).
+        private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: projection, projectionUnit: unit, embedment: embedment, bottomCover: 75),
+                               new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, null) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new RingZoneRow[0],
+                               new[] { new PileRow(0, "A1", "P1", null, null, null, null, cap: "PC1"), new PileRow(1, "A2", "P1", null, null, null, null, cap: second == null ? "PC1" : "PC2") },
+                               new[] { new PileCapRow(0, "PC1", thickness), new PileCapRow(1, "PC2", second ?? 5000) });
+
         // An 18 m, 11.5 m or other cage of 12 H25 that project 40 bar diameters, with the crane's limit or blank (#1222).
-        private static PileProject Cage(double length, double lifted)
-            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted),
+        private static PileProject Cage(double length, double lifted, FullStockBars full = FullStockBars.FromTop)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted, fullStockBars: full),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
 
@@ -392,6 +453,14 @@ namespace RebarX.UI.Tests
         private static PileProject Caged(double length, LongitudinalZoneRow[] main, SpiralZoneRow[] spiral, double diameter = 1200)
             => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75),
                                new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) }, main, spiral, new RingZoneRow[0], new PileRow[0]);
+
+        // Rings at 2,000 from the top alone, in three zones: the second from `first` to `second` (#1594).
+        private static PileProject RingZones(double first, double second)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, ringDistribution: RingDistribution.FromTop, bottomCover: 75),
+                               new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                               new[] { new RingZoneRow(0, "P1", 0, first, 20, 2000), new RingZoneRow(1, "P1", first, second, 20, 2000), new RingZoneRow(2, "P1", second, 9000, 20, 2000) },
+                               new PileRow[0]);
 
         private static PileProject Grades(string steel, string concrete)
             => new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),

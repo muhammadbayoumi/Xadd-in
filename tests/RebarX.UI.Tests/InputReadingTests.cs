@@ -124,7 +124,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(29, read);     // Includes the three ways of joining cage spirals.
+            Assert.Equal(31, read);     // Includes the three ways of joining cage spirals.
         }
 
         /// <summary>
@@ -197,6 +197,22 @@ namespace RebarX.UI.Tests
             Assert.Empty(schedule.Types.Single().Blocked);
             Assert.Equal(RingDistribution.FromTopWithBottomRing, schedule.Preferences.RingDistribution);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
+        }
+
+        [Theory]
+        [InlineData("From top", FullStockBars.FromTop, 0)]
+        [InlineData("From bottom", FullStockBars.FromBottom, 0)]
+        [InlineData(null, FullStockBars.FromTop, 0)]        // an older workbook's, or a blank
+        [InlineData("Bottom", FullStockBars.FromTop, 1)]    // no such choice: warned, and the default used
+        public void The_end_the_full_stock_bars_start_from_is_read(object typed, FullStockBars read, int warnings)
+        {
+            WorkbookSnapshot book = Example.Workbook(Example.Settings(SettingsWith(PileTables.FullStockBars, typed)));
+            PileSchedule schedule = PileSchedule.Build(PileInput.Read(book).Project);
+            Assert.Equal(read, schedule.Preferences.FullStockBars);
+            Assert.Empty(schedule.Types.Single().Blocked);
+            var told = RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings.Where(f => (f.Title + f.Detail).Contains("Full stock bars")).ToList();
+            Assert.Equal(warnings, told.Count);
+            Assert.All(told, f => Assert.Equal(Severity.Warning, f.Severity));
         }
 
         [Theory]
@@ -1078,9 +1094,11 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxAggregateSize),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(30, settings.Problems.Count);
+            Assert.Equal(31, settings.Problems.Count);
+            Assert.Equal(FullStockBars.FromTop, input.Project.Preferences.FullStockBars);
             Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
             Assert.True(input.Project.Preferences.ShowLapSections);
