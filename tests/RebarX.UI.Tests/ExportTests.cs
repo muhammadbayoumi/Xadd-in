@@ -1080,9 +1080,10 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("Not drawn: needs a valid Diameter, Cover and Cage length"), text);
                 Assert.Contains(PileRules.TypedCountDiffers, text.Substring(p1, p2 - p1));
                 Assert.Contains(PileRules.UnknownCap, text.Substring(p2));
-                // P3 has no finding, and is there because its drawings don't fit on a sheet (#1858).
+                // P3's drawings don't fit on a sheet (#1858), so it stands before the types that are drawn; its one warning is D-02.
                 int p3 = text.IndexOf(Squeezed("Pile type P3"), StringComparison.Ordinal);
                 Assert.True(p4 < p3 && p3 < p1, text);
+                Assert.Contains(PileRules.DetailingLeastSteel, text.Substring(p3, p1 - p3));
                 // Where it is, and an Info left to the Issues tab, save that P4 has no zones yet (#1886).
                 Assert.Contains(Squeezed("Piles · Q1"), text);
                 Assert.DoesNotContain("Info", text.Substring(p3));
@@ -1092,10 +1093,10 @@ namespace RebarX.UI.Tests
                 StatusItem saved = Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
                 Match counted = Regex.Match(saved.Text, @"^Saved " + Regex.Escape(sheets[0]) + @" and Bridge - Warnings\.pdf \((.+)\)\.$");
                 Assert.True(counted.Success, saved.Text);
-                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 3 warnings", counted.Groups[1].Value);
+                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 4 warnings", counted.Groups[1].Value);
                 Assert.Contains(Squeezed(counted.Groups[1].Value), text);
                 Assert.Equal(1, Regex.Matches(text, @"(?<!-\d)\dError").Count);
-                Assert.Equal(3, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
+                Assert.Equal(4, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
                 // P4 is named by no pile, though Piles has some (#1915).
                 Assert.Contains(Squeezed("P4's number of piles isn't known, so it has no totals."), text.Substring(p4, p3 - p4));
 
