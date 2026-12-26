@@ -357,7 +357,7 @@ namespace mbi.rebarx.core
         /// P-06, Warning: the number of piles typed for a type is not the number of its rows in the piles table, as in
         /// "P1: 24 typed, 23 rows" (data: type; count, the number typed; piles, the rows). The schedule counts the rows (#310
         /// issuecomment-7747486697: «من Piles إن وُجدت صفوف», and a difference from the typed count is shown). A type with
-        /// no rows, or with its number left blank, is not warned. A new id, since an id never takes another meaning (#512).
+        /// no rows, or with its number left blank, is not warned; P-08 informs of the first. A new id, since an id never takes another meaning (#512).
         /// </summary>
         public const string TypedCountDiffers = "P-06";
 
@@ -374,6 +374,14 @@ namespace mbi.rebarx.core
         /// so on. A new id, since an id never takes another meaning (#512).
         /// </summary>
         public const string PileLengthsDiffer = "P-07";
+
+        /// <summary>
+        /// P-08, Info: the piles table holds piles, none of them of this type, so the type is counted from the number typed for
+        /// it, over 0 (data: type; count, the number typed). The rule on the count stands (#310 issuecomment-7747486697); the
+        /// line only says which count was used (#1962, the owner's «أيوه، سطر معلومة»). With no pile in the table at all, a
+        /// project may be entered by counts alone, and none is raised.
+        /// </summary>
+        public const string CountedAsTyped = "P-08";
 
         /// <summary>
         /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can

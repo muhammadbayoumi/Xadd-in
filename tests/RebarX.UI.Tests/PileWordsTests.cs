@@ -74,6 +74,11 @@ namespace RebarX.UI.Tests
                             + " Correct Pile count in Pile types or leave it blank, or correct Type in Piles.", Of(PileRules.TypedCountDiffers, Piles(Pile("A1"))));
 
         [Fact]
+        public void A_type_counted_from_its_typed_count_beside_piles_of_other_types()
+            => Assert.Equal("P1 is counted from its typed Pile count, 24. | No pile in Piles is of type P1.",
+                            Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))));
+
+        [Fact]
         public void Piles_of_more_than_one_length()
         {
             const string detail = " | They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
@@ -362,6 +367,7 @@ namespace RebarX.UI.Tests
             [PileRules.PileCountDiffers] = () => With(Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.5))),
             [PileRules.LevelsDoNotHoldCage] = () => With(Piles(Pile("A1", -20), Pile("A2", -2))),
             [PileRules.TypedCountDiffers] = () => With(Piles(Pile("A1"))),
+            [PileRules.CountedAsTyped] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))),
             [PileRules.PileLengthsDiffer] = () => With(Piles(Pile("A1"), Pile("A2", -22.5))),
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),

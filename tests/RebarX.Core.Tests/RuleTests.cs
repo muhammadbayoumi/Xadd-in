@@ -2256,7 +2256,7 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_typed_count_that_matches_the_rows_is_not_warned_and_a_type_without_rows_keeps_its_typed_count()
+        public void A_typed_count_that_matches_the_rows_is_not_warned_and_a_type_without_rows_keeps_its_typed_count_and_says_so()
         {
             var input = new Input();
             input.Types.Add(new PileTypeRow(1, "P2", 1000, 75, 12000, 7));
@@ -2265,9 +2265,36 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Issue issue = Expect.Single(schedule, PileRules.CountedAsTyped);
+            Assert.Equal(IssueSeverity.Info, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Expect.Cell(issue.Cells.Single(), PileTables.Types, 1, PileTables.PileCount);
+            Assert.Equal(("P2", "7"), (issue.Data["type"], issue.Data["count"]));
+            Expect.Only(schedule, PileRules.CountedAsTyped);
             Assert.Equal(2, Expect.Type(schedule, "P1").Piles);
             Assert.Equal(7, Expect.Type(schedule, "P2").Piles);
+        }
+
+        /// <summary>P-08 (#1962) is raised only for a count that is used, over 0, beside piles that are all of other types, or of none.</summary>
+        [Theory]
+        [InlineData(4.0, "P9", PileRules.CountedAsTyped)]
+        [InlineData(4.0, "", PileRules.CountedAsTyped)]
+        [InlineData(4.0, null, null)]                           // no pile at all: a project entered by counts alone
+        [InlineData(0.0, "P9", PileRules.TypeWithoutPiles)]
+        [InlineData(null, "P9", PileRules.ValueImpossible)]
+        [InlineData(2.5, "P9", PileRules.ValueImpossible)]
+        [InlineData(4.0, " p1 ", PileRules.TypedCountDiffers)]
+        [InlineData(1.0, "P1", null)]
+        public void A_type_counted_from_its_typed_count_beside_other_piles_says_so(double? typed, string pile, string rule)
+        {
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, typed);
+            input.Piles.Clear();
+            if (pile != null) input.Piles.Add(new PileRow(0, "A1", pile, null, null, null, null));
+
+            string[] counts = { PileRules.CountedAsTyped, PileRules.TypeWithoutPiles, PileRules.ValueImpossible, PileRules.TypedCountDiffers };
+            Assert.Equal(rule == null ? new string[0] : new[] { rule },
+                         input.Build().Issues.Select(i => i.RuleId).Where(counts.Contains));
         }
 
         [Fact]
@@ -2457,7 +2484,7 @@ namespace RebarX.Core.Tests
             Assert.False(issue.Data.ContainsKey("type"));
             Expect.Blocks(issue, (OutputKind.LongitudinalBars, "P1"), (OutputKind.SpiralBars, "P1"), (OutputKind.RingBars, "P1"),
                           (OutputKind.LongitudinalBars, "P2"), (OutputKind.SpiralBars, "P2"), (OutputKind.RingBars, "P2"));
-            Expect.Only(schedule, PileRules.ValueImpossible);
+            Expect.Only(schedule, PileRules.ValueImpossible, PileRules.CountedAsTyped);
             Assert.False(schedule.IsComplete);
             Assert.Empty(Expect.Type(schedule, "P1").Bars);
             Assert.Null(Expect.Type(schedule, "P2").SpiralInsideDiameter);

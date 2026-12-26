@@ -280,6 +280,7 @@ namespace mbi.rebarx.core
                         Refuse(typedCell, mark, row.Piles ?? double.NaN, countRange, new OutputKey[0], null,
                                row.Piles.HasValue || piles ? IssueSeverity.Warning : IssueSeverity.Info);
                     type.Piles = countOk ? (int)row.Piles.Value : 0;
+                    type.CountedAsTyped = countOk && piles && type.Piles > 0;
                 }
                 type.SectionOk = diameterOk;
                 type.CageOk = cageOk;
@@ -772,6 +773,11 @@ namespace mbi.rebarx.core
                 Add(PileRules.TypedCountDiffers, IssueSeverity.Warning, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Typed.Value),
                                   IssueText.Pair("piles", (long)type.Piles) });
+            }
+            if (type.CountedAsTyped)
+            {
+                Add(PileRules.CountedAsTyped, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
+                    null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Piles) });
             }
             LengthsDiffer(type);
             PileTypeCap cap = Cap(type);
@@ -3344,6 +3350,9 @@ namespace mbi.rebarx.core
 
             /// <summary>The number of piles is valid.</summary>
             internal bool CountOk { get; set; }
+
+            /// <summary>The number is the one typed, over 0, though the piles table holds piles: none is of the type (P-08).</summary>
+            internal bool CountedAsTyped { get; set; }
 
             /// <summary>The number typed beside rows in the piles table, when valid, for P-06; null otherwise.</summary>
             internal int? Typed { get; set; }

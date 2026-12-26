@@ -259,6 +259,7 @@ namespace RebarX.Core.Tests
                 { "cages-pairs-many-bars", 380 },
                 { "cages-under-stock-order", 192 },
                 { "cages-pairs-close", 203 },
+                { "counted-as-typed", 299 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },
