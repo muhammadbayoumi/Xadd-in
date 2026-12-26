@@ -56,8 +56,9 @@ namespace mbi.rebarx.ui.drawing
         // s2:669: the words' bottom 1.2 mm left of the bar's line.
         private const double WordsOffMm = 1.2;
 
-        // s2:674 and s2:678: a lap's bracket from 1.5 to 2.5 mm right of the run's line, and its length 6.2 mm right of it.
+        // s2:674 and s2:678: a lap's bracket and length stand right of the run's line. Each further lane moves both together.
         private const double BracketFromMm = 1.5, BracketToMm = 2.5, LapTextOffMm = 6.2;
+        private const double LaneMm = 8.5;
 
         // s2:657-658: the title over the highest piece, and its note between the two. The page's note is one line, 60 mm at the
         // sheet's text heights (#1261), wider than most types' bars: it takes two. The note's foot stands 2 mm over the piece and
@@ -133,14 +134,15 @@ namespace mbi.rebarx.ui.drawing
                                         new Point2(x - (WordsOffMm + (piece.Left ? column.Gap : 0)) * across, -at * up), piece.Words, column.WordMm,
                                         SizeUnit.Paper, LabelAlignment.BottomCentre, Reading, PileRoles.Annotation));
 
-                // s2:672-678: each lap from the lower bar's top to the upper's end, drawn 1.5 to 2.5 mm right of the line, and its
-                // words along it.
+                // s2:672-678: the bracket and length share a lane, from the lower bar's top to the upper's end.
                 foreach ((BarLap lap, double at) in PlacedLaps(column, up * 1000))
                 {
-                    double x1 = x + BracketFromMm * across, x2 = x + BracketToMm * across, high = Metres(-lap.From), low = Metres(-lap.To);
+                    double lane = x + (column.Lanes?[lap] ?? 0) * LaneMm * across;
+                    double x1 = lane + BracketFromMm * across, x2 = lane + BracketToMm * across, high = Metres(-lap.From), low = Metres(-lap.To);
                     texts.Add(new Polyline(pile, new[] { new Point2(x1, high), new Point2(x2, high), new Point2(x2, low), new Point2(x1, low) },
                                            false, new StrokeStyle(PileRoles.Annotation, LineKind.Solid, BracketWidthMm, SizeUnit.Paper)));
-                    texts.Add(new Label(pile, new Point2(x + (LapTextOffMm + column.ExtraMm / 2) * across, -at * up), column.LapText(lap),
+                    double offset = LapTextOffMm + (column.TwoLines ? column.ExtraMm / 2 : 0);
+                    texts.Add(new Label(pile, new Point2(lane + offset * across, -at * up), column.LapText(lap),
                                         column.LapMm, SizeUnit.Paper, LabelAlignment.Centre, Reading, PileRoles.Annotation));
                 }
             }
@@ -196,12 +198,15 @@ namespace mbi.rebarx.ui.drawing
         {
             internal double WordMm = TextMm, LapMm = TextMm;
             internal bool TwoLines;
-            internal double ExtraMm => TwoLines ? 4.5 : 0;
+            internal Dictionary<BarLap, int> Lanes;
+            internal double ExtraMm => TwoLines ? 4.5 : (Lanes?.Values.Max() ?? 0) * LaneMm;
             internal string LapText(BarLap lap) => TwoLines ? lap.Words.Replace(" mm ", "\nmm ") : lap.Words;
             internal double LapWidth(BarLap lap) => DetailParts.Width(LapText(lap)) * LapMm / TextMm;
             internal double X, Gap;                    // Gap: how far left of the line the lapped bars stand
             internal List<Piece> Pieces;
             internal List<BarLap> Laps;
+            internal double High => Pieces.Min(piece => piece.From);
+            internal double Low => Pieces.Max(piece => piece.To) + FootTitleMm - TitleLineMm;
         }
 
         // The type's columns, left to right (#1772). A run that laps the end of the run above it stands in that run's column, each bar
@@ -272,7 +277,20 @@ namespace mbi.rebarx.ui.drawing
                     Math.Abs(w.At - v.At) < (DetailParts.Width(w.Piece.Words) + DetailParts.Width(v.Piece.Words)) / 2)).Any(overlap => overlap))
                     column.WordMm = SmallMm;
             }
+            foreach (Column column in columns)
+                if (column.Laps.Count >= 2 && column.LapMm == TextMm && !column.TwoLines)
+                    PlaceLanes(column, down);
             Space(columns, down, mark, BesideWordsMm);
+            // Keep a sheet that fitted before the lanes. Restore the original spacing before trying its tighter gaps.
+            if (columns.Any(c => c.Lanes != null))
+            {
+                Column last = columns[columns.Count - 1];
+                if (last.X + LapEdgeMm + last.ExtraMm > RebarXSheet2.WidestMainBarsMm)
+                {
+                    foreach (Column column in columns) column.Lanes = null;
+                    Space(columns, down, mark, BesideWordsMm);
+                }
+            }
             if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, double.NaN, AfterLapMm);
             return columns;
         }
@@ -331,20 +349,45 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
-        // Where a column's lap lengths stand, mm of paper under the cut-off: at the lap's middle, or higher where the one below it is
+        // A displaced length or overlapping brackets can make one lap read as another's (#1984). Take the first
+        // lane clear of both the bracket and its words. If any centred length crosses a limit, keep the old column.
+        private static void PlaceLanes(Column column, double down)
+        {
+            bool displaced = PlacedLaps(column, down).Any(p => Math.Abs(p.At - (p.Lap.From + p.Lap.To) / 2 / down) >= 0.5);
+            if (!displaced && !column.Laps.Zip(column.Laps.Skip(1), (one, other) => other.From < one.To).Any(overlap => overlap)) return;
+
+            double high = column.High, low = column.Low;
+            var ends = new List<double>();
+            var lanes = new Dictionary<BarLap, int>();
+            foreach (BarLap lap in column.Laps)
+            {
+                double middle = (lap.From + lap.To) / 2 / down, words = column.LapWidth(lap) / 2;
+                if (middle - words < high || middle + words > low) return;
+                double half = Math.Max(words, (lap.To - lap.From) / 2 / down);
+                int lane = ends.FindIndex(end => end + ApartMm <= middle - half);
+                lanes.Add(lap, lane < 0 ? ends.Count : lane);
+                if (lane < 0) ends.Add(middle + half);
+                else ends[lane] = middle + half;
+            }
+            column.Lanes = lanes;
+        }
+
+        // Each length in a lane stays at its bracket's middle, in mm of paper under the cut-off.
+        // Without lanes it stands at the lap's middle, or higher where the one below it is
         // nearer than they are long, or the heading is, which can stand under the foot (#1707).
         private static IReadOnlyList<(BarLap Lap, double At)> PlacedLaps(Column column, double down)
         {
-            double[] half = column.Laps.Select(lap => column.LapWidth(lap) / 2).ToArray();
             double[] at = column.Laps.Select(lap => (lap.From + lap.To) / 2 / down).ToArray();
-            double low = column.Pieces.Max(piece => piece.To) + FootTitleMm - TitleLineMm;
+            if (column.Lanes != null) return column.Laps.Select((lap, i) => (lap, at[i])).ToList();
+            double[] half = column.Laps.Select(lap => column.LapWidth(lap) / 2).ToArray();
+            double low = column.Low;
             for (int i = at.Length - 1; i >= 0; i--)
             {
                 at[i] = Math.Min(at[i], low - half[i]);
                 low = at[i] - half[i] - ApartMm;
             }
             // The bottom-up pass can push the first length over MAIN BARS or past the frame.
-            double high = column.Pieces.Min(piece => piece.From);
+            double high = column.High;
             for (int i = 0; i < at.Length; i++)
             {
                 at[i] = Math.Max(at[i], high + half[i]);

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using Xunit;
@@ -303,6 +305,129 @@ namespace RebarX.UI.Tests.Drawing
                                      .Where(l => l.Size == 3.5 && l.Alignment == LabelAlignment.BottomCentre).ToList();
             Assert.Equal(3, words.Count);
             Assert.All(words, label => Assert.Contains(" \u00B7 10 H25 \u00B7 ", label.Text));
+        }
+
+        private static PileTypeSchedule CloseLaps(bool wide = false)
+        {
+            var zones = new List<LongitudinalZoneRow>();
+            void Add(double from, double to, double bar) => zones.Add(new LongitudinalZoneRow(zones.Count, "P1", from, to, 24, bar));
+            if (wide)
+            {
+                Add(0, 500, 16);
+                Add(500, 1000, 20);
+            }
+            Add(wide ? 1000 : 0, 3500, 25);
+            Add(3500, 8500, 32);
+            Add(8500, 10000, 25);
+            Add(10000, 11000, 20);
+            Add(11000, 15000, 16);
+            var project = new PileProject(
+                new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 25, cover: 100),
+                new[] { new PileTypeRow(0, "P1", 2200, 100, 15000, 1) }, zones.ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 15000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 15000, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 0, 0, 0, -15, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1000) });
+            return PileSchedule.Build(project).Types.Single();
+        }
+
+        private static PileTypeSchedule FarLaps() => RebarXSheet2Tests.Type(1200, 30000,
+            new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 24, 25) },
+            new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
+
+        [Fact]
+        public void Where_an_extra_lane_would_pass_the_sheet_edge_the_original_layout_stays()
+        {
+            // Two more changes of size at the top bring the old layout to 73.8 mm. The extra lane would take it to 82.3.
+            PileTypeSchedule type = CloseLaps(wide: true);
+            Assert.False(type.DrawingStops);
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double reach = MainBarsScene.ReachMm(type, false);
+            Near(73.8, reach);
+            Assert.InRange(RebarXSheet2.WidestMainBarsMm, reach, reach + 8.5);
+            var layer = Draw(type).Layers.Single(l => l.Id == "main-bars.texts");
+            Label[] last = layer.Primitives.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre && l.Anchor.Y < -10).ToArray();
+            Assert.Equal(new[] { "LAP 1500 mm (60d)", "LAP 1200 mm (60d)" }, last.Select(l => l.Text));
+            Assert.All(last, length => Near(72.8, length.Anchor.X / across));
+            Near(-10.713541367232, last[0].Anchor.Y);
+            Near(-12.2016928039861, last[1].Anchor.Y);
+        }
+
+        [Fact]
+        public void Close_laps_move_each_bracket_with_its_length_to_its_own_lane()
+        {
+            PileTypeSchedule type = CloseLaps();
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double up = across / RebarXSheet2.ElevationExaggeration(type);
+            Layer layer = Draw(type).Layers.Single(l => l.Id == "main-bars.texts");
+            Polyline[] brackets = layer.Primitives.OfType<Polyline>().ToArray();
+            Label[] lengths = layer.Primitives.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
+            var laps = MainBarsScene.Laps(type);
+            Assert.Equal(4, laps.Count);
+            Assert.Equal(laps.Count, brackets.Length);
+            Assert.Equal(laps.Select(lap => lap.Words), lengths.Select(l => l.Text));
+            Assert.Equal("LAP 1500 mm (60d)", lengths[2].Text);
+            Assert.Equal("LAP 1200 mm (60d)", lengths[3].Text);
+            // Only the last lap takes the second lane. The first column and the first lane stay put.
+            double[] offsets = { 0, 0, 24.8, 24.8 + 8.5 };
+            for (int i = 0; i < laps.Count; i++)
+            {
+                double x = offsets[i], top = -laps[i].From / 1000, bottom = -laps[i].To / 1000;
+                Points(brackets[i], ((x + 1.5) * across, top), ((x + 2.5) * across, top),
+                                    ((x + 2.5) * across, bottom), ((x + 1.5) * across, bottom));
+                Near(x + 6.2, lengths[i].Anchor.X / across);
+                Assert.InRange(Math.Abs(lengths[i].Anchor.Y - (top + bottom) / 2) / up, 0, 0.01);
+            }
+            Near(24.8 + 8.5 + 7.2, MainBarsScene.ReachMm(type, false));
+        }
+
+        [Fact]
+        public void Far_apart_laps_keep_their_places()
+        {
+            PileTypeSchedule type = FarLaps();
+            Layer layer = Draw(type).Layers.Single(l => l.Id == "main-bars.texts");
+            Polyline[] brackets = layer.Primitives.OfType<Polyline>().ToArray();
+            Label[] lengths = layer.Primitives.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
+            Assert.Equal(2, brackets.Length);
+            Points(brackets[0], (BracketFrom, -9.5), (BracketTo, -9.5), (BracketTo, -11), (BracketFrom, -11));
+            Points(brackets[1], (BracketFrom, -20), (BracketTo, -20), (BracketTo, -21.5), (BracketFrom, -21.5));
+            Assert.Equal(new[] { "LAP 1500 mm (60d)", "LAP 1500 mm (60d)" }, lengths.Select(l => l.Text));
+            Assert.All(lengths, length => Near(LapTextOff, length.Anchor.X));
+            Near(-10.25, lengths[0].Anchor.Y);
+            Near(-20.75, lengths[1].Anchor.Y);
+            Near(7.2, MainBarsScene.ReachMm(type, false));
+        }
+
+        [Fact]
+        public void Close_lap_lengths_clear_the_bars_brackets_and_other_text_on_paper()
+        {
+            PileTypeSchedule type = CloseLaps();
+            Scene scene = Draw(type);
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double up = across / RebarXSheet2.ElevationExaggeration(type);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            // The PDF's glyph advances and line height, with the text turned up the page except for the heading.
+            Bounds Box(Label label)
+            {
+                string[] lines = label.Text.Split('\n');
+                double width = lines.Max(line => line.Sum(ch => (double)font.Advance(font.GlyphOf(ch)))) * label.Em / font.UnitsPerEm;
+                double height = lines.Length * (font.Ascent - font.Descent) * label.Em / font.UnitsPerEm;
+                double x = label.Anchor.X / across, y = label.Anchor.Y / up;
+                (double dx, double dy) = Label.BoxOffset(label.Alignment);
+                return label.Angle == 0
+                    ? new Bounds(x + dx * width, y - (dy + 1) * height, x + (dx + 1) * width, y - dy * height)
+                    : new Bounds(x + dy * height, y + dx * width, x + (dy + 1) * height, y + (dx + 1) * width);
+            }
+
+            var primitives = scene.Layers.SelectMany(layer => layer.Primitives).ToList();
+            var lines = primitives.OfType<Polyline>().Select(p => Bounds.Of(p.Points.Select(q => new Point2(q.X / across, q.Y / up)))
+                                  .Inflate(p.Stroke.Width / 2, p.Stroke.Width / 2)).ToList();
+            var labels = primitives.OfType<Label>().ToList();
+            foreach (Label length in labels.Where(l => l.Alignment == LabelAlignment.Centre))
+            {
+                Bounds box = Box(length);
+                Assert.DoesNotContain(lines, line => line.Intersects(box));
+                Assert.DoesNotContain(labels, other => other != length && Box(other).Intersects(box));
+            }
         }
 
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
