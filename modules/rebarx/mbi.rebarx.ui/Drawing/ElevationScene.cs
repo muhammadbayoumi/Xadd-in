@@ -613,10 +613,11 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
+        /// <param name="full">Whether each cage names all its marks, and a lap of some of the bars says how many.</param>
         /// <param name="nameDown">Whether the pile's diameter, or a toe's range on two lines, stands right under the toe.</param>
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
-                                                double toe, double reach, double across, double down, bool nameDown, bool turns = true)
+                                                double toe, double reach, double across, double down, bool nameDown, bool turns = true, bool full = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -624,12 +625,15 @@ namespace mbi.rebarx.ui.drawing
                                       MainBarsScene.Laps(type).Select(lap => (lap.From, lap.To)).ToArray(), above + ClearMm * down, down);
             var callouts = new List<Callout>();
 
-            var named = new HashSet<string>(StringComparer.Ordinal);
+            // A mark is named once in each cage that has it, with its bars there (#2241).
+            int Cage(CageBar bar) => full ? Enumerable.Range(0, type.Cages.Count).LastOrDefault(i => type.Cages[i].From <= bar.From + Slack) : 0;
+            var named = new HashSet<(int, string)>();
             foreach (var (bar, x, first) in drawn)
             {
-                if (!named.Add(bar.Mark) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
+                int cage = Cage(bar), count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
+                if (!named.Add((cage, bar.Mark)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         new[] { BarLabels.Of(new[] { bar.Mark }, MainBarsScene.Lines(type.Lines, bar.Mark), bar.Bar, type.ShapeReference, null, null) },
+                                         new[] { BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null) },
                                          clear.OnBar(bar.From, bar.To, x, lap: false),
                                          first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
@@ -668,7 +672,12 @@ namespace mbi.rebarx.ui.drawing
             foreach (BarLap lap in MainBarsScene.Laps(type))
             {
                 if (!laps.Add((lap.From, lap.To, lap.Words))) continue;
-                string[] words = { lap.Words, "TOP " + Level(type, lap.From) };
+                // How many of the bars that stand there lap, where not all do (#2241).
+                double at = (lap.From + lap.To) / 2;
+                int lapped = type.Lines.Count(line => line.Laps.Any(l => Math.Abs(l.From - lap.From) < Slack && Math.Abs(l.To - lap.To) < Slack)),
+                    there = type.Lines.Count(line => line.Bars.Any(b => b.From < at && b.To > at));
+                string[] words = new[] { lap.Words }.Concat(full && lapped < there ? new[] { lapped + " OF " + there + " BARS" } : new string[0])
+                                                    .Concat(new[] { "TOP " + Level(type, lap.From) }).ToArray();
                 // A cage is lifted in one piece: a lap that ends one is where it is joined to the next on site (#1222).
                 // Cut from the bottom, the upper bars' feet there can stand at two levels, and the lower bars start at one.
                 if (type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - lap.To) < Slack)
@@ -725,9 +734,11 @@ namespace mbi.rebarx.ui.drawing
                 dense = true;
                 column = Column();
             }
+            if (full && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0))
+                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, turns, false);
             // Keep the toe and the cover clear on a short cage. The spiral detail still says the extra turns.
             if (turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0))
-                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, false);
+                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, false, false);
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;
