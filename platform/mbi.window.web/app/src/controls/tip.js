@@ -62,7 +62,7 @@ export function showTips(root) {
 
   /** @param {HTMLElement} control */
   const show = (control) => {
-    const texts = control.checkVisibility() && control.getAttribute('aria-expanded') !== 'true' ? textsOf(control) : null;
+    const texts = control.checkVisibility() && !control.matches('[aria-expanded="true"]:is([aria-haspopup], [aria-controls])') ? textsOf(control) : null;
     if (texts === null) return;
     const box = page.createElement('div'), had = control.getAttribute('aria-describedby');
     box.className = 'tip';
