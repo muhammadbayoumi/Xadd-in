@@ -149,7 +149,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) },
-                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.5), new PileRow(1, "A2", "P2", 1003.6, 2000, -2.5, -14.5) });
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.575), new PileRow(1, "A2", "P2", 1003.6, 2000, -2.5, -14.575) });
 
             BbsSchedule bbs = BbsSchedule.Of(PileSchedule.Build(project));
 
@@ -287,8 +287,8 @@ namespace RebarX.UI.Tests
             // (the platform's missing optional column, a Warning).
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
             TableSnapshot types = Sheet.ReadUnder(RebarXTables.PileTypes, new object[] { "Type", "Diameter", "Cover", "Cage length" },
                                                   Sheet.Row("P1", 1200, 75, 18000));
 
@@ -332,7 +332,7 @@ namespace RebarX.UI.Tests
             foreach (PileTypeRow type in types)
             {
                 for (int i = 0; i < piles; i++)
-                    rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.5));
+                    rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.575));
             }
             return PileSchedule.Build(new PileProject(new PilePreferences(12000, 40, 60, 40, 100), types, longitudinal, spiral, rings, rows));
         }

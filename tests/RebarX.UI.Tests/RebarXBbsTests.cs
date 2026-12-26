@@ -63,8 +63,8 @@ namespace RebarX.UI.Tests
             // Two piles share the mark A1: an Error of the platform's only, which the BBS of this input alone knows of, so
             // its totals read "Total written".
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
             BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Example.Workbook(piles)));
             BbsMasses masses = BbsMasses.Of(bbs);
 

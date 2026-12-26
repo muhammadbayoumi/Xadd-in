@@ -267,8 +267,8 @@ namespace RebarX.UI.Tests
         public void A_piles_on_key_plan_reads_yes_no_or_blank_and_anything_else_is_refused_on_its_cell()
         {
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, " yes "), Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, null, "NO"),
-                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null, null), Sheet.Row("A4", "P1", 1010.8, 2000, -2.5, -20.5, null, "maybe"));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, " yes "), Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.575, null, "NO"),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.575, null, null), Sheet.Row("A4", "P1", 1010.8, 2000, -2.5, -20.575, null, "maybe"));
             PileInput input = PileInput.Read(Example.Workbook(piles));
 
             Assert.Equal(new[] { OnKeyPlan.Yes, OnKeyPlan.No, OnKeyPlan.No }, input.Project.Piles.Take(3).Select(p => p.OnKeyPlan));
@@ -801,9 +801,9 @@ namespace RebarX.UI.Tests
         {
             TableSnapshot caps = Sheet.Read(RebarXTables.Find(PileTables.Caps), Sheet.Row("PC1", 1500), Sheet.Row("PC2", "1800"), Sheet.Row(3, 2000));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"),
-                Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.5, null, null, 3),
-                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.5, null, null, null));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"),
+                Sheet.Row("A2", "P1", 1003.6, 2000, -2.5, -20.575, null, null, 3),
+                Sheet.Row("A3", "P1", 1007.2, 2000, -2.5, -20.575, null, null, null));
             PileInput input = PileInput.Read(Example.Workbook(caps, piles));
 
             Assert.Equal(new[] { "0 PC1 1500", "1 PC2 NaN", "2 3 2000" },

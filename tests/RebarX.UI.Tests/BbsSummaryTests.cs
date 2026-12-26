@@ -135,8 +135,8 @@ namespace RebarX.UI.Tests
             // tells it for both (#1851).
             // Only two piles name P1, which types 24 (P-06).
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
 
             Assert.Equal(new[]
             {

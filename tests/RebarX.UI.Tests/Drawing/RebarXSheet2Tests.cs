@@ -41,7 +41,7 @@ namespace RebarX.UI.Tests.Drawing
         // P1's 24 piles: a 6 × 4 grid 3.6 m apart from (1000, 2000), marked P1 to P24 in the table's order, west to east and
         // then south to north.
         private static PileRow[] Grid()
-            => Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5, -20.5)).ToArray();
+            => Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5, -20.575)).ToArray();
 
         // P1's project and the schedule built from it, so that a test takes both the type and its key plan (#1385):
         // KeyPlanPile's constructor is the core's own. The piles are P1's 24 unless others of type P1 are given. With
@@ -60,7 +60,7 @@ namespace RebarX.UI.Tests.Drawing
                 types.SelectMany((t, i) => new[] { new LongitudinalZoneRow(2 * i, t, 0, 10000, 20, 25), new LongitudinalZoneRow(2 * i + 1, t, 10000, 18000, 10, 25) }),
                 types.SelectMany((t, i) => new[] { new SpiralZoneRow(2 * i, t, 0, 3000, 12, 100), new SpiralZoneRow(2 * i + 1, t, 3000, 18000, 12, 150) }),
                 types.Select((t, i) => new RingZoneRow(i, t, 0, 18000, 20, 2000)),
-                otherType ? piles.Concat(new[] { new PileRow(piles.Count, "Q1", "P2", 1030, 2000, -2.5, -20.5) }) : piles);
+                otherType ? piles.Concat(new[] { new PileRow(piles.Count, "Q1", "P2", 1030, 2000, -2.5, -20.575) }) : piles);
             return PileSchedule.Build(project);
         }
 
@@ -2077,7 +2077,7 @@ namespace RebarX.UI.Tests.Drawing
             // A pile with no mark is a Warning (P-02), so it stays on the key plan: P2's mark left blank, its dot is drawn and
             // no label for it, blank or other.
             PileRow[] piles = Grid();
-            piles[1] = new PileRow(1, " ", "P1", 1000 + 3.6, 2000, -2.5, -20.5);
+            piles[1] = new PileRow(1, " ", "P1", 1000 + 3.6, 2000, -2.5, -20.575);
             Layer layer = KeyPlanLayer(KeyPlanPaper(Schedule(piles)));
 
             Assert.Equal(24, layer.Primitives.OfType<Marker>().Count());
@@ -2092,7 +2092,7 @@ namespace RebarX.UI.Tests.Drawing
             // The caption counts the type's piles the plan shows, as #1385 says (the #1408 gate's SHOULD-2). P24 has no
             // coordinates, so it is left off the plan: 23 dots and "(23 PILES)", while the title block still counts 24.
             PileRow[] piles = Grid();
-            piles[23] = new PileRow(23, "P24", "P1", null, null, -2.5, -20.5);
+            piles[23] = new PileRow(23, "P24", "P1", null, null, -2.5, -20.575);
             Scene paper = KeyPlanPaper(Schedule(piles));
             Layer layer = KeyPlanLayer(paper);
 

@@ -451,7 +451,7 @@ namespace RebarX.UI.Tests
 
         // The Piles table with one pile, where the example has 24.
         private static TableSnapshot OnePile() =>
-            Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"));
+            Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"));
 
         // A write that was written, as the host answers it.
         private static ResultSheetsWrite AWrittenWrite() =>

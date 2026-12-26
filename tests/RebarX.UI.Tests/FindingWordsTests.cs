@@ -142,7 +142,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { Warning("A zone names type P9, which Pile types does not hold.", "The zone is left out, as there is no such type to put it in. Correct its Type, or add P9 to Pile types.") },
                          Of(PileRules.UnknownType, Add(PileTables.Rings, "P9", 1, 18000, 20, 2000)));
             Assert.Equal(new[] { Warning("A pile names type P9, which Pile types does not hold.", "The pile is left out, as there is no such type to put it in. Correct its Type, or add P9 to Pile types.") },
-                         Of(PileRules.UnknownType, Add(PileTables.Piles, "P99", "P9", 2000, 2000, -2.5, -20.5, null, "PC1")));
+                         Of(PileRules.UnknownType, Add(PileTables.Piles, "P99", "P9", 2000, 2000, -2.5, -20.575, null, "PC1")));
         }
 
         [Fact]

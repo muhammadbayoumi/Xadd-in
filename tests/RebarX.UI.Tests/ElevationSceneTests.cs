@@ -215,7 +215,7 @@ namespace RebarX.UI.Tests
             // from 12.00 m, where P1-01 ends. P1-04 only touches P1-01, so it takes track 0 again.
             PileTypeSchedule touching = One(Schedule(EighteenMetres, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 12000, 12, 20), new LongitudinalZoneRow(2, "P1", 12000, 18000, 12, 16) },
-                SpiralTo12000, RingsTo18000, toe: -20.5));
+                SpiralTo12000, RingsTo18000, toe: -20.575));
             Scene touches = ElevationScene.Draw(touching, "v1");
             AssertBars(touches, "bar.2",
                 (Bar2, "P1-03", -((830 - 20) / 2000.0 - 2 * 1.6 * 0.02), -11.5, -12.8),     // track 2
@@ -357,7 +357,7 @@ namespace RebarX.UI.Tests
             // 18 m with a blank crane limit is two cages, of 12,000 and 6,800, that lap 800: the upper one's spiral is wound to
             // its bars' foot, 12.00 m, and the lower one's starts there (#1222). The turns above it are P1-03's, the rest P1-05's.
             PileTypeSchedule type = One(Schedule(EighteenMetres, "P1", new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) }, RingsTo18000, toe: -20.5, lifted: double.NaN));
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) }, RingsTo18000, toe: -20.575, lifted: double.NaN));
             Assert.Equal(new[] { ("P1-03", 75.0, 12000.0), ("P1-04", 75.0, 12000.0), ("P1-05", 12000.0, 18000.0), ("P1-06", 12000.0, 18000.0) },
                 SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To)));
 
@@ -1285,7 +1285,7 @@ namespace RebarX.UI.Tests
         /// <summary>An 18 m cage of 16T20, cut from 12 m stock: each line is P1-01 from 0 to 12.00 m, then P1-02 from 11.20 m.</summary>
         private static PileTypeSchedule StockLap()
         {
-            return One(Schedule(EighteenMetres, "P1", SixteenT20To18000, SpiralTo4800, RingsTo18000, toe: -20.5));
+            return One(Schedule(EighteenMetres, "P1", SixteenT20To18000, SpiralTo4800, RingsTo18000, toe: -20.575));
         }
 
         /// <summary>
@@ -1308,7 +1308,7 @@ namespace RebarX.UI.Tests
         {
             return One(Schedule(EighteenMetres, "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 11900, 12, 20), new LongitudinalZoneRow(2, "P1", 11900, 18000, 12, 16) },
-                               SpiralTo12000, RingsTo18000, toe: -20.5));
+                               SpiralTo12000, RingsTo18000, toe: -20.575));
         }
 
         /// <summary>
@@ -1322,7 +1322,7 @@ namespace RebarX.UI.Tests
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
-                               new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5,
+                               new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.575,
                                projection: projection, embedment: embedment, capThickness: capThickness, cutOff1: cutOff1, cutOff2: cutOff2,
                                past: BarsPastZoneChange.OneLap));
         }
@@ -1348,7 +1348,7 @@ namespace RebarX.UI.Tests
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
-                               new[] { new RingZoneRow(0, "P1", 0, 100, 16, 2000), new RingZoneRow(1, "P1", 100, 18000, 16, 3000) }, toe: -20.5,
+                               new[] { new RingZoneRow(0, "P1", 0, 100, 16, 2000), new RingZoneRow(1, "P1", 100, 18000, 16, 3000) }, toe: -20.575,
                                projection: projection, embedment: embedment, capThickness: capThickness, ringDistribution: ringDistribution));
         }
 
@@ -1361,7 +1361,7 @@ namespace RebarX.UI.Tests
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
-                               spiral, rings, toe: -20.5, ringDistribution: ringDistribution));
+                               spiral, rings, toe: -20.575, ringDistribution: ringDistribution));
         }
 
         /// <summary>
@@ -1387,7 +1387,7 @@ namespace RebarX.UI.Tests
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25), new LongitudinalZoneRow(1, "P1", 6000, 9000, 10, 25),
                                        new LongitudinalZoneRow(2, "P1", 9000, 18000, 20, 25) },
-                               SpiralTo12000, RingsTo18000, toe: -20.5, past: past, pastLength: pastLength));
+                               SpiralTo12000, RingsTo18000, toe: -20.575, past: past, pastLength: pastLength));
         }
 
         /// <summary>The texts of a type's callouts on paper, at its sheet's ratio and exaggeration, in drawing order.</summary>
@@ -1514,7 +1514,7 @@ namespace RebarX.UI.Tests
         /// </summary>
         /// <param name="pastLength">How far past a zone change a bar that stops there runs, mm, where <paramref name="past"/> is a typed length.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
-                                             RingZoneRow[] rings, double toe = -14.5,
+                                             RingZoneRow[] rings, double toe = -14.575,
                                              double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                              double cutOff1 = -2.5, double cutOff2 = -2.5,
                                              BarsPastZoneChange past = BarsPastZoneChange.None,

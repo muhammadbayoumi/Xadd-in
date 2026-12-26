@@ -27,7 +27,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Row 6 of Piles has no Pile name. | A pile with no name is still counted, but the key plan can't name it. Correct Pile in Piles.",
                          Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Pile(null))));
             Assert.Equal("Row 6 of Piles has no Pile name. | Correct Pile in Piles.",
-                         Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Sheet.Row(null, "P9", 1000, 2000, -2.5, -20.5))));
+                         Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Sheet.Row(null, "P9", 1000, 2000, -2.5, -20.575))));
         }
 
         [Fact]
@@ -40,9 +40,9 @@ namespace RebarX.UI.Tests
         {
             const string detail = " | A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
             Assert.Equal("P1 has 3 piles, but only 2 have an Easting and a Northing." + detail,
-                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Pile("A2"), Sheet.Row("A3", "P1", 1000, null, -2.5, -20.5))));
+                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Pile("A2"), Sheet.Row("A3", "P1", 1000, null, -2.5, -20.575))));
             Assert.Equal("P1 has 2 piles, but only 1 has an Easting and a Northing." + detail,
-                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.5))));
+                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.575))));
         }
 
         [Fact]
@@ -76,7 +76,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_counted_from_its_typed_count_beside_piles_of_other_types()
             => Assert.Equal("P1 is counted from its typed Pile count, 24. | No pile in Piles is of type P1.",
-                            Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))));
+                            Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))));
 
         [Fact]
         public void Piles_of_more_than_one_length()
@@ -109,11 +109,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void What_is_left_out_is_not_said_to_be_used()
         {
-            object[] unknown = Sheet.Row("B", "P9", 1000, 2000, -2.5, -20.5);
+            object[] unknown = Sheet.Row("B", "P9", 1000, 2000, -2.5, -20.575);
             Assert.Equal("Pile B is on rows 6, 7 of Piles. | Correct Pile in Piles, or delete the extra rows.",
                          Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), unknown, unknown)));
             Assert.EndsWith(" | Correct Cap in Piles, or add the cap to Pile caps.",
-                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, null, "PC9"))));
+                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.575, null, null, "PC9"))));
             Assert.EndsWith(" | Only the first row counts, and its Thickness can't be used. Correct Cap in Pile caps, or delete the extra rows.",
                             Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", null), Sheet.Row("PC1", 1800))));
         }
@@ -396,7 +396,7 @@ namespace RebarX.UI.Tests
             [PileRules.ValueImpossible] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 11.5)),
             [PileRules.TypeWithoutMark] = () => With(Table(PileTables.Types, Sheet.Row(null, 1200, 75, 18000, 1))),
             [PileRules.TypeMarkRepeated] = () => With(Table(PileTables.Types, Sheet.Row("P1", 1200, 75, 18000, 1), Sheet.Row("P1", 1200, 75, 18000, 1))),
-            [PileRules.UnknownType] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))),
+            [PileRules.UnknownType] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))),
             [PileRules.TypeMarkTooLong] = () => With(Table(PileTables.Types, Sheet.Row(new string('P', PileMarks.MaxLength + 1), 1200, 75, 18000, 1))),
             [PileRules.CageShorterThanDiameter] = () => With(Put(PileTables.Types, 0, PileTables.CageLength, 900)),
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
@@ -433,10 +433,10 @@ namespace RebarX.UI.Tests
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),
-            [PileRules.PileCountDiffers] = () => With(Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.5))),
+            [PileRules.PileCountDiffers] = () => With(Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.575))),
             [PileRules.LevelsDoNotHoldCage] = () => With(Piles(Pile("A1", -20), Pile("A2", -2))),
             [PileRules.TypedCountDiffers] = () => With(Piles(Pile("A1"))),
-            [PileRules.CountedAsTyped] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))),
+            [PileRules.CountedAsTyped] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))),
             [PileRules.PileLengthsDiffer] = () => With(Piles(Pile("A1"), Pile("A2", -22.5))),
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),
