@@ -97,7 +97,9 @@ namespace mbi.window.pages
         internal static ShownCell Refused(TableCells cells, int id, string header, string typed, string reason, CellValue held)
         {
             if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("A refused text has a reason.", nameof(reason));
-            return new ShownCell(id, header, typed, typed, cells.SideOf(header, cells.Typed(typed, header, held).Kind), CellState.Refused, ValueKind.Typed, null, reason,
+            // Read by itself, and not beside the value held: the text stands still when the project's value changes.
+            CellKind read = cells.Typed(typed, header, CellValue.Empty).Kind;
+            return new ShownCell(id, header, typed, typed, cells.SideOf(header, read), CellState.Refused, ValueKind.Typed, null, reason,
                                  cells.OpeningText(header, held));
         }
 

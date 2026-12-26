@@ -93,6 +93,9 @@ namespace Window.Pages.Tests
             Assert.Equal("1|Pile|||Left|Refused|Typed|-|No key.|P1", Said(ShownCell.Refused(Cells(), 1, Pile, "", "No key.", CellValue.FromText("P1"))));
             // A blank cell that shows a fallback is blank in the project.
             Assert.Equal("1|Cover|x|x|Left|Refused|Typed|-|No.|", Said(ShownCell.Refused(Cells(), 1, Cover, "x", "No.", CellValue.Empty)));
+            // The text stands where it stood when the project's value changes beside it, also to one that reads the same.
+            foreach (CellValue held in new[] { N(11), CellValue.FromError(2042) })
+                Assert.Equal((TextSide.Left, "#N/A"), (ShownCell.Refused(Cells(), 1, Length, "#N/A", "No.", held).Side, ShownCell.Refused(Cells(), 1, Length, "#N/A", "No.", held).Text));
             Assert.Throws<ArgumentException>(() => ShownCell.Refused(Cells(), 1, Pile, "P2", " ", CellValue.Empty));
             Assert.Throws<ArgumentOutOfRangeException>(() => ShownCell.Of(Cells(), 1, Pile, Row(), CellValue.Empty, CellState.Refused));
         }
@@ -111,6 +114,8 @@ namespace Window.Pages.Tests
             Assert.All(new[] { Written(row: 2), Written(header: Cover), Written(value: 11.04), Written(state: CellState.Waiting), Refused(), null }, other => Assert.NotEqual(Written(), other));
             Assert.NotEqual(Refused(), Refused(reason: "Never."));
             Assert.NotEqual(Refused(), Refused(held: 12));
+            // The text TRUE and the value TRUE read the same, and stand on two sides.
+            Assert.NotEqual(ShownCell.Of(cells, 1, Length, Row(), CellValue.FromText("TRUE"), CellState.Written), ShownCell.Of(cells, 1, Length, Row(), CellValue.FromBoolean(true), CellState.Written));
             // What a value says of itself counts too: another product's words, or none.
             var silent = new TableCells(new TablePart(Schema).WithFallbacks(new[] { new BlankFallback(Cover, row => N(75), "Another one.") }), cells.Numbers);
             Assert.NotEqual(ShownCell.Of(cells, 1, Cover, Row(), CellValue.Empty, CellState.Written), ShownCell.Of(silent, 1, Cover, Row(), CellValue.Empty, CellState.Written));
@@ -119,11 +124,11 @@ namespace Window.Pages.Tests
         [Fact]
         public void An_answer_says_what_became_of_an_edit_or_that_none_was_made()
         {
-            var cells = new[] { ShownCell.Of(Cells(), 1, Length, Row(), N(11), CellState.Written) };
+            var cells = new[] { ShownCell.Of(Cells(), 1, Length, Row(), N(11), CellState.Written), ShownCell.Of(Cells(), 1, Double, Row(), N(22), CellState.Written) };
 
             TableAnswer written = TableAnswer.ToEdit(4, CellState.Written, null, cells, null);
             Assert.Equal((4, CellState.Written, null, null), (written.Number, written.Became, written.Reason, written.Order));
-            Assert.Same(cells[0], Assert.Single(written.Cells));
+            Assert.Equal(cells, written.Cells);
 
             TableAnswer refused = TableAnswer.ToEdit(5, CellState.Refused, "This row was deleted, so the value was not saved.", new ShownCell[0], new[] { 2 });
             Assert.Equal((5, CellState.Refused, "This row was deleted, so the value was not saved."), (refused.Number, refused.Became, refused.Reason));
@@ -132,6 +137,12 @@ namespace Window.Pages.Tests
             TableAnswer read = TableAnswer.ToChange(cells, new[] { 4, 1, 3 });
             Assert.Equal((null, null, null), (read.Number, read.Became, read.Reason));
             Assert.Equal(new[] { 4, 1, 3 }, read.Order);
+            Assert.Equal(cells, read.Cells);
+
+            // The rows are the same ones: only their cells changed.
+            TableAnswer worked = TableAnswer.ToChange(cells.Skip(1), null);
+            Assert.Equal((null, null), (worked.Number, worked.Order));
+            Assert.Equal(Double, Assert.Single(worked.Cells).Header);
         }
 
         [Fact]
