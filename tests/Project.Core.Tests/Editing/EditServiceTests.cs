@@ -289,17 +289,60 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void A_waiting_edit_stays_on_its_row_when_the_user_changes_another_cell_of_it_in_Excel()
+        public void A_waiting_edit_of_a_row_changed_in_Excel_is_refused_with_its_reason()
+        {
+            // The sheet cannot tell a cell changed in the row from another row typed in its place.
+            Rig rig = Alike(None);
+            rig.Store.FailNext(WriteOutcome.Busy);
+            int sheetRow = Named(rig, "b").SheetRow;
+            rig.Service.Submit(new EditBatch("Length").Set("items", Named(rig, "b"), "Length", N(25)));
+            rig.Store.SetCell("items", sheetRow, "Name", T("changed"));
+            string before = Lengths(rig);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+
+            Assert.Equal(before, Lengths(rig));
+            Assert.Equal("Row " + sheetRow + " has no name of its own, and it moved or changed in the sheet, so this edit did not reach it. Look at the table and try again.", Assert.Single(rig.Ended).Detail);
+            // The next try, on the rows as they are now, is written.
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(sheetRow), "Length", N(25))).Status);
+        }
+
+        [Theory]
+        [InlineData("replaced", false)]
+        [InlineData("replaced", true)]
+        [InlineData("moved and changed", false)]
+        [InlineData("moved and changed", true)]
+        public void A_row_that_cannot_be_told_takes_no_edit_and_neither_does_the_one_in_its_place(string move, bool delete)
+        {
+            Rig rig = Alike(None);
+            RowRef b = Named(rig, "b");
+            if (delete) rig.Script.DeletesBusy = 1; else rig.Store.FailNext(WriteOutcome.Busy);
+            var batch = delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25));
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(batch).Status);
+            if (move == "replaced") { rig.Store.DeleteRows(Items(), new[] { b }); InsertAbove(rig, None); rig.Store.MoveRow("items", 5, 7); }
+            else { rig.Store.SetCell("items", b.SheetRow, "Name", T("b2")); rig.Store.MoveRow("items", b.SheetRow, Named(rig, "c").SheetRow); }
+            string before = Lengths(rig);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+            string after = Lengths(rig);
+            Assert.True(before == after || after.Contains("b2:25") || (delete && after == before.Replace(" b2:", "")), before + " => " + after + " " + rig.Ended.Last().Status);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_row_with_no_name_is_followed_behind_another_edit_that_waits(bool signal)
         {
             Rig rig = Alike(None);
             rig.Store.FailNext(WriteOutcome.Busy);
-            rig.Service.Submit(new EditBatch("Length").Set("items", Named(rig, "b"), "Length", N(25)));
-            rig.Store.SetCell("items", Named(rig, "b").SheetRow, "Name", T("changed"));
-            rig.Service.Reload();
-
-            Assert.Equal(0, rig.Service.RetryPending());
-
-            Assert.Contains("changed:25", Lengths(rig).Split(' '));
+            rig.Service.Submit(new EditBatch("z").Set("items", Named(rig, "z"), "Length", N(91)));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("b").Set("items", Named(rig, "b"), "Length", N(25)));
+            Assert.Equal(2, rig.Service.Pending.Count);
+            InsertAbove(rig, None);
+            if (signal) rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.RetryPending();
+            Assert.Equal("z:91 new: a: b:25 c:", Lengths(rig));
         }
 
         [Fact]

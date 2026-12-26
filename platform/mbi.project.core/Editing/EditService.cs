@@ -425,21 +425,21 @@ namespace mbi.platform.editing
         private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work, IReadOnlyDictionary<string, TableSnapshot> shown = null)
         {
             work = new Work(batch, kind) { Step = step };
-            bool blank = kind != StepKind.Edit;
+            bool blank = kind != StepKind.Edit, lost = false;
             TableSnapshot table;
             EditTicket unknown;
             foreach (CellSet set in batch.Sets)
             {
                 if ((unknown = Known(batch, set.TableId, out table)) != null) return unknown;
                 RowSnapshot row = Planned(set.TableId, table, set.Row);
-                if (row == null) return Gone(batch, set.Row, false);
+                if (row == null) return Missed(set.Row);
                 work.Sets.Add(new PlannedSet(set, Ref(row), row[set.Header]));
             }
             foreach (RowDelete delete in batch.Deletes)
             {
                 if ((unknown = Known(batch, delete.TableId, out table)) != null) return unknown;
                 RowSnapshot row = Planned(delete.TableId, table, delete.Row);
-                if (row == null) return Gone(batch, delete.Row, false);
+                if (row == null) return Missed(delete.Row);
                 work.Deletes.Add(new PlannedDelete(delete, Ref(row)));
             }
             foreach (RowInsert insert in batch.Inserts)
@@ -467,8 +467,12 @@ namespace mbi.platform.editing
             RowSnapshot Planned(string tableId, TableSnapshot now, RowRef named)
             {
                 RowRef at = shown != null && shown.TryGetValue(tableId, out TableSnapshot was) && was != now ? MovedTo(was, now, named) : named;
-                return at == null ? null : Find(now, at, blank);
+                lost = at == null;
+                return lost ? null : Find(now, at, blank);
             }
+
+            EditTicket Missed(RowRef named) =>
+                lost ? EditTicket.Refused(batch, EditRefusal.Conflict, LostText(named)) : Gone(batch, named, false);
         }
 
         /// <summary>
@@ -848,7 +852,7 @@ namespace mbi.platform.editing
             foreach (PlannedRow planned in work.Rows.Where(r => r.TableId == tableId))
             {
                 RowSnapshot row = planned.Gone ? null : Find(table, planned.Row, work.Kind != StepKind.Edit);
-                if (row == null) return GoneText(planned.Row);
+                if (row == null) return planned.Lost ? LostText(planned.Row) : GoneText(planned.Row);
                 planned.Row = Ref(row);
             }
             return null;
@@ -1164,8 +1168,11 @@ namespace mbi.platform.editing
             /// <summary>Where the row is now, as the window's own writes and the reads since moved it.</summary>
             public RowRef Row { get; set; }
 
-            /// <summary>Whether an earlier batch deleted the row.</summary>
+            /// <summary>Whether an earlier batch deleted the row, or it was lost.</summary>
             public bool Gone { get; set; }
+
+            /// <summary>Whether the row has no key of its own and was not found again as the sheet changed (<see cref="FollowMoves"/>).</summary>
+            public bool Lost { get; set; }
         }
 
         private sealed class PlannedSet : PlannedRow
