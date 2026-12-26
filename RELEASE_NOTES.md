@@ -17,6 +17,8 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, the pile head detail now shows the lap above the cut-off when the projection exceeds one stock bar and gives the full projection even when only part fits.
+- On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
 - RebarX export warnings now tell you which pile types have no spiral and ring details on sheet 2, why they do not fit and where to find the bar dimensions.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
 - RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes.
@@ -147,6 +149,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX's sheet 2, the main bars beside the elevation now stand close together. Bars that lap each other are drawn side by side, also where the bar size changes, and that lap's length is now written there and on the elevation, for example LAP 1500 mm (60d); on the elevation, a lap where two cages are joined also says CAGE JOINT. A short bar's words are no longer crossed by the bar next to it. Many piles with three to five runs of main bars, which had no sheet 2 before, now have one.
 - In RebarX's window, you can now fill in a new row in any order. Before, typing a row's name after another of its values sent the cursor back to the name, and the next value you typed replaced it.
 - On RebarX's sheet 2, the ring detail now names every ring mark of one bar size, each with its own count, A and length.
+- On RebarX's sheet 2, the dot of each callout on the elevation now stands clear of the rings, the spiral and the laps, so it points at its own bar only.
 - On RebarX's sheet 2, where two laps of the main bars are close together, each length now stands beside its own bracket.
 - RebarX now draws sheet 2 for small piles, 300 to 740 mm across, which it refused where a ring's lap was long for the ring.
 
