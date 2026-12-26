@@ -43,8 +43,8 @@ namespace mbi.rebarx.ui.drawing
         // A title's width at most, in ems a character: over Segoe UI's own for «SECTION W–W», its widest (0.60).
         private const double TitleEms = 0.65;
 
-        // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
-        // room kept is P1's, 167.04 - 141 = 26.04 mm.
+        // Keep P1's allowance at 1:20 so the same columns still fit. At 1:10 smaller sections can use
+        // up to a spiral name's width without making their unit wider than P1's.
         private const double CallOutRoom = 26.04;
 
         /// <summary>
@@ -70,7 +70,15 @@ namespace mbi.rebarx.ui.drawing
         private const double DetailsRoom = Edge;
 
         /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
-        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + CallOutRoom;
+        internal static double Width(PileTypeSchedule type, double ratio)
+        {
+            double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
+            return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
+        }
+
+        // The right edge of the names, from the axis, allowing for the cover figure on the left.
+        internal static double NamesRight(PileTypeSchedule type, double ratio)
+            => Width(type, ratio) - 2 * Edge - Left(type) - Radius(type, ratio);
 
         /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
         internal static double Height(PileTypeSchedule type, double ratio)
@@ -104,6 +112,13 @@ namespace mbi.rebarx.ui.drawing
             return Math.Max(body + DetailsMore, words);
         }
 
+        /// <summary>The box's width for one section's details: twice as wide, with a gap between, where they stand in two columns (#2081).</summary>
+        internal static double DetailsWidth(PileTypeSchedule type, double ratio, IReadOnlyList<DetailItem> details)
+        {
+            double one = DetailsWidth(type, ratio);
+            return DetailsScene.Columns(details).Count > 1 ? 2 * one + DetailsGapMm : one;
+        }
+
         /// <summary>
         /// A unit's height with its details beside it, at 1:<paramref name="ratio"/>: the section's own, or its details' with
         /// 3 mm above and below where they need more (#1373, the owner's answer 2).
@@ -121,7 +136,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The room left of the circle, mm of paper: rev 7's, or more where the cover's figure is longer than that and the edge
         // hold (112.5 lost its first digit at the edge, #1877's gate). The more comes out of the call-outs' room on the right,
-        // empty today, and the unit keeps its width: a wider one had sheet 3 refuse piles of 2650 and 2700 mm.
+        // and the unit keeps its width: a wider one had sheet 3 refuse piles of 2650 and 2700 mm.
         private static double Left(PileTypeSchedule type)
             => type.Cover > 0 ? Math.Max(LeastLeft, CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) - Edge) : LeastLeft;
 
