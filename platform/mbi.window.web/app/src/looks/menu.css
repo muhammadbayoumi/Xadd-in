@@ -12,6 +12,7 @@
 /* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). */
 :root[data-theme="contrast"] {
   --menu-on-accent: HighlightText;
+  --menu-on-accent-ring: -4px;               /* at -2 it melts into the ground round the row, as the button's does */
   --menu-off-words: GrayText;
   --menu-off-icon-share: 1;
 }

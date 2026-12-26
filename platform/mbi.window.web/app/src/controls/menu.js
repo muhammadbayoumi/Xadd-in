@@ -1,5 +1,6 @@
 // Opens a menu, moves in it by keys and pointer, and closes it. The caller writes the rows and hears their presses; a row that
 // is off is stopped by button.js. The keys are those of the menu button pattern of the W3C's ARIA practices.
+import { ignoreHeldKey } from './held.js';
 import { place, watchToClose } from './place.js';
 
 /**
@@ -65,6 +66,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
     // First the focus, then the box: a box that hides with the focus inside would leave it nowhere.
     if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
     if (menu.isConnected) menu.hidePopover();
+    ignoreHeldKey(page);
     closed?.();
   };
 
@@ -76,6 +78,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
     if (key === 'Enter' || key === ' ') {
       // Held on from the press that opened the menu, it would press the first row.
       if (event.repeat) event.preventDefault();
+      event.stopPropagation();
       return;
     }
     if (own) {
@@ -91,7 +94,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
       const letter = key.toLocaleLowerCase();
       const found = [...rows.slice(now + 1), ...rows.slice(0, now + 1)].find((each) => wordsOf(each).startsWith(letter));
       if (found && !hasKeys) go(found);
-    } else return;
+    } else if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
     // What the menu took is nobody else's: not the sidebar's or a card's behind it, and not the browser's own Escape.
     event.preventDefault();
     event.stopPropagation();
@@ -175,8 +178,7 @@ export function putMenuOn(button, menu, placing = {}) {
     const press = event.key === 'Enter' || event.key === ' ';
     if (!press && event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
-    // Held on from the press of a row that closed the menu, it would open it again.
-    if (!event.repeat && !isOff(button)) show(event.key === 'ArrowUp' ? 'last' : 'first');
+    if (!isOff(button)) show(event.key === 'ArrowUp' ? 'last' : 'first');
   }, { signal });
   return () => {
     close?.();
