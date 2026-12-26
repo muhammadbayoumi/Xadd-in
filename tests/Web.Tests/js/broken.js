@@ -23,3 +23,14 @@ test('It fails in a listener', () => {
   document.body.click();
 });
 test('It passes not', () => equal(1, 3));
+test('It awaits nothing', () => {
+  (async () => equal(1, 2))();
+});
+test('It throws half a sign', () => {
+  document.body.addEventListener('click', () => { throw new Error('Half \ud83d'); });
+  document.body.click();
+});
+test('It waits for its listener', () => new Promise((resolve) => {
+  document.body.addEventListener('click', () => { equal(1, 2); resolve(); });
+  document.body.click();
+}));

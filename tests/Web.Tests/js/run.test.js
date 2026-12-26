@@ -24,7 +24,7 @@ test('Equal compares by JSON', async () => {
 });
 
 test('Equal refuses what JSON cannot tell apart', async () => {
-  for (const value of [document.body, [document.body], { a: new Set([1]) }, Promise.resolve(1)]) {
+  for (const value of [document.body, [document.body], { a: new Set([1]) }, Promise.resolve(1), () => 1]) {
     const message = await refusal(() => equal(value, value));
     if (!message?.startsWith('equal cannot compare [object ')) throw new Error(`Got: ${message}`);
   }

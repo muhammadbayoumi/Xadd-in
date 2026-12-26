@@ -133,12 +133,6 @@ namespace mbi.Tests.Web
                     }, session, limit);
                     if (answer["exceptionDetails"] != null)
                         failure = TextOf(answer["exceptionDetails"]);
-                    else
-                    {
-                        // The body's promise kept its word. A listener or a timer of the test may have thrown meanwhile.
-                        lock (gate)
-                            uncaught.TryGetValue(session, out failure);
-                    }
                 }
                 catch (TimeoutException)
                 {
@@ -149,6 +143,13 @@ namespace mbi.Tests.Web
                     // Such as a page that went to another address. An Edge that ended goes out as it is.
                     failure = e.Message;
                 }
+                // A listener or a timer of the test may have thrown meanwhile. That fails a test whose own promise kept its
+                // word, and is often the cause where the body then waited for what never came.
+                string thrown;
+                lock (gate)
+                    uncaught.TryGetValue(session, out thrown);
+                if (thrown != null)
+                    failure = failure == null ? thrown : failure + Environment.NewLine + "Thrown outside the test's promise: " + thrown;
                 if (failure != null)
                 {
                     string picture = await PictureAsync(session, file, name);
@@ -521,7 +522,18 @@ namespace mbi.Tests.Web
         {
             JsonObject exception = details["exception"]?.AsObject();
             JsonNode value = exception?["description"] ?? exception?["value"];
-            return value == null ? "undefined" : value.GetValueKind() == JsonValueKind.String ? (string)value : value.ToJsonString();
+            if (value == null)
+                return "undefined";
+            try
+            {
+                return value.GetValueKind() == JsonValueKind.String ? (string)value : value.ToJsonString();
+            }
+            catch (InvalidOperationException)
+            {
+                // A text with half of a surrogate pair is no .NET text: it is given as Edge wrote it. An exception here would
+                // leave the reader, and Edge would end for the whole class.
+                return value.GetValue<JsonElement>().GetRawText();
+            }
         }
 
         // Takes a picture of the tab while it still exists, and gives the line that names it. Whatever goes wrong with the

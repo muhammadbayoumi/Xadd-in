@@ -48,6 +48,8 @@ namespace mbi.Tests.Web
             { "broken.js", "It throws a text", "Only text" },
             { "broken.js", "It throws nothing", "undefined" },
             { "broken.js", "It fails in a listener", "Error: got 1, expected 2" },
+            { "broken.js", "It awaits nothing", "Error: got 1, expected 2" },
+            { "broken.js", "It throws half a sign", "Error: Half " },
             { "broken.js", "It is not there", "broken.js has no test named 'It is not there'." },
             { "nothing.js", "Any", "nothing.js" },
         };
@@ -93,6 +95,15 @@ namespace mbi.Tests.Web
 
             Assert.StartsWith("broken.js, '" + name + "': The test did not end in 1 seconds." + Environment.NewLine + picture, failure.Message);
             await _browser.Run("broken.js", "It passes");
+        }
+
+        [Fact]
+        public async Task A_test_that_waits_for_what_a_listener_broke_names_both()
+        {
+            FailException failure = await Assert.ThrowsAsync<FailException>(() => _browser.Run("broken.js", "It waits for its listener", TimeSpan.FromSeconds(1)));
+
+            Assert.Contains("The test did not end in 1 seconds.", failure.Message);
+            Assert.Contains("Error: got 1, expected 2", failure.Message);
         }
 
         [Fact]

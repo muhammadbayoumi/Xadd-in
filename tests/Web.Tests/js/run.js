@@ -13,13 +13,16 @@ export async function run(file, name) {
   const found = tests.find((each) => each.name === name);
   if (!found) throw new Error(`${file} has no test named '${name}'.`);
   await found.body();
+  // A promise that nobody awaited is reported by the browser a turn later. Without this one, a check whose await was
+  // forgotten on the last line passes.
+  await new Promise((resolve) => setTimeout(resolve, 10));
 }
 
-// JSON gives {} for an element, a Set, a Map and a promise, so any two of them would look the same: refuse a value that is or
+// JSON gives {} for an element, a Set, a Map and a promise, and nothing for a function, so any two would look the same: refuse a value that is or
 // holds an object that is neither an array nor a plain one. Plain is no prototype, or one that has none itself: an object of
 // the page's frame has the frame's own Object.
 function comparable(value) {
-  if (value === null || typeof value !== 'object') return;
+  if (value === null || (typeof value !== 'object' && typeof value !== 'function')) return;
   const prototype = Object.getPrototypeOf(value);
   if (!Array.isArray(value) && prototype !== null && Object.getPrototypeOf(prototype) !== null) {
     throw new Error(`equal cannot compare ${Object.prototype.toString.call(value)}`);
