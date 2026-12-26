@@ -228,7 +228,7 @@ namespace RebarX.UI.Tests.Drawing
                 if (ratio == 20) Assert.Contains("AT TOP", notes);
             }
             // A box narrower than the marks with their count, as a small pile's with many cages: the marks take a line of their own.
-            ScheduleBar[] bars = type.Bars.Where(b => type.Zones.First(z => z.Table == PileTables.Spiral).Marks.Contains(b.Mark)).ToArray();
+            BarPlacement[] bars = type.Zones.First(z => z.Table == PileTables.Spiral).Placements.ToArray();
             string[] narrow = SpiralWinding.DetailLines(type, bars, 25);
             Assert.All(narrow, line => Assert.True(DetailParts.Width(line) <= 25, line));
             Assert.Equal("(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE", string.Join(" ", narrow));

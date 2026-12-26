@@ -83,6 +83,10 @@ namespace mbi.rebarx.ui.drawing
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
 
+        /// <summary>The deepest main bar end, mm below the cut-off, across all bar lines.</summary>
+        internal static double MainBarBottom(PileTypeSchedule type)
+            => type.Lines.SelectMany(line => line.Bars).Select(bar => bar.To).DefaultIfEmpty(type.Row.CageLength).Max();
+
         private static readonly Point2 Origin = new Point2(0, 0);
         private static readonly int[] Sides = { -1, 1 };
 
@@ -179,7 +183,7 @@ namespace mbi.rebarx.ui.drawing
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             double across = type.Row.Diameter / PageWidth;       // mm: one of the R2 drawing page's pixels, across
             // Read once for the type: the spiral's stretches, which its turns and its texts are both drawn from, and the cuts.
-            IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
+            IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type, exaggeration);
             List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
@@ -410,14 +414,14 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="stretches">The type's spiral stretches (<see cref="PileScenes.SpiralStretches"/>).</param>
         /// <param name="type">The pile type's schedule, for the spiral's inside diameter.</param>
         /// <param name="exaggeration">The scene's vertical exaggeration.</param>
-        private static List<Primitive> Turns(IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, PileTypeSchedule type, double exaggeration)
+        private static List<Primitive> Turns(IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, PileTypeSchedule type, double exaggeration)
         {
             var turns = new List<Primitive>();
-            foreach (ScheduleBar stretch in stretches.Select(s => s.Bar))
+            foreach (BarPlacement stretch in stretches.Select(s => s.Bar))
             {
                 var spiral = new EntityRef(PileEntities.Bar, stretch.Mark);
-                var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar), SizeUnit.World);
-                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar) * Helix.BackShare, SizeUnit.World);
+                var solid = new StrokeStyle(PileRoles.Spiral, LineKind.Solid, Metres(stretch.Bar.Bar), SizeUnit.World);
+                var dashed = new StrokeStyle(PileRoles.Spiral, LineKind.Dashed, Metres(stretch.Bar.Bar) * Helix.BackShare, SizeUnit.World);
                 foreach (SpiralHalf half in Winding(type, stretch, exaggeration))
                     turns.Add(new Polyline(spiral, half.Points.Select(p => new Point2(Metres(p.X), Metres(p.Y))).ToArray(), false, half.Front ? solid : dashed));
             }
@@ -426,7 +430,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // A stretch's half turns (SpiralWinding), its flat turns as far apart on the drawing as the bar's width makes them.
-        private static IReadOnlyList<SpiralHalf> Winding(PileTypeSchedule type, ScheduleBar stretch, double exaggeration)
+        private static IReadOnlyList<SpiralHalf> Winding(PileTypeSchedule type, BarPlacement stretch, double exaggeration)
             => SpiralWinding.Of(type, stretch, 1 / exaggeration);
 
         /// <summary>
@@ -510,7 +514,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="paperRatio">The scale across the elevation is printed at on paper, as 1:this, or null on the screen.</param>
         /// <param name="nameDown">Whether the pile's diameter (<see cref="Width"/>) or a toe's range on two lines stands under the toe, which moves the elevation's name down.</param>
         private static List<Primitive> Texts(EntityRef pile, PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
-                                             IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches,
+                                             IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches,
                                              IReadOnlyList<SectionCut> cuts, double across, double exaggeration, double tall,
                                              double toe, double reach, double? paperRatio, bool nameDown)
         {
@@ -561,9 +565,9 @@ namespace mbi.rebarx.ui.drawing
             foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
                 texts.Add(Text(pile, halfWidth + 30 * across, (zone.From + zone.To) / 2,
                                BarLabels.Zone(zone, type.ShapeReference), LabelAlignment.MiddleLeft, paperRatio.HasValue));
-            foreach (ScheduleBar stretch in stretches.Select(s => s.Bar))
+            foreach (BarPlacement stretch in stretches.Select(s => s.Bar))
                 texts.Add(Text(pile, halfWidth + 30 * across, (stretch.From + stretch.To) / 2 + 14 * down,
-                               steel + Number(stretch.Bar) + "@" + Number(stretch.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
+                               steel + Number(stretch.Bar.Bar) + "@" + Number(stretch.Bar.B.Value), LabelAlignment.MiddleLeft, paperRatio.HasValue));
 
             texts.Add(Text(pile, 0, length + 18 * down, Title(type), LabelAlignment.Centre, paperRatio.HasValue));
             texts.Add(Text(pile, 0, length + 34 * down,
@@ -582,7 +586,8 @@ namespace mbi.rebarx.ui.drawing
         /// <item>each cage names each longitudinal mark on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
         /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the outermost pattern and 0.3 of the
         /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
-        /// A bar belongs to the last cage starting at or above its top.</item>
+        /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
+        /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
         /// <item>a bundled zone is named once on a bar in the zone. Take the nearest free depth to its middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
         /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
@@ -614,7 +619,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
         /// <param name="nameDown">Whether the pile's diameter, or a toe's range on two lines, stands right under the toe.</param>
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
-                                                IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
+                                                IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
                                                 double toe, double reach, double across, double down, bool nameDown,
                                                 bool byCage = true, bool insideTops = true, bool turns = true)
         {
@@ -625,26 +630,30 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<Callout>();
 
             PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
-            var named = new HashSet<(string Mark, PileCage Cage)>();
+            var named = new HashSet<(string Mark, PileCage Cage, bool Ends)>();
+            double lowest = MainBarBottom(type);
             foreach (var (bar, x, first) in drawn)
             {
                 var cage = Cage(bar);
-                if (!named.Add((bar.Mark, cage)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
+                // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
+                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
+                if (!named.Add((bar.Mark, cage, ends)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
+                string name = BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         new[] { BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null) },
+                                         ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
                                          clear.OnBar(bar.From, bar.To, x, lap: false),
                                          first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
             double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
-            foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
+            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches)
             {
                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
                 // It names the pitch, so it points at a turn that has it, where the stretch holds one.
                 (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
                 if (places.Length == 0) continue;
-                string name = BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
+                string name = BarLabels.Of(spiralMarks, null, stretch.Bar.Bar, type.ShapeReference, stretch.Bar.B.Value, null);
                 var words = new List<string> { name };
                 if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
                     words.Add("TOP " + Level(type, stretch.From));

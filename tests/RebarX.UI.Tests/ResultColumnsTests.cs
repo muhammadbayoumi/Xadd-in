@@ -417,7 +417,7 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> reads = BoundaryRings();
             PileTypeSchedule p1 = Schedule(reads).Types.Single();
             Assert.Equal(new[] { (6, 0.0, 11920.0), (1, 11920.0, 11920.0), (3, 11920.0, 18000.0) },
-                         p1.Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
+                         p1.Placements.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));

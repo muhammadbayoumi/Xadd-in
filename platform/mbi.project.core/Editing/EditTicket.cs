@@ -288,12 +288,19 @@ namespace mbi.platform.editing
     /// <summary>The tables changed; <see cref="EditService.Current"/> already shows it.</summary>
     public sealed class ModelChange : EventArgs
     {
-        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed)
+        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed, bool last = true)
         {
+            IsLast = last;
             Origin = origin;
             Tables = new ReadOnlyCollection<string>(new List<string>(tables));
             Rekeyed = new ReadOnlyCollection<KeyChange>(new List<KeyChange>(rekeyed));
         }
+
+        /// <summary>
+        /// Whether no other change is told after this one for the same call. The tables already stand as they are after the last
+        /// one, so who follows rows by <see cref="Rekeyed"/> takes every change's first, and reads the tables at the last.
+        /// </summary>
+        internal bool IsLast { get; }
 
         /// <summary>Who changed them.</summary>
         public ChangeOrigin Origin { get; }

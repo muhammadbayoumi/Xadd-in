@@ -217,6 +217,18 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
             if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
+            // Draw BAR BOTTOM separately so neither the cage nor the toe moves. Leave it to the elevation if its words would overlap.
+            double lowest = ElevationScene.MainBarBottom(type);
+            if (type.CutOff.HasValue && lowest > length + BarCutting.Tolerance)
+            {
+                string words = "BAR BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, lowest);
+                var bottom = new[] { new LevelText(words, -lowest / sc) };
+                if (DetailParts.LevelsTop(bottom) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
+                {
+                    double past = Past(type, plan, levels) + levels.Max(l => DetailParts.Width(l.Text)) - DetailParts.Width(words);
+                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, past));
+                }
+            }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
             double first = cage + Math.Max(Rows(type, plan, levels), top - cage - ClearMm - TopMm);
@@ -390,9 +402,9 @@ namespace mbi.rebarx.ui.drawing
         // them (s2:441-443), or null.
         private static (double High, double Low, string Words)? Pitch(PileTypeSchedule type, Plan plan)
         {
-            ScheduleBar bar = type.Bars.Where(b => b.Role == BarRole.Spiral && b.B.HasValue).OrderBy(b => b.To).LastOrDefault();
-            if (bar == null || !(bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
-            double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
+            BarPlacement bar = type.Placements.Where(b => b.Role == BarRole.Spiral && b.Bar.B.HasValue).OrderBy(b => b.To).LastOrDefault();
+            if (bar == null || !(bar.Bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
+            double pitch = bar.Bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
             IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, bar);
             // Whole turns at the pitch, over the flat ones at the cage's end.
             double[] turns = halves.Zip(halves.Skip(1), (f, b) => (Front: f, Back: b)).Where(t => t.Front.Front && t.Front.AtPitch && t.Back.AtPitch && t.Front.From >= from)
@@ -411,7 +423,8 @@ namespace mbi.rebarx.ui.drawing
             return narrow ? InTwo(words, " ") : words;
         }
 
-        // CAGE BOTTOM where the piles share a cut-off, and the toe, or the highest over the deepest; where the levels are known.
+        // CAGE BOTTOM where the piles share a cut-off, and the toe, or the highest over the deepest. Draw adds BAR BOTTOM
+        // below these levels where it fits, without changing the plan.
         private static IReadOnlyList<LevelText> Levels(PileTypeSchedule type, Plan plan)
         {
             var levels = new List<LevelText>();
