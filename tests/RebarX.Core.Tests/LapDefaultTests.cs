@@ -125,7 +125,9 @@ namespace RebarX.Core.Tests
 
             Expect.Only(schedule);
             Assert.Equal(Bars(Spiral(60).Build(), BarRole.Spiral), Bars(schedule, BarRole.Spiral));
-            Expect.Only(Spiral(48).Build(), PileRules.LapTooShort);
+            PileSchedule shorter = Spiral(48).Build();
+            Expect.Single(shorter, PileRules.LapTooShort);
+            Expect.Only(shorter, PileRules.LapTooShort);
         }
 
         /// <summary>A T6 longitudinal bar's 48Ø is 288 mm: raised to 300 mm, it schedules as 50Ø typed.</summary>

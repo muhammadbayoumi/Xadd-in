@@ -56,8 +56,8 @@ namespace mbi.rebarx.core
     {
         /// <summary>
         /// D-01 to D-08 on one type, each a Warning raised once, for its worst place. They change no bar and leave nothing out.
-        /// A rule runs where its own inputs are valid; an input that is not has its V-01. One fault gives one finding, so a
-        /// cage V-06 or a lap K-03 already names is not named again.
+        /// A rule runs where its own inputs are valid and its bars are made; an input that is not has its V-01. One fault gives
+        /// one finding, so a cage V-06 or a lap K-03 already names is not named again.
         /// </summary>
         private void CheckDetailing(TypeState type)
         {
@@ -65,7 +65,8 @@ namespace mbi.rebarx.core
             double diameter = type.Row.Diameter;
             SourceRef mark = Cell(PileTables.Types, type.Row.Row, PileTables.Type);
 
-            if (type.Cover < DetailingRules.LeastCover - Tol)
+            bool refused = type.Row.Cover.HasValue && type.TakesProjectCover;
+            if (!refused && type.Cover < DetailingRules.LeastCover - Tol)
                 Detailing(PileRules.DetailingCover, type, type.TakesProjectCover ? Cells(mark, type.CoverCell) : Cells(type.CoverCell),
                           DetailingRules.CoverClause, type.Cover, DetailingRules.LeastCover,
                           IssueText.Pair("own", type.TakesProjectCover ? "false" : "true"));
@@ -80,6 +81,7 @@ namespace mbi.rebarx.core
                 if (_preferences.SpiralExtraTurns < DetailingRules.EndTurns - Tol)
                     Detailing(PileRules.DetailingEndTurns, type, Cells(mark, Cell(PileTables.Settings, 0, PileTables.SpiralEndTurns)),
                               DetailingRules.EndTurnsClause, _preferences.SpiralExtraTurns, DetailingRules.EndTurns);
+                spirals.RemoveAll(z => !MadeBarRange.Contains(z.Bar));      // V-01 names the size
                 CheckTieLap(type, spirals);
             }
             if (main.Count == 0 || !type.CageOk) return;
@@ -102,6 +104,7 @@ namespace mbi.rebarx.core
                 Detailing(PileRules.DetailingBarCount, type, Cells(Cell(few.Table, few.Row, PileTables.Count)),
                           DetailingRules.FewestBarsClause, few.Count, DetailingRules.FewestBars,
                           Between(few.From, few.To).Append(IssueText.Pair("small", diameter <= DetailingRules.CentreBarUpTo + Tol ? "true" : "false")).ToArray());
+            if (main.Any(z => !MadeBarRange.Contains(z.Bar))) return;
             LongitudinalZoneRow thin = upper.OrderBy(z => DetailingRules.Steel(z, diameter)).First();
             double least = DetailingRules.Steel(thin, diameter);
             if (least < DetailingRules.LeastSteel - 1e-9)
@@ -137,27 +140,27 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// D-06: a spiral lap shorter than the Class B splice for the project's steel and concrete. A blank lap is never
-        /// shorter. A grade RebarX cannot read has its own finding (K-07, K-08), and no lap is judged by it.
+        /// shorter. No lap is judged by a grade RebarX cannot read, which K-07 or K-08 names while a lap is blank.
         /// </summary>
         private void CheckTieLap(TypeState type, List<SpiralZoneRow> spirals)
         {
             LapGrades grades = _preferences.LapGrades;
-            if (!grades.SteelKnown || grades.ConcreteReading == ConcreteReading.Unread) return;
+            if (spirals.Count == 0 || !grades.SteelKnown || grades.ConcreteReading == ConcreteReading.Unread) return;
             if (spirals.Any(z => LapLength(BarRole.Spiral, z.Bar) < MinLap - Tol)) return;      // K-03's
             List<SpiralZoneRow> under = spirals.Where(z => LapLength(BarRole.Spiral, z.Bar) < grades.ClassBMm(z.Bar) - Tol).ToList();
             if (under.Count == 0) return;
-            double bar = under.OrderBy(z => LapLength(BarRole.Spiral, z.Bar) / grades.ClassBMm(z.Bar)).First().Bar;
+            double bar = under.OrderBy(z => Math.Round(LapLength(BarRole.Spiral, z.Bar) / grades.ClassBMm(z.Bar), 9)).ThenBy(z => z.Bar).First().Bar;
             Detailing(PileRules.DetailingTieLap, type,
                       Cells(Cell(PileTables.Settings, 0, PileTables.LapSpiral)).Concat(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar))),
                       DetailingRules.TieLapClause, LapLength(BarRole.Spiral, bar), grades.ClassBMm(bar), IssueText.Pair("bar", bar),
                       IssueText.Pair("steelMpa", grades.Steel), IssueText.Pair("concreteMpa", grades.Concrete));
         }
 
-        /// <summary>A role's zones, top down; none where one of them is not valid.</summary>
+        /// <summary>A role's zones, top down; none where one of them is not valid, or where the role's bars are left out.</summary>
         private static IEnumerable<PileZoneRow> Checked(TypeState type, BarRole role)
         {
             List<PileZoneRow> zones = type.Zones(role);
-            return zones.Any(type.InvalidZones.Contains) ? Enumerable.Empty<PileZoneRow>() : zones.OrderBy(z => z.From).ThenBy(z => z.To);
+            return type.Blocked.Contains(role) || zones.Any(type.InvalidZones.Contains) ? Enumerable.Empty<PileZoneRow>() : zones.OrderBy(z => z.From).ThenBy(z => z.To);
         }
 
         /// <summary>The main bars' length in the longest of the type's piles, mm; no limit where a pile has no levels.</summary>

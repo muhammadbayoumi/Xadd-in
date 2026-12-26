@@ -75,6 +75,16 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Bars_that_are_left_out_are_not_said_to_be_made()
+        {
+            // A cover of 750 leaves no room (F-01), so there are no bars; at 100 the same three warn.
+            Assert.Contains("D-01", Detailing(Project(count: 3, bar: 40)).Select(i => i.RuleId));
+            PileSchedule schedule = PileSchedule.Build(Project(cover: 500, own: 750, count: 3, bar: 40));
+            Assert.Empty(schedule.Types[0].Bars);
+            Assert.Empty(Detailing(Project(own: 750, count: 3, bar: 40)));
+        }
+
+        [Fact]
         public void An_input_V01_refuses_gives_no_detailing_finding()
         {
             Assert.Empty(Detailing(Project(count: 0)));

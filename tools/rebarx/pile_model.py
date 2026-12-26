@@ -490,7 +490,8 @@ def usable(case):
     for t in case["types"]:
         cover = t.get("cover")
         if cover is not None and not 0.0 <= cover <= 500.0:
-            t = dict(t, cover=took(cover, cover if cover > 500.0 else s["cover"], 0.0, 500.0, type=t["mark"].strip(), field="Cover"))
+            t = dict(t, cover=took(cover, cover if cover > 500.0 else s["cover"], 0.0, 500.0, type=t["mark"].strip(), field="Cover"),
+                     coverRefused=cover < 0.0)
         types.append(t)
     out = dict(case, preferences=s, types=types)
     for role in ROLES:
@@ -1853,9 +1854,9 @@ def steps(s):
     return STEPS[s.get("barShapeReference") or "Bs8666Of2020"] if s.get("roundAsCode", True) else (1, 0)
 
 
-def detailing(s, t, bottom, shaft, zones):
+def detailing(s, t, bottom, shaft, zones, blocked):
     """D-01 to D-08 (#1522): ACI 318-25's rules for a bored pile whose wound bar is read as ties. `shaft` is each pile's
-    cut-off and toe, m, or None."""
+    cut-off and toe, m, or None; `blocked` holds the roles whose bars are left out. A bar size V-01 names is not judged."""
     mark, D, cage, out = t["mark"].strip(), t["diameter"], t["cageLength"], []
 
     def found(rule, clause, value, limit, **more):
@@ -1864,19 +1865,21 @@ def detailing(s, t, bottom, shaft, zones):
     truth = lambda x: "true" if x else "false"
     own = t.get("cover") is not None
     cover = t["cover"] if own else s["cover"]
-    if cover < 75.0 - TOL:
+    if cover < 75.0 - TOL and not t.get("coverRefused"):
         found("D-07", "Table 20.5.1.3.4", cover, 75.0, own=truth(own))
-    long = zones["longitudinal"]
-    wound = [z for z in zones["spiral"] if z["to"] > 75.0 + TOL]
+    made = lambda z: 4.0 <= z["bar"] <= 60.0
+    long = [] if "longitudinal" in blocked else zones["longitudinal"]
+    wound = [] if "spiral" in blocked else [z for z in zones["spiral"] if z["to"] > 75.0 + TOL]
     if wound and s.get("spiralEndTurns") == "None":
         found("D-05", "13.4.4.1.1(e)", 0.0, 1.0)
+    wound = [z for z in wound if made(z)]
     steel, (strength, reading) = steel_of(s), concrete(s)
     if wound and steel and reading != "unread" and all(raw_lap_mm(s, "spiral", z["bar"]) >= 300.0 - TOL for z in wound):
         # Tables 25.5.2.1, 25.4.2.3 and 25.4.2.5: 1.3 of fy ψg / (2.1 or 1.7 √f'c), 300 at least
         need = lambda d: max(300.0, 1.3 * steel[0] * steel[1] / ((2.1 if d < 20 else 1.7) * min(math.sqrt(strength), 8.3)) * d)
         short = [z["bar"] for z in wound if raw_lap_mm(s, "spiral", z["bar"]) < need(z["bar"]) - TOL]
         if short:
-            d = min(short, key=lambda d: raw_lap_mm(s, "spiral", d) / need(d))
+            d = min(short, key=lambda d: (round(raw_lap_mm(s, "spiral", d) / need(d), 9), d))
             found("D-06", "13.4.4.1.1(e) and 25.5.2", raw_lap_mm(s, "spiral", d), need(d), bar=d, steelMpa=steel[0], concreteMpa=strength)
     if not long:
         return out
@@ -1894,6 +1897,8 @@ def detailing(s, t, bottom, shaft, zones):
     few = min(upper, key=lambda z: z["count"])
     if few["count"] < 4:
         found("D-01", "13.4.4.1.1(a) and 10.7.3.1(b)", few["count"], 4.0, small=truth(D <= 600.0 + TOL), **{"from": few["from"], "to": few["to"]})
+    if not all(made(z) for z in long):
+        return out
     thin = min(upper, key=share)
     if share(thin) < 0.0025 - 1e-9:
         found("D-02", "13.4.4.1.1(b)", share(thin), 0.0025, **{"from": thin["from"], "to": thin["to"]})
@@ -2007,8 +2012,7 @@ def schedule(case, suggest=True, rise=None):
         c = t["cover"] if t.get("cover") is not None else s["cover"]
         zones = {role: sorted([z for z in case[role] if key(z["type"]) == key(mark)], key=lambda z: (z["from"], z["to"]))
                  for role in ROLES}
-        if suggest:
-            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), {role: list(zones[role]) for role in ROLES})
+        as_typed = {role: list(zones[role]) for role in ROLES}
         counted = rows.get(key(mark), 0)
         typed = t.get("piles")
         piles = counted if counted else int(typed)
@@ -2197,6 +2201,8 @@ def schedule(case, suggest=True, rise=None):
         for i in issues:        # Z-01's pastToe is of the bars made: none where they are left out (#1968)
             if i["rule"] == "Z-01" and i["data"].get("type") == mark and not any(b["role"] == i["data"]["role"] for b in bars):
                 i["data"].pop("pastToe", None)
+        if suggest:
+            detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), as_typed, blocked)
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
                               spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, spirals=spiral_out,
@@ -3574,7 +3580,7 @@ def added_spacing_cases():
 
 def detailing_cases():
     """D-01 to D-08 at their limits and just past them (#1522), on a Ø1500 pile unless said."""
-    def pile(name, note, cage=12000.0, diameter=1500.0, below=None, pitch=150.0, turns=None, levels=None, thin=None, grade=None, **given):
+    def pile(name, note, cage=12000.0, diameter=1500.0, below=None, pitch=150.0, turns=None, levels=None, thin=None, grade=None, project_cover=None, spiral_to=None, **given):
         inp = warned_pile(cage=cage, diameter=diameter, **given)
         inp["spiral"][0]["pitch"] = pitch
         if below:                       # (where it starts, count, bar) of a second main zone
@@ -3583,6 +3589,10 @@ def detailing_cases():
         if thin:                        # (where it starts, bar) of a second spiral zone
             inp["spiral"][0]["to"] = thin[0]
             inp["spiral"].append(dict(inp["spiral"][0], bar=thin[1], **{"from": thin[0], "to": cage}))
+        if project_cover is not None:
+            inp["preferences"]["cover"] = project_cover
+        if spiral_to is not None:
+            inp["spiral"][0]["to"] = spiral_to
         if turns:
             inp["preferences"]["spiralEndTurns"] = turns
         if grade:
@@ -3626,6 +3636,16 @@ def detailing_cases():
     yield pile("pitch-over", "D-08: 40 H16 in Ø1000 are 1.024 %; 257 is over 16 x 16.", diameter=1000.0, count=40, bar=16.0, pitch=257.0)
     yield pile("pitch-at", "256 passes.", diameter=1000.0, count=40, bar=16.0, pitch=256.0)
     yield pile("pitch-little-steel", "39 H16 are 0.998 %: the pitch has no limit.", diameter=1000.0, count=39, bar=16.0, pitch=257.0)
+    yield pile("pitch-diameter", "D-08: the pile's 300 mm governs; two H32 are D-01 too.", diameter=300.0, cover=75.0, count=2, bar=32.0, pitch=301.0)
+    yield pile("tie-12-h36", "D-04: 36 mm is where 13 mm starts.", bar=36.0)
+    yield pile("bars-1-601", "D-01: over 600 mm a single bar has no exception.", diameter=601.0, count=1)
+    yield pile("worst-place", "D-04 and D-08 name the lower spiral zone, the further from both limits.", diameter=1000.0, count=17, bar=25.0,
+               spiral=8.0, pitch=401.0, cage=5000.0, thin=(1000.0, 6.0))
+    yield pile("cover-refused", "V-01 names the type's own cover of -5; the project's 60, used in its place, is not named too.", cover=-5.0, project_cover=60.0)
+    yield pile("cover-project", "D-07 names the project's 60 where the type gives none.", cover=None, project_cover=60.0)
+    yield pile("bar-3", "V-01 names a 3 mm main bar; its steel is not judged.", bar=3.0)
+    yield pile("spiral-to-70", "No turn is made above 75 mm: Z-02 speaks, and D-05 does not.", turns="None", spiral_to=70.0)
+    yield pile("lap-two-sizes", "D-06: two sizes fall equally short; the smaller is named.", laps=(60.0, 40.0, 48.0), spiral=10.0, thin=(6000.0, 12.0), grade="50")
     yield pile("pitch-tie-bars", "D-08: 48 x 8 = 384 governs over 16 x 25; the H8 is D-04 too.", diameter=1000.0, count=17, bar=25.0, spiral=8.0, pitch=385.0)
 
 
