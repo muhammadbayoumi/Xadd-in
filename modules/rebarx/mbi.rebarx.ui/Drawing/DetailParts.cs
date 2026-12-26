@@ -162,6 +162,17 @@ namespace mbi.rebarx.ui.drawing
             return (lines, callouts);
         }
 
+        // A boundary ring belongs to the zone that placed it (#1532). Use all its marks
+        // for spacing, even when a head or toe detail shows only one of the rings.
+        internal static (IReadOnlyList<string> Marks, CageRing[] Rings, string First, string Last) RingZone(PileTypeSchedule type, RingZoneRow zone)
+        {
+            var marks = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row).Marks;
+            var rings = marks == null || marks.Count == 0 ? Array.Empty<CageRing>()
+                : type.Rings.Where(r => marks.Contains(r.Mark)).ToArray();
+            var gaps = BarLabels.RingGaps(rings.Select(r => r.At).ToArray(), zone.Spacing);
+            return (marks, rings, gaps.First, gaps.Last);
+        }
+
         /// <summary>
         /// The rings the core stands between two depths, mm, each a line across at its bar's width at the scale, and the
         /// callout of each ring zone that has one there.
@@ -172,16 +183,14 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<DetailCallout>();
             foreach (RingZoneRow zone in type.RingZones)
             {
-                IReadOnlyList<string> marks = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row).Marks;
-                if (marks == null) continue;
-                List<CageRing> rings = type.Rings.Where(r => marks.Contains(r.Mark) && r.At >= from && r.At <= to).ToList();
+                var placed = RingZone(type, zone);
+                List<CageRing> rings = placed.Rings.Where(r => r.At >= from && r.At <= to).ToList();
                 if (rings.Count == 0) continue;
                 foreach (CageRing ring in rings)
                     lines.Add(new Polyline(new EntityRef(PileEntities.Bar, ring.Mark), new[] { paper.M(-ring.Diameter / 2, -ring.At), paper.M(ring.Diameter / 2, -ring.At) },
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
-                int count = type.Bars.Where(b => marks.Contains(b.Mark)).Sum(b => b.PerPile);
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, rings[0].Mark),
-                                               BarLabels.Of(marks, count, zone.Bar, type.ShapeReference, zone.Spacing, null),
+                                               BarLabels.Of(placed.Marks, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + placed.First,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }
             return (lines, callouts);

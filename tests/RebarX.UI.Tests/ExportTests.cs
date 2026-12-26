@@ -882,11 +882,32 @@ namespace RebarX.UI.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_WhenDetailsDoNotFit_WarnsOnceForTheAffectedType(bool cad)
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Overflowing()))
+            {
+                // Export P1 without previewing P4. The warnings cover the whole project.
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 2." + (cad ? "dwg" : "pdf"))));
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            string warning = Squeezed("Sheet 2 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet. "
+                                      + "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.");
+            Assert.Contains(warning, text);
+            Assert.Equal(text.IndexOf(warning, StringComparison.Ordinal), text.LastIndexOf(warning, StringComparison.Ordinal));
+            Assert.DoesNotContain(Squeezed("Sheet 2 for pile type P1 omits"), text);
+            Assert.DoesNotContain(Squeezed("middle column"), text);
+        }
+
         [Fact]
         public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
         {
-            // #1406 tests round 2, SHOULD-1: the tab's warning is the only place a user hears that sheet 2 was drawn without the
-            // spiral and ring details. P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
+            // P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
             var context = new Context();
             using (var content = Content(context, Overflowing()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
@@ -1059,9 +1080,10 @@ namespace RebarX.UI.Tests
                 Assert.Contains(Squeezed("Not drawn: needs a valid Diameter, Cover and Cage length"), text);
                 Assert.Contains(PileRules.TypedCountDiffers, text.Substring(p1, p2 - p1));
                 Assert.Contains(PileRules.UnknownCap, text.Substring(p2));
-                // P3 has no finding, and is there because its drawings don't fit on a sheet (#1858).
+                // P3's drawings don't fit on a sheet (#1858), so it stands before the types that are drawn; its one warning is D-02.
                 int p3 = text.IndexOf(Squeezed("Pile type P3"), StringComparison.Ordinal);
                 Assert.True(p4 < p3 && p3 < p1, text);
+                Assert.Contains(PileRules.DetailingLeastSteel, text.Substring(p3, p1 - p3));
                 // Where it is, and an Info left to the Issues tab, save that P4 has no zones yet (#1886).
                 Assert.Contains(Squeezed("Piles · Q1"), text);
                 Assert.DoesNotContain("Info", text.Substring(p3));
@@ -1071,10 +1093,10 @@ namespace RebarX.UI.Tests
                 StatusItem saved = Assert.Single(content.Content.StatusItems, i => i.Text.StartsWith("Saved", StringComparison.Ordinal));
                 Match counted = Regex.Match(saved.Text, @"^Saved " + Regex.Escape(sheets[0]) + @" and Bridge - Warnings\.pdf \((.+)\)\.$");
                 Assert.True(counted.Success, saved.Text);
-                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 3 warnings", counted.Groups[1].Value);
+                Assert.Equal("1 pile type not drawn, 1 pile type with no sheet, 1 error, 4 warnings", counted.Groups[1].Value);
                 Assert.Contains(Squeezed(counted.Groups[1].Value), text);
                 Assert.Equal(1, Regex.Matches(text, @"(?<!-\d)\dError").Count);
-                Assert.Equal(3, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
+                Assert.Equal(4, Regex.Matches(text, @"(?<!-\d)\dWarning(?!s)").Count);
                 // P4 is named by no pile, though Piles has some (#1915).
                 Assert.Contains(Squeezed("P4's number of piles isn't known, so it has no totals."), text.Substring(p4, p3 - p4));
 

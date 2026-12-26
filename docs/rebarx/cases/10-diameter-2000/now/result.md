@@ -1,4 +1,4 @@
-# 10-diameter-2000: printed by RebarX at `5566d11d`
+# 10-diameter-2000: printed by RebarX at `285b458b`
 
 **Against expected.json: matches**
 
@@ -8,7 +8,7 @@
 
 ## RebarX's findings
 
-None.
+- Warning D-02: P1's main bars are 0.19 % of the pile's area, under the least, 0.25 %. They are made as typed. ACI 318-25, 13.4.4.1.1(b) asks for this much where the pile takes uplift or bending, unless the design has a third more strength than it needs and little bending. Correct Count or Bar in Longitudinal zones.
 
 ## Bar bending schedule
 

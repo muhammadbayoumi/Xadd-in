@@ -36,7 +36,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             CageZone zone = Zone(schedule, PileTables.Longitudinal, 0);
             Assert.Equal(clear, zone.ClearSpacing.Value, 8);
             Assert.Null(zone.Turns);
@@ -51,7 +51,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             CageZone zone = Zone(schedule, PileTables.Longitudinal, 0);
             Assert.Null(zone.ClearSpacing);
             Assert.NotNull(Zone(schedule, PileTables.Spiral, 0).Turns);     // the other bar types still have theirs
@@ -69,7 +69,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input { Preferences = Input.With(endTurns: endTurns) }.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(turns, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 10);
         }
 
@@ -87,7 +87,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(top, Zone(schedule, PileTables.Spiral, 1).Turns.Value, 10);
             Assert.Equal(middle + 0.2267140331, Zone(schedule, PileTables.Spiral, 2).Turns.Value, 9);
             Assert.Equal(bottom + 0.2271294989, Zone(schedule, PileTables.Spiral, 0).Turns.Value, 9);
@@ -103,7 +103,7 @@ namespace RebarX.Core.Tests
             // (#1214). Bottom: 26.5 × 2641.66479 = 70,004.117 mm, and its lap with the middle, 600.
             PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(54797.260909, Zone(schedule, PileTables.Spiral, 1).SpiralLength.Value, 5);
             Assert.Equal(93227.702444, Zone(schedule, PileTables.Spiral, 2).SpiralLength.Value, 5);
             Assert.Equal(70604.116948, Zone(schedule, PileTables.Spiral, 0).SpiralLength.Value, 5);
@@ -382,7 +382,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf, input).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[]
                          {
                              (PileTables.Longitudinal, 1, 0.0, 6000.0), (PileTables.Longitudinal, 0, 6000.0, 12000.0),
@@ -403,7 +403,7 @@ namespace RebarX.Core.Tests
             // P1-02 to P1-07. The rings make P1-08.
             PileSchedule schedule = ThreeSpiralZones(SpiralEndTurns.OneAndAHalf).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(new[] { "P1-02", "P1-03" }, Zone(schedule, PileTables.Spiral, 1).Marks);
             Assert.Equal(new[] { "P1-04", "P1-05" }, Zone(schedule, PileTables.Spiral, 2).Marks);
             Assert.Equal(new[] { "P1-06", "P1-07" }, Zone(schedule, PileTables.Spiral, 0).Marks);
