@@ -113,7 +113,7 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 - **The ten input tables**, one sheet each, laid out as `TableSheetLayout` lays them out today: title in A1, description in A2, headers in row 4. Tables are found by their table name, ignoring case, as `ExcelTableStore.Find` does now. So the files of today, and the 21 case workbooks, open as they are.
 - **The result sheets** (`RebarX_BBS` and its two mass tables) with their stamp, written as output and never read as input. **Save calculates first**, so a saved file never holds an old bar schedule. If the project cannot be calculated, the sheet is written with the reason in place of the rows, and the inputs are saved all the same. In an open workbook the sheets go through today's result-sheet writer, with its refusals for a sheet the user has changed: the inputs are then saved, and a banner says that the bar schedule was not, and why. A save made in Excel itself does not calculate, so the sheet's stamp shows the earlier time until the window saves again. Opening a file calculates in memory, and writes nothing.
 - **The format version**, in the custom document property `RebarX.FileFormat` = 1. Excel keeps it through its own save (measured).
-- **The questions still open** about a renamed type (4.1), in the property `RebarX.OpenQuestions`: what 4.1 says a question holds. Reading a file never takes a value from it. A name in it that the file no longer has leaves the question. With no question open, the property is not written. Excel keeps a text of 8,000 characters whole through its own save (measured).
+- **The questions still open** about a renamed type (4.1), in the property `RebarX.OpenQuestions`: what 4.1 says a question holds. Reading a file never takes a value from it. A name in it that the file no longer has leaves the question. With no question open, the property is not written. Our trial writer and Excel's own save both keep a text of 8,200 characters whole (measured).
 
 | The file | What happens |
 |---|---|
@@ -472,7 +472,7 @@ Run on 2026-12-25 with the files in [study/](study).
 | Time for one case | Read 3 to 4 ms on net8.0 and 15 to 120 ms on net48; write 3 to 6 ms |
 | Size | 20 KB becomes 16 to 17 KB |
 | Excel's save keeps `RebarX.FileFormat` | Yes |
-| How long a text Excel's save keeps in such a property (`property.py`, 2026-12-26) | 200 to 8,000 characters, and Arabic, all whole |
+| An open question kept in `RebarX.OpenQuestions` (`property.py`, 2026-12-26): case 01 written by the trial writer, saved by Excel, read by the trial reader, on both frameworks | 8,200 characters whole, with Arabic, symbols and line breaks |
 | The layers of section 5, compiled apart from today's files on net8.0 with no UI (`noui.py`, 2026-12-26) | 0 errors. Project: 42 platform files and 38 of RebarX's 50. Drawings: 42 of 51. Pages: 2 of RebarX's and 2 of the window's; the mixed files are task 11's. |
 | The order of the checks with no dispatcher (`order.cs`, run by `noui.py`, 2026-12-26) | B that ends before A stays, a change drops the result before it, and a listener that waits for another thread does not block. The first two fail without the latest-run rule, and the third fails when `Changed` is raised inside the lock. |
 | Locks, and minimizing with two workbooks open | In 4.3 and 4.5 |
@@ -559,4 +559,4 @@ The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points
 - `index.html`: the page for the owner, and `build.py`, which makes it from the pictures and its words.
 - `shots/`: the pictures, `<light or dark>-<number>-<state>[-small].png`.
 - `study/capture.ps1` and `study/compose.py`: how the pictures are made. A hidden desktop draws the dim behind a card as opaque black, so `compose.py` puts the 40 % dim back over the picture of the same window.
-- `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `property.py` measures what Excel keeps of a property. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
+- `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `property.py` builds and runs `property.cs`, which checks that an open question lives through our writer and Excel's save. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
