@@ -1,5 +1,5 @@
 import { equal, test } from './run.js';
-import { box, drag, resize, shown, wheel } from './drawing.js';
+import { box, drag, resize, say, shown, wheel } from './drawing.js';
 
 // What keeps its size while a drawing is zoomed (#2143). A CSS px is 25.4 / 96 mm, and the drawings are in millimetres.
 const px = 25.4 / 96;
@@ -32,6 +32,13 @@ function sees(page, scale, x, y, what) {
 function at(shape, x, y) {
   const { a, b, c, d, e, f } = shape.getScreenCTM();
   return [a * x + c * y + e, b * x + d * y + f];
+}
+
+// A text's own size and the length it is laid out to, as they are on the screen now.
+function letters(text, when) {
+  const { a, b } = text.getScreenCTM(), scale = Math.hypot(a, b);
+  about(text.getComputedTextLength() * scale, 6.78, 0.02, `${when}: the letter A at 10.5 px`);
+  about(text.textLength.baseVal.value * scale, 40, 0.1, `${when}: the words' length`);
 }
 
 const find = (page, selector) => box(page).querySelector(selector);
@@ -70,19 +77,35 @@ test('A drawing says how far it zooms in', async () => {
   sees(page, 3, 37, 20, 'zoomed');
 });
 
+test('A drawing sent again holds its own cap', async () => {
+  const page = await shown(K, 332, 300);
+  await wheel(page, 5, ...middle(page));
+  about(view(page).scale, 3.9667 * 1.2 ** 5, 0.01, 'zoomed');
+  say(page, 'P1', open('viewBox="0 0 60 40" data-most="6"', inside));
+  about(view(page).scale, 6, 0.001, 'the same drawing, written again');
+});
+
+test('A pane too small for its margin keeps the size', async () => {
+  const page = await shown(K, 32, 300); // C# gives 1 / 60 too: one pixel for the drawing.
+  about(view(page).scale, 1 / 60, 0.0001, 'the scale');
+  letters(find(page, 'g text'), 'in 32 px');
+});
+
 test('Words keep their size and their distance', async () => {
   const page = await shown(K, 700, 500);
   const text = find(page, 'g text'), path = find(page, 'path');
   const holds = (when) => {
-    const [left, foot] = at(text, 63.175, 38.942), [right] = at(text, 63.175 + 10.583, 38.942), [x, y] = at(path, 60, 40);
-    about(right - left, 40, 0.1, `${when}: the words' length`);
+    const [left, foot] = at(text, 63.175, 38.942), [x, y] = at(path, 60, 40);
+    letters(text, when);
     about(left - x, 12, 0.1, `${when}: how far right of the point`);
     about(foot - y, -4, 0.1, `${when}: how far over the point`);
   };
   holds('at the fit');
-  const before = view(page).scale;
+  const length = () => path.getTotalLength() * path.getScreenCTM().a;
+  const before = length();
+  about(before, 200 * 10.1, 0.5, 'the box');
   await wheel(page, 3, ...middle(page));
-  about(view(page).scale / before, 1.728, 0.001, 'the box grows');
+  about(length() / before, 1.728, 0.001, 'the box grows');
   holds('after three notches');
   await wheel(page, 12, ...middle(page));
   about(view(page).scale, 20, 0.001, 'the most');
@@ -129,7 +152,7 @@ async function coloured(svg, width, height) {
 
 // Two piles 45 px apart at the fit, each a ring 18 px wide, and the first one's name over the second ring.
 const ring = (x) => `<g data-anchor="${x} 20"><path data-entity="p:${x}"HIT stroke="var(--drawing-a)" stroke-width="0.25" d="M${x + 9 * px} 20A${9 * px} ${9 * px} 0 1 1 ${x - 9 * px} 20A${9 * px} ${9 * px} 0 1 1 ${x + 9 * px} 20Z"/></g>`;
-const piles = (hit) => open('viewBox="0 0 60 40"', ('<path stroke="var(--drawing-a)" stroke-width="0.25" d="M0 0H60V40H0Z"/>' + ring(20) + ring(29)).replaceAll('HIT', hit) +
+const piles = (hit) => open('viewBox="0 0 60 40" data-most="200"', ('<path stroke="var(--drawing-a)" stroke-width="0.25" d="M0 0H60V40H0Z"/>' + ring(20) + ring(29)).replaceAll('HIT', hit) +
   `<g data-anchor="20 20"><text data-entity="p:20" fill="var(--drawing-a)" x="${20 + 12 * px}" y="${20 + 4 * px}" font-size="${12 * px}" textLength="${50 * px}">A name</text></g>`);
 
 test('A press finds the layer the window put first', async () => {
@@ -145,12 +168,13 @@ test('A press finds the layer the window put first', async () => {
 test('A press beside a mark finds it at every zoom', async () => {
   const page = await coloured(piles(' data-hit="1"'), 332, 232);
   const seen = [];
-  for (const notches of [0, 7]) {
+  for (const notches of [0, 13]) {
     const [x, y] = at(find(page, 'path'), 20, 20);
     await wheel(page, notches, x, y); // About the mark, so it stays there.
-    // The ring's outer edge is 9 px and half its line from the point. 3 px past it is near enough, and 6 is not.
-    await drag([[x - 12.5, y]]);
-    await drag([[x - 16, y]]);
+    if (notches) about(view(page).scale / 5, 1.2 ** 13, 0.01, 'over ten times');
+    // The ring's outer edge is 9 px and half its line, 9.47, from the point. 3.9 px past it is near enough, and 5.1 is not.
+    await drag([[x - 13.4, y]]);
+    await drag([[x - 14.6, y]]);
     seen.push(...picked(page).splice(0));
     page.sent.length = 0;
   }
@@ -183,15 +207,18 @@ test('500 piles take a notch in under 50 ms', async () => {
     return `<g data-anchor="${x} ${y}"><path data-entity="p:${i}" data-hit="1" stroke="var(--drawing-a)" stroke-width="0.25" d="M${x + 2.4} ${y}A2.4 2.4 0 1 1 ${x - 2.4} ${y}A2.4 2.4 0 1 1 ${x + 2.4} ${y}Z"/></g>` +
       `<g data-anchor="${x} ${y}"><path data-entity="p:${i}" data-hit="1" fill="var(--drawing-a)" d="M${x - 0.4} ${y}H${x + 0.4}V${y + 0.4}Z"/></g>` +
       `<g data-anchor="${x} ${y}"><text data-entity="p:${i}" fill="var(--drawing-a)" x="${x + 3.175}" y="${y - 1.058}" font-size="2.778" textLength="11">P${i} · P1</text></g>`;
-  }).join('');
+  }).join('') + ['N', 'E'].map(word => `<g data-anchor="0 0"><text x="-3" y="-3" font-size="2.778" textLength="1.6" fill="var(--drawing-a)">${word}</text></g>`).join('');
   const page = await shown(open('viewBox="0 0 144 114"', groups), 332, 300);
-  const svg = find(page, 'svg'), times = [];
+  equal(box(page).querySelectorAll('[data-anchor]').length, 1502);
+  const svg = find(page, 'svg'), times = [], before = view(page).scale;
   for (let notch = 0; notch < 6; notch++) {
     const start = page.performance.now();
-    box(page).dispatchEvent(new page.WheelEvent('wheel', { deltaY: -100, clientX: 166, clientY: 150, cancelable: true }));
+    box(page).dispatchEvent(new page.WheelEvent('wheel', { deltaY: -100, wheelDeltaY: 120, clientX: 166, clientY: 150, cancelable: true }));
     svg.getBoundingClientRect();
     times.push(page.performance.now() - start);
   }
+  about(view(page).scale / before, 1.2 ** 6, 0.001, 'six notches');
   times.sort((a, b) => a - b);
-  if (times[2] >= 50) throw new Error(`A notch took ${times.map(t => t.toFixed(1)).join(', ')} ms.`);
+  // One of the six may be slow: the first draws every group, and a busy computer stops for others.
+  if (times[4] >= 50) throw new Error(`A notch took ${times.map(t => t.toFixed(1)).join(', ')} ms.`);
 });

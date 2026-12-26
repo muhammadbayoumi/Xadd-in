@@ -52,7 +52,7 @@ export function wordsOf(fixed: Fixed[]): Words[] {
 // The view that shows the paper and all its words. It is the rule of LabelledFit.cs, which the page has a copy of so that a
 // dragged edge never waits for the window. fixed.test.js and LabelledFitTests.cs hold both to the same numbers.
 export function fit(paper: DOMRect, words: Words[], width: number, height: number, most: number): Place {
-  const across = width - 2 * margin, down = height - 2 * margin;
+  const across = Math.max(1, width - 2 * margin), down = Math.max(1, height - 2 * margin);
   const first = Math.min(most, across / paper.width, down / paper.height);
   let place = { scale: first, x: paper.x + paper.width / 2, y: paper.y + paper.height / 2 };
   if (!words.length || across <= 1 || down <= 1) return place;

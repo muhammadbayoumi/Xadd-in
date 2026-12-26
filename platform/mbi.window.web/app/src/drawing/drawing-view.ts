@@ -144,6 +144,8 @@ export class DrawingView {
     // Copy the paper before the live viewBox starts changing.
     this.paper = DOMRect.fromRect(this.svg.viewBox.baseVal);
     this.most = Number(this.svg.dataset.most ?? maximum);
+    // The same drawing written anew can go in less far than the one the user was in.
+    if (this.place) this.place.scale = Math.min(this.place.scale, this.most);
     this.words = wordsOf(fixedIn(this.svg));
     this.box.append(this.svg);
     this.pick(same ? this.picked : '', true);
@@ -174,8 +176,8 @@ export class DrawingView {
 
   private draw(): void {
     if (!this.svg) return;
+    if (!this.box.clientWidth || !this.box.clientHeight) return; // Hidden while words take the drawing's place.
     const fit = this.fit();
-    if (fit.scale <= 0) return; // Hidden while words take the drawing's place.
     if (this.place && this.place.scale < fit.scale) this.place = null;
     const { x, y, scale } = this.place ?? fit;
     const width = this.box.clientWidth / scale;
