@@ -1,4 +1,4 @@
-import { test, equal, open, click, mouse, press } from './run.js';
+import { test, equal, open, click, mouse, press, browser } from './run.js';
 
 // The button alone: its style sheet, its script and the looks' variables, on a page of their own. Every colour is made up, so
 // a colour that is seen here came from the role it is named for.
@@ -56,6 +56,27 @@ test('The pointer lights each kind', async () => {
   for (const id of ['icon', 'add', 'plain']) {
     await over(id);
     equal([id, style(id).backgroundColor, style(id).color], [id, roles.accent, id === 'add' ? roles['muted-foreground'] : roles.foreground]);
+  }
+});
+
+test('A page button stays lit while its menu is open', async () => {
+  const { get, style } = await openButtons();
+  get('page').setAttribute('aria-expanded', 'true');
+  equal([style('page').backgroundImage, style('page').backgroundColor], [`linear-gradient(${roles.accent}, ${roles.accent})`, roles.card]);
+  get('page').setAttribute('aria-expanded', 'false');
+  equal(style('page').backgroundImage, 'none');
+});
+
+test('Reduced motion turns off button transitions', async () => {
+  await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  try {
+    const { page, get, style } = await openButtons();
+    get('freeze').remove();
+    equal(page.matchMedia('(prefers-reduced-motion: reduce)').matches, true);
+    equal([style('page').transitionDuration, style('main', '::before').transitionDuration, style('main', '::after').transitionDuration],
+      ['0s', '0s', '0s']);
+  } finally {
+    await browser('Emulation.setEmulatedMedia', { features: [] });
   }
 });
 
@@ -126,6 +147,15 @@ test('A button that is off keeps the focus, not a press', async () => {
   equal(presses, ['page', 'off']);
 });
 
+test('An off button cancels the default click action', async () => {
+  const { page, get } = await openButtons();
+  const { stopPressesWhenOff } = await page.eval("import('/source/controls/button.js')");
+  stopPressesWhenOff(page.document);
+  const press = new page.MouseEvent('click', { bubbles: true, cancelable: true });
+  get('off').dispatchEvent(press);
+  equal(press.defaultPrevented, true);
+});
+
 test('The keyboard shows its ring, a press does not', async () => {
   const { page, get, style } = await openButtons();
   await click(get('page'));
@@ -155,6 +185,21 @@ test('The split button is one box with two halves', async () => {
   }
 });
 
+test('The split line and corners follow direction', async () => {
+  const { get, style } = await openButtons();
+  const sides = (id) => {
+    const s = style(id);
+    return [s.borderLeftWidth, s.borderRightWidth, s.borderTopLeftRadius, s.borderBottomLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius];
+  };
+  get('split').dir = 'rtl';
+  equal(sides('first'), ['0px', '0px', '0px', '0px', '7px', '7px']);
+  equal(sides('second'), ['0px', '1px', '7px', '7px', '0px', '0px']);
+  equal(style('second').borderRightColor, roles.border);
+  get('split').dir = 'ltr';
+  equal(sides('first'), ['0px', '0px', '7px', '7px', '0px', '0px']);
+  equal(sides('second'), ['1px', '0px', '0px', '0px', '7px', '7px']);
+});
+
 test('Plain and the split halves have the inner ring', async () => {
   const { page, get, style } = await openButtons();
   get('add').focus();
@@ -168,6 +213,13 @@ test('Every button is at least 24 by 24', async () => {
   const { page } = await openButtons();
   const small = [...page.document.querySelectorAll('.button')].filter((button) => button.offsetWidth < 24 || button.offsetHeight < 24);
   equal(small.map((button) => button.id), []);
+});
+
+test('Contrast keeps the main fill opaque on hover', async () => {
+  const { style, over } = await openButtons('contrast');
+  await over('main');
+  const fill = style('main', '::before');
+  equal([fill.backgroundColor, fill.opacity], [roles.primary, '1']);
 });
 
 test('A contrast theme gives every button an edge', async () => {

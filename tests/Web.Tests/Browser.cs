@@ -43,6 +43,15 @@ namespace mbi.Tests.Web
         /// </summary>
         public static readonly string PageFolder = Path.Combine(Repository(), "platform", "mbi.window.web", "page");
 
+        /// <summary>What the name of every profile's folder starts with.</summary>
+        internal const string ProfileName = "mbi-web-tests-";
+
+        /// <summary>
+        /// What the owner's file of a profile ends with. It stands beside the folder, has its name, and is held open as long as its
+        /// browser lives. Windows lets it go when the run ends in any way.
+        /// </summary>
+        internal const string OwnerName = ".owner";
+
         /// <summary>The folder the picture of a failed test is written to.</summary>
         public static readonly string PictureFolder = Path.Combine(AppContext.BaseDirectory, "pictures");
 
@@ -60,6 +69,8 @@ namespace mbi.Tests.Web
 
         private ClientWebSocket socket;
         private int nextId;
+        private FileStream owner;
+        private volatile bool ending;
         private bool ended;
         private Exception cause;
 
@@ -77,7 +88,9 @@ namespace mbi.Tests.Web
         {
             if (edge == null)
                 throw new InvalidOperationException("The page tests need Microsoft Edge, and its App Paths registry entry names no program on this computer.");
-            Profile = Directory.CreateTempSubdirectory("mbi-web-tests-").FullName;
+            RemoveOldProfiles();
+            Profile = Directory.CreateTempSubdirectory(ProfileName).FullName;
+            owner = new FileStream(Profile + OwnerName, FileMode.Create, FileAccess.Write, FileShare.None);
             try
             {
                 Process = Process.Start(new ProcessStartInfo(edge, new[]
@@ -102,7 +115,7 @@ namespace mbi.Tests.Web
                 {
                     if (Process != null)
                         await EndAsync();
-                    await DeleteAsync(Profile);
+                    await DeleteAsync();
                 }
                 catch (Exception)
                 {
@@ -155,6 +168,9 @@ namespace mbi.Tests.Web
                     // Such as a page that went to another address. An Edge that ended goes out as it is.
                     failure = e.Message;
                 }
+                // Edge is being ended for the whole class: what this test met on the way is no fault of its own.
+                if (ending)
+                    throw new InvalidOperationException(Ended, cause);
                 // A listener or a timer of the test may have thrown meanwhile. That fails a test whose own promise kept its
                 // word, and is often the cause where the body then waited for what never came.
                 string thrown;
@@ -184,7 +200,10 @@ namespace mbi.Tests.Web
             }
         }
 
-        /// <summary>Ends Edge and leaves nothing behind. It does nothing when no process was started.</summary>
+        /// <summary>
+        /// Ends Edge and removes its folder. Windows can hold that folder after Edge has gone, and then a later run
+        /// removes it. It does nothing when no process was started.
+        /// </summary>
         public async Task DisposeAsync()
         {
             if (Process == null)
@@ -196,7 +215,33 @@ namespace mbi.Tests.Web
             finally
             {
                 socket?.Dispose();
-                await DeleteAsync(Profile);
+                await DeleteAsync();
+            }
+        }
+
+        /// <summary>
+        /// Removes the folders that Windows kept from earlier runs. Only a folder beside its owner's file is one of this class, and
+        /// only when nobody holds that file has its browser gone: a run beside this one keeps its folder, however long it takes.
+        /// </summary>
+        internal static void RemoveOldProfiles()
+        {
+            foreach (string file in Directory.EnumerateFiles(Path.GetTempPath(), ProfileName + "*" + OwnerName))
+            {
+                try
+                {
+                    using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.Delete))
+                    {
+                        string folder = file.Substring(0, file.Length - OwnerName.Length);
+                        if (Directory.Exists(folder))
+                            Directory.Delete(folder, true);
+                        // Last, so that a folder that is still held keeps its file, and a later run comes back to it.
+                        File.Delete(file);
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    // In use, or still held by Windows, or a run beside this one is removing it.
+                }
             }
         }
 
@@ -254,7 +299,7 @@ namespace mbi.Tests.Web
         }
 
         // Sends one command to Edge, with the tab's session when it is for one tab, and gives its result.
-        private async Task<JsonObject> Command(string method, JsonObject parameters = null, string session = null, TimeSpan? limit = null)
+        internal async Task<JsonObject> Command(string method, JsonObject parameters = null, string session = null, TimeSpan? limit = null)
         {
             var id = Interlocked.Increment(ref nextId);
             var message = new JsonObject { ["id"] = id, ["method"] = method, ["params"] = parameters ?? new JsonObject() };
@@ -266,6 +311,10 @@ namespace mbi.Tests.Web
             {
                 await SendAsync(message);
                 return await Within(done.Task, limit ?? Answer, method);
+            }
+            catch (TimeoutException) when (ending)
+            {
+                throw new InvalidOperationException(Ended, cause);
             }
             finally
             {
@@ -339,7 +388,7 @@ namespace mbi.Tests.Web
             {
                 await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
             }
-            catch (Exception e) when (e is WebSocketException || e is InvalidOperationException || e is ObjectDisposedException)
+            catch (Exception e) when (e is WebSocketException || e is InvalidOperationException || e is OperationCanceledException)
             {
                 End();
                 throw new InvalidOperationException(Ended, e);
@@ -406,7 +455,8 @@ namespace mbi.Tests.Web
             {
                 TaskCompletionSource<JsonObject> answer = Remove((int)id);
                 if (message["error"] != null)
-                    answer?.TrySetException(new InvalidOperationException((string)message["error"]["message"]));
+                    // Once Edge is being ended, a tab or a session that it no longer knows is only a sign of that.
+                    answer?.TrySetException(new InvalidOperationException(ending ? Ended : (string)message["error"]["message"]));
                 else
                     answer?.TrySetResult(message["result"]?.AsObject() ?? new JsonObject());
                 return;
@@ -589,9 +639,10 @@ namespace mbi.Tests.Web
             }
         }
 
-        // Asks Edge to end, and ends it itself when it does not.
+        // Asks Edge to end, and ends it itself when it does not. Windows ends the parts of Edge with it.
         private async Task EndAsync()
         {
+            ending = true;
             // Not killed at once: Windows can keep the files of a killed Edge locked for 10 seconds and more, and its folder stays.
             try
             {
@@ -632,7 +683,16 @@ namespace mbi.Tests.Web
             }
         }
 
-        // A file can stay locked for a moment. After 30 seconds the last exception is let out: a folder that stays must be seen.
+        // Windows can keep the files locked with no process left that holds them: 2 seconds on a quiet computer, and over 30 on a
+        // busy one (#2049). There is nothing more to end then, so after 10 seconds the folder is left to RemoveOldProfiles.
+        private async Task DeleteAsync()
+        {
+            await DeleteAsync(Profile);
+            owner?.Dispose();
+            if (!Directory.Exists(Profile))
+                File.Delete(Profile + OwnerName);
+        }
+
         private static async Task DeleteAsync(string folder)
         {
             for (var watch = Stopwatch.StartNew(); ; await Task.Delay(100))
@@ -648,8 +708,10 @@ namespace mbi.Tests.Web
                     // went meanwhile gives the same exception, and then the next turn deletes the rest.
                     return;
                 }
-                catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) && watch.Elapsed < TimeSpan.FromSeconds(30))
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
+                    if (watch.Elapsed >= TimeSpan.FromSeconds(10))
+                        return;
                 }
             }
         }

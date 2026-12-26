@@ -1,0 +1,138 @@
+/* The input box, for a text and for a number, with no script. The box is a <label class="input"> round the browser's own input:
+     <label class="input"><input type="text" inputmode="decimal"><span class="input-unit">mm</span></label>
+     <span class="input-message" id="wrong"></span>
+   The label is what makes a press on the unit or beside the text go to the input, and a screen reader say the unit after the
+   name that another label gives.
+   data-kind="quiet" on the box is Claude's own, for settings and for a search: a filled ground, and no edge until the pointer or
+   the focus comes. Without it the box has the content's edge.
+   What the input says of itself decides the rest:
+   inputmode="decimal"   a number: at the right, its digits of one width. Never type="number", which changes with the wheel and
+                         hides a text it cannot read
+   dir="auto"            a text: it starts at the side its own first letter starts from
+   aria-invalid="true"   wrong. The message under the box has a sign and the reason, and the input names it in aria-describedby.
+                         When the value is right again the message is empty, and takes no room
+   readonly              to be read and copied
+   aria-disabled="true"  off, with readonly beside it: it keeps the focus, so its reason, in aria-description, is heard
+   A text that is cut has a scrollWidth over its clientWidth.
+   Sizes are the content's floor in Xadd-in issue 1969 ("input box in content"), or name their source.
+   A page may set: --input-height (28 in a table), --input-corner, --input-ring (0 where the page draws its own),
+   --input-unit-width, so that the numbers of a column end at one place, and the names looks/input.css gives. */
+.input {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;                                  /* as in the button */
+  height: var(--input-height, 30px);
+  padding: 0 8px;
+  border: 1px solid var(--input-edge, var(--color-input));
+  border-radius: var(--input-corner, 8px);
+  background: var(--color-field);
+  color: var(--color-foreground);
+  font-size: 13px;
+  line-height: 20px;                         /* the page's own */
+  cursor: text;
+}
+
+.input > input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;                   /* the browser takes it off while the caret is inside */
+}
+
+.input > input[inputmode="decimal"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.input > input::placeholder {
+  color: var(--color-tertiary-foreground);
+  opacity: 1;
+}
+
+.input-unit {
+  flex: none;
+  min-width: var(--input-unit-width, 0);
+  color: var(--color-muted-foreground);
+  user-select: none;
+}
+
+.input[data-kind="quiet"] {
+  border-color: var(--input-quiet-edge, transparent);
+  background: var(--color-muted);            /* Claude's window: its search box, 2026-12-26 */
+}
+
+/* The other kind's grey is too faint on this ground. */
+.input[data-kind="quiet"] > input::placeholder {
+  color: var(--color-muted-foreground);
+}
+
+.input:is(:hover, :focus-within) {
+  border-color: var(--input-hover-edge, var(--color-border-control-hover));
+}
+
+.input:focus-within {
+  outline: var(--input-ring, 1px) solid var(--color-ring);   /* as the button */
+  outline-offset: 2px;
+}
+
+.input:has(> input:read-only),
+.input[data-kind="quiet"]:has(> input:read-only) {
+  border-color: var(--color-border);
+  background: none;
+}
+
+.input:has(> input[aria-disabled="true"]) {
+  border-color: var(--input-off-edge, var(--input-edge, var(--color-input)));
+  background: var(--color-field);
+  cursor: default;
+}
+
+.input[data-kind="quiet"]:has(> input[aria-disabled="true"]) {
+  border-color: var(--input-off-edge, var(--input-quiet-edge, transparent));
+  background: var(--color-muted);
+}
+
+.input:has(> input[aria-disabled="true"]) > * {
+  color: var(--input-off-words, var(--color-tertiary-foreground));
+  cursor: default;
+}
+
+.input > input[aria-disabled="true"]::placeholder,
+.input[data-kind="quiet"] > input[aria-disabled="true"]::placeholder {
+  color: var(--input-off-words, var(--color-tertiary-foreground));
+}
+
+/* Wrong comes last: neither the pointer nor the focus takes its edge away. The second line of a thicker edge lies inside, so the
+   text does not move. */
+.input:has(> input[aria-invalid="true"]),
+.input[data-kind="quiet"]:has(> input[aria-invalid="true"]) {
+  border-color: var(--input-wrong-edge, var(--color-border-destructive));
+  box-shadow: inset 0 0 0 calc(var(--input-wrong-width, 1px) - 1px) var(--input-wrong-edge, var(--color-border-destructive));
+}
+
+.input-message {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--color-destructive-600);
+  font-size: 12px;                           /* the menu's small words, issue 2103 */
+  line-height: 16px;
+}
+
+.input-message:empty {
+  display: none;
+}
+
+.input-message svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
