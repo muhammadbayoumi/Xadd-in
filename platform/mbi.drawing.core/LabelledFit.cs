@@ -22,6 +22,13 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double LeastShare = 0.5;
 
+        /// <summary>
+        /// The most a drawing in metres zooms in: 20,000 DIP a metre, so 1 mm is drawn 20 DIP (#149 stage 5 item 12; the
+        /// session's own value). Past it nothing new is seen, and the scene's single-precision device coordinates lose their
+        /// place. One cap for today's canvas and for the web window's page (<see cref="svg.SceneSvg"/>).
+        /// </summary>
+        public const double MostDipPerMetre = 20000;
+
         // The rounds a fit is found in: the session's own value, kept from the mock-up the owner approved at stage 6.
         private const int Rounds = 4;
 
