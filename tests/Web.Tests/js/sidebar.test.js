@@ -1,0 +1,199 @@
+import { test, equal, until, click, mouse, press } from './run.js';
+import { openPage, expectFailures } from './page.js';
+import { full } from './frame.data.js';
+
+// The sidebar of the built page. The test stands in for the window: it says the widths and the frames, the sample's changed.
+const copy = () => structuredClone(full);
+const pageRow = (id, more = {}) => ({ id, title: id, section: null, count: null, ...more });
+const drawn = (page) => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+
+async function openSidebar(frame = full, width = 320) {
+  const page = await openPage(1100, 640);
+  const get = (selector) => page.document.querySelector(selector);
+  const all = (selector) => [...page.document.querySelectorAll(selector)];
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--color-border': 'rgb(4, 4, 4)' } });
+  const wide = (to) => page.say({ t: 'widths', v: 1, sidebar: { width: to, over: false, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  wide(width);
+  page.say(frame);
+  page.sent.length = 0;
+  const words = (row) => row.querySelector('.fade').textContent;
+  const row = (title) => all('.nav-row').find((each) => words(each) === title);
+  const rows = () => all('.nav-row').map(words);
+  const said = (name) => page.sent.filter((each) => each.t === name);
+  const cell = () => { const made = Object.assign(page.document.createElement('input'), { id: 'cell', value: '12' }); get('.page').append(made); made.focus(); return made; };
+  const active = () => page.document.activeElement;
+  return { page, get, all, wide, row, rows, words, said, cell, active };
+}
+
+test('The tree has its rows, its mark and its counts', async () => {
+  const { page, all, rows, row, get } = await openSidebar();
+  equal(rows(), ['New', 'Open', 'Level 3 ducts', 'Ducts', 'Ducts', 'Fittings', 'Pressure loss', 'Settings', 'Start']);
+  equal(all('[aria-current="page"]').map((each) => each.textContent), ['Ducts2']);
+  equal([row('Level 3 ducts').querySelector('svg').innerHTML.includes('M2 6h14'), get('.navigation').getAttribute('aria-label')], [true, 'Pages']);
+  const frame = copy();
+  frame.projects[0].elements[0].pages = [pageRow('ducts', { section: 'Input', count: '1,005' }), pageRow('b', { section: 'Input' }), pageRow('c', { section: 'Output' }), pageRow('d')];
+  page.say(frame);
+  equal(all('.nav-heading').map((each) => each.textContent), ['Input', 'Output']);
+  equal([all('.nav-gap').length, all('.nav-count').map((each) => each.textContent)], [2, ['1,005']]);
+  equal(all('[role="group"]').map((each) => each.getAttribute('aria-label')), ['Level 3 ducts', 'Ducts', 'Input', 'Output']);
+});
+
+test('A press asks, and the mark waits for the answer', async () => {
+  const { page, all, row, said } = await openSidebar();
+  await click(row('Fittings'));
+  equal([said('open'), all('[aria-current="page"]').map((each) => each.textContent)], [[{ t: 'open', v: 1, project: 'project-1', page: 'fittings', tab: '' }], ['Ducts2']]);
+  await click(row('New'));
+  equal(said('press'), [{ t: 'press', v: 1, button: 9, confirmed: false }]);
+  const frame = copy();
+  Object.assign(frame.top[0], { on: false, why: 'Not now.' });
+  frame.projects[0].menu[1].buttons[0].confirm = { title: 'Close?', text: null, label: 'Close' };
+  page.say(frame);
+  await click(row('New'));
+  row('New').focus();
+  await press('Enter');
+  row('Level 3 ducts').focus();
+  await press('Tab');
+  await press('Enter');
+  await press('End');
+  await press('Enter');
+  equal([said('press').length, page.document.activeElement.getAttribute('aria-label')], [1, 'More for Level 3 ducts']);
+});
+
+test('What the user folds stays until another page opens', async () => {
+  const { page, rows, row, said } = await openSidebar();
+  await click(row('Level 3 ducts'));
+  equal([rows(), row('Level 3 ducts').ariaExpanded, page.sent], [['New', 'Open', 'Level 3 ducts'], 'false', []]);
+  const frame = copy();
+  frame.projects[0].elements[0].pages[0].count = '3';
+  const second = structuredClone(frame.projects[0]);
+  Object.assign(second, { id: 'project-2', title: 'Second' });
+  frame.projects.push(second);
+  page.say(structuredClone(frame));
+  equal(rows(), ['New', 'Open', 'Level 3 ducts', 'Second']);
+  frame.open = { project: 'project-2', page: 'fittings', tab: null };
+  page.say(structuredClone(frame));
+  equal([rows().length, row('Second').ariaExpanded, row('Fittings').ariaCurrent, said('open')], [10, 'true', 'page', []]);
+});
+
+test('A new frame keeps the focus and the place', async () => {
+  const { page, get, row, active } = await openSidebar();
+  const frame = copy(), pages = frame.projects[0].elements[0].pages = Array.from({ length: 40 }, (_, at) => pageRow(`p${at}`));
+  frame.open.page = 'p0';
+  page.say(structuredClone(frame));
+  const held = row('p20');
+  held.focus();
+  get('.navigation').scrollTop = 400;
+  await drawn(page);
+  const top = held.getBoundingClientRect().top;
+  pages.unshift(pageRow('new'));
+  page.say(structuredClone(frame));
+  await drawn(page);
+  equal([active() === held, Math.round(held.getBoundingClientRect().top - top)], [true, 0]);
+});
+
+test('When the row with the focus goes the next takes it', async () => {
+  const { page, row, words, cell, active } = await openSidebar();
+  const frame = copy(), second = structuredClone(frame.projects[0]);
+  frame.projects.push(Object.assign(second, { id: 'project-2', title: 'Second' }));
+  page.say(structuredClone(frame));
+  await click(row('Second'));
+  const pages = second.elements[0].pages, last = () => [...page.document.querySelectorAll('.nav-row')].filter((each) => words(each) === 'Start').at(-1);
+  last().focus();
+  pages.pop();
+  page.say(structuredClone(frame));
+  equal(words(active()), 'Second');
+  frame.projects.pop();
+  page.say(structuredClone(frame));
+  equal([words(active()), active().ariaCurrent], ['Ducts', 'page']);
+  // Never from another part of the window.
+  const box = cell();
+  frame.projects[0].elements[0].pages.pop();
+  page.say(structuredClone(frame));
+  equal(active() === box, true);
+});
+
+test('An open menu stays with its row, and goes with it', async () => {
+  const { page, get, row, words, active, said } = await openSidebar();
+  const frame = copy(), second = structuredClone(frame.projects[0]);
+  frame.projects.push(Object.assign(second, { id: 'project-2', title: 'Second' }));
+  page.say(structuredClone(frame));
+  row('Second').focus();
+  await press('Tab');
+  await press('Enter');
+  const menu = () => get('.menu:popover-open');
+  equal([menu().getAttribute('aria-label'), active().textContent, menu().querySelectorAll('hr').length], ['More for Second', 'Save', 1]);
+  await press('Escape');
+  equal([menu(), active().getAttribute('aria-label')], [null, 'More for Second']);
+  await press('Enter');
+  const save = active();
+  frame.projects[0].elements[0].pages[0].count = '9';
+  page.say(structuredClone(frame));
+  equal([menu() !== null, active() === save], [true, true]);
+  frame.projects.pop();
+  page.say(structuredClone(frame));
+  await until(() => menu() === null);
+  equal([words(active()), active().ariaCurrent, said('press')], ['Ducts', 'page', []]);
+  frame.projects[0].menu = [];
+  page.say(structuredClone(frame));
+  equal(get('.nav-fold .button'), null);
+});
+
+test('The account opens its menu over its button', async () => {
+  const { page, get } = await openSidebar();
+  const foot = get('.nav-foot');
+  equal([foot.querySelector('.fade').textContent, foot.querySelector('.nav-letter').textContent], ['Sample user · Premium', 'S']);
+  await click(foot);
+  const menu = get('.menu:popover-open'), at = menu.getBoundingClientRect(), under = foot.getBoundingClientRect();
+  await until(() => menu.getAnimations().length === 0);
+  equal([menu.offsetWidth, at.left - under.left, menu.firstElementChild.textContent, page.document.getElementById(menu.getAttribute('aria-describedby')).textContent],
+    [303, 8, 'Sample user · Premium', 'Sample user · Premium']);
+  equal(menu.getBoundingClientRect().bottom <= under.top, true);
+  await press('Escape');
+  page.say({ ...copy(), account: null });
+  equal(get('.nav-foot'), null);
+});
+
+test('The open page is brought into view, once', async () => {
+  const { page, get, wide, row } = await openSidebar();
+  wide(0);
+  const frame = copy();
+  frame.projects[0].elements[0].pages = Array.from({ length: 40 }, (_, at) => pageRow(`p${at}`));
+  frame.open.page = 'p35';
+  page.say(structuredClone(frame));
+  wide(320);
+  const list = get('.navigation'), box = list.getBoundingClientRect(), at = row('p35').getBoundingClientRect();
+  equal([at.top >= box.top, at.bottom <= box.bottom, list.scrollTop > 0], [true, true, true]);
+  list.scrollTop = 0;
+  page.say(structuredClone(frame));
+  wide(300);
+  equal(list.scrollTop, 0);
+});
+
+test('A frame that fails leaves the page alone', async () => {
+  const { page, get, rows, row, cell, active, wide } = await openSidebar();
+  expectFailures(page);
+  await click(row('Ducts'));
+  const before = rows(), box = cell(), bad = copy();
+  bad.projects[0].title = { a: 1 };
+  page.say(bad);
+  equal([page.sent.filter((each) => each.t === 'failed').length, get('.nav-row'), get('#cell') === box, box.value, active() === box], [1, null, true, '12', true]);
+  wide(300);
+  equal([rows(), page.sent.filter((each) => each.t === 'failed').length], [before, 1]);
+});
+
+test('A title is text, and shows whole in a tooltip', async () => {
+  const { page, get, row } = await openSidebar();
+  const frame = copy(), title = '<img src=x onerror="window.ran = 1"> ' + 'a long title '.repeat(6);
+  frame.projects[0].title = title;
+  page.say(frame);
+  equal([row(title) !== undefined, get('.navigation img'), page.ran === undefined], [true, null, true]);
+  for (const open of ['true', 'false']) {
+    equal(row(title).ariaExpanded, open);
+    await mouse('mouseMoved', 700, 400);
+    const at = row(title).getBoundingClientRect();
+    await mouse('mouseMoved', at.left + 60, at.top + 16);
+    await until(() => get('.tip') !== null);
+    equal(get('.tip').textContent, title.trim());
+    if (open === 'true') await click(row(title));
+  }
+});

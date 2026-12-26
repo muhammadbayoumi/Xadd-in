@@ -121,7 +121,7 @@ function Tree(shown: Shown) {
 
   // Another page, or the sidebar back on the screen: its row is brought into view. The same page again moves nothing.
   useLayoutEffect(() => {
-    if (there) nav.current!.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+    if (there) nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
   }, [current, there]);
 
   const focused = ({ target }: FocusEvent) => {
@@ -131,18 +131,20 @@ function Tree(shown: Shown) {
     if (target.isConnected) held.current = null;
   };
 
+  // Before the first frame there is nothing to name as the window's pages.
+  if (frame === null) return null;
   return <div className="sidebar" onFocus={focused} onBlur={left}>
     <nav className="navigation" aria-label="Pages" ref={nav}>
-      {frame?.top.map((button) => <button key={button.press} className="nav-row" aria-disabled={!button.on || undefined}
+      {frame.top.map((button) => <button key={button.press} className="nav-row" aria-disabled={!button.on || undefined}
         aria-description={button.why ?? undefined} onClick={() => pressButton(button)}>
         {button.glyph !== null && <Icon name={button.glyph} />}
         <Words>{button.label}</Words>
       </button>)}
-      {frame !== null && frame.top.length > 0 && frame.projects.length > 0 && <div className="nav-gap" />}
-      {frame?.projects.map((project) => <Project key={project.id} project={project} open={frame.open} folds={folds}
+      {frame.top.length > 0 && frame.projects.length > 0 && <div className="nav-gap" />}
+      {frame.projects.map((project) => <Project key={project.id} project={project} open={frame.open} folds={folds}
         fold={(key, open) => show({ folds: { ...folds, [key]: open } })} />)}
     </nav>
-    {frame?.account && <Account account={frame.account} />}
+    {frame.account && <Account account={frame.account} />}
   </div>;
 }
 
