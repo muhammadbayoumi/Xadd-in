@@ -160,6 +160,21 @@ namespace RebarX.UI.Tests
                          + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
         }
 
+        /// <summary>
+        /// The section of a last spiral zone the toe shortens (ChatGPT's review of #2156): 8,900 to 9,000 is wound to 8,925, so it is cut at 8,912.5, not
+        /// 8,950. A spiral typed short of its cage, to 6,000, moves no section: the stretch below it is cut at its middle, 7,500.
+        /// </summary>
+        [Theory]
+        [InlineData(8900, 9000, 8912.5)]
+        [InlineData(3000, 6000, 7500)]
+        public void The_lowest_section_stands_where_its_spiral_is(double change, double end, double lowest)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 0), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                               new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, change, 12, 150), new SpiralZoneRow(1, "P1", change, end, 12, 100) }, new RingZoneRow[0], new PileRow[0]);
+            Assert.Equal(lowest, mbi.rebarx.ui.drawing.PileSections.CutsOf(PileSchedule.Build(project).Types.Single()).Last().At, 6);
+        }
+
         [Fact]
         public void A_ring_zone_with_no_ring_says_why()
         {

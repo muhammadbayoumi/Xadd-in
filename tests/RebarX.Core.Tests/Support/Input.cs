@@ -212,7 +212,8 @@ namespace RebarX.Core.Tests.Support
                 // Z-06 gives the lowest level a turn may stand at, where the cage goes below it (#1561).
                 Issue end = schedule.Issues.FirstOrDefault(x => x.RuleId == PileRules.TransverseAboveToe && x.Data["type"] == type.Mark);
                 bool wound = row.To > PilePreferences.FirstTransverseBelowHead + BarCutting.Tolerance
-                             && (end == null || row.From < double.Parse(end.Data["last"], CultureInfo.InvariantCulture) - BarCutting.Tolerance);
+                             && (end == null || rows.Any(r => r.Table == PileTables.Spiral && r.Zone.To > type.Row.CageLength + BarCutting.Tolerance)     // made as typed
+                                 || row.From < double.Parse(end.Data["last"], CultureInfo.InvariantCulture) - BarCutting.Tolerance);
                 Assert.True(!helix || (wound ? zone.Turns.Value > 0 && zone.SpiralLength.Value > 0
                                              : zone.Turns.Value == 0 && zone.SpiralLength.Value == 0 && zone.Marks.Count == 0),
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");

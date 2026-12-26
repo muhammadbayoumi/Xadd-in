@@ -215,7 +215,7 @@ namespace RebarX.Core.Tests
             input.Preferences = new PilePreferences(12000, 60, 60, 40, 100, projection: 40, bottomCover: 0);
             PileSchedule schedule = input.Build();
             Assert.Equal(2, schedule.Types[0].Cages.Count);
-            Assert.Equal(told, SheetNotes.For(schedule.Preferences, schedule.Types[0]).Any(l => l.Contains("LAPS THE LOWER ONE")));
+            Assert.Equal(told, SheetNotes.Lines(schedule.Types[0], schedule.Preferences, new string[0]).Any(l => l.Contains("LAPS THE LOWER ONE")));
         }
     }
 }

@@ -56,8 +56,17 @@ namespace mbi.rebarx.ui.drawing
             return PlanCuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
                         PileScenes.SpiralZones(type).Where(zone => !Empty(type, PileTables.Spiral, zone)),
                         PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps,
-                        // The lowest section stands within the spiral that is there, which can end above the cage (#1561).
-                        type.Zones.SelectMany(z => z.SpiralStretches).Select(z => z.To).DefaultIfEmpty(type.Row.CageLength).Max());
+                        LowestSteel(type));
+        }
+
+        /// <summary>
+        /// Where the lowest section's stretch ends: the spiral's end where the toe raised it (#1561), so that the section shows steel that is
+        /// there; else the cage's, as where a spiral is typed short of it.
+        /// </summary>
+        private static double LowestSteel(PileTypeSchedule type)
+        {
+            double cage = type.Row.CageLength, spiral = type.Zones.SelectMany(z => z.SpiralStretches).Select(z => z.To).DefaultIfEmpty(cage).Max();
+            return cage - spiral <= PilePreferences.LastTransverseAboveToe + BarCutting.Tolerance ? Math.Min(cage, spiral) : cage;
         }
 
         /// <summary>Whether the core placed no bar in a zone whose bar type is not left out (<see cref="CageZone.Marks"/>).</summary>

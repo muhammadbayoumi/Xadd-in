@@ -293,6 +293,8 @@ namespace RebarX.Core.Tests
                 { "cages-from-bottom-stop-at-size-change", 184 },
                 { "cages-from-bottom-one-end", 193 },
                 { "cages-from-bottom-stop-run-on-to-bottom", 200 },
+                { "cages-toe-ring-zones", 103 },
+                { "cages-toe-spiral-past-cage", 136 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },
