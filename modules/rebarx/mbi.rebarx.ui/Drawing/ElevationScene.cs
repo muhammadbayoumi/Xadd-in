@@ -83,6 +83,10 @@ namespace mbi.rebarx.ui.drawing
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
 
+        /// <summary>The deepest main bar end, mm below the cut-off, across all bar lines.</summary>
+        internal static double MainBarBottom(PileTypeSchedule type)
+            => type.Lines.SelectMany(line => line.Bars).Select(bar => bar.To).DefaultIfEmpty(type.Row.CageLength).Max();
+
         private static readonly Point2 Origin = new Point2(0, 0);
         private static readonly int[] Sides = { -1, 1 };
 
@@ -582,7 +586,8 @@ namespace mbi.rebarx.ui.drawing
         /// <item>each cage names each longitudinal mark on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
         /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the outermost pattern and 0.3 of the
         /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
-        /// A bar belongs to the last cage starting at or above its top.</item>
+        /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
+        /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
         /// <item>a bundled zone is named once on a bar in the zone. Take the nearest free depth to its middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
         /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
@@ -625,14 +630,18 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<Callout>();
 
             PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
-            var named = new HashSet<(string Mark, PileCage Cage)>();
+            var named = new HashSet<(string Mark, PileCage Cage, bool Ends)>();
+            double lowest = MainBarBottom(type);
             foreach (var (bar, x, first) in drawn)
             {
                 var cage = Cage(bar);
-                if (!named.Add((bar.Mark, cage)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
+                // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
+                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
+                if (!named.Add((bar.Mark, cage, ends)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
+                string name = BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         new[] { BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null) },
+                                         ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
                                          clear.OnBar(bar.From, bar.To, x, lap: false),
                                          first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
