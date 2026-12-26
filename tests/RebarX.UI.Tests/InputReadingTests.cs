@@ -647,7 +647,7 @@ namespace RebarX.UI.Tests
 
             Assert.Equal(40, projected.Project.Preferences.Projection);
             Assert.True(double.IsNaN(blank.Project.Preferences.Projection));
-            Assert.All(PileSchedule.Build(projected.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal),
+            Assert.All(PileSchedule.Build(projected.Project).Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal),
                        bar => Assert.Equal(-1000.0, bar.From));
             var automatic = PileSchedule.Build(blank.Project);
             Assert.Equal(-1128, automatic.Types.Single().Lines.First().Bars.First().From);
@@ -667,7 +667,7 @@ namespace RebarX.UI.Tests
             row[fields.IndexOf(PileTables.ProjectionUnit)] = unit;
             var input = PileInput.Read(Example.Workbook(Example.Settings(row)));
             var schedule = PileSchedule.Build(input.Project);
-            Assert.Equal(-extension, schedule.Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+            Assert.Equal(-extension, schedule.Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
         }
 
         [Theory]
@@ -767,7 +767,7 @@ namespace RebarX.UI.Tests
             Assert.Contains("0 mm", problem.Message);
             var input = PileInput.Read(Example.Workbook(settings));
             Assert.Equal(0, input.Project.Preferences.Projection);
-            Assert.Equal(0, PileSchedule.Build(input.Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+            Assert.Equal(0, PileSchedule.Build(input.Project).Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
         }
 
         /// <summary>

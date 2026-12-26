@@ -62,16 +62,16 @@ namespace mbi.rebarx.ui.drawing
 
             // The spiral and the ring at the cut: one circle each, about the pile's axis.
             // A zone's spiral has marks of its own in each cage: the one at the cut (#1222).
-            List<ScheduleBar> spirals = cut.Spiral == null ? new List<ScheduleBar>() : PileSections.SpiralBars(type, cut.Spiral).ToList();
-            ScheduleBar spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
+            List<BarPlacement> spirals = cut.Spiral == null ? new List<BarPlacement>() : PileSections.SpiralBars(type, cut.Spiral).ToList();
+            BarPlacement spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
             if (spiral != null)
                 layers.Add(new Layer("spiral", PileRoles.Spiral, new Primitive[] { Circle(spiral, Metres(PileScenes.SpiralRadius(type, spiral)), SpiralStroke) }, 1));
 
             // Where two ring marks hold the cut, they meet at a shared end: the rings inside one bar size end where those
             // inside the next start. The ring drawn is the one with the smaller diameter, inside the larger bar: it is where
             // the core puts a ring on that level (Profile.Pieces, «at the boundary of two the one of the larger bar»).
-            ScheduleBar ring = InnermostRing(type, cut);
-            CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Mark == ring.Mark);
+            BarPlacement ring = InnermostRing(type, cut);
+            CageRing placed = ring == null ? null : type.Rings.FirstOrDefault(r => r.Placement == ring);
             if (placed != null)
                 layers.Add(new Layer("ring", PileRoles.Ring, new Primitive[] { Circle(ring, Metres(placed.Diameter) / 2, PileStrokes.Ring) }, 1));
 
@@ -251,11 +251,11 @@ namespace mbi.rebarx.ui.drawing
         /// where none does, or none of them has a ring placed. Where two ring marks hold one cut, the smallest is the ring
         /// inside the larger bar, the one the core counts on that level (Profile.Pieces).
         /// </summary>
-        private static ScheduleBar InnermostRing(PileTypeSchedule type, SectionCut cut)
+        private static BarPlacement InnermostRing(PileTypeSchedule type, SectionCut cut)
         {
-            return type.Bars.Where(bar => bar.Role == BarRole.Ring && Holds(bar.From, bar.To, cut.At))
-                            .Where(bar => type.Rings.Any(ring => ring.Mark == bar.Mark))
-                            .OrderBy(bar => type.Rings.First(ring => ring.Mark == bar.Mark).Diameter)
+            return type.Placements.Where(bar => bar.Role == BarRole.Ring && Holds(bar.From, bar.To, cut.At))
+                            .Where(bar => type.Rings.Any(ring => ring.Placement == bar))
+                            .OrderBy(bar => type.Rings.First(ring => ring.Placement == bar).Diameter)
                             .FirstOrDefault();
         }
 
@@ -283,7 +283,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>A full circle about the pile's axis, standing for a bar mark.</summary>
-        private static Arc Circle(ScheduleBar bar, double radius, StrokeStyle stroke)
+        private static Arc Circle(BarPlacement bar, double radius, StrokeStyle stroke)
         {
             return new Arc(new EntityRef(PileEntities.Bar, bar.Mark), Axis, radius, 0, FullTurn, stroke);
         }

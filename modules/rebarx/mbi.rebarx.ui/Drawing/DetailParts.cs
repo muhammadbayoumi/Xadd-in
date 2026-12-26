@@ -134,9 +134,9 @@ namespace mbi.rebarx.ui.drawing
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
-            foreach ((ScheduleBar bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
+            foreach ((BarPlacement bar, IReadOnlyList<string> marks) in PileScenes.SpiralStretches(type))
             {
-                double dot = PileScenes.SpiralRadius(type, bar), pitch = bar.B.Value;
+                double dot = PileScenes.SpiralRadius(type, bar), pitch = bar.Bar.B.Value;
                 var entity = new EntityRef(PileEntities.Bar, bar.Mark);
                 var places = new List<(double Low, double High)>();
                 foreach (SpiralHalf half in SpiralWinding.Of(type, bar))
@@ -144,7 +144,7 @@ namespace mbi.rebarx.ui.drawing
                     if (half.From < from - BarCutting.Tolerance || half.To > to + BarCutting.Tolerance) continue;
                     lines.Add(new Polyline(entity, half.Points.Select(p => paper.M(p.X, p.Y)).ToArray(), false,
                                            new StrokeStyle(PileRoles.Spiral, half.Front ? LineKind.Solid : LineKind.Dashed,
-                                                           bar.Bar / paper.Ratio * (half.Front ? 1 : Helix.BackShare), SizeUnit.Paper)));
+                                                           bar.Bar.Bar / paper.Ratio * (half.Front ? 1 : Helix.BackShare), SizeUnit.Paper)));
                     if (half.Front && (places.Count == 0 || half.Points.Last().X == dot))
                     {
                         // A short stretch can show only a partial turn. Use its real end for the leader.
@@ -155,22 +155,21 @@ namespace mbi.rebarx.ui.drawing
                 if (places.Count > 0)
                 {
                     string extra = turns ? SpiralWinding.Within(type, bar, from, to) : null;
-                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
+                    callouts.Add(new DetailCallout(entity, BarLabels.Of(marks, null, bar.Bar.Bar, type.ShapeReference, pitch, null) + (extra == null ? "" : "\n" + extra),
                                                    dot / paper.Ratio, places));
                 }
             }
             return (lines, callouts);
         }
 
-        // A boundary ring belongs to the zone that placed it (#1532). Use all its marks
+        // A boundary ring belongs to the zone that placed it (#1532, #1459). Use all its rings
         // for spacing, even when a head or toe detail shows only one of the rings.
         internal static (IReadOnlyList<string> Marks, CageRing[] Rings, string First, string Last) RingZone(PileTypeSchedule type, RingZoneRow zone)
         {
-            var marks = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row).Marks;
-            var rings = marks == null || marks.Count == 0 ? Array.Empty<CageRing>()
-                : type.Rings.Where(r => marks.Contains(r.Mark)).ToArray();
+            CageZone made = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row);
+            CageRing[] rings = made.Placements == null ? Array.Empty<CageRing>() : type.Rings.Where(r => made.Placements.Contains(r.Placement)).ToArray();
             var gaps = BarLabels.RingGaps(rings.Select(r => r.At).ToArray(), zone.Spacing);
-            return (marks, rings, gaps.First, gaps.Last);
+            return (made.Marks, rings, gaps.First, gaps.Last);
         }
 
         /// <summary>

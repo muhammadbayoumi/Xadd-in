@@ -386,7 +386,7 @@ namespace mbi.rebarx.ui.drawing
         // The highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
         private static (string Mark, double Radius, double At) FirstTie(PileTypeSchedule type)
             => type.Rings.Select(r => (r.Mark, r.Diameter / 2, r.At))
-                .Concat(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
+                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
                 .OrderBy(t => t.Item3).FirstOrDefault();
 
         // The cap's top over the cut-off, mm.

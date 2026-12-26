@@ -42,7 +42,7 @@ namespace RebarX.Core.Tests
             pile.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: value, projectionUnit: unit);
             var schedule = pile.Build();
             Assert.Equal(-expected, schedule.Types.Single().Cages.First().From);
-            Assert.All(Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal), b => Assert.Equal(-expected, b.From));
+            Assert.All(Expect.Placed(schedule.Types.Single(), BarRole.Longitudinal), b => Assert.Equal(-expected, b.From));
             Assert.Equal(9000 + System.Math.Ceiling(expected / 25) * 25, Expect.Bars(schedule.Types.Single(), BarRole.Longitudinal).Single().Length);
         }
 
@@ -69,7 +69,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { "12x12000", "12x8500" }, Rows(schedule, BarRole.Longitudinal));
             Assert.Equal(new[] { "20x12000", "1x3100", "13x12000", "1x1175" }, Rows(schedule, BarRole.Spiral));
             Assert.Equal(new[] { (75.0, 11000.0), (75.0, 11000.0), (11000.0, 18000.0), (11000.0, 18000.0) },
-                         Expect.Bars(schedule.Types[0], BarRole.Spiral).Select(b => (b.From, b.To)));
+                         Expect.Placed(schedule.Types[0], BarRole.Spiral).Select(b => (b.From, b.To)));
             Assert.Equal(5593.0, 4 * schedule.Types[0].KgPerPile, 1);
 
             Assert.Equal(new[] { (-1000.0, 11000.0), (9500.0, 18000.0) }, schedule.Types[0].Cages.Select(c => (c.From, c.To)));
@@ -150,7 +150,7 @@ namespace RebarX.Core.Tests
             Assert.Null(zone.ToeTurns);
             Assert.All(type.Zones.Where(z => z != zone), z => Assert.Empty(z.SpiralStretches));
             Assert.Equal(3, zone.SpiralStretches.Count);
-            Assert.Equal(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => (b.From, b.To)).Distinct(),
+            Assert.Equal(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => (b.From, b.To)).Distinct(),
                          zone.SpiralStretches.Select(s => (s.From, s.To)));
             Assert.Equal(new[] { (false, true), (true, true), (true, false) },
                          zone.SpiralStretches.Select(s => (s.UpperTurns != null, s.LowerTurns != null)));
@@ -523,7 +523,7 @@ namespace RebarX.Core.Tests
                     Assert.True(type.Cages[i].From >= type.Cages[i - 1].From - 1e-6 && type.Cages[i].To > type.Cages[i - 1].To, "Change at " + change);
                 Assert.All(type.Cages, c => Assert.True(c.To > c.From));
                 List<double> feet = type.Cages.Take(type.Cages.Count - 1).Select(c => c.To).ToList();
-                Assert.All(feet, foot => Assert.Contains(Expect.Bars(type, BarRole.Spiral), b => b.To == foot));
+                Assert.All(feet, foot => Assert.Contains(Expect.Placed(type, BarRole.Spiral), b => b.To == foot));
             }
         }
 
@@ -741,7 +741,7 @@ namespace RebarX.Core.Tests
             input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 7500, 12, 32), new LongitudinalZoneRow(1, "P1", 7500, 18000, 12, 25) };
             PileTypeSchedule type = input.Build().Types[0];
             for (int i = 1; i < type.Cages.Count; i++) Assert.True(type.Cages[i].To > type.Cages[i - 1].To + 1, i + ": " + type.Cages[i].To);
-            Assert.All(Expect.Bars(type, BarRole.Spiral), b => Assert.True(b.To > b.From, b.Mark + ": " + b.From + " to " + b.To));
+            Assert.All(Expect.Placed(type, BarRole.Spiral), b => Assert.True(b.To > b.From, b.Mark + ": " + b.From + " to " + b.To));
         }
 
         /// <summary>

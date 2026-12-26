@@ -114,7 +114,7 @@ namespace RebarX.UI.Tests
             Assert.Empty(one.Blocks);
             BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(workbook));
             Assert.EndsWith(": " + title + " " + detail.TrimEnd('.'), Assert.Single(BbsSummary.Lines(bbs), l => l.Contains("no projection (0 mm)")));
-            Assert.Equal(0, bbs.Schedule.Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+            Assert.Equal(0, bbs.Schedule.Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
         }
 
         // An error in Bar projection is read as 0, and not as a blank, which takes the development length.
@@ -126,7 +126,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(("Bar projection holds the error #N/A; no projection (0 mm) is used.",
                           "Only an empty cell takes the development length. Correct it in Settings."), (one.Title, one.Detail));
 
-            Func<object, double> top = typed => PileSchedule.Build(PileInput.Read(with(typed)).Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From);
+            Func<object, double> top = typed => PileSchedule.Build(PileInput.Read(with(typed)).Project).Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From);
             Assert.Equal(0, top(Sheet.Error(2042)));
             Assert.True(top(null) < 0);
         }

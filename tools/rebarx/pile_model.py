@@ -136,7 +136,7 @@ STEPS = {"Bs8666Of2020": (25, 5), "Bs8666Of2005": (25, 5)}
 SHAPE_CODES = {"Bs8666Of2020": {"straight": "00", "helix": "77", "ring": "75"},
                "Bs8666Of2005": {"straight": "00", "helix": "77", "ring": "75"}}
 RING_EXTRA = {"Bs8666Of2020": 25.0, "Bs8666Of2005": 0.0}
-SCHEMA = "rebarx-pile-vectors/27"
+SCHEMA = "rebarx-pile-vectors/28"
 # The BundleLapStagger option (#1501): the stagger between the laps of a bundle's bars, in laps; the first is the default.
 BUNDLE_STAGGER = {"OnePointThreeLaps": 1.3, "OneLap": 1.0}
 RHO = 7850.0           # kg/m^3: the steel's density, the owner's exact formula (#1024)
@@ -509,8 +509,8 @@ def usable(case):
     out = dict(case, preferences=s, types=types)
     for role in ROLES:
         out[role] = []
-        for z in case[role]:
-            z, mark = dict(z), z["type"].strip()
+        for row, z in enumerate(case[role]):
+            z, mark = dict(z, row=row), z["type"].strip()
             if 0.0 < z["bar"] < 4.0:
                 took(z["bar"], z["bar"], 4.0, 60.0, type=mark, field="Bar")
             if role == "longitudinal":
@@ -1419,7 +1419,7 @@ def line_laps(zones, chains, s, stock, ends):
 
 def longitudinal_bars(groups, stock, lap_of, step):
     bars = []
-    for start, end, d, lines, first in sorted(groups, key=group_order):
+    for run, (start, end, d, lines, first) in enumerate(sorted(groups, key=group_order), 1):
         # a staggered bundle bar's first stock bar, then the rest cut from its lap (#1501)
         cut = as_cut(start, end, stock, lap_of.on(d, start, end), first)
         full, last = len(cut) - 1 - (first is not None), ceil_mm(cut[-1][1] - cut[-1][0], step)
@@ -1427,14 +1427,14 @@ def longitudinal_bars(groups, stock, lap_of, step):
         if own:
             length = ceil_mm(first, step)
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=length, perPile=lines,
-                             A=float(length), B=None, C=None, **{"from": start, "to": end}))
+                             A=float(length), B=None, C=None, run=run, **{"from": start, "to": end}))
         if full:
             per_line = full + (first is not None and not own)
             bars.append(dict(role="longitudinal", shape="straight", bar=d, length=ceil_mm(stock, step),
                              perPile=lines * per_line, A=float(ceil_mm(stock, step)), B=None, C=None,
-                             **{"from": start, "to": end}))
+                             run=run, **{"from": start, "to": end}))
         bars.append(dict(role="longitudinal", shape="straight", bar=d, length=last,
-                         perPile=lines, A=float(last), B=None, C=None, **{"from": start, "to": end}))
+                         perPile=lines, A=float(last), B=None, C=None, run=run, **{"from": start, "to": end}))
     return bars
 
 
@@ -1453,7 +1453,6 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
         own = bars[at:at + own_first(first, full, stock, step) + (2 if full else 1)]
         at += len(own)
         runs_cut.append((start, end, d, first, n + staggered, own))
-    order = {b["mark"]: k for k, b in enumerate(bars)}
 
     def run_of(a, b, d, first):
         return next(r for r in runs_cut
@@ -1466,11 +1465,12 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
             return one[1] < other[1]
         return one[2] < other[2]
 
-    beside = {}         # mark: (from, to, the third bar's place in mark order, the bar lapped, the third bar)
+    # Read by run and by the bars' place among `bars`, never by mark, which two bars can share (#1459).
+    beside = {}         # run: (from, to, the third bar's place in `bars`, the marks of the bar lapped and of the third bar)
     # K-14. Read the overlaps back from the finished cuts, including joins between runs.
     by_place = {}
     for index, chain in enumerate(chains):
-        line = []       # (from, to, mark, place in its run, whether it is the run's last bar)
+        line = []       # (from, to, its place in `bars`, place in its run, whether it is the run's last bar)
         previous = None
         for a, b, d, place, first in chain:
             own = run_of(a, b, d, first)[5]
@@ -1479,7 +1479,7 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
                 j = len(cut) - 1 - k if CUT["bottom"] else k       # its place in the order of the cut
                 is_last = j == len(cut) - 1
                 cut_as = own[-1] if is_last else own[1] if j > 0 and len(own) == 3 else own[0]
-                line.append((top, bottom, cut_as["mark"], j, is_last))
+                line.append((top, bottom, next(i for i, one in enumerate(bars) if one is cut_as), j, is_last))
                 if previous:
                     lo, hi = max(previous[0], top), min(previous[1], bottom if k else b)
                     if hi > lo + TOL and all(abs((lo if CUT["bottom"] else hi) - level) > TOL for level in feet):
@@ -1495,9 +1495,9 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
                     continue
                 lo, hi = max(top, above[0], third[0]), min(line[k][1], above[1], third[1])
                 if hi - lo > TOL:
-                    found = (lo, hi, order[third[2]], above[2], third[2])
-                    if m not in beside or before(found, beside[m]):
-                        beside[m] = found
+                    found = (lo, hi, third[2], bars[above[2]]["mark"], bars[third[2]]["mark"])
+                    if bars[m]["run"] not in beside or before(found, beside[bars[m]["run"]]):
+                        beside[bars[m]["run"]] = found
 
     notices = []
     ratio = BUNDLE_STAGGER[lap_of.s.get("bundleLapStagger") or "OnePointThreeLaps"]
@@ -1536,11 +1536,9 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
                     where["full"] = own[1]["mark"]
                 notices.append(issue("K-06", "Info", type=mark, first=own[0]["mark"], last=own[-1]["mark"], bar=d,
                                      run=end - start, stock=stock, laps=len(cut) - 1, **where))
-        for b in own:
-            if b["mark"] in beside:
-                lo, hi, _, lapped, third = beside[b["mark"]]
-                notices.append(issue("K-05", "Info", type=mark, mark=b["mark"], lapped=lapped, beside=third,
-                                     **{"from": lo, "to": hi}))
+        if own[-1]["run"] in beside:
+            lo, hi, _, lapped, third = beside[own[-1]["run"]]
+            notices.append(issue("K-05", "Info", type=mark, mark=own[-1]["mark"], lapped=lapped, beside=third, **{"from": lo, "to": hi}))
     return notices
 
 
@@ -1798,8 +1796,7 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
     zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones
              if z["to"] > FIRST_TRANSVERSE + TOL and max(z["from"], FIRST_TRANSVERSE) < z["to"] - TOL]
     whole, zones = zones, []
-    for row, z in enumerate(whole):
-        z = dict(z, row=row)
+    for z in whole:
         for at in joints:
             if z["from"] + TOL < at < z["to"] - TOL:
                 zones.append(dict(z, to=at, typedTo=at))
@@ -1852,9 +1849,9 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
         if full:
             L = ceil_mm(stock, step)
             bars.append(dict(role="spiral", shape="helix", bar=ds, length=L, perPile=full,
-                             A=A, B=pitch, C=L / per_turn, **{"from": z["from"], "to": z["to"]}))
+                             A=A, B=pitch, C=L / per_turn, row=z["row"], **{"from": z["from"], "to": z["to"]}))
         bars.append(dict(role="spiral", shape="helix", bar=ds, length=last, perPile=1,
-                         A=A, B=pitch, C=last / per_turn, **{"from": z["from"], "to": z["to"]}))
+                         A=A, B=pitch, C=last / per_turn, row=z["row"], **{"from": z["from"], "to": z["to"]}))
     return bars
 
 
@@ -1906,7 +1903,7 @@ def ring_bars(zones, Di, sizes, lap_of, mode, step, dim, extra):
             dcr = A - dr                            # the ring's centre line
             L = ceil_mm(math.pi * dcr + B + extra, step)
             bars.append(dict(role="ring", shape="ring", bar=dr, length=L, perPile=n,
-                             A=A, B=B, C=None, **{"from": max(z["from"], st[0]), "to": min(z.get("typedTo", z["to"]), st[1])}))
+                             A=A, B=B, C=None, row=z["row"], **{"from": max(z["from"], st[0]), "to": min(z.get("typedTo", z["to"]), st[1])}))
     return bars
 
 
@@ -2287,9 +2284,12 @@ def schedule(case, suggest=True, rise=None):
                 i["data"].pop("pastToe", None)
         if suggest:
             detail += detailing(s, t, bottoms[key(mark)], shafts.get(key(mark), []), as_typed, blocked)
+        # The schedule's rows, and where the bars of each stand: its run, or its zone's row (#1459).
+        placements = [dict({k: b[k] for k in ("mark", "role", "perPile", "from", "to")}, run=b.get("run"), row=b.get("row")) for b in bars]
+        bars = [{k: v for k, v in b.items() if k not in ("from", "to", "run", "row")} for b in bars]
         types_out.append(dict(type=mark, piles=piles,
                               computed={role: role not in blocked for role in ROLES},
-                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, spirals=spiral_out,
+                              spiralInsideDiameter=Di, cutOff=shared, cap=cap_out, kgPerPile=kg_pile, kgTotal=kg_type, bars=bars, placements=placements, spirals=spiral_out,
                               toe=toe_out, belowCage=below, bottomCover=bottoms[key(mark)],
                               laps=[] if groups is None else line_laps(zones["longitudinal"], chains, s, stock, ends)))
     return dict(types=types_out, issues=issues + detail, kgTotal=kg_all)

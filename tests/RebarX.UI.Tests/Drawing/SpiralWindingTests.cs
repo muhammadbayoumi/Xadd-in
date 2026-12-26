@@ -29,7 +29,7 @@ namespace RebarX.UI.Tests.Drawing
             return PileSchedule.Build(project).Types.Single();
         }
 
-        private static ScheduleBar Bar(PileTypeSchedule type, CageZone zone) => type.Bars.First(b => b.Mark == zone.Marks[0]);
+        private static BarPlacement Bar(CageZone zone) => zone.Placements[0];
 
         private static CageZone[] Zones(PileTypeSchedule type) => type.Zones.Where(z => z.Table == PileTables.Spiral).ToArray();
 
@@ -45,7 +45,7 @@ namespace RebarX.UI.Tests.Drawing
         public void TheFlatTurns_StandAtTheSpiralsEnds_AndTheRestKeepsThePitch(double cage, double pitch, double bar, double apart)
         {
             PileTypeSchedule type = Type(cage, SpiralEndTurns.OneAndAHalf, (0, cage, bar, pitch));
-            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Bar(type, Zones(type).Single()));
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Bar(Zones(type).Single()));
 
             // One bar from 75 mm under the head to the cage's end: each half turn starts where the one before it ends, front and back in turn.
             Assert.Equal(75, halves[0].From, 6);
@@ -78,7 +78,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = layer == "head.spiral"
                 ? Type(9000, SpiralEndTurns.None, (0, end, 12, 200), (end, 9000, 12, 150))
                 : Type(9000, SpiralEndTurns.None, (0, end, 12, 200));
-            ScheduleBar bar = PileScenes.SpiralStretches(type).First().Bar;
+            BarPlacement bar = PileScenes.SpiralStretches(type).First().Bar;
             Assert.Equal((75.0, end), (bar.From, bar.To));
             Polyline[] lines = PileBottomTests.Sheet(type).Viewports.Where(v => layer != "spiral" || v.Id == "elevation")
                 .SelectMany(v => v.Scene.Layers)
@@ -110,7 +110,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Whole_halves_and_closed_ends_keep_their_geometry(SpiralEndTurns ends)
         {
             PileTypeSchedule type = Type(9000, ends, (0, 9000, 12, 150));
-            ScheduleBar bar = Bar(type, Zones(type).Single());
+            BarPlacement bar = Bar(Zones(type).Single());
             var halves = SpiralWinding.Of(type, bar);
             double radius = PileScenes.SpiralRadius(type, bar);
             // Original closed winding has three flat halves at each end and two adjusted halves.
@@ -136,7 +136,7 @@ namespace RebarX.UI.Tests.Drawing
             // own head and foot only, and each stretch says the ones it holds.
             PileTypeSchedule type = Type(18000, SpiralEndTurns.OneAndAHalf, (0, 18000, 12, 150));
             Assert.Equal(2, type.Cages.Count);
-            ScheduleBar[] stretches = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
+            BarPlacement[] stretches = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
             Assert.Equal(2, stretches.Length);
             int[][] flat = stretches.Select(b => SpiralWinding.Of(type, b)).Select(FlatEnds).ToArray();
             Assert.Equal((3, 0, 3), (flat[0][0], flat[0][1], flat[1][1]));
@@ -161,7 +161,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Both_spirals_close_at_the_same_joint_on_the_printed_elevation(SpiralAtCageJoint joint, SpiralEndTurns ends)
         {
             PileTypeSchedule type = AtJoints(18000, ends, 1200, 75, joint, (0, 18000, 12, 150));
-            ScheduleBar[] bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
+            BarPlacement[] bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
             Assert.Equal(2, bars.Length);
             double at = type.Cages[0].To / 1000;
             Viewport elevation = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation");
@@ -199,7 +199,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule WithSpiralTo(double end) => AtJoints(30000, SpiralEndTurns.OneAndAHalf, 1200, 75, joint, (0, end, 12, 150));
             double secondJoint = WithSpiralTo(30000).Cages[1].To;
             PileTypeSchedule type = WithSpiralTo(secondJoint);
-            ScheduleBar middle = PileScenes.SpiralStretches(type).Last().Bar;
+            BarPlacement middle = PileScenes.SpiralStretches(type).Last().Bar;
             Viewport view = PileBottomTests.Sheet(type).Viewports.Single(v => v.Id == "elevation");
             Label[] labels = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>()
                 .Where(l => l.Entity.Key == middle.Mark).OrderByDescending(l => l.Anchor.Y).ToArray();
@@ -212,7 +212,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = AtJoints(30000, SpiralEndTurns.None, 1200, 75, SpiralAtCageJoint.ClosingTurns,
                                              (0, 2500, 12, 100), (2500, 30000, 12, 150));
-            ScheduleBar[] bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
+            BarPlacement[] bars = PileScenes.SpiralStretches(type).Select(s => s.Bar).ToArray();
             Assert.Equal(new string[] { null, "+1.5 TURNS AT JOINT", "+1.5 TURNS AT BOTH JOINTS", "+1.5 TURNS AT JOINT" },
                          bars.Select(b => SpiralWinding.Words(type, b)));
             AssertPlainWinding(type, bars[0]);
@@ -248,7 +248,7 @@ namespace RebarX.UI.Tests.Drawing
         public void Without_end_turns_the_last_partial_turn_beyond_the_cage_still_reaches_its_end(double end)
         {
             PileTypeSchedule type = AtJoints(9000, SpiralEndTurns.None, 1200, 75, SpiralAtCageJoint.ClosingTurns, (0, end, 12, 150));
-            ScheduleBar bar = PileScenes.SpiralStretches(type).Single().Bar;
+            BarPlacement bar = PileScenes.SpiralStretches(type).Single().Bar;
             Assert.Null(SpiralWinding.Words(type, bar));
             SpiralHalf last = SpiralWinding.Of(type, bar).Last();
             Assert.False(last.AtPitch);
@@ -268,10 +268,10 @@ namespace RebarX.UI.Tests.Drawing
             return new[] { halves.Take(3).Count(Flat), halves.Skip(halves.Count - 3).Count(Flat) };
         }
 
-        private static void AssertPlainWinding(PileTypeSchedule type, ScheduleBar bar)
+        private static void AssertPlainWinding(PileTypeSchedule type, BarPlacement bar)
         {
             var halves = SpiralWinding.Of(type, bar);
-            double step = bar.B.Value / 2;
+            double step = bar.Bar.B.Value / 2;
             int whole = (int)((bar.To - bar.From) / step);
             double rest = bar.To - bar.From - whole * step;
             Assert.Equal(whole + (rest > 0 ? 1 : 0), halves.Count);
@@ -289,14 +289,14 @@ namespace RebarX.UI.Tests.Drawing
         {
             var zones = new[] { (0.0, 3000.0, 12.0, 100.0), (3000.0, 6000.0, 12.0, 150.0), (6000.0, 9000.0, 12.0, 100.0) };
             PileTypeSchedule type = Type(9000, SpiralEndTurns.OneAndAHalf, zones);
-            int[] Flat(CageZone z) => FlatEnds(SpiralWinding.Of(type, Bar(type, z)));
+            int[] Flat(CageZone z) => FlatEnds(SpiralWinding.Of(type, Bar(z)));
             Assert.Equal(new[] { 3, 0 }, Flat(Zones(type)[0]));
             Assert.Equal(new[] { 0, 0 }, Flat(Zones(type)[1]));
             Assert.Equal(3, Flat(Zones(type)[2])[1]);
             Assert.Equal(new[] { "+1.5 TURNS AT TOP", null, "+1.5 TURNS AT TOE" }, Zones(type).Select(SpiralWinding.Words));
 
             type = Type(9000, SpiralEndTurns.None, zones);
-            Assert.All(Zones(type), z => AssertPlainWinding(type, Bar(type, z)));
+            Assert.All(Zones(type), z => AssertPlainWinding(type, Bar(z)));
             Assert.All(Zones(type), z => Assert.Null(SpiralWinding.Words(z)));
         }
 
@@ -448,7 +448,7 @@ namespace RebarX.UI.Tests.Drawing
         public void AZoneTooShortForItsTurns_ClosesThemUp()
         {
             PileTypeSchedule type = Type(3000, SpiralEndTurns.OneAndAHalf, (0, 2950, 12, 100), (2950, 3000, 12, 150));
-            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Bar(type, Zones(type)[1]));
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, Bar(Zones(type)[1]));
             Assert.Equal(5, halves.Count);
             Assert.Equal((2950.0, 3000.0), (halves[0].From, Math.Round(halves[4].To, 6)));
             Assert.All(halves, h => Assert.Equal(10, h.To - h.From, 6));

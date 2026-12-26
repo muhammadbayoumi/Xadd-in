@@ -203,7 +203,7 @@ namespace RebarX.Core.Tests
                          Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.Mark, b.PerPile)));
             // both runs start, end and are sized alike, so only the run number tells their bars apart; the cage carries it,
             // since identical bars of two runs are to share one mark (#1459, #1582's review)
-            Assert.Single(Expect.Bars(p1, BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar)).Distinct());
+            Assert.Single(Expect.Placed(p1, BarRole.Longitudinal).Select(b => (b.From, b.To, b.Bar.Bar)).Distinct());
             for (int i = 0; i < 16; i++)
                 Assert.All(p1.Lines[i].Bars, b => Assert.Equal(i < 8 ? 1 : 2, b.Run));
             MatchesSchedule(p1);
