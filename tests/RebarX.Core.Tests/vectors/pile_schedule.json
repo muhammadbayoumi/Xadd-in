@@ -6538,7 +6538,8 @@
        "most": 19,
        "least": 1125.0,
        "piles": 2,
-       "under": 2
+       "under": 2,
+       "thickest": 600.0
       }
      }
     ],
@@ -6968,7 +6969,8 @@
        "most": 39,
        "least": 755.0,
        "piles": 2,
-       "under": 2
+       "under": 2,
+       "thickest": 754.0
       }
      }
     ],
@@ -7193,7 +7195,8 @@
        "most": 0,
        "least": 1125.0,
        "piles": 2,
-       "under": 2
+       "under": 2,
+       "thickest": 100.0
       }
      }
     ],
@@ -7443,7 +7446,8 @@
        "most": 31,
        "least": 1125.0,
        "piles": 1,
-       "under": 3
+       "under": 3,
+       "thickest": 1500.0
       }
      }
     ],
@@ -7669,7 +7673,8 @@
        "most": 775,
        "least": 925.0,
        "piles": 2,
-       "under": 2
+       "under": 2,
+       "thickest": 900.0
       }
      }
     ],
@@ -7926,7 +7931,8 @@
        "most": 17,
        "least": 1405.0,
        "piles": 2,
-       "under": 2
+       "under": 2,
+       "thickest": 700.0
       }
      }
     ],

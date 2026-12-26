@@ -222,6 +222,8 @@ namespace RebarX.UI.Tests
             Assert.EndsWith("The cap has no room for them: 100 mm thick, less 75 embedment and 50 cover. No projection fits. Use a cap at least 1,125 mm thick:"
                             + " correct Thickness in Pile caps.", Says(ThinCap(100)).Item2);
             Assert.EndsWith(" The thinnest of its caps is reported; 1 pile stands under a cap too thin for them.", Says(ThinCap(1500, 600)).Item2);
+            Assert.EndsWith(" The thinnest of its caps is reported; 2 piles stand under a cap too thin for them.", Says(ThinCap(1000, 900)).Item2);
+            Assert.Contains("the most that fits is 1 bar diameter. Or", Says(ThinCap(160)).Item2);
             Assert.StartsWith("They go 800 mm above the cut-off, and are listed and drawn so. The cap has room for 550 mm: 600 mm thick, less 50 cover. If the designer"
                               + " confirms the anchorage, correct Bar projection in Settings: the most that fits is 550 mm.",
                               Says(ThinCap(600, projection: 800, unit: ProjectionUnit.Millimetres, embedment: 0)).Item2);

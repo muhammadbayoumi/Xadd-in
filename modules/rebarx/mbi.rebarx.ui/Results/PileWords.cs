@@ -116,7 +116,7 @@ namespace mbi.rebarx.ui.results
         private static void PastCap(IssueWords.Reader data, out string title, out string detail)
         {
             bool diameters = data.Text("unit") == "d";
-            string Projection(string key) => data.Mm(key) + (diameters ? " bar diameters" : " mm");
+            string Projection(string key) => data.Mm(key) + (!diameters ? " mm" : data.Number(key) == 1 ? " bar diameter" : " bar diameters");
             double embedment = data.Number("embedment");
             string cap = data.Mm("thickness") + " mm thick, less " + (embedment > 0 ? data.Mm("embedment") + " embedment and " : "") + data.Mm("cover") + " cover";
             string thicker = "se a cap at least " + data.Mm("least") + " mm thick: correct "
@@ -128,8 +128,8 @@ namespace mbi.rebarx.ui.results
                          ? "If the designer confirms the anchorage, correct " + FindingWords.Cell(PileTables.Settings, PileTables.Projection) + ": the most that fits is "
                            + Projection("most") + ". Or u" + thicker
                          : "No projection fits. U" + thicker);
-            int piles = data.Count("piles"), all = data.Count("under");
-            if (piles < all)
+            int piles = data.Count("piles");
+            if (data.Number("thickest") > data.Number("thickness"))
                 detail += " The thinnest of its caps is reported; " + Of(piles, "pile") + (piles == 1 ? " stands" : " stand") + " under a cap too thin for them.";
         }
 

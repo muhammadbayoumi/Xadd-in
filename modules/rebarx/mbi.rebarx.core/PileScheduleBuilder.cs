@@ -1815,7 +1815,7 @@ namespace mbi.rebarx.core
                         IssueText.Pair("unit", diameters ? "d" : "mm"), IssueText.Pair("above", up), IssueText.Pair("thickness", thinnest),
                         IssueText.Pair("embedment", cap.Embedment), IssueText.Pair("cover", kept), IssueText.Pair("room", left),
                         IssueText.Pair("most", (long)most), IssueText.Pair("least", least), IssueText.Pair("piles", (long)under.Count),
-                        IssueText.Pair("under", (long)type.Caps.Count) });
+                        IssueText.Pair("under", (long)type.Caps.Count), IssueText.Pair("thickest", type.Caps.Max(c => c.Value)) });
         }
 
         private double AddedStart(PileZoneRow zone)

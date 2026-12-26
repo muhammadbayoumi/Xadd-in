@@ -418,7 +418,7 @@ namespace mbi.rebarx.core
         /// thickness less the embedment and the cap's top cover (#1747, the owner's «A تحذير»). The bars are made and drawn as typed.
         /// Data: type; bar, the size that allows the least; projection and unit, d or mm, as typed; above, thickness, embedment,
         /// cover and room, mm, room less than 0 where there is none; most, the largest whole projection that fits, in that unit; least, the
-        /// thinnest cap that takes the bars; piles, how many stand under a thinner one, and under, under any with a thickness. The cells are Settings' projection,
+        /// thinnest cap that takes the bars; piles, how many stand under a thinner one, under, under any with a thickness, and thickest, the thickest of those. The cells are Settings' projection,
         /// then those piles' Cap.
         /// </summary>
         public const string BarsPassCap = "C-05";

@@ -2004,7 +2004,7 @@ def schedule(case, suggest=True, rise=None):
                     stand = under.get(key(mark), [])
                     issues.append(issue("C-05", "Warning", type=mark, bar=-d, projection=s["projection"], unit=unit, above=above,
                                         thickness=thin, embedment=embedment, cover=thin - embedment - room, room=room, most=most, least=least,
-                                        piles=sum(1 for v in stand if v < least - TOL), under=len(stand)))
+                                        piles=sum(1 for v in stand if v < least - TOL), under=len(stand), thickest=max(stand)))
             if s.get("projection") is None and chains:
                 first = min((r for line in chains for r in line), key=lambda r: r[0])
                 room = caps_found[0][0] - embedment if caps_found else math.inf

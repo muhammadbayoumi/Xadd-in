@@ -401,7 +401,7 @@ namespace RebarX.Core.Tests
         [InlineData(900, 25, 800, 75, ProjectionUnit.Millimetres, 775.0)]
         [InlineData(125, 25, 40, 75, ProjectionUnit.BarDiameters, 0.0)]
         [InlineData(100, 25, 40, 75, ProjectionUnit.BarDiameters, 0.0)]
-        [InlineData(300, 25, 0, 75, ProjectionUnit.BarDiameters, null)]         // no projection
+        [InlineData(100, 25, 0, 75, ProjectionUnit.BarDiameters, null)]         // no projection, under a cap with no room
         public void The_most_that_fits_is_given_only_where_the_bars_do_not(double thickness, double bar, double projection, double embedment, ProjectionUnit unit, double? most)
         {
             Issue[] past = Past(thickness, bar, projection, embedment, unit);
@@ -433,11 +433,12 @@ namespace RebarX.Core.Tests
         /// fits 36 of 585, and the H32 is named. An H32 that starts below the cut-off is not.
         /// </summary>
         [Theory]
-        [InlineData(500, 32)]
-        [InlineData(5000, 16)]
-        public void Of_two_sizes_at_the_cut_off_the_one_that_allows_the_least_is_named(double change, double named)
+        [InlineData(500, 700, 32)]
+        [InlineData(5000, 700, 16)]
+        [InlineData(500, 100, 32)]      // no room for either: the larger, which needs the thicker cap
+        public void Of_two_sizes_at_the_cut_off_the_one_that_allows_the_least_is_named(double change, double thickness, double named)
         {
-            Input input = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", 700));
+            Input input = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", thickness));
             input.Preferences = Input.With(projection: 40, embedment: 75);
             input.WithLongitudinal(0, change, 16, 16, change, 12000, 16, 32);
             Assert.Equal(named, Number(Expect.Single(input.Build(), PileRules.BarsPassCap), "bar"));
