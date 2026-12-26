@@ -598,14 +598,11 @@ namespace mbi.rebarx.ui.drawing
 
             foreach (RingZoneRow zone in type.RingZones)
             {
-                // The rings the core placed in the zone, by their marks (#1532): a ring on the line between two zones is the
-                // zone's that placed it. A zone that placed none has no mark to name and no ring to point at.
-                IReadOnlyList<string> marks = type.Zones.First(z => z.Table == PileTables.Rings && z.Row == zone.Row).Marks;
-                if (marks == null || marks.Count == 0) continue;
-                int count = type.Bars.Where(bar => marks.Contains(bar.Mark)).Sum(bar => bar.PerPile);
-                CageRing[] rings = type.Rings.Where(ring => marks.Contains(ring.Mark)).ToArray();
+                var (marks, rings, firstGap, lastGap) = DetailParts.RingZone(type, zone);
+                if (rings.Length == 0) continue;
+                string label = BarLabels.Of(marks, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
-                                         new[] { BarLabels.Of(marks, count, zone.Bar, type.ShapeReference, zone.Spacing, null) },
+                                         lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
                                          rings.Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray(), (zone.From + zone.To) / 2));
             }
 

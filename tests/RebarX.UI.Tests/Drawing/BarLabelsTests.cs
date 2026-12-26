@@ -10,6 +10,25 @@ namespace RebarX.UI.Tests.Drawing
     /// </summary>
     public class BarLabelsTests
     {
+        [Theory]
+        [InlineData(new double[] { 75, 2075, 4075, 6075, 8075, 9000 }, 2000, "2000", "925")]
+        [InlineData(new double[] { 75, 1860, 3645, 5430, 7215, 9000 }, 2000, "1785", null)]
+        [InlineData(new double[] { 0, 1285.714, 2571.428, 3857.142 }, 1400, "1286", null)]
+        [InlineData(new double[] { 0, 1000.5 }, 2000, "1001", null)]
+        [InlineData(new double[] { 0, 2000, 3999.6 }, 2000, "2000", null)]
+        [InlineData(new double[] { 0, 2000, 3999.5 }, 2000, "2000", null)]
+        [InlineData(new double[] { 0, 2000, 3999.4 }, 2000, "2000", "1999")]
+        [InlineData(new double[] { 75, 100 }, 2000, "25", null)]
+        [InlineData(new double[] { 75 }, 1975, "1975", null)]
+        [InlineData(new double[] { }, 2000, "2000", null)]
+        [InlineData(new double[] { 9000, 75, 2075, 4075, 6075, 8075 }, 2000, "2000", "925")]
+        public void Ring_gaps_use_the_sorted_depths_and_only_name_a_short_final_gap(double[] at, double typed, string first, string last)
+        {
+            var original = (double[])at.Clone();
+            Assert.Equal((first, last), BarLabels.RingGaps(at, typed));
+            Assert.Equal(original, at);
+        }
+
         [Fact]
         public void Several_marks_are_named_by_their_numbers_in_the_order_given_then_the_parts_as_one_mark_s_are()
         {

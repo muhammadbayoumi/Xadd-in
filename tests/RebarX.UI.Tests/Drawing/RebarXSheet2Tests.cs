@@ -501,7 +501,7 @@ namespace RebarX.UI.Tests.Drawing
             // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
             // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
             Assert.Single(sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
-                          l => l.Text.EndsWith(" \u00B7 10 H20 @2000", StringComparison.Ordinal));
+                          l => l.Text.EndsWith(" \u00B7 10 H20 @2000,", StringComparison.Ordinal));
             // Each section's details slot is reserved and empty, as main draws the type, and each unit keeps its height.
             Assert.Equal(new[] { "details-A", "details-B", "details-C" },
                          RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));

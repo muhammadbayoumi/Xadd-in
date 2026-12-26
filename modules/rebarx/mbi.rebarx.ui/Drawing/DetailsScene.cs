@@ -394,7 +394,7 @@ namespace mbi.rebarx.ui.drawing
 
             // s2:771-773, decision 4: the label under the ring.
             string words = BarLabels.Of(ring.Mark, ring.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar, type.ShapeReference)
-                                                   + " @" + zone.Spacing.ToString("g", CultureInfo.InvariantCulture), ring.Length);
+                                                   + " @" + DetailParts.RingZone(type, zone).First, ring.Length);
             texts.Add(new Label(entity, paper.P(0, cy - r - RingLabelUnder(ring, paper.Ratio)), words, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0,
                                 PileRoles.Annotation));
             return RingHeight(ring, paper.Ratio);
