@@ -157,7 +157,7 @@ not.
 
 ## 5. Tests that open windows run on a hidden desktop
 
-Gallery.Tests, Platform.Tests and RebarX.UI.Tests open WinForms windows. On the interactive desktop, the one the
+Gallery.Tests, Platform.Tests, RebarX.UI.Tests and Window.WebView.Tests open WinForms windows. On the interactive desktop, the one the
 owner sees, every test of those projects fails at once with the reason, and none runs (#879, #1316;
 `tests/Shared/HiddenDesktopFramework.cs`). The gallery's `--capture` and `--budget` exit 3 there. Run them on a
 desktop of their own with `powershell -NoProfile -ExecutionPolicy Bypass -File docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1

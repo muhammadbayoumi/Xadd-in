@@ -217,7 +217,7 @@ namespace RebarX.UI.Tests
                 Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
                 PageBanner notice = Assert.Single(caps().Banners);
                 Assert.Equal("rebarx.undo-notice", notice.Id);
-                Assert.Equal("Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.", notice.Text);
+                Assert.Equal("Changes made here can't be undone yet, and they clear Excel's own undo list.", notice.Text);
                 Assert.Equal(BannerKind.Info, notice.Kind);
                 PageAction gotIt = Assert.Single(notice.Actions);
                 Assert.Equal("Got it", gotIt.Label);
