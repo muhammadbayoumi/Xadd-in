@@ -103,6 +103,15 @@ namespace mbi.platform.validation
             get { lock (_gate) return _current; }
         }
 
+        /// <summary>
+        /// Whether a newer check waits or runs, so that <see cref="Current"/> is about to be replaced: from each change of the
+        /// tables, and each <see cref="Start"/>, until that check's result is taken.
+        /// </summary>
+        public bool Pending
+        {
+            get { lock (_gate) return _wait != null || _run != null; }
+        }
+
         /// <inheritdoc/>
         public event EventHandler<FindingsChanged> Changed;
 
@@ -190,9 +199,22 @@ namespace mbi.platform.validation
             return () => stageTwo.ContinueWith(done =>
             {
                 Action log;
-                lock (_gate) log = Finish(run, snapshot, stageOne, done);
-                log?.Invoke();
-                Raise();
+                try
+                {
+                    lock (_gate) log = Finish(run, snapshot, stageOne, done);
+                }
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
+                {
+                    log = () => _log.Error("The checks' result could not be taken; the findings before it are kept.", exception);
+                }
+                try
+                {
+                    log?.Invoke();
+                }
+                finally
+                {
+                    Raise();
+                }
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 

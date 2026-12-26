@@ -116,13 +116,13 @@ namespace Platform.Tests.Validation
             public readonly Validator Validator;
             public readonly List<FindingsChanged> Raised = new List<FindingsChanged>();
 
-            public Rig(Func<WorkbookSnapshot, CancellationToken, Task<FindingSet>> stageTwo = null, bool read = true)
+            public Rig(Func<WorkbookSnapshot, CancellationToken, Task<FindingSet>> stageTwo = null, bool read = true, Func<string, string> sectionOf = null)
             {
                 Store.Add("piles", "RebarX_Piles", 1, new[] { "Mark", "Length", "Count", "Active", "Support" },
                     new[] { new[] { T("P1"), N(10), CellValue.Empty, CellValue.Empty, CellValue.Empty }, new[] { T("P2"), T("long"), CellValue.Empty, CellValue.Empty, CellValue.Empty } });
                 Edits = new EditService(new[] { Piles.Schema() }, Store, TextHasher.Instance);
                 if (read) Edits.Reload();
-                Validator = new Validator(Edits, stageTwo ?? Checks.Validate, id => "inputs", Clock, Log, Debounce);
+                Validator = new Validator(Edits, stageTwo ?? Checks.Validate, sectionOf ?? (id => "inputs"), Clock, Log, Debounce);
                 Validator.Changed += (s, e) => Raised.Add(e);
             }
 
@@ -431,7 +431,7 @@ namespace Platform.Tests.Validation
             rig.Validator.Dispose();   // twice is fine
         }
 
-        // The next seven run with no window and no dispatcher: the project itself keeps the order (#1956, task 1).
+        // From here on with no window and no dispatcher: the project itself keeps the order (#1956, task 1).
 
         [Fact]
         public void A_newer_check_that_ends_first_keeps_its_findings_when_the_older_one_ends_on_another_thread()
@@ -525,20 +525,95 @@ namespace Platform.Tests.Validation
             }
         }
 
-        [Fact]
-        public void A_debounce_that_ends_after_a_newer_change_came_starts_nothing()
+        [Theory]
+        [InlineData("a newer change")]
+        [InlineData("a start")]
+        [InlineData("the end")]
+        public void A_debounce_that_ends_too_late_starts_nothing(string overtakenBy)
         {
             using (var rig = new Rig())
             {
                 rig.Edits.Submit(new EditBatch("a").Set("piles", rig.Row("P1"), "Length", N(11)));
                 Action late = rig.Clock.Waits.Last().Action;   // its timer has fired, and its thread is about to run it
-                rig.Edits.Submit(new EditBatch("b").Set("piles", rig.Row("P1"), "Length", N(12)));
+                if (overtakenBy == "a newer change") rig.Edits.Submit(new EditBatch("b").Set("piles", rig.Row("P1"), "Length", N(12)));
+                else if (overtakenBy == "a start") rig.Validator.Start();
+                else rig.Validator.Dispose();
+                int before = rig.Checks.Calls.Count;
 
                 late();
-                Assert.Empty(rig.Checks.Calls);
 
+                Assert.Equal(before, rig.Checks.Calls.Count);
+            }
+        }
+
+        [Fact]
+        public async Task A_change_waits_for_a_start_in_progress_and_then_overtakes_it()
+        {
+            using (var starting = new ManualResetEventSlim())
+            using (var go = new ManualResetEventSlim())
+            {
+                Rig rig = null;
+                Task change = null;
+                // Stage 1 asks for a section inside the lock: the start is held there while another thread changes the tables.
+                rig = new Rig(sectionOf: id =>
+                {
+                    if (change == null)
+                    {
+                        change = Task.Run(() => { starting.Set(); rig.Edits.Submit(new EditBatch("fix").Set("piles", rig.Row("P2"), "Length", N(20))); });
+                        Assert.True(starting.Wait(TimeSpan.FromSeconds(10)));
+                        go.Wait(TimeSpan.FromMilliseconds(300));   // time for a change that does not wait to go first
+                    }
+                    return "inputs";
+                });
+                using (rig)
+                {
+                    rig.Validator.Start();
+                    await change;
+
+                    rig.Checks.Answer(0, Module("RX-OLD"));
+                    Assert.Empty(rig.Raised);
+                    Assert.True(rig.Validator.Pending);
+                }
+            }
+        }
+
+        [Fact]
+        public void Pending_is_true_from_a_change_or_a_start_until_its_result_is_taken()
+        {
+            using (var rig = new Rig())
+            {
+                Assert.False(rig.Validator.Pending);
+                rig.Validator.Start();
+                Assert.True(rig.Validator.Pending);
+                rig.Checks.Answer(0);
+                Assert.False(rig.Validator.Pending);
+
+                rig.Edits.Submit(new EditBatch("a").Set("piles", rig.Row("P1"), "Length", N(11)));
+                Assert.True(rig.Validator.Pending);   // it waits
                 rig.Clock.Elapse();
-                Assert.Single(rig.Checks.Calls);
+                Assert.True(rig.Validator.Pending);   // it runs
+                rig.Checks.Answer(1);
+                Assert.False(rig.Validator.Pending);
+            }
+        }
+
+        [Fact]
+        public void A_result_that_waits_to_be_told_when_the_project_closes_is_never_told()
+        {
+            using (var rig = new Rig())
+            {
+                int told = 0;
+                rig.Validator.Changed += (s, e) =>
+                {
+                    told++;
+                    rig.Validator.Start();
+                    OnAnotherThread(() => rig.Checks.Answer(1, Module("RX-2")));   // taken while the first is told
+                    rig.Validator.Dispose();
+                };
+                rig.Validator.Start();
+                rig.Checks.Answer(0, Module("RX-1"));
+
+                Assert.Equal(1, told);
             }
         }
 

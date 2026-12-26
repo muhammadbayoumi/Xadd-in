@@ -7,32 +7,34 @@ namespace mbi.platform.hosting
 {
     /// <summary>
     /// A project's findings as its window reads them (#1956, task 1). The project takes a result on the thread that finished
-    /// it; this posts each change to the window's dispatcher and moves <see cref="Current"/> there too, so a view never sees
-    /// the set change before it is told, and its handlers may touch the shell's controls (design 3.3 rule 2).
+    /// it; this tells the window about it inside the window's dispatcher and moves <see cref="Current"/> there too, so a view
+    /// never sees the set change before it is told, and its handlers may touch the shell's controls (design 3.3 rule 2).
     /// <para>
-    /// A result that reaches the window after a newer change of the tables is held, never shown alone: that change brings a
-    /// new run, and the held result is told with the new one, in order, so each difference still starts from the set before it.
+    /// It tells the project's latest set only, and only while no newer check waits or runs: a result that a change or a
+    /// restart overtook on its way to the window is never shown, since the newer check brings its own. So the difference it
+    /// tells is its own, from the set the window last saw.
     /// </para>
     /// </summary>
     public sealed class WindowFindings : IFindingsView, IDisposable
     {
-        private readonly IFindingsView _project;
+        private readonly Validator _project;
         private readonly EditService _tables;
         private readonly IShellDispatcher _dispatcher;
-        private readonly Queue<FindingsChanged> _held = new Queue<FindingsChanged>();
+        private readonly List<ModelChange> _changes = new List<ModelChange>();
         private bool _disposed;
 
         /// <summary>Follows a project's findings from now on. Created and disposed on the window's thread.</summary>
-        /// <param name="project">The project's findings, which may change on any thread.</param>
-        /// <param name="tables">The tables the findings are about.</param>
+        /// <param name="project">The project's checks, which may end on any thread.</param>
+        /// <param name="tables">The tables they check. They change on the window's thread.</param>
         /// <param name="dispatcher">The window's dispatcher.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public WindowFindings(IFindingsView project, EditService tables, IShellDispatcher dispatcher)
+        public WindowFindings(Validator project, EditService tables, IShellDispatcher dispatcher)
         {
             _project = project ?? throw new ArgumentNullException(nameof(project));
             _tables = tables ?? throw new ArgumentNullException(nameof(tables));
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             Current = project.Current;
+            _tables.ModelChanged += OnModelChanged;
             _project.Changed += OnChanged;
         }
 
@@ -42,23 +44,31 @@ namespace mbi.platform.hosting
         /// <inheritdoc/>
         public event EventHandler<FindingsChanged> Changed;
 
-        /// <summary>Stops following; a change already on its way to the window is dropped.</summary>
+        /// <summary>Stops following; a result already on its way to the window is dropped.</summary>
         public void Dispose()
         {
             _disposed = true;
             _project.Changed -= OnChanged;
+            _tables.ModelChanged -= OnModelChanged;
         }
 
-        private void OnChanged(object sender, FindingsChanged change) => _dispatcher.Post(() =>
+        // The comparison reads a change only for its rekeys, as the project's own does.
+        private void OnModelChanged(object sender, ModelChange change)
         {
-            _held.Enqueue(change);
-            if (change.Current.InputFingerprint != _tables.Current.Fingerprint) return;
-            while (_held.Count > 0 && !_disposed)
-            {
-                FindingsChanged next = _held.Dequeue();
-                Current = next.Current;
-                Changed?.Invoke(this, next);
-            }
-        });
+            if (change.Rekeyed.Count > 0) _changes.Add(change);
+        }
+
+        private void OnChanged(object sender, FindingsChanged change) => _dispatcher.Post(Tell);
+
+        private void Tell()
+        {
+            if (_disposed || _project.Pending) return;
+            FindingSet latest = _project.Current;
+            if (ReferenceEquals(latest, Current)) return;   // told already, by the result before it
+            FindingsChanged change = FindingsDiff.Compare(Current, latest, _changes);
+            _changes.Clear();
+            Current = latest;
+            Changed?.Invoke(this, change);
+        }
     }
 }
