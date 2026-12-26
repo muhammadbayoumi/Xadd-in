@@ -6,9 +6,12 @@
   <Project Path="modules/stationx/mbi.stationx.ui/mbi.stationx.ui.csproj" />
   <Project Path="platform/mbi.platform/mbi.platform.csproj" />
   <Project Path="platform/mbi.cad/mbi.cad.csproj" />
+  <Project Path="platform/mbi.drawing.core/mbi.drawing.core.csproj" />
   <Project Path="platform/mbi.project.core/mbi.project.core.csproj" />
   <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
+  <Project Path="platform/mbi.window.pages/mbi.window.pages.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
+  <Project Path="tests/Drawing.Core.Tests/Drawing.Core.Tests.csproj" />
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
   <Project Path="tests/Gallery.Tests/Gallery.Tests.csproj" />
   <Project Path="tests/Icon.Tests/Icon.Tests.csproj" />
@@ -25,5 +28,6 @@
   <Project Path="tests/UI.Tests/UI.Tests.csproj" />
   <Project Path="tests/Update.Tests/Update.Tests.csproj" />
   <Project Path="tests/Window.Core.Tests/Window.Core.Tests.csproj" />
+  <Project Path="tests/Window.Pages.Tests/Window.Pages.Tests.csproj" />
   <Project Path="tools/gallery/mbi.gallery.csproj" />
 </Solution>

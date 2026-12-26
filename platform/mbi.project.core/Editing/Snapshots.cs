@@ -51,6 +51,9 @@ namespace mbi.platform.editing
                 throw new KeyNotFoundException("The table has no column '" + header + "'.");
             }
         }
+
+        // The cell of a column by its place, for one no header leads to (RowCells); a blank row has none.
+        internal CellValue At(int column) => column < _cells.Length ? _cells[column] : CellValue.Empty;
     }
 
     /// <summary>One table as it was read, holding no COM object (design 3.6.1, 3.6.3).</summary>

@@ -39,6 +39,13 @@
     <!-- The tables the project core's own tests are read from (#1956 task 1): one copy, so the window's tests use the same. -->
     <Compile Include="..\Project.Core.Tests\Editing\Fixtures.cs" Link="Shared\Fixtures.cs" />
     <Compile Include="..\Project.Core.Tests\Editing\GateStore.cs" Link="Shared\GateStore.cs" />
+    <Compile Include="..\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
+    <!-- The drawing tests' own helpers (#1956 task 11): one copy, so what paints is held to the same pictures and samples. -->
+    <Compile Include="..\Drawing.Core.Tests\DrawingSamples.cs" Link="Shared\DrawingSamples.cs" />
+    <Compile Include="..\Drawing.Core.Tests\KindSamples.cs" Link="Shared\KindSamples.cs" />
+    <Compile Include="..\Drawing.Core.Tests\PictureCheck.cs" Link="Shared\PictureCheck.cs" />
+    <Compile Include="..\Drawing.Core.Tests\SvgPicture.cs" Link="Shared\SvgPicture.cs" />
+    <Compile Include="..\Drawing.Core.Tests\ViewPicture.cs" Link="Shared\ViewPicture.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="NativeDpiApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="NativeShellWindowApi.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeKeyRoute.cs" Link="NativeKeyRoute.cs" />
@@ -46,8 +53,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The scene pictures (SH-5a, #141): fixtures that ScenePictureTests compares a fresh drawing against. -->
-    <EmbeddedResource Include="Drawing\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
+    <!-- The pictures the painting tests compare a fresh drawing against (HatchTests, DimensionTests, LabelHaloTests): the
+         drawing tests' own folder, so each picture is committed once. -->
+    <EmbeddedResource Include="..\Drawing.Core.Tests\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The owner's no-window rule (#879, #1316): on the interactive desktop no test of this project runs; each fails with

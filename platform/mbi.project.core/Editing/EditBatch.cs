@@ -155,7 +155,9 @@ namespace mbi.platform.editing
                 if (value.Key == null) throw new ArgumentException("A header is missing.", nameof(values));
                 copy[TableHeaders.Normalize(value.Key)] = value.Value;
             }
-            _inserts.Add(new RowInsert(tableId, position, new ReadOnlyDictionary<string, CellValue>(copy)));
+            IReadOnlyDictionary<string, CellValue> held = new ReadOnlyDictionary<string, CellValue>(copy);
+            var row = values as RowCells;   // a deleted row coming back, with the cells no header leads to
+            _inserts.Add(new RowInsert(tableId, position, row == null ? held : new RowCells(held, row.Nameless)));
             return this;
         }
 

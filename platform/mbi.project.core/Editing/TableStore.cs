@@ -174,7 +174,10 @@ namespace mbi.platform.editing
         /// </summary>
         WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes);
 
-        /// <summary>Inserts rows at a body position counted from 0; values under headers the table lacks are dropped.</summary>
+        /// <summary>
+        /// Inserts rows at a body position counted from 0; values under headers the table lacks are dropped. A row that is a
+        /// <see cref="RowCells"/> also brings its nameless cells, each to its own column (<see cref="RowCells.NamelessOf"/>).
+        /// </summary>
         WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows);
 
         /// <summary>Deletes rows, all or none; each must still have its key at its sheet row (else <see cref="WriteOutcome.Moved"/>).</summary>

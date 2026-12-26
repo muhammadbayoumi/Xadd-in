@@ -34,7 +34,7 @@ namespace Core.Tests
         [Fact]
         public void An_activated_module_s_own_assemblies_and_the_platform_are_expected()
         {
-            string[] loaded = { "mbi.platform", "mbi.stationx.ui", "mbi.stationx.core", "mbi.window.core", "mbi.project.core" };
+            string[] loaded = { "mbi.platform", "mbi.stationx.ui", "mbi.stationx.core", "mbi.window.core", "mbi.project.core", "mbi.drawing.core", "mbi.window.pages" };
 
             Assert.Empty(StartupAudit.Unexpected(loaded, new[] { "stationx" }));
         }
@@ -50,12 +50,12 @@ namespace Core.Tests
         [Fact]
         public void A_dialog_on_the_card_makes_the_platform_expected_and_no_module()
         {
-            string[] loaded = { "mbiXaddin", "mbi.platform", "mbi.window.core", "mbi.project.core", "mbi.rebarx.core" };
+            string[] loaded = { "mbiXaddin", "mbi.platform", "mbi.window.core", "mbi.project.core", "mbi.drawing.core", "mbi.window.pages", "mbi.rebarx.core" };
 
             // #995 part 2a: a message before any press loads the platform for the card.
             Assert.Equal(new[] { "mbi.rebarx.core" }, StartupAudit.Unexpected(loaded, NoActivation, platformForDialogs: true));
             // With no dialog on the card, the platform is still reported.
-            Assert.Equal(new[] { "mbi.platform", "mbi.window.core", "mbi.project.core", "mbi.rebarx.core" },
+            Assert.Equal(new[] { "mbi.platform", "mbi.window.core", "mbi.project.core", "mbi.drawing.core", "mbi.window.pages", "mbi.rebarx.core" },
                 StartupAudit.Unexpected(loaded, NoActivation));
         }
 
