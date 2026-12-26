@@ -97,7 +97,12 @@ namespace mbi.rebarx.core
             lines.AddRange(BundleLaps(type, reference));
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
             if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
-            if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
+            // A change of pitch or size inside a cage: one at a joint is the joint's own (#2249).
+            double[] ends = type.SpiralZones.Select(z => z.To).OrderBy(to => to).ToArray();
+            if (Has(type, BarRole.Spiral) && ends.Take(ends.Length - 1).Any(to => type.Cages.All(cage => Math.Abs(cage.To - to) > BarCutting.Tolerance)))
+                lines.Add("WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
+            if (Has(type, BarRole.Ring))
+                lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS" + (type.Cages.Count > 1 ? "; AT A JOINT THEY ARE THE UPPER CAGE'S." : "."));
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
             if (projectNotes.Count > 0)
