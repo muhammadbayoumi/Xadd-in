@@ -78,7 +78,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_reference_that_is_none_takes_the_default_and_is_named()
         {
-            var settings = new PilePreferences(12000, 60, 60, 48, 100, detailingReference: (DetailingReference)99);
+            var settings = new PilePreferences(12000, 60, 60, 48, 100, cover: 100, detailingReference: (DetailingReference)99);
             PileProject project = Project();
             PileSchedule schedule = PileSchedule.Build(new PileProject(settings, project.Types, project.Longitudinal, project.Spiral, project.Rings, project.Piles, project.Caps));
             Assert.Equal(DetailingReference.Aci318Of2025, schedule.Preferences.DetailingReference);

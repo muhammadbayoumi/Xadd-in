@@ -124,7 +124,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(31, read);     // Includes the three ways of joining cage spirals.
+            Assert.Equal(32, read);     // Includes the three ways of joining cage spirals.
         }
 
         /// <summary>
