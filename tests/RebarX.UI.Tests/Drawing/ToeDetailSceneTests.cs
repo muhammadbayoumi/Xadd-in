@@ -285,12 +285,60 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(view.Scene.Layers.Single(l => l.Id == "toe.bar.25").Primitives.OfType<Polyline>(), bar => Assert.Equal(25 / 20.0, bar.Stroke.Width, 6));
         }
 
+        /// <summary>The last ring and turn stand 75 mm above the toe, even when the cage ends 50 mm above it.</summary>
+        [Theory]
+        [InlineData(0)]
+        [InlineData(50)]
+        public void The_last_ring_and_turn_are_dimensioned_to_the_toe(double below)
+        {
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { below }));
+            double toe = -(9000 + below) / 1000;
+            Dimension cover = Assert.Single(All(view).OfType<Dimension>(), d => d.Text == "75" && d.From.Y != d.To.Y);
+            Assert.True(cover.Offset < 0);
+            Assert.Equal(toe + 0.075, cover.From.Y, 6);
+            Assert.Equal(Lowest(view, "toe.ring"), cover.From.Y, 6);
+            Assert.Equal(Lowest(view, "toe.spiral"), cover.From.Y, 6);
+            Assert.Equal(toe, cover.To.Y, 6);
+            Assert.Equal(Lowest(view, "toe.concrete"), cover.To.Y, 6);
+            Assert.DoesNotContain("50", Lengths(view));
+            Assert.Contains("CAGE BOTTOM \u221211.000", Labels(view));
+            if (below == 50) Assert.Contains("TOE \u221211.050", Labels(view));
+        }
+
+        /// <summary>Steel reaching the cage bottom leaves the shaft dimension in place, including the default cover.</summary>
+        [Theory]
+        [InlineData(100.0)]
+        [InlineData(null)]
+        public void The_shaft_keeps_its_cover_when_the_steel_reaches_the_cage_bottom(double? below)
+        {
+            Viewport view = Toe(PileBottomTests.Type(new[] { below }));
+            Assert.Equal(new[] { "100", "150", "75" }, Lengths(view));
+            Assert.Equal(new[] { -9, -9.1 }, Ends(view, "100"));
+        }
+
+        /// <summary>A single distance to the toe would hide the different shaft lengths.</summary>
+        [Fact]
+        public void A_range_keeps_both_lengths_even_with_one_toe_close_to_the_cage()
+        {
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { 50, 100 }));
+            Assert.Equal(new[] { "150", "50 TO 100", "75" }, Lengths(view));
+            Assert.Equal(new[] { -9, -9.1 }, Ends(view, "50 TO 100"));
+        }
+
+        /// <summary>The broken shaft keeps its unreinforced length on the right.</summary>
+        [Fact]
+        public void A_broken_shaft_keeps_its_own_length()
+        {
+            Viewport view = Toe(PileBottomTests.Type(new double?[] { 4000 }));
+            Assert.Equal(new[] { "150", "75", "UNREINFORCED 4000" }, Lengths(view));
+        }
+
         [Theory]
         [InlineData(300.0, 15, "300", "TOE \u221211.300")]
         [InlineData(499.0, 24.95, "499", "TOE \u221211.499")]
-        [InlineData(50.0, 2.5, "50", "TOE \u221211.050")]
+        [InlineData(50.0, 2.5, "75", "TOE \u221211.050")]
         [InlineData(null, 5, "100", null)]          // its levels not known: the bottom cover, and no level of the toe
-        [InlineData(0.0, 0, null, null)]
+        [InlineData(0.0, 0, "75", null)]
         [InlineData(-500.0, 0, null, null)]
         public void AShortShaft_IsDrawnAtItsOwnLength(double? below, double paper, string length, string toe)
         {
