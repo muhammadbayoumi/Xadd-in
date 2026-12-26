@@ -20,9 +20,6 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The detail's name, here and on the elevation (s2:224).</summary>
         internal const string Name = "DETAIL: PILE HEAD";
 
-        // The scales, finest first: rev 7's 1:20; 1:25, #1893's; then ISO 5455's next for a pile or a cap the slot does not hold.
-        private static readonly double[] Ratios = { 20, 25, 50, 100, 200 };
-
         // Down the slot, mm: over the highest level, room for its text or the breaks; under the pile's break, the name.
         private const double TopMm = 7, FootMm = 11;
 
@@ -71,20 +68,24 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// How the detail is drawn in a slot of the size given. No smaller than the elevation (#1893, the owner's rule): at the
-        /// finest scale, down to the elevation's own, whose cap, levels, dimensions and callouts the slot holds; else at the
-        /// coarsest of those scales with a break line through the cap's plain part, over the bars. A type neither fits is drawn at
-        /// the finest scale the slot holds, smaller than its elevation. The cap is drawn one pile diameter each side of the axis
+        /// How the detail is drawn in a slot of the size given. At each scale at least as large as the elevation's (#1893),
+        /// try a whole cap before a break through the plain part above the bars. Smaller scales are a last resort.
+        /// The cap is drawn one pile diameter each side of the axis
         /// (s2, s10.CAP_HALF = D), or as far as the slot goes.
         /// </summary>
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
+            => Plans(type, widthMm, heightMm).First();
+
+        // A scale is usable on sheet 2 only if the toe also fits.
+        internal static IEnumerable<Plan> Plans(PileTypeSchedule type, double widthMm, double heightMm)
         {
-            double[] kept = Kept(type);
-            Plan bare = kept.Select(ratio => At(type, ratio, widthMm, heightMm)).FirstOrDefault(plan => plan != null)
-                   ?? kept.Reverse().Select(ratio => At(type, ratio, widthMm, heightMm, cut: true)).FirstOrDefault(plan => plan != null)
-                   ?? Ratios.Select(ratio => At(type, ratio, widthMm, heightMm, last: ratio == Ratios[Ratios.Length - 1])).First(plan => plan != null);
-            // Name the turns at the chosen scale only if their row fits. Keep a whole cap whole.
-            return At(type, bare.Ratio, widthMm, heightMm, cut: bare.Cut > 0, turns: true) ?? bare;
+            foreach (var (ratio, cut) in Scales(type))
+            {
+                Plan bare = At(type, ratio, widthMm, heightMm, cut);
+                if (bare != null) yield return At(type, ratio, widthMm, heightMm, cut, turns: true) ?? bare;
+            }
+            // Preserve the last-resort drawing even if the normal fit tests fail.
+            yield return At(type, DetailParts.Ratios.Last(), widthMm, heightMm, last: true);
         }
 
         /// <summary>
@@ -95,11 +96,16 @@ namespace mbi.rebarx.ui.drawing
                                                                         double mostWidth, double mostHeight)
         {
             double levels = DetailParts.LevelsWidth(Levels(type, 1));
-            foreach (double ratio in Kept(type))
+            foreach (var (ratio, cut) in Scales(type))
             {
-                if (At(type, ratio, widthMm, heightMm, turns: true) != null) yield break;
+                if (!cut && At(type, ratio, widthMm, heightMm, turns: true) != null) yield break;
                 double width = Math.Max(widthMm, LeftMm + 2 * LeastHalf(type, ratio) + levels);
                 if (width > mostWidth) continue;
+                if (cut)
+                {
+                    if (At(type, ratio, width, mostHeight, cut: true) != null) yield return (width, mostHeight);
+                    continue;
+                }
                 // Try the extra row for the turns first, then the same scale without it.
                 foreach (bool turns in new[] { true, false })
                 {
@@ -107,15 +113,19 @@ namespace mbi.rebarx.ui.drawing
                     if (plan != null) yield return (width, Math.Max(heightMm, plan.Foot + Over(type) / ratio + TopMm));
                 }
             }
-            foreach (double ratio in Kept(type).Reverse())
-            {
-                double width = Math.Max(widthMm, LeftMm + 2 * LeastHalf(type, ratio) + levels);
-                if (width <= mostWidth && At(type, ratio, width, mostHeight, cut: true) != null) yield return (width, mostHeight);
-            }
         }
 
-        // The scales no smaller than the elevation's, finest first. The finest is 1:20, which no elevation passes.
-        private static double[] Kept(PileTypeSchedule type) => Ratios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9).ToArray();
+        // Both the slot search and the final drawing try a whole cap, then a cap break
+        // at the preferred scales. Use spare width even when both details must be smaller.
+        private static IEnumerable<(double Ratio, bool Cut)> Scales(PileTypeSchedule type)
+        {
+            double limit = RebarXSheet2.ElevationRatioOf(type) + 1e-9;
+            foreach (double r in DetailParts.Ratios)
+            {
+                yield return (r, false);
+                if (type.Cap != null && r <= limit) yield return (r, true);
+            }
+        }
 
         // How far the detail reaches over the cut-off, mm: to the cap's top, or to the bars' where they stand out of it.
         private static double Over(PileTypeSchedule type) => Math.Max(0, Math.Max(type.Cap == null ? 0 : CapTop(type), Projection(type)));
@@ -173,9 +183,9 @@ namespace mbi.rebarx.ui.drawing
             => new Point2(slot.MinX + LeftMm + plan.Half, slot.MinY + plan.Foot);
 
         /// <summary>Where the cap's top level is written on the sheet, with the detail in the slot given, mm; null without a cap.</summary>
-        internal static Bounds? CapTopText(PileTypeSchedule type, Bounds slot)
+        internal static Bounds? CapTopText(PileTypeSchedule type, Bounds slot, Plan plan = null)
         {
-            Plan plan = PlanOf(type, slot.Width, slot.Height);
+            if (plan == null) plan = PlanOf(type, slot.Width, slot.Height);
             Point2 origin = Origin(slot, plan);
             Label text = Draw(type, plan, "place").Layers.SelectMany(l => l.Primitives).OfType<Label>()
                                              .FirstOrDefault(l => l.Text.StartsWith("CAP TOP ", StringComparison.Ordinal));

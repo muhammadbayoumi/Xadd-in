@@ -19,10 +19,6 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The detail's name, here and on the elevation (s2:464, :467).</summary>
         internal const string Name = "DETAIL: PILE TOE";
 
-        // The scales, finest first: rev 7's 1:20; 1:25 (#1893), 1:30 and 1:40, this session's, so that a wide pile's detail need not
-        // print smaller than its elevation, which goes down in no steps; then ISO 5455's next.
-        private static readonly double[] Ratios = { 20, 25, 30, 40, 50, 100, 200 };
-
         // Down the slot, mm: over the cage's break; under the toe, the name; between two rows of words; and the shaft under the cage
         // where it is broken, room for two lines of the toe's range and its length. The session's own, but the name's, the head's.
         private const double TopMm = 4, FootMm = 11, ClearMm = 2.5, ShaftMm = 30, GapMm = 3, ZigMm = 1.5;
@@ -61,9 +57,14 @@ namespace mbi.rebarx.ui.drawing
         /// last where none does.
         /// </summary>
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
+            => DetailParts.Ratios.Select(r => PlanAt(type, widthMm, heightMm, r)).First(p => p != null);
+
+        // Try wrapping at this scale before asking for a smaller drawing of both ends.
+        internal static Plan PlanAt(PileTypeSchedule type, double widthMm, double heightMm, double ratio)
         {
-            Plan bare = Ratios.SelectMany(r => Plans(type, r, heightMm, widthMm)).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6)
-                        ?? At(type, Ratios[Ratios.Length - 1], heightMm, true, double.PositiveInfinity, true);
+            Plan bare = Plans(type, ratio, heightMm, widthMm).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6);
+            if (bare == null && ratio == DetailParts.Ratios.Last()) bare = At(type, ratio, heightMm, true, double.PositiveInfinity, true);
+            if (bare == null) return null;
             // The spiral's extra turns are named where the slot holds their line as the detail is planned without it (#1892).
             Plan named = At(type, bare.Ratio, heightMm, bare.TwoLines, double.IsInfinity(bare.Room) ? double.PositiveInfinity : widthMm, false, true);
             return named != null && Width(type, named) <= widthMm + 1e-6 ? named : bare;
@@ -84,7 +85,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double WidthOf(PileTypeSchedule type, double widthMm, double heightMm, double mostWidth)
         {
-            foreach (double ratio in Ratios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9))
+            foreach (double ratio in DetailParts.Ratios.Where(r => r <= RebarXSheet2.ElevationRatioOf(type) + 1e-9))
             {
                 foreach (Plan plan in Plans(type, ratio, heightMm, Math.Max(widthMm, mostWidth)))
                 {

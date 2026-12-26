@@ -14,6 +14,9 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     internal static class DetailParts
     {
+        // Both ends use the same paper scale. Keep the intermediate steps for wide piles.
+        internal static IReadOnlyList<double> Ratios { get; } = new double[] { 20, 25, 30, 40, 50, 100, 200 };
+
         private const double TextMm = RebarXSheet2.TextMm;
 
         // s2:148-149, :290-297: a level's text ends 2.4 mm before its mark's point, and stands over its line; the mark is

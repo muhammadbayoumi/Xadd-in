@@ -299,13 +299,47 @@ namespace RebarX.UI.Tests.Drawing
             AssertStandsInside(detail);
         }
 
+        [Theory]
+        [InlineData(1200, 1500d)]
+        [InlineData(2600, 2500d)]
+        [InlineData(2700, null)]
+        [InlineData(3000, null)]
+        [InlineData(3500, null)]
+        public void Head_and_toe_share_the_actual_scale_and_print_it_in_both_titles(double diameter, double? cap)
+        {
+            var type = RebarXSheet2Tests.Type(diameter, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, cap);
+            PlatformSheet sheet = Sheet(type);
+            Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            Viewport toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
+            Assert.Equal(head.Transform.Ratio, toe.Transform.Ratio, 6);
+            string scale = "   1:" + head.Transform.Ratio.ToString("0");
+            Assert.Contains("DETAIL: PILE HEAD" + scale, Texts(head));
+            Assert.Contains("DETAIL: PILE TOE" + scale, Drawn<Label>(toe, "toe.texts").Select(l => l.Text));
+            AssertStandsInside(head);
+        }
+
+        [Fact]
+        public void A_shared_scale_keeps_the_larger_drawing_available_with_a_cap_break()
+        {
+            var type = RebarXSheet2Tests.Type(2200, 18000, Enumerable.Range(0, 3).Select(i =>
+                new LongitudinalZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 24 - 2 * i, 25)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, 2500);
+            PlatformSheet sheet = Sheet(type);
+            Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            Assert.True(head.Transform.Ratio <= 25, "Head at 1:" + head.Transform.Ratio);
+            Assert.Equal(head.Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Contains(Drawn<Dimension>(head, "head.texts"), d => d.Text == "2500");
+            AssertStandsInside(head);
+        }
+
         [Fact]
         public void A_detail_smaller_than_the_elevation_says_why()
         {
             PileTypeSchedule ordinary = Pile(), wide = Wide();
             Assert.Null(RebarXSheet2.ScaleWarning(ordinary, Sheet(ordinary)));
-            // A 3 m pile with two runs of main bars leaves the detail no room across at its elevation's scale.
-            Assert.Contains("head detail at 1:50", RebarXSheet2.ScaleWarning(wide, Sheet(wide)));
+            // Five runs take enough space across to shrink both details below the elevation.
+            Assert.Contains("head detail at 1:40 and the toe detail at 1:40", RebarXSheet2.ScaleWarning(wide, Sheet(wide)));
             Assert.True(Detail(wide).Transform.Ratio > RebarXSheet2.ElevationRatioOf(wide));
         }
 
@@ -313,7 +347,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(2617)]
         [InlineData(2618)]
         [InlineData(2650)]
-        public void Wrapping_the_toe_words_gives_the_head_room_without_reducing_the_toe_scale(int diameter)
+        public void Wrapping_the_toe_words_gives_both_details_room_at_one_to_twenty_five(int diameter)
         {
             PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25), new LongitudinalZoneRow(1, "P1", 9000, 18000, 18, 25) },
@@ -321,27 +355,28 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet sheet = Sheet(type);
             Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             AssertStandsInside(head);
-            Assert.True(head.Transform.Ratio <= 25 + 1e-6, "Head at 1:" + head.Transform.Ratio);
-            Assert.Equal(20, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Equal(25, head.Transform.Ratio, 6);
+            Assert.Equal(head.Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
         }
 
         [Theory]
-        [InlineData(19400, true)]
-        [InlineData(19408, true)]
-        [InlineData(19409, false)]
-        public void A_small_difference_in_scale_stays_visible_in_the_warning(int cage, bool smaller)
+        [InlineData(2638, true)]
+        [InlineData(2639, true)]
+        [InlineData(2640, false)]
+        public void A_small_difference_in_scale_stays_visible_in_the_warning(int diameter, bool smaller)
         {
-            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 24, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) }, 2500);
+            // The elevation spans 88 mm. Ratios 29.98 and 29.99 must not round to the shared 1:30.
+            PileTypeSchedule type = Wide(diameter);
             PlatformSheet sheet = Sheet(type);
-            Assert.Equal(50, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
+            Assert.Equal(30, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
+            Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
             string warning = RebarXSheet2.ScaleWarning(type, sheet);
             if (!smaller) Assert.Null(warning);
             else
             {
-                Assert.Contains("head detail at 1:50", warning);
-                Assert.Contains("elevation's 1:49.", warning);
+                Assert.Contains("head detail at 1:30 and the toe detail at 1:30", warning);
+                Assert.Contains("elevation's 1:29.", warning);
             }
         }
 
@@ -354,12 +389,14 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
             PlatformSheet sheet = Sheet(type);
             Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            Assert.Contains("head detail at 1:50 and the toe detail at 1:30", RebarXSheet2.ScaleWarning(type, sheet));
+            Assert.Equal(30, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
+            Assert.Contains("head detail at 1:30 and the toe detail at 1:30", RebarXSheet2.ScaleWarning(type, sheet));
         }
 
-        private static PileTypeSchedule Wide()
-            => RebarXSheet2Tests.Type(3000, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25), new LongitudinalZoneRow(1, "P1", 9000, 18000, 18, 25) },
-                                      new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, null);
+        private static PileTypeSchedule Wide(double diameter = 3000)
+            => RebarXSheet2Tests.Type(diameter, 18000, Enumerable.Range(0, 5).Select(i =>
+                    new LongitudinalZoneRow(i, "P1", i * 3600, (i + 1) * 3600, 24 - 2 * i, 25)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
 
         [Fact]
         public void A_cap_the_sheet_has_no_room_for_is_drawn_with_a_break_line_and_its_true_sizes()
