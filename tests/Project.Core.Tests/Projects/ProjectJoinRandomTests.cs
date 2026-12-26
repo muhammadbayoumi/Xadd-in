@@ -84,7 +84,7 @@ namespace Platform.Tests.ProjectList
                     Assert.True(numbers.IsRepeating || result.Contains(typed) || told.Contains(typed), "The value " + typed + " typed " + where + " is neither kept nor told. " + story);
 
             // What was typed in a cell stands in that cell of that row, or is told of that very cell.
-            Dictionary<string, Dictionary<string, string>> firstNames = new[] { "types", "zones", "piles" }.ToDictionary(id => id, id => here.RenamedSince(before, id).ToDictionary(n => n.Value, n => n.Key));
+            Dictionary<string, Dictionary<string, string>> firstNames = new[] { "types", "zones", "piles" }.ToDictionary(id => id, id => here.NamesSince(before, id).ToDictionary(n => n.Value, n => n.Key));
             foreach ((bool isHere, IReadOnlyList<TableContent> side, IReadOnlyList<TableContent> other) in new[] { (true, here.Tables(), left), (false, left, here.Tables()) })
             {
                 foreach (TableContent table in side)
