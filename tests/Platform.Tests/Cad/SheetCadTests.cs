@@ -173,6 +173,8 @@ namespace Platform.Tests.Cad
             List<MText> texts = read.Entities.OfType<MText>().ToList();
             Assert.NotEmpty(texts);
             Assert.All(texts, t => Assert.Equal(SheetCad.TextStyleName, t.Style.Name));
+            // AutoCAD AUDIT changes an unset DWG spacing style to AtLeast, the value it reads from a DXF.
+            Assert.All(texts, t => Assert.Equal(LineSpacingStyleType.AtLeast, t.LineSpacingStyle));
 
             MText label = On(read, Dimensions, "dims").OfType<MText>().Single(t => t.Value.StartsWith("P1", StringComparison.Ordinal));
             Assert.Equal("P1\\PØ1000", label.Value);
@@ -667,6 +669,24 @@ namespace Platform.Tests.Cad
             Assert.Equal(65, SheetCad.TransparencyPercent(Polygon.FillOpacity));
             Assert.Equal(0, SheetCad.TransparencyPercent(1));
             Assert.Equal(90, SheetCad.TransparencyPercent(0));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Roundoff_at_a_viewport_edge_keeps_anchored_annotations_but_not_those_outside(string format)
+        {
+            // The viewport runs from -5 to 5 m. Converting paper positions back to metres can miss an edge by one ulp (#1928).
+            const double edge = 5.000000000000001, outside = 5.0001;
+            Label Note(double x, string text) => new Label(default, new Point2(x, 0), text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+            Dimension Span(double x, string text) => new Dimension(default, new Point2(-x, 1), new Point2(x, 1), 0.5, text, 3.5, SizeUnit.Paper, null, Dimensions);
+            Marker Ring(double y) => new Marker(default, new Point2(0, y), MarkerKind.Ring, 2, SizeUnit.Paper, Bars);
+            Symbol North(double y) => new Symbol(default, SymbolKind.NorthArrow, new Point2(1, y), 40);
+            CadDocument read = RoundTrip(format, With(1, Note(-edge, "EDGE"), Note(-outside, "OUTSIDE"), Span(edge, "A"), Span(outside, "B"),
+                                                        Ring(edge), Ring(outside), North(-edge), North(-outside)));
+
+            Assert.Equal(new[] { "EDGE", "N" }, read.Entities.OfType<MText>().Select(t => t.Value).OrderBy(t => t, StringComparer.Ordinal));
+            Assert.Equal("A", Assert.Single(read.Entities.OfType<DimensionAligned>()).Text);
+            Assert.Equal(ModelPaper.MaxY, Assert.Single(read.Entities.OfType<Circle>()).Center.Y, 9);
         }
 
         [Theory]

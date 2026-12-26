@@ -200,10 +200,14 @@ namespace mbi.cad
                 {
                     PaperTransform paper = viewport.Transform;
                     Bounds window = paper.VisibleWorld(0);
+                    // A point placed on a paper edge can round just outside when mapped back to the scene (#1928).
+                    // Allow for that on anchors only. Lines, arcs and fills still clip to the exact rectangle.
+                    const double anchorToleranceMm = 1e-7;
+                    Bounds anchors = paper.VisibleWorld(anchorToleranceMm);
                     foreach (SceneLayer layer in viewport.Scene.Layers)
                     {
                         Layer cad = LayerOf(layer);
-                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window);
+                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window, anchors);
                     }
                 }
 
@@ -223,7 +227,7 @@ namespace mbi.cad
                 return cad;
             }
 
-            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window)
+            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window, Bounds anchors)
             {
                 switch (primitive)
                 {
@@ -237,22 +241,22 @@ namespace mbi.cad
                         Area(area, layer, paper, window);
                         return;
                     case Label label:
-                        if (window.Contains(label.Anchor)) Text(label, layer, paper);
+                        if (anchors.Contains(label.Anchor)) Text(label, layer, paper);
                         return;
                     case Dimension dimension:
-                        if (window.Contains(dimension.From) && window.Contains(dimension.To)) Measure(dimension, layer, paper);
+                        if (anchors.Contains(dimension.From) && anchors.Contains(dimension.To)) Measure(dimension, layer, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (paper.VerticalExaggeration == 1 && window.Contains(arcDimension.Bounds))
                             ArcMeasure(arcDimension, layer, paper);
                         else
-                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window);
+                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window, anchors);
                         return;
                     case Marker marker:
-                        if (window.Contains(marker.Point)) Mark(marker, layer, paper);
+                        if (anchors.Contains(marker.Point)) Mark(marker, layer, paper);
                         return;
                     case Symbol symbol:
-                        if (window.Contains(symbol.Anchor)) Sign(symbol, layer, paper);
+                        if (anchors.Contains(symbol.Anchor)) Sign(symbol, layer, paper);
                         return;
                     default:
                         throw new InvalidOperationException("The CAD writer has no drawing for " + primitive.GetType().Name + ".");
@@ -386,6 +390,8 @@ namespace mbi.cad
                 {
                     InsertPoint = XYZ(Up(paper.ToPaper(label.Anchor), LettersUp(label.Alignment) * height / Label.CapHeightPerEm, angle)),
                     Height = height,
+                    // ACadSharp's default (None) makes AutoCAD repair every DWG label on AUDIT.
+                    LineSpacingStyle = LineSpacingStyleType.AtLeast,
                     LineSpacing = LineSpacing,
                     // MTEXT keeps its direction as the x axis's direction vector (DXF code 11).
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
@@ -628,6 +634,7 @@ namespace mbi.cad
                 {
                     InsertPoint = new XYZ(x, y + LettersUp(LabelAlignment.BottomCentre) * em, 0),
                     Height = em * Label.CapHeightPerEm,
+                    LineSpacingStyle = LineSpacingStyleType.AtLeast,
                     AttachmentPoint = AttachmentPointType.BottomCenter,
                     Value = MTextValue(value),
                     Style = textStyle,
