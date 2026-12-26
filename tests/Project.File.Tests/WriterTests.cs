@@ -34,7 +34,7 @@ namespace Project.File.Tests
         {
             new TableSchema("ducts", "DuctX_Ducts", new[] { "Mark" }, new[]
             {
-                new ColumnSpec("Mark", ColumnType.Text, required: true), new ColumnSpec("Length", ColumnType.Number, required: true, numberFormat: "0.000", width: 12.5),
+                new ColumnSpec("Mark", ColumnType.Text, required: true, keepsTyped: true), new ColumnSpec("Length", ColumnType.Number, required: true, numberFormat: "0.000", width: 12.5),
                 new ColumnSpec("Shape", ColumnType.Choice, required: false, choices: new[] { "Round", "Flat \"oval\"", "A&B" }),
             }, new TableSheetLayout("DuctX Ducts", "Ducts", "One row for each duct. Lengths in m.")),
             new TableSchema("settings", "DuctX_Settings", new string[0], new[] { new ColumnSpec("Cover", ColumnType.Number, required: false) }, new TableSheetLayout("DuctX Settings", "Settings")),
@@ -68,7 +68,15 @@ namespace Project.File.Tests
         {
             XElement styles = Part(file, "xl/styles.xml");
             string id = (string)styles.Element(Main + "cellXfs").Elements().ElementAt((int?)Cell(sheet, at)?.Attribute("s") ?? 0).Attribute("numFmtId");
-            return id == "49" ? "@" : (string)styles.Descendants(Main + "numFmt").SingleOrDefault(f => (string)f.Attribute("numFmtId") == id)?.Attribute("formatCode");
+            return id == "49" ? "@" : (string)styles.Element(Main + "numFmts").Elements().SingleOrDefault(f => (string)f.Attribute("numFmtId") == id)?.Attribute("formatCode");
+        }
+
+        // The number format each column of a table gives a new row, null for none.
+        private static string[] NewRowFormats(byte[] file, int table)
+        {
+            XElement[] formats = Part(file, "xl/styles.xml").Element(Main + "dxfs").Elements().ToArray();
+            return Part(file, "xl/tables/table" + table + ".xml").Descendants(Main + "tableColumn").Select(c => (int?)c.Attribute("dataDxfId"))
+                .Select(id => id == null ? null : (string)formats[id.Value].Element(Main + "numFmt").Attribute("formatCode")).ToArray();
         }
 
         private static string Said(XElement sheet, string at) => Cell(sheet, at)?.Value;
@@ -148,6 +156,7 @@ namespace Project.File.Tests
             Assert.Equal(new[] { "DuctX Ducts", "DuctX Settings" }, Part(file, "xl/workbook.xml").Descendants(Main + "sheet").Select(s => (string)s.Attribute("name")));
             Assert.Equal(("Ducts", "One row for each duct. Lengths in m. DuctX keeps only its own tables in this file.", null), (Said(sheet, "A1"), Said(sheet, "A2"), Said(sheet, "A3")));
             Assert.Equal(new[] { "Mark", "Length", "Shape", "Two\nlines" }, new[] { "A4", "B4", "C4", "D4" }.Select(at => Said(sheet, at)));
+            Assert.Empty(Part(Write(new TableContent("ducts", "DuctX_Ducts", 60, Own, new CellValue[0][])), "xl/worksheets/sheet1.xml").Descendants(Main + "pane"));
             XElement pane = sheet.Descendants(Main + "pane").Single();
             Assert.Equal(("4", "A5", "frozen"), ((string)pane.Attribute("ySplit"), (string)pane.Attribute("topLeftCell"), (string)pane.Attribute("state")));
             Assert.Equal(("DuctX_Ducts", "A4:D6", "A4:D6"), ((string)table.Attribute("displayName"), (string)table.Attribute("ref"), (string)table.Element(Main + "autoFilter").Attribute("ref")));
@@ -156,6 +165,9 @@ namespace Project.File.Tests
             // The product's format stands on its column's whole body, a blank cell too, and on no other.
             Assert.Equal(new[] { null, "0.000", "0.000", null, null }, new[] { "B4", "B5", "B6", "C5", "D5" }.Select(at => FormatOf(file, sheet, at)));
             Assert.Equal("1", (string)styles.Element(Main + "cellXfs").Elements().ElementAt((int)Cell(sheet, "D4").Attribute("s")).Element(Main + "alignment").Attribute("wrapText"));
+
+            // And the table has them for the row a user types under it, where a mark such as 1-01 would become a date without its own.
+            Assert.Equal(new[] { "@", "0.000", null, null }, NewRowFormats(file, 1));
 
             XElement list = sheet.Descendants(Main + "dataValidation").Single();
             Assert.Equal(("C5:C6", "warning", "\"Round,Flat \"\"oval\"\",A&B\""), ((string)list.Attribute("sqref"), (string)list.Attribute("errorStyle"), list.Value));
@@ -195,15 +207,101 @@ namespace Project.File.Tests
         // No workbook Excel saved has such headers; another program's can, and Excel would not open the file with them.
         [Fact]
         public void Blank_and_repeated_headers_get_names_of_their_own()
-            => Assert.Equal(new[] { "A", "a3", "Column2", "Column3", "a2", "Column1" }, Read(Write(Ducts(new[] { "A", "a", "", "", "a2", "Column1" }, Enumerable.Range(1, 6).Select(i => N(i)).ToArray()))).Tables[0].Headers);
+        {
+            string[] names = { "A", "a3", "Column2", "Column3", "a2", "Column1" };
+            byte[] file = Write(Ducts(new[] { "A", "a", "", "", "a2", "Column1" }, Enumerable.Range(1, 6).Select(i => N(i)).ToArray()));
 
+            Assert.Equal(names, Read(file).Tables[0].Headers);
+            Assert.Equal(names, new[] { "A4", "B4", "C4", "D4", "E4", "F4" }.Select(at => Said(Part(file, "xl/worksheets/sheet1.xml"), at)));
+        }
+
+        // What Excel asks of a workbook's parts, or it repairs the file or does not open it. CI has no Excel to say so.
+        [Fact]
+        public void The_parts_fit_together_as_the_format_asks()
+        {
+            byte[] file = Write(Ducts(Own, new[] { T("D1"), N(1), T("Round") }), Results(), "q");
+            var order = new Dictionary<string, string[]>
+            {
+                ["worksheet"] = new[] { "sheetPr", "sheetViews", "cols", "sheetData", "dataValidations", "pageMargins", "pageSetup", "tableParts" },
+                ["workbook"] = new[] { "workbookPr", "bookViews", "sheets", "definedNames" },
+                ["styleSheet"] = new[] { "numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles", "dxfs" },
+                ["table"] = new[] { "autoFilter", "tableColumns", "tableStyleInfo" },
+            };
+            var kinds = new Dictionary<string, string>
+            {
+                ["workbook"] = "spreadsheetml.sheet.main+xml", ["worksheet"] = "spreadsheetml.worksheet+xml", ["styleSheet"] = "spreadsheetml.styles+xml", ["table"] = "spreadsheetml.table+xml", ["Properties"] = "officedocument.custom-properties+xml",
+            };
+            string[] names;
+            using (var zip = new ZipArchive(new MemoryStream(file), ZipArchiveMode.Read))
+            {
+                names = zip.Entries.Select(e => e.FullName).ToArray();
+                Assert.All(zip.Entries, e => Assert.Equal(new DateTime(1980, 1, 1), e.LastWriteTime.DateTime));
+            }
+            Assert.Equal(names.Length, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+            Dictionary<string, string> types = Part(file, "[Content_Types].xml").Elements().Where(e => e.Name.LocalName == "Override").ToDictionary(e => ((string)e.Attribute("PartName")).Substring(1), e => (string)e.Attribute("ContentType"));
+
+            foreach (string name in names.Where(n => n != "[Content_Types].xml" && !n.EndsWith(".rels", StringComparison.Ordinal)))
+            {
+                XElement root = Part(file, name);
+                Assert.EndsWith(kinds[root.Name.LocalName], types[name]);
+                types.Remove(name);
+                if (!order.TryGetValue(root.Name.LocalName, out string[] asked)) continue;
+                Assert.All(root.Elements(), e => Assert.Contains(e.Name.LocalName, asked));
+                Assert.Equal(root.Elements().Select(e => e.Name.LocalName), asked.Where(a => root.Elements().Any(e => e.Name.LocalName == a)));
+            }
+            Assert.Empty(types);
+
+            // Each link leads to a part, each part but the first has a link to it, and what a part names it has.
+            var linked = new List<string>();
+            foreach (string links in names.Where(n => n.EndsWith(".rels", StringComparison.Ordinal)))
+            {
+                string folder = links.Substring(0, links.IndexOf("_rels/", StringComparison.Ordinal));
+                XElement[] all = Part(file, links).Elements().ToArray();
+                Assert.Equal(all.Length, all.Select(l => (string)l.Attribute("Id")).Distinct().Count());
+                linked.AddRange(all.Select(l => new Uri(new Uri("http://x/" + folder), (string)l.Attribute("Target")).AbsolutePath.Substring(1)));
+                if (folder.Length == 0) continue;
+                XElement from = Part(file, folder + links.Substring(folder.Length + 6).Replace(".rels", ""));
+                XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+                Assert.All(from.Descendants().Attributes(r + "id"), id => Assert.Contains(all, l => (string)l.Attribute("Id") == id.Value));
+            }
+            Assert.Equal(names.Where(n => n != "[Content_Types].xml" && !n.EndsWith(".rels", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal), linked.OrderBy(n => n, StringComparer.Ordinal));
+
+            XElement[] sheets = names.Where(n => n.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)).Select(n => Part(file, n)).ToArray(), tables = names.Where(n => n.StartsWith("xl/tables/", StringComparison.Ordinal)).Select(n => Part(file, n)).ToArray();
+            Assert.Equal(4, tables.Select(t => (string)t.Attribute("id")).Distinct().Count());
+            Assert.Equal(4, tables.Select(t => ((string)t.Attribute("name")).ToUpperInvariant()).Distinct().Count());
+
+            // Two sheets chosen together take what is typed in either.
+            Assert.Single(sheets.SelectMany(s => s.Descendants(Main + "sheetView")), v => v.Attribute("tabSelected") != null);
+            Assert.All(sheets.SelectMany(s => s.Descendants(Main + "row")), row => Assert.Equal(row.Elements().Select(c => (string)c.Attribute("r")).OrderBy(c => c.Length).ThenBy(c => c, StringComparer.Ordinal), row.Elements().Select(c => (string)c.Attribute("r"))));
+            int styles = Part(file, "xl/styles.xml").Element(Main + "cellXfs").Elements().Count();
+            Assert.All(sheets.SelectMany(s => s.Descendants(Main + "c")).Attributes("s"), s => Assert.InRange((int)s, 0, styles - 1));
+        }
+
+        // .NET Framework reads some numbers one bit off, so the text is held to the number itself and not to what is read back.
         [Theory]
-        [InlineData(0.1, "0.1")]
-        [InlineData(1025.2, "1025.2")]
+        [InlineData(0.1, "0.10000000000000001")]
+        [InlineData(245.77115860105081, "245.77115860105081")]
         [InlineData(-2.5, "-2.5")]
-        [InlineData(1849.6, "1849.6")]
-        [InlineData(1e300, "1E+300")]
-        public void A_number_is_written_as_short_as_it_can_be(double number, string expected) => Assert.Equal(expected, WorkbookWriter.Number(number));
+        [InlineData(1200, "1200")]
+        [InlineData(double.MaxValue, "1.7976931348623157E+308")]
+        public void A_number_is_written_with_every_digit_it_has(double number, string expected) => Assert.Equal(expected, WorkbookWriter.Number(number));
+
+        // Pieces that look like an escape, begin one or are one, side by side in every order.
+        [Fact]
+        public void No_text_and_no_header_is_read_back_as_another()
+        {
+            string[] pieces = { "_", "x", "1200", "_x1200", "_x1200_", "_x005F_", "\r", "\n", "\t", "\u0007", "\uD83D", "\uDE00", "a" };
+            string[] texts = pieces.SelectMany(a => pieces.SelectMany(b => pieces.Select(c => a + b + c))).Distinct().ToArray();
+            foreach (IGrouping<int, string> some in texts.Select((text, i) => (text, i)).GroupBy(t => t.i / 200, t => t.text))
+            {
+                // Headers alike but for their case or a number get names of their own, so each has one that no other is like.
+                string[] headers = some.Select((text, i) => text + "|" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+                TableContent ducts = Read(Write(Ducts(headers, some.Select(T).ToArray()))).Tables[0];
+
+                Assert.Equal(some, ducts.Rows[0].Select(v => v.Text));
+                Assert.Equal(headers, ducts.Headers);
+            }
+        }
 
         // ---- the result sheets
 
@@ -283,13 +381,14 @@ namespace Project.File.Tests
             Assert.Equal(("1", "A" + top + ":C" + (last - 1)), ((string)table.Attribute("totalsRowCount"), (string)table.Element(Main + "autoFilter").Attribute("ref")));
             XElement[] columns = table.Descendants(Main + "tableColumn").ToArray();
             Assert.Equal(("Total", null, null), ((string)columns[0].Attribute("totalsRowLabel"), (string)columns[0].Attribute("totalsRowFunction"), columns[0].Element(Main + "totalsRowFormula")));
-            Assert.Equal(("custom", "2531.4"), ((string)columns[1].Attribute("totalsRowFunction"), columns[1].Element(Main + "totalsRowFormula").Value));
-            Assert.Equal(("2531.4", "2531.4"), (Cell(sheet, "B" + last).Element(Main + "f").Value, Cell(sheet, "B" + last).Element(Main + "v").Value));
+            Assert.Equal(("custom", "2531.4000000000001"), ((string)columns[1].Attribute("totalsRowFunction"), columns[1].Element(Main + "totalsRowFormula").Value));
+            Assert.Equal(("2531.4000000000001", "2531.4000000000001"), (Cell(sheet, "B" + last).Element(Main + "f").Value, Cell(sheet, "B" + last).Element(Main + "v").Value));
             Assert.Null(Part(file, "xl/tables/table4.xml").Attribute("totalsRowCount"));
 
             // The stamp, the headers and the text column are text, so that a mark such as 007 typed there later stays one; a number has its own format.
             Assert.Equal(new[] { "@", "@", "@", "@", "#,##0.0", "#,##0.0", null },
                          new[] { "C3", "B" + top, "A" + (top + 1), "A" + last, "B" + (top + 1), "B" + last, "C" + (top + 1) }.Select(at => FormatOf(file, sheet, at)));
+            Assert.Equal(new[] { "@", "#,##0.0", null }, NewRowFormats(file, 3));
 
             Assert.Equal(("landscape", "0"), ((string)sheet.Element(Main + "pageSetup").Attribute("orientation"), (string)sheet.Element(Main + "pageSetup").Attribute("fitToHeight")));
             Assert.Equal("1", (string)sheet.Element(Main + "sheetPr").Element(Main + "pageSetUpPr").Attribute("fitToPage"));
@@ -319,6 +418,9 @@ namespace Project.File.Tests
             Assert.Null(Refusal(Ducts(new[] { new string('h', 255) })));
             Assert.Equal("DuctX Ducts, Shape in row 6: the text has 32,768 characters, and an .xlsx file holds at most 32,767. Shorten it, then save again.", Refusal(Ducts(Own, Row(1), Row(32768))));
             Assert.StartsWith("DuctX Ducts, the column that starts with 'hhh", Refusal(Ducts(new[] { new string('h', 256) })));
+
+            // The second of two alike gets a number at its end, which is one letter too many.
+            Assert.Contains("256", Refusal(Ducts(new[] { new string('h', 255), new string('h', 255) })));
             Assert.Contains("32,768", Assert.Throws<ArgumentException>(() => Write(Ducts(Own, Row(32768)))).Message);
         }
 

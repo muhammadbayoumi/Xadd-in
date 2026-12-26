@@ -2,7 +2,7 @@
 // Excel of its own, names its process, and closes that one only. Build with excel-check.csproj.txt; REPO is the repository's folder.
 //   excel-check write <folder of .xlsx cases> <out>   reads each case, calculates its bar schedule, writes it, reads it back and compares
 //   excel-check odd <out>                             writes made-up content that is hard to hold, and one broken file that must not open
-//   excel-check excel <out>                           opens each in Excel, compares every cell and the stamp, saves it and reads that too
+//   excel-check excel <out>                           opens each in Excel, compares every cell and the stamp, types a row under each table, saves it and reads that too
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Text;
 using mbi.platform.editing; using mbi.platform.hosting; using mbi.project.file; using mbi.rebarx.ui; using mbi.rebarx.ui.results;
 static class Program
@@ -86,6 +86,16 @@ static class Program
                         if (rows == 0 || c.Rows.Count == 0) continue; object[,] grid = ExcelValues.ToGrid(body.Value2, rows, c.Headers.Count);
                         for (int r = 0; r < c.Rows.Count; r++) for (int i = 0; i < c.Headers.Count; i++) { cells++; ExcelValues.TryRead(grid[r, i], out CellValue v); if (Text(v) != Text(c.Rows[r][i])) wrong.Add($"{name} row {r} {c.Headers[i]}: Excel {Text(v)} ours {Text(c.Rows[r][i])}"); }
                     }
+                // What a user does next: a row typed under each table, its second cell first. A mark such as 1-01 stays one where the column is text.
+                int typed = 0;
+                foreach (dynamic sheet in b.Worksheets)
+                    foreach (dynamic t in sheet.ListObjects)
+                    {
+                        string name = t.Name; TableSchema schema = Format.Tables.FirstOrDefault(i => i.DefaultName == name); if (schema == null || (bool)t.ShowTotals || t.DataBodyRange == null || (int)t.Range.Columns.Count < 2) continue;
+                        ColumnSpec first = schema.FindColumn((string)t.HeaderRowRange.Cells[1, 1].Value2); if (first == null || !first.KeepsTyped) continue;
+                        int under = (int)t.Range.Row + (int)t.Range.Rows.Count, left = (int)t.Range.Column; sheet.Cells[under, left + 1].Formula = "1"; sheet.Cells[under, left].Formula = "1-01"; object got = sheet.Cells[under, left].Value2; typed++;
+                        if (!Equals(got, "1-01")) wrong.Add(name + ": 1-01 typed under it became " + got); sheet.Range[sheet.Cells[under, left], sheet.Cells[under, left + 1]].Delete(-4162);
+                    }
                 string stampSays = "no result sheet";
                 foreach (dynamic sheet in b.Worksheets)
                 {
@@ -95,7 +105,7 @@ static class Program
                     bool same = stamp != null && stamp.OutputFingerprint == ResultFingerprints.Of(found, H); stampSays = stamp == null ? "NO STAMP" : same ? "stamp agrees" : "STAMP DIFFERS"; if (!same) wrong.Add(stampSays);
                 }
                 string marks = ""; foreach (dynamic p in b.CustomDocumentProperties) marks += p.Name + "=" + Convert.ToString(p.Value).Length + " ";
-                Console.WriteLine($"{Path.GetFileName(path),-30} {(wrong.Count == 0 ? "ok" : "WRONG " + string.Join("; ", wrong.Take(4)))} {tables} tables, {cells} cells, {stampSays}, {marks}"); if (wrong.Count > 0) bad++;
+                Console.WriteLine($"{Path.GetFileName(path),-30} {(wrong.Count == 0 ? "ok" : "WRONG " + string.Join("; ", wrong.Take(4)))} {tables} tables, {cells} cells, {typed} new rows, {stampSays}, {marks}"); if (wrong.Count > 0) bad++;
                 string saved = Path.Combine(Path.GetDirectoryName(path) + "-saved", Path.GetFileName(path)); Directory.CreateDirectory(Path.GetDirectoryName(saved)); if (File.Exists(saved)) File.Delete(saved); b.SaveAs(saved, 51); b.Close(false);
                 ProjectFileRead back = Read(File.ReadAllBytes(saved)); if (back.Outcome != FileOutcome.Read || back.OpenQuestions != read.OpenQuestions || back.ReadOnlyReason != null || !back.Tables.Select(Text).SequenceEqual(read.Tables.Select(Text))) { bad++; Console.WriteLine("   SAVED BY EXCEL IT DIFFERS: " + back.Reason + " " + string.Join(" / ", back.Tables.Zip(read.Tables, (u, v) => Text(u) == Text(v) ? null : v.TableId).Where(i => i != null))); }
             }

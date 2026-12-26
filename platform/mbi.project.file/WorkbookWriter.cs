@@ -73,12 +73,17 @@ namespace mbi.project.file
         internal SheetRange Range;
 
         internal string[] Columns;
+
+        // Each column's number format, null for none of its own. A row typed under the table in Excel takes them, so that a mark such as 1-01
+        // typed there stays one and does not become a date (measured in Excel 16, 2026-12-26).
+        internal string[] Formats;
+
         internal bool HasTotals;
     }
 
     /// <summary>
     /// Writes an .xlsx file with no Excel, in the forms Excel 16 itself writes (#1956, section 4.8 of its design). The same sheets give
-    /// the same bytes, on any day and any computer.
+    /// the same bytes on any day, in one version of .NET; another packs them to other sizes.
     /// </summary>
     internal static class WorkbookWriter
     {
@@ -88,6 +93,9 @@ namespace mbi.project.file
         // The formats Excel numbers itself; a file's own start at 164.
         private const int TextFormat = 49, FirstOwnFormat = 164;
 
+        // The number Excel gives the text format where a table's column has it, though not where a cell has.
+        private const int TextFormatOfColumn = 30;
+
         // A width in characters, as Excel's column width is, takes five pixels more in the file: 5/7 of Calibri's digit.
         private const double Padding = 0.7109375;
 
@@ -96,6 +104,8 @@ namespace mbi.project.file
             var styles = new List<(string Format, bool Wraps)> { (null, false) };
             foreach (CellToWrite cell in sheets.SelectMany(s => s.Rows.Values).SelectMany(r => r.Values))
                 if (!styles.Contains((cell.Format, cell.Wraps))) styles.Add((cell.Format, cell.Wraps));
+
+            List<string> ofColumns = sheets.SelectMany(s => s.Tables).SelectMany(t => t.Formats).Where(f => f != null).Distinct(StringComparer.Ordinal).ToList();
 
             using (var file = new MemoryStream())
             {
@@ -108,7 +118,7 @@ namespace mbi.project.file
                     Part(zip, "xl/workbook.xml", x => Workbook(x, sheets, date1904));
                     Relationships(zip, "xl/_rels/workbook.xml.rels", Enumerable.Range(1, sheets.Count).Select(n => (Links + "/worksheet", "worksheets/sheet" + Text(n) + ".xml"))
                                                                                .Concat(new[] { (Links + "/styles", "styles.xml") }).ToArray());
-                    Part(zip, "xl/styles.xml", x => Styles(x, styles));
+                    Part(zip, "xl/styles.xml", x => Styles(x, styles, ofColumns));
                     int table = 0;
                     for (int n = 0; n < sheets.Count; n++)
                     {
@@ -121,7 +131,7 @@ namespace mbi.project.file
                         foreach (TableToWrite t in sheet.Tables)
                         {
                             int id = ++table;
-                            Part(zip, "xl/tables/table" + Text(id) + ".xml", x => Table(x, t, sheet, id));
+                            Part(zip, "xl/tables/table" + Text(id) + ".xml", x => Table(x, t, sheet, id, ofColumns));
                         }
                     }
                 }
@@ -198,9 +208,9 @@ namespace mbi.project.file
             x.WriteEndElement();
         }
 
-        private static void Styles(XmlWriter x, List<(string Format, bool Wraps)> styles)
+        private static void Styles(XmlWriter x, List<(string Format, bool Wraps)> styles, List<string> ofColumns)
         {
-            List<string> own = OwnFormats(styles);
+            List<string> own = styles.Select(s => s.Format).Concat(ofColumns).Where(f => f != null && f != ResultColumn.TextFormat).Distinct(StringComparer.Ordinal).ToList();
             Start(x, "styleSheet");
             if (own.Count > 0)
             {
@@ -241,11 +251,16 @@ namespace mbi.project.file
             Start(x, "cellStyles", "count", "1");
             Element(x, "cellStyle", "name", "Normal", "xfId", "0", "builtinId", "0");
             x.WriteEndElement();
+            Start(x, "dxfs", "count", Text(ofColumns.Count));
+            foreach (string format in ofColumns)
+            {
+                Start(x, "dxf");
+                Element(x, "numFmt", "numFmtId", Text(format == ResultColumn.TextFormat ? TextFormatOfColumn : FirstOwnFormat + own.IndexOf(format)), "formatCode", format);
+                x.WriteEndElement();
+            }
+            x.WriteEndElement();
             x.WriteEndElement();
         }
-
-        private static List<string> OwnFormats(List<(string Format, bool Wraps)> styles) =>
-            styles.Select(s => s.Format).Where(f => f != null && f != ResultColumn.TextFormat).Distinct(StringComparer.Ordinal).ToList();
 
         // The elements stand in the order the format asks for.
         private static void Sheet(XmlWriter x, SheetToWrite sheet, List<(string Format, bool Wraps)> styles, bool isFirst)
@@ -351,7 +366,7 @@ namespace mbi.project.file
             }
         }
 
-        private static void Table(XmlWriter x, TableToWrite table, SheetToWrite sheet, int id)
+        private static void Table(XmlWriter x, TableToWrite table, SheetToWrite sheet, int id, List<string> ofColumns)
         {
             SheetRange body = table.Range;
             int totalsRow = body.LastRow + 1;
@@ -364,7 +379,8 @@ namespace mbi.project.file
             {
                 CellValue total = table.HasTotals ? sheet[totalsRow, body.FirstColumn + i].Value : CellValue.Empty;
                 Start(x, "tableColumn", "id", Text(i + 1), "name", Encoded(table.Columns[i], true),
-                      "totalsRowLabel", total.Kind == CellKind.Text ? Encoded(total.Text, true) : null, "totalsRowFunction", total.Kind == CellKind.Number ? "custom" : null);
+                      "totalsRowLabel", total.Kind == CellKind.Text ? Encoded(total.Text, true) : null, "totalsRowFunction", total.Kind == CellKind.Number ? "custom" : null,
+                      "dataDxfId", table.Formats[i] == null ? null : Text(ofColumns.IndexOf(table.Formats[i])));
                 if (total.Kind == CellKind.Number) x.WriteElementString("totalsRowFormula", Main, Number(total.Number));
                 x.WriteEndElement();
             }
@@ -418,16 +434,9 @@ namespace mbi.project.file
 
         private static string Text(int number) => number.ToString(CultureInfo.InvariantCulture);
 
-        // The shortest text that reads back as the same number. "R" can fail to in a 64-bit .NET Framework process.
-        internal static string Number(double value)
-        {
-            foreach (string digits in new[] { "G15", "G16" })
-            {
-                string text = value.ToString(digits, CultureInfo.InvariantCulture);
-                if (double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).Equals(value)) return text;
-            }
-            return value.ToString("G17", CultureInfo.InvariantCulture);
-        }
+        // Enough digits for every number to read back as itself. A shorter text can be proven only by reading it back, and .NET Framework
+        // reads some numbers one bit off.
+        internal static string Number(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
 
         // Excel itself writes the newer errors, such as #SPILL!, as #VALUE! in a file.
         private static string ErrorName(int code)
@@ -456,8 +465,9 @@ namespace mbi.project.file
             return encoded == null ? text : encoded.ToString();
         }
 
-        private static bool IsEscape(string text, int at) =>
-            at + 6 < text.Length && text[at + 1] == 'x' && text[at + 6] == '_' && text.Substring(at + 2, 4).All(c => Uri.IsHexDigit(c));
+        // The start of an escape is enough. What follows it may be written as an escape of its own, and the underscore that opens that one
+        // would close this one.
+        private static bool IsEscape(string text, int at) => at + 5 < text.Length && text[at + 1] == 'x' && text.Substring(at + 2, 4).All(c => Uri.IsHexDigit(c));
 
         private static string Place(int row, int column)
         {

@@ -32,7 +32,7 @@ namespace mbi.project.file
             {
                 TableSchema schema = format.Tables.FirstOrDefault(t => t.TableId == table.TableId);
                 string name = schema == null ? table.ExcelName : schema.Layout.SheetName;
-                string header = table.Headers.FirstOrDefault(h => h.Length > LongestHeader);
+                string header = ColumnNames(table.Headers).FirstOrDefault(h => h.Length > LongestHeader);
                 if (header != null) return TooLong(name + ", the column that starts with '" + header.Substring(0, 30) + "'", "name", header.Length, LongestHeader);
                 for (int r = 0; r < table.Rows.Count; r++)
                 {
@@ -92,7 +92,7 @@ namespace mbi.project.file
             Line(sheet, draft.TitleRow, draft.Title);
             Line(sheet, draft.DescriptionRow, string.Join(" ", new[] { draft.Description, notice }.Where(line => !string.IsNullOrEmpty(line))));
 
-            string[] names = ColumnNames(table.Headers);
+            string[] names = ColumnNames(table.Headers), formats = new string[columns];
             for (int c = 0; c < columns; c++)
             {
                 CellToWrite head = sheet[header, c + 1];
@@ -106,6 +106,7 @@ namespace mbi.project.file
                 sheet.Widths.Add(c + 1, column?.Width ?? Math.Max(NarrowestColumn, names[c].Split('\n').Max(line => line.Length) + HeaderButton));
                 if (column == null) continue;
                 var body = new SheetRange(header + 1, last, c + 1, c + 1);
+                formats[c] = column.NumberFormat;
                 if (column.NumberFormat != null) sheet.Format(body, column.NumberFormat);
                 if (column.ChoiceList != null) sheet.Lists.Add((body, column.ChoiceList));
             }
@@ -113,8 +114,9 @@ namespace mbi.project.file
                 for (int c = 0; c < columns; c++)
                     if (table.Rows[r][c].Kind != CellKind.Empty) sheet[header + 1 + r, c + 1].Value = table.Rows[r][c];
 
-            sheet.FrozenRows = header;
-            sheet.Tables.Add(new TableToWrite { Name = draft.TableName, Range = new SheetRange(header, last, 1, columns), Columns = names });
+            // A table the user moved down the sheet has rows above it that would fill the screen if they stayed.
+            sheet.FrozenRows = header == draft.HeaderRow ? header : 0;
+            sheet.Tables.Add(new TableToWrite { Name = draft.TableName, Range = new SheetRange(header, last, 1, columns), Columns = names, Formats = formats });
             return sheet;
         }
 
@@ -171,6 +173,7 @@ namespace mbi.project.file
                     {
                         Name = table.Name, Range = table.Range, HasTotals = total != null,
                         Columns = Enumerable.Range(1, table.Range.LastColumn).Select(c => sheet[table.Range.FirstRow, c].Value.Text).ToArray(),
+                        Formats = Enumerable.Range(1, table.Range.LastColumn).Select(c => sheet[table.Range.FirstRow + 1, c].Format).ToArray(),
                     });
                     fingerprinted.Add(new ResultTableCells(table.Name, whole.LastRow - whole.FirstRow + 1, whole.LastColumn, Value2(sheet, whole)));
                     if (write.PrintTitleRows == "$" + table.Range.FirstRow + ":$" + table.Range.FirstRow) sheet.RepeatedRow = table.Range.FirstRow;
@@ -184,7 +187,8 @@ namespace mbi.project.file
             }
         }
 
-        // A sheet already in this file, as the plan asks after one whose name a result sheet would take. It holds no stamp, so the result goes beside it.
+        // A sheet already in this file, as the plan asks after one whose name a result sheet would take. A table's own sheet holds no stamp, so the
+        // result goes beside it.
         private static ExistingSheet Standing(SheetToWrite sheet)
         {
             List<ExistingTable> tables = sheet.Tables.Select(t => new ExistingTable(t.Name, t.Range.FirstRow, t.Range.FirstColumn, t.Columns, t.Range.LastRow + (t.HasTotals ? 1 : 0), t.HasTotals)).ToList();
