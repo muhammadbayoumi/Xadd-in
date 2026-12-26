@@ -95,7 +95,7 @@ namespace RebarX.UI.Tests
             PileProject project = PileInput.Read(Sheet.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null, null, 6, "Yes"), Sheet.Row("P2", 900, null, 14000),
                            Sheet.Row("P3", 900, null, 14000, null, null, 0, "perhaps")),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 0, 0, -2.5, -20.5, 0.5), Sheet.Row("A2", "P1", 0, 5, -2.5, -20.5)))).Project;
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 0, 0, -2.5, -20.575, 0.5), Sheet.Row("A2", "P1", 0, 5, -2.5, -20.575)))).Project;
 
             Assert.Equal(new double?[] { 6, null, 0 }, project.Types.Select(t => t.CslTubes));
             Assert.Equal(new[] { TestPile.Yes, TestPile.No }, project.Types.Take(2).Select(t => t.TestPile));
@@ -223,10 +223,10 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot developers = Example.Workbook(
                 Sheet.ReadUnder(RebarXTables.Settings, settingsHeaders, settingsRow),
                 Sheet.ReadUnder(RebarXTables.PileTypes, TypeHeaders, Sheet.Row("P1", 1200, 75, 18000, null, null, "wrong", "wrong")),
-                Sheet.ReadUnder(RebarXTables.Piles, PileHeaders, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, "wrong", null, "PC1")));
+                Sheet.ReadUnder(RebarXTables.Piles, PileHeaders, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, "wrong", null, "PC1")));
             WorkbookSnapshot own = Example.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000)),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1")));
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, "PC1")));
 
             PileInput read = PileInput.Read(developers);
             Assert.All(read.Tables.Values, table => Assert.Empty(table.Problems));

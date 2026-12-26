@@ -109,6 +109,25 @@ test('Words that are cut are shown whole', async () => {
   equal(tip(), null);
 });
 
+test('A folding row shows cut words open or closed', async () => {
+  const { get, says, over, away, comes, goes, tip } = await openTips();
+  const row = get('words');
+  row.style.width = '80px';
+  row.textContent = 'A long title that does not fit';
+  for (const expanded of ['false', 'true']) {
+    row.setAttribute('aria-expanded', expanded);
+    await over('words');
+    await comes();
+    equal(says(), [row.textContent]);
+    await away();
+    await goes();
+  }
+  row.setAttribute('aria-controls', 'menu');
+  await over('words');
+  await wait(400);
+  equal(tip(), null);
+});
+
 test('The title of a picture is no word', async () => {
   const { get, says, over, comes } = await openTips();
   get('back').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><title>Arrow</title></svg>';
