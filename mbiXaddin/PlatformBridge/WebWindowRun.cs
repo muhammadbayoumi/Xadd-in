@@ -29,6 +29,9 @@ namespace mbiXaddin.PlatformBridge
         private static WebWindow _window;
         private static WebEngine _engine;
         private static ClicksOnExcel _clicks;
+        // Showing the window and starting the browser read messages, so a second press or Excel's end can come inside an opening.
+        private static bool _opening;
+        private static bool _ended;
 
         /// <summary>
         /// Opens the window, or brings the open one to the front. Gives null when it is open, and else why it is not, in words
@@ -49,6 +52,20 @@ namespace mbiXaddin.PlatformBridge
                 return null;
             }
 
+            if (_opening || _ended) return null;
+            _opening = true;
+            try
+            {
+                return OpenNew(tables, services, workbook, excel, api);
+            }
+            finally
+            {
+                _opening = false;
+            }
+        }
+
+        private static string OpenNew(ExcelTableStore tables, ShellHostServices services, WorkbookRef workbook, IntPtr excel, NativeShellWindowApi api)
+        {
             // Before anything else of WebView2: Excel does not look for its loader in the add-in's folder.
             WebRuntime.UseLoader(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "runtimes",
                                               IntPtr.Size == 8 ? "win-x64" : "win-x86", "native"));
@@ -71,6 +88,13 @@ namespace mbiXaddin.PlatformBridge
                 throw;
             }
 
+            // Closed already, while it opened: nobody would hear of its end.
+            if (_window.IsDisposed)
+            {
+                Ended();
+                return null;
+            }
+
             _clicks = new ClicksOnExcel(log);
             // After the page's own handler, so the browser has ended before its engine lets the folder go.
             _window.Disposed += (s, e) => ModuleGuard.Run(log, "Ending the web window", () =>
@@ -80,13 +104,24 @@ namespace mbiXaddin.PlatformBridge
                 if (api.IsWindow(excel) && IsIconic(excel)) api.Restore(excel);
                 if (api.IsWindow(excel)) api.Activate(excel);
             });
+            // Excel began to close while the window opened.
+            if (_ended)
+            {
+                _window.Close();
+                return null;
+            }
+
             // After the web window is shown, because it opens on the screen of the window in front.
             if (api.IsWindow(excel)) ShowWindow(excel, SW_MINIMIZE);
             return null;
         }
 
         /// <summary>Closes the window as Excel ends; nothing when it is not open.</summary>
-        public static void Close() => _window?.Close();
+        public static void Close()
+        {
+            _ended = true;
+            _window?.Close();
+        }
 
         private static void Ended()
         {
@@ -102,17 +137,18 @@ namespace mbiXaddin.PlatformBridge
         {
             problem = null;
             Dictionary<TableSchema, ReadResult> reads = RebarXTables.All.ToDictionary(schema => schema, schema => store.Read(schema));
-            if (!reads.Values.Any(read => read.Found))
+            // A table that is there and cannot be read, or Excel busy, comes before "there are none".
+            string refused = Reasons(reads, missing: false);
+            if (refused == null && !reads.Values.Any(read => read.Found))
             {
-                problem = "This workbook has no RebarX tables. Open RebarX in it once, or open a workbook that has them.";
+                problem = "This workbook has no RebarX tables. In RebarX's own window press Choose element, then Pile, or open a workbook that has them.";
                 return null;
             }
 
-            RebarXSheets sheets = RebarXSheets.Of(RebarXRead.Of(reads, hasher), log);
+            RebarXSheets sheets = refused != null ? null : RebarXSheets.Of(RebarXRead.Of(reads, hasher), log);
             if (sheets == null)
             {
-                problem = "RebarX's tables cannot be read:\n" + string.Join("\n", reads.Where(read => !read.Value.Found)
-                    .Select(read => read.Key.DefaultName + ": " + (read.Value.Detail ?? read.Value.Outcome.ToString())));
+                problem = "RebarX's tables cannot be read:\n" + (refused ?? Reasons(reads, missing: true));
                 return null;
             }
 
@@ -146,6 +182,10 @@ namespace mbiXaddin.PlatformBridge
             // Held here for as long as the hook is: Windows keeps no reference to it.
             private readonly MouseProc _proc;
             private IntPtr _hook;
+            private bool _over;
+
+            // Hooks that Windows would not take away: their delegates stay here, or a later click would call collected code.
+            private static readonly List<ClicksOnExcel> Kept = new List<ClicksOnExcel>();
 
             public ClicksOnExcel(IModuleLog log)
             {
@@ -157,13 +197,19 @@ namespace mbiXaddin.PlatformBridge
 
             public void Dispose()
             {
-                if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
+                _over = true;
+                if (_hook != IntPtr.Zero && !UnhookWindowsHookEx(_hook))
+                {
+                    _log.Warning("The watch on clicks could not be taken away; it does nothing from now on.");
+                    Kept.Add(this);
+                }
+
                 _hook = IntPtr.Zero;
             }
 
             private IntPtr OnMouse(int code, IntPtr message, IntPtr data)
             {
-                if (code == 0 && Array.IndexOf(Down, (int)message) >= 0)
+                if (code == 0 && !_over && Array.IndexOf(Down, (int)message) >= 0)
                     ModuleGuard.Run(_log, "Giving Excel the keyboard", () => Give(Marshal.ReadIntPtr(data, 8))); // MOUSEHOOKSTRUCT.hwnd
                 return CallNextHookEx(IntPtr.Zero, code, message, data);
             }
@@ -220,6 +266,16 @@ namespace mbiXaddin.PlatformBridge
 
             [DllImport("user32.dll", CharSet = CharSet.Unicode)]
             private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string title);
+        }
+
+        // Why tables were not read, a line each: those that are missing, or those that are there and were refused. Null for none.
+        private static string Reasons(Dictionary<TableSchema, ReadResult> reads, bool missing)
+        {
+            string[] lines = reads.Where(read => !read.Value.Found && (read.Value.Outcome == WriteOutcome.Missing) == missing)
+                .Select(read => read.Key.DefaultName + ": " + (read.Value.Outcome == WriteOutcome.Busy
+                    ? "Excel is busy. Finish the cell you are typing in, then press Web window again."
+                    : read.Value.Detail ?? read.Value.Outcome.ToString())).ToArray();
+            return lines.Length == 0 ? null : string.Join("\n", lines);
         }
 
         private const int SW_MINIMIZE = 6;
