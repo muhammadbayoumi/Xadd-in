@@ -96,7 +96,7 @@ A pile keeps the type it names after the join, so renaming a type never counts a
 - **Keep P1**, **Keep both** and **Keep all** end the question and change nothing.
 - **The question belongs to P1 and is kept until it is answered**, with P1's rows as Excel last had them, since the remembered versions move forward at the next read. The recovery copy holds it too. Each join brings its names up to date: a new row that Excel renames again or deletes leaves the question, and the row that is new in its place enters it. With no new row left, it shows the words of the second line. It ends only with an answer or when P1 is deleted. The banner's × answers nothing: it hides the banner until the next hand-over or save. Several questions are asked one at a time.
 
-**Saving with the question open** asks nothing. It writes both types as they stand, with no value changed or invented. The totals can then be wrong with no other warning: with a pile count of 4 typed for both types, case 01 counts 5,557 kg where 2,800 is right ([measured](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085464147)). **Open for the owner:** whether this notice comes back when the file is opened again (section 9, question 6).
+**Saving with the question open** asks nothing. It writes both types as they stand, with no value changed or invented. The totals can then be wrong with no other warning: with a pile count of 4 typed for both types, case 01 counts 5,557 kg where 2,800 is right ([measured](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085464147)). **Open for the owner:** whether this notice comes back when the file is opened again (section 9, question 7).
 
 Which columns name a row of another table is the product's list, never a guess from a column's name. RebarX's is short: Type in the three zone tables and in Piles names a pile type, and Cap in Piles names a pile cap. Type in References is a document's type, so no rename touches it. The same rule holds for every table with a key.
 
@@ -417,10 +417,10 @@ Every picture is RebarX's shipped window from the gallery, in Clay light and dar
 | The start page: active words, one main button | `empty-states.mdx:21-27`; the shipped `EmptyState` | S |
 | The ellipsis on commands that ask for more | [Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/ctrl-command-buttons) | T |
 | Banners | The shipped `PageBanner` (#903) | M |
-| **Keep both** and **P9 is P1 renamed** in a banner | The shipped banner and its buttons. The question is new, after the owner approved the screens. | D, on a shipped part |
+| **Keep both** and **P9 is P1 renamed** in a banner | The shipped banner and its buttons. Approved by the owner on its own ([-8085993698](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8085993698)). | D, on a shipped part |
 | Save, Don't save, Cancel | The shipped `AlertCard` with a second answer (#995). Supabase's own dialog has two answers, because a form there has no file to save (`modality.mdx:78-99`). The two extra words are Windows' ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-confirm)); their order is `AlertCard`'s. | M |
 
-The owner approved the **D** rows with the screens (section 9), except the banner of picture 23, which was drawn after that.
+The owner approved the **D** rows with the screens (section 9), and the banner of picture 23 on its own, since it was drawn after them.
 
 | State | Picture |
 |---|---|
@@ -479,7 +479,7 @@ Run on 2026-12-25 with the files in [study/](study).
 
 ## 9. The owner's answers, 2026-12-26
 
-Asked one at a time: 1 to 4 with the drawn page, 5 by the coordinator, and 6 from the discussion on #1955. The words are on #1956.
+Asked one at a time: 1 to 4 with the drawn page, 5 by the coordinator, 6 with its own picture, and 7 from the discussion on #1955. The words are on #1956.
 
 | Question | Answer |
 |---|---|
@@ -488,7 +488,8 @@ Asked one at a time: 1 to 4 with the drawn page, 5 by the coordinator, and 6 fro
 | 3. The screens, with the new uses and places marked **D** in section 7 | Approved ([-8084922794](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084922794)). |
 | 4. When the build starts | After the web-window test's result and the owner's choice of window ([-8084942630](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084942630)). |
 | 5. Two of our products in one file | Never. Each has its own workbook, a new project always makes a new one, and nothing looks for the other's tables (4.10). |
-| 6. A question about a renamed type that is still open: does it come back when the file is opened again? | **Open.** It was put to the owner from the discussion on #1955. |
+| 6. A type renamed in Excel that was changed in the window (picture 23) | Both stay, and the window asks with two buttons ([-8085993698](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8085993698)). |
+| 7. A question about a renamed type that is still open: does it come back when the file is opened again? | **Open.** It was put to the owner from the discussion on #1955. |
 
 ## 10. The build, in order
 
