@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/looks/menu.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/menu.css">
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; font: 14px/20px "Segoe UI", sans-serif; }
+  .button { position: absolute; transition: none !important; }
+  .menu { animation: none !important; }
+  #clip { position: absolute; left: 300px; top: 300px; width: 60px; height: 40px; overflow: hidden; }
+  #scroller { position: absolute; left: 500px; top: 400px; width: 50px; height: 50px; overflow: auto; }
+  #cell { position: absolute; left: 30px; top: 300px; width: 260px; height: 34px; }
+</style>
+<body>
+<button class="button" id="account" style="left: 100px; top: 20px">Account</button>
+<button class="button" id="other" style="left: 400px; top: 20px">Other</button>
+<div id="clip"><button class="button" id="clipped" style="left: 0; top: 0">Row</button></div>
+<div id="scroller"><p style="height: 400px"></p></div>
+<input id="cell">
+
+<div class="menu" id="menu" role="menu" aria-label="Account" aria-describedby="who">
+  <div class="menu-words" id="who">Sample user</div>
+  <button role="menuitem" tabindex="-1" id="off" aria-disabled="true" aria-description="Not yet."><svg viewBox="0 0 24 24"></svg><span>Pin</span></button>
+  <button role="menuitem" tabindex="-1" id="settings"><svg viewBox="0 0 24 24"></svg><span>Settings</span><kbd aria-hidden="true">Ctrl+,</kbd></button>
+  <button role="menuitemradio" tabindex="-1" id="checked" aria-checked="true"><svg viewBox="0 0 24 24"></svg><span>Language</span></button>
+  <button role="menuitemradio" tabindex="-1" id="unchecked" aria-checked="false"><svg viewBox="0 0 24 24"></svg><span>Help</span></button>
+  <hr id="line">
+  <button role="menuitem" tabindex="-1" id="send"><span>Send feedback</span></button>
+  <button role="menuitem" tabindex="-1" id="danger" data-kind="danger"><span>Log out</span></button>
+</div>
+<div class="menu" id="plain" role="menu" aria-label="Export">
+  <button role="menuitem" tabindex="-1" id="pdf"><span>Export PDF</span></button>
+  <button role="menuitem" tabindex="-1" id="cad"><span>Export CAD</span></button>
+</div>
+<div class="menu" id="long" role="menu" aria-label="Long"></div>
+</body>
+</html>
