@@ -15,9 +15,7 @@ namespace mbi.window.web
         public JsonText Add(string name, string value)
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
-            WriteName(name);
-            WriteString(value);
-            return this;
+            return AddLiteral(name, Quoted(value));
         }
 
         /// <summary>Adds a flag and returns this object.</summary>
@@ -33,8 +31,27 @@ namespace mbi.window.web
             return AddLiteral(name, value.ToString());
         }
 
+        /// <summary>Adds a field with no value and returns this object.</summary>
+        public JsonText AddNull(string name) => AddLiteral(name, "null");
+
+        /// <summary>Adds a list of the current contents of other objects and returns this object.</summary>
+        public JsonText Add(string name, IEnumerable<JsonText> values) => AddList(name, values, value => value.ToString());
+
+        /// <summary>Adds a list of texts and returns this object.</summary>
+        public JsonText Add(string name, IEnumerable<string> values) => AddList(name, values, Quoted);
+
         /// <summary>The complete JSON object, including the braces.</summary>
         public override string ToString() => "{" + _fields.ToString() + "}";
+
+        // The list is written out before its name is, so a list that is refused leaves the object as it was.
+        private JsonText AddList<T>(string name, IEnumerable<T> values, Func<T, string> write) where T : class
+        {
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            var written = new List<string>();
+            foreach (T value in values)
+                written.Add(value == null ? throw new ArgumentException("A list holds no null.", nameof(values)) : write(value));
+            return AddLiteral(name, "[" + string.Join(",", written) + "]");
+        }
 
         private JsonText AddLiteral(string name, string literal)
         {
@@ -50,26 +67,25 @@ namespace mbi.window.web
                 throw new ArgumentException("The object already has a field named \"" + name + "\".", nameof(name));
 
             if (_names.Count > 1) _fields.Append(',');
-            WriteString(name);
-            _fields.Append(':');
+            _fields.Append(Quoted(name)).Append(':');
         }
 
-        private void WriteString(string text)
+        private static string Quoted(string text)
         {
-            _fields.Append('"');
+            var written = new StringBuilder(text.Length + 2).Append('"');
             for (int i = 0; i < text.Length; i++)
             {
                 char c = text[i];
                 if (c == '"' || c == '\\')
-                    _fields.Append('\\').Append(c);
+                    written.Append('\\').Append(c);
                 else if (char.IsSurrogatePair(text, i))
-                    _fields.Append(c).Append(text[++i]);
+                    written.Append(c).Append(text[++i]);
                 else if (c < ' ' || char.IsSurrogate(c))
-                    _fields.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                    written.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
                 else
-                    _fields.Append(c);
+                    written.Append(c);
             }
-            _fields.Append('"');
+            return written.Append('"').ToString();
         }
     }
 }

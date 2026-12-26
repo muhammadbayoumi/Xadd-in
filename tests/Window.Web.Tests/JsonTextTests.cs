@@ -67,6 +67,25 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Nothing_and_lists_are_written()
+        {
+            var text = new JsonText().AddNull("a").Add("b", new[] { "x\"", "y" }).Add("c", new JsonText[0])
+                .Add("d", new[] { new JsonText().Add("e", 1), new JsonText() });
+            Assert.Equal("{\"a\":null,\"b\":[\"x\\\"\",\"y\"],\"c\":[],\"d\":[{\"e\":1},{}]}", text.ToString());
+        }
+
+        [Fact]
+        public void A_refused_list_leaves_the_object_as_it_was()
+        {
+            var text = new JsonText().Add("a", 1);
+            Assert.Throws<ArgumentNullException>(() => text.Add("b", (string[])null));
+            Assert.Throws<ArgumentNullException>(() => text.Add("b", (JsonText[])null));
+            Assert.Equal(typeof(ArgumentException), Assert.ThrowsAny<ArgumentException>(() => text.Add("b", new[] { "x", null })).GetType());
+            Assert.Equal(typeof(ArgumentException), Assert.ThrowsAny<ArgumentException>(() => text.Add("b", new[] { new JsonText(), null })).GetType());
+            Assert.Equal("{\"a\":1,\"b\":2}", text.Add("b", 2).ToString());
+        }
+
+        [Fact]
         public void A_name_is_used_once_and_nothing_is_null()
         {
             var text = new JsonText().Add("a", 1);
