@@ -359,6 +359,24 @@ namespace Platform.Tests.Editing
             Assert.Equal(new[] { N(90), None, None, N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
         }
 
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        public void A_waiting_edit_of_a_row_whose_name_another_row_took_meanwhile_follows_its_own_contents(bool signal, bool delete)
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(N(5), "b", None), Of(N(6), "c", None));
+            RowRef b = Named(rig, "b");
+            if (delete) rig.Script.DeletesBusy = 1; else rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25))).Status);
+            InsertAbove(rig, N(5));
+            if (signal) rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.RetryPending();
+            string after = Lengths(rig);
+            Assert.Equal(delete ? "z:90 new: c:" : "z:90 new: b:25 c:", after);
+        }
+
         [Fact]
         public void A_set_is_written_at_once_and_shown()
         {

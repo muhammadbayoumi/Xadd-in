@@ -34,12 +34,12 @@ namespace mbi.platform.editing
 
         /// <summary>
         /// Where a row of <paramref name="before"/> stands in <paramref name="now"/>, by all it holds; of rows that hold the same,
-        /// by its turn among them. The row as given where its own key finds it; null where no row holds the same. A cell changed in
+        /// by its turn among them. The row as given where its own key finds it, in both; null where no row holds the same. A cell changed in
         /// the row cannot be told from another row in its place, and no row at all is better than another one.
         /// </summary>
         private static RowRef MovedTo(TableSnapshot before, TableSnapshot now, RowRef row)
         {
-            if (row.Key.Length > 0 && !Shared(before, row.Key)) return row;
+            if (row.Key.Length > 0 && !Shared(before, row.Key) && !Shared(now, row.Key)) return row;
             RowSnapshot held;
             // A fully blank row is in no read: a row that stands there now is another one.
             if (!At(before, row, out held)) return At(now, row, out held) ? null : row;

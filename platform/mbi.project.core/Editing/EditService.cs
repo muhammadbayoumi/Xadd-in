@@ -637,9 +637,10 @@ namespace mbi.platform.editing
                 ReadResult read = ReadAgain(schema, ChangeOrigin.Reload);
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
-            else if (KnownByPlace(work, tableId))
+            else if (work.Last != null || KnownByPlace(work, tableId))
             {
-                // No signal tells for certain that no row moved, and the store proves such a row by its key and the cell set alone.
+                // No signal tells for certain that no row moved, and the store proves such a row by its key and the cell set alone. An edit
+                // that waited is read for too: another row may have taken its row's key meanwhile.
                 ReadResult read = ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
