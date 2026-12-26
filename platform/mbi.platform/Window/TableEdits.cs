@@ -257,7 +257,7 @@ namespace mbi.platform.window
             step.Inserts.Add(row);
             _begun.Add(row);
             _sent[row] = values;
-            row.SentKey = TableReading.KeyOf(_editor.Schema, values);
+            row.Sent = values;
             _placed.Add(new Sent { Row = row, Values = values, Position = position });
         }
 
@@ -290,7 +290,7 @@ namespace mbi.platform.window
             }
             _typed.Remove(row);
             foreach (TableStep later in _later) later.Cells.RemoveAll(cell => cell.Row == row);
-            row.SentKey = null;
+            row.Sent = null;
             _sent.Remove(row);
             _placed.RemoveAll(sent => sent.Row == row);
         }
@@ -376,7 +376,7 @@ namespace mbi.platform.window
             HashSet<string> typed;
             _typed.TryGetValue(row, out typed);
             _typed.Remove(row);
-            row.SentKey = null;
+            row.Sent = null;
             bool delete = _deleteOnEnd.Remove(row);
             if (at == null)
             {
@@ -405,6 +405,8 @@ namespace mbi.platform.window
             }
             if (delete)
             {
+                // What was typed in it goes with it: should Excel refuse the delete, the row shows what Excel holds.
+                foreach (string header in typed ?? Enumerable.Empty<string>()) _editor.EndPending(row, header);
                 deletes.Add(row);
                 return;
             }
@@ -448,6 +450,11 @@ namespace mbi.platform.window
         {
             if (_detached || _view.IsDisposed) return;
             _later.Add(step);
+            PostLater();
+        }
+
+        private void PostLater()
+        {
             if (_laterPosted) return;
             _laterPosted = true;
             if (_view.IsHandleCreated) _view.BeginInvoke((MethodInvoker)SendLater);
@@ -468,28 +475,42 @@ namespace mbi.platform.window
         {
             _laterPosted = false;
             if (_detached || _view.IsDisposed) return;
-            List<TableStep> steps = _later.ToList();
-            _later.Clear();
-            foreach (TableStep kept in steps)
+            try
             {
-                var step = new TableStep(kept.Batch.Description);
-                foreach (CellEdit cell in kept.Cells)
+                for (int left = _later.Count; left > 0; left--)
                 {
-                    if (cell.Row[cell.Header] != cell.After)
-                    {
-                        _editor.EndPending(cell.Row, cell.Header);
-                        continue;
-                    }
-                    _steps.Set(step, cell);
+                    TableStep kept = _later[0];
+                    _later.RemoveAt(0);
+                    SendKept(kept);
                 }
-                foreach (TableEditorRow row in kept.Deletes)
-                {
-                    step.Batch.DeleteRow(_tableId, TableSteps.RefOf(row));
-                    step.Deletes.Add(row);
-                }
-                SetAfterDelete(step);
-                _steps.Send(step);
             }
+            finally
+            {
+                // The store threw on one: the others still go.
+                if (_later.Count > 0) PostLater();
+            }
+        }
+
+        private void SendKept(TableStep kept)
+        {
+            var step = new TableStep(kept.Batch.Description);
+            foreach (CellEdit cell in kept.Cells)
+            {
+                if (cell.Row[cell.Header] != cell.After)
+                {
+                    // Not where that edit still waits: the wait is its own.
+                    if (!_steps.Holds(cell.Row, cell.Header)) _editor.EndPending(cell.Row, cell.Header);
+                    continue;
+                }
+                _steps.Set(step, cell);
+            }
+            foreach (TableEditorRow row in kept.Deletes)
+            {
+                step.Batch.DeleteRow(_tableId, TableSteps.RefOf(row));
+                step.Deletes.Add(row);
+            }
+            SetAfterDelete(step);
+            _steps.Send(step);
         }
 
         // ---------------------------------------------------------------------------------------------------------------

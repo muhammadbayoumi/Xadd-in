@@ -173,6 +173,9 @@ namespace mbi.window.pages
             _owner.StepAnswered(ticket, step, words);
         }
 
+        /// <summary>Whether a step that the service still holds sets the cell.</summary>
+        public bool Holds(TableEditorRow row, string header) => TakenOver()[row].Contains(header, TableHeaders.Comparer);
+
         /// <summary>
         /// The cells, by row, that a step the service still holds sets: a waiting one, or the one being submitted, answered after
         /// the tickets the service ends meanwhile. A step the service dropped holds none: the store threw on it, or a newer step

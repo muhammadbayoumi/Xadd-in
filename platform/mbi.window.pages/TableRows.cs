@@ -38,7 +38,7 @@ namespace mbi.platform.window
 
             List<TableEditorRow> were = held.Where(r => !r.IsNew).ToList();
             ILookup<string, TableEditorRow> byKey = were.Where(r => r.Key.Length > 0).ToLookup(r => r.Key, TableReading.KeyComparer);
-            ILookup<string, TableEditorRow> added = held.Where(r => r.IsNew).ToLookup(r => r.SentKey ?? TableReading.KeyOf(schema, r.Values), TableReading.KeyComparer);
+            ILookup<string, TableEditorRow> added = held.Where(r => r.IsNew).ToLookup(r => TableReading.KeyOf(schema, r.Sent ?? r.Values), TableReading.KeyComparer);
             ILookup<string, int> now = Enumerable.Range(0, match.Length).Where(i => KeyOf(read, i).Length > 0).ToLookup(i => KeyOf(read, i), TableReading.KeyComparer);
             // A key another row has too, before or now, does not tell the row.
             bool ByPlace(TableEditorRow row) => row.Key.Length == 0 || byKey[row.Key].Count() > 1 || now[row.Key].Count() > 1;
@@ -57,8 +57,11 @@ namespace mbi.platform.window
                 // Of several rows of its name, the one that holds its values; another is no row of the window's.
                 TableEditorRow row = named.First();
                 List<int> free = now[named.Key].Where(i => match[i] == null).ToList();
-                foreach (int i in free.Where(i => free.Count == 1 || schema.Columns.All(c => read.Rows[i][c.Header] == row[c.Header])).Take(1)) Take(i, row);
+                foreach (int i in free.Where(i => free.Count == 1 || HoldsAsSent(schema, read.Rows[i], row)).Take(1)) Take(i, row);
             }
+            // One sent without a name is the row without one that holds what was sent.
+            foreach (TableEditorRow row in added[string.Empty].Where(r => r.Sent != null))
+                foreach (int i in Enumerable.Range(0, match.Length).Where(i => match[i] == null && KeyOf(read, i).Length == 0 && HoldsAsSent(schema, read.Rows[i], row)).Take(1)) Take(i, row);
 
             Dictionary<int, int> at = Enumerable.Range(0, match.Length).ToDictionary(i => read.Rows[i].SheetRow);
             // None holds it, and no row came or went: it was changed where it stands. Not so where the columns are others: then no
@@ -117,6 +120,12 @@ namespace mbi.platform.window
         }
 
         private static string KeyOf(TableSnapshot read, int i) => read.Rows[i].Key ?? string.Empty;
+
+        private static bool HoldsAsSent(TableSchema schema, RowSnapshot now, TableEditorRow added)
+        {
+            IReadOnlyDictionary<string, CellValue> values = added.Sent ?? added.Values;
+            return schema.Columns.All(c => now[c.Header] == (values.TryGetValue(TableHeaders.Normalize(c.Header), out CellValue value) ? value : CellValue.Empty));
+        }
 
         private static bool SameColumns(TableSnapshot read, TableEditorRow row) =>
             row.ReadHeaders == null || row.ReadHeaders.SequenceEqual(read.Headers, TableHeaders.Comparer);

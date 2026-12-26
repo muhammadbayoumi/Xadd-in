@@ -901,11 +901,14 @@ namespace Platform.Tests.Window
                 rig.Type(2, "Length", "30");
                 rig.Gate.FailInserts = WriteOutcome.Busy;
                 Application.DoEvents();
-                List<EditTicket> ended = rig.Ended();
-                PasteEnds(rig);
+                rig.Gate.FailInserts = null;
+                Assert.Equal(0, rig.Edits.RetryPending());
+                int calls = rig.Store.Calls;
+                Application.DoEvents();
+                Application.DoEvents();
+                Assert.Equal(calls, rig.Store.Calls);
                 Assert.Equal(N(30), StoredLength(rig));
                 Assert.NotEqual("Waiting for Excel", Tip(rig, row, "Length"));
-                Assert.Single(ended);
                 // The last step is still the paste.
                 Assert.Equal("Paste", rig.Edits.UndoDescription);
             }, fill: EndThenTop);
@@ -926,6 +929,105 @@ namespace Platform.Tests.Window
                 Assert.DoesNotContain(rig.Stored.Rows, r => r.Key == "C-05");
                 Assert.DoesNotContain(row, rig.Editor.EditorRows);
                 Assert.Empty(rig.Edits.Pending);
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void PastedRowTypedInAndDeletedBeforeItsRead_WaitsNoMoreWhenTheDeleteIsRefused()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                Assert.True(rig.Editor.PrepareMenu(2));
+                rig.Editor.RowMenu.Items[0].PerformClick();
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                rig.Gate.FailInserts = null;
+                Assert.Equal(0, rig.Edits.RetryPending());
+                rig.Store.FailNext(WriteOutcome.Conflict);
+                Application.DoEvents();
+                Application.DoEvents();
+                Assert.Contains(row, rig.Editor.EditorRows);
+                Assert.Equal(N(30), StoredLength(rig));
+                Assert.Equal(N(30), row["Length"]);
+                Assert.NotEqual("Waiting for Excel", Tip(rig, row, "Length"));
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void ValueTypedAgainBeforeTheKeptOneGoes_KeepsItsOwnWait()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                rig.Gate.FailInserts = null;
+                Assert.Equal(0, rig.Edits.RetryPending());
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.Type(rig.IndexOf(row), "Length", "7");
+                Application.DoEvents();
+                Assert.Equal(N(7), row["Length"]);
+                Assert.Equal("Waiting for Excel", Tip(rig, row, "Length"));
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Assert.Equal(N(7), StoredLength(rig));
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void TwoKeptValues_TheStoreThrowsOnTheFirst_TheSecondStillGoes()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.View.AddRow();
+                rig.Type(3, "Pile", "C-02");
+                rig.Type(2, "Length", "5");
+                rig.Type(3, "Length", "6");
+                Assert.Equal(0, rig.Edits.RetryPending());
+                rig.Gate.ThrowNext = true;
+                var thrown = 0;
+                System.Threading.ThreadExceptionEventHandler count = (s, e) => thrown++;
+                Application.ThreadException += count;
+                try
+                {
+                    Application.DoEvents();
+                    Application.DoEvents();
+                }
+                finally
+                {
+                    Application.ThreadException -= count;
+                }
+                Assert.Equal(1, thrown);
+                Assert.True(rig.Stored.Rows[2]["Length"].IsBlank);
+                Assert.Equal(N(6), rig.Stored.Rows[3]["Length"]);
+                Assert.NotEqual("Waiting for Excel", rig.Editor.Rows[2].Cells["Length"].ToolTipText);
+                Assert.NotEqual("Waiting for Excel", rig.Editor.Rows[3].Cells["Length"].ToolTipText);
+            });
+        }
+
+        [Fact]
+        public void PastedRowWithoutAName_NamedBeforeItsRead_StandsOnce()
+        {
+            With(rig =>
+            {
+                rig.Gate.InsertsBeforeFail = 1;
+                rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+                Assert.True(rig.Editor.PasteText("A-02\t14\r\n\t30\r\nC-06\t31\r\n"));
+                Assert.Single(rig.Edits.Pending);
+                TableEditorRow row = rig.Editor.EditorRows[2];
+                rig.Type(2, "Pile", "C-09");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                Assert.Equal(4, rig.Editor.EditorRows.Count);
+                Assert.Same(row, rig.Editor.EditorRows[2]);
+                PasteEnds(rig);
+                Assert.Equal(new[] { "C-06", "A-01", "A-02", "C-09" }, rig.Stored.Rows.Select(r => r.Key));
             }, fill: EndThenTop);
         }
 
