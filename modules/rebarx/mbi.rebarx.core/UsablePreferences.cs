@@ -58,6 +58,7 @@ namespace mbi.rebarx.core
             used.RingDistribution = read.Option(PileTables.RingDistribution, typed.RingDistribution, RingDistribution.FromTopWithBottomRing);
             used.SpiralEndTurns = read.Option(PileTables.SpiralEndTurns, typed.SpiralEndTurns, SpiralEndTurns.OneAndAHalf);
             used.SpiralAtCageJoint = read.Option(PileTables.SpiralAtCageJoint, typed.SpiralAtCageJoint, SpiralAtCageJoint.Lap);
+            used.FullStockBars = read.Option(PileTables.FullStockBars, typed.FullStockBars, FullStockBars.FromTop);
             used.KeyPlanPiles = read.Option(PileTables.KeyPlanPiles, typed.KeyPlanPiles, KeyPlanPiles.Type);
             // Read only when the bars that stop run a typed length: a blank one then runs none, as does one refused.
             bool runs = used.BarsPastZoneChange == BarsPastZoneChange.TypedLength;
