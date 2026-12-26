@@ -190,6 +190,20 @@ namespace Platform.Tests.Window
             });
         }
 
+        // 0.1 + 0.2 has more digits than a cell opens with: typed back as 0,3 it is the value held, and no edit.
+        [Fact]
+        public void A_number_of_more_digits_than_it_opens_with_typed_back_sends_nothing()
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Length", N(0.1 + 0.2)));
+                editor.Type(0, "Length", "0,3");
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(0.1 + 0.2), editor.Rows[0].Cells["Length"].Value);
+            });
+        }
+
         // One pile whose cell of one column holds the value given.
         private static TableSnapshot Holding(string column, CellValue value) =>
             Read(Piles, Piles.Columns.Select(c => c.Header == column ? value : c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(1) : CellValue.Empty).ToArray());

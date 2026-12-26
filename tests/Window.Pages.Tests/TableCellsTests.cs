@@ -56,6 +56,10 @@ namespace Window.Pages.Tests
             new object[] { Fixed, 0.00001, "0.000", "1E-05" },
             new object[] { Fixed, -0.0004, "0.000", "-0.0004" },
             new object[] { Fixed, -0.4, "-0.400", "-0.4" },
+            new object[] { Plain, -1.0, "-1", "-1" },
+            new object[] { Plain, -9.0, "-9", "-9" },
+            // Fifteen digits, all that Excel keeps of a typed number.
+            new object[] { Plain, 123456789.012345, "123456789.012345", "123456789.012345" },
             new object[] { Plain, 0.1 + 0.2, "0.3", "0.3" },
             new object[] { Plain, 1e-12, "0", "1E-12" },
             new object[] { Plain, 1e20, "100000000000000000000", "1E+20" },
@@ -136,6 +140,22 @@ namespace Window.Pages.Tests
                 Assert.Equal(T("sixteen"), cells.Typed("sixteen", Fixed, T("sixteen")));
                 Assert.Equal(T("12"), cells.Typed("12", Name, T("12")));
             }
+        }
+
+        [Fact]
+        public void A_name_of_digits_typed_in_a_text_column_stays_the_text()
+        {
+            foreach (TableCells cells in Both())
+            {
+                Assert.Equal(T("007"), cells.Typed("007", Name, CellValue.Empty));
+                Assert.Equal(N(7), cells.Typed("007", Plain, CellValue.Empty));
+            }
+        }
+
+        [Fact]
+        public void A_worked_out_columns_number_takes_its_own_format()
+        {
+            foreach (TableCells cells in Both()) Assert.Equal("12.3", cells.Shown(Worked, N(12.345)));
         }
 
         [Fact]
