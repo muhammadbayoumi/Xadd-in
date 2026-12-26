@@ -90,6 +90,7 @@ namespace mbi.rebarx.ui
 
         // Recorded by Compose for this read only, once per mark even after repeated previews.
         internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
+        internal HashSet<string> DetailsLeftOut { get; } = new HashSet<string>(PileMarks.Comparer);
 
         // The type to show first, the Drawing tab's choice: the first PileDrawings.Draw draws, by its own rule, that has a cage,
         // or else the first.
@@ -146,7 +147,11 @@ namespace mbi.rebarx.ui
                 Sheet sheet = RebarXSheet2.Of(type, Title, notes, Parties, Revisions, References,
                                               Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version);
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
-                if (leftOut != null) _log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
+                if (leftOut != null)
+                {
+                    DetailsLeftOut.Add(type.Mark);
+                    _log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
+                }
                 string smaller = RebarXSheet2.ScaleWarning(type, sheet);
                 if (smaller != null)
                 {
