@@ -118,6 +118,12 @@ namespace Platform.Tests.Editing
         public void Each_error_code_has_its_name(int code, string name)
         {
             Assert.Equal(name, ExcelErrors.NameOf(code));
+
+            // And back, for those Excel has a name for.
+            int back;
+            bool known = !name.StartsWith("#ERROR(", StringComparison.Ordinal);
+            Assert.Equal(known, ExcelErrors.TryCodeOf(name.ToLowerInvariant(), out back));
+            Assert.Equal(known ? code : 0, back);
         }
     }
 }

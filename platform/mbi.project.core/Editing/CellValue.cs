@@ -177,5 +177,17 @@ namespace mbi.platform.editing
                 default: return "#ERROR(" + errorCode.ToString(CultureInfo.InvariantCulture) + ")";
             }
         }
+
+        /// <summary>The code of an error by the name Excel shows and a file holds, such as "#DIV/0!"; false for a name it does not know.</summary>
+        public static bool TryCodeOf(string name, out int errorCode)
+        {
+            foreach (int code in new[] { 2000, 2007, 2015, 2023, 2029, 2036, 2042, 2043, 2045, 2046, 2047, 2048, 2049, 2050 })
+            {
+                errorCode = code;
+                if (string.Equals(NameOf(code), name, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            errorCode = 0;
+            return false;
+        }
     }
 }

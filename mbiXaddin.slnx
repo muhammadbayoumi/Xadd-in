@@ -8,6 +8,7 @@
   <Project Path="platform/mbi.cad/mbi.cad.csproj" />
   <Project Path="platform/mbi.drawing.core/mbi.drawing.core.csproj" />
   <Project Path="platform/mbi.project.core/mbi.project.core.csproj" />
+  <Project Path="platform/mbi.project.file/mbi.project.file.csproj" />
   <Project Path="platform/mbi.window.core/mbi.window.core.csproj" />
   <Project Path="platform/mbi.window.pages/mbi.window.pages.csproj" />
   <Project Path="tests/Core.Tests/Core.Tests.csproj" />
@@ -20,6 +21,7 @@
   <Project Path="tests/Network.Tests/Network.Tests.csproj" />
   <Project Path="tests/Platform.Tests/Platform.Tests.csproj" />
   <Project Path="tests/Project.Core.Tests/Project.Core.Tests.csproj" />
+  <Project Path="tests/Project.File.Tests/Project.File.Tests.csproj" />
   <Project Path="tests/RebarX.Core.Tests/RebarX.Core.Tests.csproj" />
   <Project Path="tests/RebarX.UI.Tests/RebarX.UI.Tests.csproj" />
   <Project Path="tests/StationX.Core.Tests/StationX.Core.Tests.csproj" />
