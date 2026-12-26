@@ -130,6 +130,13 @@ test('An open menu stays with its row, and goes with it', async () => {
   frame.projects[0].elements[0].pages[0].count = '9';
   page.say(structuredClone(frame));
   equal([menu() !== null, active() === save], [true, true]);
+  // A row over the current one comes and goes: the current one is the same.
+  second.menu[0].buttons.unshift({ ...second.menu[0].buttons[0], press: 70, label: 'Save as' });
+  page.say(structuredClone(frame));
+  second.menu[0].buttons.shift();
+  page.say(structuredClone(frame));
+  await drawn(page);
+  equal([active() === save, save.isConnected], [true, true]);
   frame.projects.pop();
   page.say(structuredClone(frame));
   await until(() => menu() === null);
