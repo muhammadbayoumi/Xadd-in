@@ -10,7 +10,7 @@
 | B: 1.3 on the short table | 1,020 | 1,360 | 187.8 | 1,455.5 | +87 and +973 kg |
 | C: the full equation, 1.3 in it | 624 | 832 | 181.9 | 1,387.4 | −56 and −662 kg |
 
-A covers the equation while the pitch is at least 4.1 bar diameters, and the cover to the bar's centre at least 2.1. Below that it would need checking.
+A covers the equation while the pitch is at least 4.02 bar diameters, and the cover to the bar's centre at least 2.01. Below that it would need checking.
 
 - **The artifact:** https://claude.ai/artifact/MTH8fazDxbB5zFYXfuz63Z
 - **The record:** #2136. The owner has not answered yet.
