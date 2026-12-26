@@ -10,7 +10,7 @@ namespace mbi.rebarx.pages
     /// <summary>
     /// The Piles page as data, for any window (#2067): the table's words, its two lists, and what a refused name says. Its columns,
     /// their formats and their checks are the schema's (<see cref="RebarXTables.Piles"/>). It has no worked-out column, no value
-    /// in a blank cell, and nothing that follows a deletion.
+    /// in a blank cell, and nothing that follows a deletion. Add starts a pile with the last one's values, but its name (#1719).
     /// </summary>
     internal static class PilesBody
     {
@@ -25,7 +25,8 @@ namespace mbi.rebarx.pages
                 .WithLists(Marks(PileTables.Type, read(RebarXTables.PileTypes), PileTables.Type, " is not a pile type in Pile types."),
                            Marks(PileTables.Cap, read(RebarXTables.PileCaps), PileTables.Cap, " is not a pile cap in Pile caps."))
                 .WithRefusalWords(KeyFaults.Refused)
-                .WithFaultsInFindings());
+                .WithFaultsInFindings()
+                .WithAddCopyingLast());
         }
 
         // A column that offers another table's names. A table not read offers none, which marks nothing.

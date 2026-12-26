@@ -31,6 +31,7 @@ namespace mbi.window.pages
             AfterDelete = from.AfterDelete;
             RefusalWords = from.RefusalWords;
             FaultsInFindings = from.FaultsInFindings;
+            AddCopiesLast = from.AddCopiesLast;
         }
 
         /// <summary>The table's columns.</summary>
@@ -74,6 +75,23 @@ namespace mbi.window.pages
 
         /// <summary>Whether a row's own faults come with the project's findings, so that a cell carries one note and not two.</summary>
         public bool FaultsInFindings { get; private set; }
+
+        /// <summary>Whether the Add button starts a row with the last one's values (<see cref="AddedRow"/>). The empty last line never does.</summary>
+        public bool AddCopiesLast { get; private set; }
+
+        /// <summary>
+        /// The values a row added by the Add button starts with, by header: all that the last one holds but its key, which the
+        /// user types, and an error, which is no value to copy. None where the part does not copy, or there is no last row.
+        /// </summary>
+        /// <param name="last">The last row shown that holds a value, or null for none.</param>
+        public IReadOnlyDictionary<string, CellValue> AddedRow(IReadOnlyDictionary<string, CellValue> last)
+        {
+            var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+            if (!AddCopiesLast || last == null) return values;
+            foreach (ColumnSpec column in Schema.Columns.Where(c => !Schema.KeyHeaders.Contains(c.Header, TableHeaders.Comparer)))
+                if (last.TryGetValue(column.Header, out CellValue value) && !value.IsBlank && value.Kind != CellKind.Error) values[column.Header] = value;
+            return values;
+        }
 
         /// <summary>The same part with words over the table.</summary>
         public TablePart WithCaption(string caption) => With(p => p.Caption = caption);
@@ -132,6 +150,9 @@ namespace mbi.window.pages
 
         /// <summary>The same part, leaving a row's own faults to the project's findings.</summary>
         public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
+
+        /// <summary>The same part, whose Add button starts a row with the last one's values but its key.</summary>
+        public TablePart WithAddCopyingLast() => With(p => p.AddCopiesLast = true);
 
         // Refused as the part is made, not once a window draws it; the header as the table names it.
         internal string Need(string header, string name)

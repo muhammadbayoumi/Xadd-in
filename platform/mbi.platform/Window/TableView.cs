@@ -700,14 +700,16 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277), before the «*»
-        /// row where there is one (<see cref="ShowNewRowLine"/>): blank, the window's until a value is sent for it
+        /// row where there is one (<see cref="ShowNewRowLine"/>): blank, or with the values <see cref="AddedRow"/> gives, the
+        /// window's until a value is typed in it, and with the values it holds then
         /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input, and the grid the control the keys
         /// go to. The empty state goes, as the table now holds a row.
         /// </summary>
         /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now.</exception>
         public void AddRow()
         {
-            TableEditorRow row = _editor.InsertRow(new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
+            IReadOnlyDictionary<string, CellValue> values = AddedRow?.Invoke(_editor.LastValues());
+            TableEditorRow row = _editor.InsertRow(values ?? new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
             DataGridViewRow gridRow = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Tag == row);
             DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)
                                               .OrderBy(c => c.DisplayIndex).FirstOrDefault();
@@ -722,6 +724,12 @@ namespace mbi.platform.window
             Parent?.PerformLayout();
             ScrollPageTo(_editor);
         }
+
+        /// <summary>
+        /// The values an added row (<see cref="AddRow"/>) starts with, from those of the last row shown that holds any, or from
+        /// null where none does (<see cref="mbi.window.pages.TablePart.AddedRow"/>). Null, the default, starts it blank.
+        /// </summary>
+        public Func<IReadOnlyDictionary<string, CellValue>, IReadOnlyDictionary<string, CellValue>> AddedRow { get; set; }
 
         // The cursor went from the table to another control of the window.
         private bool _cursorLeft;
