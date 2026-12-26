@@ -630,15 +630,16 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<Callout>();
 
             PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
-            var named = new HashSet<(string Mark, PileCage Cage)>();
+            var named = new HashSet<(string Mark, PileCage Cage, bool Ends)>();
             double lowest = MainBarBottom(type);
             foreach (var (bar, x, first) in drawn)
             {
                 var cage = Cage(bar);
-                if (!named.Add((bar.Mark, cage)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
+                // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
+                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
+                if (!named.Add((bar.Mark, cage, ends)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
                 string name = BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null);
-                bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
                                          ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
                                          clear.OnBar(bar.From, bar.To, x, lap: false),

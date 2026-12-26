@@ -205,6 +205,25 @@ namespace RebarX.UI.Tests
         }
 
         /// <summary>
+        /// Whole bars from the bottom, in one cage of 30 m whose zone runs 500 mm past it: the lower two pieces are both whole
+        /// 12 m bars, so they have one mark. The lower one still says where it ends, with its dot on it.
+        /// </summary>
+        [Fact]
+        public void The_lower_of_two_pieces_of_one_mark_says_where_it_ends()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage, fullStockBars: FullStockBars.FromBottom),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 30000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 30500, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -32.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+            Assert.Single(type.Cages);
+            Assert.Equal("P1-02 -1000 9500, P1-01 8000 20000, P1-01 18500 30500", string.Join(", ", type.Lines[0].Bars.Select(b => FormattableString.Invariant($"{b.Mark} {b.From} {b.To}"))));
+            var call = Assert.Single(Callouts(BundlePaper(type)), c => c.Lines.Any(l => l.Text == "BOTTOM \u221232.500"));
+            Assert.Equal("(01) \u00B7 12 H25", call.Lines[0].Text);
+            Assert.InRange(-1000 * call.Dot.Point.Y, 20000, 30500);
+        }
+
+        /// <summary>
         /// The second joint's lap runs from 19500 to 20900. Where the other 13 bars stop inside it, high or low, they still
         /// stand there and do not lap.
         /// </summary>
