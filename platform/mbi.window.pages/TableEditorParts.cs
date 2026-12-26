@@ -298,6 +298,21 @@ namespace mbi.platform.window
         /// <summary>The values, by header.</summary>
         public IReadOnlyDictionary<string, CellValue> Values => _values;
 
+        /// <summary>The row of the read it was last read from, or null for one no read held yet.</summary>
+        internal RowSnapshot Read { get; private set; }
+
+        /// <summary>The key of the values its insert was sent with, from then until the insert ends, or null: a read may hold it so.</summary>
+        internal string SentKey { get; set; }
+
+        /// <summary>The columns of that read.</summary>
+        internal IReadOnlyList<string> ReadHeaders { get; private set; }
+
+        internal void ReadFrom(RowSnapshot read, IReadOnlyList<string> headers)
+        {
+            Read = read;
+            ReadHeaders = headers;
+        }
+
         internal void Set(string header, CellValue value) => _values[TableHeaders.Normalize(header)] = value;
     }
 
