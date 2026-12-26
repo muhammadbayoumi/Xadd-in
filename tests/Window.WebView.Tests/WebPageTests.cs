@@ -548,6 +548,68 @@ namespace Window.WebView.Tests
             }
         }
 
+        // The X, Alt+F4 and the window's own menu.
+        private void CloseAsTheUser() => SendMessage(_window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+
+        [Fact]
+        public void The_users_close_waits_unseen_for_the_browsers_answer()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            PumpFor(300);
+            Assert.False(_window.IsDisposed);
+            Assert.Equal(0, _window.Opacity);
+            Assert.Equal(new[] { "open" }, _made[0].Did);
+
+            _made[0].Answered = true;
+            Pump(() => _window.IsDisposed);
+            Assert.Equal(new[] { "open", "dispose" }, _made[0].Did);
+        }
+
+        [Fact]
+        public void The_users_close_ends_a_browser_that_does_not_answer()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            for (int i = 0; i < 4 && !_window.IsDisposed; i++) Pump(() => _window.IsDisposed);
+            Assert.True(_window.IsDisposed);
+            Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
+        }
+
+        [Fact]
+        public void A_browser_that_ends_while_the_user_closes_is_not_replaced()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            _made[0].End(PageRepair.NewBrowser);
+            Pump();
+            Assert.True(_window.IsDisposed);
+            Assert.Single(_made);
+        }
+
+        [Fact]
+        public void A_browser_that_answers_and_a_programs_close_wait_for_nothing()
+        {
+            _window.Open();
+            _page.Open();
+            CloseAsTheUser();
+            Assert.True(_window.IsDisposed);
+
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            {
+                window.PutOffClosing = () => true;
+                window.Open();
+                window.Close();
+                Assert.True(window.IsDisposed);
+            }
+        }
+
         [Fact]
         public void The_browser_ends_with_its_window()
         {
@@ -573,6 +635,9 @@ namespace Window.WebView.Tests
             _window.Close();
             Assert.Equal(new[] { "Closing the page failed. Oh." }, _log.Errors);
         }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll")]
         private static extern IntPtr SetActiveWindow(IntPtr window);
@@ -606,6 +671,10 @@ namespace Window.WebView.Tests
             public int Asked { get; private set; }
 
             public void Ask() => Asked++;
+
+            public bool Answered { get; set; } = true;
+
+            public void TakeAsHung() => Did.Add("hung");
 
             public void Reload() => Take("reload");
 
