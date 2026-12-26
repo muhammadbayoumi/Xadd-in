@@ -22,6 +22,10 @@ namespace mbi.project.file
         public ProjectFileRead Content { get; }
 
         internal string Hash { get; }
+
+        // The bytes a save that began here put in the file's place, or tried to. Where its answer was lost, the next save from here knows them for its
+        // own. No other project holds this version, so none takes them for its own.
+        internal string Tried { get; set; }
     }
 
     /// <summary>How opening a project's file ended.</summary>
@@ -68,7 +72,7 @@ namespace mbi.project.file
         /// <summary>Why the project was saved without its result sheets, in words for the user, or null.</summary>
         public string ResultsReason { get; }
 
-        /// <summary>A file of the save's own that is still in the folder, or null: the project itself where the save could finish nothing, or the old file where it could not be cleared away.</summary>
+        /// <summary>A file of the save's own that is still in the folder, or null: the project itself or a part of it where the save could finish nothing, or the old file where it could not be cleared away. <see cref="Reason"/> says which.</summary>
         public string Left { get; }
     }
 
@@ -82,6 +86,9 @@ namespace mbi.project.file
         // How long a save waits for a program that holds the file for a moment, such as a virus scanner: 1.5 s in all, this design's own number.
         private static readonly int[] Pauses = { 50, 100, 200, 400, 750 };
 
+        // How many names of its own a save tries before it says that there is none free.
+        private const int MostNames = 200;
+
         internal delegate byte[] Writer(ProjectFileFormat format, ProjectFileContent content, out string resultsReason);
 
         private readonly ProjectFileFormat _format;
@@ -89,8 +96,6 @@ namespace mbi.project.file
         private readonly Writer _write;
         private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
 
-        // The bytes this store last put in a project's place, or tried to.
-        private string _written;
 
         /// <summary>Opens and saves a product's files.</summary>
         /// <param name="format">What the product says of its file.</param>
@@ -174,14 +179,20 @@ namespace mbi.project.file
                 // Once: no other program knows this name, so none can hold the file.
                 error = await Try(() => _disk.WriteNew(file, bytes, () => made = true), path, 0).ConfigureAwait(false);
                 if (error == null) break;
-                if (made) return Failed(error, path, false, await Clear(file).ConfigureAwait(false) ? null : file, null);
-                if (i == 20 || DiskErrors.Meaning(error, path, _disk) != FileProblem.AlreadyThere) return Failed(error, path, false, null, null);
+                if (made) return Failed(error, path, false, null, null, true, await Clear(file).ConfigureAwait(false) ? null : file);
+                if (DiskErrors.Meaning(error, path, _disk) != FileProblem.AlreadyThere) return Failed(error, path, false, null, null);
+                if (i == MostNames) return NoName(path, null);
             }
             string backup = OwnName(path);
-            for (int i = 0; i < 100 && (backup == file || _disk.Exists(backup)); i++) backup = OwnName(path);
+            for (int i = 0; backup == file || _disk.Exists(backup); i++)
+            {
+                // Never one that is there: Windows would put the old file over it.
+                if (i == MostNames) return NoName(path, await Clear(file).ConfigureAwait(false) ? null : file);
+                backup = OwnName(path);
+            }
 
             // In its place. While it waits for a program that holds the old file, that program may save it, so it is looked at again each time.
-            _written = saved.Hash;
+            if (version != null) version.Tried = saved.Hash;
             bool asked = false;
             error = await Try(() =>
             {
@@ -196,7 +207,7 @@ namespace mbi.project.file
             if (error == null || Holds(path, saved.Hash))
             {
                 string left = await Clear(file).ConfigureAwait(false) ? null : file;
-                return asked ? await SetAside(path, file, backup, old, saved, resultsReason, left).ConfigureAwait(false)
+                return asked && old.There ? await SetAside(path, file, backup, old, saved, resultsReason, left).ConfigureAwait(false)
                     : new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, left);
             }
 
@@ -221,9 +232,12 @@ namespace mbi.project.file
             string name = "'" + Path.GetFileName(path) + "'";
             error = await Try(() => _disk.Replace(backup, path, file), path).ConfigureAwait(false);
             if (error == null || (aside != null && Holds(path, HashOf(aside))))
-                return new ProjectFileSaved(FileProblem.Changed, Changed(name), null, null, await Clear(file).ConfigureAwait(false) ? null : file);
-            return new ProjectFileSaved(FileProblem.Changed, "Another program saved " + name + " at the same moment. What it saved is kept in '" + Path.GetFileName(backup) +
-                "' in the same folder, and " + name + " holds this project.", null, null, backup);
+            {
+                // What that took away in turn is this project, which goes; or something saved a moment later still, which does not.
+                if (Holds(file, saved.Hash) || !_disk.Exists(file)) return new ProjectFileSaved(FileProblem.Changed, Changed(name), null, null, await Clear(file).ConfigureAwait(false) ? null : file);
+                return new ProjectFileSaved(FileProblem.Changed, Changed(name) + " It was saved there twice, and the other one is kept in " + Kept(file), null, null, file);
+            }
+            return new ProjectFileSaved(FileProblem.Changed, "Another program saved " + name + " at the same moment, and " + name + " now holds this project. What the other one saved is kept in " + Kept(backup), null, null, backup);
         }
 
         // What stands at the project's path, as a save finds it.
@@ -260,8 +274,8 @@ namespace mbi.project.file
             old.Hash = now == null ? null : HashOf(now);
             old.IsSaved = old.Hash == saving;
 
-            // The one the project knows, one found good a moment ago, or one this store wrote itself in a save whose answer was lost.
-            if (old.IsSaved || (now != null && (old.Hash == version?.Hash || old.Hash == old.Known || old.Hash == _written))) old.Known = old.Hash;
+            // The one the project knows, one found good a moment ago, or one a save of this project's wrote though its answer was lost.
+            if (old.IsSaved || (now != null && (old.Hash == version?.Hash || old.Hash == old.Known || old.Hash == version?.Tried))) old.Known = old.Hash;
             if (now != null && old.Hash == old.Known) return;
 
             ProjectFileRead read = ProjectFileReader.ReadBytes(now, _format);
@@ -327,15 +341,21 @@ namespace mbi.project.file
         private static ProjectFileSaved Not(FileProblem problem, string reason) => new ProjectFileSaved(problem, reason, null, null, null);
 
         // A save that failed: why, and where the project, and the file that was there, are kept meanwhile.
-        private ProjectFileSaved Failed(Exception error, string path, bool besideIt, string left, string old, bool shown = true)
+        private ProjectFileSaved Failed(Exception error, string path, bool besideIt, string left, string old, bool shown = true, string part = null)
         {
             FileProblem problem = DiskErrors.Meaning(error, path, _disk);
             string reason = DiskErrors.Said(problem, path, true, error, besideIt);
-            string kept = shown ? " is kept in '" : " may be in '";
-            if (left != null) reason += " The project" + kept + Path.GetFileName(left) + "' in the same folder.";
-            if (old != null) reason += " The file that was there" + kept + Path.GetFileName(old) + "'" + (left == null ? " in the same folder." : ".");
-            return new ProjectFileSaved(problem, reason, null, null, left);
+            string kept = shown ? " is kept in " : " may be in ";
+            if (left != null) reason += " The project" + kept + Kept(left);
+            if (old != null) reason += " The file that was there" + kept + Kept(old);
+            if (part != null) reason += " A part of the project that was written before this is left in '" + Path.GetFileName(part) + "' in the same folder. It is of no use and can be deleted.";
+            return new ProjectFileSaved(problem, reason, null, null, left ?? part);
         }
+
+        private static string Kept(string file) => "'" + Path.GetFileName(file) + "' in the same folder. To open it, give it the ending .xlsx.";
+
+        private static ProjectFileSaved NoName(string path, string left) => new ProjectFileSaved(FileProblem.Other, "'" + Path.GetFileName(path) +
+            "' could not be saved: its folder is full of files with names like '~a.tmp', which a save needs for a moment. Clear them away, then save again.", null, null, left);
 
         // Whether a file read back is the project it was written from: every value, under the headers the writer gives, and in its row.
         private static bool Holds(ProjectFileRead read, ProjectFileContent content) =>

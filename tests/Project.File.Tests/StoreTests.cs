@@ -53,6 +53,9 @@ namespace Project.File.Tests
             internal readonly List<string> Calls = new List<string>();
             internal int Waited;
 
+            /// <summary>Only the first half of a new file reaches the disk.</summary>
+            internal bool HalfWritten;
+
             /// <summary>The names the last Replace was asked for, done or not.</summary>
             internal (string File, string Backup) Asked;
 
@@ -101,7 +104,7 @@ namespace Project.File.Tests
 
             public byte[] Read(string path, int most) => Call("Read", () => Files.TryGetValue(path, out byte[] file) ? file.Length > most ? null : file : throw new FileNotFoundException());
 
-            public void WriteNew(string path, byte[] bytes, Action made) => Call("WriteNew", () => { if (Files.ContainsKey(path)) throw Error(80); Files.Add(path, bytes); made(); });
+            public void WriteNew(string path, byte[] bytes, Action made) => Call("WriteNew", () => { if (Files.ContainsKey(path)) throw Error(80); Files.Add(path, HalfWritten ? bytes.Take(bytes.Length / 2).ToArray() : bytes); made(); });
 
             public void Replace(string file, string over, string backup)
             {
@@ -427,7 +430,7 @@ namespace Project.File.Tests
             Assert.Equal("new", MarkIn(disk.Files[saved.Left]));
             KeyValuePair<string, byte[]> old = disk.Files.Single(f => f.Key != saved.Left);
             Assert.Equal("old", MarkIn(old.Value));
-            Assert.Contains("The file that was there is kept in '" + Path.GetFileName(old.Key) + "'.", saved.Reason);
+            Assert.Contains("The file that was there is kept in '" + Path.GetFileName(old.Key) + "' in the same folder. To open it, give it the ending .xlsx.", saved.Reason);
         }
 
         [Fact]
@@ -589,7 +592,46 @@ namespace Project.File.Tests
             Assert.Equal(FileProblem.Changed, saved.Problem);
             Assert.Same(theirs, disk.Files[saved.Left]);
             Assert.Equal("mine", MarkIn(disk.Files[Path1]));
-            Assert.Contains("'" + Path.GetFileName(saved.Left) + "' in the same folder, and 'Tower A.xlsx' holds this project", saved.Reason);
+            Assert.Contains("'Tower A.xlsx' now holds this project. What the other one saved is kept in '" + Path.GetFileName(saved.Left) + "'", saved.Reason);
+
+            // And where the other program saves once more while its first is put back, that one is kept too.
+            (disk, store, version) = Opened();
+            byte[] again = Bytes("theirs again");
+            replaced = 0;
+            disk.Before = (name, number) => { if (name == "Replace") disk.Files[Path1] = ++replaced == 1 ? theirs : again; return null; };
+            saved = Save(store, Path1, Content("mine"), version);
+
+            Assert.Equal(FileProblem.Changed, saved.Problem);
+            Assert.Same(theirs, disk.Files[Path1]);
+            Assert.Same(again, disk.Files[saved.Left]);
+            Assert.Contains("'" + Path.GetFileName(saved.Left) + "'", saved.Reason);
+        }
+
+        // Two projects on one file, which a window opened by two paths can bring: the second to save meets a change, not its own work.
+        [Fact]
+        public void Two_projects_on_one_file_do_not_take_each_others_saves_for_their_own()
+        {
+            var (disk, store, first) = Opened();
+            FileVersion second = Open(store, Path1).Version;
+
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("first"), first).Problem);
+            Assert.Equal(FileProblem.Changed, Save(store, Path1, Content("second"), second).Problem);
+            Assert.Equal("first", MarkIn(disk.Files.Single().Value));
+        }
+
+        // The program that holds the file moves it away while the save waits, so there is nothing to set aside.
+        [Fact]
+        public void A_held_file_that_is_then_moved_away_leaves_nothing_to_name()
+        {
+            var (disk, store, version) = Opened();
+            bool held = true;
+            disk.Before = (name, number) => name == "Replace" && held ? Error(32) : null;
+            disk.WhilePaused = () => { held = false; disk.Files.Remove(Path1); return Task.CompletedTask; };
+
+            ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
+
+            Assert.Equal((FileProblem.None, null), (saved.Problem, saved.Left));
+            Assert.Equal("new", MarkIn(disk.Files.Single().Value));
         }
 
         // Two saves of one project: the first waits for a held file, and the second does not overtake it.
@@ -623,6 +665,37 @@ namespace Project.File.Tests
             Assert.Equal((FileProblem.None, null), (saved.Problem, saved.Left));
             Assert.NotNull(saved.Version);
             Assert.Single(disk.Files);
+        }
+
+        // The drive goes while the new file is half written: what is left of it is no project, and is not called one.
+        [Fact]
+        public void A_half_written_file_is_not_said_to_hold_the_project()
+        {
+            var (disk, store, version) = Opened();
+            disk.HalfWritten = true;
+            disk.After = (name, number) => { if (name == "WriteNew") disk.Gone = true; return disk.Gone ? Error(64) : null; };
+
+            ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
+
+            Assert.Equal(FileProblem.DriveGone, saved.Problem);
+            Assert.Null(MarkIn(disk.Files[saved.Left]));
+            Assert.DoesNotContain("is kept", saved.Reason);
+            Assert.Contains("is left in '" + Path.GetFileName(saved.Left) + "' in the same folder. It is of no use", saved.Reason);
+            Assert.Equal("old", MarkIn(disk.Files[Path1]));
+        }
+
+        // This store wrote both files, but one now stands where the other was.
+        [Fact]
+        public void A_file_put_in_another_projects_place_is_a_change_there()
+        {
+            const string path2 = @"C:\Projects\Tower B.xlsx";
+            var (disk, store, version) = Opened();
+            FileVersion b = Save(store, path2, Content("B"), null).Version;
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("A"), version).Problem);
+            disk.Files[path2] = disk.Files[Path1];
+
+            Assert.Equal(FileProblem.Changed, Save(store, path2, Content("B2"), b).Problem);
+            Assert.Equal("A", MarkIn(disk.Files[path2]));
         }
 
         [Fact]
@@ -679,10 +752,23 @@ namespace Project.File.Tests
             for (int i = 0; i < 20; i++)
             {
                 ProjectFileSaved saved = Save(store, path, Content("P" + i), version);
-                if (saved.Problem == FileProblem.None) version = saved.Version;
+                Assert.True(saved.Problem == FileProblem.None, saved.Reason);
+                version = saved.Version;
                 Assert.Equal(32, disk.Files.Count(f => ReferenceEquals(f.Value, theirs)));
                 Assert.Equal(33, disk.Files.Count);
             }
+
+            // With every name taken the save says so, and still takes none.
+            foreach (char letter in "wxyz") disk.Files.Add(@"C:\Projects\~" + letter + ".tmp", theirs);
+            ProjectFileSaved full = Save(store, path, Content("last"), version);
+            Assert.Contains("names like '~a.tmp'", full.Reason);
+            Assert.Equal((36, 37), (disk.Files.Count(f => ReferenceEquals(f.Value, theirs)), disk.Files.Count));
+
+            // Nor where one is free for the new file and none for the old one.
+            disk.Files.Remove(@"C:\Projects\~z.tmp");
+            full = Save(store, path, Content("last"), version);
+            Assert.Contains("names like '~a.tmp'", full.Reason);
+            Assert.Equal((35, 36, null), (disk.Files.Count(f => ReferenceEquals(f.Value, theirs)), disk.Files.Count, full.Left));
         }
 
         // ---- opening
