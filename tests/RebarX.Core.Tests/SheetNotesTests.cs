@@ -243,6 +243,60 @@ namespace RebarX.Core.Tests
                             SheetNotes.Lines(type, input.Preferences, None));
         }
 
+        /// <summary>
+        /// How a bundle's laps stand (#1809, #1981): level at a joint between two cages (the owner on #1222, «الوصلات هتبقى
+        /// فى نفس مكان مع تحذير») and where the bars change size, staggered elsewhere (#1494). A 1000 mm pile, cover 100, H32
+        /// unless the zone says so; the main lap is 43.75 bar diameters, 1,400 mm for H32, so 1.3 laps are 1,820 mm, which the
+        /// core rounds up to 1,825. <paramref name="zones"/> is (from, to, count, bar, bars in a bundle) for each zone.
+        /// </summary>
+        [Theory]
+        [InlineData(24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 13, 32, 1 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
+        [InlineData(30000, 60000, new double[] { 0, 30000, 26, 32, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,825 mm (H32).")]
+        [InlineData(30000, -60000, new double[] { 0, 30000, 26, 32, 2 },        // minus: staggered by one lap
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,400 mm (H32).")]
+        [InlineData(40000, 24000, new double[] { 0, 40000, 26, 32, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES,",
+            " AND STAGGERED BY AT LEAST 1,825 mm (H32) INSIDE A CAGE.")]
+        [InlineData(30000, 60000, new double[] { 0, 30000, 30, 25, 3 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,425 mm (H25).")]
+        [InlineData(14000, 60000, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE.")]
+        [InlineData(30000, 60000, new double[] { 0, 15000, 26, 32, 2, 15000, 30000, 26, 25, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
+            " AND STAGGERED BY AT LEAST 1,825 mm (H32), 1,425 mm (H25) ELSEWHERE.")]
+        [InlineData(40000, 24000, new double[] { 0, 8000, 26, 32, 2, 8000, 40000, 26, 25, 2 },
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
+            " AND WHERE THE BARS CHANGE SIZE,",
+            " AND STAGGERED BY AT LEAST 1,425 mm (H25) ELSEWHERE.")]
+        [InlineData(14000, Blank, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },     // the joint is at the change
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
+        [InlineData(9000, Blank, new double[] { 0, 9000, 26, 32, 2 })]                             // no lap
+        [InlineData(30000, Blank, new double[] { 0, 30000, 26, 32, 1 })]                           // not bundled
+        [InlineData(14000, 60000, new double[] { 0, 8000, 26, 32, 1, 8000, 14000, 26, 25, 1 })]    // not bundled
+        public void How_a_bundle_s_laps_stand_prints_before_the_stock_length(double cage, double lift, double[] zones, params string[] expected)
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(lapLong: 43.75, lapSpiral: 50, lapRing: 48, minimum: 80, lifted: Math.Abs(lift),
+                                         stagger: lift < 0 ? BundleLapStagger.OneLap : BundleLapStagger.OnePointThreeLaps),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1000, 100, cage, 2) },
+                Longitudinal = Enumerable.Range(0, zones.Length / 5).Select(i => new LongitudinalZoneRow(
+                    i, "P1", zones[5 * i], zones[5 * i + 1], zones[5 * i + 2], zones[5 * i + 3], zones[5 * i + 4])).ToList(),
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, cage, 16, 150) },
+                Rings = new List<RingZoneRow> { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+            };
+
+            List<string> notes = Notes(input).ToList();
+
+            int stock = notes.FindIndex(l => l.StartsWith("BARS ARE CUT FROM", StringComparison.Ordinal));
+            int laps = notes.FindIndex(l => l.StartsWith("LAPS:", StringComparison.Ordinal));
+            Assert.Equal(" RINGS 48d = 960 mm (H20).", notes[laps + 1]);
+            Assert.Equal(expected, notes.Skip(laps + 2).Take(stock - laps - 2));
+            Assert.Equal(expected.Length == 0 ? 0 : 1, notes.Count(l => l.Contains("BUNDLE'S")));
+        }
+
         [Fact]
         public void The_stock_length_prints_from_Settings()
         {
