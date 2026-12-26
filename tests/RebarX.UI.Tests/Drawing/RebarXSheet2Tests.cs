@@ -97,8 +97,8 @@ namespace RebarX.UI.Tests.Drawing
             else Assert.False(warning.Data.ContainsKey("pastToe"));
             Assert.Equal(9000, type.Row.CageLength);
             Assert.Equal(end, type.LongitudinalZones.Last().To);
-            var bars = type.Bars.Where(b => b.Role == BarRole.Longitudinal).OrderByDescending(b => b.Bar).ToList();
-            Assert.Equal(new[] { 7500, end - 5000 }, bars.Select(b => b.Length));
+            var bars = type.Placements.Where(b => b.Role == BarRole.Longitudinal).OrderByDescending(b => b.Bar.Bar).ToList();
+            Assert.Equal(new[] { 7500, end - 5000 }, bars.Select(b => b.Bar.Length));
             Assert.All(bars, b => Assert.Equal(12, b.PerPile));
             Assert.Equal(end, bars.Last().To);
             Assert.False(type.DrawingStops);
@@ -757,7 +757,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 30, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 20, 25),
                         new LongitudinalZoneRow(2, "P1", 12000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
-            var runs = type.Bars.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar)).ToList();
+            var runs = type.Placements.Where(b => b.Role == BarRole.Longitudinal).GroupBy(b => (b.From, b.To, b.Bar.Bar)).ToList();
             Assert.Equal(3, runs.Count);
 
             // The main bars are drawn now (#1314 part a): their box is their viewport's, the numbers the builder gives the slot.

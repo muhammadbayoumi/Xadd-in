@@ -148,10 +148,10 @@ namespace RebarX.UI.Tests.Drawing
 
             foreach (Polyline piece in Pieces(scene))
             {
-                ScheduleBar bar = type.Bars.Single(b => b.Mark == piece.Entity.Key);
+                BarPlacement bar = type.Placements.Single(b => b.Mark == piece.Entity.Key);
                 // A run's count is its last piece's bar's: 10 in either of P1's runs.
-                int count = type.Bars.Last(b => b.Role == BarRole.Longitudinal && b.From == bar.From && b.To == bar.To).PerPile;
-                string words = BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar, BarShapeReference.Bs8666Of2005), bar.Length);
+                int count = type.Placements.Last(b => b.Role == BarRole.Longitudinal && b.From == bar.From && b.To == bar.To).PerPile;
+                string words = BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar.Bar, BarShapeReference.Bs8666Of2005), bar.Bar.Length);
 
                 // Exactly one label stands for the piece, and it says its words: its mark is not written a second time (#1734).
                 Label label = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Entity == piece.Entity);

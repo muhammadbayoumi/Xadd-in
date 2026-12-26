@@ -566,7 +566,7 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = Uniform();
             Assert.Equal(830.0, type.SpiralInsideDiameter);
             Assert.Equal(new[] { ("P1-02", 75.0, 12000.0, 10.0, 150.0), ("P1-03", 75.0, 12000.0, 10.0, 150.0) },
-                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar, bar.B.Value)));
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar.Bar, bar.Bar.B.Value)));
 
             Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
 
@@ -615,7 +615,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(826.0, type.SpiralInsideDiameter);
             Assert.Equal(new[] { ("P1-02", 75.0, 3000.0, 12.0, 100.0), ("P1-03", 75.0, 3000.0, 12.0, 100.0),
                                  ("P1-04", 3000.0, 12000.0, 10.0, 175.0), ("P1-05", 3000.0, 12000.0, 10.0, 175.0) },
-                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar, bar.B.Value)));
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar.Bar, bar.Bar.B.Value)));
 
             // From 75 mm three flat half turns of 25 mm (#1892), then 57 at a half pitch of 50 to 3000. The last zone ends in three of
             // 43.75; 100 at 87.5 stand over them, and the turn that starts the zone takes the 118.75 mm left.
@@ -1245,7 +1245,7 @@ namespace RebarX.UI.Tests
                     seen++;
                     Assert.Equal(0, dot.Point.X, 9);
                     // Its own stretch's.
-                    ScheduleBar own = PileScenes.SpiralStretches(type).Select(s => s.Bar).Single(b => "bar:" + b.Mark == dot.Entity.ToString());
+                    BarPlacement own = PileScenes.SpiralStretches(type).Select(s => s.Bar).Single(b => "bar:" + b.Mark == dot.Entity.ToString());
                     Assert.Contains(SpiralWinding.Of(type, own, 1 / exaggeration), h => h.Front && Math.Abs((h.From + h.To) / 2 - at) < 1e-6);
                 }
             }
@@ -2205,7 +2205,7 @@ namespace RebarX.UI.Tests
         private static Layer Layer(Scene scene, string id) => scene.Layers.Single(layer => layer.Id == id);
 
         /// <summary>The type's spiral bars, in mark order.</summary>
-        private static IEnumerable<ScheduleBar> SpiralBars(PileTypeSchedule type) => type.Bars.Where(bar => bar.Role == BarRole.Spiral);
+        private static IEnumerable<BarPlacement> SpiralBars(PileTypeSchedule type) => type.Placements.Where(bar => bar.Role == BarRole.Spiral);
 
         /// <summary>Where the type's cross-sections are cut (R2c), each with its letter.</summary>
         private static IReadOnlyList<SectionCut> Cuts(PileTypeSchedule type)

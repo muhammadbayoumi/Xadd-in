@@ -84,7 +84,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
             PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1"), p2 = schedule.Types.Single(t => t.Mark == "P2");
             Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral }, p2.Bars.Select(b => b.Role).Distinct());
-            Assert.Equal(6000, p2.Bars.Where(b => b.Role == BarRole.Spiral).Max(b => b.To));
+            Assert.Equal(6000, p2.Placements.Where(b => b.Role == BarRole.Spiral).Max(b => b.To));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
 

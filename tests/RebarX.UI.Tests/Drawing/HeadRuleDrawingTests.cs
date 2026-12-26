@@ -48,7 +48,7 @@ namespace RebarX.UI.Tests.Drawing
             foreach (SectionCut cut in PileSections.CutsOf(type))
             {
                 Arc spiral = Assert.IsType<Arc>(Assert.Single(SectionScene.Draw(type, cut, "v1").Layers.Single(layer => layer.Id == "spiral").Primitives));
-                Assert.Equal(type.Bars.First(bar => bar.Role == BarRole.Spiral && bar.To == cut.Spiral.To).Mark, spiral.Entity.Key);
+                Assert.Equal(type.Placements.First(bar => bar.Role == BarRole.Spiral && bar.To == cut.Spiral.To).Mark, spiral.Entity.Key);
             }
         }
     }

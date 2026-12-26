@@ -45,13 +45,13 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="bar">The stretch's first bar.</param>
         /// <param name="down">How many times a bar's width the drawing makes of the same length down the pile, over 1 where it is squeezed.</param>
-        internal static IReadOnlyList<SpiralHalf> Of(PileTypeSchedule type, ScheduleBar bar, double down = 1)
+        internal static IReadOnlyList<SpiralHalf> Of(PileTypeSchedule type, BarPlacement bar, double down = 1)
         {
-            double radius = PileScenes.SpiralRadius(type, bar), step = bar.B.Value / 2, end = bar.To;      // mm
+            double radius = PileScenes.SpiralRadius(type, bar), step = bar.Bar.B.Value / 2, end = bar.To;      // mm
             SpiralStretch stretch = Stretch(type, bar).Part;
             int top = Halves(stretch.UpperTurns), toe = Halves(stretch.LowerTurns);
             // The flat turns never stand further apart than half the pitch, and a zone too short for them closes them up.
-            double flat = Math.Min(Math.Min(bar.Bar * ApartInBars * down, bar.B.Value / 2) / 2, (end - bar.From) / (top + toe + 2));
+            double flat = Math.Min(Math.Min(bar.Bar.Bar * ApartInBars * down, bar.Bar.B.Value / 2) / 2, (end - bar.From) / (top + toe + 2));
             var halves = new List<SpiralHalf>();
             double at = bar.From;
             void Add(double drop, bool atPitch)
@@ -74,7 +74,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 // Continue from the last full half to the scheduled end, including at a lap joint.
                 bool front = halves.Count % 2 == 0;
-                Point2[] last = Helix.LastPart(radius, at, end, bar.B.Value, front);
+                Point2[] last = Helix.LastPart(radius, at, end, bar.Bar.B.Value, front);
                 if (last.Length > 0) halves.Add(new SpiralHalf(front, at, end, false, last));
                 return halves;
             }
@@ -104,7 +104,7 @@ namespace mbi.rebarx.ui.drawing
         internal static string Words(CageZone zone) => Words(zone.TopTurns, zone.ToeTurns);
 
         /// <summary>Name only the ends on this stretch. A zone may continue through several cages.</summary>
-        internal static string Words(PileTypeSchedule type, ScheduleBar bar)
+        internal static string Words(PileTypeSchedule type, BarPlacement bar)
         {
             (CageZone zone, SpiralStretch part) = Stretch(type, bar);
             SpiralExtraTurns upper = part.UpperTurns, lower = part.LowerTurns;
@@ -119,7 +119,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>Keep a shared note only if every mark has the same turns, including marks with none.</summary>
-        internal static string[] DetailLines(PileTypeSchedule type, IReadOnlyList<ScheduleBar> bars, double room)
+        internal static string[] DetailLines(PileTypeSchedule type, IReadOnlyList<BarPlacement> bars, double room)
         {
             var groups = bars.GroupBy(bar => Words(type, bar)).ToList();
             if (groups.Count == 1) return Lines(groups[0].Key, room);
@@ -152,7 +152,7 @@ namespace mbi.rebarx.ui.drawing
         /// The words of a detail that shows the stretch between two depths, mm, and one of its ends with extra turns: «+1.5 TURNS»,
         /// under the spiral's callout, as rev 7's toe has them (s2:454); the detail itself says which end. Null where it shows none.
         /// </summary>
-        internal static string Within(PileTypeSchedule type, ScheduleBar bar, double from, double to)
+        internal static string Within(PileTypeSchedule type, BarPlacement bar, double from, double to)
         {
             SpiralStretch part = Stretch(type, bar).Part;
             SpiralExtraTurns turns = part.UpperTurns != null && part.From >= from - BarCutting.Tolerance ? part.UpperTurns
@@ -181,9 +181,9 @@ namespace mbi.rebarx.ui.drawing
 
         private static string At(double turns, string where) => Count(turns) + " AT " + where;
 
-        private static (CageZone Zone, SpiralStretch Part) Stretch(PileTypeSchedule type, ScheduleBar bar)
+        private static (CageZone Zone, SpiralStretch Part) Stretch(PileTypeSchedule type, BarPlacement bar)
         {
-            CageZone zone = type.Zones.First(z => z.Table == PileTables.Spiral && z.Marks != null && z.Marks.Contains(bar.Mark));
+            CageZone zone = type.Zones.First(z => z.Table == PileTables.Spiral && z.Placements != null && z.Placements.Contains(bar));
             // The schedule creates both records from the same bounds. The splice length never moves an end.
             return (zone, zone.SpiralStretches.Single(s => s.From == bar.From && s.To == bar.To));
         }
