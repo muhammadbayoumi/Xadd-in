@@ -1,6 +1,15 @@
 # Oxygen and MBI Window — architecture and rollout plan
 
-**For review · 25 December 2026.** This proposal covers shared UI across websites, browser extensions and desktop add-ins. It does not authorize migration or change any shipped product. Excel passed the local smoke test. Civil 3D and standalone AutoCAD still need runtime verification.
+> **[Owner’s decision on 2026-12-26](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085921982)**
+>
+> RebarX will move to a WebView2 window in two steps.
+>
+> 1. Keep the native window in use while testing a real RebarX drawing page on two monitors with different display scaling.
+> 2. Only if the test passes, migrate one page at a time.
+>
+> If the test fails and there is no sound fix, return the decision to the owner.
+
+**Original proposal · 25 December 2026.** This proposal covers shared UI across websites, browser extensions and desktop add-ins. It does not authorize migration or change any shipped product. Excel passed the local smoke test. Civil 3D and standalone AutoCAD still need runtime verification.
 
 ## Ten principles for review
 
@@ -106,7 +115,7 @@ For example, a navigation row stays selected while the pointer moves over it. Ar
 
 1. In Oxygen, treat a component as implementation, appearance, states, accessible semantics, keyboard and pointer transitions, localization, examples, test data and a change record. Provide framework-neutral Web Components using native HTML semantics, CSS variables and TypeScript. React binds data and events. A plain page uses the same registered element. No product writes its own hover or selected rule. Use native Windows and Office controls where the platform requires them and test equivalent behavior there.
 2. Publish a small core and individually importable components. A navigation list, an action menu, a single-choice select and a searchable combobox have different accessibility contracts. Share styling and testing foundations, preserve those distinctions. Put page templates, forms, settings layouts, validation, loading, empty, retry and error patterns above primitives. Preserve project workflows, data and copy in their respective products.
-3. For the first cross-product slice, promote only the navigation primitive after approval of the visual states. Add an Oxygen gallery and test the default state, hover on a selected row, disabled, keyboard focus, long text, RTL, high contrast, zoom, 320–480 px side panels and large windows. Measure bytes, rendering, keyboard latency and retained memory against baselines before setting budgets. Promote buttons and Select next using [ScrapeX #2082](https://github.com/muhammadbayoumi/ScrapeX/issues/2082). Do not silently change 20 native selects.
+3. For the first cross-product slice, promote only the navigation primitive after approval of the visual states. Add an Oxygen gallery and test the default state, hover on a selected row, disabled, keyboard focus, long text, RTL, high contrast, zoom, 320–480 px side panels and large windows. Measure bytes, rendering, keyboard latency and retained memory against baselines before setting budgets. Use mbi-lab to test buttons and Select next. Do not silently change 20 native selects.
 4. Block new local substitutes in migrated scope with lint rules for raw duplicate controls, forbidden local styling, generated-file drift, a version compatibility check and visual/behavior tests. Keep a dated exception list for legacy components during migration. Add the failing example to Oxygen first, fix it once, then run each consuming surface against the same fixture. Include a test that deliberately reintroduces the fault.
 5. Under the proposed release process, each website pins one Oxygen version for its entire build. For 100 pages in one site, changing the pin and rebuilding once updates all pages using the component. Across independent deployments, the Oxygen release opens one automated upgrade PR per consumer. Owner review, CI, release and rollback happen per consumer. A new optional feature is available to all. Using it in a new workflow takes a product decision. Existing copies stay on their previous version until shipped. Never load arbitrary mutable UI code from a remote server into Office, CAD or an extension.
 6. Share the preference schema, valid settings, defaults and presentation in Oxygen. MBI Window can store a user-level choice shared across its modules. A website and an extension have separate storage and permissions. Cross-device or cross-product personal settings sync would need a separate opt-in identity and storage design. It is outside this trial.
@@ -115,7 +124,7 @@ For example, a navigation row stays selected while the pointer moves over it. Ar
 
 - No separate MBI desktop executable, background service, localhost web server or Node installation on the user's computer. Ship compiled web assets with each add-in. Excel keeps a signed [VSTO ClickOnce manifest](https://learn.microsoft.com/en-us/visualstudio/vsto/deploying-an-office-solution-by-using-clickonce?view=vs-2022). Opening the manifest directly assumes its prerequisites are installed.
 - For Autodesk, plan a signed .bundle containing the compatible DLLs and local assets. Detect installed products and exact runtime versions. Test per-user ApplicationPlugins and IT-managed distribution with normal trust policy. Keep SECURELOAD unchanged and document any trust or administrator prompts.
-- For ScrapeX, package local JS/CSS in the [Manifest V3 extension](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy). Websites use their normal build and deployment. Existing engine installation is outside scope.
+- For mbi-lab, package local JS/CSS in the [Manifest V3 extension](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy). Websites use their normal build and deployment. Existing engine installation is outside scope.
 
 ### When WebView2 is missing
 
@@ -141,11 +150,11 @@ The add-in ships no installer executable, requests no elevation and never downlo
 
 ## Evidence from the local feasibility study
 
-These are observations from an isolated development environment. The prototype, signing material, machine logs and application binaries are outside this review. The component is a candidate for Oxygen. Neither Oxygen nor ScrapeX has shipped it.
+These are observations from an isolated development environment. The prototype, signing material, machine logs and application binaries are outside this review. The component is a candidate for Oxygen. Neither Oxygen nor mbi-lab has shipped it.
 
 | Target | Observed result | Remaining work |
 |---|---|---|
-| React, plain HTML and a permission-free Manifest V3 test extension | One shared navigation implementation produced the same selection color, font, row height, radius and padding. Keyboard activation and hover kept exactly one current row. | Test the actual ScrapeX surfaces after approval. Verify accessibility, real workloads and performance separately. |
+| React, plain HTML and a permission-free Manifest V3 test extension | One shared navigation implementation produced the same selection color, font, row height, radius and padding. Keyboard activation and hover kept exactly one current row. | Test the actual mbi-lab surfaces after approval. Verify accessibility, real workloads and performance separately. |
 | Repeated navigation fixture | 100 loads of one template with varying inputs across four packs. A deliberately duplicated selection failed the check. | Exercise distinct production pages and establish performance baselines. |
 | Excel x64, VSTO and WebView2 | A signed development add-in ran inside Excel with a blank read-only workbook. The UI acknowledged its host, switched modules, collapsed and restored the sidebar, changed theme and restored it. Excel exited normally and the test registration was removed. | An earlier run lost the UI thread during a callback, and another stalled on shutdown. Retest the corrected dispatcher and close sequence with real commands and multiple documents. |
 | Civil 3D 2026 | The isolated host opened a blank drawing. No command log or UI acknowledgement arrived before timeout. | Inspect startup and NETLOAD prompts in a supervised session. Confirm the Civil API and normal exit. The failure cause is unknown. |
@@ -170,9 +179,9 @@ Review and land each step separately. Proceed beyond stage 1 only after all thre
 
 ## Source and release strategy
 
-Use [Oxygen](https://github.com/muhammadbayoumi/oxygen/tree/e7b66338af488e06ebedfb3daf4202a601c5a956) as the home of shared controls. Its [consumer register](https://github.com/muhammadbayoumi/oxygen/blob/e7b66338af488e06ebedfb3daf4202a601c5a956/consumers/registry.json) lists Xadd-in with a null declaration. Link the [existing Xadd-in declaration](https://github.com/muhammadbayoumi/Xadd-in/blob/6476bc1c891f5de68f22f772a7d17057ebb0c5fa/oxygen.json) and onboard ScrapeX as a distinct consumer. Verify the [second consumer release rule](https://github.com/muhammadbayoumi/oxygen/blob/e7b66338af488e06ebedfb3daf4202a601c5a956/CHANGELOG.md) first.
+Use [Oxygen](https://github.com/muhammadbayoumi/oxygen/tree/e7b66338af488e06ebedfb3daf4202a601c5a956) as the home of shared controls. Its [consumer register](https://github.com/muhammadbayoumi/oxygen/blob/e7b66338af488e06ebedfb3daf4202a601c5a956/consumers/registry.json) lists Xadd-in with a null declaration. Link the [existing Xadd-in declaration](https://github.com/muhammadbayoumi/Xadd-in/blob/6476bc1c891f5de68f22f772a7d17057ebb0c5fa/oxygen.json) and onboard mbi-lab as a distinct consumer. Verify the [second consumer release rule](https://github.com/muhammadbayoumi/oxygen/blob/e7b66338af488e06ebedfb3daf4202a601c5a956/CHANGELOG.md) first.
 
-[ScrapeX design assets](https://github.com/muhammadbayoumi/ScrapeX/tree/53a18cdbe1c7276e8d1e72decf9eed35ade838a1/design) already serve the web UI and extension through [one sync tool](https://github.com/muhammadbayoumi/ScrapeX/blob/53a18cdbe1c7276e8d1e72decf9eed35ade838a1/tools/sync_design_assets.py). Its [Supabase source](https://github.com/muhammadbayoumi/ScrapeX/blob/53a18cdbe1c7276e8d1e72decf9eed35ade838a1/design/supabase.NOTICE.txt) uses the same upstream commit. Confirm Oxygen release delivery independently. Generate CSS variables directly from versioned Oxygen packs with the original notices. The local experiment used verified generated C# only as an interim build input.
+In mbi-lab, one sync tool supplies design assets to both the web UI and the extension. The Supabase source uses the same upstream commit. Confirm Oxygen release delivery independently. Generate CSS variables directly from versioned Oxygen packs with the original notices. The local experiment used verified generated C# only as an interim build input.
 
 Keep MBI UI independently importable so a web page can use it without the desktop runtime. Version the MBI Window desktop package, its bridge contracts and .NET integration together with contract tests. Extract a dedicated repository when the second independently released client needs it. Existing consumers pin versions. The proposed release automation opens upgrade PRs with screenshots and compatibility tests. No runtime pull from GitHub and no public release of product code through Oxygen.
 
