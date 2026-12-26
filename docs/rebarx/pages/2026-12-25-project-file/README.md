@@ -131,7 +131,7 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 | RebarX's tables beside another product's, from before 4.10 | It opens as RebarX's project. The other tables are not looked for. They stay when Excel saves the file, and are lost when the window writes it, as the notice below says. Once StationX makes its own workbook ([#1961](https://github.com/muhammadbayoumi/Xadd-in/issues/1961)), new files cannot reach this state. |
 | A column of RebarX's own tables that this build does not know | It is kept as it is and written back. Release builds leave 16 input columns out (`RebarXTables.IsLeftOut`), so a file from a Developer build must not lose them. |
 
-**The reader takes files that Excel or other programs wrote.** It reads shared and inline text, Strict and Transitional names, both date systems and a table with only its blank first row. A formula inside a RebarX table is read by its last value, and the next save from the window writes that value. A formula with no saved value is reported, never read as blank. The reader refuses DTDs and limits each part's size, since a file can come from outside. The writer writes text that starts with `=` as text.
+**The reader takes files that Excel or other programs wrote.** It reads shared and inline text, Strict and Transitional names, both date systems and a table with only its blank first row. A formula inside a RebarX table is read by its last value, and the next save from the window writes that value. A formula with no saved value, or a value that is none, is reported and never read as blank: the table holds `#N/A` there, so the checks find it, and the read names the cell and why. Blank rows after the last filled one are no data. The reader refuses DTDs and limits each part's size, since a file can come from outside. The writer writes text that starts with `=` as text. Excel does not open a file with a text over 32,767 characters or a header over 255 (measured 2026-12-26), so the writer refuses such content and names the cell.
 
 **The version goes up whenever a table or a column is added or changes its meaning.**
 
@@ -151,6 +151,20 @@ Measured with Excel 16.0 (build 20625), a file it has open:
 | Write, `File.Replace` or `File.Move` onto it | Refused |
 | `File.Replace` when refused | The original and the new copy are both intact |
 | `File.Replace` after Excel closes the file | Works, and the old file stays under the backup name |
+
+The same answers hold on a local disk, on a network path and in a OneDrive folder (`save-check.cs`, 2026-12-26: this PC's own share, on .NET Framework and .NET 8; OneDrive on .NET Framework, with the owner's leave). In every failure the original is intact and the new copy still stands beside it:
+
+| When the new file takes the old one's place | Result |
+|---|---|
+| Nobody holds the file, or whoever does shares deleting too | Works. The file keeps its creation time, and the old one is under the backup name. |
+| Another program holds it and shares reading, or reading and writing, or nothing | Refused, `0x80070020`. A virus scanner or a preview does this for a moment, so a save tries again for a short while before it says so. |
+| The file is read-only | Refused, `0x80070005` |
+| The file is gone, or its folder is | `0x80070002`, `0x80070003` |
+| The path is over 260 letters | On .NET Framework `0x80070003`, as if the folder were gone, so the save asks the path's length first. On .NET 8 it works. |
+| 40 saves, one after another | None failed. Half took up to 0.11 s on the disk and 0.35 s on the network path (0.2 s on .NET 8), the longest 1 s. |
+| 20 saves in OneDrive, 1.5 s apart, while it syncs | None failed. Half took up to 0.07 s, the longest 0.35 s. |
+
+**Not measured:** a file that OneDrive keeps online only (it did not let go of the local copy within 40 s), a share on another computer, and a drive that goes away during a save.
 
 So **Save** writes a temporary file in the same folder, then puts it in place with `File.Replace`, **always with a backup name**. Without one, Windows can fail half-way and leave no original ([error 1176](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)). After a failure:
 
@@ -291,6 +305,7 @@ public interface IProject
     ReadResult ReadResults(TableSchema schema);                     // the bar schedule, for its page
     ResultSheetsWrite WriteResults(ResultSheetSet set, string inputFingerprint);
     IFindingsView Findings { get; }                                 // the latest checks. An older run's result never replaces it.
+    void Check();                                                   // runs them now: as the typed row changes, and for Check again
     string ReadOnlyReason { get; }                                  // null while it can change
 }
 
@@ -308,15 +323,22 @@ Every signal of the project is raised on the thread that caused it, so also on a
 public interface IPagedProduct                                      // what a host lists
 {
     IProduct Product { get; }
-    IProductPages CreatePages(IProductProject project);
+    IProductPages CreatePages(IProject project, IProductProject open);
 }
 
 public interface IProductPages : IDisposable
 {
     WindowContent Content { get; }                                  // pages, actions, banners and status items, as data
-    event Action ContentChanged;                                    // the window draws it again
+    event Action ContentChanged;                                    // the window draws its frame and navigation again
+    event Action StatusChanged;                                     // what the same content says: a count, a state, a banner, the status line
+    PageData Body(string pageOrTabId);                              // what a page or a side tab holds, as data
+    event Action<string> BodyChanged;                               // that page or tab alone. A typed cell raises this and StatusChanged, never ContentChanged
+    event Action<PagePlace> Going;                                  // a button of the product's sends the user to a page, a tab, a row, a new row or a finding
+    void Typing(TypedRow row);                                      // the row being typed, whose blanks are not faults yet; null once left
 }
 ```
+
+A `PageData` is one of six kinds, and no other: tables, one record, a drawing, results, findings, or a start with its notice. Every window draws the six once, for every product. A part of a page of tables carries all that the product adds to a table: its captions and words, its worked-out columns, what a blank cell shows, its lists, which rows show, which columns the page fills itself, and what a new row or a delete fills in. A row of choices may stand over the tables or a drawing, such as the pile type whose zones Cage shows. The product hears every choice, a drawing's view included, so an edit keeps it and an export goes by it. The rows are not in it: a window reads them from the project, and every edit goes there. What the user selects goes to the product through the page's own channel (`WindowPage.Selection`), which the window core has had since #900. A drawing says what is marked, and keeps its scene when only the marks change, so the window keeps its zoom. A press on a shape or on a finding gets back a place, a page and a row, and the window goes there. `tests/Window.Pages.Tests/DuctX.cs` is a made-up product with one body of each kind, for a window to draw before RebarX's pages come.
 
 The view is the only part made for one kind of window. This is its WinForms form, for the pages of today. The web window's form is written with task 9, after the first step (section 9, answer 8):
 
@@ -485,6 +507,7 @@ Run on 2026-12-25 with the files in [study/](study).
 | The layers of section 5, compiled apart from today's files on net8.0 with no UI (`noui.py`, 2026-12-26) | 0 errors. Project: 42 platform files and 38 of RebarX's 50. Drawings: 42 of 51. Pages: 2 of RebarX's and 2 of the window's; the mixed files are task 11's. |
 | The order of the checks with no dispatcher (`order.cs`, run by `noui.py`, 2026-12-26) | B that ends before A stays, a change drops the result before it, and a listener that waits for another thread does not block. The first two fail without the latest-run rule, and the third fails when `Changed` is raised inside the lock. |
 | Locks, and minimizing with two workbooks open | In 4.3 and 4.5 |
+| The built writer (task 4, `excel-check.cs`, 2026-12-26): the 21 cases with their bar schedules, and 22 files of hard content, opened by Excel 16 | All open with no repair, every cell the same, and today's stamp check agrees with each schedule. A mark such as `1-01` typed on a new row under a table stays as typed, which needs the column's format in the table's own part (`dataDxfId`). A number in a formula keeps 15 digits, cut and not rounded, so a total is written with 15. Saved by Excel and read again, only `#GETTING_DATA` changes, to `#N/A`. A file broken on purpose does not open |
 
 **Not measured:** a file on OneDrive or a network drive (task 5 starts with it), the window's own taskbar button inside Excel (task 9), Excel's event for a failed save and a Save As (task 14), and a project of several hundred piles (task 13).
 
@@ -569,3 +592,5 @@ The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points
 - `shots/`: the pictures, `<light or dark>-<number>-<state>[-small].png`.
 - `study/capture.ps1` and `study/compose.py`: how the pictures are made. A hidden desktop draws the dim behind a card as opaque black, so `compose.py` puts the 40 % dim back over the picture of the same window.
 - `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `property.py` builds and runs `property.cs`, which checks that an open question lives through our writer and Excel's save. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
+- `study/save-check.cs`: how Windows answers when a file takes another's place (task 5). It removes nothing it makes.
+- `study/excel-check.cs`, `excel-check.csproj.txt`: what Excel makes of the files the built writer writes (task 4). CI has no Excel, so it is run by hand.

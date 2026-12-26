@@ -10,7 +10,7 @@ namespace mbi.platform.drawing.pdf
     /// The drawing operators of one PDF page, in paper millimetres from the page's lower left corner, x right and y up
     /// (#1106). It starts by scaling the page's points to millimetres, so every number written after is in millimetres.
     /// </summary>
-    public sealed class PdfContent
+    public sealed class PdfContent : IPaperPage
     {
         private readonly StringBuilder text = new StringBuilder();
 
@@ -248,6 +248,36 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>What is written so far, as <see cref="Text"/> gives it.</summary>
         public override string ToString() => Text;
+
+        // IPaperPage (#1997): each member calls the method of the same name above. The page is gray only, so the three a PDF
+        // has no operator for, the entity and the two roles, write nothing; ShowText writes the line and needs neither its
+        // length nor the line as it was typed, which the walk has already put in display order.
+        void IPaperPage.Save() => Save();
+        void IPaperPage.Restore() => Restore();
+        void IPaperPage.Rectangle(double x, double y, double width, double height) => Rectangle(x, y, width, height);
+        void IPaperPage.ClipEvenOdd() => ClipEvenOdd();
+        void IPaperPage.MoveTo(double x, double y) => MoveTo(x, y);
+        void IPaperPage.LineTo(double x, double y) => LineTo(x, y);
+        void IPaperPage.CurveTo(double x1, double y1, double x2, double y2, double x3, double y3) => CurveTo(x1, y1, x2, y2, x3, y3);
+        void IPaperPage.ClosePath() => ClosePath();
+        void IPaperPage.Stroke() => Stroke();
+        void IPaperPage.Fill() => Fill();
+        void IPaperPage.FillEvenOdd() => FillEvenOdd();
+        void IPaperPage.LineWidth(double mm) => LineWidth(mm);
+        void IPaperPage.Dash(IReadOnlyList<double> mm, double phase) => Dash(mm, phase);
+        void IPaperPage.SolidLine() => SolidLine();
+        void IPaperPage.ButtCaps() => ButtCaps();
+        void IPaperPage.RoundCaps() => RoundCaps();
+        void IPaperPage.StrokeGray(double level) => StrokeGray(level);
+        void IPaperPage.FillGray(double level) => FillGray(level);
+        void IPaperPage.FillAlpha(double alpha) => FillAlpha(alpha);
+        void IPaperPage.ShowText(double x, double y, double sizeMm, double angle, double width, string line, string typed) => ShowText(x, y, sizeMm, angle, line);
+
+        void IPaperPage.Entity(EntityRef entity) { }
+        void IPaperPage.StrokeRole(string role) { }
+        void IPaperPage.FillRole(string role) { }
+        void IPaperPage.StartFixedSize(double x, double y) { }
+        void IPaperPage.EndFixedSize() { }
 
         // A coordinate or length: finite, else refused under its parameter's name, and written as Number writes it.
         private static string Written(double value, string name) => Number(Require.Finite(value, name));

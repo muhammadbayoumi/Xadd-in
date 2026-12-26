@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion><PlatformTarget>x64</PlatformTarget></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(REPO)\modules\rebarx\mbi.rebarx.ui\bin\Release\net48\*.dll" />
+    <Reference Include="$(REPO)\platform\mbi.project.file\bin\Release\net48\mbi.project.file.dll" />
+    <Reference Include="Microsoft.CSharp" /><Reference Include="System.IO.Compression" />
+  </ItemGroup>
+</Project>

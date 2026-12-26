@@ -78,7 +78,10 @@ namespace mbi.platform.editing
         /// <summary>Raised after the tables changed, with what changed.</summary>
         public event EventHandler<ModelChange> ModelChanged;
 
-        /// <summary>Raised when a waiting batch ends, written or refused; not for one discarded or replaced.</summary>
+        /// <summary>
+        /// Raised when a waiting batch ends: written, refused, or left with nothing to write as newer ones replaced its cells
+        /// (<see cref="PartOutcome.Replaced"/>); not for one discarded.
+        /// </summary>
         public event EventHandler<EditTicket> PendingEnded;
 
         /// <summary>
@@ -105,12 +108,16 @@ namespace mbi.platform.editing
 
             try
             {
+                // The rows the batch names are those of the tables as the window shows them, before a read that finds them moved.
+                var shown = new Dictionary<string, TableSnapshot>(_tables);
+                // A table the window wrote and could not read back is shown as it was before that write.
+                Dictionary<string, Unread> unread = _unread.ToDictionary(u => u.Key, u => u.Value);
                 ReadStale();
                 List<TableProblem> problems = ValueProblems(batch);
                 if (problems.Count > 0) return EditTicket.Refused(batch, EditRefusal.InvalidValue, problems[0].Message, false, problems);
 
                 Work work;
-                EditTicket refused = Plan(batch, StepKind.Edit, null, out work);
+                EditTicket refused = Plan(batch, StepKind.Edit, null, out work, shown, unread);
                 if (refused != null) return refused;
                 return Enqueue(work);
             }
@@ -285,6 +292,8 @@ namespace mbi.platform.editing
                     }
                     if (!now.IsBlank) return false;
                 }
+                IEnumerable<(int, CellValue)> left = RowCells.NamelessOf(values as RowCells, table.Headers).OrderBy(c => c.Column);
+                if (!RowCells.NamelessOf(ValuesOf(table, row), table.Headers).OrderBy(c => c.Column).SequenceEqual(left)) return false;
             }
             foreach (KeyValuePair<string, CellValue> value in values)
             {
@@ -415,24 +424,25 @@ namespace mbi.platform.editing
         }
 
         /// <summary>Finds every row in <see cref="Current"/>, keeps each cell's value as the proof, and checks the keys.</summary>
-        private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work)
+        private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work,
+                                IReadOnlyDictionary<string, TableSnapshot> shown = null, IReadOnlyDictionary<string, Unread> unread = null)
         {
             work = new Work(batch, kind) { Step = step };
-            bool blank = kind != StepKind.Edit;
+            bool blank = kind != StepKind.Edit, lost = false;
             TableSnapshot table;
             EditTicket unknown;
             foreach (CellSet set in batch.Sets)
             {
                 if ((unknown = Known(batch, set.TableId, out table)) != null) return unknown;
-                RowSnapshot row = Find(table, set.Row, blank);
-                if (row == null) return Gone(batch, set.Row, false);
+                RowSnapshot row = Planned(set.TableId, table, set.Row);
+                if (row == null) return Missed(set.Row);
                 work.Sets.Add(new PlannedSet(set, Ref(row), row[set.Header]));
             }
             foreach (RowDelete delete in batch.Deletes)
             {
                 if ((unknown = Known(batch, delete.TableId, out table)) != null) return unknown;
-                RowSnapshot row = Find(table, delete.Row, blank);
-                if (row == null) return Gone(batch, delete.Row, false);
+                RowSnapshot row = Planned(delete.TableId, table, delete.Row);
+                if (row == null) return Missed(delete.Row);
                 work.Deletes.Add(new PlannedDelete(delete, Ref(row)));
             }
             foreach (RowInsert insert in batch.Inserts)
@@ -456,6 +466,18 @@ namespace mbi.platform.editing
                 if (problems.Count > 0) return EditTicket.Refused(batch, EditRefusal.DuplicateKey, problems[0].Message, false, problems);
             }
             return null;
+
+            RowSnapshot Planned(string tableId, TableSnapshot now, RowRef named)
+            {
+                RowRef at = named;
+                if (unread != null && unread.TryGetValue(tableId, out Unread written)) at = AfterUnread(shown.TryGetValue(tableId, out TableSnapshot then) ? then : null, now, named, written);
+                else if (shown != null && shown.TryGetValue(tableId, out TableSnapshot was) && was != now) at = MovedTo(was, now, named);
+                lost = at == null;
+                return lost ? null : Find(now, at, blank);
+            }
+
+            EditTicket Missed(RowRef named) =>
+                lost ? EditTicket.Refused(batch, EditRefusal.Conflict, LostText(named)) : Gone(batch, named, false);
         }
 
         /// <summary>
@@ -524,6 +546,9 @@ namespace mbi.platform.editing
             {
                 // What it wrote before stays written, so that part is its step; an undo or redo that wrote nothing goes back.
                 _queue.Remove(emptied);
+                // It ends as any waiting batch does: nothing of it is left to write, and its ticket names each cell replaced, so
+                // that no cell is left waiting for it (#1443).
+                _notes.Ended.Add(Told(emptied, EditTicket.Written(emptied.Batch)));
                 Finish(emptied, emptied.PartlyWritten);
             }
         }
@@ -617,6 +642,13 @@ namespace mbi.platform.editing
                 ReadResult read = ReadAgain(schema, ChangeOrigin.Reload);
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
+            else if (work.Last != null || KnownByPlace(work, tableId))
+            {
+                // No signal tells for certain that no row moved, and the store proves such a row by its key and the cell set alone. An edit
+                // that waited is read for too: another row may have taken its row's key meanwhile.
+                ReadResult read = ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
+                if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
+            }
             TableSnapshot table;
             if (!_tables.TryGetValue(tableId, out table)) return NotRead(work, tableId);
             string changed = undone == null ? null : ChangedPart(work, undone, table);
@@ -698,7 +730,7 @@ namespace mbi.platform.editing
                 }
                 else if (_stale.Contains(tableId))
                 {
-                    _unread[tableId] = new Unread(changes, expected);
+                    _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount);
                 }
             }
             else if (end != null && end.Status == EditStatus.Refused)
@@ -826,7 +858,7 @@ namespace mbi.platform.editing
             foreach (PlannedRow planned in work.Rows.Where(r => r.TableId == tableId))
             {
                 RowSnapshot row = planned.Gone ? null : Find(table, planned.Row, work.Kind != StepKind.Edit);
-                if (row == null) return GoneText(planned.Row);
+                if (row == null) return planned.Lost ? LostText(planned.Row) : GoneText(planned.Row);
                 planned.Row = Ref(row);
             }
             return null;
@@ -938,7 +970,10 @@ namespace mbi.platform.editing
         private RowSnapshot Blank(TableSnapshot table, int sheetRow) =>
             new RowSnapshot(string.Empty, sheetRow, new CellValue[0], new Dictionary<string, int>(), _schemaOf[table.TableId]);
 
-        /// <summary>A row's values under every header of its table, a user's own columns included; a blank row has none.</summary>
+        /// <summary>
+        /// A whole row: its values under every header of its table, a user's own columns included, and the cells no header leads
+        /// to (<see cref="RowCells"/>, #2010); a blank row has none.
+        /// </summary>
         private static IReadOnlyDictionary<string, CellValue> ValuesOf(TableSnapshot table, RowSnapshot row)
         {
             var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
@@ -957,7 +992,23 @@ namespace mbi.platform.editing
                 }
                 values.Add(name, value);
             }
-            return new ReadOnlyDictionary<string, CellValue>(values);
+            return new RowCells(values, Nameless(table, row));
+        }
+
+        /// <summary>The filled cells of a row no header leads to: under a blank header, or one an earlier column already has.</summary>
+        private static List<NamelessCell> Nameless(TableSnapshot table, RowSnapshot row)
+        {
+            var found = new List<NamelessCell>();
+            var seen = new Dictionary<string, int>(TableHeaders.Comparer);
+            for (int column = 0; column < table.Headers.Count; column++)
+            {
+                string name = TableHeaders.Normalize(table.Headers[column]);
+                int nth;
+                seen.TryGetValue(name, out nth);
+                seen[name] = nth + 1;
+                if ((name.Length == 0 || nth > 0) && !row.At(column).IsBlank) found.Add(new NamelessCell(name, nth, row.At(column)));
+            }
+            return found;
         }
 
         /// <summary>Before an edit, an undo or a retry: reads the tables a signal marked, then those a read could not reach.</summary>
@@ -1000,6 +1051,9 @@ namespace mbi.platform.editing
                 if (quiet && before != null && !_unread.ContainsKey(tableId) && Same(before, read.Snapshot)) return read;
                 _tables[tableId] = read.Snapshot;
                 bool windows = _unread.TryGetValue(tableId, out unread);
+                // The window's own writes move the rows that wait as they are made (Inserted, Deleted).
+                if (windows) FollowUnread(tableId, before, read.Snapshot, unread);
+                else if (origin != ChangeOrigin.Window && before != null) FollowMoves(tableId, before, read.Snapshot);
                 if (windows)
                 {
                     _unread.Remove(tableId);
@@ -1094,11 +1148,24 @@ namespace mbi.platform.editing
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
         {
-            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected)
+            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected, TableStep step, int rows)
             {
                 Rekeyed = rekeyed;
                 Expected = expected;
+                From = Enumerable.Range(0, rows).ToList();
+                foreach (int deleted in step.Deleted.Select(d => d.Position).OrderByDescending(d => d).Where(d => d < From.Count)) From.RemoveAt(deleted);
+                foreach (StepGroup made in step.Inserted) From.InsertRange(Math.Min(made.Position, From.Count), Enumerable.Repeat(-1, made.Keys.Count));
+                foreach (StepSet set in step.Sets) Cells[Cell(set.Row.Row.SheetRow, set.Header)] = set.After;
             }
+
+            /// <summary>For each body place after the batch's write, the place its row had before it; -1 for a row it inserted.</summary>
+            public List<int> From { get; }
+
+            /// <summary>How <see cref="Cells"/> names a cell.</summary>
+            public static (int SheetRow, string Header) Cell(int sheetRow, string header) => (sheetRow, TableHeaders.Normalize(header).ToUpperInvariant());
+
+            /// <summary>The cells the batch wrote, with what it wrote, where they stand after it.</summary>
+            public Dictionary<(int SheetRow, string Header), CellValue> Cells { get; } = new Dictionary<(int SheetRow, string Header), CellValue>();
 
             /// <summary>The re-keys the window's sets made, named once the table is read.</summary>
             public List<KeyChange> Rekeyed { get; }
@@ -1121,8 +1188,11 @@ namespace mbi.platform.editing
             /// <summary>Where the row is now, as the window's own writes and the reads since moved it.</summary>
             public RowRef Row { get; set; }
 
-            /// <summary>Whether an earlier batch deleted the row.</summary>
+            /// <summary>Whether an earlier batch deleted the row, or it was lost.</summary>
             public bool Gone { get; set; }
+
+            /// <summary>Whether the row has no key of its own and was not found again as the sheet changed (<see cref="FollowMoves"/>).</summary>
+            public bool Lost { get; set; }
         }
 
         private sealed class PlannedSet : PlannedRow

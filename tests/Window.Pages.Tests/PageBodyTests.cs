@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.platform.window;
+using mbi.samples;
+using mbi.window.pages;
+using Xunit;
+
+namespace Window.Pages.Tests
+{
+    /// <summary>The six kinds of page body (#1956, section 5): a closed list, each refusing what no window could draw.</summary>
+    public class PageBodyTests
+    {
+        private static readonly TablePart Ducts = new TablePart(DuctX.Ducts), Sizes = new TablePart(DuctX.Sizes);
+
+        [Fact]
+        public void The_kinds_are_these_six_and_no_other_assembly_adds_one()
+        {
+            Type[] kinds = typeof(PageData).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(PageData))).ToArray();
+
+            Assert.Equal(new[] { nameof(DrawingBody), nameof(FindingsBody), nameof(RecordBody), nameof(ResultsBody), nameof(StartBody), nameof(TablesBody) },
+                         kinds.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
+            Assert.All(kinds, kind => Assert.True(kind.IsSealed, kind.Name + " can be inherited."));
+            Assert.All(typeof(PageData).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public),
+                       made => Assert.True(made.IsAssembly, "Another assembly could add a kind of body."));
+        }
+
+        [Fact]
+        public void A_page_of_tables_keeps_their_order_and_shows_each_once()
+        {
+            Assert.Equal(new[] { "ducts", "sizes" }, new TablesBody(Ducts, Sizes).Tables.Select(t => t.Schema.TableId));
+            Assert.Throws<ArgumentException>(() => new TablesBody());
+            Assert.Throws<ArgumentException>(() => new TablesBody(Ducts, null));
+            Assert.Throws<ArgumentException>(() => new TablesBody(Ducts, Ducts.WithCaption("again")));
+        }
+
+        [Fact]
+        public void A_record_needs_a_table_and_a_section()
+        {
+            var section = new RecordSection("Project", null, new[] { RecordRow.Column("Length", null) });
+            Assert.Same(section, Assert.Single(new RecordBody(Ducts, new[] { section }).Sections));
+            Assert.Throws<ArgumentNullException>(() => new RecordBody(null, new[] { section }));
+            Assert.Throws<ArgumentException>(() => new RecordBody(Ducts, new RecordSection[0]));
+            Assert.Throws<ArgumentException>(() => new RecordBody(Ducts, new[] { new RecordSection("Project", null, new[] { RecordRow.Column("No such column", null) }) }));
+        }
+
+        [Fact]
+        public void A_drawing_shows_one_of_its_views_and_that_one_is_made()
+        {
+            var scene = new Scene(new Point2(0, 0), new Layer[0], 1, "v1");
+            var sheet = new Sheet(SheetSize.A4, new[] { Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "p"), SheetSize.A4) });
+            DrawingView one = DrawingView.Of("1", "Drawing", scene), two = DrawingView.None("2", "Sheet 2", "This type has no cage yet."),
+                        three = DrawingView.Of("3", "Sheet 3", sheet), later = DrawingView.NotMade("4", "Sheet 4");
+            Action<string> show = id => { };
+            var body = new DrawingBody(new[] { one, two, three, later }, "2", show);
+
+            Assert.Same(two, body.Shown);
+            Assert.Same(show, body.Show);
+            Assert.Equal(("This type has no cage yet.", null, null, true), (two.WhyNone, two.Scene, two.Sheet, two.IsMade));
+            Assert.True(ReferenceEquals(sheet, three.Sheet) && three.Scene == null && three.WhyNone == null && three.IsMade);
+            Assert.True(ReferenceEquals(scene, one.Scene) && one.Sheet == null && one.WhyNone == null);
+            Assert.False(later.IsMade);
+            Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, two }, "3", show));
+            Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, later }, "4", show));   // it would show nothing, and not say why
+            Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, two }, "1"));           // a choice that nobody hears
+            Assert.Throws<ArgumentException>(() => new DrawingBody(new[] { one, DrawingView.Of("1", "Again", scene) }, "1", show));
+            Assert.Throws<ArgumentException>(() => new DrawingBody(new DrawingView[0], null));
+            Assert.Throws<ArgumentException>(() => DrawingView.None("2", "Sheet 2", " "));
+
+            EntityRef pile = TableEntities.Row("piles", "P1");
+            var single = new DrawingBody(new[] { one }, "1", marked: new[] { pile, default(EntityRef), pile });
+            Assert.Equal(new[] { pile }, single.Marked);
+            Assert.True(single.Picked == null && single.Show == null && single.Choice == null && single.Notes.Count == 0);
+        }
+
+        [Fact]
+        public void A_place_names_a_page_and_what_is_on_it()
+        {
+            EntityRef pile = TableEntities.Row("piles", "P1");
+            var finding = new Finding("X-1", Severity.Warning, "x", null, null, new[] { pile }, null, null);
+            PagePlace page = PagePlace.Of("cage"), row = PagePlace.Of("piles", pile), added = PagePlace.NewRow("piles", "piles"), issue = PagePlace.Of("issues", finding);
+
+            Assert.True(page.PageOrTabId == "cage" && page.Entity.IsEmpty && page.NewRowOf == null && page.Finding == null);
+            Assert.True(row.Entity.Equals(pile) && row.NewRowOf == null && added.NewRowOf == "piles" && added.Entity.IsEmpty);
+            Assert.Same(finding, issue.Finding);
+            Assert.Throws<ArgumentException>(() => PagePlace.Of(" "));
+            Assert.Throws<ArgumentException>(() => PagePlace.Of("piles", default(EntityRef)));
+            Assert.Throws<ArgumentException>(() => PagePlace.NewRow("piles", ""));
+            Assert.Throws<ArgumentNullException>(() => PagePlace.Of("issues", (Finding)null));
+        }
+
+        [Fact]
+        public void A_row_of_choices_has_one_chosen_and_somebody_who_hears_the_next()
+        {
+            ChoiceRowItem p1 = new ChoiceRowItem("P1"), p2 = new ChoiceRowItem("P2", "It has no cage length.");
+            Action<string> choose = type => { };
+            var choice = new RowChoice("Pile type", new[] { p1, p2 }, "P2", choose, new[] { new ChoiceRowRun("P2") });
+
+            Assert.Equal(("Pile type", "P2", 2, 1), (choice.Label, choice.Chosen, choice.Items.Count, choice.Line.Count));
+            Assert.Same(choice, new TablesBody(choice, Ducts).Choice);
+            Assert.Null(new TablesBody(Ducts).Choice);
+            Assert.Throws<ArgumentException>(() => new RowChoice("Pile type", new[] { p1, p2 }, "P3", choose));
+            Assert.Throws<ArgumentException>(() => new RowChoice("Pile type", new[] { p1, new ChoiceRowItem("P1") }, "P1", choose));
+            Assert.Throws<ArgumentException>(() => new RowChoice("Pile type", new ChoiceRowItem[0], null, choose));
+            Assert.Throws<ArgumentNullException>(() => new RowChoice("Pile type", new[] { p1 }, "P1", null));
+        }
+
+        [Fact]
+        public void Results_say_what_to_do_while_there_are_none_and_take_their_own_rows_only()
+        {
+            Assert.Null(new ResultsBody(DuctX.Losses, null, "Nothing yet.").Table);
+            Assert.Throws<ArgumentException>(() => new ResultsBody(DuctX.Losses, null, ""));
+            using (SampleProject project = DuctX.Sample(new Clock()))
+                Assert.Throws<ArgumentException>(() => new ResultsBody(DuctX.Losses, project.Edits.Current.Tables["ducts"], "Nothing yet."));
+        }
+
+        [Fact]
+        public void A_part_is_never_changed_by_what_is_made_from_it()
+        {
+            var plain = new TablePart(DuctX.Ducts);
+            Func<IReadOnlyDictionary<string, CellValue>, bool> shows = row => true;
+            var volume = new DerivedColumn("Volume", "Length", rows => null);
+            var usual = new BlankFallback("Length", row => CellValue.FromNumber(1), "The usual length.");
+            TablePart full = plain.WithCaption("Ducts").WithNoRows("The table is gone.").WithWords(new TablePartWords("Add duct", "New duct", "No ducts.", rowMarks: true))
+                .WithDerived(new[] { volume }).WithFallbacks(new[] { usual }).WithLists(new PickList("Size", new[] { "A" })).Showing(shows)
+                .WithNewRow(read => null, "Mark").WithAfterDelete(deleted => null).WithRefusalWords((ticket, table) => null).WithFaultsInFindings()
+                .WithCaption("Ducts");   // every one of them survives one more change
+
+            Assert.Equal(("Ducts", "The table is gone.", "Add duct", true, 1), (full.Caption, full.WhyNoRows, full.Words.Add, full.Words.RowMarks, full.Lists.Count));
+            Assert.Same(volume, Assert.Single(full.Derived));
+            Assert.Same(usual, Assert.Single(full.Fallbacks));
+            Assert.Equal(new[] { "Mark" }, full.Filled);
+            Assert.Same(shows, full.Shows);
+            Assert.True(full.NewRow != null && full.AfterDelete != null && full.RefusalWords != null && full.FaultsInFindings);
+            Assert.True(plain.Caption == null && plain.WhyNoRows == null && plain.Words == null && plain.Lists.Count == 0 && plain.Shows == null
+                        && plain.Derived.Count == 0 && plain.Fallbacks.Count == 0 && plain.Filled.Count == 0
+                        && plain.NewRow == null && plain.AfterDelete == null && plain.RefusalWords == null && !plain.FaultsInFindings);
+        }
+
+        [Fact]
+        public void A_column_the_table_does_not_have_is_refused_as_the_part_is_made()
+        {
+            Assert.Throws<ArgumentException>(() => Ducts.WithLists(new PickList("Sise", new[] { "A" })));
+            Assert.Throws<ArgumentException>(() => Ducts.WithLists(new PickList("Size", new[] { "A" }), new PickList(" size ", new[] { "B" })));
+            Assert.Throws<ArgumentException>(() => Ducts.WithNewRow(read => null, "Number"));
+            Assert.Throws<ArgumentException>(() => Ducts.WithDerived(new[] { new DerivedColumn("Volume", "Lenght", rows => null) }));
+            // Named as the table names it, however it was typed.
+            Assert.Equal(new[] { "Mark" }, Ducts.WithNewRow(read => null, " mark ").Filled);
+            Assert.Throws<ArgumentException>(() => Ducts.WithFallbacks(new[] { new BlankFallback("Lenght", row => CellValue.Empty, "x") }));
+        }
+
+        [Fact]
+        public void A_blank_list_offers_nothing_and_missing_words_are_refused()
+        {
+            Assert.Empty(new PickList("Size", new string[0]).Items);
+            Assert.Equal("C is off the list.", new PickList("Size", new[] { "A" }, v => v + " is off the list.").OffList("C"));
+            var start = new StartBody("Start", "Type.", null, "It keeps its own tables only.");
+            Assert.Equal(("Start", "Type.", "It keeps its own tables only.", 0), (start.Title, start.Text, start.Notice, start.Actions.Count));
+            Assert.Throws<ArgumentException>(() => new BodyNote(" "));
+            Assert.Throws<ArgumentNullException>(() => new PickList("Size", null));
+            Assert.Throws<ArgumentException>(() => new TablePartWords("Add", " ", "None"));
+            Assert.Throws<ArgumentException>(() => new StartBody(" "));
+            Assert.Throws<ArgumentNullException>(() => new TypedRow(null, 5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TypedRow("ducts", -1));
+        }
+    }
+}

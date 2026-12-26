@@ -20,7 +20,7 @@ namespace Project.Core.Tests
         /// <summary>Code shapes the core must never contain.</summary>
         private static readonly string[] Forbidden =
         {
-            "System.IO", "System.Net", "System.Windows", "System.Drawing", "Microsoft.", "File.", "Directory.", "Registry",
+            "System.IO", "System.Net", "System.Windows", "System.Drawing", "Microsoft.", "File.", "Directory.", "FileStream", "StreamWriter", "Registry",
             "Dispatcher", "SynchronizationContext", "mbi.window", "mbi.rebarx", "mbi.stationx", "mbi.cad",
         };
 

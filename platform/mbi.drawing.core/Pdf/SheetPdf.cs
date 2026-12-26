@@ -23,7 +23,7 @@ namespace mbi.platform.drawing.pdf
     /// <item>Colours are <see cref="PrintPalette.Colours"/> as gray levels. A solid fill is its colour washed at
     /// <see cref="Polygon.FillOpacity"/>, as on screen, so what is under it shows; a white fill is not written. A hatch
     /// is <see cref="Hatching.Lines"/> in the viewport's <see cref="PaperTransform.View"/>.</item>
-    /// <item>Text is written through <see cref="PdfContent.ShowText"/> in the sheet's font subset, a line at a time, its box
+    /// <item>Text is written through <see cref="IPaperPage.ShowText"/> in the sheet's font subset, a line at a time, its box
     /// laid out from the font's ascent, descent and advances; a halo is a white box round it. Each line is first put in
     /// display order with its Arabic letters shaped (<see cref="VisualText.Of"/>, #1265).</item>
     /// </list>
@@ -71,8 +71,28 @@ namespace mbi.platform.drawing.pdf
             if (font == null) throw new ArgumentNullException(nameof(font));
             if (subset == null) throw new ArgumentNullException(nameof(subset));
             var content = new PdfContent(subset);
-            new Writer(content, font, subset).Draw(sheet);
+            Draw(sheet, font, subset, content);
             return content;
+        }
+
+        /// <summary>
+        /// Draws a sheet on <paramref name="page"/>, the one walk of a sheet that every page takes: <see cref="Content"/>
+        /// gives it a <see cref="PdfContent"/>. An area whose role prints white (<see cref="PrintPalette.Colours"/>) is
+        /// left out for every page.
+        /// </summary>
+        /// <param name="sheet">The sheet.</param>
+        /// <param name="font">The font the subset was cut from: its ascent and descent lay the text's lines out.</param>
+        /// <param name="subset">The subset of <see cref="TextOf"/> the sheet: its widths lay the text out.</param>
+        /// <param name="page">The page drawn on.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="sheet"/>, <paramref name="font"/>, <paramref name="subset"/> or <paramref name="page"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The sheet holds a shape the writer has no drawing for.</exception>
+        public static void Draw(Sheet sheet, TrueTypeFont font, FontSubset subset, IPaperPage page)
+        {
+            if (sheet == null) throw new ArgumentNullException(nameof(sheet));
+            if (font == null) throw new ArgumentNullException(nameof(font));
+            if (subset == null) throw new ArgumentNullException(nameof(subset));
+            if (page == null) throw new ArgumentNullException(nameof(page));
+            new Writer(page, font, subset).Draw(sheet);
         }
 
         /// <summary>
@@ -93,11 +113,34 @@ namespace mbi.platform.drawing.pdf
             return file.ToBytes();
         }
 
-        // One sheet's writing: the content it writes to and the graphics state written so far, so that a width, a dash or
-        // a gray level is written only when it changes. Without a font it only gathers the sheet's text.
+        /// <summary>
+        /// Draws one scene on <paramref name="page"/> by the walk that draws a sheet's viewport (<see cref="Draw"/>), for a
+        /// pane that is panned and zoomed. It differs from a viewport in three things only: the scene is drawn whole, not
+        /// clipped to the transform's rectangle; an area whose role prints white is washed too, since a screen's palette has
+        /// a colour for it; and a label sized on the screen or on paper, and a marker sized on the screen, are marked
+        /// (<see cref="IPaperPage.StartFixedSize"/>).
+        /// </summary>
+        /// <param name="scene">The scene.</param>
+        /// <param name="paper">Where the scene falls, in millimetres; it draws y as many times x as the scene.</param>
+        /// <param name="font">The font the subset was cut from: its ascent and descent lay the text's lines out.</param>
+        /// <param name="subset">The subset of <see cref="TextOfScene"/>: its widths lay the text out.</param>
+        /// <param name="page">The page drawn on.</param>
+        internal static void DrawScene(Scene scene, PaperTransform paper, TrueTypeFont font, FontSubset subset, IPaperPage page)
+            => new Writer(page, font, subset).DrawScene(scene, paper);
+
+        /// <summary>Every text <see cref="DrawScene"/> writes of a scene, as <see cref="TextOf"/> gives a sheet's.</summary>
+        internal static string TextOfScene(Scene scene, PaperTransform paper)
+        {
+            var writer = new Writer(new PdfContent(), null, null);
+            writer.DrawScene(scene, paper);
+            return writer.Texts.ToString();
+        }
+
+        // One sheet's writing, or one scene's: the content it writes to and the graphics state written so far, so that a
+        // width, a dash or a gray level is written only when it changes. Without a font it only gathers the text.
         private sealed class Writer
         {
-            private readonly PdfContent content;
+            private readonly IPaperPage content;
             private readonly TrueTypeFont font;
             private readonly FontSubset subset;
             private readonly DrawingPalette colours = PrintPalette.Colours();
@@ -109,7 +152,10 @@ namespace mbi.platform.drawing.pdf
             // Whether the lines stroked now end square (butt caps), as a dashed line does; the page starts with round caps.
             private bool butt;
 
-            public Writer(PdfContent content, TrueTypeFont font, FontSubset subset)
+            // Whether a scene is drawn on its own, for a screen, and not in a sheet's viewport.
+            private bool alone;
+
+            public Writer(IPaperPage content, TrueTypeFont font, FontSubset subset)
             {
                 this.content = content;
                 this.font = font;
@@ -127,9 +173,9 @@ namespace mbi.platform.drawing.pdf
                     // What the viewport draws is clipped to its rectangle (Viewport.Paper): a label, a dimension, a marker
                     // or a symbol written whole is cut there too, and its halo never covers the sheet round it.
                     content.Save();
-                    content.Rectangle(rectangle.MinX, rectangle.MinY, rectangle.Width, rectangle.Height).ClipEvenOdd();
-                    foreach (Layer layer in viewport.Scene.Layers)
-                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, paper, window);
+                    content.Rectangle(rectangle.MinX, rectangle.MinY, rectangle.Width, rectangle.Height);
+                    content.ClipEvenOdd();
+                    Shapes(viewport.Scene, paper, window);
                     content.Restore();
                     // The restore brings back the state before the save, which the writer no longer knows: written again.
                     width = strokeGray = fillGray = double.NaN;
@@ -137,6 +183,25 @@ namespace mbi.platform.drawing.pdf
                     // The caps change only inside a viewport's save, so the restore brings back the page's round caps.
                     butt = false;
                 }
+            }
+
+            // The window is all the scene holds, grown by a millimetre, so that rounding cuts no circle at its own edge.
+            public void DrawScene(Scene scene, PaperTransform paper)
+            {
+                alone = true;
+                Shapes(scene, paper, scene.Extents.Inflate(1 / paper.Scale, 1 / paper.ScaleUp));
+            }
+
+            // A scene's shapes, in its layers' order and theirs, as far as the window shows them.
+            private void Shapes(Scene scene, PaperTransform paper, Bounds window)
+            {
+                foreach (Layer layer in scene.Layers)
+                    foreach (Primitive primitive in layer.Primitives)
+                    {
+                        // Once for each shape, before it is drawn: the parts of a dimension belong to the dimension.
+                        content.Entity(primitive.Entity);
+                        Shape(primitive, paper, window);
+                    }
             }
 
             private void Shape(Primitive primitive, PaperTransform paper, Bounds window)
@@ -182,11 +247,11 @@ namespace mbi.platform.drawing.pdf
 
             // A polyline cut to the viewport, stroked as one path at its stroke's printed width and colour.
             private void Lines(IReadOnlyList<Point2> points, bool closed, StrokeStyle stroke, PaperTransform paper, Bounds window)
-                => Lines(points, closed, PrintPalette.PrintedMm(stroke, paper), stroke.Kind, Gray(stroke.Role), paper, window);
+                => Lines(points, closed, PrintPalette.PrintedMm(stroke, paper), stroke.Kind, stroke.Role, paper, window);
 
             // A polyline cut to the viewport, stroked as one path: a subpath a piece, closed where the viewport holds a
             // closed one whole.
-            private void Lines(IReadOnlyList<Point2> points, bool closed, double mm, LineKind kind, double gray,
+            private void Lines(IReadOnlyList<Point2> points, bool closed, double mm, LineKind kind, string role,
                                PaperTransform paper, Bounds window)
             {
                 var pieces = new List<(List<Point2> Points, bool Closed)>();
@@ -200,23 +265,23 @@ namespace mbi.platform.drawing.pdf
                 }
 
                 if (pieces.Count == 0) return;
-                Pen(mm, kind, gray);
+                Pen(mm, kind, role);
                 foreach ((List<Point2> Points, bool Closed) piece in pieces) Trace(piece.Points.Select(paper.ToPaper).ToList(), piece.Closed);
                 content.Stroke();
             }
 
             // An arc: as curves where the viewport holds it whole and draws it round; else its chords, cut to the viewport.
             private void Curve(Arc arc, PaperTransform paper, Bounds window)
-                => Curve(arc, PrintPalette.PrintedMm(arc.Stroke, paper), Gray(arc.Stroke.Role), paper, window);
+                => Curve(arc, PrintPalette.PrintedMm(arc.Stroke, paper), arc.Stroke.Role, paper, window);
 
-            // An arc printed `mm` wide in `gray`: as curves where the viewport holds it whole and draws it round; else its
+            // An arc printed `mm` wide in `role`: as curves where the viewport holds it whole and draws it round; else its
             // chords, cut to the viewport.
-            private void Curve(Arc arc, double mm, double gray, PaperTransform paper, Bounds window)
+            private void Curve(Arc arc, double mm, string role, PaperTransform paper, Bounds window)
             {
                 bool full = Math.Abs(arc.SweepAngle) >= 2 * Math.PI;
                 if (paper.VerticalExaggeration == 1 && window.Contains(arc.Bounds))
                 {
-                    Pen(mm, arc.Stroke.Kind, gray);
+                    Pen(mm, arc.Stroke.Kind, role);
                     Bezier(paper.ToPaper(arc.Centre), paper.PaperLength(arc.Radius, SizeUnit.World), arc.StartAngle, arc.SweepAngle, full);
                     content.Stroke();
                     return;
@@ -225,7 +290,7 @@ namespace mbi.platform.drawing.pdf
                 IReadOnlyList<Point2> chords = Flattening.Arc(arc.Centre, arc.Radius, arc.StartAngle, arc.SweepAngle, paper.View, window, ChordToleranceMm);
                 // A whole circle's chords end back on its first point: drawn closed without that last point.
                 if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();
-                Lines(chords, full, mm, arc.Stroke.Kind, gray, paper, window);
+                Lines(chords, full, mm, arc.Stroke.Kind, role, paper, window);
             }
 
             // An area: its fill, a hatch's lines or a solid tint of its loops cut to the viewport, then each loop's stroke.
@@ -238,7 +303,7 @@ namespace mbi.platform.drawing.pdf
                     IReadOnlyList<(Point2 From, Point2 To)> lines = Hatching.Lines(area, paper.View, window);
                     if (lines.Count > 0)
                     {
-                        Pen(PrintPalette.ThinMm, LineKind.Solid, Gray(area.FillRole));
+                        Pen(PrintPalette.ThinMm, LineKind.Solid, area.FillRole);
                         foreach ((Point2 From, Point2 To) line in lines)
                             Trace(new[] { paper.ToPaper(line.From), paper.ToPaper(line.To) }, false);
                         content.Stroke();
@@ -247,16 +312,21 @@ namespace mbi.platform.drawing.pdf
                 else if (area.FillRole != null)
                 {
                     // The role's colour at the fill's opacity, as the screen washes it, so what earlier layers drew
-                    // under it still shows; white leaves the paper as it is. Its own saved state keeps the opacity to it.
+                    // under it still shows; white leaves the paper as it is, so only a screen, whose palette has a colour
+                    // for the role, is given it. Its own saved state keeps the opacity to it.
                     double gray = Gray(area.FillRole);
                     List<IReadOnlyList<Point2>> inside = window.Contains(area.Bounds)
                         ? loops
                         : loops.Select(loop => Clipping.Loop(loop, window)).Where(loop => loop.Count >= 3).ToList();
-                    if (gray < 1 && inside.Count > 0)
+                    if ((gray < 1 || alone) && inside.Count > 0)
                     {
-                        content.Save().FillAlpha(Polygon.FillOpacity).FillGray(gray);
+                        content.Save();
+                        content.FillAlpha(Polygon.FillOpacity);
+                        content.FillGray(gray);
+                        content.FillRole(area.FillRole);
                         foreach (IReadOnlyList<Point2> loop in inside) Trace(loop.Select(paper.ToPaper).ToList(), true);
-                        content.FillEvenOdd().Restore();
+                        content.FillEvenOdd();
+                        content.Restore();
                     }
                 }
 
@@ -282,13 +352,13 @@ namespace mbi.platform.drawing.pdf
                     }
                     else if (part is Polyline line)
                     {
-                        Pen(PrintPalette.ThinMm, LineKind.Solid, Gray(role));
+                        Pen(PrintPalette.ThinMm, LineKind.Solid, role);
                         Trace(line.Points.Select(paper.ToPaper).ToList(), line.Closed);
                         content.Stroke();
                     }
                     else if (part is Arc arc)
                     {
-                        Curve(arc, PrintPalette.ThinMm, Gray(role), paper, arc.Bounds);
+                        Curve(arc, PrintPalette.ThinMm, role, paper, arc.Bounds);
                     }
                 }
             }
@@ -297,25 +367,35 @@ namespace mbi.platform.drawing.pdf
             private static IEnumerable<Primitive> TextFirst(IReadOnlyList<Primitive> parts)
                 => parts.Where(part => part is Label).Concat(parts.Where(part => !(part is Label)));
 
-            // A marker on paper: a dot filled round, a ring stroked round, a cross two strokes.
+            // A marker, and for a scene on its own the mark of one sized on the screen, which keeps its size at every zoom
+            // (Marker's own promise): so two that lie over each other part as the user zooms in.
             private void Mark(Marker marker, PaperTransform paper)
             {
                 Point2 at = paper.ToPaper(marker.Point);
-                double r = paper.PaperLength(marker.Size, marker.Unit) / 2, gray = Gray(marker.Role);
+                bool keepsItsSize = alone && marker.Unit == SizeUnit.Device;
+                if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
+                Mark(marker, at, paper);
+                if (keepsItsSize) content.EndFixedSize();
+            }
+
+            // A marker on paper: a dot filled round, a ring stroked round, a cross two strokes.
+            private void Mark(Marker marker, Point2 at, PaperTransform paper)
+            {
+                double r = paper.PaperLength(marker.Size, marker.Unit) / 2;
                 switch (marker.Kind)
                 {
                     case MarkerKind.Dot:
-                        Ink(gray);
+                        Ink(marker.Role);
                         Bezier(at, r, 0, 2 * Math.PI, true);
                         content.Fill();
                         return;
                     case MarkerKind.Ring:
-                        Pen(PrintPalette.WeightMm(marker.Role), LineKind.Solid, gray);
+                        Pen(PrintPalette.WeightMm(marker.Role), LineKind.Solid, marker.Role);
                         Bezier(at, r, 0, 2 * Math.PI, true);
                         content.Stroke();
                         return;
                     case MarkerKind.Cross:
-                        Pen(PrintPalette.WeightMm(marker.Role), LineKind.Solid, gray);
+                        Pen(PrintPalette.WeightMm(marker.Role), LineKind.Solid, marker.Role);
                         Trace(new[] { new Point2(at.X - r, at.Y), new Point2(at.X + r, at.Y) }, false);
                         Trace(new[] { new Point2(at.X, at.Y - r), new Point2(at.X, at.Y + r) }, false);
                         content.Stroke();
@@ -330,41 +410,55 @@ namespace mbi.platform.drawing.pdf
             private void Sign(Symbol symbol, PaperTransform paper)
             {
                 Point2 at = paper.ToPaper(symbol.Anchor);
-                double s = paper.PaperLength(symbol.Size, SizeUnit.Device), x = at.X, y = at.Y, ink = Gray(colours.Ink);
+                double s = paper.PaperLength(symbol.Size, SizeUnit.Device), x = at.X, y = at.Y;
+                // A symbol is the sheet's own. The print palette does not name its role, so it prints in the ink, as before.
+                string role = SheetRoles.Symbol;
                 if (symbol.Kind == SymbolKind.NorthArrow)
                 {
-                    Ink(ink);
+                    Ink(role);
                     Trace(SymbolLayout.NorthArrowHead.Select(p => new Point2(x + p.Across * s, y + p.Up * s)).ToArray(), true);
                     content.Fill();
-                    Words("N", new Point2(x, y + SymbolLayout.NorthArrowHead[0].Up * s), s * SymbolLayout.NorthEm, 0, LabelAlignment.BottomCentre, false, ink);
+                    Words("N", new Point2(x, y + SymbolLayout.NorthArrowHead[0].Up * s), s * SymbolLayout.NorthEm, 0, LabelAlignment.BottomCentre, 0, 0, false, role);
                     return;
                 }
 
                 if (symbol.Kind != SymbolKind.ScaleBar)
                     throw new InvalidOperationException("The PDF writer has no drawing for the symbol " + symbol.Kind + ".");
                 double tick = s * SymbolLayout.ScaleBarTick;
-                Pen(PrintPalette.ThinMm, LineKind.Solid, ink);
+                Pen(PrintPalette.ThinMm, LineKind.Solid, role);
                 Trace(new[] { new Point2(x, y), new Point2(x + s, y) }, false);
                 Trace(new[] { new Point2(x, y - tick), new Point2(x, y + tick) }, false);
                 Trace(new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false);
                 content.Stroke();
                 string metres = SymbolLayout.ScaleBarText(paper.View, s);
-                Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, false, ink);
+                Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, 0, 0, false, role);
             }
 
             // A label at its anchor on paper, its em in millimetres (Label.Em) and its direction steepened by the exaggeration.
+            // On a screen a label sized in metres alone grows with the zoom (ViewTransform.DeviceLength): any other is marked.
             private void Text(Label label, PaperTransform paper)
-                => Words(label.Text, paper.ToPaper(label.Anchor), paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle),
-                         label.Alignment, label.Halo, Gray(label.Role));
+            {
+                Point2 at = paper.ToPaper(label.Anchor);
+                bool keepsItsSize = alone && label.Unit != SizeUnit.World;
+                if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
+                double unit = paper.PaperLength(1, label.Unit);   // the offset can be under 0, which PaperLength refuses
+                Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment,
+                      label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role);
+                if (keepsItsSize) content.EndFixedSize();
+            }
 
-            // Text in a box whose `alignment` point sits on `at`, turned `angle` radians: each line the font's ascent plus
-            // descent tall, as wide as its glyphs' advances, aligned in the box as the screen aligns it. A halo is the
-            // box grown by Label.HaloDip on every side, filled in the paper's colour under the text.
-            private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, bool halo, double gray)
+            // Text in a box whose `alignment` point sits on `at`, moved `offsetAcross` and `offsetUp` millimetres as the text
+            // reads, turned `angle` radians: each line the font's ascent plus descent tall, as wide as its glyphs' advances,
+            // aligned in the box as the screen aligns it. A halo is the box grown by Label.HaloDip on every side, filled in
+            // the paper's colour under the text.
+            private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, double offsetAcross, double offsetUp,
+                               bool halo, string role)
             {
                 // A carriage return alone breaks the line too: ShowText refuses one inside a line. Each line is written in
                 // display order, its Arabic letters shaped, as ShowText lays its glyphs left to right (#1265).
-                string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').Select(VisualText.Of).ToArray();
+                // Each line as it was typed is kept too, beside the one written, for a page that orders and shapes text itself.
+                string[] typed = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                string[] lines = typed.Select(VisualText.Of).ToArray();
                 if (font == null)
                 {
                     foreach (string line in lines.Where(line => !string.IsNullOrWhiteSpace(line))) Texts.Append(line);
@@ -374,14 +468,15 @@ namespace mbi.platform.drawing.pdf
                 double up = font.Ascent * em / font.UnitsPerEm, pitch = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
                 double[] widths = lines.Select(line => Advance(line) * em / 1000).ToArray();
                 double boxWidth = widths.Max(), boxHeight = pitch * lines.Length;
-                (double across, double down) = Label.BoxOffset(alignment);
-                double left = across * boxWidth, top = -down * boxHeight, cos = Math.Cos(angle), sin = Math.Sin(angle);
+                double across = Label.BoxOffset(alignment).Across;
+                (double left, double down) = Label.BoxCorner(alignment, boxWidth, boxHeight, offsetAcross, offsetUp);
+                double top = -down, cos = Math.Cos(angle), sin = Math.Sin(angle);
                 Point2 Local(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
 
                 if (halo)
                 {
                     double h = Label.HaloDip * MmPerDip;
-                    Ink(Gray(colours.Background));
+                    Ink(null);
                     Trace(new[]
                     {
                         Local(left - h, top + h), Local(left + boxWidth + h, top + h),
@@ -390,13 +485,13 @@ namespace mbi.platform.drawing.pdf
                     content.Fill();
                 }
 
-                Ink(gray);
+                Ink(role);
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (string.IsNullOrWhiteSpace(lines[i])) continue;
                     // Within the box: from its left edge, its middle or its right edge, as the box sits on the anchor.
                     Point2 start = Local(left + (boxWidth - widths[i]) * -across, top - up - i * pitch);
-                    content.ShowText(start.X, start.Y, em, angle, lines[i]);
+                    content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
                 }
             }
 
@@ -442,8 +537,8 @@ namespace mbi.platform.drawing.pdf
                 if (closed) content.ClosePath();
             }
 
-            // The stroke's width, dash, caps and gray, each written when it changes.
-            private void Pen(double mm, LineKind kind, double gray)
+            // The stroke's width, dash, caps and gray, each written when it changes, and its role, every time.
+            private void Pen(double mm, LineKind kind, string role)
             {
                 if (!(mm == width))
                 {
@@ -469,19 +564,28 @@ namespace mbi.platform.drawing.pdf
                     butt = square;
                 }
 
+                double gray = Gray(role);
                 if (!(gray == strokeGray))
                 {
                     content.StrokeGray(gray);
                     strokeGray = gray;
                 }
+
+                content.StrokeRole(role);
             }
 
-            // The fill's gray, written when it changes; text is filled in it too.
-            private void Ink(double gray)
+            // The fill's gray, written when it changes, and its role, every time; text is filled in them too. A null role is the paper's own colour, a halo's.
+            private void Ink(string role)
             {
-                if (gray == fillGray) return;
-                content.FillGray(gray);
-                fillGray = gray;
+                // The palette gives the ink for a null role, so a halo names the paper's own colour itself.
+                double gray = Gray(role == null ? colours.Background : colours.Of(role));
+                if (!(gray == fillGray))
+                {
+                    content.FillGray(gray);
+                    fillGray = gray;
+                }
+
+                content.FillRole(role);
             }
 
             private double Gray(string role) => Gray(colours.Of(role));

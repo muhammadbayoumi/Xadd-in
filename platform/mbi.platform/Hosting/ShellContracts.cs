@@ -325,9 +325,11 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
-    /// Where the window's size and position are remembered (design 3.10) and the window's settings (W-S6 part 5b, #961:
-    /// the coordinator's ruling D1): <c>window.json</c> beside the module's <c>settings.json</c>, per module, and per
-    /// monitor layout for a placement.
+    /// What the windows remember (design 3.10), on this machine only, in two files named <c>window.json</c>. One is each
+    /// module's own, beside its <c>settings.json</c>: the place of that module's window, per monitor layout. The other is
+    /// under no module: the web window's place, its settings (W-S6 part 5b, #961) and its kept parts, whatever product is
+    /// open in it (#1969, 2.11). Nothing here throws for the disk's sake. Another program can hold the file for a moment, so
+    /// a member can wait up to 200 ms.
     /// </summary>
     public interface IShellSettingsStore
     {
@@ -338,14 +340,33 @@ namespace mbi.platform.hosting
         void WritePlacement(string moduleId, WindowPlacementRecord record);
 
         /// <summary>
-        /// The window's settings saved for this module (W-S6 part 5b, #961), or null when nothing usable is stored.
+        /// The web window's place under this layout. Where it has none yet, the one saved for <paramref name="oldModuleId"/>,
+        /// so the user keeps the place they set (#1189, D3); null when neither is usable.
         /// </summary>
-        WindowSettings ReadWindowSettings(string moduleId);
+        WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId);
+
+        /// <summary>Saves the web window's place under its own layout key, and leaves every module's as it is.</summary>
+        void WriteWindowPlacement(WindowPlacementRecord record);
+
+        /// <summary>The web window's settings (W-S6 part 5b, #961), or null when nothing usable is stored.</summary>
+        WindowSettings ReadWindowSettings();
 
         /// <summary>
-        /// Saves the window's settings for this module, replacing what it had, and keeps the placements.
+        /// Changes the web window's settings: <paramref name="change"/> is given what is stored now, or
+        /// <see cref="WindowSettings.Install"/>, and its answer is saved, so another window's newer values are kept. It is not
+        /// called when the file cannot be read or stays in use, and then nothing is saved. So a window applies the same change
+        /// to its own copy and draws from that: a choice holds while it is open, even when it could not be saved.
         /// </summary>
-        void WriteWindowSettings(string moduleId, WindowSettings settings);
+        void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change);
+
+        /// <summary>The widths the user dragged and the side pane's side, or null when nothing usable is stored.</summary>
+        KeptParts ReadParts();
+
+        /// <summary>
+        /// Changes the dragged widths and the side pane's side, as <see cref="ChangeWindowSettings"/> changes the settings.
+        /// Called once when a drag ends, not on every move.
+        /// </summary>
+        void ChangeParts(Func<KeptParts, KeptParts> change);
     }
 
     /// <summary>

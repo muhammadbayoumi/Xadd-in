@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إطار نافذة الويب</title>
+<meta name="claude:search" content="A drawn proposal for the frame of a desktop tool window: a sidebar, a top row, a page with a status line and a side pane, in two colour looks, each light and dark. The window on the page works: buttons, menus, dialogs, dragged widths, sizes and looks. Four choices are shown side by side, with smaller pictures of each state.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600&family=Poppins:wght@600&display=swap">
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#dfe5e3, #15191a); --ink: light-dark(#14201d, #e9efec); --soft: light-dark(#43524d, #a9b7b2); --line: light-dark(#b9c5c0, #35403d); --put: light-dark(#fff, #222a29); --go: light-dark(#0b5c4a, #7fd0b8); --go-ink: light-dark(#fff, #0c1f1a); }
+:root[data-theme=light] { color-scheme: light } :root[data-theme=dark] { color-scheme: dark }
+* { min-width: 0 }
+body { box-sizing: border-box; margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 "IBM Plex Sans Arabic", "Segoe UI", system-ui, sans-serif; overflow-x: clip }
+.in { max-width: 1240px; margin: auto; padding: 0 16px }
+h1 { margin: 28px 0 4px; font-size: clamp(28px, 5vw, 42px); line-height: 1.2 } section > .in > h2 { margin: 0 0 4px; font-size: 26px; line-height: 1.35 } h3 { margin: 0 0 6px; font-size: 17px }
+p { margin: 0 0 14px; max-width: 72ch } .soft { color: var(--soft) }
+section { padding: 36px 0; border-top: 1px solid var(--line) }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 14px 0 } .bar span { align-self: center; font-size: 14px; color: var(--soft) }
+.bar div { display: flex; flex-wrap: wrap; gap: 4px }
+.bar button { min-height: 44px; padding: 0 14px; font: inherit; font-size: 15px; color: inherit; background: var(--put); border: 1px solid var(--line); border-radius: 6px; cursor: pointer }
+.bar button[aria-pressed=true] { background: var(--go); color: var(--go-ink); border-color: var(--go) } .bar button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px }
+.stage { direction: ltr; overflow: auto; max-width: 100% } .fit { position: relative; overflow: hidden } .fit > .win { transform-origin: 0 0; position: absolute; left: 0; top: 0; box-shadow: 0 0 0 1px var(--line) }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 22px 18px; margin-top: 16px }
+.rec { color: var(--go); font-weight: 600 }
+ul { margin: 8px 0 0; padding-inline-start: 22px } li { margin-bottom: 8px; max-width: 76ch } bdi { unicode-bidi: isolate }
+/*FRAME.CSS*/
+</style>
+</head>
+<body>
+<header class="in"><h1>إطار نافذة الويب</h1><p>النافذة دي شغالة: دوس على الأزرار والقوائم، واسحب الحد بين الأجزاء. الأرقام واللوحة من حالة خوازيق حقيقية، والأسماء اللي في القائمة أمثلة.</p><p class="soft">الأزرار دي شكلها بس هنا، وشغلها في مهام تانية: Save وExport وOpen in Excel وCalculate وAdd pile type وتصغير النافذة وتكبيرها، وLanguage وHelp وSend feedback وLog out.</p>
+<div class="bar" id="live-bar"></div></header>
+<div class="in"><div class="stage" id="live" tabindex="-1"></div></div>
+<section style="margin-top:36px"><div class="in"><h2>أربع اختيارات محتاجة رأيك</h2><p class="soft">في كل اختيار، الصورة الأولى هي اللي أنصح بيها. دوس على أي صورة تكبر.</p><div id="choices"></div></div></section>
+<section><div class="in"><h2>الأشكال الأربعة</h2><p class="soft">نفس النافذة بألوان <bdi>Clay</bdi> و<bdi>Mint</bdi>، فاتح وغامق.</p><div class="two" id="looks"></div></div></section>
+<section><div class="in"><h2>أصغر نافذة، 600 × 400</h2><p>القائمة بتستخبى، والزرار بتاعها بيفتحها فوق الصفحة.</p><div class="two" id="smalls"></div></div></section>
+<section><div class="in"><h2>القوائم والرسائل</h2><p class="soft">كل صورة فيها حاجة واحدة مفتوحة.</p><div class="two" id="states"></div></div></section>
+<section><div class="in"><h2>العرض، من صورتينك ومن الدراسة القديمة</h2><ul id="widths"></ul></div></section>
+<section><div class="in"><h2>اللي اتغير عن الشكل اللي اعتمدته قبل كده</h2><ul id="changes"></ul></div></section>
+<script>
+{
+/*DATA*/
+/*FRAME.JS*/
+/*PAGE.JS*/
+}
+</script>
+</body>
+</html>

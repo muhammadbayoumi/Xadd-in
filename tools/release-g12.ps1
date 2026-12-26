@@ -2,7 +2,8 @@
 #
 # release.yml runs it once the package is built, in a dry run and in a release alike. It fails when an
 # assembly of a catalogue module, or the platform, is missing from the application manifest, has no digest
-# there, or is over its budget, and it warns at 80 % of a budget. The budgets are D-M9's. A size is the
+# there, or is over its budget, and it warns at 80 % of a budget. The platform's row warns above its budget too, and
+# never fails for its size (the owner, #2012). The budgets are D-M9's. A size is the
 # uncompressed bytes the manifest records (MS 2.5); the package's is the zip's. Each row covers one module,
 # keyed by its id, the platform, or the CAD export (mbi.cad and ACadSharp).
 #
@@ -27,9 +28,10 @@ $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $budgets = @(
     @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
     @{ Row = 'rebarx'; Assemblies = @('mbi.rebarx.ui', 'mbi.rebarx.core'); Bytes = 1500000 }
-    # The platform's row holds the window, project and drawing cores too: mbi.platform references them, so they ship
-    # with it (H2, #588; #1956 tasks 1 and 11).
-    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core', 'mbi.project.core', 'mbi.drawing.core'); Bytes = 750000 }
+    # The platform's row holds the window, project and drawing cores and the window's pages too: mbi.platform
+    # references them, so they ship with it (H2, #588; #1956). Its size only warns: what stops a release is the
+    # package's cap, the one size a user feels (the owner, 2026-12-26, #2012).
+    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core', 'mbi.project.core', 'mbi.drawing.core', 'mbi.window.pages'); Bytes = 750000; WarnOnly = $true }
     # RebarX's DWG and DXF export: mbi.cad and the ACadSharp library it wraps (#1106 T4a, #1181). ACadSharp is 1,543,168
     # bytes at 3.8.67. The budget is the owner's choice on #1182 («Rebaseline at 1.0.1.89 (Recommended)»).
     @{ Row = 'mbi.cad'; Assemblies = @('mbi.cad', 'ACadSharp'); Bytes = 2000000 }
@@ -64,8 +66,9 @@ foreach ($node in $manifest.SelectNodes("//asm:dependentAssembly[@dependencyType
 Write-Host ([string]::Format($invariant, '{0} lists {1} installed assemblies.', $found[0].FullName, $installed.Count))
 
 $problems = New-Object System.Collections.Generic.List[string]
-function Test-Share([string]$line, [double]$share) {
-    if ($share -gt 1) { $problems.Add("$line, over its budget.") }
+function Test-Share([string]$line, [double]$share, [bool]$warnOnly = $false) {
+    if ($share -gt 1 -and $warnOnly) { Write-Host "::warning::G12 $line, over its budget; this row only warns (#2012)." }
+    elseif ($share -gt 1) { $problems.Add("$line, over its budget.") }
     elseif ($share -ge 0.8) { Write-Host "::warning::G12 $line, at 80 % of its budget or more." }
     else { Write-Host $line }
 }
@@ -79,7 +82,7 @@ foreach ($row in $budgets) {
         Write-Host ([string]::Format($invariant, '{0}: {1:N0} bytes, digest {2}', $name, $entry.Size, $entry.Digest))
         $total += $entry.Size
     }
-    Test-Share ([string]::Format($invariant, '{0}: {1:N0} of {2:N0} bytes', $row.Row, $total, $row.Bytes)) ($total / $row.Bytes)
+    Test-Share ([string]::Format($invariant, '{0}: {1:N0} of {2:N0} bytes', $row.Row, $total, $row.Bytes)) ($total / $row.Bytes) ([bool]$row.WarnOnly)
 }
 $size = (Get-Item -LiteralPath $Package).Length
 $growth = ($size - $packageBaseline) / $packageBaseline

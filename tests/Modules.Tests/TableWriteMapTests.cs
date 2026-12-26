@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.rebarx.ui;
@@ -41,7 +42,7 @@ namespace Modules.Tests
         // The table at header row 4 under the given headers.
         private static ReadResult ReadWith(object[] headers, params object[][] body)
         {
-            var raw = new RawTable(Caps.DefaultName, 4, 3, Block(headers), body.Length, body.Length == 0 ? null : Block(body),
+            var raw = new RawTable(Caps.DefaultName, 4, headers.Length, Block(headers), body.Length, body.Length == 0 ? null : Block(body),
                                    body.Length == 0 ? null : (object)false);
             return TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Read, raw, "RebarX Pile caps"), Caps, new TextHasher());
         }
@@ -289,6 +290,63 @@ namespace Modules.Tests
 
             Assert.Equal("'" + text, Assert.Single(written.Cells).Value2);
             Assert.Equal("'" + text, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+        }
+
+        // #2010: a deleted row coming back, in a table with a user's own column, a second column of one name and one with none.
+        [Fact]
+        public void Insert_of_a_deleted_row_writes_every_column_and_text_as_the_text_it_was()
+        {
+            ReadResult read = ReadWith(new object[] { "Notes", Thickness, Cap, "notes ", "" }, new object[] { null, 900.0, "C2", null, null });
+            var row = new RowCells(
+                new Dictionary<string, CellValue> { ["Notes"] = CellValue.FromText("1-01"), [Thickness] = CellValue.FromNumber(1200.0), [Cap] = CellValue.FromText("C1") },
+                new[] { new NamelessCell("notes ", 1, CellValue.FromText("007")), new NamelessCell("", 0, CellValue.FromNumber(5.0)) });
+
+            TableWritePlan plan = TableWriteMap.Insert(read, Caps, 0, new[] { row });
+
+            Assert.Equal(new (int, object)[] { (1, "'1-01"), (2, 1200.0), (3, "'C1"), (4, "'007"), (5, 5.0) },
+                         Assert.Single(plan.Inserts).Cells.OrderBy(c => c.Column).Select(c => (c.Column, c.Value2)));
+        }
+
+        // The user put a column in to the left meanwhile: 1-01 goes to the second Thickness, never over the first, and stays text
+        // though the first holds numbers.
+        [Fact]
+        public void Insert_of_a_deleted_row_follows_a_column_that_moved_and_drops_one_that_is_gone()
+        {
+            ReadResult read = ReadWith(new object[] { "New", Thickness, Thickness + " ", Cap });
+            var row = new RowCells(
+                new Dictionary<string, CellValue> { [Thickness] = CellValue.FromNumber(10.0), [Cap] = CellValue.FromText("C1") },
+                new[] { new NamelessCell(Thickness, 1, CellValue.FromText("1-01")), new NamelessCell("notes", 1, CellValue.FromText("x")) });
+
+            TableWritePlan plan = TableWriteMap.Insert(read, Caps, 0, new[] { row });
+
+            Assert.Equal(new (int, object)[] { (2, 10.0), (3, "'1-01"), (4, "'C1") },
+                         Assert.Single(plan.Inserts).Cells.OrderBy(c => c.Column).Select(c => (c.Column, c.Value2)));
+        }
+
+        // #2010, measured in Excel 16: the Int32 a read gives for an error is written as a number, in one cell and in a block; its wrapper is the error.
+        [Fact]
+        public void An_error_is_written_as_the_error_it_was()
+        {
+            CellValue notAvailable = CellValue.FromError(2042), divideByZero = CellValue.FromError(2007);
+            var row = new RowCells(new Dictionary<string, CellValue> { ["Notes"] = notAvailable, [Thickness] = divideByZero }, new NamelessCell[0]);
+            var write = new CellWrite(new RowRef("C1", 5), Thickness, CellValue.FromNumber(1200.0), divideByZero);
+
+            TableWritePlan inserted = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+            TableWritePlan written = TableWriteMap.Write(TwoCaps(), Caps, new[] { write });
+
+            Assert.Equal(new[] { -2146826246, -2146826281 }, Assert.Single(inserted.Inserts).Cells.OrderBy(c => c.Column).Select(c => Assert.IsType<ErrorWrapper>(c.Value2).ErrorCode));
+            Assert.Equal(-2146826281, Assert.IsType<ErrorWrapper>(Assert.Single(written.Cells).Value2).ErrorCode);
+        }
+
+        // Text a paste left in a number column: a finding before the delete, and the same finding after the Undo.
+        [Fact]
+        public void Text_of_a_deleted_row_comes_back_as_text_in_a_number_column_too()
+        {
+            var row = new RowCells(new Dictionary<string, CellValue> { [Thickness] = CellValue.FromText("1-01") }, new NamelessCell[0]);
+
+            TableWritePlan plan = TableWriteMap.Insert(TwoCaps(), Caps, 2, new[] { row });
+
+            Assert.Equal("'1-01", Assert.Single(Assert.Single(plan.Inserts).Cells).Value2);
         }
 
         // Every text column, not only those whose sheet keeps what is typed (ColumnSpec.KeepsTyped).

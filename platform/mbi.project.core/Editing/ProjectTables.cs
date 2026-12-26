@@ -1,0 +1,286 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using mbi.platform.hosting;
+
+namespace mbi.platform.editing
+{
+    /// <summary>
+    /// A project's tables, held in memory (#1956, task 2): the store its <see cref="EditService"/> writes to, on every host and
+    /// with no workbook. A table is whole: a column the product does not know, such as one a newer build added, keeps its header
+    /// and its values through every write, so it goes back to the file as it came. Rows stand one under the other from the row
+    /// under the headers, as in a sheet, so a <see cref="RowRef"/> means the same here and there.
+    /// <para>
+    /// A table that something else changed, such as a file read again, is put here whole (<see cref="Put"/>); then the project marks
+    /// it (<see cref="EditService.MarkChanged(ChangeOrigin, string)"/>) and the service reads it and tells its views. Used on one
+    /// thread, the project's own.
+    /// </para>
+    /// </summary>
+    public sealed class ProjectTables : ITableStore
+    {
+        private readonly IContentHasher _hasher;
+        private readonly Dictionary<string, Table> _tables = new Dictionary<string, Table>(StringComparer.Ordinal);
+        private readonly List<string> _ids = new List<string>();
+
+        /// <summary>Creates a project with no table.</summary>
+        /// <param name="hasher">What a read's fingerprint is made with.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="hasher"/> is null.</exception>
+        public ProjectTables(IContentHasher hasher)
+        {
+            _hasher = hasher ?? throw new ArgumentNullException(nameof(hasher));
+        }
+
+        /// <summary>The ids of its tables, in the order they came.</summary>
+        public IReadOnlyList<string> TableIds => _ids.ToList();
+
+        /// <summary>
+        /// Puts tables in, each whole, in place of the one with its id. All or none: where one is refused, nothing changes. It is no
+        /// edit: Undo knows nothing of it, and the service learns of it only as its caller marks the tables.
+        /// </summary>
+        /// <exception cref="ArgumentException">A table is null, or two have one id.</exception>
+        public void Put(params TableContent[] tables)
+        {
+            if (tables == null || tables.Any(t => t == null)) throw new ArgumentException("A table is missing.", nameof(tables));
+            if (tables.Select(t => t.TableId).Distinct(StringComparer.Ordinal).Count() != tables.Length)
+                throw new ArgumentException("Two tables have one id.", nameof(tables));
+            foreach (TableContent content in tables)
+            {
+                var table = new Table(content.ExcelName, content.HeaderRow, content.Headers.ToArray());
+                table.Rows.AddRange(content.Rows.Select(row => row.ToArray()));
+                if (!_tables.ContainsKey(content.TableId)) _ids.Add(content.TableId);
+                _tables[content.TableId] = table;
+            }
+        }
+
+        /// <summary>Takes a table out, or does nothing where there is none.</summary>
+        public void Drop(string tableId)
+        {
+            if (tableId != null && _tables.Remove(tableId)) _ids.Remove(tableId);
+        }
+
+        /// <summary>A table as it is now, every column and row of it, or null where there is none: what a file holds.</summary>
+        public TableContent ContentOf(string tableId)
+        {
+            Table table;
+            return tableId == null || !_tables.TryGetValue(tableId, out table) ? null
+                : new TableContent(tableId, table.ExcelName, table.HeaderRow, table.Headers, table.Rows);
+        }
+
+        /// <inheritdoc />
+        public ReadResult Read(TableSchema schema)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            Table table;
+            if (!_tables.TryGetValue(schema.TableId, out table)) return ReadResult.Fail(WriteOutcome.Missing, NoTable(schema));
+
+            int columns = table.Headers.Length, rows = table.Rows.Count;
+            object[,] header = Block(1, columns);
+            for (int c = 0; c < columns; c++) header[1, c + 1] = table.Headers[c];
+            object[,] body = rows == 0 ? null : Block(rows, columns);
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < columns; c++) body[r + 1, c + 1] = ExcelValues.ToValue2(table.Rows[r][c]);
+            }
+
+            var raw = new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, rows == 0 ? null : (object)false);
+            return ReadResult.Of(TableReading.Read(schema, raw, _hasher));
+        }
+
+        /// <inheritdoc />
+        public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (writes == null) throw new ArgumentNullException(nameof(writes));
+            Table table;
+            WriteResult refused = Begin(schema, out table);
+            if (refused != null) return refused;
+
+            var targets = new List<(int Index, int Column)>();
+            foreach (CellWrite write in writes)
+            {
+                if (write == null) throw new ArgumentException("A write is missing.", nameof(writes));
+                int index;
+                refused = Prove(schema, table, write.Row, out index);
+                if (refused != null) return refused;
+                int column = table.ColumnOf(write.Header);
+                if (column < 0) return WriteResult.Fail(WriteOutcome.Missing, "The table has no column '" + write.Header + "'.");
+                if (table.Rows[index][column] != write.Expected)
+                {
+                    return WriteResult.Fail(WriteOutcome.Conflict, "'" + write.Header + "' on row " + Row(write.Row.SheetRow) +
+                                                                   " no longer holds the value the window saw.");
+                }
+                targets.Add((index, column));
+            }
+
+            for (int w = 0; w < writes.Count; w++) table.Rows[targets[w].Index][targets[w].Column] = writes[w].Value;
+            return WriteResult.Written;
+        }
+
+        /// <inheritdoc />
+        public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (rows == null) throw new ArgumentNullException(nameof(rows));
+            Table table;
+            WriteResult refused = Begin(schema, out table);
+            if (refused != null) return refused;
+            if (position < 0 || position > table.Rows.Count)
+                return WriteResult.Fail(WriteOutcome.Missing, "The table has no body position " + Row(position) + ".");
+
+            var added = new List<CellValue[]>();
+            foreach (IReadOnlyDictionary<string, CellValue> values in rows)
+            {
+                if (values == null) throw new ArgumentException("A row is missing.", nameof(rows));
+                var cells = new CellValue[table.Headers.Length];
+                foreach (KeyValuePair<string, CellValue> value in values)
+                {
+                    int column = table.ColumnOf(value.Key);
+                    if (column >= 0) cells[column] = value.Value;
+                }
+                foreach ((int column, CellValue value) in RowCells.NamelessOf(values, table.Headers)) cells[column] = value;
+                added.Add(cells);
+            }
+
+            table.Rows.InsertRange(position, added);
+            var inserted = new List<RowRef>();
+            for (int i = 0; i < added.Count; i++)
+                inserted.Add(new RowRef(TableReading.KeyOf(schema, StoredValues(table, position + i)), table.HeaderRow + 1 + position + i));
+            return WriteResult.WrittenRows(inserted);
+        }
+
+        /// <inheritdoc />
+        public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            if (rows == null) throw new ArgumentNullException(nameof(rows));
+            Table table;
+            WriteResult refused = Begin(schema, out table);
+            if (refused != null) return refused;
+
+            var indexes = new SortedSet<int>();
+            foreach (RowRef row in rows)
+            {
+                if (row == null) throw new ArgumentException("A row is missing.", nameof(rows));
+                int index;
+                refused = Prove(schema, table, row, out index);
+                if (refused != null) return refused;
+                indexes.Add(index);
+            }
+
+            foreach (int index in indexes.Reverse()) table.Rows.RemoveAt(index);
+            return WriteResult.Written;
+        }
+
+        // The table a write goes to, or why there is none.
+        private WriteResult Begin(TableSchema schema, out Table table)
+            => _tables.TryGetValue(schema.TableId, out table) ? null : WriteResult.Fail(WriteOutcome.Missing, NoTable(schema));
+
+        private static WriteResult Prove(TableSchema schema, Table table, RowRef row, out int index)
+        {
+            index = row.SheetRow - table.HeaderRow - 1;
+            if (index >= 0 && index < table.Rows.Count)
+            {
+                if (TableReading.KeyComparer.Equals(TableReading.KeyOf(schema, StoredValues(table, index)), row.Key)) return null;
+            }
+            return WriteResult.Fail(WriteOutcome.Moved, "The key '" + TableReading.DisplayKey(row.Key) + "' is no longer on row " +
+                                                        Row(row.SheetRow) + ".");
+        }
+
+        /// <summary>
+        /// A stored row's values by header, matched the way the read path matches them (<see cref="TableHeaders.Comparer"/>,
+        /// first column wins), so a key built here is the key a read gives for the same row.
+        /// </summary>
+        private static IReadOnlyDictionary<string, CellValue> StoredValues(Table table, int index)
+        {
+            var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
+            for (int c = 0; c < table.Headers.Length; c++)
+            {
+                string header = TableHeaders.Normalize(table.Headers[c]);
+                if (!values.ContainsKey(header)) values.Add(header, table.Rows[index][c]);
+            }
+            return values;
+        }
+
+        private static string NoTable(TableSchema schema) => "The table '" + schema.DefaultName + "' is not in the project.";
+
+        private static string Row(int number) => number.ToString(CultureInfo.InvariantCulture);
+
+        private static object[,] Block(int rows, int columns) =>
+            (object[,])Array.CreateInstance(typeof(object), new[] { rows, columns }, new[] { 1, 1 });
+
+        private sealed class Table
+        {
+            public Table(string excelName, int headerRow, string[] headers)
+            {
+                ExcelName = excelName;
+                HeaderRow = headerRow;
+                Headers = headers;
+            }
+
+            public string ExcelName { get; }
+
+            public int HeaderRow { get; }
+
+            public string[] Headers { get; }
+
+            public List<CellValue[]> Rows { get; } = new List<CellValue[]>();
+
+            /// <summary>The first column under this header, matched as <see cref="TableHeaders"/> says; -1 when none.</summary>
+            public int ColumnOf(string header)
+            {
+                string wanted = TableHeaders.Normalize(header);
+                for (int c = 0; c < Headers.Length; c++)
+                {
+                    if (TableHeaders.Comparer.Equals(TableHeaders.Normalize(Headers[c]), wanted)) return c;
+                }
+                return -1;
+            }
+        }
+    }
+
+    /// <summary>A whole table: its name, its headers as they stand, and its rows, the columns nobody knows included.</summary>
+    public sealed class TableContent
+    {
+        /// <summary>Copies a table's headers and rows.</summary>
+        /// <param name="tableId">Its id in the schema.</param>
+        /// <param name="excelName">Its name in a workbook.</param>
+        /// <param name="headerRow">The sheet row of its headers.</param>
+        /// <param name="headers">Its headers, as they stand.</param>
+        /// <param name="rows">Its rows, each with one value for each header.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        /// <exception cref="ArgumentException">There is no name or no header, a header is null, a row has another number of values, or the rows go past a sheet's end.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="headerRow"/> is no sheet row with one under it.</exception>
+        public TableContent(string tableId, string excelName, int headerRow, IReadOnlyList<string> headers, IEnumerable<IReadOnlyList<CellValue>> rows)
+        {
+            TableId = tableId ?? throw new ArgumentNullException(nameof(tableId));
+            ExcelName = excelName ?? throw new ArgumentNullException(nameof(excelName));
+            if (headers == null) throw new ArgumentNullException(nameof(headers));
+            if (rows == null) throw new ArgumentNullException(nameof(rows));
+            if (string.IsNullOrWhiteSpace(excelName)) throw new ArgumentException("A table needs a name.", nameof(excelName));
+            if (headers.Count == 0) throw new ArgumentException("A table needs at least one column.", nameof(headers));
+            if (headers.Contains(null)) throw new ArgumentException("A header is missing; a blank one is empty.", nameof(headers));
+            if (headerRow < 1 || headerRow >= RawTable.LastSheetRow) throw new ArgumentOutOfRangeException(nameof(headerRow));
+            HeaderRow = headerRow;
+            Headers = headers.ToList().AsReadOnly();
+            Rows = rows.Select(row => row != null && row.Count == headers.Count ? (IReadOnlyList<CellValue>)row.ToList().AsReadOnly()
+                : throw new ArgumentException("Every row needs one value per header.", nameof(rows))).ToList().AsReadOnly();
+            if (Rows.Count > RawTable.LastSheetRow - headerRow) throw new ArgumentException("The rows go past the last row of a sheet.", nameof(rows));
+        }
+
+        /// <summary>Its id in the schema.</summary>
+        public string TableId { get; }
+
+        /// <summary>Its name in a workbook.</summary>
+        public string ExcelName { get; }
+
+        /// <summary>The sheet row of its headers.</summary>
+        public int HeaderRow { get; }
+
+        /// <summary>Its headers, as they stand.</summary>
+        public IReadOnlyList<string> Headers { get; }
+
+        /// <summary>Its rows, in order, each with one value for each header.</summary>
+        public IReadOnlyList<IReadOnlyList<CellValue>> Rows { get; }
+    }
+}

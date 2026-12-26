@@ -331,9 +331,11 @@ members (CR-O10; MS 5.6).
 
 | Assembly | Project | References | Holds |
 |---|---|---|---|
-| `mbi.platform` | SDK-style, `net48`, C# 7.3 | BCL, `System.Windows.Forms`, `System.Drawing`, `Accessibility`, `mbi.project.core`, `mbi.drawing.core`; **no Office** | the module contract and runtime (2.2, 2.4, 2.6); the window shell, what paints a drawing, theming contracts, placement, keyboard and threading helpers (section 3) |
+| `mbi.platform` | SDK-style, `net48`, C# 7.3 | BCL, `System.Windows.Forms`, `System.Drawing`, `Accessibility`, `mbi.window.core`, `mbi.project.core`, `mbi.drawing.core`, `mbi.window.pages`; **no Office** | the module contract and runtime (2.2, 2.4, 2.6); the window shell, what paints a drawing, theming contracts, placement, keyboard and threading helpers (section 3) |
 | `mbi.project.core` | SDK-style, `net48;net8.0`, C# 7.3 | BCL only | the editing core and the findings, moved out of `mbi.platform` with their namespaces unchanged, so that a project needs no window (#1956, task 1) |
+| `mbi.project.file` | SDK-style, `net48;net8.0`, C# 7.3 | BCL, `mbi.project.core` | a project's one `.xlsx` file, read and written with no Excel; which tables are a product's own, the product says (#1956, task 3) |
 | `mbi.drawing.core` | SDK-style, `net48;net8.0`, C# 7.3 | BCL, `mbi.project.core`, and `System.Drawing` for its value types only | the drawings' shapes, sheet, picking and PDF writer, moved out of `mbi.platform` with their namespaces unchanged; what paints stays there (#1956, task 11) |
+| `mbi.window.pages` | SDK-style, `net48;net8.0`, C# 7.3 | BCL, `mbi.window.core`, `mbi.project.core`, `mbi.drawing.core` | what a product gives a window, as data: its pages and the six kinds of body, with the table's column parts and words moved out of `mbi.platform` (#1956) |
 | `mbi.stationx.core` | SDK-style, `net48;net8.0`, C# 7.3 | BCL only | the engineering model, geometry, sections and templates, level comparison, StationX's table layout and its migrations, the reader, the checks, the availability graph, the LandXML reader (4.4) |
 | `mbi.stationx.ui` | SDK-style, `net48`, C# 7.3 | `mbi.platform`, `mbi.stationx.core` | `StationXModule : IModule`; the window content; mapping the core's layout to the shell's table schemas and its issues to findings; scene building; the result-sheet writer |
 | `mbiXaddin` (exists) | legacy VSTO csproj, `net48` | all three as Copy Local `ProjectReference`s, each listed because references are not transitive in .NET Framework (`facts-ui-build.md` 5.4) | the host; under `mbiXaddin/PlatformBridge/` only, the bridge and the Excel layer (2.4.2, 3.1) |
@@ -362,8 +364,10 @@ Dependency rules, enforced by G7 (reflection over the built assemblies) and G1c 
 | `mbiXaddin` | yes | yes | yes | under `PlatformBridge/` only | packaging; under `PlatformBridge/` only | packaging only; no type named | |
 
 `mbi.project.core` may reference the BCL only. `mbi.platform` and each module's `ui` may reference it, and `mbiXaddin`
-under `PlatformBridge/` only, as `mbi.platform` (#1956, task 1). `mbi.drawing.core` may reference the BCL, `System.Drawing` and
-`mbi.project.core`; `mbi.platform`, `mbi.cad` and each module's `ui` may reference it (#1956, task 11).
+under `PlatformBridge/` only, as `mbi.platform` (#1956, task 1). `mbi.project.file` may reference the BCL and `mbi.project.core`; no
+assembly references it yet (#1956, task 3). `mbi.drawing.core` may reference the BCL, `System.Drawing` and
+`mbi.project.core`; `mbi.platform`, `mbi.cad` and each module's `ui` may reference it (#1956, task 11). `mbi.window.pages` may reference the BCL and
+the three cores; `mbi.platform` and each module's `ui` may reference it (#1956).
 
 #### 2.3.2 How they ship (question R16)
 
@@ -380,7 +384,9 @@ the module by name. Fallbacks: the DLLs as `Content` items, as `SQLite.Interop.d
 if only the fourth point fails, one `NoInlining` host factory names the entry type.
 
 Guard **G12**, a new step in `.github/workflows/release.yml` after publish (CR-S17 adds it to piece M1's scope), fails
-the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %). Its check is
+the release when a catalogue assembly is missing from the manifest or over its budget (warning at 80 %). Since 2026-12-26
+the platform's row only warns, above its budget too: the package's cap is what stops a release, because the download is
+the only size a user feels (the owner, #2012). Its check is
 `tools/release-g12.ps1`, which CI runs on manifests it builds (`G12Tests`). The package may grow at most 15 % over the
 1.0.1.78 release zip's 6,006,604 bytes (MS 2.5); the owner moved the baseline to 1.0.1.89's 6,447,911 bytes, keeping 15 %,
 to make room for ACadSharp (#1182). M1 part (b2) reads that growth as the package's budget, so its warning
@@ -3103,7 +3109,7 @@ of them becomes a question on request.
 | D-M5 | What happens after Excel closed unexpectedly while a module was open? (MS D5, with CR-S9) | **A. The next press opens it after a one-time notice that offers to keep it off for the session, and a telemetry event is sent**, only for an unclean exit in the same boot (2.6.4); B. telemetry only; C. the module stays off until the user turns it back on (1 d more plus a control) | inside M2 | B: a crash loop stays possible; C: a false alarm switches a module off | the cheapest guard against crash loops; the counts feed Exit B's triggers as an upper bound | none | M2 |
 | D-M7 | The start-up budget (MS D7a) | **A. No module assembly before the first press, and the module work in each state notification within 2 ms, logged as a warning above 50 ms**; B. the no-assembly rule only; C. 10 ms | inside M1 | B: a slow ribbon decision goes unnoticed; C: more room for drift | the binary rule is exact and tested (G1a, G1c, SP-M4); the time is logged, not asserted on noisy CI | none | M1 |
 | D-M8 | The first-open budget (MS D7b) | **A. The window visible within 1.5 s cold and 0.3 s warm on the owner's machine, replaced by SP-M4's measurements**; B. 3 s cold; C. measure only | inside M1 and SX-9 | A: the measurement may move the numbers; B: a slow first open feels broken; C: nothing stops it growing | says when the button must show its busy state | none | M1, SX-9 |
-| D-M9 | The size budget (MS D7c) | **A. StationX's own DLLs at most 1.5 MB in phase 1, `mbi.platform` at most 0.75 MB, the package at most 15 % larger; the release warns at 80 % and fails above 100 %**; B. 3 MB per module, no package limit; C. sizes reported only | inside M1 (G12) | A: SP-M1's first real sizes may call for new numbers; B and C: the package grows for every user, module or not | users who never open a module still download it with every update; the budget keeps that visible | the numbers, per release | M1 |
+| D-M9 | The size budget (MS D7c) | **A. StationX's own DLLs at most 1.5 MB in phase 1, `mbi.platform` at most 0.75 MB, the package at most 15 % larger; the release warns at 80 % and fails above 100 %** (since 2026-12-26 `mbi.platform` only warns: the owner, #2012); B. 3 MB per module, no package limit; C. sizes reported only | inside M1 (G12) | A: SP-M1's first real sizes may call for new numbers; B and C: the package grows for every user, module or not | users who never open a module still download it with every update; the budget keeps that visible | the numbers, per release | M1 |
 | D-P3 | Is a walking skeleton built first? (CR-S16 c) | **A. Yes**: after the core, a Developer-build command writes real Report and Points sheets from typed tables before the shell exists (SX-W); B. no: the first results in Excel come with SX-5 | A: about 2 more in total | A: a temporary command, removed in SX-6 | A: first results in Excel at 27-37.5 d instead of about 75-100 d (5.3) | none after SX-6 | SX-W |
 
 ### 6.3 Withdrawn, deferred and the owner's to-do

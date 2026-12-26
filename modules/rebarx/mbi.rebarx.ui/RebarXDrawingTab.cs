@@ -11,7 +11,6 @@ using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
-using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
@@ -114,18 +113,10 @@ namespace mbi.rebarx.ui
         // The tables read now, the content's; and what the content does when the status line changes.
         private readonly Func<IReadOnlyDictionary<TableSchema, ReadResult>> _reads;
         private readonly Action _statusChanged;
-        // What the reads last asked of give the tab (Current), and the sheet of the mark last asked of: the split asks
-        // whether it can act each time the window redraws, and the body is filled at each Recognize, from the one read.
+        // What the reads last asked of give the tab (Current): the split asks whether it can act each time the window redraws,
+        // and the body is filled at each Recognize, from the one read.
         private IReadOnlyDictionary<TableSchema, ReadResult> _readOf;
         private RebarXSheets _read;
-        private string _sheetMark;
-        private Sheet _sheet;
-        // Why that mark has no sheet 2 (RebarXSheets.NoSheetText), or null where it has one.
-        private string _noSheet;
-        // The sections sheet of the mark last asked of (#1521), kept as the sheet 2 is.
-        private string _sectionsMark;
-        private Sheet _sectionsSheet;
-        private string _noSectionsSheet;
         // The timer that takes "Saved …" from the status line again.
         private Timer _savedTimer;
 
@@ -223,15 +214,9 @@ namespace mbi.rebarx.ui
             if (ReferenceEquals(reads, _readOf)) return _read;
             _readOf = reads;
             _read = null;
-            _sheetMark = null;
-            _sheet = null;
-            _noSheet = null;
-            _sectionsMark = null;
-            _sectionsSheet = null;
-            _noSectionsSheet = null;
             try
             {
-                _read = RebarXSheets.Of(_core(reads));
+                _read = RebarXSheets.Of(_core(reads), _context?.Log);
             }
             catch (Exception ex)
             {
@@ -521,9 +506,9 @@ namespace mbi.rebarx.ui
             _sheetCanvas.MostScaleDipPerUnit = DrawingCanvas.MostScaleDipPerMillimetre;
             _sheetCanvas.AccessibleName = caption;
             _sheetCanvas.Visible = true;
-            Sheet shown = sections ? SectionsSheetOf(_shownMark) : SheetOf(_shownMark);
+            string none;
+            Sheet shown = sections ? SectionsSheetOf(_shownMark, out none) : SheetOf(_shownMark, out none);
             Scene scene = null;
-            string none = shown != null ? null : sections ? _noSectionsSheet : _noSheet;
             try
             {
                 if (shown != null) scene = SheetScene.Of(shown);
@@ -648,8 +633,9 @@ namespace mbi.rebarx.ui
         {
             if (Current(ReadsShown()) == null) return null;
             if (mark == null) return NothingDrawnText;
-            if (SheetOf(mark) == null) return _noSheet;
-            return NeedsSectionsSheet(mark) && SectionsSheetOf(mark) == null ? _noSectionsSheet : null;
+            string noSheet;
+            if (SheetOf(mark, out noSheet) == null) return noSheet;
+            return NeedsSectionsSheet(mark) && SectionsSheetOf(mark, out noSheet) == null ? noSheet : null;
         }
 
         // Whether the chosen type's sheets compose: the split's condition.
@@ -657,7 +643,8 @@ namespace mbi.rebarx.ui
 
         // Whether a type's sheets all compose: its sheet 2, and its sections sheet where it has one (#1521). The export writes
         // them together or not at all.
-        private bool Exportable(string mark) => SheetOf(mark) != null && (!NeedsSectionsSheet(mark) || SectionsSheetOf(mark) != null);
+        private bool Exportable(string mark) =>
+            SheetOf(mark, out _) != null && (!NeedsSectionsSheet(mark) || SectionsSheetOf(mark, out _) != null);
 
         // Whether the type of the mark has a sections sheet (RebarXSheet3.Needed): false where the reads are not usable.
         private bool NeedsSectionsSheet(string mark)
@@ -673,108 +660,20 @@ namespace mbi.rebarx.ui
             return Current(ReadsShown())?.FirstDrawn;
         }
 
-        // The chosen type's sheet 2, or null where the reads are not usable, the schedule does not compute, or the sheet does
-        // not compose (RebarXSheet2.Of refuses the type). Kept for the reads and the mark it was made of.
-        private Sheet SheetOf(string mark)
-        {
-            if (mark == null) return null;
-            RebarXSheets project = Current(ReadsShown());
-            if (project == null) return null;
-            if (_sheetMark == mark) return _sheet;
-            _sheetMark = mark;
-            _sheet = null;
-            _noSheet = null;
-            PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
-            if (type == null) return null;
-            _sheet = Compose(type, project, out _noSheet);
-            return _sheet;
-        }
-
-        // A type's sheet 2, or null with the reason where it does not compose.
-        private Sheet Compose(PileTypeSchedule type, RebarXSheets project, out string noSheet)
+        // The chosen type's sheet 2 and, where it has none, the reason (RebarXSheets.SheetOf); null for both where the reads
+        // are not usable.
+        private Sheet SheetOf(string mark, out string noSheet)
         {
             noSheet = null;
-            if (type.Zones.Count == 0)
-            {
-                noSheet = RebarXSheets.NoCageText(type.Mark, SheetView);
-                return null;
-            }
-            try
-            {
-                // The notes block: the model's notes for the type, then the project's (#1450).
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes);
-                Sheet sheet = RebarXSheet2.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
-                                              project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
-                string leftOut = RebarXSheet2.DetailsLeftOut(type);
-                if (leftOut != null) _context?.Log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
-                string smaller = RebarXSheet2.ScaleWarning(type, sheet);
-                if (smaller != null)
-                {
-                    project.ScaleWarnings[type.Mark] = smaller;
-                    _context?.Log?.Warning("Pile types, " + type.Mark + ", Diameter. " + smaller);
-                }
-                return sheet;
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
-            {
-                // The type alone: a message may hold a cell's text.
-                _context?.Log?.Warning("RebarX has no sheet 2 of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
-                noSheet = project.WhyNoSheet(type.Mark, SheetView, type, ex);
-                return null;
-            }
+            return Current(ReadsShown())?.SheetOf(mark, out noSheet);
         }
 
-        // Why each type that is drawn has no sheet, by its mark, for the warnings page (#1858; the coordinator's ruling on
-        // case 13, #1839). Every type's sheets are composed to know it, once for a read of the tables.
-        private IReadOnlyDictionary<string, string> NoSheets(RebarXSheets project)
-        {
-            if (project.NoSheets != null) return project.NoSheets;
-            var none = new Dictionary<string, string>(PileMarks.Comparer);
-            foreach (PileTypeSchedule type in project.Schedule.Types)
-            {
-                if (none.ContainsKey(type.Mark) || project.Drawings.LeftOut.Any(l => PileMarks.Comparer.Equals(l.Mark, type.Mark))) continue;
-                string why;
-                Compose(type, project, out why);
-                if (why == null && RebarXSheet3.Needed(type)) ComposeSections(type, project, out why);
-                if (why != null) none.Add(type.Mark, why);
-            }
-            return project.NoSheets = none;
-        }
-
-        // The chosen type's sections sheet (#1521), or null where it has none, the reads are not usable, or the sheet does not
-        // compose (RebarXSheet3.Of refuses the type). Kept for the reads and the mark it was made of, as the sheet 2 is.
-        private Sheet SectionsSheetOf(string mark)
-        {
-            if (mark == null) return null;
-            RebarXSheets project = Current(ReadsShown());
-            if (project == null) return null;
-            if (_sectionsMark == mark) return _sectionsSheet;
-            _sectionsMark = mark;
-            _sectionsSheet = null;
-            _noSectionsSheet = null;
-            PileTypeSchedule type = project.Schedule.Types.FirstOrDefault(t => PileMarks.Comparer.Equals(t.Mark, mark));
-            if (type == null || !RebarXSheet3.Needed(type)) return null;
-            _sectionsSheet = ComposeSections(type, project, out _noSectionsSheet);
-            return _sectionsSheet;
-        }
-
-        // A type's sections sheet, or null with the reason where it does not compose.
-        private Sheet ComposeSections(PileTypeSchedule type, RebarXSheets project, out string noSheet)
+        // The chosen type's sections sheet (#1521) and, where it needs one and has none, the reason
+        // (RebarXSheets.SectionsSheetOf); null for both where the reads are not usable.
+        private Sheet SectionsSheetOf(string mark, out string noSheet)
         {
             noSheet = null;
-            try
-            {
-                IReadOnlyList<string> notes = SheetNotes.Lines(type, project.Schedule.Preferences, project.Notes);
-                return RebarXSheet3.Of(type, project.Title, notes, project.Parties, project.Revisions, project.References,
-                                       project.Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), project.Version);
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
-            {
-                // The type alone: a message may hold a cell's text.
-                _context?.Log?.Warning("RebarX has no sheet " + SectionsSheet + " of pile type " + type.Mark + " (" + ex.GetType().Name + ").");
-                noSheet = project.WhyNoSheet(type.Mark, SectionsSheetView, type, ex);
-                return null;
-            }
+            return Current(ReadsShown())?.SectionsSheetOf(mark, out noSheet);
         }
 
         // The sections sheet's file beside the chosen one: its name with the " - Sheet 2" FileBaseName ends it with made
@@ -829,17 +728,17 @@ namespace mbi.rebarx.ui
             Exporting?.Invoke();
             string title = cad ? ExportCadTitle : ExportPdfTitle;
             string mark = ChosenMark();
-            Sheet sheet = SheetOf(mark);
+            Sheet sheet = SheetOf(mark, out _);
             if (sheet == null) return;
             // A type with a sections sheet writes it too, its own file beside the chosen one (#1521, the coordinator's ruling on
             // its Q5), as the DXF beside the DWG.
             bool needs = NeedsSectionsSheet(mark);
-            Sheet sections = needs ? SectionsSheetOf(mark) : null;
+            Sheet sections = needs ? SectionsSheetOf(mark, out _) : null;
             if (needs && sections == null) return;
             // Of the read the sheets were made of, so before the dialog.
             RebarXSheets project = Current(ReadsShown());
             if (project == null) return;
-            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, NoSheets(project), project.ScaleWarnings);
+            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, project.NoSheets(), project.ScaleWarnings);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;

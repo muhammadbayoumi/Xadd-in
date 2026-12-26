@@ -1,0 +1,63 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.editing;
+
+namespace mbi.project.file
+{
+    /// <summary>What a product says of its project file: its name, the format version it writes, and the tables that are its own.</summary>
+    public sealed class ProjectFileFormat
+    {
+        private readonly IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> _startingRows;
+
+        /// <summary>Describes a product's file.</summary>
+        /// <param name="product">The product, as its marks in the file name it: <c>RebarX</c> in <c>RebarX.FileFormat</c>.</param>
+        /// <param name="version">The format version this build writes, from 1. It goes up whenever a table or a column is added or changes its meaning.</param>
+        /// <param name="tables">The product's tables.</param>
+        /// <param name="startingRows">The rows a table missing from a file starts with, by its id, such as the one row of a settings table; null for none.</param>
+        /// <exception cref="ArgumentException">There is no product, no table, or two tables of one name or on one sheet.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is below 1.</exception>
+        public ProjectFileFormat(string product, int version, IReadOnlyList<TableSchema> tables,
+                                 IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> startingRows = null)
+        {
+            if (string.IsNullOrWhiteSpace(product)) throw new ArgumentException("A product needs a name.", nameof(product));
+            if (version < 1) throw new ArgumentOutOfRangeException(nameof(version));
+            if (tables == null || tables.Count == 0 || tables.Any(t => t == null)) throw new ArgumentException("A product needs its tables.", nameof(tables));
+            if (tables.Select(t => t.DefaultName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tables.Count)
+                throw new ArgumentException("Two tables have one name.", nameof(tables));
+            if (tables.Select(t => t.Layout.SheetName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tables.Count)
+                throw new ArgumentException("Two tables stand on one sheet.", nameof(tables));
+            Product = product;
+            Version = version;
+            Tables = tables.ToList().AsReadOnly();
+            _startingRows = startingRows;
+        }
+
+        /// <summary>The product.</summary>
+        public string Product { get; }
+
+        /// <summary>The format version this build writes.</summary>
+        public int Version { get; }
+
+        /// <summary>The product's tables.</summary>
+        public IReadOnlyList<TableSchema> Tables { get; }
+
+        internal string VersionMark => Product + ".FileFormat";
+
+        internal string QuestionsMark => Product + ".OpenQuestions";
+
+        /// <summary>A table as it starts: its columns, and its starting rows where it has any.</summary>
+        internal TableContent Starting(TableSchema schema)
+        {
+            IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows = null;
+            _startingRows?.TryGetValue(schema.TableId, out rows);
+            string[] headers = schema.Columns.Select(c => c.Header).ToArray();
+            return new TableContent(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, headers,
+                (rows ?? new IReadOnlyDictionary<string, CellValue>[0]).Select(row => headers.Select(h =>
+                {
+                    CellValue value;
+                    return row.TryGetValue(h, out value) ? value : CellValue.Empty;
+                }).ToArray()));
+        }
+    }
+}

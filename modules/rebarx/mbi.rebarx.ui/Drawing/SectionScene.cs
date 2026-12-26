@@ -209,8 +209,8 @@ namespace mbi.rebarx.ui.drawing
             }
         }
 
-        // Stopping a line can change the schedule's order. Only the nonuniform layout
-        // assigns a specific angle to a place. Keep the original order on uniform circles.
+        // The schedule can list all stopped lines first. Match S-01's key order on
+        // either side of a change, even when the occupied slots are evenly spaced.
         internal static List<List<CageBar>> PlacesAt(PileTypeSchedule type, double at, IEnumerable<CageBar> bars)
         {
             var held = bars.GroupBy(b => b.Place).Select(here => here.ToList()).ToList();

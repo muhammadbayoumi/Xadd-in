@@ -1,0 +1,33 @@
+/* Every colour is a variable that the window sends in its theme message: the page types no colour of its own. */
+:root {
+  /* The window sends the colours of a high contrast theme as variables too, so the browser must not recolour the page by itself. */
+  forced-color-adjust: none;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font: 14px/20px "Segoe UI", sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+#root {
+  position: relative;
+  box-sizing: border-box;
+  padding: 16px;
+  display: grid;
+  place-content: center;
+}
+
+#words {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}

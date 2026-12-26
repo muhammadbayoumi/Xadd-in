@@ -110,6 +110,12 @@ namespace Platform.Tests.Drawing.Pdf
 #endif
         }
 
+        [Theory]
+        [InlineData("de-DE")]   // a decimal comma
+        [InlineData("ar-SA")]
+        public void The_file_is_the_same_whatever_language_the_computer_speaks(string culture)
+            => Assert.Equal(SheetPdf.Write(LatinSheet(), SegoeUI), Editing.Under.Culture(culture, () => SheetPdf.Write(LatinSheet(), SegoeUI)));
+
         [Fact]
         public void A_Latin_only_sheet_s_text_is_its_labels_as_they_are()
             => Assert.Equal("\x2212" + "1.250P112\x00D8" + "16 (A) [B] <C>Dimensions in metres: 1,250.5 m / 45%Line oneLine two",

@@ -1,0 +1,233 @@
+/* The button, with no script of its own to look right: a <button class="button">, its kind in data-kind.
+   none     a page's button: an edge and a plate
+   icon     an icon alone, named by aria-label
+   main     the one action a page is there for
+   quiet    a plate with no edge
+   add      above a table: words and an icon alone, until the pointer comes
+   plain    the top row's words: no plate and no edge
+   Two plain buttons in a <span class="button-split"> are one split button: what is done, and the menu of its other ways.
+   aria-pressed="true" is an open panel's button, aria-expanded="true" one whose menu is open, and aria-disabled="true" one
+   that is off: it keeps the focus and says why in aria-description, and button.js stops its press.
+   An icon inside is any SVG drawn in currentColor.
+   Sizes are "the frame's values" of Xadd-in issue 1969, which name their sources; the drawn frame is its F0, 2026-12-26.
+   A page may set: --button-corner and --button-height; the --button-main names below; and what a Windows contrast theme needs,
+   --button-on-accent, --button-on-accent-ring, --button-edge, --button-quiet-edge, --button-hover-edge and the --button-off names. */
+.button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;                                  /* F0 */
+  height: var(--button-height, 30px);        /* today's window; 26 in the top row, 28 in a card */
+  margin: 0;
+  padding: 0 12px;                           /* today's window */
+  border: 1px solid var(--button-edge, var(--color-border-control-hover));
+  border-radius: var(--button-corner, 8px);  /* Claude's window, measured 2026-12-26 */
+  background: var(--color-card);
+  color: var(--color-foreground);
+  font: inherit;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.button svg {
+  flex: none;
+  width: 16px;                               /* Lucide's 24 units at 16, as today's window */
+  height: 16px;
+}
+
+/* The pointer's fill can be translucent, so it lies over the plate and does not take its place. */
+.button:hover,
+.button[aria-expanded="true"] {
+  border-color: var(--button-hover-edge, var(--color-border-control-hover));
+  background: linear-gradient(var(--color-accent), var(--color-accent)) var(--color-card);
+  color: var(--button-on-accent, var(--color-foreground));
+}
+
+.button:focus-visible {
+  outline: 1px solid var(--color-ring);      /* F0 */
+  outline-offset: 2px;
+}
+
+.button[data-kind="icon"] {
+  flex: none;                                /* it keeps its size beside a long title */
+  width: 28px;                               /* Claude's window, measured 2026-12-26 */
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.button[data-kind="plain"] {
+  height: 28px;                              /* F0 */
+  padding: 0 10px;
+  border: 0;
+  background: none;
+}
+
+.button:is([data-kind="icon"], [data-kind="plain"]):focus-visible {
+  outline-width: 2px;                        /* F0: inside, where a neighbour 4 px away leaves no room */
+  outline-offset: -2px;
+}
+
+.button[data-kind="quiet"] {
+  border-color: var(--button-quiet-edge, transparent);
+  background: var(--color-muted);
+}
+
+.button[data-kind="add"] {
+  height: 26px;                              /* F0 */
+  padding: 0 8px;
+  border-color: var(--button-quiet-edge, transparent);
+  background: none;
+  color: var(--color-muted-foreground);
+}
+
+.button:is([data-kind="icon"], [data-kind="quiet"], [data-kind="add"], [data-kind="plain"]):is(:hover, [aria-expanded="true"]) {
+  background: var(--color-accent);
+}
+
+/* Over the plate, as on a page's button: in Clay the two fills are one colour, so one in place of the other shows nothing. */
+.button[data-kind="quiet"]:is(:hover, [aria-expanded="true"]) {
+  background: linear-gradient(var(--color-accent), var(--color-accent)) var(--color-muted);
+}
+
+.button:is([data-kind="quiet"], [data-kind="add"]):is(:hover, [aria-expanded="true"]) {
+  border-color: var(--button-hover-edge, transparent);
+}
+
+/* Above a table the words stay quiet under the pointer too. */
+.button[data-kind="add"]:is(:hover, [aria-expanded="true"]) {
+  color: var(--button-on-accent, var(--color-muted-foreground));
+}
+
+.button[data-kind="icon"][aria-pressed="true"] {
+  background: var(--color-tertiary);         /* Claude: stronger than the pointer's */
+  color: var(--button-on-accent, var(--color-foreground));
+}
+
+/* The inner ring stands on that fill, so where the fill needs words of its own the ring takes their colour. */
+.button:is([data-kind="icon"], [data-kind="plain"]):not([aria-disabled="true"]):is(:hover, [aria-expanded="true"]):focus-visible,
+.button[data-kind="icon"][aria-pressed="true"]:not([aria-disabled="true"]):focus-visible {
+  outline-color: var(--button-on-accent, var(--color-ring));
+  outline-offset: var(--button-on-accent-ring, -2px);
+}
+
+/* The main button's fill and edge are layers behind its words, so each can be let through by a share without a mixed colour. */
+.button[data-kind="main"],
+.button[data-kind="main"]:hover {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  background: none;
+  color: var(--button-main-words, var(--color-primary-foreground));
+}
+
+.button[data-kind="main"]::before,
+.button[data-kind="main"]::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border: 1px solid transparent;
+  border-radius: inherit;
+}
+
+.button[data-kind="main"]::before {
+  background: var(--button-main, var(--color-primary));
+}
+
+.button[data-kind="main"]::after {
+  border-color: var(--button-main-edge, transparent);
+  opacity: var(--button-main-edge-share, 1);
+}
+
+.button[data-kind="main"]:is(:hover, [aria-expanded="true"])::before {
+  background: var(--button-main-hover, var(--button-main, var(--color-primary)));
+  opacity: var(--button-main-hover-share, .9);
+}
+
+.button[data-kind="main"]:is(:hover, [aria-expanded="true"])::after {
+  border-color: var(--button-main-hover-edge, transparent);
+  opacity: 1;
+}
+
+.button[data-kind="main"]:active::before {
+  opacity: var(--button-main-pressed-share, var(--button-main-hover-share, .9));
+}
+
+/* Off comes last, so that no pointer, press or kind lights it up. A main button that is off is a page's button that is off. */
+.button[aria-disabled="true"],
+.button[aria-disabled="true"]:hover {
+  border-color: var(--button-off-edge, var(--color-border-control-hover));
+  background: var(--color-card);
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"]:is([data-kind="quiet"], [data-kind="add"]),
+.button[aria-disabled="true"]:is([data-kind="quiet"], [data-kind="add"]):hover {
+  border-color: var(--button-off-edge, transparent);
+}
+
+.button[aria-disabled="true"]:is([data-kind="icon"], [data-kind="add"], [data-kind="plain"]),
+.button[aria-disabled="true"]:is([data-kind="icon"], [data-kind="add"], [data-kind="plain"]):hover {
+  background: none;
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"][data-kind="quiet"],
+.button[aria-disabled="true"][data-kind="quiet"]:hover {
+  background: var(--color-muted);
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"][data-kind="main"],
+.button[aria-disabled="true"][data-kind="main"]:hover {
+  border-color: var(--button-off-edge, var(--color-border-control-hover));
+  background: var(--color-card);
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+}
+
+.button[aria-disabled="true"][data-kind="main"]::before,
+.button[aria-disabled="true"][data-kind="main"]::after {
+  content: none;
+}
+
+.button[aria-disabled="true"] svg {
+  opacity: var(--button-off-icon-share, .5); /* F0 */
+}
+
+/* The split button: the box holds the edge, so each half is 2 less high and its corners are 1 less round. */
+.button-split {
+  box-sizing: border-box;
+  display: inline-flex;
+  height: 28px;                              /* F0 */
+  border: 1px solid var(--color-border);
+  border-radius: var(--button-corner, 8px);
+}
+
+.button-split > .button {
+  height: 26px;
+  border-radius: calc(var(--button-corner, 8px) - 1px) 0 0 calc(var(--button-corner, 8px) - 1px);
+}
+
+.button-split > .button + .button {
+  width: 27px;                               /* F0, with the line */
+  padding: 0;
+  border-left: 1px solid var(--color-border);
+  border-radius: 0 calc(var(--button-corner, 8px) - 1px) calc(var(--button-corner, 8px) - 1px) 0;
+}
+
+/* Both halves off: the box and the line between them are off too. */
+.button-split:not(:has(> .button:not([aria-disabled="true"]))),
+.button-split > .button[aria-disabled="true"] + .button[aria-disabled="true"] {
+  border-color: var(--button-off-edge, var(--color-border));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button,
+  .button::before,
+  .button::after {
+    transition: background-color .1s cubic-bezier(.33, 0, .67, 1), opacity .1s cubic-bezier(.33, 0, .67, 1); /* F0 */
+  }
+}

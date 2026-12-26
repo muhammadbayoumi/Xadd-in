@@ -4,7 +4,7 @@
  * --------------------------------------------------------------------------------------------------------
  * What the licence server signs, and the key that checks it: the text of a licence answer its signature
  * covers, and the public key embedded in the add-in. Lifted out of LicenseService with the check itself
- * (U-2, #135), behaviour unchanged; RsaSignatureVerifier does the checking. Core.Tests file-links both.
+ * (U-2, #135), behaviour unchanged; RsaSignatureVerifier does the checking. Licensing.Tests file-links both.
  * ======================================================================================================== */
 
 namespace mbiXaddin.Infrastructure.Security
