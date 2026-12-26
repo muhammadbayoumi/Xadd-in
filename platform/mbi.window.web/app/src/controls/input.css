@@ -74,8 +74,7 @@
   color: var(--color-muted-foreground);
 }
 
-.input:is(:hover, :focus-within),
-.input[data-kind="quiet"]:is(:hover, :focus-within) {
+.input:is(:hover, :focus-within) {
   border-color: var(--input-hover-edge, var(--color-border-control-hover));
 }
 

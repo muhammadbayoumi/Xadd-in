@@ -164,7 +164,7 @@ test('A wrong value has its edge and its message', async () => {
   for (const look of looks) {
     const { get, box, style, over, wrong } = await openInputs(look);
     const message = get('number-wrong');
-    equal(message.offsetHeight, 0);
+    equal(style(message).display, 'none');
     wrong('number', 'Type a number.');
     await over('number');
     edges.push(style(box('number')).borderTopColor);
@@ -173,7 +173,7 @@ test('A wrong value has its edge and its message', async () => {
     equal([style(message).color, message.offsetHeight, get('number').getAttribute('aria-describedby')], [roles['destructive-600'], 16, message.id]);
     if (message.getBoundingClientRect().top < box('number').getBoundingClientRect().bottom) throw new Error('The message is not under the box.');
     wrong('number', '');
-    equal([message.offsetHeight, style(box('number')).borderTopColor], [0, roles['border-control-hover']]);
+    equal([style(message).display, style(box('number')).borderTopColor], ['none', roles['border-control-hover']]);
   }
   const clay = roles['border-destructive'], mint = roles['destructive-600'];
   equal(edges, [clay, clay, mint, mint]);
