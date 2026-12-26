@@ -821,6 +821,14 @@ namespace RebarX.Core.Tests
             Issue lap = schedule.Issues.Single(i => i.RuleId == PileRules.LapTooLong && i.Data["role"] == "longitudinal");
             Assert.Equal(("2880", "2500"), (lap.Data["lap"], lap.Data["stock"]));
             Assert.False(Built(Of(3000)).Types[0].IsBlocked(BarRole.Longitudinal));
+
+            // A second type whose bars can be cut keeps them: the first one's lap does not reach it (the tests review of #2248).
+            Input two = Of(2500);
+            two.Types.Add(new PileTypeRow(1, "P2", 1500, 75, 20000, 1));
+            two.Longitudinal.Add(new LongitudinalZoneRow(3, "P2", 0, 20000, 24, 16, 3));
+            two.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 20000, 12, 150));
+            PileSchedule both = Built(two);
+            Assert.Equal(new[] { true, false }, both.Types.Select(t => t.IsBlocked(BarRole.Longitudinal)));
         }
     }
 }
