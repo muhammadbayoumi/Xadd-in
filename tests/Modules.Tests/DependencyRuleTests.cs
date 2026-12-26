@@ -34,7 +34,7 @@ namespace Modules.Tests
         /// window core's, which milestone 2 (the mbi-window foundation) holds to the base library; the window core's
         /// column, which the platform and each module's ui may reference (H2, #588: the platform hosts the window's data,
         /// #306 part 6, and a module's ui builds it); the project core's, held to the base library so that a project needs no
-        /// window and no dispatcher, and its column, which the platform and each module's ui may reference (#1956 task 1); the project file's, which reads and writes a project's
+        /// window and no dispatcher, and its column, which the platform, the web window's messages and each module's ui may reference (#1956 task 1); the project file's, which reads and writes a project's
         /// .xlsx with the base library and the project core alone, and its column, which no assembly may reference yet (#1956 task 3); the drawing core's, which takes
         /// System.Drawing for its value types alone (Color, SizeF: its net8.0 build has no GDI+) and the project core for a row's name,
         /// and its column, which the platform, the CAD assembly, the web window's messages and each module's ui may reference (#1956 task 11); the window's pages, a product's pages as data, which take
