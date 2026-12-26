@@ -37,6 +37,7 @@ namespace Window.WebView.Tests
 
         private readonly RecordingLog _log = new RecordingLog();
         private WebEngine _engine;
+        private string _root;
 
         [RealBrowserFact]
         public void It_shows_the_page_over_the_whole_window_sharp_and_locked()
@@ -154,43 +155,57 @@ namespace Window.WebView.Tests
         public void A_browser_that_does_not_answer_is_ended_and_does_not_hold_the_thread()
         {
             const string ended = "The page's browser does not answer and is ended.";
+            // Given up at the end of the wait: the next window of the same engine opens at its first start, in the next folder.
             Run(() =>
             {
-                // Given up at the end of the wait, and closed by the user during it.
-                foreach (bool closed in new[] { false, true })
+                using (WebWindow window = Waiting(out int[] ready))
                 {
-                    _log.Warnings.Clear();
-                    using (WebWindow window = Waiting(out int[] ready))
+                    Suspended(window, ready, () =>
                     {
-                        // The first start of the second round can fail while the ended browser lets its folder go: then there is none.
-                        Until(() => window.Controls.OfType<WebView2>().SingleOrDefault()?.CoreWebView2 != null);
-                        Assert.Equal(0, ready[0]);
-                        using (Process browser = Process.GetProcessById((int)View(window).CoreWebView2.BrowserProcessId))
-                        {
-                            Assert.Equal(0, NtSuspendProcess(browser.Handle));
-                            long held = closed ? Held(() => false, 2000) : Held(() => window.Controls.OfType<Label>().Any(), 10000);
-                            if (closed)
-                            {
-                                var clock = Stopwatch.StartNew();
-                                window.Close();
-                                held = Math.Max(held, clock.ElapsedMilliseconds);
-                            }
-                            else Assert.Single(window.Controls.OfType<Label>());
-                            Assert.InRange(held, 0, 1000);
-                            Assert.Single(_log.Warnings, ended);
-                            Until(() => browser.HasExited);
-                        }
-                    }
+                        long held = Held(() => window.Controls.OfType<Label>().Any(), 10000);
+                        Assert.Single(window.Controls.OfType<Label>());
+                        return held;
+                    });
+                    Assert.Single(_log.Warnings, ended);
                 }
 
-                // A page that is never ready in a browser that answers: another window goes on in the same browser.
-                _log.Warnings.Clear();
+                using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                Assert.Empty(_log.Errors);
+            });
+
+            // Closed by the user during the wait: so does a window of a new engine on the same root.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready))
+                {
+                    Suspended(window, ready, () =>
+                    {
+                        long held = Held(() => false, 2000);
+                        var clock = Stopwatch.StartNew();
+                        window.Close();
+                        return Math.Max(held, clock.ElapsedMilliseconds);
+                    });
+                    Assert.Single(_log.Warnings, ended);
+                }
+
+                _engine.Dispose();
+                using (_engine = new WebEngine(_root))
+                using (var next = new Shown(this)) Assert.Equal(Path.Combine(_root, "2"), next.Core.Environment.UserDataFolder.TrimEnd('\\'));
+                Assert.Empty(_log.Errors);
+            });
+
+            // A page that is never ready in a browser that answers: the browser is left alone, and another window goes on in it.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
                 using (var second = new Shown(this))
                 {
                     uint process = second.Core.BrowserProcessId;
                     using (WebWindow window = Waiting(out int[] ready))
                     {
-                        View(window).CoreWebView2InitializationCompleted += (s, e) => ((WebView2)s).CoreWebView2.NavigationStarting += (o, n) => n.Cancel = true;
+                        window.Controls.OfType<WebView2>().Single().CoreWebView2InitializationCompleted +=
+                            (s, e) => ((WebView2)s).CoreWebView2.NavigationStarting += (o, n) => n.Cancel = true;
                         Until(() => window.Controls.OfType<Label>().Any());
                         Assert.Equal(0, ready[0]);
                     }
@@ -201,6 +216,20 @@ namespace Window.WebView.Tests
                     Assert.Equal(1, second.Ready);
                 }
             });
+        }
+
+        // Suspends the browser of a window once it has opened, before its page is ready. Then nothing may hold the thread for
+        // more than a second, and the browser ends.
+        private static void Suspended(WebWindow window, int[] ready, Func<long> then)
+        {
+            Until(() => window.Controls.OfType<WebView2>().SingleOrDefault()?.CoreWebView2 != null);
+            Assert.Equal(0, ready[0]);
+            using (Process browser = Process.GetProcessById((int)window.Controls.OfType<WebView2>().Single().CoreWebView2.BrowserProcessId))
+            {
+                Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                Assert.InRange(then(), 0, 1000);
+                Until(() => browser.HasExited);
+            }
         }
 
         // A window whose page has six seconds to be ready: on a full computer a browser alone can take three to start.
@@ -215,8 +244,6 @@ namespace Window.WebView.Tests
             window.Open();
             return window;
         }
-
-        private static WebView2 View(WebWindow window) => window.Controls.OfType<WebView2>().Single();
 
         // Reads messages until it is done or the time is over, and gives the longest that one round held the thread, ms.
         private static long Held(Func<bool> done, int most)
@@ -262,7 +289,7 @@ namespace Window.WebView.Tests
         // WebView2 needs a thread of the kind Excel's is, with a message loop.
         private void Run(Action body)
         {
-            string root = Path.Combine(Path.GetTempPath(), "mbi-webview-" + Guid.NewGuid().ToString("N"));
+            string root = _root = Path.Combine(Path.GetTempPath(), "mbi-webview-" + Guid.NewGuid().ToString("N"));
             ExceptionDispatchInfo problem = null;
             var thread = new Thread(() =>
             {
@@ -275,6 +302,7 @@ namespace Window.WebView.Tests
                     problem = ExceptionDispatchInfo.Capture(caught);
                 }
 
+                WebEngine.ReleaseAbandoned();
                 try
                 {
                     // The browser ends a little after its last window has closed, and only while messages are read. A test that

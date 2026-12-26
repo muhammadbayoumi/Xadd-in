@@ -20,8 +20,12 @@ namespace mbi.window.webview
         // After so many turns of the wait with no answer the browser hangs.
         private const int MostSilent = 5;
 
+        // "The requested resource is in use": the data folder is still held by a browser that has ended.
+        private const int FolderInUse = unchecked((int)0x800700AA);
+
         // The browser's process, held by its handle from the opening: an id alone can belong to another program later.
         private Process _process;
+        private Task<CoreWebView2Environment> _environment;
         private Task<string> _question;
         private int _silent;
         private bool _disposed;
@@ -43,7 +47,8 @@ namespace mbi.window.webview
         {
             try
             {
-                CoreWebView2Environment environment = await _engine.EnvironmentAsync();
+                _environment = _engine.EnvironmentAsync();
+                CoreWebView2Environment environment = await _environment;
                 Task made;
                 // The thread left the block at the await above, and this makes the browser's own windows. No test fails without the
                 // block on today's WebView2; it is entered because one browser can serve only windows of the same awareness.
@@ -51,9 +56,10 @@ namespace mbi.window.webview
                 await made;
                 Hold(_view.CoreWebView2.BrowserProcessId);
             }
-            catch
+            catch (Exception problem)
             {
-                _engine.Forget();
+                if (problem.HResult == FolderInUse) _engine.Abandon(_environment);
+                else _engine.Forget(_environment);
                 throw;
             }
 
@@ -101,7 +107,7 @@ namespace mbi.window.webview
                     // It has ended already.
                 }
 
-                _engine.Forget();
+                _engine.Abandon(_environment);
             }
 
             _process?.Dispose();
@@ -167,7 +173,7 @@ namespace mbi.window.webview
         {
             _log.Warning("WebView2 reports " + kind + ", " + reason + ".");
             PageRepair repair = PageRepairs.After(kind);
-            if (repair == PageRepair.NewBrowser) _engine.Forget();
+            if (repair == PageRepair.NewBrowser) _engine.Forget(_environment);
             if (repair != PageRepair.None) Ended?.Invoke(repair);
         }
     }
