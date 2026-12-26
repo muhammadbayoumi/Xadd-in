@@ -207,6 +207,14 @@ test('A held Enter opens it and presses nothing', async () => {
   await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
   await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
   equal([isOpen('menu'), focus(), presses], [true, 'settings', 0]);
+  await press('Escape');
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
+  // Space the same: the browser presses a button when Space comes up, if it went down on it.
+  const space = { type: 'keyDown', key: ' ', text: ' ', windowsVirtualKeyCode: 32 };
+  await browser('Input.dispatchKeyEvent', space);
+  await browser('Input.dispatchKeyEvent', { ...space, autoRepeat: true });
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', windowsVirtualKeyCode: 32 });
+  equal([isOpen('menu'), focus(), presses], [true, 'settings', 0]);
   // Pressed anew it closes, and held on it does not open the menu again from the button.
   await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
   await browser('Input.dispatchKeyEvent', enter);
@@ -293,6 +301,82 @@ test('A long menu stays in a small window', async () => {
   const menu = place('long'), last = place('long-30');
   equal([focus(), menu.top >= 8, menu.bottom <= 392, menu.left >= 8, menu.right <= 592, last.bottom <= menu.bottom], ['long-30', true, true, true, true, true]);
   equal(get('long').scrollWidth <= get('long').clientWidth, true);
+});
+
+test('It takes the side with the more room', async () => {
+  const { page, get, place, fill, putMenuOn } = await openMenus('clay.light', 600, 400);
+  fill('long', 30, 'menuitem');
+  // Neither side has room for 30 rows: over is the larger here, and the menu stays 8 from the top.
+  get('account').style.cssText = 'left: 420px; top: 320px';
+  const takeOff = putMenuOn(get('account'), get('long'));
+  await click(get('account'));
+  equal([place('long').top, place('account').top - place('long').bottom, get('long').dataset.side], [8, 4, 'over']);
+  // In a taller window it is whole again.
+  page.frameElement.style.height = '1200px';
+  await until(() => page.innerHeight === 1200);
+  get('account').style.cssText = 'left: 100px; top: 20px';
+  await click(get('account'));
+  equal([get('long').scrollHeight <= get('long').clientHeight, get('long').dataset.side], [true, 'under']);
+  await press('Escape');
+  takeOff();
+  // One that prefers over goes under where there is no room over it.
+  putMenuOn(get('account'), get('menu'), { side: 'over' });
+  await click(get('account'));
+  equal([place('menu').top - place('account').bottom, get('menu').dataset.side], [4, 'under']);
+});
+
+test('Closed, it leaves nothing behind', async () => {
+  const { page, get, isOpen, openMenu, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  await press('Escape');
+  let stopped = null;
+  page.document.addEventListener('mousedown', (event) => { stopped = event.defaultPrevented; });
+  await mouse('mousePressed', 700, 500, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseReleased', 700, 500, { button: 'left', clickCount: 1 });
+  equal(stopped, false);
+  // Two menus opened with no press between them: the first closes.
+  openMenu(get('menu'), get('account'));
+  openMenu(get('plain'), get('other'));
+  equal([isOpen('menu'), isOpen('plain')], [false, true]);
+  await press('Escape');
+  // A scroll that closes it is not undone by the focus that goes back.
+  const inside = Object.assign(page.document.createElement('button'), { id: 'inside', textContent: 'In' });
+  get('scroller').prepend(inside);
+  inside.focus();
+  openMenu(get('plain'), { x: 20, y: 200 }, { row: 'first' });
+  get('scroller').scrollTop = 200;
+  await until(() => !isOpen('plain'));
+  equal([page.document.activeElement.id, get('scroller').scrollTop], ['inside', 200]);
+});
+
+test('A button that is off opens nothing', async () => {
+  const { get, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  get('account').setAttribute('aria-disabled', 'true');
+  for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
+    get('account').focus();
+    await press(key);
+    equal([key, isOpen('menu')], [key, false]);
+  }
+  await click(get('account'));
+  equal(isOpen('menu'), false);
+});
+
+test('It moves in from its button, or not at all', async () => {
+  const wanted = { 'clay.light': ['0.4s', 'cubic-bezier(0, 0, 0, 1)'], 'supabase.dark': ['0.3s', 'cubic-bezier(0.16, 1, 0.3, 1)'] };
+  for (const [look, [time, curve]] of Object.entries(wanted)) {
+    for (const motion of ['no-preference', 'reduce']) {
+      const { page, get, style, putMenuOn } = await openMenus(look);
+      await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion }] });
+      page.document.getElementById('still').remove();
+      putMenuOn(get('account'), get('menu'));
+      get('account').style.top = '560px';
+      await click(get('account'));
+      const seen = [style('menu').animationName, style('menu').animationDuration, style('menu').animationTimingFunction, style('menu').getPropertyValue('--menu-from')];
+      equal([look, motion, ...seen], [look, motion, ...(motion === 'reduce' ? ['none', '0s', 'ease', ''] : ['menu-in', time, curve, '10px'])]);
+    }
+  }
 });
 
 test('It closes when what is round it changes', async () => {

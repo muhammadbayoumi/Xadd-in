@@ -1,0 +1,35 @@
+/* The tooltip that tip.js makes: a name, its shortcut in a <span>, and a reason on a line of its own.
+   Sizes are the drawn frame's of 2026-12-26, measured in Claude's window; the widest is Xadd-in issue 2104's own.
+   A page sets --tip-ground, --tip-words, --tip-quiet for the shortcut, and --tip-edge for a line round it where it needs one. */
+.tip {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  margin: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;                          /* for a text taller than the window; no name is */
+  overflow-wrap: anywhere;
+  background: var(--tip-ground);
+  color: var(--tip-words);
+  box-shadow: 0 0 0 1px var(--tip-edge, transparent);
+  font: 12px/17px "Segoe UI", sans-serif;
+  white-space: pre-line;
+}
+
+.tip:not(:popover-open) {
+  display: none;
+}
+
+.tip-key {
+  margin-inline-start: 9px;
+  color: var(--tip-quiet);
+}
+
+.tip-reason {
+  display: block;
+}
