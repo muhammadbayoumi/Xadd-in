@@ -18,6 +18,7 @@ export interface FrameButton {
   on: boolean;
   why: string | null;
   confirm: { title: string; text: string | null; label: string } | null;
+  key: string | null;
 }
 
 export interface FrameGroup {
@@ -43,7 +44,7 @@ export interface FrameProject {
   title: string;
   mark: Shape[];
   elements: { group: string; id: string; title: string; pages: PageRow[] }[];
-  menu: FrameGroup[];
+  menu: { buttons: (FrameButton & { from: number })[] }[];
 }
 
 interface FramePage {
@@ -88,6 +89,8 @@ export interface FrameToPage {
     forward: FrameButton;
     top: FrameButton[];
     account: FrameAccount | null;
+    sidebar: FrameButton;
+    sidePane: FrameButton | null;
   };
   widths: Widths;
   settings: Record<string, never>;
