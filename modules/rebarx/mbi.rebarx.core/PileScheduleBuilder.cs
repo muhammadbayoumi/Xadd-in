@@ -431,13 +431,15 @@ namespace mbi.rebarx.core
         /// <summary>
         /// A spiral's pitch or a ring zone's spacing: one that is not more than its bar puts the bars into each other, an Error
         /// that stops the type's drawings and leaves its bars in the schedule (#1839). Any other refused leaves the zone's bars
-        /// out, and so does one under <see cref="LeastPitch"/>.
+        /// out, and so does one under <see cref="LeastPitch"/>, whatever its bar (#1902): one over a bar thinner than that is
+        /// refused for the least, which its range then gives.
         /// </summary>
         private bool CheckSpacing(SourceRef cell, string mark, double value, double bar, double max, OutputKey[] blocks, TypeState type)
         {
-            var range = new ValueRange(bar, true, max, false);
-            if (range.Contains(value)) return true;
             bool collide = value > 0 && value <= bar, made = collide && value >= LeastPitch;
+            ValueRange range = collide || bar >= LeastPitch ? new ValueRange(bar, true, max, false)
+                                                            : new ValueRange(LeastPitch, false, max, false);
+            if (range.Contains(value)) return true;
             if (collide) type.TurnsCollide = true;
             Refuse(cell, mark, value, range, made ? null : blocks, null, collide ? IssueSeverity.Error : IssueSeverity.Warning);
             return made;

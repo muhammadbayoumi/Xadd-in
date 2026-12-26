@@ -13,6 +13,12 @@ namespace mbi.window.core
     /// page would fall under <see cref="WindowSizes.PageFloor"/>;</description></item>
     /// <item><description>then the side pane narrows, down to <see cref="WindowSizes.SidePaneNarrowest"/>.</description></item>
     /// </list>
+    /// Two windows share their width by it. In today's window, which the constructor starts, no edge is dragged, and the
+    /// sidebar and the side pane keep their widths until the sidebar hides. In the web window
+    /// (<see cref="WithDraggedEdges"/>, #1969) the user drags both edges, and the two give way first: a side pane dragged
+    /// wide goes down to <see cref="WindowSizes.DraggedSidePaneNarrowest"/>, and then the sidebar to
+    /// <see cref="WindowSizes.SidebarNarrowest"/> before it hides. Everything else holds for both.
+    /// <para>
     /// A sidebar the user turned off hides fully by default, as Claude's does (<see cref="SidebarCollapse.Hidden"/>, the
     /// owner's decision of 2026-12-18, #807 -7846441125). Where <see cref="Collapse"/> is set to its icons
     /// (<see cref="SidebarCollapse.Icons"/>), it leaves them beside the page, <see cref="WindowSizes.SidebarCompactWidth"/>
@@ -26,10 +32,13 @@ namespace mbi.window.core
     /// is measured with both open. StationX's design shares the width another way (docs/stationx/STATIONX-DESIGN.md 3.4.2
     /// and 3.4.4, which win over their long form, design-shell.md 5.3 and 5.5); #275 records which one governs. Not
     /// thread-safe: the window uses it on its UI thread.
+    /// </para>
     /// </summary>
     public sealed class WidthShare
     {
-        private readonly int _sidebarWidth;
+        // Whether the user drags the sidebar's and the side pane's edges: the web window. Today's window does not.
+        private readonly bool _edgesDragged;
+        private int _sidebarWidth;
         private int _width;
         private int _sidePaneWidth;
         private bool _sidebarOn = true;
@@ -40,7 +49,7 @@ namespace mbi.window.core
         private bool _paneOnLeft;
         private bool _expanded;
 
-        /// <summary>Starts a window with its sidebar on and both panels closed.</summary>
+        /// <summary>Starts today's window, whose edges are not dragged, with its sidebar on and both panels closed.</summary>
         /// <param name="width">The window's width now.</param>
         /// <param name="sidebarWidth">The sidebar's width, as the user left it.</param>
         /// <param name="sidePaneWidth">The side pane's width, as the user left it.</param>
@@ -59,6 +68,29 @@ namespace mbi.window.core
             _width = width;
             _sidebarWidth = sidebarWidth;
             _sidePaneWidth = sidePaneWidth;
+        }
+
+        // The web window, its widths within what the edges are dragged to.
+        private WidthShare(int width, int sidebarWidth, int sidePaneWidth, bool edgesDragged)
+            : this(width, sidebarWidth, sidePaneWidth)
+        {
+            _edgesDragged = edgesDragged;
+        }
+
+        /// <summary>
+        /// Starts the web window, whose user drags the sidebar's and the side pane's edges, with its sidebar on and both
+        /// panels closed. The two widths come from a file, so one past what its edge is dragged to takes the nearest.
+        /// </summary>
+        /// <param name="width">The window's width now.</param>
+        /// <param name="sidebarWidth">The sidebar's width as the user left it (<see cref="KeptSidebarWidth"/>), or null where they never dragged it: <see cref="WindowSizes.SidebarWidth"/>.</param>
+        /// <param name="sidePaneWidth">The side pane's width as the user left it (<see cref="KeptSidePaneWidth"/>), or null where they never dragged it: <see cref="WindowSizes.DraggedSidePaneNarrowest"/>.</param>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is under 0.</exception>
+        public static WidthShare WithDraggedEdges(int width, int? sidebarWidth, int? sidePaneWidth)
+        {
+            return new WidthShare(width,
+                Math.Max(WindowSizes.SidebarNarrowest, Math.Min(WindowSizes.SidebarWidest, sidebarWidth ?? WindowSizes.SidebarWidth)),
+                Math.Max(WindowSizes.DraggedSidePaneNarrowest, sidePaneWidth ?? WindowSizes.DraggedSidePaneNarrowest),
+                true);
         }
 
         /// <summary>The window's width now.</summary>
@@ -150,6 +182,35 @@ namespace mbi.window.core
         /// <summary>The side pane's width as drawn, or 0 while it is closed.</summary>
         public int SidePaneWidth => SidePane();
 
+        /// <summary>
+        /// The widest the sidebar's edge is dragged now: <see cref="WindowSizes.SidebarWidest"/>, or less where the page
+        /// would fall under its floor beside the pane or the Activity panel as drawn. Beside an expanded pane it leaves room
+        /// for the page and the pane at its narrowest to come back. Where the edge cannot be dragged, the drawn width.
+        /// </summary>
+        public int SidebarDragLimit => !_edgesDragged || !SidebarOpenBeside()
+            ? SidebarWidth
+            : Math.Min(WindowSizes.SidebarWidest,
+                _width - WindowSizes.PageFloor - (_expanded ? SidePaneLeast() : SidePane()) - ActivityPanel());
+
+        /// <summary>
+        /// The widest the side pane's edge is dragged now: where the page is at its floor beside the sidebar as drawn. Where
+        /// the edge cannot be dragged, the drawn width.
+        /// </summary>
+        public int SidePaneDragLimit => SidePaneIsDragged() ? _width - WindowSizes.PageFloor - SidebarBeside() : SidePane();
+
+        /// <summary>
+        /// The sidebar's width as the user left it, for <see cref="WithDraggedEdges"/> the next time, or null where it is the
+        /// opening one, and in today's window. Only a drag or a double click changes it, never the window's own width.
+        /// </summary>
+        public int? KeptSidebarWidth => _edgesDragged && _sidebarWidth != WindowSizes.SidebarWidth ? _sidebarWidth : (int?)null;
+
+        /// <summary>
+        /// The side pane's width as the user left it, for <see cref="WithDraggedEdges"/> the next time, or null where it is
+        /// the opening one, and in today's window. A drag of either edge or a double click changes it, never the window's
+        /// own width.
+        /// </summary>
+        public int? KeptSidePaneWidth => _edgesDragged && _sidePaneWidth != WindowSizes.DraggedSidePaneNarrowest ? _sidePaneWidth : (int?)null;
+
         /// <summary>The Activity panel's width as drawn, or 0 while it is closed or hidden.</summary>
         public int ActivityPanelWidth => ActivityPanel();
 
@@ -197,6 +258,65 @@ namespace mbi.window.core
             }
         }
 
+        /// <summary>
+        /// Drags the sidebar's edge to a width, which stops at <see cref="WindowSizes.SidebarNarrowest"/> and at
+        /// <see cref="SidebarDragLimit"/>. The side pane keeps the width it is drawn at, so its edge is not pushed. A drag
+        /// that does not move the edge, or a sidebar that is not beside the page, changes nothing.
+        /// </summary>
+        /// <param name="width">The width the pointer or a key asks for, in logical pixels.</param>
+        /// <exception cref="InvalidOperationException">Today's window: its edges are not dragged.</exception>
+        public void DragSidebar(int width)
+        {
+            RequireDraggedEdges();
+            if (!SidebarOpenBeside())
+                return;
+            int to = Math.Max(WindowSizes.SidebarNarrowest, Math.Min(width, SidebarDragLimit));
+            if (to == SidebarBeside())
+                return;
+            if (_sidePaneOpen && !_expanded)
+                _sidePaneWidth = SidePane();
+            _sidebarWidth = to;
+        }
+
+        /// <summary>
+        /// Drags the side pane's edge to a width, which stops at <see cref="WindowSizes.DraggedSidePaneNarrowest"/> and at
+        /// <see cref="SidePaneDragLimit"/>. A drag that does not move the edge changes nothing, nor does one of a pane that
+        /// is closed or expanded, or that the window leaves under its narrowest.
+        /// </summary>
+        /// <param name="width">The width the pointer or a key asks for, in logical pixels.</param>
+        /// <exception cref="InvalidOperationException">Today's window: its edges are not dragged.</exception>
+        public void DragSidePane(int width)
+        {
+            RequireDraggedEdges();
+            if (!SidePaneIsDragged())
+                return;
+            int to = Math.Max(WindowSizes.DraggedSidePaneNarrowest, Math.Min(width, SidePaneDragLimit));
+            if (to != SidePane())
+                _sidePaneWidth = to;
+        }
+
+        /// <summary>
+        /// The double click on the sidebar's edge: its opening width again, <see cref="WindowSizes.SidebarWidth"/>. It is not
+        /// a drag, so the window shares its width anew, the side pane's too.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Today's window: its edges are not dragged.</exception>
+        public void RestoreSidebarWidth()
+        {
+            RequireDraggedEdges();
+            _sidebarWidth = WindowSizes.SidebarWidth;
+        }
+
+        /// <summary>
+        /// The double click on the side pane's edge: its opening width again,
+        /// <see cref="WindowSizes.DraggedSidePaneNarrowest"/>, and the window shares its width anew.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Today's window: its edges are not dragged.</exception>
+        public void RestoreSidePaneWidth()
+        {
+            RequireDraggedEdges();
+            _sidePaneWidth = WindowSizes.DraggedSidePaneNarrowest;
+        }
+
         /// <summary>Opens the side pane, and closes the Activity panel.</summary>
         public void OpenSidePane()
         {
@@ -229,26 +349,44 @@ namespace mbi.window.core
             Settle();
         }
 
-        // The Activity panel gives way first: it hides wherever a sidebar that is on would not fit beside it, whether or
-        // not the sidebar then has room itself, so neither comes back as the window narrows. The side pane is not
-        // counted, since the two take turns. Counted in long, as in SidebarHasRoom.
+        // The narrowest each part becomes before the sidebar hides. In today's window neither gives way before that, so
+        // each is its own width, and one rule serves both windows.
+        private int SidebarLeast() => _edgesDragged ? WindowSizes.SidebarNarrowest : _sidebarWidth;
+
+        private int SidePaneLeast() => _edgesDragged ? WindowSizes.DraggedSidePaneNarrowest : _sidePaneWidth;
+
+        // Whether the side pane's edge is dragged now: it is beside the page, and the window has room for it at its
+        // narrowest or wider.
+        private bool SidePaneIsDragged()
+            => _edgesDragged && _sidePaneOpen && !_expanded && SidePane() >= WindowSizes.DraggedSidePaneNarrowest;
+
+        private void RequireDraggedEdges()
+        {
+            if (!_edgesDragged)
+                throw new InvalidOperationException("Today's window has no edge to drag.");
+        }
+
+        // The Activity panel gives way first: it hides wherever a sidebar that is on would not fit beside it at its
+        // narrowest, whether or not the sidebar then has room itself, so neither comes back as the window narrows. With
+        // dragged edges the sidebar always fits. The side pane is not counted, since the two take turns. Counted in long,
+        // as in SidebarHasRoom.
         private int ActivityPanel()
         {
             if (!_activityPanelOpen || _width < WindowSizes.ActivityPanelShownFrom)
                 return 0;
             bool fitsBesideTheSidebar =
-                _width - (long)_sidebarWidth - WindowSizes.ActivityPanelWidth >= WindowSizes.PageFloor;
+                _width - (long)SidebarLeast() - WindowSizes.ActivityPanelWidth >= WindowSizes.PageFloor;
             return _sidebarOn && !fitsBesideTheSidebar ? 0 : WindowSizes.ActivityPanelWidth;
         }
 
-        // The room the sidebar would have if it were on: the toggle asks it while the sidebar is off. The sidebar hides
-        // before the side pane narrows, so the pane counts at the user's width; the Activity panel gives way to the
-        // sidebar, so it does not count. Counted in long: two widths near int.MaxValue would otherwise wrap around and
-        // seem to leave room.
+        // The room the sidebar would have if it were on: the toggle asks it while the sidebar is off. It hides only where
+        // it does not fit at its narrowest beside the open side pane at its own: in today's window both are the user's
+        // widths. The Activity panel gives way to the sidebar, so it does not count. Counted in long: two widths near
+        // int.MaxValue would otherwise wrap around and seem to leave room.
         private bool SidebarHasRoom()
         {
-            long pane = _sidePaneOpen ? _sidePaneWidth : 0;
-            return _width > WindowSizes.SidebarHiddenUpTo && _width - (long)_sidebarWidth - pane >= WindowSizes.PageFloor;
+            long pane = _sidePaneOpen ? SidePaneLeast() : 0;
+            return _width > WindowSizes.SidebarHiddenUpTo && _width - (long)SidebarLeast() - pane >= WindowSizes.PageFloor;
         }
 
         private bool SidebarOpenBeside()
@@ -256,19 +394,22 @@ namespace mbi.window.core
             return _sidebarOn && SidebarHasRoom();
         }
 
-        // What the sidebar takes of the page's width: its own width while it is open beside the page, its icons' while
-        // it is off, and nothing while it is hidden or drawn over the page.
+        // What the sidebar takes of the page's width: while it is open beside the page, the user's width, or what is left
+        // beside the page's floor, the open pane at its narrowest and the Activity panel, whichever is smaller. In today's
+        // window what is left is never the smaller. Its icons' width while it is off, and nothing while it is hidden or
+        // drawn over the page.
         private int SidebarBeside()
         {
             if (SidebarOpenBeside())
-                return _sidebarWidth;
+                return Math.Min(_sidebarWidth,
+                    _width - WindowSizes.PageFloor - (_sidePaneOpen ? SidePaneLeast() : 0) - ActivityPanel());
             return SidebarCompact ? WindowSizes.SidebarCompactWidth : 0;
         }
 
-        // The open sidebar shows only where the side pane fits at the user's width, and the Activity panel never shows
-        // beside the side pane, so only the page's floor narrows the pane, the sidebar's icons counted: down to its
-        // narrowest, which the icons leave room for wider than 700, and under the window's minimum width, to the
-        // window's width.
+        // The open sidebar shows only where the side pane fits beside it: at the user's width in today's window, and at 332
+        // or more where the edges are dragged. The Activity panel never shows beside the side pane, so only the page's floor
+        // narrows the pane, the sidebar's icons counted: down to its narrowest, which the icons leave room for wider than
+        // 700, and under the window's minimum width, to the window's width.
         private int SidePane()
         {
             if (!_sidePaneOpen)

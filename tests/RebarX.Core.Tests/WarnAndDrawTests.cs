@@ -412,6 +412,57 @@ namespace RebarX.Core.Tests
             Assert.True(type.DrawingStops);
         }
 
+        /// <summary>
+        /// H12 at 150 typed in metres, 0.012 at 0.15 (#1902): a pitch over its bar, but under 1 mm, would wind 59,500 turns in the
+        /// 9 m cage. The spiral is left out, and the rest is made. The least is 1 mm however thin the bar.
+        /// </summary>
+        [Theory]
+        [InlineData(0.012, 0.15, false)]
+        [InlineData(0.5, 0.999, false)]
+        [InlineData(0.5, 1, true)]
+        [InlineData(4, 5, true)]
+        public void A_pitch_over_its_bar_and_under_1_mm_leaves_out_the_spiral(double bar, double pitch, bool wound)
+        {
+            PileSchedule schedule = new Pile { SpiralBar = bar, Pitch = pitch }.Build();
+            PileTypeSchedule type = schedule.Types[0];
+            List<Issue> refused = schedule.Issues.Where(i => i.RuleId == PileRules.ValueImpossible && i.Data["field"] == PileTables.Pitch).ToList();
+
+            Assert.Equal(wound, refused.Count == 0);
+            Assert.Equal(wound, Expect.Bars(type, BarRole.Spiral).Any());
+            Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Ring }, type.Bars.Select(b => b.Role).Distinct().Where(r => r != BarRole.Spiral));
+            Assert.True((type.Zones.Single(z => z.Table == PileTables.Spiral).Turns ?? 0) <= 9000);     // no more than one a mm of the cage
+            if (wound) return;
+            Issue issue = Assert.Single(refused);
+            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
+            Assert.Equal((IssueSeverity.Warning, "1", "2000", false), (issue.Severity, issue.Data["min"], issue.Data["max"], issue.Data.ContainsKey("above")));
+            Assert.False(type.BarsCollide);
+        }
+
+        /// <summary>The rings' spacing has the same least: H20 at 150 typed in metres (#1902).</summary>
+        [Fact]
+        public void A_spacing_over_its_bar_and_under_1_mm_leaves_out_the_rings()
+        {
+            var input = new Input();
+            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 0.02, 0.15);
+            PileSchedule schedule = input.Build();
+            Issue issue = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ValueImpossible && i.Data["field"] == PileTables.Spacing);
+
+            Expect.Blocks(issue, (OutputKind.RingBars, "P1"));
+            Assert.Equal((IssueSeverity.Warning, "1"), (issue.Severity, issue.Data["min"]));
+            Assert.Empty(schedule.Types[0].Rings);
+            Assert.NotEmpty(Expect.Bars(schedule.Types[0], BarRole.Spiral));
+        }
+
+        /// <summary>A pitch that is not more than its bar keeps its own finding, which names the bar, however thin that is.</summary>
+        [Fact]
+        public void A_pitch_not_more_than_a_bar_under_1_mm_still_names_the_bar()
+        {
+            PileSchedule schedule = new Pile { SpiralBar = 0.5, Pitch = 0.3 }.Build();
+            Issue issue = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ValueImpossible && i.Data["field"] == PileTables.Pitch);
+            Assert.Equal((IssueSeverity.Error, "0.5"), (issue.Severity, issue.Data["min"]));
+            Expect.Blocks(issue, (OutputKind.SpiralBars, "P1"));
+        }
+
         /// <summary>A spacing under 1 mm would lay rings without end: no rings, and the rest is made.</summary>
         [Fact]
         public void A_spacing_under_1_mm_leaves_out_the_rings()
