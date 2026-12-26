@@ -20,6 +20,7 @@ using mbiXaddin.Infrastructure.Telemetry;
 using mbiXaddin.Infrastructure.UI;
 using mbiXaddin.Infrastructure.Update;
 using mbiXaddin.UI.Commands;
+using mbiXaddin.UI.Modules;
 using mbiXaddin.UI.Notifications;
 using mbiXaddin.UI.TaskPane;
 using mbiXaddin.UI.TaskPane.Views;
@@ -1419,6 +1420,28 @@ namespace mbiXaddin
         private void btnLog_Click(object sender, RibbonControlEventArgs e)
         {
             LogViewerPanel.ShowWindow();
+        }
+
+        // The web window on the workbook in front (#2029). Its group shows only in a Developer build.
+        private void btnWebWindow_Click(object sender, RibbonControlEventArgs e)
+        {
+            const string title = "Web window";
+            Microsoft.Office.Interop.Excel.Window window = null;
+            try
+            {
+                window = Globals.ThisAddIn.Application.ActiveWindow;
+                string problem = ModuleSession.OpenWebWindow(new IntPtr(window?.Hwnd ?? Globals.ThisAddIn.Application.Hwnd));
+                if (problem != null) DialogHelper.ShowWarning(problem, title);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError("The web window did not open.", ex, SourceName);
+                DialogHelper.ShowError("The web window did not open: " + ex.Message, title);
+            }
+            finally
+            {
+                ComInterop.Release(window);
+            }
         }
     }
 }
