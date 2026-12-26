@@ -156,11 +156,22 @@ namespace mbi.Tests.Web
             await browser.InitializeAsync();
             Task run = browser.Run("broken.js", "It waits for ever");
             await Task.Delay(500);
-            Process[] parts = await PartsOf(browser);
+            Process[] parts;
+            try
+            {
+                // A run beside this one removes old folders, and this one is in use: it stays whole, whatever its age.
+                Directory.SetCreationTimeUtc(browser.Profile, DateTime.UtcNow.AddDays(-1));
+                Browser.RemoveOldProfiles();
+                Assert.True(File.Exists(Path.Combine(browser.Profile, "DevToolsActivePort")));
+                parts = await PartsOf(browser);
+            }
+            finally
+            {
+                await browser.DisposeAsync();
+            }
+
             // Edge itself, and one part at least that is not it.
             Assert.InRange(parts.Length, 2, 100);
-
-            await browser.DisposeAsync();
 
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.Equal("Edge has ended.", error.Message);
@@ -180,28 +191,42 @@ namespace mbi.Tests.Web
             using (new FileStream(held, FileMode.Create, FileAccess.Write, FileShare.None))
                 await browser.DisposeAsync();
 
-            // What is left of the folder goes with a later run.
             Assert.True(File.Exists(held));
+            // Its owner's file stays and is free, so a later run finds the folder.
+            File.Open(browser.Profile + Browser.OwnerName, FileMode.Open, FileAccess.Write, FileShare.None).Dispose();
         }
 
         [Fact]
-        public void An_old_folder_goes_with_a_later_run()
+        public void A_folder_goes_when_nobody_owns_it_any_more()
         {
-            string old = Directory.CreateTempSubdirectory(Browser.ProfileName).FullName, open = Directory.CreateTempSubdirectory(Browser.ProfileName).FullName;
-            string young = Directory.CreateTempSubdirectory(Browser.ProfileName).FullName, other = Directory.CreateTempSubdirectory("mbi-web-other-").FullName;
-            foreach (string folder in new[] { old, open, other })
-                Directory.SetCreationTimeUtc(folder, DateTime.UtcNow.AddHours(-2));
+            string Folder(string start) => Directory.CreateTempSubdirectory(start).FullName;
+            string left = Folder(Browser.ProfileName), used = Folder(Browser.ProfileName), held = Folder(Browser.ProfileName), foreign = Folder(Browser.ProfileName);
+            string[] all = { left, used, held, foreign };
+            File.WriteAllText(Path.Combine(used, "part"), "");
             try
             {
-                using (new FileStream(Path.Combine(open, "held"), FileMode.Create, FileAccess.Write, FileShare.None))
+                // Each is held before its owner's file is there: a run beside this one removes old folders too.
+                using (new FileStream(used + Browser.OwnerName, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (new FileStream(Path.Combine(held, "part"), FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    File.WriteAllText(held + Browser.OwnerName, "");
+                    File.WriteAllText(left + Browser.OwnerName, "");
+
                     Browser.RemoveOldProfiles();
 
-                Assert.Equal(new[] { false, true, true, true }, new[] { old, open, young, other }.Select(Directory.Exists));
+                    Assert.Equal(new[] { false, true, true, true }, all.Select(Directory.Exists));
+                    Assert.Equal(new[] { false, true, true, false }, all.Select(folder => File.Exists(folder + Browser.OwnerName)));
+                    Assert.True(File.Exists(Path.Combine(used, "part")));
+                }
             }
             finally
             {
-                foreach (string folder in new[] { old, open, young, other }.Where(Directory.Exists))
-                    Directory.Delete(folder, true);
+                foreach (string folder in all)
+                {
+                    if (Directory.Exists(folder))
+                        Directory.Delete(folder, true);
+                    File.Delete(folder + Browser.OwnerName);
+                }
             }
         }
 

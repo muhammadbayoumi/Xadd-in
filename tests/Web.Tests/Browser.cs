@@ -46,6 +46,12 @@ namespace mbi.Tests.Web
         /// <summary>What the name of every profile's folder starts with.</summary>
         internal const string ProfileName = "mbi-web-tests-";
 
+        /// <summary>
+        /// What the owner's file of a profile ends with. It stands beside the folder, has its name, and is held open as long as its
+        /// browser lives. Windows lets it go when the run ends in any way.
+        /// </summary>
+        internal const string OwnerName = ".owner";
+
         /// <summary>The folder the picture of a failed test is written to.</summary>
         public static readonly string PictureFolder = Path.Combine(AppContext.BaseDirectory, "pictures");
 
@@ -63,6 +69,7 @@ namespace mbi.Tests.Web
 
         private ClientWebSocket socket;
         private int nextId;
+        private FileStream owner;
         private volatile bool ending;
         private bool ended;
         private Exception cause;
@@ -83,6 +90,7 @@ namespace mbi.Tests.Web
                 throw new InvalidOperationException("The page tests need Microsoft Edge, and its App Paths registry entry names no program on this computer.");
             RemoveOldProfiles();
             Profile = Directory.CreateTempSubdirectory(ProfileName).FullName;
+            owner = new FileStream(Profile + OwnerName, FileMode.Create, FileAccess.Write, FileShare.None);
             try
             {
                 Process = Process.Start(new ProcessStartInfo(edge, new[]
@@ -107,7 +115,7 @@ namespace mbi.Tests.Web
                 {
                     if (Process != null)
                         await EndAsync();
-                    await DeleteAsync(Profile);
+                    await DeleteAsync();
                 }
                 catch (Exception)
                 {
@@ -207,26 +215,32 @@ namespace mbi.Tests.Web
             finally
             {
                 socket?.Dispose();
-                await DeleteAsync(Profile);
+                await DeleteAsync();
             }
         }
 
         /// <summary>
-        /// Removes the folders that Windows kept from earlier runs: this class's own by their name, and over an hour old, so never
-        /// one that a run beside this one is using.
+        /// Removes the folders that Windows kept from earlier runs. Only a folder beside its owner's file is one of this class, and
+        /// only when nobody holds that file has its browser gone: a run beside this one keeps its folder, however long it takes.
         /// </summary>
         internal static void RemoveOldProfiles()
         {
-            foreach (DirectoryInfo folder in new DirectoryInfo(Path.GetTempPath()).EnumerateDirectories(ProfileName + "*"))
+            foreach (string file in Directory.EnumerateFiles(Path.GetTempPath(), ProfileName + "*" + OwnerName))
             {
                 try
                 {
-                    if (folder.CreationTimeUtc < DateTime.UtcNow.AddHours(-1))
-                        folder.Delete(true);
+                    using (new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.Delete))
+                    {
+                        string folder = file.Substring(0, file.Length - OwnerName.Length);
+                        if (Directory.Exists(folder))
+                            Directory.Delete(folder, true);
+                        // Last, so that a folder that is still held keeps its file, and a later run comes back to it.
+                        File.Delete(file);
+                    }
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    // Still held, or a run beside this one is removing it.
+                    // In use, or still held by Windows, or a run beside this one is removing it.
                 }
             }
         }
@@ -297,6 +311,10 @@ namespace mbi.Tests.Web
             {
                 await SendAsync(message);
                 return await Within(done.Task, limit ?? Answer, method);
+            }
+            catch (TimeoutException) when (ending)
+            {
+                throw new InvalidOperationException(Ended, cause);
             }
             finally
             {
@@ -667,6 +685,14 @@ namespace mbi.Tests.Web
 
         // Windows can keep the files locked with no process left that holds them: 2 seconds on a quiet computer, and over 30 on a
         // busy one (#2049). There is nothing more to end then, so after 10 seconds the folder is left to RemoveOldProfiles.
+        private async Task DeleteAsync()
+        {
+            await DeleteAsync(Profile);
+            owner?.Dispose();
+            if (!Directory.Exists(Profile))
+                File.Delete(Profile + OwnerName);
+        }
+
         private static async Task DeleteAsync(string folder)
         {
             for (var watch = Stopwatch.StartNew(); ; await Task.Delay(100))
