@@ -346,11 +346,18 @@ namespace mbi.rebarx.ui.drawing
         // A ring detail's title.
         private static string RingTitle(List<ScheduleBar> rings, double ratio) => "RING " + BarLabels.Numbers(rings.Select(b => b.Mark)) + new Paper(ratio).Scale;
 
-        /// <summary>The widest title or line of the type's ring details, mm of paper (<see cref="DetailParts.Width"/>); 0 for a type with no ring.</summary>
+        // A ring's words' width, mm of paper: Segoe UI's own advances rounded up, in thousandths of an em. DetailParts.Width, one
+        // width for every character, gives these digits, points and spaces a third more, and the box that much wider cost sheet 3
+        // piles it had room for (#1976).
+        private static double RingWidth(string text, double size)
+            => size / Label.CapHeightPerEm / 1000 * text.Sum(c => c >= '0' && c <= '9' ? 540
+                : c == ' ' ? 275 : c == '\u00B7' || c == ',' || c == ':' ? 218 : c == '(' || c == ')' ? 303 : c == '=' ? 685 : c == '\u2013' ? 501 : c == 'I' ? 267 : c == 'L' ? 472 : c == 'A' ? 646 : 750);
+
+        /// <summary>The widest title or line of the type's ring details, mm of paper; 0 for a type with no ring.</summary>
         internal static double RingWordsWidth(PileTypeSchedule type, double ratio)
             => type.Bars.Where(b => b.Role == BarRole.Ring && b.A.HasValue && b.B.HasValue).GroupBy(b => b.Bar).Select(g => g.ToList())
-                   .SelectMany(rings => rings.Select(b => DetailParts.Width(RingLine(type, b, Alike(rings))))
-                                             .Concat(new[] { DetailParts.Width(RingTitle(rings, ratio)) * TitleMm / TextMm })).DefaultIfEmpty(0).Max();
+                   .SelectMany(rings => rings.Select(b => RingWidth(RingLine(type, b, Alike(rings)), TextMm))
+                                             .Concat(new[] { RingWidth(RingTitle(rings, ratio), TitleMm) })).DefaultIfEmpty(0).Max();
 
         // s2:776: from the detail's top to 1.5 mm under the last mark's line, the widest ring at the scale.
         private static double RingHeight(List<ScheduleBar> rings, double ratio)

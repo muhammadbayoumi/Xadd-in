@@ -817,6 +817,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(halves, n => Assert.InRange(n, 3, 4));      // and the splice
         }
 
+        // Many spiral zones over two bar sizes, so one ring detail with two lines (#1976): a box wider than the lines need gave the
+        // first no room for its columns, and the second line gave the other a third column until its ring stood elsewhere.
+        [Theory]
+        [InlineData(1500.0, 10)]
+        [InlineData(2000.0, 8)]
+        public void Sheet3_WithManyCuts_HasRoomForTheRingsLines(double diameter, int zones)
+        {
+            double cage = zones * 3000;
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, cage,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 16, 32), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 16, 25) },
+                Enumerable.Range(0, zones).Select(i => Spiral(i, i * 3000, (i + 1) * 3000, i % 2 == 0 ? 100 : 150)).ToArray());
+            PlatformSheet sheet = Sheet3(type);
+            Near(20, RebarXSheet3.SectionRatioOf(type));
+            Assert.Single(Named(sheet, "details-").SelectMany(DetailTitles), t => t.StartsWith("RING ", StringComparison.Ordinal));
+        }
+
         [Fact]
         public void Sheet3_TooWideEvenAt1To20_IsRefused_NamingTheBox()
         {

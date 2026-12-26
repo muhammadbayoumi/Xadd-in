@@ -432,6 +432,13 @@ namespace RebarX.UI.Tests.Drawing
         // The marks' lines under a ring: the texts after the title.
         private static Label[] Lines(Scene scene) => LayerOf(scene, "details.texts").Primitives.Cast<Label>().Skip(1).ToArray();
 
+        // A text's width as the PDF prints it, mm of paper.
+        private static double Printed(Label text)
+            => text.Size / Label.CapHeightPerEm * text.Text.Sum(c => Segoe.Advance(Segoe.GlyphOf(c))) / Segoe.UnitsPerEm;
+
+        private static readonly mbi.platform.drawing.pdf.TrueTypeFont Segoe = new mbi.platform.drawing.pdf.TrueTypeFont(System.IO.File.ReadAllBytes(
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
         private static string Count(double value) => value.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
 
         private static DetailItem[] RingItems(PileTypeSchedule type)
@@ -511,9 +518,10 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new SpiralZoneRow(0, "P1", 0, 10000, 12, 100), new SpiralZoneRow(1, "P1", 10000, 40000, 12, 150) });
             Label[] lines = Lines(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"));
             Assert.Equal(2, lines.Length);
-            double widest = lines.Max(l => DetailParts.Width(l.Text)), a = type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value);
+            double widest = lines.Max(l => Printed(l)), a = type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value);
             Assert.True(widest > a / 20 + 20, "the lines fit the box the bars alone take");
-            Assert.True(widest <= SectionUnits.DetailsWidth(type, 20) + 1e-9, "a line passes the box");
+            // No wider than it needs: 2 mm more at most, as sheet 3 refuses a pile for a box too wide.
+            Assert.InRange(SectionUnits.DetailsWidth(type, 20), widest, widest + 2);
             // At 1:10 the bars are wider than the lines, and the box is as it was.
             Near(a / 10 + 20, SectionUnits.DetailsWidth(type, 10));
         }
@@ -529,9 +537,9 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new RingZoneRow(0, "P1", 0, 10000, 20, 500), new RingZoneRow(1, "P1", 10000, 20000, 16, 500), new RingZoneRow(2, "P1", 20000, 30000, 20, 500) });
             Label title = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"), "details.texts").Primitives.Cast<Label>().First();
             Assert.Contains(", ", title.Text);
-            double width = DetailParts.Width(title.Text) * title.Size / 3.5;
+            double width = Printed(title);
             Assert.True(width > type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value) / 20 + 20, title.Text + " fits the box the bars alone take");
-            Assert.True(width <= SectionUnits.DetailsWidth(type, 20) + 1e-9, title.Text + " passes the box");
+            Assert.InRange(SectionUnits.DetailsWidth(type, 20), width, width + 5);
         }
 
         [Fact]

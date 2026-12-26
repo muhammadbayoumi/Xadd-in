@@ -579,8 +579,8 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// The details with each ring detail beside the cut whose unit it makes grow least, the first of equals, so that the
-        /// column is the shortest: for a column too short for them as <see cref="Assign"/> places them.
+        /// The details with each ring detail beside the cut whose unit it makes grow least, the first of equals: for a column too
+        /// short for them as <see cref="Assign"/> places them.
         /// </summary>
         internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsWithMostRoom(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details, double ratio)
         {
@@ -619,7 +619,7 @@ namespace mbi.rebarx.ui.drawing
                 InvalidOperationException refusal = NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
                             + Show(paper) + ": the pile type does not fit sheet "
                             + sheet.ToString(CultureInfo.InvariantCulture) + ".");
-                // The details' box is as wide as the pile makes it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
+                // The details' box is as wide as the pile or a ring's words make it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
                 if (viewport.Id.StartsWith(Details, StringComparison.Ordinal)
                     && (paper.MinX < viewport.Paper.MinX - 1e-6 || paper.MaxX > viewport.Paper.MaxX + 1e-6)) refusal.Data[DetailsKey] = true;
                 throw refusal;
@@ -916,7 +916,8 @@ namespace mbi.rebarx.ui.drawing
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
-            // beside them at 1:10, the spirals in fewer turns where that makes them fit; else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with
+            // the most room (#1976); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
