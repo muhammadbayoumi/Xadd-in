@@ -46,7 +46,7 @@ namespace RebarX.Core.Tests
                 (Project(tie: 8), "D-04", "13.4.4.1.1(e)", new[] { spiral + "Bar" }),
                 (Project(bar: 40), "D-04", "25.7.2.2", new[] { spiral + "Bar" }),
                 (Project(turns: SpiralEndTurns.None), "D-05", "13.4.4.1.1(e)", new[] { types + "Type", settings + "SpiralEndTurns" }),
-                (Project(lap: 40), "D-06", "13.4.4.1.1(e) and 25.5.2", new[] { settings + "LapSpiral", spiral + "Bar" }),
+                (Project(lap: 30), "D-06", "13.4.4.1.1(e) and 25.5.2", new[] { settings + "LapSpiral", spiral + "Bar" }),
                 (Project(cover: 60), "D-07", "Table 20.5.1.3.4", new[] { types + "Type", settings + "Cover" }),
                 (Project(own: 60), "D-07", "Table 20.5.1.3.4", new[] { types + "Cover" }),
                 (Project(count: 40, pitch: 401), "D-08", "13.4.4.1.1(f) and 25.7.2.1(b)", new[] { spiral + "Pitch" }),
@@ -94,11 +94,11 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        // 1.3 x fy x grade factor / (2.1 x the root of f'c): 420 x 1 in f'c 25 is 52 diameters, 624 mm of H12; 500 x 1.15 in 25 is 71.19, 854.3.
-        [InlineData(null, "C25/30", 51.9, true)]
-        [InlineData(null, "C25/30", 52, false)]
-        [InlineData("B500B", "C25/30", 71, true)]
-        [InlineData("B500B", "C25/30", 71.2, false)]
+        // 1.3 x 1.3 x 0.8 x fy x grade factor / (1.1 x the root of f'c x 2.5): 420 x 1 in f'c 25 is 41.29 diameters; 500 x 1.15 in 25 is 56.54.
+        [InlineData(null, "C25/30", 41.2, true)]
+        [InlineData(null, "C25/30", 41.3, false)]
+        [InlineData("B500B", "C25/30", 56.5, true)]
+        [InlineData("B500B", "C25/30", 56.6, false)]
         [InlineData("B500B", "C25/30", double.NaN, false)]
         [InlineData("S700", "C25/30", 40, false)]
         [InlineData("B500B", "strong", 40, false)]

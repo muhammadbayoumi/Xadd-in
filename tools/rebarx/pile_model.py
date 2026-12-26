@@ -1875,12 +1875,19 @@ def detailing(s, t, bottom, shaft, zones, blocked):
     wound = [z for z in wound if made(z)]
     steel, (strength, reading) = steel_of(s), concrete(s)
     if wound and steel and reading != "unread" and all(raw_lap_mm(s, "spiral", z["bar"]) >= 300.0 - TOL for z in wound):
-        # Tables 25.5.2.1, 25.4.2.3 and 25.4.2.5: 1.3 of fy ψg / (2.1 or 1.7 √f'c), 300 at least
-        need = lambda d: max(300.0, 1.3 * steel[0] * steel[1] / ((2.1 if d < 20 else 1.7) * min(math.sqrt(strength), 8.3)) * d)
-        short = [z["bar"] for z in wound if raw_lap_mm(s, "spiral", z["bar"]) < need(z["bar"]) - TOL]
+        # Table 25.5.2.1's 1.3 x Eq. 25.4.2.4a: fy ψt ψs ψg / (1.1 √f'c cb/db), ψt 1.3 (#2136), cb/db 2.5 at most, 300 at least;
+        # never over what a blank lap gives
+        def need(z):
+            d = z["bar"]
+            cb = min(z["pitch"] / 2, cover + d / 2)
+            full = 1.3 * steel[0] * 1.3 * (0.8 if d < 20 else 1.0) * steel[1] / (1.1 * min(math.sqrt(strength), 8.3) * min(2.5, cb / d)) * d
+            return min(max(300.0, full), raw_lap_mm(dict(s, lapSpiral=None), "spiral", d))
+
+        short = [z for z in wound if raw_lap_mm(s, "spiral", z["bar"]) < need(z) - TOL]
         if short:
-            d = min(short, key=lambda d: (round(raw_lap_mm(s, "spiral", d) / need(d), 9), d))
-            found("D-06", "13.4.4.1.1(e) and 25.5.2", raw_lap_mm(s, "spiral", d), need(d), bar=d, steelMpa=steel[0], concreteMpa=strength)
+            z = min(short, key=lambda z: (round(raw_lap_mm(s, "spiral", z["bar"]) / need(z), 9), z["bar"]))
+            d = z["bar"]
+            found("D-06", "13.4.4.1.1(e) and 25.5.2", raw_lap_mm(s, "spiral", d), need(z), bar=d, steelMpa=steel[0], concreteMpa=strength)
     if not long:
         return out
     top, whole = max(3000.0, 3 * D), math.inf
@@ -3627,8 +3634,11 @@ def detailing_cases():
     yield pile("tie-12-pairs", "D-04: H12 round pairs of H25.", bundle=2)
     yield pile("tie-16-pairs", "H16 round pairs of H25 passes.", bundle=2, spiral=16.0)
     yield pile("turns-none", "D-05: no extra turns.", turns="None")
-    yield pile("lap-under", "D-06: 47Ø of H12, 564, where 420 steel in f'c 30 needs 47.47Ø, 569.7.", laps=(60.0, 47.0, 48.0))
-    yield pile("lap-over", "48Ø passes.")
+    yield pile("lap-under", "D-06: 37Ø of H12, 444, where 420 steel in f'c 30 needs 37.70Ø, 452.4.", laps=(60.0, 37.0, 48.0))
+    yield pile("lap-over", "38Ø passes.", laps=(60.0, 38.0, 48.0))
+    yield pile("lap-tight-pitch", "D-06: at a pitch of 50 an H12 has cb/db 2.083, and needs 45.23Ø; 45Ø is short.", pitch=50.0, laps=(60.0, 45.0, 48.0))
+    yield pile("lap-tightest-pitch", "At a pitch of 40 the equation asks for 56.54Ø; the limit stays the 48Ø a blank gives.", pitch=40.0, laps=(60.0, 48.0, 48.0))
+    yield pile("lap-large-bar", "D-06: an H20 takes the size factor 1.0: 47.12Ø; 47Ø is short.", spiral=20.0, laps=(60.0, 47.0, 48.0))
     yield pile("lap-k03", "K-03 names a lap of 240; D-06 is silent.", laps=(60.0, 20.0, 48.0))
     yield pile("lap-unread", "A concrete grade RebarX cannot read judges no lap.", laps=(60.0, 40.0, 48.0), grade="strong")
     yield pile("cover-74", "D-07.", cover=74.0)
@@ -3645,7 +3655,7 @@ def detailing_cases():
     yield pile("cover-project", "D-07 names the project's 60 where the type gives none.", cover=None, project_cover=60.0)
     yield pile("bar-3", "V-01 names a 3 mm main bar; its steel is not judged.", bar=3.0)
     yield pile("spiral-to-70", "No turn is made above 75 mm: Z-02 speaks, and D-05 does not.", turns="None", spiral_to=70.0)
-    yield pile("lap-two-sizes", "D-06: two sizes fall equally short; the smaller is named.", laps=(60.0, 40.0, 48.0), spiral=10.0, thin=(6000.0, 12.0), grade="50")
+    yield pile("lap-two-sizes", "D-06: two sizes fall equally short; the smaller is named.", laps=(60.0, 30.0, 48.0), spiral=10.0, thin=(6000.0, 12.0), grade="50")
     yield pile("pitch-tie-bars", "D-08: 48 x 8 = 384 governs over 16 x 25; the H8 is D-04 too.", diameter=1000.0, count=17, bar=25.0, spiral=8.0, pitch=385.0)
 
 
