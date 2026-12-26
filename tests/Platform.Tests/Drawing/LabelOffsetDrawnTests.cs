@@ -27,19 +27,38 @@ namespace Platform.Tests.Drawing
         {
             using (Bitmap at = Draw(dpi, degrees, 0), off = Draw(dpi, degrees, 40))
             {
-                int text = 0, halo = 0;
-                for (int y = 100; y < 300; y++)
-                for (int x = 100; x < 300; x++)
-                {
-                    Color was = at.GetPixel(x, y);
-                    Assert.True(was == off.GetPixel(x + right, y + down), $"({x}, {y}) is not the pixel {right} right and {down} down of it");
-                    if (was.R < 60) text++;
-                    if (was.ToArgb() == Palette.Background.ToArgb()) halo++;
-                }
-
-                Assert.True(text > 20, "the letters are there: " + text);
-                Assert.True(halo > 20, "their halo is there: " + halo);
+                // To within a pixel: 32-bit arithmetic rounds a turned text's place otherwise than 64-bit does.
+                Moved("ink", Box(at, c => c.R < 100), Box(off, c => c.R < 100), right, down);
+                Moved("halo", Box(at, IsPaper), Box(off, IsPaper), right, down);
             }
+        }
+
+        private static bool IsPaper(Color c) => c.ToArgb() == Palette.Background.ToArgb();
+
+        // Each of a box's four edges is where the other's is, moved.
+        private static void Moved(string what, Rectangle from, Rectangle to, int right, int down)
+        {
+            Assert.True(from.Width > 5 && from.Height > 5, "the " + what + " is there: " + from);
+            bool same = Math.Abs(to.Left - from.Left - right) <= 1 && Math.Abs(to.Right - from.Right - right) <= 1
+                     && Math.Abs(to.Top - from.Top - down) <= 1 && Math.Abs(to.Bottom - from.Bottom - down) <= 1;
+            Assert.True(same, "the " + what + " went from " + from + " to " + to + ", not " + right + " right and " + down + " down");
+        }
+
+        // The box round the pixels of one kind.
+        private static Rectangle Box(Bitmap picture, Func<Color, bool> isOne)
+        {
+            int left = picture.Width, top = picture.Height, right = 0, bottom = 0;
+            for (int y = 0; y < picture.Height; y++)
+            for (int x = 0; x < picture.Width; x++)
+            {
+                if (!isOne(picture.GetPixel(x, y))) continue;
+                left = Math.Min(left, x);
+                right = Math.Max(right, x + 1);
+                top = Math.Min(top, y);
+                bottom = Math.Max(bottom, y + 1);
+            }
+
+            return right == 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right, bottom);
         }
 
         // "P1" over a field of the bar's colour that covers the picture, so that only the label can differ between two.
