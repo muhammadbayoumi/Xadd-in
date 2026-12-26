@@ -48,6 +48,21 @@ test('The fit leaves room for the words, as in C#', async () => {
   }
 });
 
+test('The fit is found in four rounds', async () => {
+  // 260 px of words from the middle of a line: each round halves what is left to shrink, so the fourth stops a sixteenth of
+  // the way off, as LabelledFitTests.The_scale_is_found_in_four_rounds says.
+  const page = await shown(open('viewBox="0 0 100 1"', '<path stroke="var(--drawing-a)" stroke-width="0.5" d="M0 0.5H100"/>' +
+    `<g data-anchor="50 0.5"><text x="50" y="0.5" font-size="3" textLength="${260 * px}" fill="var(--drawing-a)">words</text></g>`), 400, 300);
+  about(view(page).scale, 2.16 + (3.68 - 2.16) / 16, 0.001, 'the scale');
+});
+
+test('The fit leaves room for a turned label', async () => {
+  // From 12 px over the box, 40 px up: 52 px of the 200 that are free.
+  const page = await shown(open('viewBox="0 0 60 40"', '<path stroke="var(--drawing-a)" stroke-width="0.5" d="M0 0H60V40H0Z"/>' +
+    `<g data-anchor="30 0"><text x="30" y="${-12 * px}" font-size="3" textLength="${40 * px}" transform="rotate(-90 30 ${-12 * px})" fill="var(--drawing-a)">up</text></g>`), 332, 232);
+  sees(page, 3.7, 30, 48 / 3.7, 'the fit');
+});
+
 test('A drawing says how far it zooms in', async () => {
   const page = await shown(open('viewBox="0 0 60 40" data-most="3"', inside), 332, 300);
   sees(page, 3, 37, 20, 'the fit');

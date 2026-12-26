@@ -203,7 +203,7 @@ namespace Platform.Tests.Drawing.Svg
         {
             var sheet = new Sheet(SheetSize.A4, new[]
             {
-                new Viewport("model", SceneOf(1, KindSamples.All(unit, Origin).ToArray()), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
+                new Viewport("model", new Scene(Origin, new[] { new Layer("layer", "drawing.structure", KindSamples.All(unit, Origin).ToArray(), 3) }, 1, "model"), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
             });
 
             string svg = SheetSvg.Write(sheet, SegoeUI, "p");
