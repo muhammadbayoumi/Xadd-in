@@ -1,0 +1,96 @@
+"""Run from the repository root with python -B -m unittest discover -s tools/rebarx."""
+
+import unittest
+
+from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule
+
+
+class LapSpacingTests(unittest.TestCase):
+    def setUp(self):
+        self.pile = dict(
+            preferences=dict(preferences(projection=1700), projectionUnit="Millimetres"),
+            types=[dict(mark="P1", diameter=1000, cover=75, cageLength=25000, piles=1)],
+            longitudinal=[{"type": "P1", "from": 0, "to": 20100, "bar": 32, "count": 26},
+                          {"type": "P1", "from": 20100, "to": 25000, "bar": 32, "count": 13}],
+            spiral=[{"type": "P1", "from": 0, "to": 20100, "bar": 16, "pitch": 150},
+                    {"type": "P1", "from": 20100, "to": 25000, "bar": 12, "pitch": 150}],
+            ring=[], piles=[])
+
+    def test_26_to_13_alternates_lapped_pairs_and_stopping_singles(self):
+        result = schedule(self.pile)
+        self.assertEqual([26, 13], [lap["lines"] for lap in result["types"][0]["laps"]])
+        first, second = [i["data"] for i in result["issues"]
+                         if i["rule"] == "S-01" and i["data"].get("lap") == "pairs"]
+        self.assertAlmostEqual(30.90, first["clear"], places=2)
+        self.assertEqual((18460, 20380, 26), (second["from"], second["to"], second["count"]))
+        # At 19,280 mm, each of the 13 pairs has a stopping single on either side.
+        self.assertAlmostEqual(46.84, second["clear"], places=2)
+
+    def test_short_return_keeps_all_26_lines_through_the_second_lap(self):
+        lower = self.pile["longitudinal"][-1]
+        self.pile["longitudinal"][1:] = [dict(lower, to=20600), {**lower, "from": 20600, "count": 26}]
+        result = schedule(self.pile)
+        self.assertEqual([26, 26], [lap["lines"] for lap in result["types"][0]["laps"]])
+        second, = [i["data"] for i in result["issues"]
+                   if i["rule"] == "S-01" and i["data"]["from"] == 18460]
+        self.assertAlmostEqual(30.90, second["clear"], places=2)
+
+
+class PlaceLayoutTests(unittest.TestCase):
+    def test_successive_drops_take_subsets_of_the_same_circle(self):
+        top, middle, bottom = place_layouts([(set(range(n)), True) for n in (16, 12, 8)])
+        self.assertEqual([k / 16 for k in range(16)], sorted(top))
+        self.assertEqual(top[:12], middle)
+        self.assertEqual(middle[:8], bottom)
+        self.assertEqual([0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14], sorted(t * 16 for t in middle))
+        self.assertEqual([0, 2, 4, 6, 8, 10, 12, 14], [t * 16 for t in bottom])
+
+    def test_equal_distance_to_the_next_target_favours_the_lower_angle(self):
+        _, _, bottom = place_layouts([(set(range(n)), True) for n in (10, 8, 4)])
+        self.assertEqual([0, .2, .5, .7], bottom)
+
+    def test_middle_keys_can_join_and_leave_without_moving_the_outer_keys(self):
+        sparse = [*range(12), *range(14, 18)]
+        chains = [[(0, 9000, 20, key, None)] for key in sparse]
+        chains += [[(3000, 6000, 20, key, None)] for key in (12, 13)]
+        layouts = {}
+        lap_spacing(chains, 818, 12000, MainLaps(preferences(), []), 100, "PairAsOneBar", "P1", layouts=layouts)
+        (_, top), (_, bottom) = layouts[16]
+        (_, middle), = layouts[18]
+        self.assertEqual([k / 16 for k in range(16)], [middle[key] for key in sparse])
+        self.assertEqual(top, bottom)
+        self.assertEqual([1 / 32, 17 / 32], middle[12:14])
+
+    def test_keys_can_change_even_at_constant_count(self):
+        chains = [[(0, 9000, 20, key, None)] for key in (0, 2, 3)]
+        chains += [[(0, 4000, 20, 1, None)], [(4000, 9000, 20, 4, None)]]
+        layouts = {}
+        lap_spacing(chains, 818, 12000, MainLaps(preferences(), []), 100, "PairAsOneBar", "P1", layouts=layouts)
+        (_, top), (_, bottom) = layouts[4]
+        self.assertEqual([0, .75, .25, .5], top)
+        self.assertEqual([0, .25, .5, .75], bottom)
+
+    def test_replacing_the_original_places_fills_the_gap_across_zero(self):
+        keys = [range(4), range(8), range(4, 8), range(4, 12)]
+        _, _, held, final = place_layouts([(set(group), True) for group in keys])
+        self.assertEqual([.125, .375, .625, .875], held)
+        self.assertEqual(held + [0, .25, .5, .75], final)
+
+    def test_partial_return_thins_the_added_bars_only(self):
+        _, added, partial, original = place_layouts([(set(range(n)), True) for n in (10, 14, 12, 10)])
+        self.assertEqual([k / 10 for k in range(10)], original)
+        self.assertEqual(original, added[:10])
+        self.assertEqual(added[:12], partial)
+        self.assertEqual([1, 11, 5, 15], [round(t * 20) for t in added[10:]])
+
+    def test_an_empty_stretch_or_an_increase_into_bundles_starts_a_new_circle(self):
+        for change in ([(0, True), (12, True)], [(12, False)]):
+            changes = [(set(range(n)), singles) for n, singles in [(8, True), *change, (6, True)]]
+            first, *_, top, bottom = place_layouts(changes)
+            self.assertEqual([k / 8 for k in range(8)], first)
+            self.assertEqual([k / 12 for k in range(12)], sorted(top))
+            self.assertEqual([k / 6 for k in range(6)], bottom)
+
+
+if __name__ == "__main__":
+    unittest.main()

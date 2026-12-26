@@ -110,10 +110,10 @@ namespace RebarX.Core.Tests
                 { "curtailment-at-the-bottom", 117 },
                 { "long-cage", 199 },
                 { "zones-that-do-not-cover", 124 },
-                { "clear-spacing", 102 },
+                { "clear-spacing", 103 },
                 { "count-drop-length-not-read", 229 },     // #1500: the length typed but not read, refused, stops nothing
-                { "count-drop-one-lap", 228 },
-                { "count-drop-typed-length", 228 },
+                { "count-drop-one-lap", 229 },
+                { "count-drop-typed-length", 229 },
                 { "count-drop-typed-length-blank", 409 },     // #1500, #1839: the run read as none, with a Warning
                 { "count-drop-typed-length-refused", 409 },
                 { "count-drop-zone-end", 228 },     // #1494: the bars that stop end at their zone

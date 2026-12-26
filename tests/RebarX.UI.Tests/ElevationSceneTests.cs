@@ -169,10 +169,12 @@ namespace RebarX.UI.Tests
             var returning = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
                 Spiral, Rings);
-            var warnings = Cutting.ButNotices(returning.Issues);
-            Assert.Equal(new[] { "7200", "8000" }, warnings.Select(i => i.Data["from"]));
-            Assert.All(warnings, i => Assert.Equal(PileRules.ClearSpacing, i.RuleId));
+            // The four returning lines fill the four vacated slots. The twelve that
+            // continue never move, so the clear gap stays above the 100 mm minimum.
+            Assert.Empty(Cutting.ButNotices(returning.Issues));
             PileTypeSchedule two = Assert.Single(returning.Types);
+            Assert.All(two.Zones.Where(z => z.Table == PileTables.Longitudinal),
+                z => Assert.Equal(810 * Math.Sin(Math.PI / 16) - 20, z.ClearSpacing.Value, 8));
             Scene sameSpan = ElevationScene.Draw(two, "v1");
             AssertLayers(sameSpan, ("concrete", PileRoles.Concrete, 0), ("spiral", "drawing.spiral", 1),
                 ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2),

@@ -42,7 +42,8 @@ The rules of v0.1, as this model and the core both apply them:
   §8.9.3(3), the default) or one lap (ACI 318-19 §25.6.1.7) (the BundleLapStagger option); where such a bar starts
   below the top, its first stock bar ends where the bars of its rank end, counted from the top of the run of the
   bundle's first bar, more than a lap below its own top;
-- S-01 checks the gaps left when added singles fill existing spaces (#1692), each zone's bar or bundle width, and
+- S-01 keeps continuing places spread around the circle when the count drops and fills existing spaces when
+  singles are added (#1692). It checks each zone's bar or bundle width and
   every lap, where a bar line's pieces overlap (a stock-length lap, or the lap where the bar size changes), with
   every bar there: each place's bars as one bar as wide as they are together, or each bar alone (the LapClearSpacing
   option). With the default minimum of 100 mm, a known maximum aggregate size up to 20 mm allows 80 mm along laps;
@@ -1108,6 +1109,59 @@ def fill_gaps(held, count):
     return result
 
 
+def continuing_slots(slots, keep, first_drop):
+    """After the first drop, the remaining slots can be uneven. Aim for equal angles,
+    keeping the lower angle on a tie and leaving one slot for each later place."""
+    if first_drop:
+        return {k * len(slots) // keep for k in range(keep)}
+    selected, i = set(), 0
+    for k in range(keep):
+        target = slots[0] + k / keep
+        while i < len(slots) - (keep - k) and abs(slots[i + 1] - target) < abs(slots[i] - target) - 1e-12:
+            i += 1
+        selected.add(i)
+        i += 1
+    return selected
+
+
+def place_layouts(changes):
+    """Clockwise turns by sorted place key at each change of occupied places.
+    Each group of new places takes free slots. Plan which of those slots continue
+    before measuring laps above the stops. A stock lap alone adds no place."""
+    if len(changes) == 1:
+        yield None  # a uniform circle in line order throughout
+        return
+    turns = {}
+    for i, (places, singles) in enumerate(changes):
+        if not singles and len(places) > len(turns):
+            turns.clear()  # an increase into bundles starts a fresh circle
+        turns = {key: angle for key, angle in turns.items() if key in places}
+        new = places - turns.keys()
+        if new:
+            if turns:
+                added = fill_gaps(turns.values(), len(places))[len(turns):]
+                slots = sorted(t % 1 for t in added)
+            else:
+                slots = [k / len(new) for k in range(len(new))]
+            first_drop = True
+            for j in range(i + 1, len(changes)):
+                below, single_below = changes[j]
+                if not single_below and len(below) > len(changes[j - 1][0]):
+                    break
+                live = new & below
+                if not live:
+                    break
+                if live == new:
+                    continue
+                keep = continuing_slots(slots, len(live), first_drop)
+                stopped = (t for k, t in enumerate(slots) if k not in keep)
+                turns.update(zip(sorted(new - live), stopped))
+                slots = [t for k, t in enumerate(slots) if k in keep]
+                new, first_drop = live, False
+            turns.update(zip(sorted(new), slots))
+        yield [turns[key] for key in sorted(places)]
+
+
 def gap_between_places(turns, inside, groups):
     """Measure the chord between the outermost bars of adjacent groups from their centres."""
     edges = []
@@ -1147,8 +1201,7 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
         if not cuts or x - cuts[-1] >= TOL:
             cuts.append(x)
     pairs = mode == "PairAsOneBar"
-    previous, positions = 0, None
-    laps, lap = [], None                        # [from, to, smallest clear, its count]
+    stretches, changes, previous = [], [], frozenset()
     for a, b in zip(cuts, cuts[1:]):
         middle = (a + b) / 2
         at, n_bars, largest, lapped = {}, 0, 0.0, False        # at: each place's bars there (#1501)
@@ -1163,17 +1216,20 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
             lapped = lapped or len(here) > 1
             for p in here:
                 at.setdefault(p[3], []).append(p[2])
+        changed = b > TOL and at.keys() != previous
+        if changed:
+            previous = frozenset(at)
+            changes.append((previous, len(at) == active))
+        stretches.append((a, b, at, n_bars, largest, lapped, changed))
+
+    turns, positions = place_layouts(changes), None
+    laps, lap = [], None                        # [from, to, smallest clear, its count]
+    for a, b, at, n_bars, largest, lapped, changed in stretches:
         n = len(at)
-        if b > TOL and n != previous:
-            if 0 < previous < n == active:
-                positions = fill_gaps(positions or [k / previous for k in range(previous)], n)
-            elif positions and 0 < n < previous:
-                positions = positions[:n]
-            else:
-                positions = None
+        if changed:
+            positions = next(turns)
             if layouts is not None:
                 layouts.setdefault(n, []).append((a, positions))
-            previous = n
         gap = math.inf
         if n >= 2 and (positions or lapped or (changed_places and n < n_bars)):
             if positions and len(positions) == n:
