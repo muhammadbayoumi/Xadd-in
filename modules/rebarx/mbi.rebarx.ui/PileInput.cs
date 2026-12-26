@@ -213,7 +213,8 @@ namespace mbi.rebarx.ui
                     showLapSections: Flag(PileTables.ShowLapSections, setting, blank: PilePreferences.DefaultShowLapSections)
                                      ?? PilePreferences.DefaultShowLapSections,
                     // The cages a long pile is made in (#1222): a blank length is the stock length.
-                    maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength))),
+                    maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength)),
+                    spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),

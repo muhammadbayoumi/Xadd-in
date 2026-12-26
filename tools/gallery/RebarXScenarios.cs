@@ -99,7 +99,7 @@ namespace mbi.gallery
                 // A new project's row: its blank laps' Sources name B500B's lap; then #1132's rows of Design and code.
                 yield return Make(pack.Item1 + "-settings-new-project", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage);
                 yield return Make(pack.Item1 + "-settings-grades", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToGrades);
-                // Detailing and fabrication from Stock length down: #1222's longest cage lifted.
+                // Detailing and fabrication from Stock length down, including both cage settings (#1222).
                 yield return Make(pack.Item1 + "-settings-cages", () => Open(theme, Samples(all: true, settingsRows: SettingsNew())), RebarXContent.SettingsPage, after: ToCages);
                 yield return Make(pack.Item1 + "-settings-loading", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: Loading);
                 yield return Make(pack.Item1 + "-settings-end", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, after: ToEnd);

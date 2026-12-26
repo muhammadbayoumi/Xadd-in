@@ -552,7 +552,7 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.BarPastSizeChange),
+                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.SpiralAtCageJoint), H(PileTables.BarPastSizeChange),
                     H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                     H(PileTables.SpacerFewest), H(PileTables.SpacerSpacing),
                 }, Column(sections[1]));
@@ -723,6 +723,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.LapClearSpacing), "Pair as one bar" },
                     { H(PileTables.RingDistribution), "From top with bottom ring" },
                     { H(PileTables.SpiralEndTurns), "One and a half" },
+                    { H(PileTables.SpiralAtCageJoint), "Lap" },
                     { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },

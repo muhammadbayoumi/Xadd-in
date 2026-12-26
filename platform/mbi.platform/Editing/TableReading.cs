@@ -251,7 +251,8 @@ namespace mbi.platform.editing
             if (cell.Kind == CellKind.Error)
             {
                 return new TableProblem(TableProblemKind.ErrorValue, TableRuleIds.ErrorValue,
-                    "'" + header + "' holds the error " + ExcelErrors.NameOf(cell.ErrorCode) + ".", header, key, sheetRow);
+                    "'" + header + "' holds the error " + ExcelErrors.NameOf(cell.ErrorCode) + ".", header, key, sheetRow,
+                    warning: spec.WarnOnInvalidChoice);
             }
 
             if (cell.IsBlank)
@@ -273,7 +274,8 @@ namespace mbi.platform.editing
                     return new TableProblem(TableProblemKind.WrongType, TableRuleIds.WrongType, spec.NonNumericWarning,
                                             header, key, sheetRow, warning: true);
                 return spec.Type == ColumnType.Choice
-                    ? new TableProblem(TableProblemKind.NotAChoice, TableRuleIds.NotAChoice, wrongType, header, key, sheetRow)
+                    ? new TableProblem(TableProblemKind.NotAChoice, TableRuleIds.NotAChoice, wrongType, header, key, sheetRow,
+                                       warning: spec.WarnOnInvalidChoice)
                     : new TableProblem(TableProblemKind.WrongType, TableRuleIds.WrongType, wrongType, header, key, sheetRow);
             }
 

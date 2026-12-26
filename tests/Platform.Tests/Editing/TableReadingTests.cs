@@ -172,6 +172,26 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
+        public void Only_an_optional_choice_with_a_declared_fallback_warns_on_invalid_input()
+        {
+            var choices = new[] { "First", "Second" };
+            var schema = new TableSchema("settings", "Settings", Array.Empty<string>(), new[]
+            {
+                new ColumnSpec("Defaulted", ColumnType.Choice, false, choices: choices, warnOnInvalidChoice: true),
+                new ColumnSpec("Ordinary", ColumnType.Choice, false, choices: choices),
+            }, new TableSheetLayout("Settings"));
+            foreach (object invalid in new object[] { "Third", Error(2042) })
+            {
+                RawTable raw = Table(new object[] { "Defaulted", "Ordinary" }, Row(invalid, invalid));
+                var problems = TableReading.Read(schema, raw, TextHasher.Instance).Problems;
+                Assert.True(Assert.Single(problems, p => p.Header == "Defaulted").IsWarning);
+                Assert.False(Assert.Single(problems, p => p.Header == "Ordinary").IsWarning);
+            }
+            Assert.Throws<ArgumentException>(() => new ColumnSpec("Key", ColumnType.Choice, true, choices: choices, warnOnInvalidChoice: true));
+            Assert.Throws<ArgumentException>(() => new ColumnSpec("Length", ColumnType.Number, false, warnOnInvalidChoice: true));
+        }
+
+        [Fact]
         public void An_error_cell_is_a_finding_in_any_column_and_the_row_is_kept()
         {
             TableSnapshot table = Piles.Read(Row("P1", Error(2007), Error(2042), Error(2015), Error(2023)), Row(Error(2042), 1.0));
