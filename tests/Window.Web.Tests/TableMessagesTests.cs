@@ -183,6 +183,11 @@ namespace Window.Web.Tests
             desk.Session.Type(1, 1, Depth, "-21");
             Assert.Equal(@"{""cells"":[{""row"":1,""at"":5,""text"":""-21.00"",""open"":""-21"",""state"":""waiting""}]}", desk.Cells());
 
+            // A page that starts anew gets the mark and the number with its whole table.
+            string whole = desk.Messages.Whole();
+            Assert.Contains(@"""last"":1,", whole);
+            Assert.Contains(@"""more"":[{""at"":5,""open"":""-21"",""state"":""waiting""}]", whole);
+
             // The cell comes whole: with no state it is written, and not as it was before.
             desk.Edits.RetryPending();
             Assert.Equal(@"{""cells"":[{""row"":1,""at"":5,""text"":""-21.00"",""open"":""-21""}]}", desk.Cells());
@@ -211,6 +216,8 @@ namespace Window.Web.Tests
             desk.Session.Type(1, 1, Depth, "3");
             TableAnswer answer = desk.Told.Single(), change = TableAnswerOf(desk);
 
+            // Also while the page has no table: its number would be lost in one.
+            Assert.Equal("answer", Assert.Throws<ArgumentException>(() => desk.Messages.Changed(answer)).ParamName);
             // The page has no table yet, so it gets the whole one, once.
             Assert.StartsWith(@"{""t"":""table"",", desk.Messages.Changed(change));
             Assert.StartsWith(@"{""t"":""rows"",", desk.Messages.Changed(change));
@@ -321,10 +328,10 @@ namespace Window.Web.Tests
             TableAnswer told = null;
             session.Answered += (sender, answer) => told = answer;
 
-            Assert.InRange(messages.Whole().Length, 50000, 125000);
+            Assert.InRange(messages.Whole().Length, 50000, 124999);
             store.SetCell(Id, 2, "Length", CellValue.FromNumber(20.125));
             edits.Reload();
-            Assert.InRange(messages.Changed(told).Length, 50, 200);
+            Assert.InRange(messages.Changed(told).Length, 50, 199);
         }
     }
 }
