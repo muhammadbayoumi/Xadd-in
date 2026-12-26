@@ -588,7 +588,8 @@ namespace mbi.rebarx.ui.drawing
         /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
         /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
         /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
-        /// <item>a bundled zone is named once on a bar in the zone. Take the nearest free depth to its middle, using
+        /// <item>a bundled zone is named once. When its top bundle has different marks, name them and restrict the
+        /// dot to the stretch before any main bar starts or ends. Otherwise use the whole zone. Aim for the middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
         /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
@@ -757,16 +758,24 @@ namespace mbi.rebarx.ui.drawing
             int before = callouts.Count;
             foreach (var zone in PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1))
             {
+                string name = BarLabels.Zone(zone, type.ShapeReference);
+                string marks = SectionScene.BundleMarks(type, zone.From + 1, zone);
+                double end = zone.To;
+                if (marks != null)
+                {
+                    name += " \u00B7 " + marks;
+                    end = type.Lines.SelectMany(l => l.Bars).SelectMany(b => new[] { b.From, b.To })
+                              .Where(at => at > zone.From && at < zone.To).DefaultIfEmpty(zone.To).Min();
+                }
                 // A bar of the other size laps into the zone too, and the name is not its own.
-                var bars = drawn.Where(b => b.Bar.Bar == zone.Bar).Select(b => (First: Math.Max(b.Bar.From, zone.From), Last: Math.Min(b.Bar.To, zone.To), b.X))
+                var bars = drawn.Where(b => b.Bar.Bar == zone.Bar).Select(b => (First: Math.Max(b.Bar.From, zone.From), Last: Math.Min(b.Bar.To, end), b.X))
                                 .Where(b => b.Last - b.First > Slack).ToArray();
                 if (bars.Length == 0) continue;
                 // As in #2070 cases A and C, look for a clear dot on the first drawn bar.
                 // If the column has no room there, any bar inside this zone can take the name.
                 var first = bars[0];
                 var places = clear.OnBar(first.First, first.Last, first.X, lap: false);
-                callouts.Add(new Callout(pile, new[] { BarLabels.Zone(zone, type.ShapeReference) }, places,
-                                         (zone.From + zone.To) / 2, bundle: bars));
+                callouts.Add(new Callout(pile, new[] { name }, places, (zone.From + end) / 2, bundle: bars));
             }
             return callouts.Count == before ? column : Ordered(byPlace);
         }
