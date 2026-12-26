@@ -51,7 +51,6 @@ namespace mbi.platform.hosting
 
         private void OnChanged(object sender, FindingsChanged change) => _dispatcher.Post(() =>
         {
-            if (_disposed) return;
             _held.Enqueue(change);
             if (change.Current.InputFingerprint != _tables.Current.Fingerprint) return;
             while (_held.Count > 0 && !_disposed)
