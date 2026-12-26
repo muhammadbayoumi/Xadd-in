@@ -71,7 +71,8 @@ namespace mbi.rebarx.ui
         /// <summary>The banner after the window's first write in a workbook (Q3), its words and its one action.</summary>
         internal const string UndoNoticeId = "rebarx.undo-notice";
 
-        internal const string UndoNoticeText = "Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.";
+        // Ctrl+Z is promised again once the window has it (#1720; the web window plan's 2.29, #1969).
+        internal const string UndoNoticeText = "Changes made here can't be undone yet, and they clear Excel's own undo list.";
 
         internal const string UndoNoticeCloseId = "rebarx.undo-notice.got-it";
 

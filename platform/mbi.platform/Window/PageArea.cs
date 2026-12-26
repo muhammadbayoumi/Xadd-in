@@ -76,8 +76,9 @@ namespace mbi.platform.window
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             // The hover is Windows' Highlight, the value WindowTheme.Contrast() gives its Hover. Delete's words on it are
-            // WindowText, as at rest: 4.67:1 on Windows' default Highlight, where HighlightText is 4.4989:1 (#968).
-            SystemColors.Window, SystemColors.Highlight, SystemColors.WindowText, SystemColors.WindowText, false);
+            // HighlightText, as every other item's: 7:1 or more in Windows 11's four contrast themes, where WindowText is
+            // under 2:1 (#2016).
+            SystemColors.Window, SystemColors.Highlight, SystemColors.HighlightText, SystemColors.WindowText, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }

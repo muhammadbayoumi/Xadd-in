@@ -147,6 +147,9 @@ namespace Window.Pages.Tests
             Assert.Throws<ArgumentException>(() => Ducts.WithLists(new PickList("Sise", new[] { "A" })));
             Assert.Throws<ArgumentException>(() => Ducts.WithLists(new PickList("Size", new[] { "A" }), new PickList(" size ", new[] { "B" })));
             Assert.Throws<ArgumentException>(() => Ducts.WithNewRow(read => null, "Number"));
+            Assert.Throws<ArgumentException>(() => Ducts.WithDerived(new[] { new DerivedColumn("Volume", "Lenght", rows => null) }));
+            // Named as the table names it, however it was typed.
+            Assert.Equal(new[] { "Mark" }, Ducts.WithNewRow(read => null, " mark ").Filled);
             Assert.Throws<ArgumentException>(() => Ducts.WithFallbacks(new[] { new BlankFallback("Lenght", row => CellValue.Empty, "x") }));
         }
 

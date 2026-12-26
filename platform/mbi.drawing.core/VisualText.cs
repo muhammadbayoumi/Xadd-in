@@ -17,10 +17,10 @@ namespace mbi.platform.drawing
     /// Presentation Forms-B gives it no initial or medial form.</item>
     /// <item>Ordering follows UAX #9 (Unicode 15.1) for one paragraph with no explicit embedding: P2 and P3 (the first
     /// strong letter sets the line's direction), W1 to W7, N1 and N2, I1 and I2, L1 and L2, and L4 for the paired
-    /// brackets and quotation marks of <see cref="Mirrors"/>. Explicit embeddings, overrides and isolates (X1 to X8) and
-    /// bracket pairs (N0) are not resolved: their format characters, with the other boundary neutrals, are removed as X9
-    /// says. L3 is not applied: a mark is reversed with the run, so it comes before its letter in display order, where the
-    /// font's zero-width marks sit over the letter after them.</item>
+    /// brackets, quotation marks and comparison signs of <see cref="Mirrors"/>. Explicit embeddings, overrides and
+    /// isolates (X1 to X8) and bracket pairs (N0) are not resolved: their format characters, with the other boundary
+    /// neutrals, are removed as X9 says. L3 is not applied: a mark is reversed with the run, so it comes before its letter
+    /// in display order, where the font's zero-width marks sit over the letter after them.</item>
     /// </list>
     /// A line with no right-to-left letter and no Arabic digit is given back as it is, the same string.
     /// </summary>
@@ -100,6 +100,7 @@ namespace mbi.platform.drawing
         {
             { '(', ')' }, { ')', '(' }, { '[', ']' }, { ']', '[' }, { '{', '}' }, { '}', '{' }, { '<', '>' }, { '>', '<' },
             { 0x00AB, 0x00BB }, { 0x00BB, 0x00AB }, { 0x2039, 0x203A }, { 0x203A, 0x2039 },
+            { 0x2264, 0x2265 }, { 0x2265, 0x2264 },
         };
 
         static VisualText()
