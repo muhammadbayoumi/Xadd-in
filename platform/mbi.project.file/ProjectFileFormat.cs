@@ -15,7 +15,7 @@ namespace mbi.project.file
         /// <param name="version">The format version this build writes, from 1. It goes up whenever a table or a column is added or changes its meaning.</param>
         /// <param name="tables">The product's tables.</param>
         /// <param name="startingRows">The rows a table missing from a file starts with, by its id, such as the one row of a settings table; null for none.</param>
-        /// <exception cref="ArgumentException">There is no product, no table, or two tables of one name.</exception>
+        /// <exception cref="ArgumentException">There is no product, no table, or two tables of one name or on one sheet.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is below 1.</exception>
         public ProjectFileFormat(string product, int version, IReadOnlyList<TableSchema> tables,
                                  IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> startingRows = null)
@@ -25,6 +25,8 @@ namespace mbi.project.file
             if (tables == null || tables.Count == 0 || tables.Any(t => t == null)) throw new ArgumentException("A product needs its tables.", nameof(tables));
             if (tables.Select(t => t.DefaultName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tables.Count)
                 throw new ArgumentException("Two tables have one name.", nameof(tables));
+            if (tables.Select(t => t.Layout.SheetName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != tables.Count)
+                throw new ArgumentException("Two tables stand on one sheet.", nameof(tables));
             Product = product;
             Version = version;
             Tables = tables.ToList().AsReadOnly();
