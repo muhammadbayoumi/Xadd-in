@@ -861,7 +861,8 @@ namespace mbi.rebarx.ui.drawing
         {
             // The last of a stretch can be part of a half turn, which ends short of the right (Helix.LastPart): its middle is not on the axis.
             double[] at = front.Where(half => half.Points.Last().X >= -half.Points[0].X - Slack).Select(half => (half.From + half.To) / 2).ToArray();
-            return at.Length == 0 ? front.Select(half => (half.To, half.To, half.Points.Last().X)).ToArray()
+            return at.Length == 0 ? front.Where(half => Off(half.To, rings) >= ClearMm * down - Slack)
+                                       .Select(half => (half.To, half.To, half.Points.Last().X)).ToArray()
                                   : FarEnough(at, rings, ClearMm, down).Select(d => (d, d, 0.0)).ToArray();
         }
 

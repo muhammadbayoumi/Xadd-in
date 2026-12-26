@@ -106,6 +106,7 @@
 <polyline points="74.91,515.5 77.77,515.92 86.16,516.33 99.51,516.75 116.91,517.17 137.17,517.58 158.91,518 180.65,518.42 200.91,518.83 218.31,519.25 231.66,519.67 240.05,520.08 242.91,520.5" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-03"/>
 <polyline points="242.91,520.5 240.05,520.92 231.66,521.33 218.31,521.75 200.91,522.17 180.65,522.58 158.91,523 137.17,523.42 116.91,523.83 99.51,524.25 86.16,524.67 77.77,525.08 74.91,525.5" fill="none" stroke="#c2185b" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-03"/>
 <polyline points="74.91,525.5 77.77,525.92 86.16,526.33 99.51,526.75 116.91,527.17 137.17,527.58 158.91,528 180.65,528.42 200.91,528.83 218.31,529.25 231.66,529.67 240.05,530.08 242.91,530.5" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-03"/>
+<polyline points="242.91,530.5 240.05,530.92 231.66,531.33 218.31,531.75 200.91,532.17 180.65,532.58 158.91,533 137.17,533.42 116.91,533.83 99.51,534.25 86.16,534.67" fill="none" stroke="#c2185b" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-03"/>
 <polyline points="74.91,534.67 77.77,535.01 86.16,535.36 99.51,535.71 116.91,536.06 137.17,536.4 158.91,536.75 180.65,537.1 200.91,537.44 218.31,537.79 231.66,538.14 240.05,538.49 242.91,538.83" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-05"/>
 <polyline points="242.91,538.83 240.05,539.18 231.66,539.53 218.31,539.88 200.91,540.22 180.65,540.57 158.91,540.92 137.17,541.26 116.91,541.61 99.51,541.96 86.16,542.31 77.77,542.65 74.91,543" fill="none" stroke="#c2185b" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-05"/>
 <polyline points="74.91,543 77.77,543.28 86.16,543.56 99.51,543.83 116.91,544.11 137.17,544.39 158.91,544.67 180.65,544.94 200.91,545.22 218.31,545.5 231.66,545.78 240.05,546.06 242.91,546.33" fill="none" stroke="#c2185b" stroke-width="2" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-05"/>
@@ -348,6 +349,7 @@
 <rect x="74.91" y="515.5" width="168" height="5"/>
 <rect x="74.91" y="520.5" width="168" height="5"/>
 <rect x="74.91" y="525.5" width="168" height="5"/>
+<rect x="86.16" y="530.5" width="156.75" height="4.17"/>
 <rect x="74.91" y="534.67" width="168" height="4.17"/>
 <rect x="74.91" y="538.83" width="168" height="4.17"/>
 <rect x="74.91" y="543" width="168" height="3.33"/>

@@ -363,7 +363,8 @@ namespace RebarX.UI.Tests
 
             // Three flat half turns at the pile's head and three at its foot, none where the cages meet (#1892).
             Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
-            Assert.Equal(new[] { ("P1-03", -0.075, 160), ("P1-05", -12.0, 81) },
+            // From 75 to 12000 mm, three flat halves of 37.5 mm leave 157 full halves of 75 mm and a final 37.5 mm arc.
+            Assert.Equal(new[] { ("P1-03", -0.075, 161), ("P1-05", -12.0, 81) },
                 turns.GroupBy(turn => turn.Entity.Key).Select(g => (g.Key, Math.Round(g.First().Points.First().Y, 6), g.Count())));
 
             var paper = new DetailParts.Paper(50);
@@ -869,7 +870,7 @@ namespace RebarX.UI.Tests
             // on the axis, so the dot stays at its end, as before (#1987, rule 6; ChatGPT's read of #2157).
             var drawn = new[]
             {
-                new SpiralHalf(true, 8970, 9030, false, Helix.LastPart(500, 8970, 9030, 160, 9000, true)),
+                new SpiralHalf(true, 8970, 9030, false, Helix.LastPart(500, 8970, 9030, 160, true)),
             };
             var places = ElevationScene.SpiralDots(drawn, new double[0], 25);
             (double First, double Last, double X) only = Assert.Single(places);
@@ -1145,17 +1146,39 @@ namespace RebarX.UI.Tests
             AssertCalloutsClear(callouts, type, 0, down);
         }
 
-        [Fact]
-        public void On_paper_a_spiral_stretch_too_short_for_a_whole_front_half_has_no_callout()
+        /// <summary>A short front arc can carry a dot only if it clears the rings by a line pitch.</summary>
+        [Theory]
+        [InlineData(50, 2000, true)]
+        [InlineData(10, 1500, false)]
+        public void On_paper_a_partial_spiral_has_a_callout_only_where_its_dot_clears_the_rings(double length, double spacing, bool named)
         {
-            // #1546's tests pass, SHOULD-1: a 50 mm spiral zone between two others, at a 150 mm pitch, holds no whole front half turn
-            // (75 mm), so no callout points at it. The zone made its bars all the same, and the other stretches keep theirs.
-            PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 3050, 12, 150),
-                                                          new SpiralZoneRow(2, "P1", 3050, 18000, 12, 150) },
-                                                  new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
-            Assert.NotEmpty(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 1).Marks);
+            double end = 3000 + length;
+            PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, end, 12, 150),
+                                                          new SpiralZoneRow(2, "P1", end, 18000, 12, 150) },
+                                                  new[] { new RingZoneRow(0, "P1", 0, 18000, 16, spacing) });
+            string mark = Assert.Single(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 1).Marks);
+            double exaggeration = RebarXSheet2.ElevationExaggeration(type), ratio = RebarXSheet2.ElevationRatioOf(type);
+            Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
+            Polyline arc = Assert.Single(Lines(paper, "spiral"), line => line.Entity.Key == mark);
+            Assert.Equal(-end / 1000, arc.Points.Last().Y, 9);
+            double clear = 1.45 * 3.5 * ratio / exaggeration;
+            var calls = Callouts(paper).Where(c => c.Dot.Entity.Key == mark).ToArray();
+            if (named)
+            {
+                var call = Assert.Single(calls);
+                Assert.Equal("(06) \u00B7 H12 @150", Assert.Single(call.Lines).Text);
+                Assert.Equal(arc.Points.Last().X, call.Dot.Point.X, 9);
+                Assert.Equal(arc.Points.Last().Y, call.Dot.Point.Y, 9);
+                Assert.All(type.Rings, r => Assert.True(Math.Abs(r.At + 1000 * call.Dot.Point.Y) >= clear - 1e-6));
+            }
+            else
+            {
+                // The ring at 3075 mm is within one line pitch of the entire 10 mm arc.
+                Assert.Contains(type.Rings, r => Math.Max(Math.Abs(r.At - 3000), Math.Abs(r.At - end)) < clear);
+                Assert.Empty(calls);
+            }
             Assert.Equal(new[] { "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(07, 08) \u00B7 H12 @150 / +1.5 TURNS AT TOE" },
-                         PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray());
+                         PaperCallouts(type).Where(text => text.Contains(" H12 @") && !text.StartsWith("(06)", StringComparison.Ordinal)).ToArray());
         }
 
         [Fact]
