@@ -19,3 +19,5 @@ By the owner's answer on #1579, the bars are drawn, with a Warning.
 ## What the print shows
 
 [before/](before/), at main `45462443`: Z-03 is an Error, and there is no schedule and no sheet. With #1579 the schedule and sheet include both sizes. The quantities match the hand calculation by size, shape and length. Since each pile is made in cages (#1222) the 52 full-length H32 bars are cut alike and have one mark. [now/](now/) is main `5e719e24`, and it matches the values above.
+
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** each ring size, each lower spiral's TOP and each cage's bars are named, and the full column holds them. In the sections at a lap the middle says «13×2H32», where four bars stand at each place (#2278).
