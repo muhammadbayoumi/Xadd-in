@@ -2,7 +2,7 @@
 
 `index.html` is the frame as a working page: buttons, menus, dialogs, dragged widths, 1100 × 640, 900 × 640 and 600 × 400, in Clay and Mint, light and dark. The words around it are in Arabic, for the owner. `frame.css` is meant to become the web window's own CSS.
 
-**Waiting for the owner's answer** on its four choices: places with no use yet, the typeface of headings in Clay, the size of a drawing's labels while zooming, and the sidebar's tint.
+**Answered by the owner on 2026-12-26, the recommended choice each time** (#1969): places with no use yet are left out until they have one, headings are Segoe UI in Clay too, a drawing's labels keep their size while zooming, and the sidebar is a shade darker than the page. The page still draws both sides of each choice.
 
 - **Build:** `python -X utf8 build.py <an oxygen checkout at v0.1.4> <this repository>`. Colours come from Oxygen's packs, icons from `LucideIcons.cs`, numbers and drawings from [case 12](../../../rebarx/cases/12-three-types/README.md). `data/` holds that case's three sheets, written by `SheetSvg` (#1998's trial), and its `facts.json`.
 - **Check:** `node check.mjs <a folder for pictures>`, 10 seconds in a hidden Edge. It looks for cut words, words outside the window, overlapping labels, text under 4.5:1 and script errors, presses and drags the live window, and saves a picture of each state.
