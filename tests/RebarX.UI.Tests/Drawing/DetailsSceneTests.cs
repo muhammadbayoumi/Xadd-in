@@ -567,6 +567,9 @@ namespace RebarX.UI.Tests.Drawing
             if (shift > 0) Assert.InRange(left, -0.013, 0.013);
             else Assert.True(left > 0);
 
+            // The title and the lines stay at the detail's left.
+            Assert.All(LayerOf(scene, "details.texts").Primitives.Cast<Label>(), l => Near(0, l.Anchor.X));
+
             // Only the lap drawn shorter says so, and its line takes 5 mm.
             bool shortened = share == 0.97;
             Label[] lines = Lines(scene);
@@ -577,6 +580,29 @@ namespace RebarX.UI.Tests.Drawing
                 Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
             }
             Assert.Equal(-lines.Last().Anchor.Y / Mm + 1.5, DetailsScene.Height(type, new[] { Ring(type, 5000) }, Ratio), 6);
+        }
+
+        [Theory]
+        [InlineData(75.0)]
+        [InlineData(100.0)]
+        public void A_narrow_helix_moves_right_whole(double cover)
+        {
+            // Its A's words are wider than it is, so it stands off the detail's left, with everything drawn on it.
+            PileTypeSchedule type = Small(300, cover, 12);
+            Scene scene = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1");
+            Dimension[] dims = LayerOf(scene, "details.dims").Primitives.OfType<Dimension>().ToArray();
+            Dimension a = dims.Single(d => d.Text.StartsWith("A = ", StringComparison.Ordinal)), b = dims.Single(d => d.Text.StartsWith("B = ", StringComparison.Ordinal));
+            double left = a.From.X, right = a.To.X, middle = (left + right) / 2;
+            Assert.True(left > 0);
+            Polyline[] helix = LayerOf(scene, "details").Primitives.Cast<Polyline>().ToArray();
+            Near(left, helix[0].Bounds.MinX);
+            Near(right, helix[0].Bounds.MaxX);
+            Near(middle, helix.Last().Points[6].X);                         // the splice's second piece
+            Near(right, b.From.X);
+            Polyline[] lines = LayerOf(scene, "details.dims").Primitives.OfType<Polyline>().ToArray();
+            Near(left, lines[0].Points[0].X);                               // the faint lines at its edges
+            Near(right, lines[1].Points[0].X);
+            Near(middle, lines.Last().Points[0].X);                         // the lap words' leader
         }
 
         [Fact]
