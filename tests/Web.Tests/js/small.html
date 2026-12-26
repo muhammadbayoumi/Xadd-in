@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<input id="first">
+<button id="second">Second</button>
+<script>
+  window.seen = [];
+  // Every key, click and wheel of the window, as [type, isTrusted, key or the target's id, shiftKey, ctrlKey].
+  // isTrusted is true only for an event that the browser itself made.
+  const keep = (event) => window.seen.push([event.type, event.isTrusted, event instanceof KeyboardEvent ? event.key : event.target.id, event.shiftKey, event.ctrlKey]);
+  window.addEventListener('keydown', keep);
+  window.addEventListener('click', keep);
+  window.addEventListener('wheel', keep);
+</script>
