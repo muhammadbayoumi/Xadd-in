@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 using Xunit;
@@ -303,6 +305,116 @@ namespace RebarX.UI.Tests.Drawing
                                      .Where(l => l.Size == 3.5 && l.Alignment == LabelAlignment.BottomCentre).ToList();
             Assert.Equal(3, words.Count);
             Assert.All(words, label => Assert.Contains(" \u00B7 10 H25 \u00B7 ", label.Text));
+        }
+
+        private static PileTypeSchedule CloseLaps(bool wide = false)
+        {
+            int[] ends = { 3500, 8500, 10000, 11000, 15000 };
+            int[] sizes = { 25, 32, 25, 20, 16 };
+            int[] counts = { 36, 32, 32, 28, 24 };
+            var zones = ends.Select((end, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], end,
+                wide ? counts[i] : 24, sizes[i])).ToArray();
+            return PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, 60, 25, roundAsCode: false, cover: 100, projection: 40,
+                    embedment: 75, bottomCover: 0, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 2200, 100, 15000, 1) }, zones,
+                new[] { new SpiralZoneRow(0, "P1", 0, 15000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 15000, 20, 2000) },
+                new[] { new PileRow(0, "P1", "P1", 0, 0, -2.5, -17.5, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", 1000) })).Types.Single();
+        }
+
+        /// <summary>Close lengths stay beside their own brackets.</summary>
+        [Fact]
+        public void CloseLaps_MoveBracketAndLengthTogether()
+        {
+            var type = CloseLaps();
+            var all = Draw(type).Layers.Last().Primitives;
+            var brackets = all.OfType<Polyline>().ToArray();
+            var labels = all.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
+            Assert.Equal(new[] { "LAP 1500 mm (60d)", "LAP 1200 mm (60d)" }, labels.Skip(2).Select(l => l.Text));
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            Near(8.5, (brackets[3].Points[0].X - brackets[2].Points[0].X) / across);
+            Near(8.5, (labels[3].Anchor.X - labels[2].Anchor.X) / across);
+            Near(40.5, MainBarsScene.ReachMm(type, false));
+        }
+
+        /// <summary>Each scheduled lap has one bracket and its own centred length.</summary>
+        [Fact]
+        public void CloseLaps_EveryLengthIsAtItsBracketsMiddle()
+        {
+            var type = CloseLaps();
+            var all = Draw(type).Layers.Last().Primitives;
+            var brackets = all.OfType<Polyline>().ToArray();
+            var labels = all.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
+            var laps = MainBarsScene.Laps(type);
+            Assert.Equal(laps.Count, brackets.Length);
+            Assert.Equal(laps.Count, labels.Length);
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            double[] columns = { 0, 0, 24.8, 33.3 };
+            for (int i = 0; i < laps.Count; i++)
+            {
+                double x = columns[i], top = -laps[i].From / 1000, bottom = -laps[i].To / 1000;
+                Points(brackets[i], ((x + 1.5) * across, top), ((x + 2.5) * across, top),
+                    ((x + 2.5) * across, bottom), ((x + 1.5) * across, bottom));
+                Assert.Equal(laps[i].Words, labels[i].Text);
+                Near((x + 6.2) * across, labels[i].Anchor.X);
+                Near((top + bottom) / 2, labels[i].Anchor.Y);
+            }
+        }
+
+        /// <summary>Printed lap lengths clear all lines and other text.</summary>
+        [Fact]
+        public void CloseLaps_LengthsHaveClearBoxes()
+        {
+            var bars = RebarXSheet2Tests.SheetOf(CloseLaps()).Find(RebarXSheet2.MainBarsSlot);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            var all = bars.Scene.Layers.SelectMany(l => l.Primitives).ToArray();
+            var lines = all.OfType<Polyline>().Select(p => Bounds.Of(p.Points.Select(pt => bars.Transform.ToPaper(pt)))
+                .Inflate(p.Stroke.Width / 2, p.Stroke.Width / 2)).ToArray();
+            var labels = all.OfType<Label>().ToArray();
+            foreach (var length in labels.Where(l => l.Alignment == LabelAlignment.Centre))
+            {
+                Bounds box = RebarXSheet2Tests.OnPaper(bars, length, font);
+                var others = labels.Where(l => l != length).Select(l => RebarXSheet2Tests.OnPaper(bars, l, font));
+                Assert.All(lines.Concat(others), b => Assert.True(box.MaxX < b.MinX || b.MaxX < box.MinX ||
+                    box.MaxY < b.MinY || b.MaxY < box.MinY, length.Text));
+            }
+        }
+
+        /// <summary>Two widely spaced stock laps keep their original positions.</summary>
+        [Fact]
+        public void FarLaps_KeepTheirPlaces()
+        {
+            var far = RebarXSheet2Tests.Type(2200, 30000, new[] { new LongitudinalZoneRow(0, "P1", 0, 30000, 24, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) });
+            var scene = Draw(far);
+            var bars = Pieces(scene);
+            Points(bars[0], (0, 1), (0, -11));
+            const double across = 0.025;
+            Points(bars[1], (-3.5 * across, -9.5), (-3.5 * across, -21.5));
+            Points(bars[2], (0, -20), (0, -30));
+            var all = scene.Layers.Last().Primitives;
+            var brackets = all.OfType<Polyline>().ToArray();
+            const double from = 1.5 * across, to = 2.5 * across;
+            Points(brackets[0], (from, -9.5), (to, -9.5), (to, -11), (from, -11));
+            Points(brackets[1], (from, -20), (to, -20), (to, -21.5), (from, -21.5));
+            var labels = all.OfType<Label>().Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
+            Assert.Equal(new[] { -10.25, -20.75 }, labels.Select(l => Math.Round(l.Anchor.Y, 9)));
+            Assert.All(labels, l => Near(6.2 * across, l.Anchor.X));
+        }
+
+        /// <summary>A crowded layout keeps the old compact spacing when lanes exceed the sheet limit.</summary>
+        [Fact]
+        public void WideColumns_DropLanesBeforeCompacting()
+        {
+            var type = CloseLaps(wide: true);
+            // Three 24.8 mm gaps before compacting. Keeping a lane would fit only after compacting.
+            Assert.True(3 * 24.8 + 7.2 + 8.5 > RebarXSheet2.WidestMainBarsMm);
+            Near(68.1, MainBarsScene.ReachMm(type, false));
+            Assert.True(68.1 + 8.5 < RebarXSheet2.WidestMainBarsMm);
+            var brackets = Draw(type).Layers.Last().Primitives.OfType<Polyline>().ToArray();
+            Near(brackets[2].Points[0].X, brackets[3].Points[0].X);
         }
 
         // The scene as RebarXSheet2 draws it: under the elevation's exaggeration on the sheet.
