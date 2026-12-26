@@ -1,0 +1,154 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Forms;
+using mbi.platform.editing;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    // Add pile starts with the last pile's values, and not its name (#2068, the coordinator's ruling on #1719).
+    public partial class RebarXEditingTests
+    {
+        private static readonly string PileName = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Pile);
+        private static readonly string[] LastPile = { "", "P1", "1018", "2010.8", "-2.5", "-20.5", "", "", "PC1" };
+
+        // A row's values as the grid holds them, in the table's order, up to Cap.
+        private static string[] Held(TableEditor grid, int row) =>
+            RebarXTables.Piles.Columns.Take(LastPile.Length).Select(c => grid.EditorRows[row][c.Header].ToString()).ToArray();
+
+        private static string[] Stored(Store store, int row) =>
+            RebarXTables.Piles.Columns.Take(LastPile.Length).Select(c => store.Tables.Read(RebarXTables.Piles).Snapshot.Rows[row][c.Header].ToString()).ToArray();
+
+        private static string[] Pile(string name, string cutOff = "-2.5") => LastPile.Select((v, i) => i == 0 ? name : i == 4 ? cutOff : v).ToArray();
+
+        private static void PressAdd(TableView view, string text) => Press(Descendants(view).OfType<Button>().Single(b => b.Name == "table.add" && b.Text == text));
+
+        private static void OnPiles(Store store, System.Action<TableView, TableEditor, int> act) => With(store, rig =>
+        {
+            TableView piles = rig.Open(RebarXContent.PilesPage).Single();
+            act(piles, Grid(piles), Grid(piles).RowCount - 1);
+        });
+
+        [Fact]
+        public void Add_copies_the_last_pile_but_not_its_name()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                Assert.Equal(Pile(""), Held(grid, rows));
+                Assert.Equal((rows, PileName), (grid.CurrentCell.RowIndex, grid.CurrentCell.OwningColumn.Name));
+                Assert.Equal(0, store.Tables.Calls);
+
+                Type(grid, rows, PileName, "P99");
+                Assert.Equal(1, store.Tables.Calls);
+                Assert.Equal(Pile("P99"), Stored(store, rows));
+            });
+        }
+
+        [Fact]
+        public void A_value_typed_over_a_copied_one_is_kept()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                Type(grid, rows, RebarXTables.HeaderOf(PileTables.Piles, PileTables.CutOff), "-3");
+                Assert.Equal(1, store.Tables.Calls);
+                Assert.Equal(Pile("", "-3"), Stored(store, rows));
+                Application.DoEvents();
+
+                Type(grid, rows, PileName, "P99");
+                Assert.Equal(2, store.Tables.Calls);
+                Assert.Equal(Pile("P99", "-3"), Stored(store, rows));
+            });
+        }
+
+        // Found by ChatGPT's review of #2152: clearing one copied value sent the rest as a pile with no name.
+        [Fact]
+        public void A_copied_value_cleared_before_anything_is_typed_sends_nothing()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                string toe = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Toe);
+                Type(grid, rows, toe, "");
+                Assert.True(grid.EditorRows[rows][toe].IsBlank);
+                Assert.Equal(0, store.Tables.Calls);
+
+                Type(grid, rows, PileName, "P99");
+                Assert.Equal(1, store.Tables.Calls);
+                Assert.Equal(Pile("P99").Select((v, i) => i == 5 ? "" : v), Stored(store, rows));
+            });
+        }
+
+        [Fact]
+        public void Add_copies_a_pile_that_still_waits_for_Excel()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                store.Tables.FailNext(WriteOutcome.Busy);
+                Type(grid, rows, RebarXTables.HeaderOf(PileTables.Piles, PileTables.CutOff), "-3");
+                Assert.True(grid.EditorRows[rows].IsNew);
+
+                PressAdd(piles, "Add pile");
+                Assert.Equal(Pile("", "-3"), Held(grid, rows + 1));
+            });
+        }
+
+        [Fact]
+        public void Two_adds_give_two_copies()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                PressAdd(piles, "Add pile");
+                Assert.Equal(new[] { Pile(""), Pile("") }, new[] { Held(grid, rows), Held(grid, rows + 1) });
+                Assert.Equal((rows + 1, PileName), (grid.CurrentCell.RowIndex, grid.CurrentCell.OwningColumn.Name));
+                Assert.Equal(0, store.Tables.Calls);
+            });
+        }
+
+        [Fact]
+        public void The_new_row_line_starts_empty()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                Type(grid, rows, PileName, "P99");
+                Assert.Equal(new[] { "P99", "", "", "", "", "", "", "", "" }, Stored(store, rows));
+            });
+        }
+
+        [Fact]
+        public void Add_on_an_empty_Piles_gives_a_blank_row()
+        {
+            var store = new Store(PileTables.Piles);
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                Assert.Equal(0, rows);
+                PressAdd(piles, "Add pile");
+                Assert.All(Held(grid, 0), Assert.Empty);
+            });
+        }
+
+        [Fact]
+        public void Add_on_Pile_caps_copies_nothing()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
+                PressAdd(caps, "Add pile cap");
+                Assert.All(RebarXTables.PileCaps.Columns, c => Assert.True(Grid(caps).EditorRows[1][c.Header].IsBlank));
+            });
+        }
+    }
+}

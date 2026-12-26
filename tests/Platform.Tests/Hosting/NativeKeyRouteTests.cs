@@ -458,10 +458,15 @@ namespace Platform.Tests.Hosting
             {
                 TableEditor grid = table.Editor;
                 ClickCell(grid, 1, "Pile");
+                // The click pumps the owner's messages too. The native route belongs to the active shell.
+                window.Activate();
+                Assert.True(grid.ContainsFocus);
                 Assert.Empty(PressWithShift(Keys.Tab));
                 // Back past the derived column and the row's end, onto the row above's Length.
                 Assert.Equal(0, grid.CurrentCell.RowIndex);
                 Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
+                window.Activate();
+                Assert.True(grid.ContainsFocus);
                 Assert.Empty(PressWithShift(Keys.Tab));
                 // Back past the × after the key.
                 Assert.Equal("Pile", grid.Columns[grid.CurrentCell.ColumnIndex].Name);

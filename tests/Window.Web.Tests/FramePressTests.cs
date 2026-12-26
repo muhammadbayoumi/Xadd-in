@@ -57,11 +57,11 @@ namespace Window.Web.Tests
         public PageData Body(string id) => bodies(id);
         void IProductPages.Typing(TypedRow row) { }
 
-        private void Replace(PageAction job)
+        private void Replace(PageAction job, params SideTab[] tabs)
         {
             var pages = new[] { new WindowPage("one", "One", new[] { job }), new WindowPage("two", "Two") };
             Content = new WindowContent(new[] { new PageGroup("group", "Group", PageGroupKind.Module,
-                new[] { new PageElement("element", "Element", pages) }) });
+                new[] { new PageElement("element", "Element", pages) }) }, tabs);
             ContentChanged?.Invoke();
         }
 
@@ -141,6 +141,76 @@ namespace Window.Web.Tests
             // The next press is not lost to the page that fails.
             Assert.Equal(Done, Press(back));
             Assert.Equal("Words of one", Read("one").Element("page").Element("start").Element("title").Value);
+        }
+
+        private List<string> Shown(Action<string> heard = null)
+        {
+            var shown = new List<string>();
+            frame.BodyShown += (source, id, body) => { shown.Add(source.Project.Key == project.Key ? id : "other " + id); heard?.Invoke(id); };
+            Replace(new PageAction("go", "Go", null, new ButtonAction(() => { })), new SideTab("notes", "Notes"));
+            frame.Add(new FrameProject(project, this, Array.Empty<string>()));
+            frame.ShowPane(true);
+            return shown;
+        }
+
+        [Fact]
+        public void A_tab_that_fails_is_asked_for_again()
+        {
+            bool fails = true;
+            bodies = id => id == "notes" && fails ? throw new InvalidOperationException("Oh.") : new StartBody(id);
+            var shown = Shown();
+            Assert.Throws<InvalidOperationException>(Drain);
+            Assert.Equal(new[] { "one" }, shown);
+            fails = false;
+            frame.Changed();
+            Drain();
+            Assert.Equal(new[] { "one", "notes" }, shown);
+        }
+
+        [Fact]
+        public void What_a_turn_that_fails_owed_comes_with_the_next()
+        {
+            bool fails = true;
+            var shown = Shown(id => { if (id == "one" && fails) throw new InvalidOperationException("Oh."); });
+            Assert.Throws<InvalidOperationException>(Drain);
+            fails = false;
+            frame.Changed();
+            Drain();
+            Assert.Equal(new[] { "one", "one", "notes" }, shown);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_project_closed_while_it_is_asked_gives_its_words_to_no_other(bool whileRead)
+        {
+            using var next = DuctX.Sample(this);
+            using var pages = new DuctX().CreatePages(next, next.Open);
+            void Close() { if (frame.Remove(project.Key)) { } }
+            bodies = id => { if (whileRead && id == "one") Close(); return new StartBody("Words of one"); };
+            var shown = Shown(id => { if (!whileRead && id == "one") Close(); });
+            frame.Add(new FrameProject(next, pages, Array.Empty<string>()));
+            Drain();
+            Assert.Equal(whileRead ? new[] { "other ducts", "other drawing" } : new[] { "one", "other ducts", "other drawing" }, shown);
+            Assert.DoesNotContain(sent, each => each.Element("open").Element("project")?.Value == next.Key && each.Descendants("title").Any(t => t.Value == "Words of one"));
+        }
+
+        [Fact]
+        public void A_window_that_ends_while_it_asks_sends_nothing_more()
+        {
+            bodies = id => { frame.Dispose(); return new StartBody(id); };
+            var shown = Shown();
+            Drain();
+            Assert.Empty(sent);
+            Assert.Empty(shown);
+        }
+
+        [Fact]
+        public void An_open_names_one_thing()
+        {
+            Start();
+            Assert.Equal(Dropped, Open("fittings", "drawing"));
+            Assert.Equal(Dropped, Open(""));
         }
 
         [Fact]

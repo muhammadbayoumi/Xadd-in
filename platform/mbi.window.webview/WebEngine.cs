@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.Web.WebView2.Core;
+
+namespace mbi.window.webview
+{
+    /// <summary>
+    /// WebView2 in this process: one environment and one data folder for all its windows. Whoever makes one disposes it after
+    /// its last window has closed.
+    /// </summary>
+    public sealed class WebEngine : IDisposable
+    {
+        // The folders no window of this program uses again. Their files stay open until the program ends, so that nobody takes them.
+        private static readonly List<BrowserFolder> Abandoned = new List<BrowserFolder>();
+
+        // No name is looked up and no connection goes around a proxy. The page's requests are answered by WebViewBrowser, but a
+        // preconnect link and WebRTC open connections without a request, and the page's policy stops neither. Every environment
+        // of one folder needs the same options.
+        private const string NoNetwork = "--host-resolver-rules=\"MAP * ~NOTFOUND\" --webrtc-ip-handling-policy=disable_non_proxied_udp";
+
+        private readonly string _dataRoot;
+        private BrowserFolder _folder;
+        private Task<CoreWebView2Environment> _environment;
+
+        /// <summary>
+        /// An engine that keeps its data under <paramref name="dataRoot"/>: a folder on this computer for this kind of program
+        /// alone. Each program takes a folder of its own in it, since two that share one can fail to open. The user's work is
+        /// not saved there, but the dump of a crashed page can hold what the page showed.
+        /// </summary>
+        public WebEngine(string dataRoot)
+        {
+            _dataRoot = dataRoot ?? throw new ArgumentNullException(nameof(dataRoot));
+        }
+
+        /// <summary>The environment, made the first time and again after <see cref="Forget"/>.</summary>
+        internal Task<CoreWebView2Environment> EnvironmentAsync()
+        {
+            if (_folder == null) _folder = BrowserFolder.Take(_dataRoot);
+            return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path, Options()));
+        }
+
+        // Its own crash reporting means that Windows sends no dump to Microsoft: a crashed page's dump holds words of the drawing.
+        private static CoreWebView2EnvironmentOptions Options() =>
+            new CoreWebView2EnvironmentOptions(NoNetwork) { IsCustomCrashReportingEnabled = true };
+
+        /// <summary>
+        /// The environment failed or its browser ended, so the next page gets a new one, in the same folder. Nothing where the
+        /// engine has another one by now: the end of a shared browser is told to every window, and a late one must not drop
+        /// what the first has just made.
+        /// </summary>
+        /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
+        internal void Forget(Task<CoreWebView2Environment> environment)
+        {
+            if (environment != null && ReferenceEquals(environment, _environment)) _environment = null;
+        }
+
+        /// <summary>
+        /// As <see cref="Forget"/>, and the next page gets another folder too. Windows holds the folder of a browser that was
+        /// ended for a while, up to a minute on a busy computer, and refuses every start in it meanwhile. No work of the
+        /// user is lost with it.
+        /// </summary>
+        /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
+        internal void Abandon(Task<CoreWebView2Environment> environment)
+        {
+            if (environment == null || !ReferenceEquals(environment, _environment)) return;
+            _environment = null;
+            Abandoned.Add(_folder);
+            _folder = null;
+        }
+
+        /// <summary>Lets the abandoned folders go, so that a test can delete them.</summary>
+        internal static void ReleaseAbandoned()
+        {
+            foreach (BrowserFolder folder in Abandoned) folder.Dispose();
+            Abandoned.Clear();
+        }
+
+        /// <summary>Lets the data folder go, for the next program.</summary>
+        public void Dispose() => _folder?.Dispose();
+    }
+}

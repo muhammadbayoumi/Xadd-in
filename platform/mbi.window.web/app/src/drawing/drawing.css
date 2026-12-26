@@ -28,6 +28,7 @@
 }
 
 /* What is picked: each stroke 2 px wider than its own (--own), over a halo of the paper 2 px wide on each side. --px is a CSS px in millimetres. */
+.drawing .mark [data-anchor] { --px: calc(25.4px / 96); } /* What keeps its size is drawn at 96 px an inch. */
 .drawing .mark path { fill: none; stroke: var(--drawing-selection); stroke-width: calc(var(--own) + 2 * var(--px)); }
 .drawing .mark.halo path { stroke: var(--drawing-paper); stroke-width: calc(var(--own) + 6 * var(--px)); }
 .drawing .mark.ink .solid { fill: var(--drawing-selection); }
