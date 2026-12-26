@@ -55,10 +55,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_page_list_names_no_window()
         {
-            var dir = new DirectoryInfo(AppContext.BaseDirectory);
-            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx"))) dir = dir.Parent;
-            Assert.NotNull(dir);
-            string code = File.ReadAllText(Path.Combine(dir.FullName, "modules", "rebarx", "mbi.rebarx.ui", "RebarXPages.cs"));
+            string code = CodeOf("RebarXPages.cs");
 
             Assert.Contains("class RebarXPages", code);
             Assert.Empty(Windows(code));
@@ -66,8 +63,17 @@ namespace RebarX.UI.Tests
             Assert.Empty(Windows("// not a TableView\r\n/* nor\r\nRebarXContent */" + code));
         }
 
+        // A file of RebarX's window project, as it is in the repository.
+        internal static string CodeOf(params string[] file)
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "mbiXaddin.slnx"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            return File.ReadAllText(Path.Combine(dir.FullName, "modules", "rebarx", "mbi.rebarx.ui", Path.Combine(file)));
+        }
+
         // What of a window a file's code names, its comments left out.
-        private static string[] Windows(string code)
+        internal static string[] Windows(string code)
         {
             string bare = Regex.Replace(code, @"/\*.*?\*/|//[^\r\n]*", " ", RegexOptions.Singleline);
             return new[] { "System.Windows.Forms", "mbi.platform.hosting", "TableView", "RebarXContent" }.Where(bare.Contains).ToArray();
