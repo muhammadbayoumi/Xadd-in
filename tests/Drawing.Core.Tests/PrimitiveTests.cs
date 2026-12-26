@@ -5,6 +5,7 @@ using System.Reflection;
 using mbi.platform;
 using mbi.platform.drawing;
 using Xunit;
+using static Platform.Tests.Drawing.DrawingSamples;
 
 namespace Platform.Tests.Drawing
 {
@@ -121,22 +122,6 @@ namespace Platform.Tests.Drawing
             Assert.Throws<ArgumentNullException>(() => new Polygon(Pile, square, new IReadOnlyList<Point2>[] { null }, "r", null));
         }
 
-        // An arc's rectangle is its two ends and the quadrant points it passes: centre (10, 20), radius 2. The scene
-        // picture "arcs" draws the same cases (ScenePictureTests).
-        public static TheoryData<double, double, double, double, double, double> ArcCases =>
-            new TheoryData<double, double, double, double, double, double>
-            {
-                { 0, 90, 10, 20, 12, 22 },                // the first quadrant
-                { 45, 90, 8.585786437626905, 21.414213562373096, 11.414213562373096, 22 },     // over the top
-                { -45, 90, 11.414213562373096, 18.585786437626905, 12, 21.414213562373096 },   // across angle 0
-                { 315, 90, 11.414213562373096, 18.585786437626905, 12, 21.414213562373096 },   // the same, started past a turn
-                { 90, -90, 10, 20, 12, 22 },              // the first quadrant, clockwise
-                { 10, 10, 11.879385241571818, 20.34729635533386, 11.969615506024416, 20.684040286651337 },  // no quadrant point
-                { 0, 360, 8, 18, 12, 22 },                // a full turn
-                { 30, -360, 8, 18, 12, 22 },              // a full turn, clockwise
-                { 0, 270, 8, 18, 12, 22 },                // three quarters, its ends on two quadrant points
-            };
-
         // More cases, kept out of ArcCases so that the picture still draws its nine: a quadrant point strictly inside
         // the sweep, a start past a full turn, and a half drawn clockwise.
         public static TheoryData<double, double, double, double, double, double> MoreArcCases =>
@@ -148,7 +133,7 @@ namespace Platform.Tests.Drawing
             };
 
         [Theory]
-        [MemberData(nameof(ArcCases))]
+        [MemberData(nameof(ArcCases), MemberType = typeof(DrawingSamples))]
         [MemberData(nameof(MoreArcCases))]
         public void An_arc_lies_in_the_rectangle_of_its_ends_and_the_quadrant_points_it_passes(
             double startDegrees, double sweepDegrees, double minX, double minY, double maxX, double maxY)
@@ -296,18 +281,6 @@ namespace Platform.Tests.Drawing
             Assert.Equal(Bounds.Of(P(-3, 4)), north.Bounds);
             Assert.Throws<ArgumentOutOfRangeException>(() => new Symbol(default(EntityRef), SymbolKind.ScaleBar, P(0, 0), 0));
             Assert.Throws<ArgumentOutOfRangeException>(() => new Symbol(default(EntityRef), (SymbolKind)2, P(0, 0), 1));
-        }
-
-        internal static double Radians(double degrees) => degrees * Math.PI / 180;
-
-        internal static void AssertBounds(Bounds expected, Bounds actual, double tolerance)
-        {
-            Assert.False(actual.IsEmpty, "The bounds are empty.");
-            Assert.True(Math.Abs(expected.MinX - actual.MinX) <= tolerance
-                        && Math.Abs(expected.MinY - actual.MinY) <= tolerance
-                        && Math.Abs(expected.MaxX - actual.MaxX) <= tolerance
-                        && Math.Abs(expected.MaxY - actual.MaxY) <= tolerance,
-                        "Expected " + expected + ", got " + actual + ".");
         }
     }
 }

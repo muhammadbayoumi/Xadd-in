@@ -108,12 +108,12 @@ namespace Platform.Tests.Drawing
         {
             // Measured ±30° at radius 20 and drawn at radius 30: the rectangle of the two arcs, from 20 cos 30° across
             // to 30, and 15 up and down. The text, sized on the device, adds nothing.
-            PrimitiveTests.AssertBounds(new Bounds(20 * Math.Cos(Math.PI / 6), -15, 30, 15), TheArc().Bounds, 1e-9);
+            DrawingSamples.AssertBounds(new Bounds(20 * Math.Cos(Math.PI / 6), -15, 30, 15), TheArc().Bounds, 1e-9);
 
             // Sized in metres, 2 m to the em, the text's box joins the bounds, as a world-sized label's does: about the middle of
             // the dimension arc, (30, 0), a box 2 characters 3 m wide and one line 3 m tall, 6.708 m to the diagonal.
             double box = Math.Sqrt(45);
-            PrimitiveTests.AssertBounds(new Bounds(20 * Math.Cos(Math.PI / 6), -15, 30 + box, 15),
+            DrawingSamples.AssertBounds(new Bounds(20 * Math.Cos(Math.PI / 6), -15, 30 + box, 15),
                                        Make(size: 2 * Label.CapHeightPerEm, unit: SizeUnit.World).Bounds, 1e-9);
         }
 
@@ -338,10 +338,10 @@ namespace Platform.Tests.Drawing
 
             // The arc's middle, (80, 50); the text 5 px out from its anchor, at (87, 50), inside its box; and (65, 50),
             // between the measured arc and the dimension arc, 5 px from the first and 15 from the second: nothing.
-            Assert.Same(scene.Layers[0].Primitives[0], HitTesting.Pick(scene, view, new Point2(30, 0), 3, HitTestingTests.Box));
-            Assert.Same(scene.Layers[0].Primitives[0], HitTesting.Pick(scene, view, new Point2(37, 0), 3, HitTestingTests.Box));
-            Assert.Null(HitTesting.Pick(scene, view, new Point2(15, 0), 3, HitTestingTests.Box));
-            Assert.Equal(0, HitTesting.Distance(TheArc(), view, new Point2(30, 0), HitTestingTests.Box));
+            Assert.Same(scene.Layers[0].Primitives[0], HitTesting.Pick(scene, view, new Point2(30, 0), 3, DrawingSamples.Box));
+            Assert.Same(scene.Layers[0].Primitives[0], HitTesting.Pick(scene, view, new Point2(37, 0), 3, DrawingSamples.Box));
+            Assert.Null(HitTesting.Pick(scene, view, new Point2(15, 0), 3, DrawingSamples.Box));
+            Assert.Equal(0, HitTesting.Distance(TheArc(), view, new Point2(30, 0), DrawingSamples.Box));
         }
 
         [Fact]
@@ -384,7 +384,7 @@ namespace Platform.Tests.Drawing
                 Assert.False(Inked(picture, 50, 50));
             }
 
-            Assert.Equal(double.PositiveInfinity, HitTesting.Distance(arc, far, new Point2(30, 0), HitTestingTests.Box));
+            Assert.Equal(double.PositiveInfinity, HitTesting.Distance(arc, far, new Point2(30, 0), DrawingSamples.Box));
         }
 
         private static Point2 P(double x, double y) => new Point2(x, y);
