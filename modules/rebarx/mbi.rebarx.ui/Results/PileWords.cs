@@ -95,6 +95,9 @@ namespace mbi.rebarx.ui.results
                              + "Correct Cap in Piles, or give each thickness a pile type of its own.";
                     return true;
                 }
+                case PileRules.BarsPassCap:
+                    PastCap(data, out title, out detail);
+                    return true;
                 case PileRules.BundleChange:
                     Bundles(data, out title, out detail);
                     return true;
@@ -107,6 +110,27 @@ namespace mbi.rebarx.ui.results
                 default:
                     return false;
             }
+        }
+
+        // C-05: the main bars' projection does not fit the thinnest cap.
+        private static void PastCap(IssueWords.Reader data, out string title, out string detail)
+        {
+            bool diameters = data.Text("unit") == "d";
+            string Projection(string key) => data.Mm(key) + (!diameters ? " mm" : data.Number(key) == 1 ? " bar diameter" : " bar diameters");
+            double embedment = data.Number("embedment");
+            string cap = data.Mm("thickness") + " mm thick, less " + (embedment > 0 ? data.Mm("embedment") + " embedment and " : "") + data.Mm("cover") + " cover";
+            string thicker = "se a cap at least " + data.Mm("least") + " mm thick: correct "
+                             + FindingWords.Cell(PileTables.Caps, PileTables.Thickness) + ".";
+            title = data.Text("type") + "'s main bars project further than its pile cap has room for.";
+            detail = "They go " + data.Mm("above") + " mm above the cut-off" + (diameters ? " (" + Projection("projection") + ")" : "")
+                     + ", and are listed and drawn so. The cap has " + (data.Number("room") > 0 ? "room for " + data.Mm("room") + " mm: " : "no room for them: ") + cap + ". "
+                     + (data.Count("most") > 0
+                         ? "If the designer confirms the anchorage, correct " + FindingWords.Cell(PileTables.Settings, PileTables.Projection) + ": the most that fits is "
+                           + Projection("most") + ". Or u" + thicker
+                         : "No projection fits. U" + thicker);
+            int piles = data.Count("piles");
+            if (data.Number("thickest") > data.Number("thickness"))
+                detail += " The thinnest of its caps is reported; " + Of(piles, "pile") + (piles == 1 ? " stands" : " stand") + " under a cap too thin for them.";
         }
 
         // P-05: a pile's toe is above its cut-off, or its cage and bottom cover are longer than the pile.

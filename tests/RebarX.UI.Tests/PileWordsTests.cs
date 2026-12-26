@@ -204,6 +204,31 @@ namespace RebarX.UI.Tests
             Assert.Equal((title, detail), (saysTitle, saysDetail));
         }
 
+        /// <summary>C-05 (#1747, the owner's «E والمثني بعدين»): the room, the most that fits if the designer confirms, or a thicker cap.</summary>
+        [Fact]
+        public void Bars_too_long_for_their_cap_are_told_in_words()
+        {
+            (string, string) Says(PileProject project)
+            {
+                Assert.True(IssueWords.TryWord(PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.BarsPassCap), BarShapeReference.Bs8666Of2020,
+                                               out string title, out string detail));
+                return (title, detail);
+            }
+
+            Assert.Equal(("P1's main bars project further than its pile cap has room for.",
+                          "They go 1,000 mm above the cut-off (40 bar diameters), and are listed and drawn so. The cap has room for 475 mm: 600 mm thick, less 75"
+                          + " embedment and 50 cover. If the designer confirms the anchorage, correct Bar projection in Settings: the most that fits is 19 bar"
+                          + " diameters. Or use a cap at least 1,125 mm thick: correct Thickness in Pile caps."), Says(ThinCap(600)));
+            Assert.EndsWith("The cap has no room for them: 100 mm thick, less 75 embedment and 50 cover. No projection fits. Use a cap at least 1,125 mm thick:"
+                            + " correct Thickness in Pile caps.", Says(ThinCap(100)).Item2);
+            Assert.EndsWith(" The thinnest of its caps is reported; 1 pile stands under a cap too thin for them.", Says(ThinCap(1500, 600)).Item2);
+            Assert.EndsWith(" The thinnest of its caps is reported; 2 piles stand under a cap too thin for them.", Says(ThinCap(1000, 900)).Item2);
+            Assert.Contains("the most that fits is 1 bar diameter. Or", Says(ThinCap(160)).Item2);
+            Assert.StartsWith("They go 800 mm above the cut-off, and are listed and drawn so. The cap has room for 550 mm: 600 mm thick, less 50 cover. If the designer"
+                              + " confirms the anchorage, correct Bar projection in Settings: the most that fits is 550 mm.",
+                              Says(ThinCap(600, projection: 800, unit: ProjectionUnit.Millimetres, embedment: 0)).Item2);
+        }
+
         /// <summary>The two warnings at a cage joint (#1222): what stands there, why, and the cells to correct.</summary>
         [Fact]
         public void The_laps_at_a_cage_joint_are_told_in_words()
@@ -372,8 +397,17 @@ namespace RebarX.UI.Tests
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),
             [PileRules.UnknownCap] = () => With(Piles(Pile("A1", cap: "PC9"))),
+            [PileRules.BarsPassCap] = () => ThinCap(600),
             [PileRules.CapThicknessesDiffer] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800)), Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"))),
         };
+
+        // Case 14's 12 H25 in a 9 m cage, 40 diameters or mm typed above the cut-off, one pile under each cap (#1747).
+        private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: projection, projectionUnit: unit, embedment: embedment, bottomCover: 75),
+                               new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, null) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new RingZoneRow[0],
+                               new[] { new PileRow(0, "A1", "P1", null, null, null, null, cap: "PC1"), new PileRow(1, "A2", "P1", null, null, null, null, cap: second == null ? "PC1" : "PC2") },
+                               new[] { new PileCapRow(0, "PC1", thickness), new PileCapRow(1, "PC2", second ?? 5000) });
 
         // An 18 m, 11.5 m or other cage of 12 H25 that project 40 bar diameters, with the crane's limit or blank (#1222).
         private static PileProject Cage(double length, double lifted)
