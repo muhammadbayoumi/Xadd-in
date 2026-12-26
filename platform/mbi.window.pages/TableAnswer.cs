@@ -25,7 +25,7 @@ namespace mbi.window.pages
     /// </summary>
     public sealed class ShownCell : IEquatable<ShownCell>
     {
-        private ShownCell(int row, string header, string text, string opens, TextSide side, CellState state, ValueKind kind, string says, string reason, string held)
+        private ShownCell(int row, string header, string text, string opens, TextSide side, CellState state, ValueKind kind, string says, string reason, string held, TableMark mark)
         {
             Row = row;
             Header = header;
@@ -37,6 +37,7 @@ namespace mbi.window.pages
             Says = says;
             Reason = reason;
             Held = held;
+            Mark = mark;
         }
 
         /// <summary>The row's id, which its table's session gave it.</summary>
@@ -66,8 +67,14 @@ namespace mbi.window.pages
         /// <summary>Why the text was refused; null when it was not.</summary>
         public string Reason { get; }
 
-        /// <summary>The project's own value beside a refused text, written as the cell would open with it; null when nothing was refused.</summary>
+        /// <summary>
+        /// The project's own value beside a refused text, written as the cell would open with it. Null when nothing was refused, and
+        /// for a clear that was refused: then the cell shows the project's value itself.
+        /// </summary>
         public string Held { get; }
+
+        /// <summary>What is wrong with its value, or null. A refusal's <see cref="Reason"/> is none of it: a cell can have both.</summary>
+        public TableMark Mark { get; }
 
         /// <summary>A cell that shows a value the project holds, or one that waits to be written.</summary>
         /// <param name="cells">The table's cells.</param>
@@ -75,15 +82,17 @@ namespace mbi.window.pages
         /// <param name="header">The column's header, as the table has it.</param>
         /// <param name="row">The row, which a fallback reads.</param>
         /// <param name="value">The value: the project's, or the one that waits.</param>
-        /// <param name="state">Written or waiting.</param>
-        internal static ShownCell Of(TableCells cells, int id, string header, TableEditorRow row, CellValue value, CellState state)
+        /// <param name="state">Written or waiting; refused for a clear that was, which leaves the value.</param>
+        /// <param name="mark">What is wrong with the value, or null.</param>
+        /// <param name="reason">Why the clear was refused, else null.</param>
+        internal static ShownCell Of(TableCells cells, int id, string header, TableEditorRow row, CellValue value, CellState state, TableMark mark = null, string reason = null)
         {
-            if (state == CellState.Refused) throw new ArgumentOutOfRangeException(nameof(state), state, "A refused cell keeps its text, and not a value.");
+            if ((state == CellState.Refused) != (reason != null)) throw new ArgumentOutOfRangeException(nameof(state), state, "A cell that was refused has a reason, and no other one has.");
             CellValue shown = value;
             ValueKind kind = cells.KindOf(header, row, false, ref shown, out BlankFallback fallback);
             string text = cells.Shown(header, shown);
             return new ShownCell(id, header, text, cells.WorkedOut(header) ? text : cells.OpeningText(header, value), cells.SideOf(header, shown.Kind), state, kind,
-                                 kind == ValueKind.Typed ? null : cells.DescriptionOf(header, fallback), null, null);
+                                 kind == ValueKind.Typed ? null : cells.DescriptionOf(header, fallback), reason, null, mark);
         }
 
         /// <summary>A cell whose typed text was refused.</summary>
@@ -93,20 +102,23 @@ namespace mbi.window.pages
         /// <param name="typed">The text, as it was typed.</param>
         /// <param name="reason">Why it was refused.</param>
         /// <param name="held">The project's own value.</param>
+        /// <param name="mark">What is wrong with that value, or null.</param>
         /// <exception cref="ArgumentException"><paramref name="reason"/> has no words.</exception>
-        internal static ShownCell Refused(TableCells cells, int id, string header, string typed, string reason, CellValue held)
+        internal static ShownCell Refused(TableCells cells, int id, string header, string typed, string reason, CellValue held, TableMark mark = null)
         {
             if (string.IsNullOrWhiteSpace(reason)) throw new ArgumentException("A refused text has a reason.", nameof(reason));
             // Read by itself, and not beside the value held: the text stands still when the project's value changes.
             CellKind read = cells.Typed(typed, header, CellValue.Empty).Kind;
             return new ShownCell(id, header, typed, typed, cells.SideOf(header, read), CellState.Refused, ValueKind.Typed, null, reason,
-                                 cells.OpeningText(header, held));
+                                 cells.OpeningText(header, held), mark);
         }
 
         /// <inheritdoc/>
         public bool Equals(ShownCell other) =>
             other != null && Row == other.Row && Header == other.Header && Text == other.Text && Opens == other.Opens && Side == other.Side && State == other.State &&
-            Kind == other.Kind && Says == other.Says && Reason == other.Reason && Held == other.Held;
+            Kind == other.Kind && Says == other.Says && Reason == other.Reason && Held == other.Held && Alike(Mark, other.Mark);
+
+        internal static bool Alike(TableMark one, TableMark other) => one?.Severity == other?.Severity && one?.Text == other?.Text;
 
         /// <inheritdoc/>
         public override bool Equals(object obj) => Equals(obj as ShownCell);
@@ -115,20 +127,55 @@ namespace mbi.window.pages
         public override int GetHashCode() => unchecked((Row * 397) ^ (Header.GetHashCode() * 31) ^ Text.GetHashCode());
     }
 
+    /// <summary>The cell a user is typing in, and its text so far (<see cref="TableSession.Draft"/>).</summary>
+    public sealed class OpenCell
+    {
+        internal OpenCell(int row, string header, string text)
+        {
+            Row = row;
+            Header = header;
+            Text = text;
+        }
+
+        /// <summary>The row's id.</summary>
+        public int Row { get; }
+
+        /// <summary>The column's header.</summary>
+        public string Header { get; }
+
+        /// <summary>The text as it was typed so far.</summary>
+        public string Text { get; }
+    }
+
+    /// <summary>What changed in a table since a window was told last. A part is null, or empty, where nothing in it did.</summary>
+    internal sealed class News
+    {
+        public List<ShownCell> Cells = new List<ShownCell>();
+        public int[] Order;
+        public List<KeyValuePair<int, TableMark>> Rows = new List<KeyValuePair<int, TableMark>>();
+        public List<KeyValuePair<string, TableMark>> Headers = new List<KeyValuePair<string, TableMark>>();
+        public TableProblem[] Problems;
+
+        public bool Any => Cells.Count > 0 || Order != null || Rows.Count > 0 || Headers.Count > 0 || Problems != null;
+    }
+
     /// <summary>
     /// What a table tells a window (#2101): the end of one edit, or that it waits; or a change that no edit of the window made,
     /// such as one in Excel. It gives only what changed, and an edit's own cells always.
     /// </summary>
     public sealed class TableAnswer
     {
-        private TableAnswer(int? number, CellState? became, string reason, IEnumerable<ShownCell> cells, IEnumerable<int> order)
+        private TableAnswer(int? number, CellState? became, string reason, News news)
         {
             Number = number;
             Became = became;
             Reason = reason;
             // Copies: a window can read the answer later than the table goes on.
-            Cells = (cells ?? throw new ArgumentNullException(nameof(cells))).ToArray();
-            Order = order?.ToArray();
+            Cells = news.Cells.ToArray();
+            Order = news.Order?.ToArray();
+            RowMarks = news.Rows.ToArray();
+            HeaderMarks = news.Headers.ToArray();
+            Problems = news.Problems?.ToArray();
         }
 
         /// <summary>The number of the edit it answers; null for a change that no edit of the window made.</summary>
@@ -146,24 +193,27 @@ namespace mbi.window.pages
         /// <summary>The ids of the rows that are shown, in their order, when that list changed; else null.</summary>
         public IReadOnlyList<int> Order { get; }
 
+        /// <summary>The marks on whole rows that changed, by the row's id; null for one that went.</summary>
+        public IReadOnlyList<KeyValuePair<int, TableMark>> RowMarks { get; }
+
+        /// <summary>The marks on headers that changed; null for one that went.</summary>
+        public IReadOnlyList<KeyValuePair<string, TableMark>> HeaderMarks { get; }
+
+        /// <summary>All the problems that stand on no shown row and no column, when that list changed; else null.</summary>
+        public IReadOnlyList<TableProblem> Problems { get; }
+
         /// <summary>The answer to an edit.</summary>
-        /// <exception cref="ArgumentNullException"><paramref name="cells"/> is null.</exception>
         /// <exception cref="ArgumentException">A refused edit has no reason, or another one has.</exception>
-        internal static TableAnswer ToEdit(int number, CellState became, string reason, IEnumerable<ShownCell> cells, IEnumerable<int> order)
+        internal static TableAnswer ToEdit(int number, CellState became, string reason, News news)
         {
             if (became == CellState.Refused ? string.IsNullOrWhiteSpace(reason) : reason != null)
                 throw new ArgumentException("A refused edit has a reason, and no other one has.", nameof(reason));
-            return new TableAnswer(number, became, reason, cells, order);
+            return new TableAnswer(number, became, reason, news);
         }
 
         /// <summary>What changed with no edit of the window.</summary>
-        /// <exception cref="ArgumentNullException"><paramref name="cells"/> is null.</exception>
         /// <exception cref="ArgumentException">Nothing changed, so there is nothing to tell.</exception>
-        internal static TableAnswer ToChange(IEnumerable<ShownCell> cells, IEnumerable<int> order)
-        {
-            var answer = new TableAnswer(null, null, null, cells, order);
-            if (answer.Cells.Count == 0 && answer.Order == null) throw new ArgumentException("Nothing changed.", nameof(cells));
-            return answer;
-        }
+        internal static TableAnswer ToChange(News news) =>
+            news.Any ? new TableAnswer(null, null, null, news) : throw new ArgumentException("Nothing changed.", nameof(news));
     }
 }

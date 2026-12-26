@@ -121,26 +121,28 @@ namespace Window.Pages.Tests
             Assert.NotEqual(ShownCell.Of(cells, 1, Cover, Row(), CellValue.Empty, CellState.Written), ShownCell.Of(silent, 1, Cover, Row(), CellValue.Empty, CellState.Written));
         }
 
+        private static News Told(IEnumerable<ShownCell> cells, IEnumerable<int> order) => new News { Cells = cells.ToList(), Order = order?.ToArray() };
+
         [Fact]
         public void An_answer_says_what_became_of_an_edit_or_that_none_was_made()
         {
             var cells = new[] { ShownCell.Of(Cells(), 1, Length, Row(), N(11), CellState.Written), ShownCell.Of(Cells(), 1, Double, Row(), N(22), CellState.Written) };
 
-            TableAnswer written = TableAnswer.ToEdit(4, CellState.Written, null, cells, null);
+            TableAnswer written = TableAnswer.ToEdit(4, CellState.Written, null, Told(cells, null));
             Assert.Equal((4, CellState.Written, null, null), (written.Number, written.Became, written.Reason, written.Order));
             Assert.Equal(cells, written.Cells);
 
-            TableAnswer refused = TableAnswer.ToEdit(5, CellState.Refused, "This row was deleted, so the value was not saved.", new ShownCell[0], new[] { 2 });
+            TableAnswer refused = TableAnswer.ToEdit(5, CellState.Refused, "This row was deleted, so the value was not saved.", Told(new ShownCell[0], new[] { 2 }));
             Assert.Equal((5, CellState.Refused, "This row was deleted, so the value was not saved."), (refused.Number, refused.Became, refused.Reason));
             Assert.Equal(new[] { 2 }, refused.Order);
 
-            TableAnswer read = TableAnswer.ToChange(cells, new[] { 4, 1, 3 });
+            TableAnswer read = TableAnswer.ToChange(Told(cells, new[] { 4, 1, 3 }));
             Assert.Equal((null, null, null), (read.Number, read.Became, read.Reason));
             Assert.Equal(new[] { 4, 1, 3 }, read.Order);
             Assert.Equal(cells, read.Cells);
 
             // The rows are the same ones: only their cells changed.
-            TableAnswer worked = TableAnswer.ToChange(cells.Skip(1), null);
+            TableAnswer worked = TableAnswer.ToChange(Told(cells.Skip(1), null));
             Assert.Equal((null, null), (worked.Number, worked.Order));
             Assert.Equal(Double, Assert.Single(worked.Cells).Header);
         }
@@ -149,13 +151,12 @@ namespace Window.Pages.Tests
         public void An_answer_that_says_nothing_or_two_things_is_refused()
         {
             var none = new ShownCell[0];
-            Assert.Throws<ArgumentException>(() => TableAnswer.ToEdit(1, CellState.Refused, null, none, null));
-            Assert.Throws<ArgumentException>(() => TableAnswer.ToEdit(1, CellState.Refused, " ", none, null));
-            Assert.Throws<ArgumentException>(() => TableAnswer.ToEdit(1, CellState.Written, "Why?", none, null));
-            Assert.Throws<ArgumentNullException>(() => TableAnswer.ToEdit(1, CellState.Written, null, null, null));
-            Assert.Throws<ArgumentException>(() => TableAnswer.ToChange(none, null));
+            Assert.Throws<ArgumentException>(() => TableAnswer.ToEdit(1, CellState.Refused, null, Told(none, null)));
+            Assert.Throws<ArgumentException>(() => TableAnswer.ToEdit(1, CellState.Refused, " ", Told(none, null)));
+            Assert.Throws<ArgumentException>(() => TableAnswer.ToEdit(1, CellState.Written, "Why?", Told(none, null)));
+            Assert.Throws<ArgumentException>(() => TableAnswer.ToChange(Told(none, null)));
             // A table whose last row went: the list of rows changed, to none.
-            Assert.Empty(TableAnswer.ToChange(none, new int[0]).Order);
+            Assert.Empty(TableAnswer.ToChange(Told(none, new int[0])).Order);
         }
 
         [Fact]
@@ -163,7 +164,7 @@ namespace Window.Pages.Tests
         {
             var cells = new List<ShownCell> { ShownCell.Of(Cells(), 1, Length, Row(), N(11), CellState.Written) };
             var order = new List<int> { 1, 2 };
-            TableAnswer answer = TableAnswer.ToChange(cells, order);
+            TableAnswer answer = TableAnswer.ToChange(Told(cells, order));
 
             cells.Clear();
             order.Add(3);
