@@ -105,12 +105,14 @@ namespace mbi.platform.editing
 
             try
             {
+                // The rows the batch names are those of the tables as the window shows them, before a read that finds them moved.
+                var shown = new Dictionary<string, TableSnapshot>(_tables);
                 ReadStale();
                 List<TableProblem> problems = ValueProblems(batch);
                 if (problems.Count > 0) return EditTicket.Refused(batch, EditRefusal.InvalidValue, problems[0].Message, false, problems);
 
                 Work work;
-                EditTicket refused = Plan(batch, StepKind.Edit, null, out work);
+                EditTicket refused = Plan(batch, StepKind.Edit, null, out work, shown);
                 if (refused != null) return refused;
                 return Enqueue(work);
             }
@@ -417,7 +419,7 @@ namespace mbi.platform.editing
         }
 
         /// <summary>Finds every row in <see cref="Current"/>, keeps each cell's value as the proof, and checks the keys.</summary>
-        private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work)
+        private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work, IReadOnlyDictionary<string, TableSnapshot> shown = null)
         {
             work = new Work(batch, kind) { Step = step };
             bool blank = kind != StepKind.Edit;
@@ -426,14 +428,14 @@ namespace mbi.platform.editing
             foreach (CellSet set in batch.Sets)
             {
                 if ((unknown = Known(batch, set.TableId, out table)) != null) return unknown;
-                RowSnapshot row = Find(table, set.Row, blank);
+                RowSnapshot row = Planned(set.TableId, table, set.Row);
                 if (row == null) return Gone(batch, set.Row, false);
                 work.Sets.Add(new PlannedSet(set, Ref(row), row[set.Header]));
             }
             foreach (RowDelete delete in batch.Deletes)
             {
                 if ((unknown = Known(batch, delete.TableId, out table)) != null) return unknown;
-                RowSnapshot row = Find(table, delete.Row, blank);
+                RowSnapshot row = Planned(delete.TableId, table, delete.Row);
                 if (row == null) return Gone(batch, delete.Row, false);
                 work.Deletes.Add(new PlannedDelete(delete, Ref(row)));
             }
@@ -458,6 +460,12 @@ namespace mbi.platform.editing
                 if (problems.Count > 0) return EditTicket.Refused(batch, EditRefusal.DuplicateKey, problems[0].Message, false, problems);
             }
             return null;
+
+            RowSnapshot Planned(string tableId, TableSnapshot now, RowRef named)
+            {
+                RowRef at = shown != null && shown.TryGetValue(tableId, out TableSnapshot was) && was != now ? MovedTo(was, now, named) : named;
+                return at == null ? null : Find(now, at, blank);
+            }
         }
 
         /// <summary>
@@ -617,6 +625,12 @@ namespace mbi.platform.editing
             {
                 // An earlier write here was not read back: the rows are found only on what the table holds now.
                 ReadResult read = ReadAgain(schema, ChangeOrigin.Reload);
+                if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
+            }
+            else if (KnownByPlace(work, tableId))
+            {
+                // No signal tells for certain that no row moved, and the store proves such a row by its key and the cell set alone.
+                ReadResult read = ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
                 if (!read.Found) return Stop(work, WriteResult.Fail(read.Outcome, read.Detail));
             }
             TableSnapshot table;
@@ -1021,6 +1035,8 @@ namespace mbi.platform.editing
                 if (quiet && before != null && !_unread.ContainsKey(tableId) && Same(before, read.Snapshot)) return read;
                 _tables[tableId] = read.Snapshot;
                 bool windows = _unread.TryGetValue(tableId, out unread);
+                // The window's own writes move the rows that wait as they are made (Inserted, Deleted).
+                if (!windows && origin != ChangeOrigin.Window && before != null) FollowMoves(tableId, before, read.Snapshot);
                 if (windows)
                 {
                     _unread.Remove(tableId);

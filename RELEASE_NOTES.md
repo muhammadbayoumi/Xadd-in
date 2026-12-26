@@ -19,6 +19,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
+- In RebarX's tables, an edit or a delete that waits while Excel is busy now stays with its own row when you insert, delete or sort rows in the sheet. Before, on a row with no name, or with a name used twice, it could go to another row.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
