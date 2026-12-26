@@ -5,7 +5,8 @@ namespace mbi.window.web
 {
     /// <summary>
     /// Messages between the window and its page. Each carries its name in <c>t</c> and the protocol in <c>v</c>.
-    /// The page's list of the same names is in <c>app/src/host.ts</c>.
+    /// The page's list of the same names is in <c>app/src/host.ts</c>. A name that says nothing of its fields gets them with
+    /// the task that first sends it. A change of a table has a number, and <see cref="Answer"/> gives it back.
     /// </summary>
     public static class WebMessages
     {
@@ -24,6 +25,45 @@ namespace mbi.window.web
         /// <summary>The string <c>entity</c> names what is picked in the drawing and is empty when nothing is picked.</summary>
         public const string Picked = "picked";
 
+        /// <summary>A button, a menu's row or a card's answer was pressed.</summary>
+        public const string Press = "press";
+
+        /// <summary>A page or a side tab was opened.</summary>
+        public const string Open = "open";
+
+        /// <summary>An edge was dragged, or moved by a key.</summary>
+        public const string Drag = "drag";
+
+        /// <summary>The user chose another setting.</summary>
+        public const string Setting = "setting";
+
+        /// <summary>Where the table's cursor is. The selection stays the page's: paste, clear and delete name their own cells or rows.</summary>
+        public const string Select = "select";
+
+        /// <summary>The text in the open cell, which the window has not taken yet, or that no cell is open.</summary>
+        public const string Draft = "draft";
+
+        /// <summary>A value was typed. On the new-row line it adds the row.</summary>
+        public const string Typed = "typed";
+
+        /// <summary>Rows are to be deleted.</summary>
+        public const string Delete = "delete";
+
+        /// <summary>Paste at a cell, without the text: the window reads the clipboard itself, for Excel's exact numbers never reach a page.</summary>
+        public const string Paste = "paste";
+
+        /// <summary>The selected cells are to be emptied.</summary>
+        public const string Clear = "clear";
+
+        /// <summary>One step back.</summary>
+        public const string Undo = "undo";
+
+        /// <summary>One step forward again.</summary>
+        public const string Redo = "redo";
+
+        /// <summary>Another choice in the row over a drawing or a table.</summary>
+        public const string Choose = "choose";
+
         /// <summary>The window sends a text <c>id</c>, flags <c>dark</c> and <c>contrast</c>, and an object of text <c>values</c>.</summary>
         public const string Theme = "theme";
 
@@ -33,11 +73,46 @@ namespace mbi.window.web
         /// <summary>The window sends words for the page in the string <c>text</c>.</summary>
         public const string Words = "words";
 
+        /// <summary>All that stands round the page: its pages, buttons, banners, tabs and status.</summary>
+        public const string Frame = "frame";
+
+        /// <summary>The widths of the regions, and which of them are hidden.</summary>
+        public const string Widths = "widths";
+
+        /// <summary>The settings as they are now.</summary>
+        public const string Settings = "settings";
+
+        /// <summary>A whole table: its columns and its rows.</summary>
+        public const string Table = "table";
+
+        /// <summary>Only the rows of the table that changed, came or went.</summary>
+        public const string Rows = "rows";
+
+        /// <summary>What became of a change, by its number: every cell that changed, and the words of a refusal.</summary>
+        public const string Answer = "answer";
+
+        /// <summary>Put the cursor on a row, a cell or the new-row line.</summary>
+        public const string Go = "go";
+
+        /// <summary>What the side pane holds beside its drawing: choices, notes, or why there is none.</summary>
+        public const string Pane = "pane";
+
+        /// <summary>What is marked in the drawing, which is not sent again.</summary>
+        public const string Marked = "marked";
+
         /// <summary>Message names the page sends to the window.</summary>
-        public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[] { Ready, Failed, Picked });
+        public static readonly IReadOnlyList<string> ToWindow = Array.AsReadOnly(new[]
+        {
+            Ready, Failed, Picked, Press, Open, Drag, Setting, Select,
+            Draft, Typed, Delete, Paste, Clear, Undo, Redo, Choose
+        });
 
         /// <summary>Message names the window sends to the page.</summary>
-        public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[] { Theme, Drawing, Words });
+        public static readonly IReadOnlyList<string> ToPage = Array.AsReadOnly(new[]
+        {
+            Theme, Drawing, Words, Frame, Widths, Settings, Table, Rows,
+            Answer, Go, Pane, Marked
+        });
 
         /// <summary>Writes the theme message, keeping the supplied order of the values.</summary>
         public static string ThemeText(string id, bool dark, bool contrast, IEnumerable<KeyValuePair<string, string>> values)
@@ -55,6 +130,7 @@ namespace mbi.window.web
         /// <summary>Writes the complete words message.</summary>
         public static string WordsText(string text) => Message(Words).Add("text", text).ToString();
 
-        private static JsonText Message(string name) => new JsonText().Add("t", name).Add("v", Protocol);
+        /// <summary>A message with its name and the protocol. A lane adds its own fields, in a class of its own.</summary>
+        internal static JsonText Message(string name) => new JsonText().Add("t", name).Add("v", Protocol);
     }
 }
