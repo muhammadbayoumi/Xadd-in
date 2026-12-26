@@ -25,14 +25,15 @@ internal sealed class Desk
     internal string Folder => Path.Combine(Out, Pid.ToString());
 
     // ---- starting and finding
-    internal static Desk Start(string file, IDictionary<string, string> environment = null)
+    internal static Desk Start(string file, IDictionary<string, string> environment = null, bool attach = true)
     {
         var info = new ProcessStartInfo(@"C:\Program Files\Microsoft Office\root\Office16\EXCEL.EXE", "/x \"" + file + "\"") { UseShellExecute = false };
         if (environment != null) foreach (var pair in environment) info.EnvironmentVariables[pair.Key] = pair.Value;
         Process p = Process.Start(info);
         File.AppendAllText(Path.Combine(Out, "started.txt"), p.Id + "\t" + p.StartTime.ToString("o") + "\n");
         var desk = new Desk(p.Id);
-        desk.Attach();
+        if (attach) desk.Attach();
+        else Wait("Excel's window", 60, () => (desk.ExcelWindow = desk.Tops("XLMAIN").FirstOrDefault(h => IsWindowVisible(h) && FindChild(h, "EXCEL7") != IntPtr.Zero)) != IntPtr.Zero && desk.Events().Any(e => e[1] == "startup"));
         return desk;
     }
 

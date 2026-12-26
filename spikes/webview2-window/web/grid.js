@@ -1,8 +1,8 @@
 // An editable table with Excel's keys. One <input> sits over the active cell and always holds the keyboard, so the
 // first character, Arabic included, goes straight into it.
 export class Grid {
-  constructor(el, { columns, onChange, onState }) {
-    Object.assign(this, { columns, onChange, onState, rows: [], undo: [], redo: [], r: 0, c: 0, ar: 0, ac: 0, mode: 'ready', tabCol: null });
+  constructor(el, { columns, onChange, onState, onPaste }) {
+    Object.assign(this, { columns, onChange, onState, onPaste, pasted: null, rows: [], undo: [], redo: [], r: 0, c: 0, ar: 0, ac: 0, mode: 'ready', tabCol: null });
     el.className = 'grid';
     this.el = el;
     this.table = document.createElement('table');
@@ -181,9 +181,26 @@ export class Grid {
     const [r0, c0] = this.range(), ch = [];
     rows.forEach((row, i) => row.forEach((v, j) => { if (c0 + j < this.columns.length) ch.push([r0 + i, c0 + j, v.trim()]); }));
     if (!ch.length) return;
+    const steps = this.undo.length;
     this.apply(ch);
+    this.pasted = this.undo.length > steps ? { step: this.undo.at(-1), r0, c0 } : null;
     this.ar = r0; this.ac = c0;
     this.move(r0 + rows.length - 1, Math.min(this.columns.length - 1, c0 + rows[0].length - 1), true);
+    if (this.pasted) this.onPaste?.();
+  }
+  // The host's answer to a paste: the values behind the shown text. One is taken only where it rounds to what was pasted,
+  // and it joins the paste's own undo step.
+  exact(cells) {
+    const p = this.pasted; this.pasted = null;
+    if (!p || this.undo.at(-1) !== p.step) return;
+    const at = new Map(p.step.forward.map(ch => [ch[0] + ',' + ch[1], ch])), better = [];
+    for (const [i, j, v] of cells) {
+      const ch = at.get((p.r0 + i) + ',' + (p.c0 + j)), shown = ch?.[2].replace(/,/g, '');
+      if (!ch || ch[2] === v || !/^-?\d+(\.\d+)?$/.test(shown)) continue;
+      const half = 0.500001 * 10 ** -(shown.split('.')[1] ?? '').length;
+      if (Math.abs(Number(v) - Number(shown)) <= half) { ch[2] = v; better.push(ch); }
+    }
+    if (better.length) this.apply(better, false);
   }
   static parse(text) {
     const rows = [[]]; let v = '', q = false;

@@ -121,4 +121,41 @@ namespace MbiWebWindowTest
         }
         [DllImport("user32.dll")] internal static extern bool IsWindow(IntPtr window);
     }
+
+    /// <summary>
+    /// Excel's plain text on the clipboard is what a cell shows, so 12.123456 shown with two decimals arrives as 12.12.
+    /// Its "XML Spreadsheet" format holds the value itself. A page cannot read that format, so the host does.
+    /// </summary>
+    internal static class Clip
+    {
+        internal static List<object[]> ExactNumbers()
+        {
+            var cells = new List<object[]>();
+            try
+            {
+                if (!(System.Windows.Forms.Clipboard.GetData("XML Spreadsheet") is MemoryStream stream)) return cells;
+                System.Xml.Linq.XNamespace ss = "urn:schemas-microsoft-com:office:spreadsheet";
+                string text = Encoding.UTF8.GetString(stream.ToArray()).TrimEnd('\0');
+                System.Xml.Linq.XElement table;
+                using (var reader = System.Xml.XmlReader.Create(new StringReader(text))) table = System.Linq.Enumerable.FirstOrDefault(System.Xml.Linq.XDocument.Load(reader).Descendants(ss + "Table"));
+                if (table == null) return cells;
+                int r = -1;
+                foreach (var row in table.Elements(ss + "Row"))
+                {
+                    r = (int?)row.Attribute(ss + "Index") - 1 ?? r + 1;
+                    int c = -1;
+                    foreach (var cell in row.Elements(ss + "Cell"))
+                    {
+                        c = (int?)cell.Attribute(ss + "Index") - 1 ?? c + 1;
+                        var data = cell.Element(ss + "Data");
+                        if (data != null && (string)data.Attribute(ss + "Type") == "Number" && Xlsx.Number(data.Value, out double v)) cells.Add(new object[] { r, c, Xlsx.Text(v) });
+                        c += (int?)cell.Attribute(ss + "MergeAcross") ?? 0;
+                    }
+                    r += (int?)row.Attribute(ss + "Span") ?? 0;
+                }
+            }
+            catch (Exception e) when (e is ExternalException || e is System.Xml.XmlException) { TestLog.Write("clipboard", e.Message); }
+            return cells;
+        }
+    }
 }

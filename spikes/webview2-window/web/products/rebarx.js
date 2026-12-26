@@ -20,7 +20,9 @@ export default {
       columns,
       onChange: rows => { project().rows = rows; shell.post({ t: 'rows', project: active, rows }); count(); },
       onState: s => shell.post({ t: 'state', project: active, ...s }),
+      onPaste: () => shell.post({ t: 'paste' }),
     });
+    shell.on('exact', m => grid.exact(m.cells));
     const count = () => shell.status(`Piles: ${project().rows.length} rows`);
     const select = id => {
       if (id !== active) { if (active) grid.finish(true); active = id; grid.r = grid.c = 0; }

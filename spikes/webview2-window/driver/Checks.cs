@@ -16,7 +16,7 @@ internal static partial class Program
     private static string[] RowOf(int i, string tag) => new[]
     {
         tag + "-" + (i + 1).ToString("000"), i % 7 == 3 ? "" : "T" + (i % 4 + 1), (1000 + i * 1.375).ToString("R", CultureInfo.InvariantCulture), (-250.125 + i / 8.0).ToString("R", CultureInfo.InvariantCulture),
-        i % 5 == 2 ? "" : (12.123456 + i).ToString("R", CultureInfo.InvariantCulture), (-18.5 - i % 3).ToString("R", CultureInfo.InvariantCulture), i % 2 == 0 ? "Yes" : "No", i % 3 == 0 ? "قاعدة " + (i + 1) : "00" + (i % 10), (0.1 * (i % 9)).ToString("0.0", CultureInfo.InvariantCulture),
+        i % 5 == 2 ? "" : (12.123456m + i).ToString(CultureInfo.InvariantCulture), (-18.5 - i % 3).ToString("R", CultureInfo.InvariantCulture), i % 2 == 0 ? "Yes" : "No", i % 3 == 0 ? "قاعدة " + (i + 1) : "00" + (i % 10), (0.1 * (i % 9)).ToString("0.0", CultureInfo.InvariantCulture),
     }.Select(v => v == "0.0" ? "0" : v).ToArray();
 
     private static string Compare(List<string[]> want, List<string[]> got)
@@ -128,10 +128,10 @@ internal static partial class Program
     private static void Flow(Desk d, int from, int to)
     {
         dynamic other = Book(d, "Other.xlsx");
-        if (d.Window() == IntPtr.Zero || !Desk.IsWindowVisible(d.Window())) { d.BringExcel(); d.OpenWindow(); }
+        if (from == 1) { d.BringExcel(); d.OpenWindow(); } // the add-in's button starts the flow
         string otherBefore = d.Everything(other), path = Books("Flow.xlsx"), model = Path.Combine(Desk.Out, "flow-model.json");
         var want = from > 1 ? Desk.Json.Deserialize<List<string[]>>(File.ReadAllText(model)) : new List<string[]>();
-        if (from == 1) { File.Delete(path); if (Desk.Rows(d.Project()).Count > 0) { d.ClickPage("new"); Desk.Wait("a new project", 5, () => Desk.Rows(d.Project()).Count == 0); } }
+        if (from == 1) { File.Delete(path); if (Desk.Rows(d.Project()).Count > 0) { NewProject(d); } }
         for (int i = from; i <= to; i++)
         {
             string round = "round " + i + ": ", bad = "";
@@ -218,7 +218,7 @@ internal static partial class Program
     private static void CloseWindow(Desk d)
     {
         if (!d.WindowInFront()) { d.BringExcel(); d.OpenWindow(); }
-        d.ClickPage("new"); Desk.Wait("a new project", 5, () => Desk.Rows(d.Project()).Count == 0);
+        NewProject(d);
         d.Type("keep", Desk.English); d.Key(Enter);
         Desk.Wait("the typed cell", 5, () => d.Cell(0, 0) == "keep");
         d.Key(115, alt: true);
@@ -250,7 +250,7 @@ internal static partial class Program
     private static void Crash(Desk d, string kind)
     {
         if (!d.WindowInFront()) { d.BringExcel(); d.OpenWindow(); }
-        d.ClickPage("new"); Desk.Wait("a new project", 5, () => Desk.Rows(d.Project()).Count == 0);
+        NewProject(d);
         d.Type("before", Desk.English); d.Key(Enter); d.Type("half", Desk.English);
         Desk.Wait("the unfinished cell", 5, () => (string)d.Grid()["value"] == "half");
         ManagementObject target = WebProcesses(d.Pid).First(p => kind == "page" ? ((string)p["CommandLine"]).Contains("--type=renderer") : Convert.ToInt32(p["ParentProcessId"]) == d.Pid);
@@ -268,33 +268,52 @@ internal static partial class Program
         Record("typing works after the crash", d.Cell(2, 0) == "later" || d.Cell(1, 0) == "later" , "r2 «" + d.Cell(1, 0) + "», r3 «" + d.Cell(2, 0) + "»; keyboard " + Desk.KeyboardOwner());
     }
 
-    // Check 5, closing Excel while the window holds something not saved.
-    private static void Quit(Desk d)
+    /// <summary>Waits for the page to hold the new project: a key pressed before that goes to the old one.</summary>
+    private static void NewProject(Desk d)
     {
-        if (!d.WindowInFront()) { d.BringExcel(); d.OpenWindow(); }
-        d.ClickPage("new"); Desk.Wait("a new project", 5, () => Desk.Rows(d.Project()).Count == 0);
-        d.Type("at-quit", Desk.English); d.Key(Enter);
-        Desk.Wait("the typed cell", 5, () => d.Cell(0, 0) == "at-quit");
-        string path = Books("Quit.xlsx"); File.Delete(path);
-        var web = WebProcesses(d.Pid).Select(p => Convert.ToInt32(p["ProcessId"])).ToList();
+        d.Mark(); d.ClickPage("new");
+        Desk.Wait("a new project", 5, () => d.Since().Any(e => e[1] == "usable") && Desk.Rows(d.Project()).Count == 0);
+        Thread.Sleep(100);
+    }
+
+    // Check 5, closing Excel while the window holds something not saved. As for a user: nothing outside Excel holds its
+    // objects, since Excel stays alive while another program does. The control closes an Excel whose window never opened.
+    private static void Quit(bool window)
+    {
+        Desk d = Desk.Start(Desk.OtherBook("Quit-other.xlsx"), null, false);
         Process excel = Process.GetProcessById(d.Pid);
-        // What Close window on Excel's taskbar button does, for every Excel window, without saving the sample workbooks.
-        d.Ask(() => { foreach (dynamic b in d.App.Workbooks) b.Saved = true; return 0; });
-        // Excel stays alive while another program holds it, so this one lets go first.
-        d.App = null; GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); GC.WaitForPendingFinalizers();
-        foreach (IntPtr h in d.Tops("XLMAIN").Where(Desk.IsWindowVisible)) Desk.PostMessage(h, 0x112, (IntPtr)0xF060, IntPtr.Zero);
-        IntPtr q = IntPtr.Zero;
-        Desk.Wait("the question before Excel closes", 20, () => (q = d.Tops("#32770").FirstOrDefault(Desk.IsWindowVisible)) != IntPtr.Zero);
-        Record("closing Excel asks about what was typed", true, "question in front: " + (Desk.Front() == q));
-        if (Desk.Front() != q) Desk.SetForegroundWindow(q);
-        Thread.Sleep(300);
-        d.Key('Y'); SaveAs(d, path);
-        Record("what was typed is in the file", Xlsx.Read(path)[0][0] == "at-quit");
-        bool ended = excel.WaitForExit(30000);
-        Record("Excel's process ended", ended);
-        Thread.Sleep(1500);
-        var left = web.Where(id => { try { return Process.GetProcessById(id).ProcessName == "msedgewebview2"; } catch (ArgumentException) { return false; } }).ToList();
-        Record("the web processes ended", left.Count == 0, left.Count + " left of " + web.Count);
+        try
+        {
+            Thread.Sleep(2500); d.BringExcel();
+            string path = Books("Quit.xlsx"); File.Delete(path);
+            var web = new List<int>();
+            if (window)
+            {
+                d.OpenWindow(); NewProject(d);
+                d.Type("at-quit", Desk.English); d.Key(Enter);
+                Desk.Wait("the typed cell", 5, () => d.Cell(0, 0) == "at-quit");
+                web = WebProcesses(d.Pid).Select(p => Convert.ToInt32(p["ProcessId"])).ToList();
+            }
+            // What Close window on Excel's taskbar button does.
+            foreach (IntPtr h in d.Tops("XLMAIN").Where(Desk.IsWindowVisible)) Desk.PostMessage(h, 0x112, (IntPtr)0xF060, IntPtr.Zero);
+            if (window)
+            {
+                IntPtr q = IntPtr.Zero;
+                Desk.Wait("the question before Excel closes", 20, () => (q = d.Tops("#32770").FirstOrDefault(Desk.IsWindowVisible)) != IntPtr.Zero);
+                Record("closing Excel asks about what was typed", true, "question in front: " + (Desk.Front() == q));
+                if (Desk.Front() != q) Desk.SetForegroundWindow(q);
+                Thread.Sleep(300);
+                d.Key('Y'); SaveAs(d, path);
+                Record("what was typed is in the file", Xlsx.Read(path)[0][0] == "at-quit");
+            }
+            var clock = Stopwatch.StartNew();
+            bool ended = excel.WaitForExit(30000);
+            Record(window ? "Excel's process ended" : "control, window never opened: Excel's process ended", ended, ended ? clock.ElapsedMilliseconds + " ms" : "still there after 30 s, visible windows: " + d.Tops().Count(Desk.IsWindowVisible));
+            Thread.Sleep(1500);
+            var left = web.Where(id => { try { return Process.GetProcessById(id).ProcessName == "msedgewebview2"; } catch (ArgumentException) { return false; } }).ToList();
+            if (window) Record("the web processes ended", left.Count == 0, left.Count + " left of " + web.Count);
+        }
+        finally { if (!excel.HasExited) excel.Kill(); }
     }
 
     // Check 2. 500 rows from Excel, and back.
@@ -315,12 +334,13 @@ internal static partial class Program
         Thread.Sleep(300);
         d.Key('C', ctrl: true); Thread.Sleep(400);
         d.OpenWindow();
-        if (Desk.Rows(d.Project()).Count > 0) { d.ClickPage("new"); Desk.Wait("a new project", 5, () => Desk.Rows(d.Project()).Count == 0); }
+        if (Desk.Rows(d.Project()).Count > 0) { NewProject(d); }
         var clock = Stopwatch.StartNew();
         d.Key('V', ctrl: true);
         Desk.Wait("the pasted rows", 30, () => Desk.Rows(d.Project()).Count > 0);
+        string diff = "?";
+        while ((diff = Compare(want, Desk.Rows(d.Project()))) != "" && clock.ElapsedMilliseconds < 4000) Thread.Sleep(20);
         long ms = clock.ElapsedMilliseconds; Thread.Sleep(300);
-        string diff = Compare(want, Desk.Rows(d.Project()));
         Record(formatted ? "500 rows shown with 2 decimals in Excel keep every decimal" : "500 rows from Excel match", diff == "", diff == "" ? ms + " ms" : diff);
         d.Shot(formatted ? "paste-formatted" : "paste", d.Window());
         if (formatted) { d.Ask(() => { book.Close(false); return 0; }); return; }
@@ -362,7 +382,8 @@ internal static partial class Program
         Record("the test add-in's button", null, "before: " + before + " | after: " + All());
         d.Click(Right2(d.Window()).Item1, Right2(d.Window()).Item2);
         Thread.Sleep(1200);
-        Record("and after the window closes", null, All());
+        if (d.Tops("#32770").Any(Desk.IsWindowVisible)) { Answer(d, "save on close", 'N'); Thread.Sleep(1200); }
+        Record("and after the window closes", null, All() + "; window still there: " + Desk.IsWindow(d.Window()));
         d.Ask(() => { foreach (string n in new[] { "One.xlsx", "Two.xlsx", "Three.xlsx" }) d.App.Workbooks[n].Close(false); return 0; });
     }
 

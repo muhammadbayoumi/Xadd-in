@@ -32,6 +32,7 @@ namespace MbiWebWindowTest
         private const string Host = "mbi-web-test.invalid";
         private static Task<CoreWebView2Environment> _environment;
         private static FileStream _slot;
+        private static bool _loaderSet;
         private readonly IProduct _product;
         private WebView2 _view;
         private bool _closed;
@@ -75,7 +76,8 @@ namespace MbiWebWindowTest
                 catch (IOException) when (n < 20) { }
             }
             string loader = Path.Combine(TestLog.Dir, "loader", System.Environment.Is64BitProcess ? "x64" : "x86");
-            if (_environment == null) CoreWebView2Environment.SetLoaderDllFolderPath(loader);
+            // Once per process: a second call throws, and there is one after the browser process has died.
+            if (!_loaderSet) { CoreWebView2Environment.SetLoaderDllFolderPath(loader); _loaderSet = true; }
             TestLog.Write("environment", new { folder = Path.GetFileName(folder), args = Args(), version = CoreWebView2Environment.GetAvailableBrowserVersionString() });
             Task<CoreWebView2Environment> made = CoreWebView2Environment.CreateAsync(null, folder);
             if (!fresh) _environment = made;
@@ -128,6 +130,7 @@ namespace MbiWebWindowTest
                 case "key": TestLog.Write("key", m); return;
                 case "focus": PageFocused = (bool)m["on"]; TestLog.Write("page-focus", m["on"]); break;
                 case "ready": PageReady = true; break;
+                case "paste": BeginInvoke((Action)(() => { if (!_closed) Send(new { t = "exact", cells = Clip.ExactNumbers() }); })); return;
             }
             // Later, not inside WebView2's own callback: a product may open a dialog or call Excel.
             BeginInvoke((Action)(() => { if (!_closed) _product.Message(this, m); }));
