@@ -648,56 +648,6 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Pairs each row of a read with the row the editor held it as, shown or kept off the grid by the window's filter
-        /// (<see cref="RowFilter"/>), or with <c>null</c> for a row it did not hold (#147 N1): first by key; then a row added
-        /// in the window that the read holds under the key its values make, so it is never shown twice; then a row
-        /// whose key was blank, on the same sheet row, where the read's key is blank too or is the one its own values make, so
-        /// a name typed after the row's other values leaves the user on their row (#1925). A read row under another key than the row
-        /// the grid showed on its sheet row is another row, such as a pile deleted in Excel and another typed into its row
-        /// (#147 S1): the old row's waits go with it.
-        /// </summary>
-        private List<KeyValuePair<RowSnapshot, TableEditorRow>> MatchRead(TableSnapshot snapshot, List<TableEditorRow> before)
-        {
-            var claimed = new HashSet<TableEditorRow>();
-            var match = new TableEditorRow[snapshot.Rows.Count];
-            Func<int, string> keyOf = i => snapshot.Rows[i].Key ?? string.Empty;
-
-            var byKey = new Dictionary<string, TableEditorRow>(TableReading.KeyComparer);
-            foreach (TableEditorRow row in before.Where(r => !r.IsNew && r.Key.Length > 0))
-            {
-                if (!byKey.ContainsKey(row.Key)) byKey.Add(row.Key, row);
-            }
-            var addedByKey = new Dictionary<string, TableEditorRow>(TableReading.KeyComparer);
-            foreach (TableEditorRow row in before.Where(r => r.IsNew))
-            {
-                string key = TableReading.KeyOf(_schema, row.Values);
-                if (key.Length > 0 && !addedByKey.ContainsKey(key)) addedByKey.Add(key, row);
-            }
-            var bySheetRow = new Dictionary<int, TableEditorRow>();
-            foreach (TableEditorRow row in before.Where(r => !r.IsNew && r.Key.Length == 0))
-            {
-                if (!bySheetRow.ContainsKey(row.SheetRow)) bySheetRow.Add(row.SheetRow, row);
-            }
-
-            TableEditorRow found;
-            for (int i = 0; i < match.Length; i++)
-            {
-                if (keyOf(i).Length > 0 && byKey.TryGetValue(keyOf(i), out found) && claimed.Add(found)) match[i] = found;
-            }
-            for (int i = 0; i < match.Length; i++)
-            {
-                if (match[i] == null && keyOf(i).Length > 0 && addedByKey.TryGetValue(keyOf(i), out found) && claimed.Add(found)) match[i] = found;
-            }
-            for (int i = 0; i < match.Length; i++)
-            {
-                if (match[i] != null || !bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found)) continue;
-                if (keyOf(i).Length > 0 && !TableReading.KeyComparer.Equals(keyOf(i), TableReading.KeyOf(_schema, found.Values))) continue;
-                if (claimed.Add(found)) match[i] = found;
-            }
-            return snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])).ToList();
-        }
-
-        /// <summary>
         /// The read's problems where they stand: on a row's cell, or on the row; on a column's header; else the table's own
         /// (<see cref="TableProblems"/>), as one on a row the window's filter hides is, on no cell. A missing optional column
         /// is a warning (#339); every other problem an error, as every view of the read says it

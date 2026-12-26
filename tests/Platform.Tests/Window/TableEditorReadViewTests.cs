@@ -512,6 +512,67 @@ namespace Platform.Tests.Window
             });
         }
 
+        private static TableSnapshot Rows(params (string Key, double Easting, double Length)[] rows) => Read(Piles,
+            rows.Select(r => new[] { r.Key == null ? CellValue.Empty : T(r.Key), T("P1"), N(r.Easting), N(r.Length) }).ToArray());
+
+        private static void HalfTyped(TestEditor editor, int row, string text)
+        {
+            editor.CurrentCell = editor.Rows[row].Cells["Length"];
+            Assert.True(editor.BeginEdit(true));
+            editor.EditingControl.Text = text;
+            editor.NotifyCurrentCellDirty(true);
+        }
+
+        [Fact]
+        public void A_row_whose_key_was_cleared_in_the_workbook_stays_the_current_one()
+        {
+            With(Piles, editor =>
+            {
+                editor.Bind(Rows(("A", 1, 1), ("B", 2, 1), ("C", 3, 1), ("D", 4, 1)));
+                HalfTyped(editor, 1, "9");
+                editor.Bind(Rows(("A", 1, 1), (null, 2, 1), ("C", 3, 1), ("D", 4, 1)));
+                Assert.Same(editor.Rows[1].Cells["Length"], editor.CurrentCell);
+                Assert.True(editor.IsCurrentCellInEditMode);
+                Assert.Equal("9", editor.EditingControl.Text);
+            });
+        }
+
+        [Theory]
+        [InlineData(1, 1)]
+        [InlineData(3, 2)]
+        public void A_row_that_left_the_table_gives_the_cursor_to_the_nearest_one(int left, int goes)
+        {
+            With(Piles, editor =>
+            {
+                var edits = 0;
+                editor.CellEdited += (s, e) => edits++;
+                var rows = new List<(string, double, double)> { ("A", 1, 1), ("B", 2, 1), ("C", 3, 1), ("D", 4, 1) };
+                editor.Bind(Rows(rows.ToArray()));
+                HalfTyped(editor, left, "9");
+                rows.RemoveAt(left);
+                editor.Bind(Rows(rows.ToArray()));
+                Assert.Same(editor.Rows[goes].Cells["Length"], editor.CurrentCell);
+                Assert.False(editor.IsCurrentCellInEditMode);
+                Assert.Equal(N(1), editor.Rows[goes].Cells["Length"].Value);
+                Assert.Equal(0, edits);
+            });
+        }
+
+        [Fact]
+        public void A_wait_stays_with_its_own_row_when_a_row_without_a_key_moves()
+        {
+            With(Piles, editor =>
+            {
+                editor.Bind(Rows(("A", 1, 1), (null, 2, 1), (null, 3, 1), ("D", 4, 1)));
+                DataGridViewCell cell = editor.Rows[1].Cells["Length"];
+                editor.CurrentCell = cell;
+                editor.SetPending((TableEditorRow)editor.Rows[1].Tag, "Length", true);
+                editor.Bind(Rows(("A", 1, 1), ("N", 8, 1), (null, 2, 1), (null, 3, 1), ("D", 4, 1)));
+                Assert.Equal(new[] { 2 }, Enumerable.Range(0, 5).Where(r => editor.Rows[r].Cells["Length"].ToolTipText == "Waiting for Excel"));
+                Assert.Same(editor.Rows[2].Cells["Length"], editor.CurrentCell);
+            });
+        }
+
         [Fact]
         public void Loading_covers_the_grid_until_the_read_comes()
         {

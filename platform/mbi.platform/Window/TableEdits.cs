@@ -444,7 +444,7 @@ namespace mbi.platform.window
             // Excel delete before the next fill cannot leave it there (#1346 gate, architecture SHOULD-1).
             _placed.RemoveAll(placed => placed.Row == row);
             // Written in an earlier run of a batch that then waited, the row may be in a read bound since, which made it the
-            // table's where Excel held it (TableEditor's MatchRead): it is not ended again, and what was typed into it since
+            // table's where Excel held it (TableRows.Match): it is not ended again, and what was typed into it since
             // went to Excel as its own edit.
             bool bound = !row.IsNew;
             // Excel holds the row under the key the values it was sent make, not one typed since; a row the user
