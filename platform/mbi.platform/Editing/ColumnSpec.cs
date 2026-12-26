@@ -86,10 +86,11 @@ namespace mbi.platform.editing
         /// <param name="longText">Whether the values are sentences or lines (<see cref="LongText"/>); only a text column's may be.</param>
         /// <param name="lines">Whether a value holds one item to a line (<see cref="Lines"/>); only a long text may.</param>
         /// <param name="nonNumericWarning">For an optional number with a defined fallback, explain what a non-number does.</param>
+        /// <param name="warnOnInvalidChoice">Whether the module can replace an invalid optional choice and explain the fallback.</param>
         public ColumnSpec(string header, ColumnType type, bool required, string unit = null, IReadOnlyList<string> choices = null,
                           string numberFormat = null, Func<CellValue, ValueProblem> check = null, double? width = null,
                           ColumnSide side = ColumnSide.ByKind, bool keepsTyped = false,
-                          bool longText = false, bool lines = false, string nonNumericWarning = null)
+                          bool longText = false, bool lines = false, string nonNumericWarning = null, bool warnOnInvalidChoice = false)
         {
             if (string.IsNullOrWhiteSpace(header)) throw new ArgumentException("A header is required.", nameof(header));
             if (!Enum.IsDefined(typeof(ColumnType), type)) throw new ArgumentOutOfRangeException(nameof(type));
@@ -97,6 +98,9 @@ namespace mbi.platform.editing
             if (nonNumericWarning != null && (type != ColumnType.Number || required || string.IsNullOrWhiteSpace(nonNumericWarning)))
                 throw new ArgumentException("Only an optional number can specify a non-numeric warning.", nameof(nonNumericWarning));
             NonNumericWarning = nonNumericWarning;
+            if (warnOnInvalidChoice && (type != ColumnType.Choice || required))
+                throw new ArgumentException("Only an optional choice can declare a fallback.", nameof(warnOnInvalidChoice));
+            WarnOnInvalidChoice = warnOnInvalidChoice;
 
             // Spelled as what is accepted: a NaN fails both comparisons, so "below 1 or above 255" would let it through.
             if (width.HasValue && !(width.Value >= 1 && width.Value <= 255))
@@ -147,6 +151,9 @@ namespace mbi.platform.editing
 
         /// <summary>Optional explanation of the fallback used for a non-numeric entry.</summary>
         public string NonNumericWarning { get; }
+
+        /// <summary>Whether an invalid choice, including an Excel error, has a fallback supplied by the module.</summary>
+        public bool WarnOnInvalidChoice { get; }
 
         /// <summary>Whether every row must have a value.</summary>
         public bool Required { get; }
