@@ -55,7 +55,6 @@ function distance(shape: Shape, point: DOMPoint, px: number, width: number, fill
 function entityAt(svg: SVGSVGElement, point: DOMPoint): string {
   let highest = -Infinity, nearest = Infinity, entity = '';
   for (const shape of shapes(svg)) {
-    if (shape.parentElement?.style.display === 'none') continue;
     const style = getComputedStyle(shape);
     const width = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
     const filled = style.fill !== 'none';
@@ -98,7 +97,7 @@ function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVG
   }
   for (const shape of selected) {
     if (shape.getAttribute('fill') === 'var(--drawing-paper)') continue;
-    if (layer === 'halo' && shape instanceof SVGTextElement) continue;
+    if (layer === 'halo' && shape instanceof SVGTextElement && !shape.parentElement!.dataset.short) continue;
     const copy = shape.cloneNode(true) as Shape;
     copy.removeAttribute('data-entity');
     const style = getComputedStyle(shape);
