@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { post } from '../host';
 import type { Limits } from './messages';
@@ -65,7 +65,11 @@ export function Edge({ edge, name, width, limits, grows }: Props) {
     ask('done', last.asked);
   }
 
-  return <div className="edge" hidden={limits === null} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={name}
+  // The browser tells a focused handle nothing when it is hidden, and the key's release goes to nobody.
+  const still = limits === null;
+  useLayoutEffect(() => { if (still) letGo(); }, [still]);
+
+  return <div className="edge" hidden={still} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={name}
     aria-valuemin={limits?.least} aria-valuemax={limits?.most} aria-valuenow={width}
     onPointerDown={press} onPointerMove={move} onLostPointerCapture={release} onDoubleClick={() => post('drag', { edge, state: 'restored' })}
     onKeyDown={key} onKeyUp={(event) => letGo(event.key)} onBlur={() => letGo()} />;

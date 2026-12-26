@@ -226,6 +226,61 @@ test('Tab goes the way the regions stand', async () => {
   }
 });
 
+test('Tab reaches a sidebar over the page first', async () => {
+  const { page, say, button } = await openRegions(600, 400);
+  for (const name of ['side', 'page', 'pane']) button(name);
+  for (const [left, order] of [[false, ['in-side', 'in-page', 'in-pane']], [true, ['in-side', 'in-pane', 'in-page']]]) {
+    say({ over: true, edge: null }, { width: 280, left, edge: null });
+    page.document.activeElement.blur();
+    page.document.getElementById('in-side').focus();
+    const seen = ['in-side'];
+    for (let at = 0; at < 2; at++) {
+      await press('Tab');
+      seen.push(page.document.activeElement.id);
+    }
+    equal([left, seen], [left, order]);
+  }
+});
+
+test('A key move ends when its handle goes', async () => {
+  const { page, say, drags, edge } = await openRegions();
+  const key = { key: 'ArrowRight', windowsVirtualKeyCode: 39 };
+  for (const end of [() => say({ edge: null }), () => edge('sidebar').blur()]) {
+    say();
+    page.sent.length = 0;
+    edge('sidebar').focus();
+    await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
+    end();
+    equal(drags(), [['sidebar', 'moving', 336], ['sidebar', 'done', 336]]);
+    await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+    equal(drags().length, 2);
+  }
+});
+
+test('The page stays the same behind an expanded pane', async () => {
+  const { page, get, say } = await openRegions();
+  page.say({ t: 'words', v: 1, text: 'Words' });
+  say();
+  const words = get('#words');
+  const line = (side) => page.getComputedStyle(get('.pane'))[side];
+  equal([line('borderLeftWidth'), line('borderRightWidth')], ['1px', '0px']);
+  say({}, { left: true });
+  equal([line('borderLeftWidth'), line('borderRightWidth')], ['0px', '1px']);
+  say({}, { width: 780, expanded: true, edge: null });
+  equal([line('borderLeftWidth'), line('borderRightWidth')], ['0px', '0px']);
+  say();
+  equal([get('#words') === words, words.textContent], [true, 'Words']);
+});
+
+test('What is wide in the page pushes no region', async () => {
+  const { page, get, seen, say } = await openRegions();
+  const wide = page.document.createElement('div');
+  wide.style.width = '3000px';
+  get('.page').append(wide);
+  say();
+  equal(seen(), [[0, 320], [320, 448], [768, 332]]);
+});
+
 test('The sidebar has the colours it is sent', async () => {
   const { page, get, say, edge } = await openRegions();
   page.say({ t: 'theme', v: 1, id: 'one', dark: false, contrast: false, values: { '--window-side': 'rgb(1, 1, 1)', '--color-background': 'rgb(2, 2, 2)',
