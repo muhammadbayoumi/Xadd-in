@@ -4,9 +4,13 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.pages;
 using Platform.Tests.Editing;
+using mbi.samples;
 using Xunit;
 
 namespace Window.Pages.Tests
@@ -64,6 +68,21 @@ namespace Window.Pages.Tests
             public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _inner.DeleteRows(schema, rows);
         }
 
+        /// <summary>The project's findings, as a test sets them.</summary>
+        private sealed class Findings : IFindingsView
+        {
+            public FindingSet Current { get; private set; } = FindingSet.Empty;
+            public event EventHandler<FindingsChanged> Changed;
+
+            public void Say(params Finding[] findings)
+            {
+                Current = new FindingSet(findings, 0, null);
+                Changed?.Invoke(this, null);
+            }
+        }
+
+        private static Finding Wrong(string words, params EntityRef[] at) => new Finding("test", Severity.Error, words, null, null, at, null, null);
+
         /// <summary>A window with one open table, and all it was told, in order.</summary>
         private sealed class Desk
         {
@@ -72,6 +91,8 @@ namespace Window.Pages.Tests
             public readonly EditService Edits;
             public readonly EditNumbers Numbers = new EditNumbers();
             public readonly TableSession Session;
+            public readonly Findings Found = new Findings();
+            public readonly TablePart Part;
             public readonly List<TableAnswer> Told = new List<TableAnswer>();
 
             public Desk(Func<TablePart, TablePart> more = null, params CellValue[][] rows)
@@ -85,7 +106,8 @@ namespace Window.Pages.Tests
                 TablePart part = new TablePart(Schema)
                     .WithDerived(new[] { new DerivedColumn(Double, Length, Doubled, "0.##", description: "Twice the length.", numeric: true) })
                     .WithFallbacks(new[] { new BlankFallback(Cover, row => N(75), "The usual cover.") });
-                Session = new TableSession(Edits, more == null ? part : more(part), Numbers, English);
+                Part = more == null ? part : more(part);
+                Session = new TableSession(Edits, Part, Numbers, English, Found);
                 Session.Answered += (sender, answer) => Told.Add(answer);
             }
 
@@ -93,6 +115,11 @@ namespace Window.Pages.Tests
                 rows.Select(row => row[Length].Kind == CellKind.Number ? N(row[Length].Number * 2) : CellValue.Empty).ToList();
 
             public int Writes => Store.Inner.Calls;
+
+            public string[] Clear(int number, params (int, string)[] cells) => During(() => Session.Clear(number, cells));
+
+            /// <summary>The whole table, as a page that starts anew gets it.</summary>
+            public string Open => Session.Open == null ? "none" : Session.Open.Row + "." + Session.Open.Header + "=" + Session.Open.Text;
 
             /// <summary>Types, and gives what the window was told meanwhile.</summary>
             public string[] Type(int number, int row, string header, string text) => During(() => Session.Type(number, row, header, text));
@@ -111,12 +138,14 @@ namespace Window.Pages.Tests
 
         private static string Said(ShownCell cell) =>
             cell.Row + "." + cell.Header + "=" + cell.Text + (cell.Opens == cell.Text ? "" : "<" + cell.Opens + ">") +
-            (cell.State == CellState.Written ? "" : " " + cell.State) + (cell.Reason == null ? "" : " [" + cell.Reason + "] beside " + cell.Held);
+            (cell.State == CellState.Written ? "" : " " + cell.State) + (cell.Reason == null ? "" : " [" + cell.Reason + "]" + (cell.Held == null ? "" : " beside " + cell.Held)) + (cell.Mark == null ? "" : " !" + cell.Mark.Text);
 
         // "4 Waiting: 1.Length=12.0<12> Waiting; 1.Double=24", with the rows' ids where they changed.
         private static string Said(TableAnswer answer) =>
             (answer.Number.HasValue ? answer.Number + " " + answer.Became : "read") + (answer.Reason == null ? "" : " [" + answer.Reason + "]") + ": " +
-            string.Join("; ", answer.Cells.Select(Said)) + (answer.Order == null ? "" : " rows " + string.Join(",", answer.Order));
+            string.Join("; ", answer.Cells.Select(Said)) + (answer.Order == null ? "" : " rows " + string.Join(",", answer.Order)) +
+            string.Concat(answer.RowMarks.Select(mark => " row " + mark.Key + " !" + mark.Value?.Text)) + string.Concat(answer.HeaderMarks.Select(mark => " column " + mark.Key + " !" + mark.Value?.Text)) +
+            (answer.Problems == null ? "" : " table: " + string.Join("; ", answer.Problems.Select(problem => problem.Key + " " + problem.Message)));
 
         private const string NotNumber = "'Length' needs a number, not the text '12,5'.";
         private const string Gone = "This row was deleted, so the value was not saved.", Worked = "This column is worked out, so nothing can be typed in it.";
@@ -617,7 +646,9 @@ namespace Window.Pages.Tests
         {
             var desk = new Desk(null, Line("P1", 11), Line("P1", 12), Line("P1", 13));
 
-            Assert.Equal(new[] { "1 Written: 2.Pile=P9" }, desk.Type(1, 2, Pile, "P9"));
+            // The two that still share it are marked, and this one no more.
+            Assert.StartsWith("1 Written: 2.Pile=P9 row 1 !Error: ", Assert.Single(desk.Type(1, 2, Pile, "P9")));
+            Assert.Equal(new[] { 1, 3 }, desk.Session.RowMarks.Keys.OrderBy(row => row));
 
             Assert.Equal("1:P1/11.0/75 2:P9/12.0/75 3:P1/13.0/75", Table(desk));
         }
@@ -719,7 +750,7 @@ namespace Window.Pages.Tests
         public void A_number_kept_as_text_becomes_a_number_by_typing_it()
         {
             var desk = new Desk(null, new[] { T("P1"), T("16"), CellValue.Empty });
-            Assert.Equal("1.Length=16", desk.Cell(1, Length));
+            Assert.Equal("1.Length=16 !Error: 'Length' needs a number, not the text '16'.", desk.Cell(1, Length));
 
             Assert.Equal(new[] { "1 Written: 1.Length=16.0<16>; 1.Double=32" }, desk.Type(1, 1, Length, "16"));
             Assert.Equal((1, N(16)), (desk.Writes, desk.Held(Length)));
@@ -830,6 +861,344 @@ namespace Window.Pages.Tests
             desk.Edits.Reload();
 
             Assert.Equal(new[] { "1,2 1 1.Length=20.0<20>", "1,2 1 1.Length=3.0<3>" }, read);
+        }
+
+        // ---- Clear ----
+
+        [Fact]
+        public void Selected_cells_are_emptied_in_one_step()
+        {
+            var desk = new Desk();
+
+            Assert.Equal(new[] { "1 Written: 1.Length=; 2.Length=; 1.Double=; 2.Double=" }, desk.Clear(1, (1, Length), (2, Length), (2, Cover), (1, Double), (9, Length)));
+            Assert.Equal((1, "Clear"), (desk.Writes, desk.Edits.UndoDescription));
+            Assert.True(desk.Held(Length).IsBlank && desk.Held(Length, 1).IsBlank);
+
+            // One alone is named as a typed one is.
+            desk.Type(2, 2, Cover, "60");
+            desk.Clear(3, (2, Cover), (2, "cover "));
+            Assert.Equal("Edit Cover", desk.Edits.UndoDescription);
+            // None left to empty: answered, and nothing is written.
+            int writes = desk.Writes;
+            Assert.Equal(new[] { "4 Written: " }, desk.Clear(4, (2, Cover), (1, Double), (9, Length)));
+            Assert.Equal((writes, 4), (desk.Writes, desk.Numbers.Highest));
+            Assert.Throws<ArgumentOutOfRangeException>(() => desk.Session.Clear(4, new[] { (1, Length) }));
+            Assert.Throws<ArgumentException>(() => desk.Session.Clear(5, new[] { (1, "Width") }));
+            Assert.Equal(4, desk.Numbers.Highest);
+        }
+
+        [Fact]
+        public void A_refused_clear_leaves_every_cell_and_says_why_on_the_one_that_refused_it()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Cover, "60");
+            desk.Type(2, 1, Length, "x");
+            int writes = desk.Writes;
+
+            Assert.Equal(new[] { "3 Refused ['Pile' is empty, so the row has no key.]: 1.Pile=P1 Refused ['Pile' is empty, so the row has no key.]; 1.Length=x Refused ['Length' needs a number, not the text 'x'.] beside 11; 1.Cover=60" },
+                         desk.Clear(3, (1, Pile), (1, Length), (1, Cover)));
+            Assert.Equal((writes, N(11), "1.Double=22"), (desk.Writes, desk.Held(Length), desk.Cell(1, Double)));
+
+            // The reason goes with the next edit of the cell.
+            Assert.Equal(new[] { "4 Written: 1.Pile=P1" }, desk.Type(4, 1, Pile, "P1"));
+        }
+
+        [Fact]
+        public void A_refused_text_goes_with_a_clear_and_the_value_under_it_too()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Cover, "x");
+            Assert.Equal(new[] { "2 Written: 1.Cover=75<>" }, desk.Clear(2, (1, Cover)));
+            Assert.Equal(0, desk.Writes);
+
+            desk.Type(3, 1, Length, "x");
+            Assert.Equal(new[] { "4 Written: 1.Length=; 1.Double=" }, desk.Clear(4, (1, Length)));
+            Assert.True(desk.Held(Length).IsBlank);
+        }
+
+        [Fact]
+        public void A_clear_that_waits_ends_for_all_its_cells_and_a_newer_text_keeps_its_own()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            Assert.Equal(new[] { "1 Waiting: 1.Length= Waiting; 2.Length= Waiting; 1.Double=; 2.Double=" }, desk.Clear(1, (1, Length), (2, Length)));
+            // Blank already, and not written: it waits with the first.
+            Assert.Equal(new[] { "2 Waiting: " }, desk.Clear(2, (1, Length)));
+            desk.Type(3, 2, Length, "20");
+
+            desk.Edits.RetryPending();
+            Assert.Equal(new[] { 1, 2, 3 }, desk.Told.Where(answer => answer.Became == CellState.Written).Select(answer => answer.Number.Value));
+            Assert.True(desk.Held(Length).IsBlank);
+            Assert.Equal((N(20), "2.Length=20.0<20>"), (desk.Held(Length, 1), desk.Cell(2, Length)));
+        }
+
+        [Fact]
+        public void A_clear_refused_late_gives_every_value_back()
+        {
+            var desk = new Desk();
+            desk.Type(1, 2, Length, "x");
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Clear(2, (1, Length), (2, Length));
+            Assert.Equal("2.Length= Waiting", desk.Cell(2, Length));
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Edits.RetryPending();
+
+            Assert.Equal(CellState.Refused, desk.Told.Last(answer => answer.Number == 2).Became);
+            Assert.StartsWith("1.Length=11.0<11> Refused [", desk.Cell(1, Length));
+            Assert.StartsWith("2.Length=x Refused [", desk.Cell(2, Length));
+            Assert.Equal((N(11), N(12)), (desk.Held(Length), desk.Held(Length, 1)));
+        }
+
+        [Fact]
+        public void A_store_that_throws_on_a_clear_leaves_every_value()
+        {
+            var desk = new Desk();
+            desk.Store.ThrowNext = true;
+            Assert.ThrowsAny<Exception>(() => desk.Session.Clear(1, new[] { (1, Length), (2, Length) }));
+            Assert.Equal("1 Refused [The change could not be saved.]: 1.Length=11.0<11> Refused [The change could not be saved.]; 2.Length=12.0<12> Refused [The change could not be saved.]", Said(Assert.Single(desk.Told)));
+        }
+
+        [Fact]
+        public void A_clear_refused_late_takes_nothing_from_a_newer_text()
+        {
+            var desk = new Desk();
+            desk.Type(1, 2, Length, "x");
+            desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            desk.Clear(2, (1, Length), (2, Length));
+            desk.Type(3, 2, Length, "50");
+            desk.Store.Inner.FailNext(WriteOutcome.Conflict);
+            desk.Edits.RetryPending();
+
+            Assert.StartsWith("1.Length=11.0<11> Refused [", desk.Cell(1, Length));
+            Assert.DoesNotContain("=x", desk.Cell(2, Length));
+        }
+
+        [Fact]
+        public void A_column_the_page_fills_is_not_cleared()
+        {
+            var desk = new Desk(part => part.WithNewRow(read => null, Cover), new[] { T("P1"), N(11), N(60) });
+            Assert.Equal(new[] { "1 Written: " }, desk.Clear(1, (1, Cover)));
+            Assert.Equal((0, N(60)), (desk.Writes, desk.Held(Cover)));
+        }
+
+        // ---- The open cell ----
+
+        [Fact]
+        public void The_open_cell_is_kept_until_it_is_typed_left_or_gone()
+        {
+            var desk = new Desk();
+            Assert.Empty(desk.During(() => desk.Session.Draft(1, " length", "4")));
+            desk.Type(1, 2, Length, "20");
+            desk.Store.Inner.SetCell(Piles, 2, Length, N(30));
+            desk.Edits.Reload();
+            desk.Session.Take(desk.Part);
+            Assert.Equal(("1.Length=4", 1, "1.Length=30.0<30>"), (desk.Open, desk.Session.HighestEdit, desk.Cell(1, Length)));
+
+            desk.Type(2, 1, Length, "42");
+            Assert.Equal("none", desk.Open);
+
+            desk.Session.Draft(1, Cover, "6");
+            desk.Clear(3, (1, Cover));
+            Assert.Equal("none", desk.Open);
+            desk.Session.Draft(1, Cover, "6");
+            desk.Session.CloseDraft();
+            Assert.Equal("none", desk.Open);
+
+            desk.Session.Draft(9, Cover, "6");
+            Assert.Equal("none", desk.Open);
+            desk.Session.Draft(1, Double, "6");
+            Assert.Equal("none", desk.Open);
+            Assert.Throws<ArgumentException>(() => desk.Session.Draft(1, "Width", "6"));
+
+            desk.Session.Draft(1, Cover, "6");
+            desk.Store.Inner.DeleteRows(Schema, new[] { new RowRef("P1", 2) });
+            desk.Edits.Reload();
+            Assert.Equal("none", desk.Open);
+        }
+
+        // ---- A new part ----
+
+        [Fact]
+        public void A_new_part_keeps_what_was_typed_waits_and_is_open()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Length, "x");
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(2, 2, Length, "20");
+            desk.Session.Draft(2, Cover, "6");
+
+            // The covers offered now, and another usual one.
+            TablePart next = desk.Part.WithLists(new PickList(Cover, new[] { "50" }, text => text + " is no cover.")).WithFallbacks(new[] { new BlankFallback(Cover, row => N(80), "The new one.") });
+            Assert.Equal(new[] { "read: 1.Cover=80<>; 2.Cover=80<>" }, desk.During(() => desk.Session.Take(next)));
+
+            Assert.Same(next, desk.Session.Part);
+            Assert.Equal(("1.Length=x Refused ['Length' needs a number, not the text 'x'.] beside 11", "2.Length=20.0<20> Waiting", "2.Cover=6"), (desk.Cell(1, Length), desk.Cell(2, Length), desk.Open));
+            Assert.Empty(desk.During(() => desk.Session.Take(next)));
+            Assert.Throws<ArgumentException>(() => desk.Session.Take(new TablePart(CapsSchema)));
+        }
+
+        [Fact]
+        public void A_new_part_can_have_other_columns_and_words()
+        {
+            var desk = new Desk();
+            TablePart next = new TablePart(Schema).WithRefusalWords((ticket, table) => "Not that.");
+            Assert.Equal(new[] { "read: 1.Pile=P1; 1.Length=11.0<11>; 1.Cover=; 2.Pile=P2; 2.Length=12.0<12>; 2.Cover=" }, desk.During(() => desk.Session.Take(next)));
+            Assert.Equal(new[] { Pile, Length, Cover }, desk.Session.Headers);
+            Assert.Equal(new[] { "1 Refused [Not that.]: 1.Length=x Refused [Not that.] beside 11" }, desk.Type(1, 1, Length, "x"));
+        }
+
+        [Fact]
+        public void A_half_typed_length_outlives_a_size_that_was_renamed()
+        {
+            using (SampleProject project = DuctX.Sample(new Never()))
+            {
+                var pages = ((IPagedProduct)new DuctX()).CreatePages(project, project.Open);
+                TablePart Ducts() => ((TablesBody)pages.Body(DuctX.DuctsPage)).Tables[0];
+                var session = new TableSession(project.Edits, Ducts(), new EditNumbers(), English, project.Findings);
+                session.Type(1, 2, "Size", "B");
+                session.Draft(1, "Length", "42");
+
+                project.Edits.Submit(new EditBatch("Edit Size").Set(DuctX.Sizes.TableId, new RowRef("B", project.Edits.Current.Tables[DuctX.Sizes.TableId].Rows[1].SheetRow), "Size", T("C")));
+                session.Take(Ducts());
+
+                Assert.Equal((1, "Length", "42"), (session.Open.Row, session.Open.Header, session.Open.Text));
+                Assert.Equal("Warning: B is not a size in Duct sizes.", session.CellsOf(2).Single(cell => cell.Header == "Size").Mark.Text);
+                Assert.Null(session.CellsOf(1).Single(cell => cell.Header == "Size").Mark);
+            }
+        }
+
+        private sealed class Never : IValidationScheduler
+        {
+            public IDisposable After(TimeSpan delay, Action action) => new Nothing();
+
+            public System.Threading.Tasks.Task<T> Background<T>(Func<System.Threading.Tasks.Task<T>> work) => new System.Threading.Tasks.TaskCompletionSource<T>().Task;
+
+            private sealed class Nothing : IDisposable
+            {
+                public void Dispose() { }
+            }
+        }
+
+        // ---- Marks ----
+
+        [Fact]
+        public void A_finding_is_told_when_it_comes_and_when_it_goes_beside_a_refusal()
+        {
+            var desk = new Desk();
+            desk.Type(1, 1, Length, "x");
+            const string refused = "1.Length=x Refused ['Length' needs a number, not the text 'x'.] beside 11";
+
+            Assert.Equal(new[] { "read: " + refused + " !Error: Short.; 2.Cover=75<> !Error: Thin. row 2 !Error: No toe. column Length !Error: Odd." },
+                         desk.During(() => desk.Found.Say(Wrong("Short.", TableEntities.Cell(Piles, "P1", Length)), Wrong("Thin.", TableEntities.Cell(Piles, "P2", Cover)),
+                                                          Wrong("No toe.", TableEntities.Row(Piles, "P2")), Wrong("Odd.", TableEntities.Column(Piles, Length)))));
+            Assert.Equal(("Error: No toe.", "Error: Odd."), (desk.Session.RowMarks[2].Text, desk.Session.HeaderMarks[Length].Text));
+            Assert.Empty(desk.During(() => desk.Found.Say(desk.Found.Current.Findings.ToArray())));
+
+            Assert.Equal(new[] { "read: " + refused + "; 2.Cover=75<> row 2 ! column Length !" }, desk.During(() => desk.Found.Say()));
+            Assert.Empty(desk.Session.RowMarks);
+            desk.Session.Dispose();
+            Assert.Empty(desk.During(() => desk.Found.Say(Wrong("Short.", TableEntities.Cell(Piles, "P1", Length)))));
+        }
+
+        [Fact]
+        public void A_value_off_its_list_is_marked_and_a_refused_text_is_no_value()
+        {
+            var desk = new Desk(part => part.WithLists(new PickList(Cover, new[] { "50", "60" }, text => text + " is no cover.")));
+            Assert.Equal(new[] { "1 Written: 1.Cover=55 !Warning: 55 is no cover." }, desk.Type(1, 1, Cover, "55"));
+            Assert.Equal(new[] { "2 Refused ['Cover' needs a number, not the text 'x'.]: 1.Cover=x Refused ['Cover' needs a number, not the text 'x'.] beside 55" }, desk.Type(2, 1, Cover, "x"));
+            Assert.Equal(new[] { "3 Written: 1.Cover=60" }, desk.Type(3, 1, Cover, "60"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_read_s_problem_is_on_its_cell_unless_the_findings_say_it(bool inFindings)
+        {
+            var desk = new Desk(part => inFindings ? part.WithFaultsInFindings() : part, new[] { T("P1"), T("x"), CellValue.Empty });
+            Assert.Equal("1.Length=x" + (inFindings ? "" : " !Error: 'Length' needs a number, not the text 'x'."), desk.Cell(1, Length));
+
+            // A table that follows no findings says them itself.
+            var alone = new TableSession(desk.Edits, desk.Part, desk.Numbers, English);
+            Assert.NotNull(alone.CellsOf(1).Single(cell => cell.Header == Length).Mark);
+        }
+
+        [Fact]
+        public void A_problem_of_a_column_is_on_its_header_and_one_of_a_hidden_row_in_the_table_s_list()
+        {
+            bool all = false;
+            var desk = new Desk(part => part.Showing(row => all || !row[Pile].Equals(T("P2"))), new[] { T("P1"), N(11), CellValue.Empty }, new[] { T("P2"), T("x"), CellValue.Empty });
+            const string words = "'Length' needs a number, not the text 'x'.";
+            TableProblem hidden = Assert.Single(desk.Session.Problems);
+            Assert.Equal(("P2", Length, words), (hidden.Key, hidden.Header, hidden.Message));
+            Assert.All(desk.Session.CellsOf(1), cell => Assert.Null(cell.Mark));
+
+            all = true;
+            Assert.Equal(new[] { "read: 2.Pile=P2; 2.Length=x !Error: " + words + "; 2.Double=; 2.Cover=75<> rows 1,2 table: " }, desk.During(() => desk.Session.Take(desk.Part)));
+
+            desk.Store.Inner.Remove(Piles);
+            desk.Store.Inner.Add(Piles, "Piles", 1, new[] { Pile, Cover }, new[] { new[] { T("P1"), CellValue.Empty } });
+            desk.Edits.Reload();
+            Assert.StartsWith("Warning: ", desk.Session.HeaderMarks[Length].Text);
+            Assert.Empty(desk.Session.Problems);
+        }
+
+        [Fact]
+        public void Findings_that_come_with_an_edit_go_with_its_answer()
+        {
+            var desk = new Desk();
+            desk.Edits.ModelChanged += (sender, change) => desk.Found.Say(Wrong("Long.", TableEntities.Cell(Piles, "P1", Length)));
+            Assert.Equal(new[] { "1 Written: 1.Length=20.0<20> !Error: Long.; 1.Double=40" }, desk.Type(1, 1, Length, "20"));
+        }
+
+        [Fact]
+        public void A_table_that_is_gone_has_no_problems()
+        {
+            var desk = new Desk(null, new[] { T("P1"), T("x"), CellValue.Empty });
+            desk.Store.Inner.Remove(Piles);
+            Assert.Equal(new[] { "read:  rows " }, desk.During(desk.Edits.Reload));
+            Assert.Empty(desk.Session.Problems);
+        }
+
+        // ---- Rows that are not shown ----
+
+        [Fact]
+        public void A_row_the_part_hides_keeps_its_id_its_wait_and_its_refused_text()
+        {
+            bool all = true;
+            var desk = new Desk(part => part.Showing(row => all || !row[Pile].Equals(T("P1"))));
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "20");
+            desk.Type(2, 1, Cover, "x");
+            desk.Session.Draft(1, Cover, "6");
+
+            all = false;
+            Assert.Equal(new[] { "read:  rows 2" }, desk.During(() => desk.Session.Take(desk.Part)));
+            Assert.Equal(("none", 0), (desk.Open, desk.Session.CellsOf(1).Count));
+            all = true;
+            desk.Session.Take(desk.Part);
+            Assert.Equal(new[] { 1, 2 }, desk.Session.Rows);
+            Assert.Equal(("1.Length=20.0<20> Waiting", "1.Cover=6"), (desk.Cell(1, Length), desk.Open));
+            Assert.StartsWith("1.Cover=x Refused [", desk.Cell(1, Cover));
+
+            // It ends as another does while it is hidden, and is told of no cell.
+            all = false;
+            desk.Session.Take(desk.Part);
+            Assert.Contains("1 Written: ", desk.During(() => desk.Edits.RetryPending()));
+            Assert.Equal(N(20), desk.Held(Length));
+        }
+
+        [Fact]
+        public void A_value_that_waits_moves_no_row_out_of_the_table_and_worked_out_columns_see_the_shown_rows()
+        {
+            int seen = 0;
+            var desk = new Desk(part => part.Showing(row => row[Length].Kind == CellKind.Number && row[Length].Number < 12)
+                .WithDerived(new[] { new DerivedColumn(Double, Length, rows => { seen = rows.Count; return rows.Select(row => CellValue.Empty).ToList(); }) }));
+            Assert.Equal((1, 1), (Assert.Single(desk.Session.Rows), seen));
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+
+            Assert.Equal(new[] { "1 Waiting: 1.Length=20.0<20> Waiting" }, desk.Type(1, 1, Length, "20"));
+            desk.Edits.RetryPending();
+            Assert.Empty(desk.Session.Rows);
         }
     }
 }

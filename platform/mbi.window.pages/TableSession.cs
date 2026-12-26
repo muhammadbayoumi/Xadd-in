@@ -566,7 +566,6 @@ namespace mbi.window.pages
                 _lines = new List<Line>();
                 _problems = new TableProblem[0];
                 _bodyRows = 0;
-                _open = null;
                 return;
             }
             Dictionary<TableEditorRow, Line> held = _lines.ToDictionary(line => line.Row);
@@ -594,7 +593,6 @@ namespace mbi.window.pages
             _lines = lines;
             _problems = table.Problems;
             _bodyRows = table.BodyRowCount;
-            if (_open != null && lines.All(line => line.Id != _open.Row)) _open = null;
         }
 
         /// <summary>
