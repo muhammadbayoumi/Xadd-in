@@ -322,6 +322,8 @@ namespace RebarX.Core.Tests
                 { "detail-top-under", 102 },
                 { "detail-top-whole", 101 },
                 { "detail-top-whole-under", 102 },
+                { "detail-top-no-length", 160 },
+                { "detail-bars-1-narrow", 145 },
                 { "detail-top-zones-longer", 40 },
                 { "detail-top-zones-short", 102 },
                 { "detail-turns-none", 160 },

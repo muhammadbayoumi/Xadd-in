@@ -327,7 +327,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// D-01, Warning: fewer main bars than the detailing reference asks for (data of every D rule: type; reference; clause;
-        /// value; limit). Here also from and to, the zone's. The rules and their limits are in <see cref="DetailingRules"/> (#1522).
+        /// value; limit). Here also from and to, the zone's, and small, true for a pile that may have a single centre bar. The rules and their limits are in <see cref="DetailingRules"/> (#1522).
         /// </summary>
         public const string DetailingBarCount = "D-01";
 

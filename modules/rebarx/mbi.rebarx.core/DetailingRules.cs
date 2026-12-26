@@ -8,7 +8,8 @@ namespace mbi.rebarx.core
     /// The limits a bored pile's cage is checked against, D-01 to D-08, and the clause each comes from (#1522). The one
     /// reference is ACI 318-25, the owner's «D ACI 318». Its wound bar is read as continuously wound ties, which
     /// §13.4.4.1.1(e) allows (the coordinator's ruling, #1522 -7986150341); a bar counted as a spiral (§25.7.3) has other
-    /// limits. The clause binds seismic design categories A and B; RebarX knows no category, so it checks every pile.
+    /// limits. The clause binds seismic design categories A and B, and where the pile takes uplift or enough bending
+    /// (§13.4.4.1); RebarX knows neither, so it checks every pile and the words give the condition.
     /// </summary>
     internal static class DetailingRules
     {
@@ -21,6 +22,7 @@ namespace mbi.rebarx.core
         internal const double SmallestTie = 10;             // mm
         internal const double SmallestTieRoundLarge = 13;   // mm, round main bars from LargeMainBar, or bundled ones
         internal const double LargeMainBar = 36;            // mm
+        internal const double CentreBarUpTo = 600;          // mm of pile: §13.4.4.1.2 lets a lightly loaded one have a single bar
         internal const double EndTurns = 1;
         internal const double LeastCover = 75;              // mm, concrete cast against the ground
         internal const double PitchFromSteel = 0.01;        // of the gross area: over it, the pitch has a limit
@@ -94,10 +96,12 @@ namespace mbi.rebarx.core
                           DetailingRules.TopLengthClause, end, top, IssueText.Pair("whole", shorter ? "true" : "false"));
 
             List<LongitudinalZoneRow> upper = main.Where(z => z.From < top - Tol).ToList();
+            if (upper.Count == 0) return;           // the levels give the pile no length, which P-05 names
             LongitudinalZoneRow few = upper.OrderBy(z => z.Count).First();
             if (few.Count < DetailingRules.FewestBars)
                 Detailing(PileRules.DetailingBarCount, type, Cells(Cell(few.Table, few.Row, PileTables.Count)),
-                          DetailingRules.FewestBarsClause, few.Count, DetailingRules.FewestBars, Between(few.From, few.To));
+                          DetailingRules.FewestBarsClause, few.Count, DetailingRules.FewestBars,
+                          Between(few.From, few.To).Append(IssueText.Pair("small", diameter <= DetailingRules.CentreBarUpTo + Tol ? "true" : "false")).ToArray());
             LongitudinalZoneRow thin = upper.OrderBy(z => DetailingRules.Steel(z, diameter)).First();
             double least = DetailingRules.Steel(thin, diameter);
             if (least < DetailingRules.LeastSteel - 1e-9)

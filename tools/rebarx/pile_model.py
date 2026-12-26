@@ -1783,9 +1783,11 @@ def detailing(s, t, bottom, shaft, zones):
         found("D-03", "13.4.4.1.1(c)", end, top, whole=truth(shorter))
     share = lambda z: z["count"] * z["bar"] ** 2 / D ** 2
     upper = [z for z in long if z["from"] < top - TOL]
+    if not upper:                       # the levels give the pile no length
+        return out
     few = min(upper, key=lambda z: z["count"])
     if few["count"] < 4:
-        found("D-01", "13.4.4.1.1(a) and 10.7.3.1(b)", few["count"], 4.0, **{"from": few["from"], "to": few["to"]})
+        found("D-01", "13.4.4.1.1(a) and 10.7.3.1(b)", few["count"], 4.0, small=truth(D <= 600.0 + TOL), **{"from": few["from"], "to": few["to"]})
     thin = min(upper, key=share)
     if share(thin) < 0.0025 - 1e-9:
         found("D-02", "13.4.4.1.1(b)", share(thin), 0.0025, **{"from": thin["from"], "to": thin["to"]})
@@ -3377,6 +3379,8 @@ def detailing_cases():
     yield pile("top-whole", "A pile of 2,500 less its cover of 75 is all there is.", cage=2425.0, levels=(2.5,))
     yield pile("top-whole-under", "D-03: 2,424 of it.", cage=2424.0, levels=(2.5,))
     yield pile("top-no-levels", "D-03: a pile with no toe does not shorten the limit.", cage=2425.0, levels=(2.5, None))
+    yield pile("top-no-length", "Cut-off and toe are one level: P-05 speaks, and no length is asked for.", levels=(0.0,))
+    yield pile("bars-1-narrow", "D-01: one bar in Ø600, which may stand alone under a light load.", diameter=600.0, count=1)
     yield pile("top-zones-longer", "V-06 and Z-01 name a cage typed 9 for 9,000; D-03 is silent.", cage=9.0, end=9000.0)
     yield pile("top-zones-short", "Z-01 names zones that stop short of a long cage; D-03 is silent.", end=4000.0)
     yield pile("below-top", "Three H16 from 4,500 down: below the top length nothing is asked.", below=(4500.0, 3, 16.0))

@@ -10,6 +10,9 @@ namespace mbi.rebarx.ui.results
     /// </summary>
     internal static class DetailingWords
     {
+        // §13.4.4.1: what the pile's own clause holds for. RebarX does not know the load.
+        private const string Where = " where the pile takes uplift or bending";
+
         /// <summary>The issue's title and line; false for a rule that is not one of these.</summary>
         internal static bool TryWord(Issue issue, IssueWords.Reader data, out string title, out string detail)
         {
@@ -22,44 +25,47 @@ namespace mbi.rebarx.ui.results
                 {
                     double count = data.Number("value");
                     title = type + " has " + Number(count) + (count == 1 ? " main bar" : " main bars") + ", under the least, " + Number(data.Number("limit")) + ".";
-                    detail = "They are made as typed. " + clause + " ask for this many." + Correct(PileTables.Longitudinal, PileTables.Count);
+                    detail = "They are made as typed. " + clause + " ask for this many" + Where + "."
+                             + (data.Text("small") == "true" ? " A lightly loaded pile this narrow may have a single centre bar (13.4.4.1.2)." : "")
+                             + Correct(PileTables.Longitudinal, PileTables.Count);
                     return true;
                 }
                 case PileRules.DetailingLeastSteel:
                     title = type + "'s main bars are " + Percent(data.Number("value"), data.Number("limit")) + " of the pile's area, under the least, "
                             + Percent(data.Number("limit"), 0) + ".";
-                    detail = "They are made as typed. " + clause + " asks for this much, unless the design shows that less is enough. Correct "
+                    detail = "They are made as typed. " + clause + " asks for this much" + Where + ", unless the design has a third more strength than it needs and little bending. Correct "
                              + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or "
                              + FindingWords.Cell(PileTables.Longitudinal, PileTables.Bar) + ".";
                     return true;
                 case PileRules.DetailingTopLength:
                     title = type + "'s main bars go down " + data.Mm("value") + " mm, short of " + data.Mm("limit") + " mm.";
                     detail = "They are made as typed. " + clause + (data.Text("whole") == "true"
-                                 ? " asks for them over the whole of a pile this short."
-                                 : " asks for them over the top 3 m or 3 pile diameters; RebarX takes the larger.")
+                                 ? " asks for them over the whole of a pile this short" + Where + "."
+                                 : " asks for them over the top 3 m or 3 pile diameters" + Where + "; RebarX takes the larger.")
                              + " Correct " + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + " and "
                              + FindingWords.Cell(PileTables.Longitudinal, RebarXTables.Length) + ".";
                     return true;
                 case PileRules.DetailingTieSize:
                     title = type + "'s spiral is " + (data.Number("value") == 8 ? "an " : "a ") + Number(data.Number("value")) + " mm bar, under the smallest, " + Number(data.Number("limit")) + " mm.";
                     detail = "It is made as typed. " + clause + " asks for this size"
-                             + (data.Text("large") == "true" ? " round main bars that are large or bundled." : ".") + Correct(PileTables.Spiral, PileTables.Bar);
+                             + (data.Text("large") == "true" ? " round main bars that are large or bundled. The pile's own clause, 13.4.4.1.1(e), asks for 10 mm." : Where + ".") + Correct(PileTables.Spiral, PileTables.Bar);
                     return true;
                 case PileRules.DetailingEndTurns:
                     title = type + "'s spiral has no extra turns at its ends.";
                     detail = "It is made so, as Settings says. " + clause + " asks for " + Number(data.Number("limit"))
-                             + " extra turn at each end." + Correct(PileTables.Settings, PileTables.SpiralEndTurns);
+                             + " extra turn at each end" + Where + "." + Correct(PileTables.Settings, PileTables.SpiralEndTurns);
                     return true;
                 case PileRules.DetailingTieLap:
                     title = type + "'s spiral lap is " + Whole(Math.Floor(data.Number("value") + 1e-6)) + " mm on " + Number(data.Number("bar"))
                             + " mm bars, under the least, " + Whole(Math.Ceiling(data.Number("limit") - 1e-6)) + " mm.";
-                    detail = "It is made as typed. " + clause + " ask for this lap with steel of " + Number(data.Number("steelMpa")) + " MPa and concrete of "
+                    detail = "It is made as typed. " + clause + " ask for this lap, where the ends are neither hooked nor welded, with steel of " + Number(data.Number("steelMpa")) + " MPa and concrete of "
                              + Number(data.Number("concreteMpa")) + " MPa. Correct " + FindingWords.Cell(PileTables.Settings, PileTables.LapSpiral)
                              + ", or leave it blank for RebarX to work out.";
                     return true;
                 case PileRules.DetailingCover:
                     title = type + "'s cover is " + Number(data.Number("value")) + " mm, under the least, " + Number(data.Number("limit")) + " mm.";
                     detail = "The cage is made to the cover typed. " + clause + " asks for this much where the concrete is cast against the ground."
+                             + (data.Number("value") >= 40 ? " Inside a permanent casing, a steel pipe or a stable rock socket, 40 mm is enough." : "")
                              + Correct(data.Text("own") == "true" ? PileTables.Types : PileTables.Settings, PileTables.Cover);
                     return true;
                 case PileRules.DetailingPitch:
