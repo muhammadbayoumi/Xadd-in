@@ -78,7 +78,10 @@ namespace mbi.platform.editing
         /// <summary>Raised after the tables changed, with what changed.</summary>
         public event EventHandler<ModelChange> ModelChanged;
 
-        /// <summary>Raised when a waiting batch ends, written or refused; not for one discarded or replaced.</summary>
+        /// <summary>
+        /// Raised when a waiting batch ends: written, refused, or left with nothing to write as newer ones replaced its cells
+        /// (<see cref="PartOutcome.Replaced"/>); not for one discarded.
+        /// </summary>
         public event EventHandler<EditTicket> PendingEnded;
 
         /// <summary>
@@ -534,6 +537,9 @@ namespace mbi.platform.editing
             {
                 // What it wrote before stays written, so that part is its step; an undo or redo that wrote nothing goes back.
                 _queue.Remove(emptied);
+                // It ends as any waiting batch does: nothing of it is left to write, and its ticket names each cell replaced, so
+                // that no cell is left waiting for it (#1443).
+                _notes.Ended.Add(Told(emptied, EditTicket.Written(emptied.Batch)));
                 Finish(emptied, emptied.PartlyWritten);
             }
         }

@@ -144,17 +144,32 @@ namespace Platform.Tests.Window
         // #968, the owner's choice ("Lighter red on hover"): over the menu's hover fill, Delete's words are at 4.5:1 or more
         // (WCAG 2.2, 1.4.3). Clay light, Supabase light and Supabase dark keep their StopText, which clears it there. Clay
         // dark's #EE8884 measures 4.47:1 on its fill, so it takes the literal #EF8C88, its hue lightened, at 4.62:1. A
-        // contrast theme takes WindowText, as its StopText does.
+        // contrast theme takes HighlightText, Windows' own words on Highlight, as every other item does (#2016).
         [Theory]
         [MemberData(nameof(Packs))]
         public void Delete_s_words_over_the_hover_are_the_lighter_red_at_4_5_to_1(string pack)
         {
             WindowTheme theme = Theme(pack);
             Color expected = pack == "clay.dark" ? Color.FromArgb(0xEF, 0x8C, 0x88)
-                : pack == "contrast" ? SystemColors.WindowText
+                : pack == "contrast" ? SystemColors.HighlightText
                 : theme.Page.StopText;
             Assert.Equal(expected, theme.Page.StopTextHover);
-            Assert.True(Ratio(theme.Page.StopTextHover, theme.Page.PopoverHover) >= 4.5, "Delete's words on the hover");
+            // The system colours here are those of a Windows with no contrast theme on, where this pair is not used.
+            if (pack != "contrast") Assert.True(Ratio(theme.Page.StopTextHover, theme.Page.PopoverHover) >= 4.5, "Delete's words on the hover");
+            else Assert.Equal((SystemColors.Highlight, theme.HoverForeground), (theme.Page.PopoverHover, theme.Page.StopTextHover));
+        }
+
+        // Windows 11's four contrast themes (C:\Windows\Resources\Ease of Access Themes): Hilight, HilightText, WindowText.
+        [Theory]
+        [InlineData("hc1", 0xA1BFDE, 0x212D3B, 0xFFFFFF)]
+        [InlineData("hc2", 0xD6B4FD, 0x2B2B2B, 0xFFFFFF)]
+        [InlineData("hcblack", 0x8EE3F0, 0x263B50, 0xFFFFFF)]
+        [InlineData("hcwhite", 0x903909, 0xFFF5E3, 0x3D3D3D)]
+        public void In_Windows_contrast_themes_HighlightText_reads_on_Highlight_and_WindowText_does_not(string name, int highlight, int highlightText, int windowText)
+        {
+            Color On(int rgb) => Color.FromArgb(255, Color.FromArgb(rgb));
+            Assert.True(Ratio(On(highlightText), On(highlight)) >= 4.5, name);
+            Assert.True(Ratio(On(windowText), On(highlight)) < 2, name);
         }
 
         [Fact]
