@@ -153,7 +153,7 @@ namespace mbi.platform.window
 
         private void OnEditsCommitted(object sender, EditsCommittedEventArgs e)
         {
-            var step = new TableStep(e.Inserted.Count == 0 && e.Edits.All(x => x.After.IsBlank) ? "Clear" : "Paste");
+            var step = new TableStep(e.Name);
             foreach (CellEditedEventArgs edit in e.Edits) Add(step, edit);
             foreach (TableEditorRow row in e.Inserted) Insert(step, row);
             _steps.Send(step);

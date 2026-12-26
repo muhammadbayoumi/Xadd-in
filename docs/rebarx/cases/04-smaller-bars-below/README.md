@@ -21,12 +21,14 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, with no finding. The sheet does not carry all of it: **ring 05 has no detail**. The elevation names «05, 06 · 6 H20 @2000», and only RING 06, A = 935, is drawn. Four of the six rings are 05, whose A = 925 is nowhere on the sheet.
+RebarX gives this schedule exactly, with no finding. In [before/](before/) ring 05 has no detail (#1744), and the lap where the bars change size is not named (#1583). Both are fixed.
+
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** each ring size is named on its own rings, «(05) · 4 H20 @2000» and «(06) · 2 H20 @2000, LAST 925», and the ring detail gives both with their A.
 
 | On the sheet | Issue |
 |---|---|
-| Ring 05 has no detail, so its A, lap and length are not on the sheet. **New, found by this case** | #1744 |
-| The 1,500 mm lap where the bars change size is drawn but not named | #1583 |
+| «(06) · 2 H20 @2000»: the 2,000 is the gap from the last 05, and the two 06 stand 925 apart. **New, found by this case** | #2276 |
+| Note 5 gives H20 a lap of 1,200, where the only lap is 1,500 | #2243 |
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 
