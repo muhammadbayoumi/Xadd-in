@@ -200,7 +200,7 @@ namespace mbi.window.pages
         }
 
         /// <summary>What the project holds in a refused cell, as the service read it after the refusal; the value before the edit when the row is gone.</summary>
-        private CellValue HeldValue(CellEdit cell)
+        public CellValue HeldValue(CellEdit cell)
         {
             TableSnapshot table;
             if (!_edits.Current.Tables.TryGetValue(_tableId, out table)) return cell.Before;

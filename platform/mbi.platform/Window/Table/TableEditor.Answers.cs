@@ -688,6 +688,9 @@ namespace mbi.platform.window
         /// <summary>The message after its severity's prefix, as the grid and its record say every finding (#1074).</summary>
         private string Prefixed(Severity severity, string message) => _words.Prefixed(severity, message);
 
+        /// <summary>Whether the table still has the row, shown or kept off the grid by the window's filter.</summary>
+        internal bool Has(TableEditorRow row) => _gridRowOf.ContainsKey(row) || _hidden.Contains(row);
+
         private DataGridViewRow GridRowOf(TableEditorRow row)
         {
             if (row == null) throw new ArgumentNullException(nameof(row));
