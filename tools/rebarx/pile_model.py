@@ -1229,7 +1229,7 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
         if changed:
             positions = next(turns)
             if layouts is not None:
-                layouts.setdefault(n, []).append((a, positions))
+                layouts.append((a, positions))
         gap = math.inf
         if n >= 2 and (positions or lapped or (changed_places and n < n_bars)):
             if positions and len(positions) == n:
@@ -1920,7 +1920,7 @@ def schedule(case, suggest=True, rise=None):
                                                 and i["data"]["role"] == "longitudinal")]
             issues.append(issue("K-01", "Warning", type=mark, role="longitudinal", lap=uncut[0], stock=stock))
             blocked |= {"longitudinal", "ring"} if sizes_vary else {"longitudinal"}
-        occupied, laps_found, layouts = [], [], {}
+        occupied, laps_found, layouts = [], [], []
         if chains is not None:
             changed_places = any(change["data"]["problem"] == "places" for change in changes)
             aggregate = s.get("maxAggregateSize") or 0
@@ -1943,10 +1943,10 @@ def schedule(case, suggest=True, rise=None):
                 clear = (Di - z["bar"]) * math.sin(math.pi / places) - z["bar"]
                 if bundle > 1:
                     clear = gap_between_places([k / places for k in range(places)], Di, [[z["bar"]] * bundle] * places)
-                if bundle == 1 and n in layouts:
-                    options = layouts[n]
-                    turns = next((angles for depth, angles in reversed(options) if depth <= z["from"] + TOL), options[0][1])
-                    if turns:
+                if bundle == 1:
+                    # Count changes at the actual starts and stops, which can differ from the zone limits.
+                    turns = next((angles for depth, angles in reversed(layouts) if depth <= z["from"] + TOL), None)
+                    if turns and len(turns) == n:
                         clear = gap_between_places(turns, Di, [[z["bar"]]] * n)
                 first, last = z["from"], z["to"]
                 for start, stop, actual, count in occupied:

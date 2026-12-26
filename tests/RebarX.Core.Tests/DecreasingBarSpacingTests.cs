@@ -56,6 +56,60 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void A_repeated_count_after_a_run_on_does_not_reuse_the_first_drop()
+        {
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.OneLap, addedStart: AddedBarsStart.AtZoneTop) }
+                .WithLongitudinal(0, 2000, 26, 20, 2000, 4000, 15, 20, 4000, 6000, 6, 20,
+                                  6000, 8000, 17, 20, 8000, 12000, 15, 20);
+            var schedule = input.Build();
+            var type = Assert.Single(schedule.Types);
+            // At 8000 the two stops run on to 8800. Neither stretch uses the old 15-place grid.
+            Assert.Equal(77.635, type.Zones[1].ClearSpacing.Value, 3);
+            Assert.Equal(109.933137, type.Zones[4].ClearSpacing.Value, 6);
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data["from"] == "8000");
+        }
+
+        [Fact]
+        public void A_change_in_diameter_cannot_turn_an_expired_layout_into_a_collision()
+        {
+            var input = new Input { Preferences = Input.With(pastChange: BarsPastZoneChange.OneLap, addedStart: AddedBarsStart.AtZoneTop) }
+                .WithLongitudinal(0, 2000, 26, 16, 2000, 4000, 15, 16, 4000, 6000, 6, 16,
+                                  6000, 8000, 6, 40, 8000, 10000, 17, 40, 10000, 12000, 15, 40);
+            input.Types[0] = new PileTypeRow(0, "P1", 535, 75, 12000, 2);
+            var schedule = input.Build();
+            var type = Assert.Single(schedule.Types);
+            Assert.Equal(12.134, type.Zones[5].ClearSpacing.Value, 3);
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Severity == IssueSeverity.Error);
+        }
+
+        [Fact]
+        public void Early_additions_can_skip_the_nominal_count_for_a_whole_zone()
+        {
+            var input = new Input { Preferences = Input.With(lapLong: 60, addedStart: AddedBarsStart.AtLowerCageStart, lifted: 12000) };
+            input.Types[0] = new PileTypeRow(0, "P1", 900, 75, 18000, 1);
+            input.Piles.Clear();
+            input.Rings.Clear();
+            input.Spiral[0] = new SpiralZoneRow(0, "P1", 0, 18000, 12, 150);
+            input.WithLongitudinal(0, 3000, 20, 20, 3000, 6000, 12, 20, 6000, 11500, 6, 20,
+                                   11500, 14000, 12, 20, 14000, 18000, 13, 20);
+            var schedule = input.Build();
+            var type = Assert.Single(schedule.Types);
+            Assert.Equal(13, type.Lines.Count(l => l.Bars.Any(b => b.From < 12750 && b.To > 12750)));
+            Assert.Equal(126.78565, type.Zones[3].ClearSpacing.Value, 5);
+            Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.ClearSpacing && i.Data["from"] == "11500");
+        }
+
+        [Fact]
+        public void An_unequal_split_matches_the_lap_pairs_to_their_actual_places()
+        {
+            var input = Book1(100).WithLongitudinal(0, 20100, 26, 32, 20100, 25000, 12, 32);
+            var check = Assert.Single(input.Build().Issues, i => i.RuleId == PileRules.ClearSpacing &&
+                i.Data.ContainsKey("lap") && i.Data["from"] == "18460");
+            // Twelve separate pairs, fourteen singles. Listing the stops first would put two pairs side by side.
+            Assert.Equal(46.84, double.Parse(check.Data["clear"], CultureInfo.InvariantCulture), 2);
+        }
+
+        [Fact]
         public void A_limit_between_the_two_lap_gaps_flags_only_the_first_lap()
         {
             var schedule = Book1(40).Build();

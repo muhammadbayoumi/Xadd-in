@@ -26,6 +26,19 @@ class LapSpacingTests(unittest.TestCase):
         # At 19,280 mm, each of the 13 pairs has a stopping single on either side.
         self.assertAlmostEqual(46.84, second["clear"], places=2)
 
+    def test_early_additions_skip_a_count_seen_in_an_earlier_zone(self):
+        levels = [0, 3000, 6000, 11500, 14000, 18000]
+        pile = dict(
+            preferences=preferences(added="AtLowerCageStart", lifted=12000),
+            types=[dict(mark="P1", diameter=900, cover=75, cageLength=18000, piles=1)],
+            longitudinal=[{"type": "P1", "from": a, "to": b, "bar": 20, "count": n}
+                          for a, b, n in zip(levels, levels[1:], [20, 12, 6, 12, 13])],
+            spiral=[{"type": "P1", "from": 0, "to": 18000, "bar": 12, "pitch": 150}],
+            ring=[], piles=[])
+        gaps = [i["data"] for i in schedule(pile)["issues"] if i["rule"] == "S-01"]
+        # Thirteen places from 10800. Only the first 12-place zone has a 90.44 mm gap.
+        self.assertEqual([3000], [g["from"] for g in gaps if g["count"] == 12 and "lap" not in g])
+
     def test_short_return_keeps_all_26_lines_through_the_second_lap(self):
         lower = self.pile["longitudinal"][-1]
         self.pile["longitudinal"][1:] = [dict(lower, to=20600), {**lower, "from": 20600, "count": 26}]
@@ -53,10 +66,9 @@ class PlaceLayoutTests(unittest.TestCase):
         sparse = [*range(12), *range(14, 18)]
         chains = [[(0, 9000, 20, key, None)] for key in sparse]
         chains += [[(3000, 6000, 20, key, None)] for key in (12, 13)]
-        layouts = {}
+        layouts = []
         lap_spacing(chains, 818, 12000, MainLaps(preferences(), []), 100, "PairAsOneBar", "P1", layouts=layouts)
-        (_, top), (_, bottom) = layouts[16]
-        (_, middle), = layouts[18]
+        (_, top), (_, middle), (_, bottom) = layouts
         self.assertEqual([k / 16 for k in range(16)], [middle[key] for key in sparse])
         self.assertEqual(top, bottom)
         self.assertEqual([1 / 32, 17 / 32], middle[12:14])
@@ -64,9 +76,9 @@ class PlaceLayoutTests(unittest.TestCase):
     def test_keys_can_change_even_at_constant_count(self):
         chains = [[(0, 9000, 20, key, None)] for key in (0, 2, 3)]
         chains += [[(0, 4000, 20, 1, None)], [(4000, 9000, 20, 4, None)]]
-        layouts = {}
+        layouts = []
         lap_spacing(chains, 818, 12000, MainLaps(preferences(), []), 100, "PairAsOneBar", "P1", layouts=layouts)
-        (_, top), (_, bottom) = layouts[4]
+        (_, top), (_, bottom) = layouts
         self.assertEqual([0, .75, .25, .5], top)
         self.assertEqual([0, .25, .5, .75], bottom)
 

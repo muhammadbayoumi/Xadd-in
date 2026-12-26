@@ -12,8 +12,8 @@ namespace mbi.rebarx.core
     {
         // A lap or a bar extending past a zone change can bring the adjacent layout into a cut.
         // Index by the actual count and depth. The same count can hold different places.
-        private readonly Dictionary<int, List<(double From, double[] Turns)>> _layouts =
-            new Dictionary<int, List<(double From, double[] Turns)>>();
+        private readonly Dictionary<int, List<(double From, double To, double[] Turns)>> _layouts =
+            new Dictionary<int, List<(double From, double To, double[] Turns)>>();
 
         internal CageLayout() { }
 
@@ -40,8 +40,9 @@ namespace mbi.rebarx.core
                     Assign(added, slots, changes, i, angles);
                 }
                 if (!_layouts.TryGetValue(keys.Length, out var list))
-                    _layouts.Add(keys.Length, list = new List<(double, double[])>());
-                list.Add((from, keys.Select(k => angles[k]).ToArray()));
+                    _layouts.Add(keys.Length, list = new List<(double, double, double[])>());
+                double to = i + 1 < changes.Count ? changes[i + 1].From : double.PositiveInfinity;
+                list.Add((from, to, keys.Select(k => angles[k]).ToArray()));
             }
         }
 
@@ -109,7 +110,7 @@ namespace mbi.rebarx.core
             return result.ToArray();
         }
 
-        internal double[] TurnsAt(double at, int count)
+        internal double[] TurnsAt(double at, int count, bool activeOnly = false)
         {
             if (!_layouts.TryGetValue(count, out var list)) return null;
             int lo = 0, hi = list.Count;
@@ -119,7 +120,11 @@ namespace mbi.rebarx.core
                 if (list[middle].From <= at + BarCutting.Tolerance) lo = middle;
                 else hi = middle;
             }
-            return list[lo].Turns;
+            var layout = list[lo];
+            // A detail may span several stretches. A zone's nominal count, however, can
+            // occur only elsewhere when a stop runs on or an addition starts early.
+            if (activeOnly && (at + BarCutting.Tolerance < layout.From || at + BarCutting.Tolerance >= layout.To)) return null;
+            return layout.Turns;
         }
 
         /// <summary>Whether the cut has fixed positions inherited from a change in the number of bars.</summary>
@@ -138,7 +143,7 @@ namespace mbi.rebarx.core
 
         internal double MinimumChord(double at, int count, double diameter)
         {
-            double[] turns = TurnsAt(at, count);
+            double[] turns = TurnsAt(at, count, activeOnly: true);
             if (turns == null) return diameter * Math.Sin(Math.PI / count);
             double[] sorted = turns.OrderBy(t => t).ToArray();
             double gap = 1 + sorted[0] - sorted[count - 1];
