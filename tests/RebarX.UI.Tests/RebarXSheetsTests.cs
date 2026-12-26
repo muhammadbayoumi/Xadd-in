@@ -195,16 +195,30 @@ namespace RebarX.UI.Tests
         public void NoSuchType_GivesNoSheetAndNoReason_EvenAfterARefusal(string mark)
         {
             // A refusal is kept for its mark alone: a mark the schedule does not have has no sheet and no reason, not the words
-            // of the mark asked of before it.
+            // of the mark asked of before it. Nor has it that mark's sheet. Each is asked twice: the second answer is the kept one.
             RebarXSheets sheets = Of(FourTypes());
             Assert.Null(sheets.SheetOf("P2", out string noSheet));
             Assert.NotNull(noSheet);
-            Assert.Null(sheets.SheetOf(mark, out noSheet));
-            Assert.Null(noSheet);
+            AssertNoneTwice();
+            Assert.NotNull(sheets.SheetOf("P1", out noSheet));
+            AssertNoneTwice();
             Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
             Assert.NotNull(noSheet);
-            Assert.Null(sheets.SectionsSheetOf(mark, out noSheet));
-            Assert.Null(noSheet);
+            AssertNoneTwice();
+            sheets = Of(WithP5(1200));
+            Assert.NotNull(sheets.SectionsSheetOf("P5", out noSheet));
+            AssertNoneTwice();
+
+            void AssertNoneTwice()
+            {
+                for (int ask = 0; ask < 2; ask++)
+                {
+                    Assert.Null(sheets.SheetOf(mark, out string why));
+                    Assert.Null(why);
+                    Assert.Null(sheets.SectionsSheetOf(mark, out why));
+                    Assert.Null(why);
+                }
+            }
         }
 
         [Fact]

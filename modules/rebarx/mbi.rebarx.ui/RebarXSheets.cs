@@ -107,9 +107,9 @@ namespace mbi.rebarx.ui
             return type != null && RebarXSheet3.Needed(type);
         }
 
-        // The type's sheet 2, or null with the reason where the schedule does not compute or the sheet does not compose
-        // (RebarXSheet2.Of refuses the type); null with no reason for a mark the schedule does not have. Kept for the mark it
-        // was made of. The mark is one of Drawings.Types: a type in Drawings.LeftOut has its reason there (Why), and the words
+        // The type's sheet 2, or null with the reason where the sheet does not compose (the type has no cage yet, or
+        // RebarXSheet2.Of refuses it); null with no reason for a mark the schedule does not have. Kept for the mark it was
+        // made of. The mark is one of Drawings.Types: a type in Drawings.LeftOut has its reason there (Why), and the words
         // SheetOf would give for it are not the cause.
         internal Sheet SheetOf(string mark, out string noSheet)
         {
