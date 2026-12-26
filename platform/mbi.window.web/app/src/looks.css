@@ -6,6 +6,8 @@
   --button-main: var(--color-primary);
   --button-main-words: var(--color-brand-fill-foreground);
   --button-main-hover-share: .9;
+  --menu-shadow: var(--window-shadow);       /* no pack has these two: the window sends them with the theme */
+  --menu-danger-current: var(--window-stop-hover);
 }
 
 :root[data-theme="clay.light"] {
@@ -16,6 +18,8 @@
   --button-corner: 6px;                      /* Mint: Supabase's */
   --button-main-words: var(--color-foreground);
   --button-main-hover: var(--color-brand-default);
+  --menu-time: .3s;                          /* Supabase's animations.css */
+  --menu-curve: cubic-bezier(.16, 1, .3, 1);
 }
 
 :root[data-theme="supabase.light"] {
@@ -40,6 +44,9 @@
   --button-on-accent: HighlightText;
   --button-on-accent-ring: -4px;             /* at -2 it melts into the ground around the fill */
   --button-off-words: GrayText;
+  --menu-on-accent: HighlightText;
+  --menu-off-words: GrayText;
+  --menu-off-icon-share: 1;
   --button-off-icon-share: 1;
   --button-off-edge: GrayText;
   --button-edge: var(--color-border);

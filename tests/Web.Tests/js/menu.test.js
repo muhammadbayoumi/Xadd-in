@@ -1,0 +1,366 @@
+import { test, equal, until, open, click, mouse, press, browser } from './run.js';
+
+// The menu and the list alone, on a page of their own. Every colour is made up, so a colour that is seen here came from the
+// role it is named for.
+const roles = { popover: 'rgb(1, 1, 1)', accent: 'rgb(2, 2, 2)', border: 'rgb(3, 3, 3)', foreground: 'rgb(4, 4, 4)', ring: 'rgb(5, 5, 5)',
+  'muted-foreground': 'rgb(6, 6, 6)', 'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)' };
+const sent = { '--window-shadow': 'rgb(9, 9, 9)', '--window-stop-hover': 'rgb(10, 10, 10)' };
+const clear = 'rgba(0, 0, 0, 0)';
+
+async function openMenus(look = 'clay.light', width = 800, height = 600) {
+  const page = await open('/tests/menu.html', width, height);
+  const root = page.document.documentElement;
+  root.dataset.theme = look;
+  for (const [role, colour] of Object.entries(roles)) root.style.setProperty('--color-' + role, colour);
+  for (const [name, colour] of Object.entries(sent)) root.style.setProperty(name, colour);
+  await mouse('mouseMoved', 790, 590);
+  const modules = await page.eval("Promise.all(['button', 'menu', 'list'].map((name) => import(`/source/controls/${name}.js`)))");
+  const [{ stopPressesWhenOff }, { putMenuOn, openMenu }, { putListOn }] = modules;
+  stopPressesWhenOff(page.document);
+  const get = (id) => page.document.getElementById(id);
+  const style = (id) => page.getComputedStyle(get(id));
+  const place = (id) => { const at = get(id).getBoundingClientRect(); return { left: at.left, top: at.top, right: at.right, bottom: at.bottom }; };
+  const isOpen = (id) => get(id).matches(':popover-open');
+  const focus = () => page.document.activeElement.id;
+  // One move of the pointer to the middle of a row, from a place beside it.
+  const over = async (id) => {
+    const at = place(id), x = (at.left + at.right) / 2, y = (at.top + at.bottom) / 2;
+    await mouse('mouseMoved', x - 3, y);
+    await mouse('mouseMoved', x, y);
+  };
+  // What the browser makes of one of Windows' own colours.
+  const system = (name) => {
+    const probe = page.document.createElement('i');
+    probe.style.color = name;
+    page.document.body.append(probe);
+    const seen = page.getComputedStyle(probe).color;
+    probe.remove();
+    return seen;
+  };
+  const fill = (id, count, role) => {
+    for (let at = 1; at <= count; at++) {
+      const row = page.document.createElement('button');
+      row.id = `${id}-${at}`;
+      row.tabIndex = -1;
+      row.setAttribute('role', role);
+      const words = page.document.createElement('span');
+      words.textContent = `Row ${at}`;
+      row.append(words);
+      get(id).append(row);
+    }
+  };
+  return { page, get, style, place, isOpen, focus, over, system, fill, putMenuOn, openMenu, putListOn };
+}
+
+// Where a row's words and its icon start, from the menu's own edge.
+const starts = (get, menu, row) => ['svg', 'span'].map((part) => {
+  const found = get(row).querySelector(part);
+  return found && Math.round(found.getBoundingClientRect().left - get(menu).getBoundingClientRect().left);
+});
+
+test('Rows have their size and their words line up', async () => {
+  const { get, style, putMenuOn, focus } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  putMenuOn(get('other'), get('plain'));
+  await click(get('account'));
+  equal([focus(), get('settings').offsetHeight, get('menu').offsetWidth >= 200], ['menu', 28, true]);
+  equal([starts(get, 'menu', 'settings'), starts(get, 'menu', 'send')], [[16, 43], [null, 43]]);
+  equal([style('checked').backgroundColor, getComputedStyle(get('checked').firstElementChild).visibility, getComputedStyle(get('unchecked').firstElementChild).visibility],
+    [clear, 'visible', 'hidden']);
+  equal([get('line').offsetHeight, get('who').offsetHeight, style('who').color], [1, 24, roles['tertiary-foreground']]);
+  await click(get('other'));
+  equal([starts(get, 'plain', 'pdf'), starts(get, 'plain', 'cad')], [[null, 16], [null, 16]]);
+  equal([style('plain').backgroundColor, style('plain').borderTopColor, style('plain').boxShadow], [roles.popover, roles.border, 'rgb(9, 9, 9) 0px 8px 24px 0px']);
+});
+
+test('Keys open it on its first or its last row', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  equal([get('account').getAttribute('aria-haspopup'), get('account').getAttribute('aria-expanded')], ['menu', 'false']);
+  for (const [key, row] of [['ArrowDown', 'settings'], ['Enter', 'settings'], [' ', 'settings'], ['ArrowUp', 'danger']]) {
+    get('account').focus();
+    await press(key);
+    equal([key, isOpen('menu'), focus(), get('account').getAttribute('aria-expanded')], [key, true, row, 'true']);
+    await press('Escape');
+  }
+});
+
+test('A press lights no row, and Down goes to the first', async () => {
+  const { get, focus, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  equal(focus(), 'menu');
+  await press('ArrowDown');
+  equal(focus(), 'off');
+});
+
+test('Arrows go round, and a letter finds its row', async () => {
+  const { get, focus, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  get('account').focus();
+  await press('ArrowUp');
+  const seen = [];
+  for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End', 's', 'S', 's', 'Ctrl+s', 'l', 'l', 'x']) {
+    await press(key);
+    seen.push(focus());
+  }
+  equal(seen, ['off', 'danger', 'off', 'danger', 'settings', 'send', 'settings', 'settings', 'checked', 'danger', 'danger']);
+});
+
+test('Escape and Tab close it, and go no further', async () => {
+  const { page, get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  const heard = [];
+  page.document.addEventListener('keydown', (event) => heard.push(event.key));
+  for (const key of ['Escape', 'Tab']) {
+    get('account').focus();
+    await press('ArrowDown');
+    await press(key);
+    equal([key, isOpen('menu'), get('account').getAttribute('aria-expanded'), focus()], [key, false, 'false', 'account']);
+  }
+  equal(heard, ['ArrowDown', 'ArrowDown']);  // the button's own two, and neither of the menu's
+});
+
+test('Escape leaves a card behind it open', async () => {
+  const { page, get, isOpen, openMenu } = await openMenus();
+  const card = page.document.createElement('dialog');
+  card.append(get('menu'));
+  page.document.body.append(card);
+  card.showModal();
+  openMenu(get('menu'), { x: 50, y: 50 });
+  await press('Escape');
+  equal([isOpen('menu'), card.open], [false, true]);
+});
+
+test('A press outside closes it', async () => {
+  const { page, get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  putMenuOn(get('other'), get('plain'));
+  await click(get('account'));
+  await mouse('mousePressed', 700, 500, { button: 'left', buttons: 1, clickCount: 1 });
+  equal([isOpen('menu'), focus()], [false, 'account']);
+  await mouse('mouseReleased', 700, 500, { button: 'left', clickCount: 1 });
+  await click(get('account'));
+  await click(get('cell'));
+  equal([isOpen('menu'), focus()], [false, 'cell']);
+  await click(get('account'));
+  await click(get('account'));
+  equal([isOpen('menu'), focus()], [false, 'account']);
+  await click(get('account'));
+  await click(get('other'));
+  equal([isOpen('menu'), isOpen('plain'), page.document.querySelectorAll(':popover-open').length], [false, true, 1]);
+});
+
+test('A held Enter opens it and presses nothing', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  let presses = 0;
+  get('menu').addEventListener('click', () => presses++);
+  get('account').focus();
+  const enter = { type: 'keyDown', key: 'Enter', text: '\r', windowsVirtualKeyCode: 13 };
+  await browser('Input.dispatchKeyEvent', enter);
+  await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
+  await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
+  equal([isOpen('menu'), focus(), presses], [true, 'settings', 0]);
+  // Pressed anew it closes, and held on it does not open the menu again from the button.
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
+  await browser('Input.dispatchKeyEvent', enter);
+  await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
+  equal([isOpen('menu'), focus(), presses], [false, 'account', 1]);
+});
+
+test('A row acts after the menu has closed', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  const seen = [];
+  get('settings').addEventListener('click', () => seen.push([focus(), isOpen('menu')]));
+  await click(get('account'));
+  await click(get('settings'));
+  equal(seen, [['account', false]]);
+});
+
+test('A row that is off can be reached, not pressed', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  let presses = 0;
+  get('off').addEventListener('click', () => presses++);
+  await click(get('account'));
+  await press('Home');
+  await press('Enter');
+  await click(get('off'));
+  equal([isOpen('menu'), focus(), presses], [true, 'off', 0]);
+});
+
+test('It opens where there is room', async () => {
+  const { page, get, place, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'), { side: 'under', line: 'end' });
+  const at = async (style) => {
+    get('account').style.cssText = style;
+    await click(get('account'));
+    const seen = [place('menu'), place('account')];
+    await press('Escape');
+    return seen;
+  };
+  let [menu, button] = await at('left: 300px; top: 20px');
+  equal([menu.top - button.bottom, menu.right - button.right], [4, 0]);
+  [menu, button] = await at('left: 300px; top: 560px');
+  equal(button.top - menu.bottom, 4);
+  [menu] = await at('left: 10px; top: 20px');
+  equal(menu.left, 8);
+  putMenuOn(get('other'), get('plain'));
+  get('other').style.cssText = 'left: 720px; top: 20px';
+  await click(get('other'));
+  equal(800 - place('plain').right, 8);
+  await press('Escape');
+  putMenuOn(get('clipped'), get('plain'));
+  await click(get('clipped'));
+  const cad = place('cad');
+  equal(page.document.elementFromPoint(cad.left + 150, cad.top + 14).closest('button').id, 'cad');
+});
+
+test('The account menu stands over its button', async () => {
+  const { get, place, putMenuOn } = await openMenus();
+  get('account').style.cssText = 'left: 0; top: 560px; width: 320px; height: 40px';
+  putMenuOn(get('account'), get('menu'), { side: 'over', line: 'start', inset: 8, width: () => get('account').offsetWidth - 16 });
+  await click(get('account'));
+  const menu = place('menu');
+  equal([menu.left, menu.right, 560 - menu.bottom], [8, 312, 4]);
+});
+
+test('A menu opens at a point, and gives the focus back', async () => {
+  const { get, place, focus, isOpen, openMenu } = await openMenus();
+  get('cell').focus();
+  const close = openMenu(get('plain'), { x: 333, y: 222 }, { row: 'first' });
+  equal([place('plain').left, place('plain').top, focus()], [333, 222, 'pdf']);
+  close();
+  equal([isOpen('plain'), focus()], [false, 'cell']);
+});
+
+test('A long menu stays in a small window', async () => {
+  const { get, place, focus, fill, putMenuOn } = await openMenus('clay.light', 600, 400);
+  fill('long', 30, 'menuitem');
+  get('long-3').firstElementChild.textContent = 'Words that go on '.repeat(20);
+  putMenuOn(get('account'), get('long'));
+  get('account').focus();
+  await press('ArrowDown');
+  await press('End');
+  const menu = place('long'), last = place('long-30');
+  equal([focus(), menu.top >= 8, menu.bottom <= 392, menu.left >= 8, menu.right <= 592, last.bottom <= menu.bottom], ['long-30', true, true, true, true, true]);
+  equal(get('long').scrollWidth <= get('long').clientWidth, true);
+});
+
+test('It closes when what is round it changes', async () => {
+  const { page, get, focus, isOpen, putMenuOn } = await openMenus();
+  const takeOff = putMenuOn(get('account'), get('menu'));
+  const again = async () => { get('account').focus(); await press('ArrowDown'); equal(isOpen('menu'), true); };
+  await again();
+  page.frameElement.style.width = '700px';
+  await until(() => !isOpen('menu'));
+  await again();
+  get('scroller').scrollTop = 40;
+  await until(() => !isOpen('menu'));
+  await again();
+  page.dispatchEvent(new page.Event('blur'));
+  equal(isOpen('menu'), false);
+  await again();
+  get('settings').remove();
+  await until(() => focus() === 'menu');
+  equal(isOpen('menu'), true);
+  await press('End');
+  equal(focus(), 'danger');
+  const button = get('account');
+  button.remove();
+  await until(() => !isOpen('menu'));
+  page.document.body.append(button);
+  takeOff();
+  await click(button);
+  equal([isOpen('menu'), button.hasAttribute('aria-haspopup'), button.hasAttribute('aria-expanded')], [false, false, false]);
+});
+
+test('One row is current, for the keys and the pointer', async () => {
+  const { page, get, style, over, focus, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  get('account').focus();
+  await press('ArrowDown');
+  equal([style('settings').backgroundColor, style('settings').outlineColor, style('settings').outlineWidth, style('settings').outlineOffset, style('settings').outlineStyle],
+    [roles.accent, roles.ring, '2px', '-2px', 'solid']);
+  await over('send');
+  const lit = [...page.document.querySelectorAll('#menu button')].filter((row) => page.getComputedStyle(row).backgroundColor !== clear).map((row) => row.id);
+  equal([lit, focus(), style('send').outlineStyle], [['send'], 'send', 'none']);
+  await press('ArrowDown');
+  equal([focus(), style('danger').outlineStyle], ['danger', 'solid']);
+});
+
+test('Rows have their roles, at rest and current', async () => {
+  const { page, get, style, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  const key = () => page.getComputedStyle(get('settings').querySelector('kbd')).color;
+  get('account').focus();
+  await press('ArrowUp');
+  equal([key(), style('danger').color], [roles['tertiary-foreground'], sent['--window-stop-hover']]);
+  await press('Home');
+  equal([style('danger').color, style('off').color, style('off').backgroundColor, style('off').outlineStyle], [roles['destructive-600'], roles['tertiary-foreground'], clear, 'solid']);
+  equal(page.getComputedStyle(get('off').firstElementChild).opacity, '0.5');
+  await press('ArrowDown');
+  equal([key(), style('settings').color], [roles['muted-foreground'], roles.foreground]);
+});
+
+test('A contrast theme keeps to its own pairs', async () => {
+  const { page, get, style, system, putMenuOn } = await openMenus('contrast');
+  putMenuOn(get('account'), get('menu'));
+  get('account').focus();
+  await press('ArrowDown');
+  const light = system('HighlightText'), grey = system('GrayText');
+  equal([style('settings').color, page.getComputedStyle(get('settings').querySelector('kbd')).color, style('settings').outlineColor], [light, light, light]);
+  equal([style('checked').backgroundColor, style('checked').color], [clear, roles.foreground]);
+  await press('End');
+  equal([style('danger').color, style('danger').outlineColor], [light, light]);
+  await press('Home');
+  equal([style('off').color, style('off').outlineColor, page.getComputedStyle(get('off').firstElementChild).opacity], [grey, roles.ring, '1']);
+});
+
+test('The corners follow the look', async () => {
+  for (const [look, box, row] of [['clay.light', '12px', '8px'], ['clay.dark', '12px', '8px'], ['supabase.light', '10px', '6px'], ['supabase.dark', '10px', '6px']]) {
+    const { style } = await openMenus(look);
+    equal([look, style('menu').borderTopLeftRadius, style('settings').borderTopLeftRadius], [look, box, row]);
+  }
+});
+
+test('A list leaves the focus in its box', async () => {
+  const { get, place, focus, isOpen, fill, over, putListOn } = await openMenus();
+  fill('list', 12, 'option');
+  const heard = [];
+  const list = putListOn(get('cell'), get('list'), { pick: (row) => heard.push(row.id) });
+  get('cell').focus();
+  equal([get('cell').getAttribute('aria-expanded'), list.open(get('list-1'))], ['false', true]);
+  const named = () => get('cell').getAttribute('aria-activedescendant');
+  equal([place('list').top - place('cell').bottom, get('list').offsetWidth >= 260, focus(), named()], [0, true, 'cell', 'list-1']);
+  equal([get('cell').getAttribute('aria-expanded'), get('cell').getAttribute('aria-controls'), Math.round(get('list').clientHeight / 28)], ['true', 'list', 8]);
+  list.move(9);
+  equal([named(), list.current().id, place('list-10').bottom <= place('list').bottom], ['list-10', 'list-10', true]);
+  list.move(20);
+  equal(named(), 'list-12');
+  list.move(-40);
+  equal(named(), 'list-1');
+  await over('list-3');
+  equal(named(), 'list-3');
+  await click(get('list-4'));
+  equal([heard, focus(), isOpen('list')], [['list-4'], 'cell', true]);
+  list.close();
+  equal([isOpen('list'), get('cell').getAttribute('aria-expanded'), named()], [false, 'false', null]);
+});
+
+test('A list closes without its box, and is never empty', async () => {
+  const { get, isOpen, fill, putListOn } = await openMenus();
+  const list = putListOn(get('cell'), get('list'), { pick: () => {} });
+  get('cell').focus();
+  equal([list.open(null), isOpen('list')], [false, false]);
+  fill('list', 3, 'option');
+  list.open(null);
+  equal([isOpen('list'), list.current()], [true, null]);
+  list.move(1);
+  equal(list.current().id, 'list-1');
+  get('account').focus();
+  equal(isOpen('list'), false);
+});
