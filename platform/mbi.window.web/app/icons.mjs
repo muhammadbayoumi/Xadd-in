@@ -28,7 +28,7 @@ export async function readShapes() {
 export const icons = {
   name: 'icons',
   setup({ onResolve, onLoad }) {
-    onResolve({ filter: /^\.\.?\/(\.\.\/)*lucide$/ }, () => ({ path: 'lucide', namespace: 'icons' }));
+    onResolve({ filter: /^\.\.?\/(.*\/)?lucide$/ }, () => ({ path: 'lucide', namespace: 'icons' }));
     onLoad({ filter: /.*/, namespace: 'icons' }, async () => ({ contents: `export const shapes = ${JSON.stringify(await readShapes())};` }));
   },
 };

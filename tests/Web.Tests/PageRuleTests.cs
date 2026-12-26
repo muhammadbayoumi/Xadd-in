@@ -44,6 +44,8 @@ namespace mbi.Tests.Web
         [InlineData("controls/a.js", "import { post } from '../host';", "a part that needs the page")]
         [InlineData("body/table/a.ts", "import { useState } from 'react';", "a part that needs the page")]
         [InlineData("body/table/a.ts", "import { post } from '../../host';", "a part that needs the page")]
+        [InlineData("body/table/a.ts", "import { post } from './../../host';", "a part that needs the page")]
+        [InlineData("body/table/a.css", "@import \"../body.css\";", "a part that needs the page")]
         [InlineData("body/table/a.tsx", "", "a kind of file that has no place here")]
         [InlineData("a.tsx", "<p dangerouslySetInnerHTML={x}/>", "text put in as HTML")]
         [InlineData("a.ts", "window.chrome.webview.postMessage({});", "the window's port")]
@@ -106,6 +108,7 @@ namespace mbi.Tests.Web
             }
 
             bool script = extension is ".ts" or ".tsx" or ".js";
+            if ((drawing || controls || table) && extension == ".css" && Regex.IsMatch(text, "@import", RegexOptions.IgnoreCase)) yield return "a part that needs the page";
             bool Has(string pattern) => Regex.IsMatch(text, pattern, IgnoreCase);
             if (Has(@"#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b")) yield return "a colour value";
             if (Has(@"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(")) yield return "a colour function";
@@ -123,7 +126,7 @@ namespace mbi.Tests.Web
                     .Select(match => match.Groups[2].Value).ToArray();
                 if (imports.Any(name => !name.StartsWith('.') && !Regex.IsMatch(name, @"^react(?:-dom(?:/client)?)?$", IgnoreCase)))
                     yield return "another package";
-                if ((drawing || controls || table) && imports.Any(name => !name.StartsWith("./", StringComparison.Ordinal) && !(table && name is "../messages" or "../../lucide")))
+                if ((drawing || controls || table) && imports.Any(name => (!name.StartsWith("./", StringComparison.Ordinal) || name.Contains("..")) && !(table && name is "../messages" or "../../lucide")))
                     yield return "a part that needs the page";
                 if (Has(@"innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|document\.write"))
                     yield return "text put in as HTML";

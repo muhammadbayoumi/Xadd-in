@@ -148,7 +148,12 @@ export class Table {
     const first = Math.floor(this.card.scrollTop / rowHeight), within = this.card.scrollTop - first * rowHeight, before = this.order;
     if (order) {
       const kept = new Set(order);
-      for (const id of before) if (!kept.has(id)) this.rows.delete(id);
+      for (const id of before) {
+        if (kept.has(id)) continue;
+        this.rows.delete(id);
+        this.drawn.get(id)?.element.remove();
+        this.drawn.delete(id);
+      }
       this.order = order;
     }
     const touched = new Set<number>();
@@ -176,16 +181,11 @@ export class Table {
     if (order) {
       const now = new Map(order.map((id, index) => [id, index]));
       const near = [...before.slice(first), ...before.slice(0, first).reverse()].find((id) => now.has(id));
-      this.space(0, 0);
+      // The table is as high as it will be before it is scrolled, or the browser would hold it to the old height.
+      this.space(0, this.drawn.size);
       if (near !== undefined && before.length > 0) this.card.scrollTop = now.get(near)! * rowHeight + within;
       this.count();
     }
-    this.draw();
-  }
-
-  /** Puts a row in view at the top, and draws it at once: the browser would tell of the scroll only later. */
-  to(index: number) {
-    this.card.scrollTop = index * rowHeight;
     this.draw();
   }
 
@@ -194,7 +194,7 @@ export class Table {
   private build(head: BodyToPage['table']['head']) {
     const grid = (this.grid = make('table', 'table-grid'));
     grid.setAttribute('role', 'grid');
-    grid.setAttribute('aria-label', head.caption ?? head.columns[0]?.title ?? '');
+    grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
     const group = make('colgroup', '', grid);
     this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) }, () => make('col', '', group));
     const row = make('tr', '', make('thead', '', grid));
@@ -241,10 +241,11 @@ export class Table {
   }
 
   private count() {
-    const line = this.body.querySelector('.table-new');
-    this.grid!.setAttribute('aria-rowcount', String(1 + this.order.length + (line ? 1 : 0)));
+    const line = this.body.querySelector('.table-new'), empty = this.empty !== null && this.order.length === 0;
+    this.grid!.setAttribute('aria-rowcount', String(1 + this.order.length + (line ? 1 : 0) + (empty ? 1 : 0)));
     line?.setAttribute('aria-rowindex', String(this.order.length + 2));
-    if (this.empty) this.empty.hidden = this.order.length > 0;
+    this.empty?.setAttribute('aria-rowindex', '3');
+    if (this.empty) this.empty.hidden = !empty;
   }
 
   // ---- Widths ----
@@ -309,7 +310,7 @@ export class Table {
       return end - start;
     });
     const widths = [...(this.numbered ? [leftWidth] : []), ...(cut ? [most] : []), ...wide];
-    const now = `${widths.join()}|${this.signed.join()}`;
+    const now = `${widths.join()}|${this.signed.join()}|${cut}`;
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
@@ -318,12 +319,25 @@ export class Table {
     this.heads.forEach((cell, at) => cell.toggleAttribute('data-room', this.signed[at]));
     const names = (widths[left ? 1 : 0] ?? 0) - pad - (this.signed[0] ? signRoom : 0);
     this.nameRoom = cut ? names : Infinity;
+    this.title();
     for (const [id, line] of this.drawn) this.write(line, this.rows.get(id)!);
   }
 
+  // The first column's title is cut as its names are: it never scrolls into view.
+  private title() {
+    const [cell] = this.heads, [column] = this.columns;
+    if (!cell) return;
+    const words = this.cut(column.title, this.fonts.head);
+    cell.firstElementChild!.textContent = words;
+    say(cell, column.note ?? column.tip ?? (words === column.title ? undefined : column.title));
+  }
+
+  private name(cell: Cell) {
+    return this.cut(this.shown(cell, 0), this.kindOf(cell, 0) === 'typed' ? this.fonts.typed : this.fonts.italic);
+  }
+
   // A name that is too long is cut in its middle and keeps its end, which is where names differ.
-  private name(cell: Cell): string {
-    const text = this.shown(cell, 0), font = this.kindOf(cell, 0) === 'typed' ? this.fonts.typed : this.fonts.italic;
+  private cut(text: string, font: string): string {
     if (this.widthOf(text, font) <= this.nameRoom) return text;
     // By what a reader sees as one letter, so that none is cut in two.
     const letters = [...new Intl.Segmenter().segment(text)].map(({ segment }) => segment);
@@ -410,7 +424,7 @@ export class Table {
         drawn?.remove();
         if (fault) place.append(sign(fault));
       }
-      set(place, 'aria-invalid', own === 'error' ? 'true' : undefined);
+      set(place, 'aria-invalid', fault === 'error' ? 'true' : undefined);
       const notes = refused ? cell.reason : lines(at === 0 ? row.note : undefined, cell.note);
       say(place, notes ?? (kind === 'typed' ? undefined : lines(cell.says ?? this.columns[at].says)) ?? (words === whole ? undefined : whole));
       gravest = worse(gravest, own);

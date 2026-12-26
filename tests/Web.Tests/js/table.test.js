@@ -23,10 +23,16 @@ async function openTables(messages, { width = 800, height = 600, theme = 'clay.l
   const texts = (id) => all('td[data-at]', row(id)).map((each) => each.textContent);
   const style = (element, layer) => page.getComputedStyle(element, layer);
   const place = (element) => element.getBoundingClientRect();
+  // The whole view is covered by rows that stand one under the other, with 8 more above and below where there are any.
+  const covered = () => {
+    const ids = rows().map((each) => each.getAttribute('aria-rowindex')).map(Number), view = place(grids()[0].parentElement), now = grids()[0].parentElement;
+    const first = Math.floor(now.scrollTop / 34), last = Math.ceil((now.scrollTop + now.clientHeight - 34) / 34), count = Number(grids()[0].getAttribute('aria-rowcount')) - 2;
+    return [ids.every((each, index) => index === 0 || each === ids[index - 1] + 1), ids[0] - 2 === Math.max(0, first - 8), ids.at(-1) - 1 === Math.min(count, last + 8), view.height > 0];
+  };
   // Scrolls as the user does. The page hears of it with its next picture; a test that must not wait says so itself.
   const scroll = (top, left = 0) => { card.scrollTop = top; card.scrollLeft = left; card.dispatchEvent(new page.Event('scroll')); };
   const sign = (element) => element.querySelector('svg')?.getAttribute('data-sign') ?? null;
-  return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign };
+  return { page, all, grids, grid, card, head, rows, row, newRow, cell, texts, style, place, scroll, sign, covered };
 }
 
 test('A table shows its titles, rows and new-row line', async () => {
@@ -71,7 +77,7 @@ test('Another page takes the place of the tables', async () => {
 });
 
 test('Only the rows in view are in the page', async () => {
-  const { grid, card, rows, row, scroll, place, head } = await openTables(tableOf(1000), { height: 500 });
+  const { page, grid, card, rows, row, scroll, place, head, covered } = await openTables(tableOf(1000), { height: 500 });
   equal(grid.getAttribute('aria-rowcount'), '1002');
   const start = place(head()[0]).bottom;
   for (const top of [0, 17000, 1e6]) {
@@ -83,8 +89,12 @@ test('Only the rows in view are in the page', async () => {
     // No gap is in view, at the top or at the bottom.
     const [first, last] = [rows()[0], rows().at(-1)].map(place);
     equal([top, first.top <= start, last.bottom >= place(card).bottom - 36], [top, true, true]);
+    equal([top, covered()], [top, [true, true, true, true]]);
   }
   equal([row(1000) !== null, card.scrollHeight - card.scrollTop - card.clientHeight < 1], [true, true]);
+  // Nine rows of ten go while the last ones are in view: what is left is there at once, with no scroll that tells of it.
+  page.say(changed({ order: Array.from({ length: 100 }, (_, index) => index + 1) }));
+  equal([row(100) !== null, covered(), card.scrollHeight - card.scrollTop - card.clientHeight < 1], [true, [true, true, true, true], true]);
 });
 
 test('The header and the first column stay', async () => {
@@ -116,7 +126,7 @@ test('A changed cell changes alone', async () => {
 });
 
 test('Rows that come and go leave the view where it is', async () => {
-  const { page, grid, rows, row, scroll, place, texts } = await openTables(tableOf(200), { height: 400 });
+  const { page, grid, rows, row, newRow, scroll, place, texts } = await openTables(tableOf(200), { height: 400 });
   scroll(49 * 34 + 10);
   const top = place(row(50)).top, element = row(50);
   const order = Array.from({ length: 200 }, (_, index) => index + 1);
@@ -133,7 +143,21 @@ test('Rows that come and go leave the view where it is', async () => {
   scroll(0);
   equal(texts(50), ['again 0', 'again 1', 'again 2', 'again 3']);
   page.say(changed({ order: [] }));
-  equal([rows().length, grid.textContent.includes('None yet.')], [0, true]);
+  const none = newRow().nextElementSibling;
+  equal([rows().length, none.textContent, none.offsetHeight, none.getAttribute('aria-rowindex'), grid.getAttribute('aria-rowcount')], [0, 'None yet.', 34, '3', '3']);
+  page.say(changed({ order: [50], cells: [0, 1, 2, 3].map((at) => ({ row: 50, at, text: 'x' })) }));
+  equal([none.offsetHeight, grid.getAttribute('aria-rowcount')], [0, '3']);
+});
+
+test('A row that goes takes its fault along', async () => {
+  const { page, row, sign, cell } = await openTables(tableOf(20));
+  // The first row goes, and in the same answer another one gets a sign, which makes a column wider.
+  page.say(changed({ order: Array.from({ length: 19 }, (_, index) => index + 2), marks: [{ row: 2, mark: 'error', note: 'Error.' }] }));
+  equal([row(1), sign(cell(2, 0))], [null, 'error']);
+  page.say(changed({ order: [3] }));
+  // It comes back whole, and with no mark it has none.
+  page.say(changed({ order: [3, 2], cells: [0, 1, 2, 3].map((at) => ({ row: 2, at, text: `${at}` })) }));
+  equal([sign(cell(2, 0)), row(2).dataset.fault], [null, undefined]);
 });
 
 test('A name too long is cut in the middle', async () => {
@@ -144,10 +168,24 @@ test('A name too long is cut in the middle', async () => {
   equal([cell(2, 0).getAttribute('data-tip'), cell(2, 0).getAttribute('aria-description')], [name, name]);
   equal(Math.round(place(cell(2, 0)).width), Math.round(card.clientWidth * 0.3));
   equal([cell(1, 0).textContent, cell(1, 0).getAttribute('data-tip')], ['N-1', null]);
+  // A title of that column too, since it never scrolls into view.
+  const title = 'A title that is much too long for the first column', long = await openTables(tableOf(3, 8, { head: { columns: [{ title }] } }), { width: 600 });
+  const [first] = long.head();
+  equal([first.textContent.includes('\u2026'), title.endsWith(first.textContent.split('\u2026')[1]), first.getAttribute('data-tip'), Math.round(long.place(first).width)], [true, true, title, Math.round(long.card.clientWidth * 0.3)]);
+});
+
+test('A name that grows too long is cut as well', async () => {
+  const name = 'P-0123456789-the-long-name-of-one-row-that-does-not-fit-0123456789-017A';
+  // The first column has just its share before, so no width changes as the name comes.
+  const { page, cell, head, place, card } = await openTables(tableOf(3, 3, { head: { columns: [{ title: 'x'.repeat(23) }, { title: 'y'.repeat(29) }, { title: 'y'.repeat(29) }] } }), { width: 600 });
+  page.say(changed({ cells: [{ row: 2, at: 0, text: name }] }));
+  equal([cell(2, 0).textContent.includes('\u2026'), cell(2, 0).getAttribute('data-tip'), place(head()[0]).width <= card.clientWidth * 0.3 + 1], [true, name, true]);
+  const wide = await openTables(tableOf(3, 8, { name: (row) => (row === 2 ? name : `N-${row}`) }), { width: 600 });
+  const { page: again, cell: at } = wide;
   // With room for all of it, it is whole.
-  page.frameElement.style.width = '1200px';
-  await until(() => cell(2, 0).textContent === name);
-  equal(cell(2, 0).getAttribute('data-tip'), null);
+  again.frameElement.style.width = '1200px';
+  await until(() => at(2, 0).textContent === name);
+  equal(at(2, 0).getAttribute('data-tip'), null);
 });
 
 test('A column fits its widest text, wherever it is', async () => {
@@ -167,7 +205,12 @@ test('A column fits its widest text, wherever it is', async () => {
   equal([grown > width, place(head()[3]).width, card.scrollTop], [true, grown, 899 * 34]);
   // Room that is left is shared: the columns fill the card.
   const few = await openTables(tableOf(3, 3));
-  equal(Math.round(few.head().reduce((sum, each) => sum + few.place(each).width, 0)), few.card.clientWidth);
+  const widths = few.head().map((each) => few.place(each).width);
+  equal(Math.round(widths.reduce((sum, each) => sum + each, 0)), few.card.clientWidth);
+  // In proportion: a column that needs three times as much gets three times as much.
+  const uneven = await openTables(tableOf(1, 2, { name: () => 'm'.repeat(10), text: () => 'm'.repeat(30) }));
+  const [narrow, broad] = uneven.head().map((each) => uneven.place(each).width), letters = (count) => { const pen = uneven.page.document.createElement('canvas').getContext('2d'); pen.font = '13px "Segoe UI"'; return Math.ceil(pen.measureText('m'.repeat(count)).width) + 17; };
+  equal(Math.abs(broad / narrow - letters(30) / letters(10)) < 0.02, true);
 });
 
 test('A fault has one sign, and says why', async () => {
@@ -178,11 +221,18 @@ test('A fault has one sign, and says why', async () => {
   equal([said(), style(cell(2, 1).querySelector('svg')).color], [['warning', 'Warning: too short.\nWarning: too thin.', 'Warning: too short.\nWarning: too thin.', null], roles['warning-600']]);
   equal([style(cell(2, 2)).color, style(cell(3, 2)).color], [roles['warning-600'], roles.foreground]);
   equal([place(cell(2, 1)).right - place(cell(2, 1).querySelector('svg')).right, place(cell(2, 1).querySelector('svg')).width], [8, 16]);
+  // Each fault has its own shape: a triangle's path, and a circle with two lines.
+  equal([...cell(2, 1).querySelector('svg').children].map((each) => each.localName).includes('circle'), false);
+  equal(cell(2, 1).querySelector('svg').children.length > 1, true);
   const numbers = right();
   // Refused: the reason alone, and the error's sign.
   page.say(changed({ cells: [{ row: 2, at: 1, text: 'x', side: 'left', state: 'refused', reason: 'It needs a number.', held: '5', mark: 'warning', note: 'Warning: too short.' }] }));
   equal([said(), cell(2, 1).querySelectorAll('svg').length, style(cell(2, 1).querySelector('svg')).color, style(cell(2, 1)).textAlign], [['error', 'It needs a number.', 'It needs a number.', 'true'], 1, roles['destructive-600'], 'left']);
+  equal(cell(2, 1).querySelectorAll('svg circle').length, 1);
   equal([style(cell(2, 0)).boxShadow.startsWith(roles['destructive-600']), style(cell(2, 2)).color], [true, roles['destructive-600']]);
+  // What waits in the first cell leaves the edge and the strip after it as they are.
+  page.say(changed({ cells: [{ row: 2, at: 0, text: 'N', state: 'waiting' }] }));
+  equal([style(cell(2, 0), '::before').left, style(cell(3, 0), '::before').content], ['4px', 'none']);
   page.say(changed({ cells: [{ row: 2, at: 1, text: '6' }] }));
   equal([said(), style(cell(2, 0)).boxShadow, style(cell(2, 2)).color, right() === numbers, row(2).dataset.fault], [[null, null, null, null], 'none', roles.foreground, true, undefined]);
 });
@@ -190,12 +240,24 @@ test('A fault has one sign, and says why', async () => {
 test('A row with a fault has its sign in the first cell', async () => {
   const { page, cell, sign, row } = await openTables(tableOf(4, 4, { rows: { 2: { mark: 'error', note: 'Error: no length.', more: [{ at: 0, mark: 'warning', note: 'Warning: named twice.' }] } } }));
   equal([0, 1, 2, 3].map((at) => sign(cell(2, at))), ['error', null, null, null]);
+  equal([0, 1].map((at) => cell(2, at).getAttribute('aria-invalid')), ['true', null]);
   equal([cell(2, 0).getAttribute('data-tip'), row(2).dataset.fault], ['Error: no length.\nWarning: named twice.', 'error']);
   // The row's mark goes, and its cell's stays.
   page.say(changed({ marks: [{ row: 2 }] }));
   equal([sign(cell(2, 0)), cell(2, 0).getAttribute('data-tip'), row(2).dataset.fault], ['warning', 'Warning: named twice.', 'warning']);
   page.say(changed({ marks: [{ row: 3, mark: 'warning', note: 'Warning: far.' }], cells: [{ row: 3, at: 0, text: 'x', state: 'refused', reason: 'There is one.', held: 'N-0003' }] }));
   equal([sign(cell(3, 0)), cell(3, 0).getAttribute('data-tip'), row(3).dataset.fault], ['error', 'There is one.', 'error']);
+});
+
+test('A sign has room of its own', async () => {
+  const { page, head, place, cell, rows, style } = await openTables(tableOf(4, 14), { width: 600 });
+  const before = place(head()[2]).width;
+  page.say(changed({ cells: [{ row: 3, at: 2, text: '6.25', mark: 'error', note: 'Error.' }] }));
+  equal([place(head()[2]).width - before, [1, 3].map((id) => style(cell(id, 2)).paddingRight)], [20, ['28px', '28px']]);
+  // A table that takes no row has no line under its last one.
+  const fixed = await openTables(tableOf(3, 3, { head: { newRow: undefined } }));
+  equal([1, 2, 3].map((id) => fixed.style(fixed.cell(id, 0)).borderBottomWidth), ['1px', '1px', '0px']);
+  equal(rows().length, 4);
 });
 
 test('A header has its own sign and words', async () => {
@@ -222,9 +284,9 @@ test('A table that is not there says why, alone', async () => {
 });
 
 test('Inherited values are italic with an arrow', async () => {
-  const { page, cell, style } = await openTables(tableOf(3, 3, { rows: { 1: { more: [{ at: 1, open: '', kind: 'inherited', says: 'The usual.' }] } } }));
+  const { page, cell, style } = await openTables(tableOf(3, 3, { head: { columns: [{}, { says: 'The usual.' }] }, rows: { 1: { more: [{ at: 1, open: '', kind: 'inherited' }] } } }));
   equal([cell(1, 1).textContent, style(cell(1, 1)).fontStyle, style(cell(1, 1)).color, cell(1, 1).getAttribute('data-tip')], ['1.25 \u2193', 'italic', roles['tertiary-foreground'], 'The usual.']);
-  // Typed over, it is a value like any other.
+  // Typed over, it is a value like any other, also where the column has words for the others.
   page.say(changed({ cells: [{ row: 1, at: 1, text: '9' }] }));
   equal([cell(1, 1).textContent, style(cell(1, 1)).fontStyle, cell(1, 1).getAttribute('data-tip')], ['9', 'normal', null]);
 });
@@ -234,6 +296,9 @@ test('Every text is text', async () => {
   const { page, head, cell, grid } = await openTables(tableOf(2, 2, { name: () => evil, head: { caption: evil, newRow: evil, columns: [{ title: evil }] }, rows: { 1: { mark: 'error', note: evil } } }), { width: 1200 });
   equal([page.document.images.length, page.ran === undefined, head()[0].textContent, cell(1, 0).textContent, cell(1, 0).getAttribute('data-tip')], [0, true, evil, evil, evil]);
   equal(grid.getAttribute('aria-label'), evil);
+  // With no words over it the grid has its first column's name.
+  const bare = await openTables(tableOf(1, 2, { head: { caption: '' } }));
+  equal(bare.grid.getAttribute('aria-label'), 'Name');
 });
 
 test('The same table again keeps its place', async () => {
@@ -260,5 +325,5 @@ test('A contrast theme has lines and frames', async () => {
   equal([style(card).borderTopLeftRadius, style(cell(1, 1)).borderRightWidth, style(cell(1, 1)).borderBottomWidth], ['0px', '1px', '1px']);
   const frame = style(cell(2, 1), '::before');
   equal([frame.backgroundColor, frame.borderTopWidth, frame.top, frame.opacity], ['rgba(0, 0, 0, 0)', '2px', '2px', '1']);
-  equal([sign(cell(2, 0)), style(cell(2, 0)).boxShadow], ['error', 'none']);
+  equal([sign(cell(2, 0)), style(cell(2, 0)).boxShadow, style(cell(2, 0).querySelector('svg')).color], ['error', 'none', roles.foreground]);
 });
