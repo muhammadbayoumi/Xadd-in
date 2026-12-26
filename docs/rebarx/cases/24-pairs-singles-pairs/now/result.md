@@ -1,4 +1,4 @@
-# 24-pairs-singles-pairs: printed by RebarX at `d654ed87`
+# 24-pairs-singles-pairs: printed by RebarX at `cb14423c + changes`
 
 **Against expected.json: matches**
 

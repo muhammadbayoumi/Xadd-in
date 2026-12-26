@@ -40,10 +40,9 @@ RebarX warns of the first joint twice: K-15, both bars of a pair lap at one plac
 | On the sheet | Issue |
 |---|---|
 | One bar has three marks, 01, 03 and 04 | #1459 |
-| The elevation draws a pair's two bars far apart, and does not say they are bundled. **New, found by this case** | #1808 |
-| No note says how the laps in a bundle stand: level at a joint between cages, staggered inside one. **New, found by this case** | #1809 |
-| The words of bar 05 lie on bar 04 | #1741 |
-| The ring's lap dimension crosses the ring's label | #1745 |
+| The section and the elevation order a joint's bars in two ways | #2242 |
+
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the elevation draws each pair side by side and names it, «13×2H32» (#1808); note 6 says how a pair's laps stand (#1809); the second joint says «13 OF 26 BARS», and each cage names all its bars (#2241).
 
 Case 01's open problems are here too.
 

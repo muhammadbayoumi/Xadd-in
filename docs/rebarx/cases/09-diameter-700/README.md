@@ -20,12 +20,7 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, and S-01 warns. But **there is no sheet**: sheet 2 is refused because the ring detail passes its box. `expected.json` asks for the sheet, so this case fails until that is fixed.
-
-| On the sheet | Issue |
-|---|---|
-| Piles of Ø630 to Ø740 get no sheet 2 | #1608 |
-| The window shows «Nothing to draw yet.» for such a pile, with no reason. **New, found by this case** in the code, not checked in Excel | #1748 |
+RebarX gives this schedule exactly, and S-01 warns. In [before/](before/) there is no sheet: sheet 2 was refused for piles of Ø630 to Ø740, as the ring detail passed its box (#1608), and the window did not say why (#1748). Both are fixed. The print of 2026-12-27 has its sheet, and every number on it is right.
 
 ## Clauses that fail
 
