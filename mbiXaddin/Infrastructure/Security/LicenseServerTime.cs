@@ -8,7 +8,7 @@
  * calendar, under which a Gregorian ISO 8601 year (e.g. 2026) is out of range and DateTime.TryParse fails
  * outright; that would reject every online verification and delete a valid offline proof for exactly the
  * Arabic-locale customers this product targets. Pure and dependency-free so it is unit-tested directly
- * (Core.Tests file-links it); LicenseService cannot be, as it drags BouncyCastle/_db/_security.
+ * (Core.Tests file-links it); LicenseService cannot be, as it drags _db/_security.
  * ======================================================================================================== */
 
 using System;

@@ -17,11 +17,21 @@ namespace mbi.window.core
         public const int MinimumWidth = 600;
 
         /// <summary>
-        /// The sidebar's width: 320, NavigationView's <c>OpenPaneLength</c>, and it is not dragged. Fluent's value, not
+        /// The sidebar's width when the window opens: 320, NavigationView's <c>OpenPaneLength</c>. Fluent's value, not
         /// measured in Claude: the owner chose Fluent's values over measuring (#181 -7740804949, -7741202976); Oxygen rule
-        /// app-window-widths-from-fluent (decision 0031).
+        /// app-window-widths-from-fluent (decision 0031). Today's window does not drag it; the web window does, from
+        /// <see cref="SidebarNarrowest"/> to <see cref="SidebarWidest"/>.
         /// </summary>
         public const int SidebarWidth = 320;
+
+        /// <summary>
+        /// The narrowest the web window's sidebar is dragged, and narrows to before it hides: 216, measured in the owner's
+        /// picture of Claude's window with its edges dragged, 2026-12-26 (#1969 -8095263006).
+        /// </summary>
+        public const int SidebarNarrowest = 216;
+
+        /// <summary>The widest the web window's sidebar is dragged: 420, from the same pictures (#1969 -8095263006).</summary>
+        public const int SidebarWidest = 420;
 
         /// <summary>
         /// The sidebar's width with its icons only: 48, NavigationView's <c>CompactPaneLength</c>, which its menu button
@@ -37,9 +47,17 @@ namespace mbi.window.core
         /// (https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.controls.splitview.openpanelength).
         /// The owner answered "320 by default, no drag" (#181 -7741202976); Claude gives no default, as its pane is dragged,
         /// so Clay takes Fluent's (Oxygen rule app-window-source-per-pack, decision 0034). It narrows to
-        /// <see cref="SidePaneNarrowest"/> by <see cref="WidthShare"/>'s rule.
+        /// <see cref="SidePaneNarrowest"/> by <see cref="WidthShare"/>'s rule. Today's window's only: the web window drags
+        /// the pane, which opens at <see cref="DraggedSidePaneNarrowest"/>.
         /// </summary>
         public const int SidePaneWidth = 320;
+
+        /// <summary>
+        /// The web window's side pane as it opens, and the narrowest its edge is dragged: 332, from the owner's pictures of
+        /// Claude's window, 2026-12-26 (#1969 -8095263006). A window that narrows still takes it down to
+        /// <see cref="SidePaneNarrowest"/>.
+        /// </summary>
+        public const int DraggedSidePaneNarrowest = 332;
 
         /// <summary>
         /// The window's shortest height, as Claude's. At it the page keeps 315 between the top row and the status line.
