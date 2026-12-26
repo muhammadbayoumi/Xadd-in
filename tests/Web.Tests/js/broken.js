@@ -1,4 +1,4 @@
-import { test, equal } from './run.js';
+import { test, equal, until, press } from './run.js';
 
 // Tests that must fail. The name of the file does not end in .test.js, so PageTests does not list them.
 test('It passes', () => equal(1, 1));
@@ -34,3 +34,13 @@ test('It waits for its listener', () => new Promise((resolve) => {
   document.body.addEventListener('click', () => { equal(1, 2); resolve(); });
   document.body.click();
 }));
+test('It does not await until', async () => {
+  until(() => false);
+});
+test('It does not await a key', async () => {
+  press('a');
+});
+test('It awaits until too late', () => {
+  // The helper waits first, so its until starts only after the runner's first look.
+  (async () => { await new Promise((resolve) => setTimeout(resolve, 1)); await until(() => false); })();
+});
