@@ -18,6 +18,7 @@ asks for a release. A release fails when its top heading is not its version. The
 ## Unreleased
 
 - On RebarX's sheets, a note now says how the laps of bundled main bars stand: where they are level, and how far apart they are elsewhere.
+- In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
@@ -28,6 +29,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's tables, a number with a comma in the wrong place is now refused. Before, 512343,80 was stored as 51234380 without a warning when Windows' decimal sign is a point.
 - In RebarX's lists, such as a bar's size, you can open and close the list while typing and go on: 1, then 2, is 12 again, not 2. After the arrow keys, Enter takes the item the list shows.
 - In RebarX, renaming the pile type you are on no longer moves Cage to another type, where the next zone you added would have gone.
+- In RebarX's tables, an edit or a delete that waits while Excel is busy now stays with its own row when you insert, delete or sort rows in the sheet. Before, on a row with no name, or with a name used twice, it could go to another row.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
@@ -41,6 +43,9 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX uses the free space on sheet 2 to enlarge the pile head detail and draws a break in a deep cap where needed. If a head or toe detail still needs a smaller scale than the elevation, the sheet prints and the warnings page gives both scales.
 - RebarX's Settings now have a Maximum lifted cage length: the longest cage the crane lifts. Leave it blank and RebarX takes the stock length.
 - In RebarX, a pile longer than one stock bar is now made in cages. Each cage has its own spiral, the upper one lapping the lower at the joint, so a long pile's schedule has separate spiral bars for each cage and a little more spiral steel. RebarX splits the pile at laps that are already there and says so in the Issues tab, with each cage's length. Bars added part way down no longer cross a joint between two cages. In a pile with bars in pairs or threes, the bars of a bundle lap level where two cages meet, so that each cage can be made alone, and stay staggered inside a cage. RebarX warns where that happens, and where a change of spiral size stands so close to a joint that its lap would pass it.
+- In RebarX, main bars that project further than their pile cap has room for now get a warning. It gives the room, the most that fits if the designer confirms the anchorage, and the thickness the cap would need. The bars are still listed and drawn as you typed them. A blank Bar projection keeps its own line.
+- In RebarX, a ring zone that ends up with no ring of its own now gets a warning that says why: the zone above has the ring at its top and the next one is past its end, or it ends before the first ring's level. The rings themselves do not change.
+- In RebarX, Settings has a new choice, Full stock bars: From top or From bottom. It says at which end of the pile the full stock bars start; the other end takes the shorter bar. The cages' joints, the laps and each cage's spiral move with it. From top is the default, so nothing changes until you choose. In a workbook you already have, RebarX warns that the column is missing and uses From top.
 - RebarX adjusts bundled bar cuts when the number of bars changes. If the final lap starts are still too close, a warning shows the measured and required spacing. The bars remain in the schedule and drawing.
 
 - RebarX can resize BBS tables during Calculate even when a row change cuts through an array formula. It clears the whole blocking formula on the BBS sheet.
