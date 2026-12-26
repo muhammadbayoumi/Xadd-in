@@ -94,6 +94,15 @@ namespace Window.Web.Tests
             Assert.Equal("No page before this one", root.Element("back").Element("why").Value);
             string path = Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/frame.data.js");
             string sample = "export const frame = " + message.Replace(project.Key, "project-1") + ";\n";
+            FrameButton Job(string id, string label, string glyph = null) =>
+                new(new ButtonSlot(ButtonScope.Fixed, id, glyph, () => { }), label);
+            var top = new[] { Job(WindowButtons.NewId, "New", "plus"), Job("open", "Open") };
+            var menu = new[] { new[] { Job("save", "Save") }, new[] { Job("close", "Close project") } };
+            var account = new FrameAccount("Sample user", "Premium", new[] {
+                new[] { Job(WindowButtons.SettingsId, "Settings") }, new[] { Job("logout", "Log out") } });
+            var places = new FramePlaces(() => top, key => menu, () => account);
+            string full = frame.Write(new[] { open }, open, "ducts", "drawing", null, places);
+            sample += "export const full = " + full.Replace(project.Key, "project-1") + ";\n";
             Assert.True(File.Exists(path) && File.ReadAllText(path).Replace("\r\n", "\n") == sample, sample);
         }
 
