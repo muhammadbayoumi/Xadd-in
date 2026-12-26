@@ -102,7 +102,7 @@ namespace RebarX.Core.Tests
                 { "caps-new-project-embedment", 226 },     // #1635: caps-example-p1 at a new project's 100 mm
                 { "caps-embedment-refused", 87 },
                 { "caps-checks", 257 },
-                { "caps-cut-offs", 253 },
+                { "caps-cut-offs", 254 },
                 { "stock-off-the-step", 226 },
                 { "stock-off-the-step-size-change", 103 },
                 { "stock-off-the-25-step-at-1-mm", 225 },
@@ -142,7 +142,7 @@ namespace RebarX.Core.Tests
                 { "bundle-grid-first-bar-one-lap-long", 240 },     // nor one just a lap long on the grid
                 { "bundle-comes-back-lower", 202 },
                 { "bundle-of-three-to-two", 221 },
-                { "counts-and-levels", 291 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
+                { "counts-and-levels", 292 },     // R1b: P-06 for N1 and N2, P-04 for N1; #592: P-07 for N1
                 { "lengths-in-a-type", 103 },      // #592: P-07 beside P-05's toe above the cut-off
                 { "rising-count", 208 },
                 { "size-change", 175 },
@@ -304,6 +304,13 @@ namespace RebarX.Core.Tests
                 { "cages-from-bottom-stop-run-on-to-bottom", 201 },
                 { "cages-toe-ring-zones", 103 },
                 { "cages-toe-spiral-past-cage", 136 },
+                { "cages-joint-through-singles", 210 },
+                { "cages-joint-through-singles-threes", 243 },
+                { "cages-uncut-after-a-joint", 70 },
+                { "cages-joint-two-stretches", 207 },
+                { "cages-staggered-bar-lengthens-cage", 310 },
+                { "cages-joint-pairs-named-single", 211 },
+                { "cages-joint-second-bar-whole", 191 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },
@@ -362,7 +369,7 @@ namespace RebarX.Core.Tests
                 { "detail-tie-8-below", 208 },
                 { "detail-top-3000", 102 },
                 { "detail-top-at", 101 },
-                { "detail-top-no-levels", 103 },
+                { "detail-top-no-levels", 104 },
                 { "detail-top-under", 102 },
                 { "detail-top-whole", 101 },
                 { "detail-top-whole-under", 102 },

@@ -316,8 +316,9 @@ namespace mbi.platform.editing
     public sealed class PendingEdit
     {
         internal PendingEdit(EditBatch batch, WaitReason waitingFor, IReadOnlyList<CellSet> sets, IReadOnlyList<RowInsert> inserts,
-                             IReadOnlyList<RowDelete> deletes)
+                             IReadOnlyList<RowDelete> deletes, IReadOnlyDictionary<RowInsert, RowRef> insertedAt)
         {
+            InsertedAt = insertedAt;
             Batch = batch;
             WaitingFor = waitingFor;
             Sets = sets;
@@ -336,6 +337,9 @@ namespace mbi.platform.editing
 
         /// <summary>The rows still to insert.</summary>
         public IReadOnlyList<RowInsert> Inserts { get; }
+
+        /// <summary>Where each row it has inserted stands now: a row with a key is where that key is, if the table still has it.</summary>
+        internal IReadOnlyDictionary<RowInsert, RowRef> InsertedAt { get; }
 
         /// <summary>The rows still to delete.</summary>
         public IReadOnlyList<RowDelete> Deletes { get; }

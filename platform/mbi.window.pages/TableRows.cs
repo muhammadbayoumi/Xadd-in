@@ -12,9 +12,10 @@ namespace mbi.platform.window
     public static class TableRows
     {
         /// <summary>
-        /// The row held before for each row of a read, or null for one the window did not hold. In this order: by a key that one
+        /// The row held before for each row of a read, or null for one the window did not hold. In this order: a row the window
+        /// added, where the project says it stands; by a key that one
         /// row has in both reads; a row with no key, or a shared one, by all it holds (<see cref="RowPairs"/>); a row the window
-        /// added, by the key it was sent with or its values make; a row changed where it stands; and a row whose key alone was cleared, in its place.
+        /// added, by the key its values make; a row changed where it stands; and a row whose key alone was cleared, in its place.
         /// </summary>
         /// <param name="schema">The table's columns.</param>
         /// <param name="read">The new read.</param>
@@ -38,32 +39,37 @@ namespace mbi.platform.window
 
             List<TableEditorRow> were = held.Where(r => !r.IsNew).ToList();
             ILookup<string, TableEditorRow> byKey = were.Where(r => r.Key.Length > 0).ToLookup(r => r.Key, TableReading.KeyComparer);
-            ILookup<string, TableEditorRow> added = held.Where(r => r.IsNew).ToLookup(r => TableReading.KeyOf(schema, r.Sent ?? r.Values), TableReading.KeyComparer);
+            ILookup<string, TableEditorRow> added = held.Where(r => r.IsNew).ToLookup(r => TableReading.KeyOf(schema, r.Values), TableReading.KeyComparer);
             ILookup<string, int> now = Enumerable.Range(0, match.Length).Where(i => KeyOf(read, i).Length > 0).ToLookup(i => KeyOf(read, i), TableReading.KeyComparer);
+            Dictionary<int, int> at = Enumerable.Range(0, match.Length).ToDictionary(i => read.Rows[i].SheetRow);
             // A key another row has too, before or now, does not tell the row.
             bool ByPlace(TableEditorRow row) => row.Key.Length == 0 || byKey[row.Key].Count() > 1 || now[row.Key].Count() > 1;
+            foreach (TableEditorRow row in held.Where(r => r.IsNew && r.Placed != null))
+            {
+                RowSnapshot stands = Find(read, row.Placed);
+                if (stands != null) Take(at[stands.SheetRow], row);
+            }
             foreach (TableEditorRow row in were.Where(r => !ByPlace(r)))
                 foreach (int i in now[row.Key]) Take(i, row);
 
             var pairs = new int[were.Count];
             if (were.Any(ByPlace))
             {
-                pairs = RowPairs.ByContents(were.Select(r => (r.SheetRow, CellsOf(schema, read, r, waits))).ToList(), RowPairs.Of(read));
+                // A row the window added is told already, so it is none of those that may hold the same as before.
+                IReadOnlyList<(int SheetRow, IReadOnlyList<CellValue> Cells)> all = RowPairs.Of(read);
+                int[] others = Enumerable.Range(0, match.Length).Where(i => match[i]?.IsNew != true).ToArray();
+                pairs = RowPairs.ByContents(were.Select(r => (r.SheetRow, CellsOf(schema, read, r, waits))).ToList(), others.Select(i => all[i]).ToList());
                 for (int r = 0; r < were.Count; r++)
-                    if (ByPlace(were[r]) && pairs[r] >= 0) Take(pairs[r], were[r]);
+                    if (ByPlace(were[r]) && pairs[r] >= 0) Take(others[pairs[r]], were[r]);
             }
             foreach (IGrouping<string, TableEditorRow> named in added.Where(a => a.Key.Length > 0))
             {
                 // Of several rows of its name, the one that holds its values; another is no row of the window's.
                 TableEditorRow row = named.First();
                 List<int> free = now[named.Key].Where(i => match[i] == null).ToList();
-                foreach (int i in free.Where(i => free.Count == 1 || HoldsAsSent(schema, read.Rows[i], row)).Take(1)) Take(i, row);
+                foreach (int i in free.Where(i => free.Count == 1 || schema.Columns.All(c => read.Rows[i][c.Header] == row[c.Header])).Take(1)) Take(i, row);
             }
-            // One sent without a name is the row without one that holds what was sent.
-            foreach (TableEditorRow row in added[string.Empty].Where(r => r.Sent != null))
-                foreach (int i in Enumerable.Range(0, match.Length).Where(i => match[i] == null && KeyOf(read, i).Length == 0 && HoldsAsSent(schema, read.Rows[i], row)).Take(1)) Take(i, row);
 
-            Dictionary<int, int> at = Enumerable.Range(0, match.Length).ToDictionary(i => read.Rows[i].SheetRow);
             // None holds it, and no row came or went: it was changed where it stands. Not so where the columns are others: then no
             // row can be compared, and its place proves nothing.
             for (int r = 0; r < were.Count && read.BodyRowCount == bodyRows; r++)
@@ -119,13 +125,14 @@ namespace mbi.platform.window
             return null;
         }
 
-        private static string KeyOf(TableSnapshot read, int i) => read.Rows[i].Key ?? string.Empty;
-
-        private static bool HoldsAsSent(TableSchema schema, RowSnapshot now, TableEditorRow added)
+        /// <summary>The row of a read that a reference names: the one on its sheet row with its key, else the only one with that key; null for none.</summary>
+        internal static RowSnapshot Find(TableSnapshot read, RowRef named)
         {
-            IReadOnlyDictionary<string, CellValue> values = added.Sent ?? added.Values;
-            return schema.Columns.All(c => now[c.Header] == (values.TryGetValue(TableHeaders.Normalize(c.Header), out CellValue value) ? value : CellValue.Empty));
+            List<RowSnapshot> keyed = read.Rows.Where(r => TableReading.KeyComparer.Equals(r.Key ?? string.Empty, named.Key)).ToList();
+            return keyed.FirstOrDefault(r => r.SheetRow == named.SheetRow) ?? (named.Key.Length > 0 && keyed.Count == 1 ? keyed[0] : null);
         }
+
+        private static string KeyOf(TableSnapshot read, int i) => read.Rows[i].Key ?? string.Empty;
 
         private static bool SameColumns(TableSnapshot read, TableEditorRow row) =>
             row.ReadHeaders == null || row.ReadHeaders.SequenceEqual(read.Headers, TableHeaders.Comparer);
