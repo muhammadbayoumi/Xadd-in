@@ -34,7 +34,7 @@ namespace Window.Web.Tests
             project = DuctX.Sample(this);
             ducts = new DuctX().CreatePages(project, project.Open);
             frame = new WindowFrame(_ => { }, later.Enqueue, regions);
-            pane = new PaneView(frame, regions, Font, sent.Add, Flush, () => 600);
+            pane = new PaneView(frame, regions, Font, sent.Add, () => 600);
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -157,7 +157,11 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A", key: "other"));
             frame.ShowTab("issues");
             Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
-            Assert.Equal(new[] { "new", "w", "note" }, heard);
+            frame.ShowTab("drawing");
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            frame.Dispose();
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            Assert.Equal(new[] { "new", "w", "note", "new" }, heard);
         }
     }
 }

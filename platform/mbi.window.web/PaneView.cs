@@ -16,7 +16,6 @@ namespace mbi.window.web
         private readonly TrueTypeFont font;
         private readonly TextMeasure measure;
         private readonly Action<string> send;
-        private readonly Action refresh;
         private readonly Func<int> availableHeight;
         private FrameProject project;
         private string tab, last;
@@ -26,16 +25,15 @@ namespace mbi.window.web
         private bool dragging;
         private Dictionary<string, EntityRef> entities;
 
-        // The owner supplies the frame's queued turn and the height left below the tabs and choices.
+        // The owner supplies the height left below the tabs and choices, and gives every drag to Drag.
         internal PaneView(WindowFrame frame, WindowRegions regions, TrueTypeFont font, Action<string> send,
-                          Action refresh, Func<int> availableHeight)
+                          Func<int> availableHeight)
         {
             this.frame = frame;
             this.regions = regions;
             this.font = font;
             measure = FontMeasure.Of(font);
             this.send = send;
-            this.refresh = refresh;
             this.availableHeight = availableHeight;
             frame.BodyShown += Shown;
             regions.Changed += Changed;
@@ -86,8 +84,7 @@ namespace mbi.window.web
             }
 
             var view = body.Shown;
-            int across = 0;
-            if (view.Parts.Count != 0) regions.Change(share => across = share.SidePaneWidth);
+            int across = view.Parts.Count == 0 ? 0 : regions.SidePaneWidth;
             if (written != null && width == across && written.Sheet == view.Sheet &&
                 (view.Sheet == null || written.Title == view.Title) && written.Parts.Count == view.Parts.Count &&
                 written.Parts.Zip(view.Parts, Same).All(same => same)) return;
@@ -126,14 +123,13 @@ namespace mbi.window.web
             if (message.Name != WebMessages.Choose && message.Name != WebMessages.Picked) return FrameAnswer.NotMine;
             bool choose = message.Name == WebMessages.Choose;
             if (choose && message.Text("tab").Length == 0) return FrameAnswer.NotMine;
-            refresh();
-            if (body == null || !regions.SidePaneOpen) return FrameAnswer.Dropped;
+            if (!frame.BringUpToDate() || body == null || !regions.SidePaneOpen) return FrameAnswer.Dropped;
             if (!choose)
             {
                 string key = message.Text("entity");
                 if (key.Length == 0) return FrameAnswer.Done;
                 if (body.Picked == null || !entities.TryGetValue(key, out var entity)) return FrameAnswer.Dropped;
-                Go(body.Picked(entity));
+                frame.Go(project, body.Picked(entity));
                 return FrameAnswer.Done;
             }
 
@@ -150,17 +146,12 @@ namespace mbi.window.web
                 case "note":
                     var note = body.Notes.FirstOrDefault(n => n.Text == value);
                     if (note?.GoTo == null) return FrameAnswer.Dropped;
-                    Go(note.GoTo());
+                    frame.Go(project, note.GoTo());
                     break;
                 default:
                     return FrameAnswer.Dropped;
             }
             return FrameAnswer.Done;
-        }
-
-        private void Go(PagePlace place)
-        {
-            if (place != null && !frame.Open(project.Project.Key, place.PageOrTabId)) frame.ShowTab(place.PageOrTabId);
         }
 
         public void Dispose()

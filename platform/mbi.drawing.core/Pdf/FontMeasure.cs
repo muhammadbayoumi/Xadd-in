@@ -20,8 +20,8 @@ namespace mbi.platform.drawing.pdf
                     double width = 0;
                     for (int i = 0; i < line.Length; i++)
                     {
-                        int scalar = char.ConvertToUtf32(line, i);
-                        if (scalar > char.MaxValue) i++;
+                        // Half a pair alone, as in a name that was cut, counts as one character, as SheetPdf counts it.
+                        int scalar = char.IsSurrogatePair(line, i) ? char.ConvertToUtf32(line[i], line[++i]) : line[i];
                         int advance = font.Advance(font.GlyphOf(scalar));
                         width += Math.Round(advance * 1000.0 / font.UnitsPerEm, MidpointRounding.AwayFromZero);
                     }

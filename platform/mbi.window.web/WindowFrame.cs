@@ -128,6 +128,21 @@ namespace mbi.window.web
             return true;
         }
 
+        internal void Go(FrameProject project, PagePlace place)
+        {
+            if (current != project || place == null) return;
+            if (!Open(project.Project.Key, place.PageOrTabId)) ShowTab(place.PageOrTabId);
+        }
+
+        // Asked before anything the page sends reaches a page's body, so it never reaches one from before a change. False where
+        // the window ends, or runs a button.
+        internal bool BringUpToDate()
+        {
+            if (disposed || busy) return false;
+            if (pending) Refresh();
+            return true;
+        }
+
         private void Listen(FrameProject project)
         {
             var pages = project.Pages;
@@ -147,12 +162,7 @@ namespace mbi.window.web
                 Changed();
             }
 
-            void Going(PagePlace place)
-            {
-                if (current != project) return;
-                string id = place.PageOrTabId;
-                if (!Open(project.Project.Key, id)) ShowTab(id);
-            }
+            void Going(PagePlace place) => Go(project, place);
 
             pages.ContentChanged += ContentChanged;
             pages.StatusChanged += Changed;
@@ -177,8 +187,7 @@ namespace mbi.window.web
                     string project = message.Text("project");
                     string target = message.Text("page");
                     string side = message.Text("tab");
-                    if (disposed || busy) return FrameAnswer.Dropped;
-                    if (pending) Refresh();
+                    if (!BringUpToDate()) return FrameAnswer.Dropped;
                     bool opened = side.Length == 0 ? target.Length != 0 && Open(project, target)
                         : target.Length == 0 && current?.Project.Key == project && ShowTab(side);
                     return opened ? FrameAnswer.Done : FrameAnswer.Dropped;

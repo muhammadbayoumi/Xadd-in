@@ -246,9 +246,6 @@ namespace mbi.window.pages
         /// <summary>The drawings in order, empty for a sheet or a view without a scene.</summary>
         public IReadOnlyList<DrawingPart> Parts { get; }
 
-        /// <summary>The scene for single-scene callers, or null when absent. Several parts require reading Parts.</summary>
-        public Scene Scene => Parts.SingleOrDefault()?.Scene;
-
         /// <summary>The sheet, or null.</summary>
         public Sheet Sheet { get; }
 
