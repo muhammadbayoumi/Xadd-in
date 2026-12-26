@@ -285,8 +285,8 @@ namespace mbi.platform.editing
                     }
                     if (!now.IsBlank) return false;
                 }
-                IReadOnlyList<NamelessCell> left = (values as RowCells)?.Nameless ?? new NamelessCell[0];
-                if (!Nameless(table, row).Select(c => (c.Column, c.Value)).SequenceEqual(left.Select(c => (c.Column, c.Value)))) return false;
+                IEnumerable<(int, CellValue)> left = RowCells.NamelessOf(values as RowCells, table.Headers).OrderBy(c => c.Column);
+                if (!RowCells.NamelessOf(ValuesOf(table, row), table.Headers).OrderBy(c => c.Column).SequenceEqual(left)) return false;
             }
             foreach (KeyValuePair<string, CellValue> value in values)
             {
@@ -969,10 +969,15 @@ namespace mbi.platform.editing
         private static List<NamelessCell> Nameless(TableSnapshot table, RowSnapshot row)
         {
             var found = new List<NamelessCell>();
-            var named = new HashSet<string>(TableHeaders.Comparer) { string.Empty };
+            var seen = new Dictionary<string, int>(TableHeaders.Comparer);
             for (int column = 0; column < table.Headers.Count; column++)
-                if (!named.Add(TableHeaders.Normalize(table.Headers[column])) && !row.At(column).IsBlank)
-                    found.Add(new NamelessCell(column, table.Headers[column], row.At(column)));
+            {
+                string name = TableHeaders.Normalize(table.Headers[column]);
+                int nth;
+                seen.TryGetValue(name, out nth);
+                seen[name] = nth + 1;
+                if ((name.Length == 0 || nth > 0) && !row.At(column).IsBlank) found.Add(new NamelessCell(name, nth, row.At(column)));
+            }
             return found;
         }
 

@@ -25,13 +25,20 @@ namespace mbi.platform.editing
         public IReadOnlyList<NamelessCell> Nameless { get; }
 
         /// <summary>
-        /// The nameless cells of a row given to a store that still stand where they stood: under the same header, in the same column
-        /// of <paramref name="headers"/>. None for a row that carries none.
+        /// Where the nameless cells of a row given to a store go now, each in the same one of its header's columns as it was, so it
+        /// follows its column when others move. A cell whose column is gone is left out, as a value under a header the table lacks
+        /// is. None for a row that carries none.
         /// </summary>
-        public static IEnumerable<NamelessCell> NamelessOf(IReadOnlyDictionary<string, CellValue> row, IReadOnlyList<string> headers)
-            => (row as RowCells)?.Nameless.Where(c => c.Column < headers.Count &&
-                                                      TableHeaders.Comparer.Equals(TableHeaders.Normalize(headers[c.Column]), TableHeaders.Normalize(c.Header)))
-               ?? Enumerable.Empty<NamelessCell>();
+        public static IEnumerable<(int Column, CellValue Value)> NamelessOf(IReadOnlyDictionary<string, CellValue> row, IReadOnlyList<string> headers)
+            => ((row as RowCells)?.Nameless ?? new NamelessCell[0]).Select(c => (Column: ColumnOf(c, headers), c.Value)).Where(c => c.Column >= 0);
+
+        private static int ColumnOf(NamelessCell cell, IReadOnlyList<string> headers)
+        {
+            int before = 0;
+            for (int column = 0; column < headers.Count; column++)
+                if (TableHeaders.Comparer.Equals(TableHeaders.Normalize(headers[column]), cell.Header) && before++ == cell.Nth) return column;
+            return -1;
+        }
 
         /// <inheritdoc/>
         public CellValue this[string header] => _values[header];
@@ -57,22 +64,27 @@ namespace mbi.platform.editing
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    /// <summary>A cell no header leads to: its column in the table, counted from 0, the header over it as it stands, and its value.</summary>
+    /// <summary>
+    /// A cell no header leads to: the header over it, which of that header's columns it is in, and its value. The first column of a
+    /// header that says something is the one the header leads to, so it is never one of these.
+    /// </summary>
     public sealed class NamelessCell
     {
-        /// <summary>Names a cell by its column.</summary>
-        public NamelessCell(int column, string header, CellValue value)
+        /// <summary>Names a cell by its header and which of the header's columns it is in, counted from 0.</summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="nth"/> is negative, or names the column the header leads to.</exception>
+        public NamelessCell(string header, int nth, CellValue value)
         {
-            Column = column;
-            Header = header;
+            Header = TableHeaders.Normalize(header) ?? string.Empty;
+            if (nth < (Header.Length == 0 ? 0 : 1)) throw new ArgumentOutOfRangeException(nameof(nth));
+            Nth = nth;
             Value = value;
         }
 
-        /// <summary>The column, counted from 0.</summary>
-        public int Column { get; }
-
-        /// <summary>The header over it, as it stands.</summary>
+        /// <summary>The header over it, trimmed; empty for a blank one.</summary>
         public string Header { get; }
+
+        /// <summary>Which of the header's columns it is in, left to right, counted from 0.</summary>
+        public int Nth { get; }
 
         /// <summary>The value.</summary>
         public CellValue Value { get; }

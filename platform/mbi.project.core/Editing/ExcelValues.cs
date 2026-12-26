@@ -45,8 +45,9 @@ namespace mbi.platform.editing
         }
 
         /// <summary>
-        /// The element a <c>Value2</c> write takes for a value, and a read gives back: <c>null</c>, a <c>double</c>, a
+        /// The element a <c>Value2</c> read gives for a value, and a write takes, an error aside: <c>null</c>, a <c>double</c>, a
         /// <c>string</c>, a <c>bool</c>, or for an error the <c>Int32</c> 0x800A0000 plus its code (SP-E1 Q8, #128).
+        /// Excel takes that <c>Int32</c> for a number when it is written, so the host wraps it first (#2010).
         /// <see cref="TryRead"/> of the result gives the value back.
         /// </summary>
         public static object ToValue2(CellValue cell)

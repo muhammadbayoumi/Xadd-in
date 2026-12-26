@@ -81,14 +81,14 @@ namespace mbi.platform.editing
                 !string.Equals(before.Fingerprint, after.Fingerprint, StringComparison.Ordinal) ||
                 !before.Headers.SequenceEqual(after.Headers, StringComparer.Ordinal) || before.Rows.Count != after.Rows.Count)
                 return false;
-            List<string> headers = before.Headers.Distinct(StringComparer.Ordinal).ToList();
             for (int i = 0; i < before.Rows.Count; i++)
             {
                 RowSnapshot was = before.Rows[i], now = after.Rows[i];
                 if (!string.Equals(was.Key, now.Key, StringComparison.Ordinal) || was.SheetRow != now.SheetRow) return false;
-                foreach (string header in headers)
+                // By place, not by header: a header leads only to its first column, and a blank one to none (#2010).
+                for (int column = 0; column < before.Headers.Count; column++)
                 {
-                    if (!was[header].Equals(now[header])) return false;
+                    if (!was.At(column).Equals(now.At(column))) return false;
                 }
             }
             return true;

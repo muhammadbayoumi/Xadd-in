@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 
@@ -204,11 +205,11 @@ namespace mbiXaddin.PlatformBridge
                     int column = ColumnOf(table, value.Key);
                     if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
                     kept.Add(table.Headers[column], value.Value);
-                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Inserted(value.Value, schema.FindColumn(value.Key))));
+                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Inserted(values, value.Value, schema.FindColumn(value.Key))));
                 }
 
-                foreach (NamelessCell cell in RowCells.NamelessOf(values, table.Headers))
-                    cells.Add(new TableCellWrite(1, cell.Column + 1, Inserted(cell.Value, null)));
+                foreach ((int column, CellValue value) in RowCells.NamelessOf(values, table.Headers))
+                    cells.Add(new TableCellWrite(1, column + 1, Inserted(values, value, null)));
 
                 int at = position + i;
                 int sheetRow = table.HeaderRow + 1 + at;
@@ -218,10 +219,9 @@ namespace mbiXaddin.PlatformBridge
             return TableWritePlan.ForInserts(inserts, inserted);
         }
 
-        // A column the schema does not have is the user's own. Only a deleted row coming back fills it, so its text is written as
-        // the text it was: Excel would read a 1-01 as a date (#2010).
-        private static object Inserted(CellValue value, ColumnSpec spec) =>
-            spec == null && value.Kind == CellKind.Text && !value.IsBlank ? "'" + value.Text : ToValue2(value, spec);
+        // A deleted row coming back has each text written as the text it was, in any column: Excel would read a 1-01 as a date (#2010).
+        private static object Inserted(IReadOnlyDictionary<string, CellValue> row, CellValue value, ColumnSpec spec) =>
+            row is RowCells && value.Kind == CellKind.Text && !value.IsBlank ? "'" + value.Text : ToValue2(value, spec);
 
         /// <summary>Plans a delete of rows, all or none, the lowest first.</summary>
         internal static TableWritePlan Delete(ReadResult read, TableSchema schema, IReadOnlyList<RowRef> rows)
@@ -256,6 +256,8 @@ namespace mbiXaddin.PlatformBridge
         /// <param name="spec">Its column, or <c>null</c> when the schema has none under that header.</param>
         internal static object ToValue2(CellValue value, ColumnSpec spec = null)
         {
+            // An error's Int32 is what a read gives. Written back it is a number, -2146826246 for #N/A; its wrapper is the error (#2010).
+            if (value.Kind == CellKind.Error) return new ErrorWrapper((int)ExcelValues.ToValue2(value));
             object value2 = ExcelValues.ToValue2(value);
             string text = value2 as string;
             if (string.IsNullOrEmpty(text)) return value2;
