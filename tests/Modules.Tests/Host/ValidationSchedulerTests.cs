@@ -26,16 +26,18 @@ namespace Modules.Tests.Host
             {
                 var faults = new List<Exception>();
                 var scheduler = new ValidationScheduler(faults.Add);
-                var runs = new List<(int Thread, long Ms)>();
+                var runs = new List<(int Thread, int Ms)>();
                 int caller = Thread.CurrentThread.ManagedThreadId;
-                Stopwatch clock = Stopwatch.StartNew();
 
-                // 200 ms, well above the WinForms timer's ~15.6 ms step, so a delay cut in half cannot pass the bound below.
-                scheduler.After(TimeSpan.FromMilliseconds(200), () => runs.Add((Thread.CurrentThread.ManagedThreadId, clock.ElapsedMilliseconds)));
+                // Measure in Windows ticks. A stopwatch can start partway through the timer's first tick
+                // and report less than 190 ms even when 203 ms have elapsed on the timer clock (#1573).
+                int start = Environment.TickCount;
+                scheduler.After(TimeSpan.FromMilliseconds(200), () =>
+                    runs.Add((Thread.CurrentThread.ManagedThreadId, unchecked(Environment.TickCount - start))));
                 PumpUntil(() => runs.Count > 0);
                 Pump(TimeSpan.FromMilliseconds(100));
 
-                (int thread, long ms) = Assert.Single(runs);
+                (int thread, int ms) = Assert.Single(runs);
                 Assert.Equal(caller, thread);
                 Assert.True(ms >= 190, "ran after " + ms + " ms");
                 Assert.Empty(faults);
