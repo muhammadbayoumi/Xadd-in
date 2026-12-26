@@ -54,8 +54,6 @@ namespace mbi.gallery
                         Card = new[] { "Save the changes to Tower A?", "If you don\u2019t save them, they are lost.", "Save", "Don\u2019t save" } });
                     yield return Project(n + "14-close-two" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true, Others = 2,
                         Card = new[] { "Save the changes to 2 projects?", "Tower A and Ramp have changes that are not saved. Ramp has no file yet, so you name it next. If you don\u2019t save them, they are lost.", "Save both", "Don\u2019t save" } });
-                    yield return Project(n + "15-other-content" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
-                        Card = new[] { "Save without the other sheets?", "Tower A.xlsx also holds 2 sheets and 1 chart that this project doesn\u2019t keep. Saving here removes them from the file.", "Save without them", "Save as\u2026" }, Removes = true });
                     yield return Project(n + "16-recovered" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true,
                         Banner = new PageBanner("mock.recovered", "Tower A has unsaved changes from 10:42.", BannerKind.Warning,
                             new[] { ProjectMock.Do("mock.keep", "Save"), ProjectMock.Do("mock.drop", "Discard\u2026") }) });
@@ -108,7 +106,7 @@ namespace mbi.gallery
             {
                 var page = new WindowPage(ProjectMock.ProjectsPage, "Projects",
                     emptyText: "Start or open a project",
-                    emptyDetail: "Each project is saved as one .xlsx file.",
+                    emptyDetail: "Each project is saved as one .xlsx file. Anything else you add to that file is not kept.",
                     emptyAction: ProjectMock.Do("mock.new", "New project", primary: true),
                     emptyChoice: excel ? OpenChoice(true) : new PageChoice("mock.open", "Open\u2026", null, new[] { ProjectMock.Do("mock.open.file", "Project file\u2026") }));
                 var content = new WindowContent(new[] { new PageGroup("host.projects", "Projects", PageGroupKind.Tools, new[] { new PageElement("start", "Start", new[] { page }) }) });
