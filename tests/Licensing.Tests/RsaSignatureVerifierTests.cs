@@ -1,23 +1,32 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using mbiXaddin.Core;
 using mbiXaddin.Infrastructure.Security;
+using Org.BouncyCastle.Asn1.Sec;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
+using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Math;
 using Org.BouncyCastle.OpenSsl;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Utilities.IO.Pem;
+using Org.BouncyCastle.X509;
 using Xunit;
 
-namespace Core.Tests
+namespace Licensing.Tests
 {
     // U-2 (#135): the RSA signature check that the licence answer and the offline proof both go through,
     // lifted out of LicenseService so it can be tested. No test covered it before. A check that accepts too
     // much lets a forged answer grant a paid tier; one that rejects too much leaves paying users on Free and
     // deletes their offline proof. The keys here are made for the test run: no private key is in the repo.
+    //
+    // BouncyCastle makes the keys and the signatures, and the check runs on Windows' own RSA (#2012), so neither is
+    // tested against itself.
     public class RsaSignatureVerifierTests : IClassFixture<RsaSignatureVerifierTests.Keys>
     {
         public sealed class Keys
@@ -40,6 +49,20 @@ namespace Core.Tests
             }
 
             public string PrivatePem => Pem(w => w.WriteObject(Pair.Private));
+
+            /// <summary>The public key's SubjectPublicKeyInfo, as DER.</summary>
+            public byte[] PublicDer => SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(Pair.Public).GetDerEncoded();
+
+            /// <summary>A public key of another kind: an elliptic curve's.</summary>
+            public string EllipticCurvePem
+            {
+                get
+                {
+                    var generator = new ECKeyPairGenerator();
+                    generator.Init(new ECKeyGenerationParameters(SecObjectIdentifiers.SecP256r1, new SecureRandom()));
+                    return Pem(w => w.WriteObject(generator.GenerateKeyPair().Public));
+                }
+            }
 
             private static AsymmetricCipherKeyPair Generate()
             {
@@ -136,6 +159,69 @@ namespace Core.Tests
             Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, signed).IsValid);
         }
 
+        // A signature as RSA makes it from a block built here: 00 01 FF … FF 00, then the content (RFC 8017, 9.2).
+        private string SignBlock(byte[] content)
+        {
+            const int length = 2048 / 8;
+            var block = new byte[length];
+            block[1] = 1;
+            for (int i = 2; i < length - content.Length - 1; i++) block[i] = 0xFF;
+            content.CopyTo(block, length - content.Length);
+
+            var engine = new RsaEngine();
+            engine.Init(true, _keys.Pair.Private);
+            byte[] signature = engine.ProcessBlock(block, 0, length);
+            return Convert.ToBase64String(new byte[length - signature.Length].Concat(signature).ToArray());
+        }
+
+        private static byte[] PayloadHash()
+        {
+            using (var sha = SHA256.Create()) return sha.ComputeHash(Encoding.UTF8.GetBytes(Payload));
+        }
+
+        // What names SHA-256 before the hash in a signature (RFC 8017, 9.2, note 1).
+        private static readonly byte[] Sha256Prefix =
+        {
+            0x30, 0x31, 0x30, 0x0D, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
+        };
+
+        [Fact]
+        public void A_signature_must_name_its_hash()
+        {
+            // .NET Framework's other RSA class, the one RSA.Create() gives, accepts the bare hash too (#2012). The first
+            // line proves that the block built here is a sound one, so the second fails for the missing name alone.
+            Assert.True(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(Sha256Prefix.Concat(PayloadHash()).ToArray())).IsValid);
+            Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(PayloadHash())).IsValid);
+        }
+
+        [Fact]
+        public void Nothing_may_follow_the_hash_in_a_signature()
+        {
+            byte[] content = Sha256Prefix.Concat(PayloadHash()).Concat(new byte[] { 0 }).ToArray();
+
+            Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(content)).IsValid);
+        }
+
+        [Fact]
+        public void A_signature_with_another_padding_is_refused()
+        {
+            string pss = Sign(_keys.Pair.Private, Encoding.UTF8.GetBytes(Payload), "SHA-256withRSAandMGF1");
+
+            Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, pss).IsValid);
+        }
+
+        [Fact]
+        public void One_changed_bit_anywhere_in_a_signature_is_refused()
+        {
+            byte[] signature = Convert.FromBase64String(SignUtf8(Payload));
+            for (int i = 0; i < signature.Length; i++)
+            {
+                byte[] changed = (byte[])signature.Clone();
+                changed[i] ^= (byte)(1 << (i % 8));
+                Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, Convert.ToBase64String(changed)).IsValid, "byte " + i);
+            }
+        }
+
         [Theory]
         [InlineData("not base64!")]
         [InlineData("abc")]
@@ -198,13 +284,103 @@ namespace Core.Tests
             SignatureValidationResult result = RsaSignatureVerifier.Verify(_keys.PrivatePem, Payload, SignUtf8(Payload));
 
             Assert.False(result.IsValid);
-            Assert.Equal("Cryptographic error: Unexpected PEM object type: AsymmetricCipherKeyPair. Expected RSA public key.",
+            Assert.Equal("Cryptographic error: Unexpected PEM object type: RSA PRIVATE KEY. Expected RSA public key.",
                 result.FailureReason);
         }
 
         [Fact]
         public void A_key_in_the_older_rsa_public_key_format_verifies_too()
             => Assert.True(RsaSignatureVerifier.Verify(_keys.Pkcs1PublicPem, Payload, SignUtf8(Payload)).IsValid);
+
+        [Fact]
+        public void The_keys_lines_may_end_in_either_way_and_other_text_may_stand_around_it()
+        {
+            string unix = _keys.PublicPem.Replace("\r\n", "\n");
+            foreach (string pem in new[] { unix, unix.Replace("\n", "\r\n"), "the licence key\r\n" + unix + "end of the key\n" })
+                Assert.True(RsaSignatureVerifier.Verify(pem, Payload, SignUtf8(Payload)).IsValid, pem);
+        }
+
+        [Fact]
+        public void A_key_that_is_not_an_rsa_key_is_refused()
+            => Assert.Equal("Cryptographic error: The public key is not an RSA key.",
+                RsaSignatureVerifier.Verify(_keys.EllipticCurvePem, Payload, SignUtf8(Payload)).FailureReason);
+
+        [Fact]
+        public void A_key_whose_body_is_not_base64_is_not_taken_for_a_bad_signature()
+            => Assert.Equal("Cryptographic error: Failed to parse PEM: its body is not valid Base64.",
+                RsaSignatureVerifier.Verify(PublicPemOf("!!!!"), Payload, SignUtf8(Payload)).FailureReason);
+
+        private static string PublicPemOf(string body, string label = "PUBLIC KEY")
+            => "-----BEGIN " + label + "-----\n" + body + "\n-----END " + label + "-----\n";
+
+        private static void AssertMalformed(byte[] der, string what, string label = "PUBLIC KEY")
+        {
+            SignatureValidationResult result = RsaSignatureVerifier.Verify(PublicPemOf(Convert.ToBase64String(der), label), Payload, "AAAA");
+
+            Assert.True(!result.IsValid && result.UnexpectedError == null && result.FailureReason.StartsWith("Cryptographic error: The public key", StringComparison.Ordinal),
+                what + ": " + (result.FailureReason ?? "accepted"));
+        }
+
+        [Fact]
+        public void A_key_cut_anywhere_is_refused_as_malformed()
+        {
+            // Every length but the whole, in both formats: none may read past the end, which would come back as an
+            // unexpected failure.
+            byte[] der = _keys.PublicDer;
+            byte[] inner = Pkcs1Der();
+            for (int length = 0; length < der.Length; length++) AssertMalformed(der.Take(length).ToArray(), "the first " + length + " bytes");
+            for (int length = 0; length < inner.Length; length++) AssertMalformed(inner.Take(length).ToArray(), "PKCS#1, the first " + length + " bytes", "RSA PUBLIC KEY");
+        }
+
+        [Fact]
+        public void Nothing_may_follow_a_key_or_its_two_numbers()
+        {
+            AssertMalformed(_keys.PublicDer.Concat(new byte[] { 0 }).ToArray(), "a byte after the key");
+            AssertMalformed(Pkcs1Der().Concat(new byte[] { 0 }).ToArray(), "PKCS#1, a byte after the key", "RSA PUBLIC KEY");
+            AssertMalformed(new byte[] { 0x30, 9, 2, 1, 5, 2, 1, 3, 2, 1, 1 }, "a third number", "RSA PUBLIC KEY");
+        }
+
+        // A DER value: its tag, its length, then its parts.
+        private static byte[] Der(byte tag, params byte[][] parts)
+        {
+            byte[] content = parts.SelectMany(p => p).ToArray();
+            byte[] length = content.Length < 0x80 ? new[] { (byte)content.Length }
+                : content.Length < 0x100 ? new byte[] { 0x81, (byte)content.Length }
+                : new byte[] { 0x82, (byte)(content.Length >> 8), (byte)content.Length };
+            return new[] { tag }.Concat(length).Concat(content).ToArray();
+        }
+
+        [Fact]
+        public void The_wrapping_around_a_key_is_read_exactly()
+        {
+            byte[] algorithm = Der(0x30, new byte[] { 0x06, 9, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 1, 1, 1 }, new byte[] { 0x05, 0 });
+            byte[] none = { 0 }, one = { 1 }, pkcs1 = Pkcs1Der();
+
+            // The shape built here is the real one, so each change below is the only fault in its key.
+            Assert.Equal(_keys.PublicDer, Der(0x30, algorithm, Der(0x03, none, pkcs1)));
+            AssertMalformed(Der(0x30, algorithm, Der(0x03, none, pkcs1), new byte[] { 0x05, 0 }), "something after the key's bits");
+            AssertMalformed(Der(0x30, algorithm, Der(0x03, none, pkcs1, none)), "a byte after the key, inside its bits");
+            AssertMalformed(Der(0x30, algorithm, Der(0x03, one, pkcs1)), "bits that are not whole bytes");
+            AssertMalformed(Der(0x30, algorithm, Der(0x03)), "no bits at all");
+        }
+
+        [Theory]
+        [InlineData("300602010502010300", "a byte after the numbers' sequence")]
+        [InlineData("3080020105020103", "a length left open")]
+        [InlineData("308400000006020105020103", "a length of four bytes")]
+        [InlineData("3006020185020103", "a negative modulus")]
+        [InlineData("3006020100020103", "a modulus of zero")]
+        [InlineData("30050200020103", "an empty modulus")]
+        [InlineData("3006030105020103", "a modulus that is no integer")]
+        [InlineData("3106020105020103", "a set in place of the sequence")]
+        public void A_key_built_wrong_is_refused_as_malformed(string hex, string what)
+            => AssertMalformed(Enumerable.Range(0, hex.Length / 2).Select(i => Convert.ToByte(hex.Substring(2 * i, 2), 16)).ToArray(), what, "RSA PUBLIC KEY");
+
+        private byte[] Pkcs1Der()
+        {
+            var rsa = (RsaKeyParameters)_keys.Pair.Public;
+            return new RsaPublicKeyStructure(rsa.Modulus, rsa.Exponent).GetDerEncoded();
+        }
 
         [Fact]
         public void An_unexpected_failure_carries_its_exception_for_the_log()
@@ -256,11 +432,10 @@ namespace Core.Tests
         [Fact]
         public void The_embedded_licence_key_is_a_2048_bit_rsa_public_key()
         {
-            AsymmetricKeyParameter key = RsaSignatureVerifier.ParsePemPublicKey(LicenseSignature.PublicKeyPem);
+            RSAParameters key = RsaSignatureVerifier.ParsePemPublicKey(LicenseSignature.PublicKeyPem);
 
-            var rsa = Assert.IsAssignableFrom<RsaKeyParameters>(key);
-            Assert.False(rsa.IsPrivate);
-            Assert.Equal(2048, rsa.Modulus.BitLength);
+            Assert.Null(key.D);
+            Assert.Equal(2048, new BigInteger(1, key.Modulus).BitLength);
         }
 
         [Fact]
@@ -275,8 +450,9 @@ namespace Core.Tests
             // The key is fingerprinted as the parser reads it, so both PEM forms the parser takes give one
             // fingerprint for one key: the SHA-256 of its SubjectPublicKeyInfo DER, in lower case, as
             // `openssl pkey -pubin -in public.pem -outform DER | openssl dgst -sha256` prints it.
-            AsymmetricKeyParameter key = RsaSignatureVerifier.ParsePemPublicKey(LicenseSignature.PublicKeyPem);
-            byte[] der = Org.BouncyCastle.X509.SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(key).GetDerEncoded();
+            RSAParameters key = RsaSignatureVerifier.ParsePemPublicKey(LicenseSignature.PublicKeyPem);
+            byte[] der = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(
+                new RsaKeyParameters(false, new BigInteger(1, key.Modulus), new BigInteger(1, key.Exponent))).GetDerEncoded();
             const string pinned = "f1a59f161bd9f9be7e1122c14d7ee2f5164e0fc29e891e0f248e9f75e3ce688e";
 
             string fingerprint = HashUtility.Sha256Hex(der);

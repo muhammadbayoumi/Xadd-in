@@ -5,19 +5,16 @@
  * Checks an RSA signature (SHA-256, PKCS#1 v1.5 padding) over a text, against a PEM public key. Lifted out
  * of LicenseService (U-2, #135), where the licence answer and the offline proof both go through it, so it is
  * tested and can be reused: a signed module catalogue would be checked the same way (StationX design §2.8).
- * Behaviour unchanged by the move. Pure: no I/O and no logger. A failure the check could not have expected
- * comes back with its exception, and the caller logs it. Core.Tests file-links it; LicenseService cannot be
+ * Behaviour unchanged by the move. Since #2012 Windows' own RSA does the arithmetic, through .NET Framework, so the
+ * add-in ships no cryptography library for it. Pure: no I/O and no logger. A failure the check could not have expected
+ * comes back with its exception, and the caller logs it. Licensing.Tests file-links it; LicenseService cannot be
  * linked, as it reaches the network, the database and the disk.
  * ======================================================================================================== */
 
-using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.OpenSsl;
-using Org.BouncyCastle.Security;
 using System;
-using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace mbiXaddin.Infrastructure.Security
 {
@@ -36,15 +33,14 @@ namespace mbiXaddin.Infrastructure.Security
                 byte[] signatureBytes = Convert.FromBase64String(signatureBase64);
                 byte[] dataBytes = Encoding.UTF8.GetBytes(payload);
 
-                // BouncyCastle works on all .NET Framework versions (unlike ImportSubjectPublicKeyInfo
-                // which requires .NET Core 3.0+ or .NET 5+)
-                var publicKeyParams = ParsePemPublicKey(publicKeyPem);
-
-                var verifier = SignerUtilities.GetSigner("SHA-256withRSA");
-                verifier.Init(forSigning: false, parameters: publicKeyParams);
-                verifier.BlockUpdate(dataBytes, 0, dataBytes.Length);
-
-                bool isValid = verifier.VerifySignature(signatureBytes);
+                bool isValid;
+                // RSACng, not RSA.Create(): on .NET Framework that is RSACryptoServiceProvider, which also accepts a
+                // signature over the bare hash, with no name of the hash in it. RSACng refuses one, as RFC 8017 says.
+                using (var rsa = new RSACng())
+                {
+                    rsa.ImportParameters(ParsePemPublicKey(publicKeyPem));
+                    isValid = rsa.VerifyData(dataBytes, signatureBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+                }
 
                 return isValid
                     ? SignatureValidationResult.Ok()
@@ -58,50 +54,134 @@ namespace mbiXaddin.Infrastructure.Security
             {
                 return SignatureValidationResult.Fail($"Cryptographic error: {ex.Message}");
             }
-            catch (InvalidCipherTextException ex)
-            {
-                return SignatureValidationResult.Fail($"Invalid signature format: {ex.Message}");
-            }
             catch (Exception ex)
             {
                 return SignatureValidationResult.Unexpected($"Verification error: {ex.Message}", ex);
             }
         }
 
+        // The first PEM block of a text: its label, then its Base64 body.
+        private static readonly Regex PemBlock = new Regex(
+            "-----BEGIN (?<label>[^-]+)-----(?<body>[^-]*)-----END \\k<label>-----", RegexOptions.CultureInvariant);
+
+        // The DER of the object identifier 1.2.840.113549.1.1.1, rsaEncryption (RFC 8017, appendix A.1).
+        private static readonly byte[] RsaEncryption = { 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01 };
+
+        private const byte Integer = 0x02;
+        private const byte BitString = 0x03;
+        private const byte Sequence = 0x30;
+
         /// <summary>
-        /// Parse a PEM-format Public Key using BouncyCastle.
-        /// Works on all .NET Framework versions (unlike ImportSubjectPublicKeyInfo).
+        /// Reads an RSA public key from PEM text. .NET Framework has no reader of its own for one (ImportSubjectPublicKeyInfo
+        /// needs .NET Core 3.0 or later).
         ///
         /// Supported formats:
         ///   -----BEGIN PUBLIC KEY-----      (SubjectPublicKeyInfo / X.509 — the most common)
         ///   -----BEGIN RSA PUBLIC KEY-----  (PKCS#1 — legacy)
         ///
-        /// OpenSSL produces SubjectPublicKeyInfo by default, which is what we use.
+        /// OpenSSL produces SubjectPublicKeyInfo by default, which is what we use. A key that is not exactly one of these
+        /// throws a <see cref="CryptographicException"/>, so the signature is refused.
         /// </summary>
-        internal static AsymmetricKeyParameter ParsePemPublicKey(string pem)
+        internal static RSAParameters ParsePemPublicKey(string pem)
         {
-            using (var reader = new StringReader(pem))
-            {
-                var pemReader = new PemReader(reader);
-                var keyObject = pemReader.ReadObject();
-
-                if (keyObject == null)
-                    throw new CryptographicException(
-                        "Failed to parse PEM: content is empty or malformed. " +
-                        "Expected format: -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----");
-
-                // BouncyCastle may return the key in one of two shapes depending on the PEM format:
-                if (keyObject is AsymmetricKeyParameter keyParam)
-                    return keyParam;
-
-                if (keyObject is RsaKeyParameters rsaParams)
-                    return rsaParams;
-
+            Match block = PemBlock.Match(pem);
+            if (!block.Success)
                 throw new CryptographicException(
-                    $"Unexpected PEM object type: {keyObject.GetType().Name}. " +
-                    "Expected RSA public key.");
+                    "Failed to parse PEM: content is empty or malformed. " +
+                    "Expected format: -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----");
+
+            string label = block.Groups["label"].Value;
+            if (label != "PUBLIC KEY" && label != "RSA PUBLIC KEY")
+                throw new CryptographicException($"Unexpected PEM object type: {label}. Expected RSA public key.");
+
+            byte[] der;
+            try
+            {
+                der = Convert.FromBase64String(block.Groups["body"].Value);
             }
+            catch (FormatException ex)
+            {
+                // Not left as a FormatException: the caller reads that one as a signature that is not Base64.
+                throw new CryptographicException("Failed to parse PEM: its body is not valid Base64.", ex);
+            }
+
+            int at = 0;
+            int end = der.Length;
+            if (label == "PUBLIC KEY")
+            {
+                // SubjectPublicKeyInfo: SEQUENCE { SEQUENCE { algorithm, parameters }, BIT STRING { the PKCS#1 key } }
+                end = Enter(der, ref at, end, Sequence);
+                RefuseBytesAfter(end, der.Length);
+                int algorithmEnd = Enter(der, ref at, end, Sequence);
+                for (int i = 0; i < RsaEncryption.Length; i++)
+                    if (at + i >= algorithmEnd || der[at + i] != RsaEncryption[i])
+                        throw new CryptographicException("The public key is not an RSA key.");
+
+                at = algorithmEnd;
+                int keyEnd = Enter(der, ref at, end, BitString);
+                RefuseBytesAfter(keyEnd, end);
+                // The first byte counts the unused bits of the last one, and a key has none.
+                if (at == keyEnd || der[at++] != 0) throw Malformed();
+                end = keyEnd;
+            }
+
+            // PKCS#1: SEQUENCE { modulus INTEGER, publicExponent INTEGER }
+            int numbersEnd = Enter(der, ref at, end, Sequence);
+            RefuseBytesAfter(numbersEnd, end);
+            byte[] modulus = ReadPositiveInteger(der, ref at, numbersEnd);
+            byte[] exponent = ReadPositiveInteger(der, ref at, numbersEnd);
+            RefuseBytesAfter(at, numbersEnd);
+            return new RSAParameters { Modulus = modulus, Exponent = exponent };
         }
+
+        /// <summary>
+        /// Steps into the DER value at <paramref name="at"/>, which must have this <paramref name="tag"/> and lie whole
+        /// before <paramref name="end"/>. Leaves <paramref name="at"/> on its first content byte and returns its end.
+        /// </summary>
+        private static int Enter(byte[] der, ref int at, int end, byte tag)
+        {
+            if (end - at < 2 || der[at] != tag) throw Malformed();
+
+            int length = der[at + 1];
+            at += 2;
+            if (length >= 0x80)
+            {
+                // The long form: the low bits count the length's own bytes. Three of them already allow 16 MB.
+                int count = length & 0x7F;
+                if (count == 0 || count > 3 || end - at < count) throw Malformed();
+
+                length = 0;
+                for (int i = 0; i < count; i++)
+                    length = (length << 8) | der[at++];
+            }
+
+            if (length > end - at) throw Malformed();
+            return at + length;
+        }
+
+        /// <summary>Reads a positive INTEGER as RSAParameters takes it: big-endian, with no leading zero.</summary>
+        private static byte[] ReadPositiveInteger(byte[] der, ref int at, int end)
+        {
+            int valueEnd = Enter(der, ref at, end, Integer);
+            // Empty, or negative: a set top bit with no zero byte before it.
+            if (at == valueEnd || der[at] >= 0x80) throw Malformed();
+
+            while (at < valueEnd && der[at] == 0) at++;
+            if (at == valueEnd) throw Malformed();
+
+            var value = new byte[valueEnd - at];
+            Buffer.BlockCopy(der, at, value, 0, value.Length);
+            at = valueEnd;
+            return value;
+        }
+
+        private static void RefuseBytesAfter(int valueEnd, int end)
+        {
+            if (valueEnd != end) throw Malformed();
+        }
+
+        private static CryptographicException Malformed()
+            => new CryptographicException("The public key's structure is malformed.");
     }
 
     /// <summary>
