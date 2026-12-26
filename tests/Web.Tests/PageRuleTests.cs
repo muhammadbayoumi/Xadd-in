@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace mbi.Tests.Web
+{
+    public class PageRuleTests
+    {
+        private const string Policy = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">""";
+        private static readonly string Source = Path.Combine(PageBuild.AppFolder, "src");
+
+        public static IEnumerable<object[]> SourceFiles() =>
+            Directory.EnumerateFiles(Source, "*", SearchOption.AllDirectories)
+                .Select(path => new[] { Path.GetRelativePath(Source, path).Replace('\\', '/') });
+
+        [Theory]
+        [MemberData(nameof(SourceFiles))]
+        public void The_source_keeps_the_rules(string file)
+        {
+            Assert.Empty(Faults(file, File.ReadAllText(Path.Combine(Source, file))));
+        }
+
+        [Theory]
+        [InlineData("a.css", "p { color: #fff; }", "a colour value")]
+        [InlineData("a.ts", "x = '#1A2b3C';", "a colour value")]
+        [InlineData("a.css", "p { color: #11223344; }", "a colour value")]
+        [InlineData("a.css", "p { color: rgb(0 0 0); }", "a colour function")]
+        [InlineData("a.css", "p { border: 1px solid White; }", "a colour name")]
+        [InlineData("a.tsx", "<path fill=\"red\"/>", "a colour name")]
+        [InlineData("a.css", "@media (prefers-color-scheme: dark) { }", "the computer's own light or dark")]
+        [InlineData("a.ts", "// see https://example.invalid", "an address")]
+        [InlineData("a.ts", "x = 'http://www.w3.org/2000/svg';", "an address")]
+        [InlineData("a.ts", "// a pile's row", "a product's word")]
+        [InlineData("a.css", "/* RebarX */", "a product's word")]
+        [InlineData("a.ts", "import { x } from 'lodash';", "another package")]
+        [InlineData("a.ts", "import 'react-dom/server';", "another package")]
+        [InlineData("a.ts", "await import(\"lodash\");", "another package")]
+        [InlineData("drawing/a.ts", "import { useState } from 'react';", "a part that needs the page")]
+        [InlineData("controls/a.js", "import { post } from '../host';", "a part that needs the page")]
+        [InlineData("a.tsx", "<p dangerouslySetInnerHTML={x}/>", "text put in as HTML")]
+        [InlineData("a.ts", "window.chrome.webview.postMessage({});", "the window's port")]
+        [InlineData("a.html", Policy + "<script>x()</script>", "a script inside the page")]
+        [InlineData("a.html", Policy + "<script src=\"a.js\">x()</script>", "a script inside the page")]
+        [InlineData("a.html", Policy + "<style>p{}</style>", "a style inside the page")]
+        [InlineData("a.html", Policy + "<p style=\"top:0\">", "a style inside the page")]
+        [InlineData("a.html", Policy + "<p onclick=\"x()\">", "a handler inside the page")]
+        [InlineData("a.html", "<p></p>", "another policy")]
+        [InlineData("a.js", "", "a kind of file that has no place here")]
+        [InlineData("drawing/a.tsx", "", "a kind of file that has no place here")]
+        [InlineData("controls/a.ts", "", "a kind of file that has no place here")]
+        public void A_broken_rule_is_found(string file, string text, string fault)
+        {
+            Assert.Equal(new[] { fault }, Faults(file, text));
+        }
+
+        [Theory]
+        [InlineData("a.css", "#words, .tan { color: var(--red); fill: transparent; stroke: currentColor; white-space: pre; }")]
+        [InlineData("a.tsx", "import { useState } from 'react'; import { a } from './drawing/a'; const id = '#words'; // the scrollbar")]
+        [InlineData("host.ts", "window.chrome.webview.postMessage({});")]
+        [InlineData("drawing/a.ts", "import { b } from './b';")]
+        [InlineData("controls/a.js", "import { b } from './b.js';")]
+        [InlineData("a.html", Policy + "<script type=\"module\" src=\"main.js\"></script>\n<p>Words</p>")]
+        public void What_keeps_the_rules_is_left_alone(string file, string text)
+        {
+            Assert.Empty(Faults(file, text));
+        }
+
+        [Fact]
+        public void The_built_page_names_no_address_but_React_s_own()
+        {
+            var addresses = Directory.EnumerateFiles(Browser.PageFolder)
+                .SelectMany(path => Regex.Matches(File.ReadAllText(path), """https?://[^/'"`\s]*/(errors/)?""", RegexOptions.IgnoreCase))
+                .Select(match => match.Value).Distinct().OrderBy(value => value, StringComparer.Ordinal);
+            Assert.Equal(new[] { "http://www.w3.org/", "https://react.dev/errors/" }, addresses);
+        }
+
+        private static readonly string Colours = string.Join("|", Enum.GetValues<KnownColor>()
+            .Where(name => name != KnownColor.Transparent && !Color.FromKnownColor(name).IsSystemColor));
+
+        private const RegexOptions IgnoreCase = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+
+        private static IEnumerable<string> Faults(string file, string text)
+        {
+            bool drawing = file.StartsWith("drawing/", StringComparison.Ordinal);
+            bool controls = file.StartsWith("controls/", StringComparison.Ordinal);
+            string extension = Path.GetExtension(file);
+            bool allowed = controls ? extension is ".css" or ".js"
+                         : drawing ? extension is ".css" or ".ts"
+                         : extension is ".css" or ".html" or ".ts" or ".tsx";
+            if (!allowed)
+            {
+                yield return "a kind of file that has no place here";
+                yield break;
+            }
+
+            bool script = extension is ".ts" or ".tsx" or ".js";
+            bool Has(string pattern) => Regex.IsMatch(text, pattern, IgnoreCase);
+            if (Has(@"#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b")) yield return "a colour value";
+            if (Has(@"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(")) yield return "a colour function";
+            if (extension == ".css" && Regex.IsMatch(text, @":[^;{}]*(?<![\w-])(" + Colours + @")(?![\w-])[^;{}]*[;}]",
+                                                      IgnoreCase | RegexOptions.Singleline))
+                yield return "a colour name";
+            if (script && Has(@"(['""`])(" + Colours + @")\1")) yield return "a colour name";
+            if (Has("prefers-color-scheme")) yield return "the computer's own light or dark";
+            if (Has("https?:")) yield return "an address";
+            if (Has(@"\b(?:rebarx|stationx|piles?|bars?)\b")) yield return "a product's word";
+
+            if (script)
+            {
+                var imports = Regex.Matches(text, @"\b(?:from|import)\s*\(?\s*(['""`])(.+?)\1", IgnoreCase)
+                    .Select(match => match.Groups[2].Value).ToArray();
+                if (imports.Any(name => !name.StartsWith('.') && !Regex.IsMatch(name, @"^react(?:-dom(?:/client)?)?$", IgnoreCase)))
+                    yield return "another package";
+                if ((drawing || controls) && imports.Any(name => !name.StartsWith("./", StringComparison.Ordinal)))
+                    yield return "a part that needs the page";
+                if (Has(@"innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|document\.write"))
+                    yield return "text put in as HTML";
+                if (file != "host.ts" && Has(@"chrome\.webview")) yield return "the window's port";
+            }
+
+            if (extension == ".html")
+            {
+                if (Has(@"<script(?![^>]*\ssrc=)|<script[^>]*>\s*[^\s<]")) yield return "a script inside the page";
+                if (Has(@"<style|<[^>]*\sstyle\s*=")) yield return "a style inside the page";
+                if (Has(@"<[^>]*\son\w+\s*=")) yield return "a handler inside the page";
+                if (!text.Contains(Policy, StringComparison.Ordinal)) yield return "another policy";
+            }
+        }
+    }
+}
