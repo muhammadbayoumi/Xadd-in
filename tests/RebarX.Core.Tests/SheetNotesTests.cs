@@ -66,6 +66,7 @@ namespace RebarX.Core.Tests
                 "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                 " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
+                "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
                 " PROJECT NOTES:",
@@ -95,6 +96,7 @@ namespace RebarX.Core.Tests
                 "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                 " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
+                "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
             }, notes);
@@ -105,7 +107,7 @@ namespace RebarX.Core.Tests
         {
             IReadOnlyList<string> notes = Notes(ExampleP1());
 
-            Assert.Equal(11, notes.Count);
+            Assert.Equal(12, notes.Count);
             Assert.Equal("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.", notes.Last());
             Assert.DoesNotContain(notes, l => l.Contains("PROJECT NOTES"));
         }
@@ -115,7 +117,7 @@ namespace RebarX.Core.Tests
         {
             IReadOnlyList<string> notes = Notes(ExampleP1(), new[] { "b", "A note, lower case.", "3. NUMBERED BY HAND" });
 
-            Assert.Equal(new[] { " PROJECT NOTES:", " b", " A note, lower case.", " 3. NUMBERED BY HAND" }, notes.Skip(11));
+            Assert.Equal(new[] { " PROJECT NOTES:", " b", " A note, lower case.", " 3. NUMBERED BY HAND" }, notes.Skip(12));
         }
 
         [Fact]
@@ -207,7 +209,7 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12)." }, Laps(notes));
             Assert.DoesNotContain(notes, l => l.Contains("RING"));
-            Assert.Equal(9, notes.Count);
+            Assert.Equal(10, notes.Count);
         }
 
         [Fact]
