@@ -229,8 +229,8 @@ namespace mbi.window.webview
             _ready = false;
             if (_leaving.Enabled)
             {
-                _window.Close();
-                return;
+                CloseNow();
+                if (_window.IsDisposed) return;
             }
 
             try
@@ -270,6 +270,8 @@ namespace mbi.window.webview
         // thread free. Nothing is asked before the browser has opened, or where there is none, and the window closes at once.
         private bool PutOffClosing()
         {
+            // Closed again while it waits: the wait does not begin anew.
+            if (_leaving.Enabled) return true;
             bool putOff = false;
             ModuleGuard.Run(_log, "Closing the page", () =>
             {
@@ -290,8 +292,15 @@ namespace mbi.window.webview
                 _browser.TakeAsHung();
             }
 
+            CloseNow();
+        }
+
+        private void CloseNow()
+        {
             _leaving.Stop();
             _window.Close();
+            // A listener to the closing can refuse it, and the window has to be seen again then.
+            if (!_window.IsDisposed) _window.Opacity = 1;
         }
 
         // The wait for ready, from its beginning.

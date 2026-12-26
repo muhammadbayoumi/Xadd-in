@@ -593,6 +593,46 @@ namespace Window.WebView.Tests
             Assert.Single(_made);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_close_that_is_refused_after_the_wait_shows_the_window_again(bool ends)
+        {
+            _window.Open();
+            _page.Open();
+            bool refuse = true;
+            _window.FormClosing += (s, e) => e.Cancel = refuse;
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            Assert.Equal(0, _window.Opacity);
+            if (ends) _made[0].End(PageRepair.NewBrowser);
+            else _made[0].Answered = true;
+            Pump(() => _window.Opacity == 1);
+            Assert.False(_window.IsDisposed);
+            Assert.Equal(1, _window.Opacity);
+            // The page lives on in it, in a new browser where the old one has ended.
+            Pump(() => _made.Count == (ends ? 2 : 1));
+            Assert.Equal(ends ? 2 : 1, _made.Count);
+
+            refuse = false;
+            CloseAsTheUser();
+            Pump(() => _window.IsDisposed);
+            Assert.True(_window.IsDisposed);
+        }
+
+        [Fact]
+        public void The_users_second_close_does_not_make_the_wait_longer()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            int asked = _made[0].Asked;
+            CloseAsTheUser();
+            Assert.Equal(asked, _made[0].Asked);
+            Assert.False(_window.IsDisposed);
+        }
+
         [Fact]
         public void A_browser_that_answers_and_a_programs_close_wait_for_nothing()
         {
