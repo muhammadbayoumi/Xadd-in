@@ -537,6 +537,14 @@ The second pass closed 15 of the 20 and found five new points, all accepted: the
 
 A third reviewer read everything written after that check, on 2026-12-26: 4 must-fix, 8 should-fix and 5 optional findings, all accepted. Fixed here: task 11 could not build, because the drawings' geometry it needs had no task; a save onto the file of another open project; Save As inside Excel; and the words of the notice in the file. Two more faults were found in the discussion on [PR #1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085566271) and are corrected here: a rename that `TableDiff` guessed by sheet row, which could move an edit to another pile type (4.1), and window types inside the half with no UI (5).
 
+A fourth review, by a new reviewer, read those two corrections on 2026-12-26: 4 must-fix and 7 should-fix findings, all accepted. The ones that changed a rule:
+
+- A rename in Excel together with an edit there was kept twice without saying so. No code compares values any more: every new row beside a missing one is named (4.1).
+- `EditService` reports its guesses by sheet row as renames, so they would have been recorded. Only the window's own writes are (4.1).
+- A new name that Excel already uses is never merged with the window's (4.1).
+- The question is kept until it is answered, also after a save and a recovery (4.1, 4.4).
+- The pages had been compiled together with the project's files. The four parts now compile as four assemblies (8).
+
 ## 12. The files here
 
 - `index.html`: the page for the owner, and `build.py`, which makes it from the pictures and its words.
