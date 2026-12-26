@@ -93,14 +93,18 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 | A column is missing or a value cannot be read | It is reported as main reports it today, and the drawing goes on (#1839). |
 | No table of any product in this host | It is not opened. The Projects page says so. |
 | Tables of two products in this host | One project with both products' pages under it, so saving one never drops the other's tables. |
-| Tables of a product this host does not run, StationX included until its turn | It opens. A save that would write the file always asks first, whatever the owner chooses in section 9, and names that product. |
+| Tables of a product this host does not run, StationX included until its turn | It opens. They are other content, and a save that writes the file does not keep them. |
 | A column of RebarX's own tables that this build does not know | It is kept as it is and written back. Release builds leave 16 input columns out (`RebarXTables.IsLeftOut`), so a file from a Developer build must not lose them. |
 
 **The reader takes files that Excel or other programs wrote.** It reads shared and inline text, Strict and Transitional names, both date systems and a table with only its blank first row. A formula inside a RebarX table is read by its last value, and the next save from the window writes that value. A formula with no saved value is reported, never read as blank. The reader refuses DTDs and limits each part's size, since a file can come from outside. The writer writes text that starts with `=` as text.
 
 **The version goes up whenever a table or a column is added or changes its meaning.**
 
-**What RebarX does not keep.** Other sheets, charts, formulas inside its tables, and formats are lost when the window writes the file itself. They stay when Excel saves it. Whether the window warns first is the owner's choice (section 9). The warning counts sheets, charts and formulas; formats go without a word.
+**What RebarX does not keep.** Other sheets, charts, formulas inside its tables, and formats are lost when the window writes the file itself. They stay when Excel saves it. **The owner's choice, 2026-12-26:** the save asks nothing, and no code looks for what the user added, since the file exists to hold RebarX's data ([#1956 -8084830878](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084830878)). A fixed notice says it instead, in two places:
+
+- the start page: "Each project is saved as one .xlsx file. Anything else you add to that file is not kept."
+- the file, in the description row under each sheet's title: "RebarX keeps only this table when it saves."
+
 
 ### 4.3 Saving, and a file Excel holds
 
@@ -130,7 +134,7 @@ All three files must be on one volume (the same page), which is why they share t
 
 - **Closing the window or a project** asks **Save**, **Don't save** or **Cancel**. With several unsaved projects it asks once and names them. A project with no file asks for its name next, and cancelling that keeps the window open with that project still unsaved. Cancel is the first focus and the default, as in every card (Q6 6A, #778).
 - **A recovery copy** of each unsaved project is written to the add-in's own local folder, 2 seconds after the last change. The 2 seconds is this study's own number; writing a case took 3 to 6 ms. With it are kept the path of its file, both remembered versions (4.1), the time, and the owning process with its start time, since Windows uses a process number again. A copy whose process is still running is left alone. It is deleted after a save, and after Don't save.
-- **Excel closing asks nothing** (recommended; the owner's choice, section 9). The add-in's window ends with Excel, so the copy is written at once and the projects come back, still unsaved, the next time the window opens. A question there cannot be trusted: Excel tells an add-in that a workbook is closing before it asks its own save question ([Microsoft](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.beforeclose)), so the user can still cancel and stay, and closing the last workbook does not always close Excel. A crash and a shutdown of Windows take the same path.
+- **Excel closing asks nothing.** The owner's choice, 2026-12-26 ([#1956 -8084860121](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084860121)). The add-in's window ends with Excel, so the copy is written at once and the projects come back, still unsaved, the next time the window opens. A question there cannot be trusted: Excel tells an add-in that a workbook is closing before it asks its own save question ([Microsoft](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.beforeclose)), so the user can still cancel and stay, and closing the last workbook does not always close Excel. A crash and a shutdown of Windows take the same path.
 - **What comes back** is shown with its changes, and a banner: "Tower A has unsaved changes from 10:42.", with **Save** and **Discard…**. Discard asks once, then shows the file as it was saved. If the file changed meanwhile, it is joined by 4.1.
 - **The same file opened twice** goes to the project that is already open.
 
@@ -338,7 +342,6 @@ Every picture is RebarX's shipped window from the gallery, in Clay light and dar
 | The ellipsis on commands that ask for more | [Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/ctrl-command-buttons) | T |
 | Banners | The shipped `PageBanner` (#903) | M |
 | Save, Don't save, Cancel | The shipped `AlertCard` with a second answer (#995). Supabase's own dialog has two answers, because a form there has no file to save (`modality.mdx:78-99`). The two extra words are Windows' ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-confirm)); their order is `AlertCard`'s. | M |
-| **Save without them**, in the destructive colour | `modality.mdx:25` and `copywriting.mdx:23-29`: the button names its outcome | S |
 
 Every **D** is put to the owner with the screens (section 9).
 
@@ -352,7 +355,6 @@ Every **D** is put to the owner with the screens (section 9).
 | Three projects; the Projects page; a file with no RebarX tables | 12, 18, 19 |
 | Two files with one name, and a long name | 22 |
 | Closing with one unsaved project, and with two | 13, 14 |
-| The file holds other sheets | 15 |
 | Unsaved work that came back; a file from a newer version | 16, 17 |
 | Another product in another host | 20 |
 
@@ -396,12 +398,14 @@ Run on 2026-12-25 with the files in [study/](study).
 
 ## 9. What is left for the owner
 
-One at a time, on the drawn page:
+Asked one at a time, with the drawn page. The words are on #1956.
 
-1. When the window saves a file that holds other sheets: warn first (recommended), or remove them without a word.
-2. When Excel is closed while a project is unsaved: close without a question and bring the work back next time (recommended), or ask at the close of the last workbook, which can also appear when Excel stays open. With the first, a file sent on before RebarX opens again lacks the last changes.
-3. The approval of the screens, with the new uses and places marked **D** in section 7.
-4. When the build starts.
+| Question | Answer |
+|---|---|
+| 1. A save into a file that holds other sheets | At once, with no search for additions. A fixed notice is enough (4.2). |
+| 2. Closing Excel while a project is unsaved | No question. The work comes back the next time (4.4). |
+| 3. The screens, with the new uses and places marked **D** in section 7 | Open |
+| 4. When the build starts | Open |
 
 ## 10. The build, in order
 
@@ -413,7 +417,7 @@ Each task is one PR. Nothing starts before the owner approves, and #328 decides 
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version and the result sheets. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
-5. **Saving**: 4.3, with each failure and its reason, the file changed meanwhile, and the count of other content. It starts by measuring a network drive and OneDrive.
+5. **Saving**: 4.3, with each failure and its reason and the file changed meanwhile. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice. #1193's join with the project's key goes here.
 7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with no question and no screen.
