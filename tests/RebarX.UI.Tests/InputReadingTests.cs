@@ -435,7 +435,7 @@ namespace RebarX.UI.Tests
                 string header = RebarXTables.HeaderOf(PileTables.Piles, column);
                 bool level = column == PileTables.CutOff || column == PileTables.Toe;
                 foreach (object blank in blanks)
-                    Assert.Equal(header + ": not given | platform: | core:", ReadAs(column, blank));
+                    Assert.Equal(header + ": not given | platform: | core:" + (level ? " " + PileRules.MissingPileLevels : ""), ReadAs(column, blank));     // #1911
                 foreach (var (value, rule) in unreadable)
                 {
                     Assert.Equal(header + ": NaN | platform: " + rule + " " + header + " 5 | core:" + (level ? " " + PileRules.ValueImpossible : ""),

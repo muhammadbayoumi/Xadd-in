@@ -18,6 +18,8 @@ namespace mbi.window.web
         private readonly Action<string> send;
         private readonly Action<Action> later;
         private readonly FrameText text;
+        private readonly FramePlaces places;
+        private readonly WindowRegions regions;
         private readonly NavigationHistory history = new NavigationHistory();
         private readonly Dictionary<string, (string Project, string Page)> destinations =
             new Dictionary<string, (string, string)>();
@@ -27,13 +29,24 @@ namespace mbi.window.web
         private FrameProject current;
         private string page, tab, chosen, last;
         private PageData pageBody;
-        private bool pane, stalePage, staleTab, pending, disposed;
+        private bool sidebarOpen, stalePage, staleTab, pending, disposed;
 
-        internal WindowFrame(Action<string> send, Action<Action> later)
+        internal WindowFrame(Action<string> send, Action<Action> later, WindowRegions regions, FramePlaces places = null)
         {
             this.send = send ?? throw new ArgumentNullException(nameof(send));
             this.later = later ?? throw new ArgumentNullException(nameof(later));
-            text = new FrameText(history, ShowCurrent);
+            this.regions = regions ?? throw new ArgumentNullException(nameof(regions));
+            sidebarOpen = regions.SidebarOpen;
+            text = new FrameText(history, ShowCurrent, () => regions.Change(s => s.ToggleSidebar()),
+                () => ShowPane(!regions.SidePaneOpen));
+            regions.Changed += RegionsChanged;
+            this.places = places;
+        }
+
+        private void RegionsChanged()
+        {
+            if (sidebarOpen != regions.SidebarOpen || regions.SidePaneOpen != (tab != null)) Changed();
+            sidebarOpen = regions.SidebarOpen;
         }
 
         internal event Action<FrameProject, string, PageData> BodyShown;
@@ -85,6 +98,11 @@ namespace mbi.window.web
             var target = Find(project);
             if (target?.Pages.Content.Page(page) == null) return false;
             Select(target, page);
+            regions.Change(share =>
+            {
+                if (share.SidebarOverPage) share.ToggleSidebar();
+                if (share.Expanded) share.ToggleExpand();
+            });
             Changed();
             return true;
         }
@@ -101,8 +119,11 @@ namespace mbi.window.web
         internal bool ShowPane(bool open)
         {
             if (disposed) return false;
-            pane = open;
-            if (!pane) tab = null;
+            regions.Change(share =>
+            {
+                if (open) share.OpenSidePane();
+                else share.CloseSidePane();
+            });
             Changed();
             return true;
         }
@@ -251,11 +272,13 @@ namespace mbi.window.web
 
             if (!Active(chosen)) chosen = null;
             string next = null;
-            if (pane && shown != null)
+            if (regions.SidePaneOpen && shown != null)
                 next = chosen ?? (Active(shown.OpensWithTab) ? shown.OpensWithTab :
                     content.Tabs.FirstOrDefault(t => t.IsActive)?.Id);
             if (next != tab) staleTab = true;
             tab = next;
+            if (regions.SidePaneOpen && content?.Tabs.Any(t => t.IsActive) != true)
+                regions.Change(share => share.CloseSidePane());
             return shown;
         }
 
@@ -307,7 +330,7 @@ namespace mbi.window.web
                 }
                 if (readTab && tabBody == null) staleTab = true;
 
-                string message = text.Write(projects, current, page, tab, pageBody);
+                string message = text.Write(projects, current, page, tab, pageBody, places, regions.SidebarOpen);
                 if (message != last)
                 {
                     send(message);
@@ -331,6 +354,7 @@ namespace mbi.window.web
         {
             if (disposed) return;
             disposed = true;
+            regions.Changed -= RegionsChanged;
             foreach (var stop in detach.Values) stop();
             detach.Clear();
             projects.Clear();

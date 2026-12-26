@@ -5,7 +5,7 @@ import type { Shape } from '../lucide';
 export interface FrameToWindow {
   press: { button: number; confirmed: boolean };
   open: { project: string; page: string; tab: string };
-  drag: Record<string, never>;
+  drag: { edge: 'sidebar' | 'pane'; state: 'moving' | 'done'; width: number } | { edge: 'sidebar' | 'pane'; state: 'restored' };
   setting: Record<string, never>;
 }
 
@@ -18,6 +18,18 @@ export interface FrameButton {
   on: boolean;
   why: string | null;
   confirm: { title: string; text: string | null; label: string } | null;
+  key: string | null;
+}
+
+export interface FrameGroup {
+  buttons: FrameButton[];
+}
+
+export interface FrameAccount {
+  name: string;
+  plan: string | null;
+  letter: string;
+  menu: FrameGroup[];
 }
 
 export interface PageRow {
@@ -32,6 +44,7 @@ export interface FrameProject {
   title: string;
   mark: Shape[];
   elements: { group: string; id: string; title: string; pages: PageRow[] }[];
+  menu: { buttons: (FrameButton & { from: number })[] }[];
 }
 
 interface FramePage {
@@ -47,6 +60,15 @@ interface FramePage {
     actions: FrameButton[];
     choice: (Pick<FrameButton, 'id' | 'label' | 'glyph' | 'emphasis'> & { items: FrameButton[] }) | null;
   } | null;
+}
+
+// How far an edge is dragged; null where it cannot move.
+export type Limits = { least: number; most: number } | null;
+
+// A width of 0 is a region that is not there.
+export interface Widths {
+  sidebar: { width: number; over: boolean; edge: Limits };
+  pane: { width: number; left: boolean; expanded: boolean; edge: Limits };
 }
 
 export interface FrameToPage {
@@ -65,7 +87,11 @@ export interface FrameToPage {
     }[];
     back: FrameButton;
     forward: FrameButton;
+    top: FrameButton[];
+    account: FrameAccount | null;
+    sidebar: FrameButton;
+    sidePane: FrameButton | null;
   };
-  widths: Record<string, never>;
+  widths: Widths;
   settings: Record<string, never>;
 }
