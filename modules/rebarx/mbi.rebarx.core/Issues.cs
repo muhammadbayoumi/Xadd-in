@@ -412,6 +412,16 @@ namespace mbi.rebarx.core
         /// the order of their rows, then those of thickness2, and so on.
         /// </summary>
         public const string CapThicknessesDiffer = "C-04";
+
+        /// <summary>
+        /// C-05, Warning: the typed Bar projection takes a type's main bars past the room in its thinnest cap, which is its
+        /// thickness less the embedment and the cap's top cover (#1747, the owner's «A تحذير»). The bars are made and drawn as typed.
+        /// Data: type; bar, the size that allows the least; projection and unit, d or mm, as typed; above, thickness, embedment,
+        /// cover and room, mm, room less than 0 where there is none; most, the largest whole projection that fits, in that unit; least, the
+        /// thinnest cap that takes the bars; piles, how many stand under a thinner one, and under, under any with a thickness. The cells are Settings' projection,
+        /// then those piles' Cap.
+        /// </summary>
+        public const string BarsPassCap = "C-05";
     }
 
     /// <summary>The data keys of K-10 (<see cref="PileRules.BundleLapShort"/>), which the core writes and the window's words read.</summary>

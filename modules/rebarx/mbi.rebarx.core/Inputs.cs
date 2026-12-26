@@ -1058,6 +1058,12 @@ namespace mbi.rebarx.core
         public double Embedment { get; internal set; }
 
         /// <summary>
+        /// The cover a pile cap keeps over a main bar's end, mm: 50 over 16 mm, and 40 to 16 mm (ACI 318-19 Table 20.5.1.3.1 and SBC
+        /// 304-CR-18 Table 20.6.1.3.1, concrete in contact with ground; #1747). RebarX holds no cover of the cap's own; one would win.
+        /// </summary>
+        internal static double CapTopCover(double bar) => bar > 16 ? 50 : 40;
+
+        /// <summary>
         /// The bottom cover a type that gives none takes, mm (#1304), as given; NaN when blank, which takes
         /// <see cref="DefaultBottomCover"/>.
         /// </summary>
