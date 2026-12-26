@@ -2111,7 +2111,7 @@ namespace mbi.rebarx.core
                 {
                     if (line.Ranks[r] == 0) continue;
                     Line one = at[line.Places[r]];
-                    int beside = one.Zones.FindIndex(zone => zone.From >= line.Zones[r].From - Tol);
+                    int beside = one.EndedIn.FindIndex(zone => zone.From >= line.EndedIn[r].From - Tol);
                     line.Anchors[r] = 0 - (beside < 0 ? line : one).Runs[beside < 0 ? r : beside].To;
                 }
         }
@@ -2315,6 +2315,7 @@ namespace mbi.rebarx.core
                             RunEnd how)
         {
             double bottom = zones[zones.Count - 1].To;
+            line.EndedIn.Add(zone);
             if (end >= bottom - Tol)
             {
                 end = Math.Min(bottom, end);
@@ -3794,6 +3795,10 @@ namespace mbi.rebarx.core
             /// <summary>The zone each of <see cref="Runs"/> ended in, beside it, whose To gives its end (#1595's review).</summary>
             internal List<PileZoneRow> Zones { get; } = new List<PileZoneRow>();
 
+            /// <summary>The zone each of <see cref="Runs"/> stopped in, changed size in or reached the bottom from, beside it: not the last one
+            /// where a run-on alone reaches the bottom (the code review of #2078).</summary>
+            internal List<PileZoneRow> EndedIn { get; } = new List<PileZoneRow>();
+
             /// <summary>
             /// Cuts run <paramref name="r"/> at a cage's <paramref name="foot"/> (#1222): it ends there, and the next run, of the
             /// same bar in the same place, starts at <paramref name="start"/> and ends as it did.
@@ -3811,6 +3816,7 @@ namespace mbi.rebarx.core
                 LapBars.Insert(r + 1, run.Bar);
                 Ends.Insert(r, RunEnd.Joint);
                 Zones.Insert(r, Zones[r]);
+                EndedIn.Insert(r, EndedIn[r]);
             }
         }
 

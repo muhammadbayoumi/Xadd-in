@@ -3436,6 +3436,9 @@ def cage_cases():
             ("from-bottom-one-end", "8,000 typed, H32 to 7,500 and H25 below, the smaller running on: two cages that would end at 7,500 are one, and "
              "the spiral has two stretches.", zoned(18000.0, (0.0, 7500.0, 12, 32.0), (7500.0, 18000.0, 12, 25.0), lifted=8000.0, past_size="Smaller",
                                                     full="FromBottom")),
+            ("from-bottom-stop-run-on-to-bottom", "Pairs of H20 that stop at 21,000 and run on to the bottom, 21,500, beside first bars that change to H32: "
+             "staggered from the H20's foot.", paired(21500.0, (0.0, 21000.0, 16, 2, 20.0), (21000.0, 21500.0, 8, 1, 32.0),
+                                                      lifted=200000.0, stopping="OneLap", full="FromBottom")),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
                  dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),
