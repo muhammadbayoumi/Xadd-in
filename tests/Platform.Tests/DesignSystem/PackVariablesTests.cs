@@ -194,7 +194,7 @@ namespace Platform.Tests.DesignSystem
         public void The_frame_has_its_own_colours(string name, string light, string dark, string contrast)
         {
             foreach (Pack pack in PackRegistry.All)
-                Assert.Equal(pack.IsDark ? dark : light, PackVariables.Of(pack)["--window-" + name]);
+                Assert.Equal(pack.Id.EndsWith(".dark", StringComparison.Ordinal) ? dark : light, PackVariables.Of(pack)["--window-" + name]);
             Assert.Equal(contrast, PackVariables.Contrast()["--window-" + name]);
         }
 

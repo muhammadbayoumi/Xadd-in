@@ -41,6 +41,7 @@ namespace mbi.platform.designsystem
             foreach (PropertyInfo property in typeof(ThemeColors).GetProperties())
                 variables[RoleName(property.Name)] = Css(Color.FromArgb(unchecked((int)(uint)property.GetValue(pack.Colors))));
             Drawing(variables, DrawingPalettes.From(pack));
+            PageColours page = PageColours.From(pack);
             Color muted = Color.FromArgb(unchecked((int)(uint)pack.Colors.Muted));
             variables["--window-side"] = Css(Color.FromArgb((int)Math.Round(muted.A * .4), muted));
             variables["--window-shadow"] = "#00000029";
@@ -49,8 +50,8 @@ namespace mbi.platform.designsystem
             variables["--window-tip"] = "#0b0b0b";
             variables["--window-tip-words"] = "#ffffff";
             variables["--window-tip-quiet"] = "#b4b4b4";
-            variables["--window-tip-edge"] = pack.IsDark ? "#ffffff29" : "transparent";
-            variables["--window-stop-hover"] = Css(PageColours.From(pack).StopTextHover);
+            variables["--window-tip-edge"] = page.IsDark ? "#ffffff29" : "transparent";
+            variables["--window-stop-hover"] = Css(page.StopTextHover);
             return variables;
         }
 
