@@ -10,7 +10,7 @@ namespace Sync.Tests
     ///
     /// LicenseService reaches the network, the database and the disk, so no test project can link it.
     /// RsaSignatureVerifier checks an RSA signature, and LicenseSignature carries the licence's public key and
-    /// builds the text the server signs. Core.Tests tests both. These guards hold the service to them in four
+    /// builds the text the server signs. Licensing.Tests tests both. These guards hold the service to them in four
     /// ways. The online answer and the offline proof are both trusted only through VerifyRsaSignature, each with
     /// this machine's HWID. VerifyRsaSignature hands the work to the verifier with the licence's key and payload
     /// and logs an unexpected failure. No second copy of the check, its payload or its key is left in the
@@ -219,13 +219,14 @@ namespace Sync.Tests
         }
 
         /// <summary>
-        /// The pieces of the check as LicenseService had them before U-2. Any of them in the service again is a
-        /// second copy of the check, its payload or its key, which can drift from the tested one.
+        /// The pieces of the check as LicenseService had them before U-2, and as the check has them since #2012. Any of
+        /// them in the service is a second copy of the check, its payload or its key, which can drift from the tested one.
         /// </summary>
         private static readonly string[] SecondCopyShapes =
         {
             "SignerUtilities.", "PemReader", ".VerifySignature(", "BuildSigningPayload", "ParsePemPublicKey",
             "usingOrg.BouncyCastle", "conststringPublicKeyPem", "classSignatureValidationResult",
+            "BigInteger.ModPow(", "RSACng", "RSA.Create(", "RSACryptoServiceProvider", ".VerifyData(", ".VerifyHash(",
         };
 
         private static string SecondCopyIn(string denseScrubbed)
@@ -259,6 +260,14 @@ namespace Sync.Tests
             Assert.Equal("usingOrg.BouncyCastle", SecondCopyIn("usingOrg.BouncyCastle.Security;"));
             Assert.Equal("conststringPublicKeyPem", SecondCopyIn("privateconststringPublicKeyPem=;"));
             Assert.Equal("classSignatureValidationResult", SecondCopyIn("privatesealedclassSignatureValidationResult{"));
+
+            // And the check as it stands since #2012, and .NET's other ways to one.
+            Assert.Equal("BigInteger.ModPow(", SecondCopyIn("varsigned=BigInteger.ModPow(value,exponent,modulus);"));
+            Assert.Equal("RSACng", SecondCopyIn("using(varrsa=newRSACng())"));
+            Assert.Equal("RSA.Create(", SecondCopyIn("using(varrsa=RSA.Create())"));
+            Assert.Equal("RSACryptoServiceProvider", SecondCopyIn("using(varrsa=newRSACryptoServiceProvider())"));
+            Assert.Equal(".VerifyData(", SecondCopyIn("isValid=rsa.VerifyData(dataBytes,signatureBytes,"));
+            Assert.Equal(".VerifyHash(", SecondCopyIn("isValid=rsa.VerifyHash(hash,signatureBytes,"));
 
             Assert.Null(SecondCopyIn("varresult=RsaSignatureVerifier.Verify(LicenseSignature.PublicKeyPem,"));
         }

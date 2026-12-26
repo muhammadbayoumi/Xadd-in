@@ -52,6 +52,15 @@ namespace RebarX.UI.Tests
                 + " | P1 has no drawings. The bar schedule still lists its bars. Correct Pitch in Spiral zones.",
             }, Of(PileRules.ValueImpossible, Put(PileTables.Spiral, 0, PileTables.Pitch, 12)));
 
+        // H12 at 150 and H20 at 150 typed in metres (#1902): over its bar, but far under the least, which the words give.
+        [Theory]
+        [InlineData(PileTables.Spiral, PileTables.Pitch, 0.012, "Pitch is 0.15 mm; it must be 1 to 2,000 mm.", "P1's spiral is left out. Correct Pitch in Spiral zones.")]
+        [InlineData(PileTables.Rings, PileTables.Spacing, 0.02, "Spacing is 0.15 mm; it must be 1 to 200,000 mm.", "P1's rings are left out. Correct Spacing in Ring zones.")]
+        public void A_bar_and_its_spacing_typed_in_metres_leave_the_bars_out(string table, string column, double bar, string title, string detail)
+            => Assert.Equal(new[] { Warning("Bar is " + bar.ToString(System.Globalization.CultureInfo.InvariantCulture) + " mm; it is used as typed.",
+                                            "It must be 4 to 60 mm. Correct Bar in " + RebarXTables.Words(table) + "."), Warning(title, detail) },
+                            Of(PileRules.ValueImpossible, Put(table, 0, PileTables.Bar, bar), Put(table, 0, column, 0.15)));
+
         [Fact]
         public void Main_bars_that_run_into_each_other_stop_the_drawings_and_close_ones_do_not()
         {
