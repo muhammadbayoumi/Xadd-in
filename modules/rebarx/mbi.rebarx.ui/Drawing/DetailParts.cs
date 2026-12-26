@@ -14,6 +14,9 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     internal static class DetailParts
     {
+        // Both ends use the same paper scale. Keep the intermediate steps for wide piles.
+        internal static IReadOnlyList<double> Ratios { get; } = new double[] { 20, 25, 30, 40, 50, 100, 200 };
+
         private const double TextMm = RebarXSheet2.TextMm;
 
         // s2:148-149, :290-297: a level's text ends 2.4 mm before its mark's point, and stands over its line; the mark is
@@ -259,6 +262,19 @@ namespace mbi.rebarx.ui.drawing
         internal EntityRef Entity { get; }
 
         internal string Words { get; }
+
+        // Mostly figures and spaces, about 0.48 em per character. Allow 0.50 em.
+        internal double Width => DetailParts.Width(Words) * 10 / 11;
+
+        // Keep the marks together and put the count and size below them only when needed.
+        internal DetailCallout Fit(double width)
+        {
+            if (Width <= width) return this;
+            const string separator = " \u00B7 ";
+            int i = Words.IndexOf(separator, StringComparison.Ordinal);
+            if (i < 0) return this;
+            return new DetailCallout(Entity, Words.Substring(0, i) + "\n" + Words.Substring(i + separator.Length), X, Places);
+        }
 
         internal double X { get; }
 

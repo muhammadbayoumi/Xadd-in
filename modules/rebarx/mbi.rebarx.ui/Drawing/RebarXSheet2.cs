@@ -487,8 +487,8 @@ namespace mbi.rebarx.ui.drawing
             // Its helix prints light, at HelixMm on paper, front and back alike (#1518).
             elevation = LightHelix(elevation);
             // The details of the pile's head and toe, and the boxes on the elevation that name them (#1359, #1411).
-            ToeDetailScene.Plan toe = ToeDetailScene.PlanOf(type, layout.ToeDetail.Width, layout.ToeDetail.Height);
-            HeadDetailScene.Plan head = HeadDetailScene.PlanOf(type, layout.HeadDetail.Width, layout.HeadDetail.Height);
+            ToeDetailScene.Plan toe = layout.ToePlan;
+            HeadDetailScene.Plan head = layout.HeadPlan;
             elevation = new Scene(elevation.LocalOrigin, elevation.Layers.Concat(new[] { HeadDetailScene.OnElevation(type, head, elevation, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y),
                                                                                               ToeDetailScene.OnElevation(type, toe, elevation, ratio, exaggeration, reach) }).ToList(),
                                   elevation.VerticalExaggeration, elevation.Version);
@@ -891,6 +891,8 @@ namespace mbi.rebarx.ui.drawing
             public Bounds Elevation;
             public Bounds MainBars;
             public Bounds HeadDetail, ToeDetail;
+            internal HeadDetailScene.Plan HeadPlan;
+            internal ToeDetailScene.Plan ToePlan;
             public Point2 CutOff;
             public SectionsLayout Sections;                               // the sections the middle column draws, at their scale
             public bool Heading;                                          // whether the main bars' title and note are drawn (#1707)
@@ -958,14 +960,13 @@ namespace mbi.rebarx.ui.drawing
             // to the blocks. The step's own sections and details keep their scale.
             private static Layout Roomier(Layout step, PileTypeSchedule type, Bounds inside, Func<(double Width, double Height), double, Layout> place)
             {
-                // The toe can wrap its callouts without changing scale. Give the head that width too,
-                // but try the next scale if using it would shrink the toe or lose the sheet.
+                // The toe can wrap its callouts. Give the head that width if the common
+                // scale stays at least as large and the whole sheet still fits.
                 // A broken shaft also has the UNREINFORCED dimension. Keep its measured width
                 // so that wrapping the steel callouts never pushes that dimension past the edge.
                 double reserved = PileBottom.Broken(type) ? step.ToeDetail.Width : ToeWidth;
                 double across = BlocksColumn.MinX - ToeGap - step.ToeDetail.MinX - reserved;
                 double down = inside.Height - 2 * SheetFrame.CentringMarkReachMm - step.Stack;
-                double ToeRatio(Layout layout) => ToeDetailScene.PlanOf(type, layout.ToeDetail.Width, layout.ToeDetail.Height).Ratio;
                 foreach (var head in HeadDetailScene.Slots(type, HeadWidth, HeadHeight,
                                                           HeadWidth + Math.Max(0, across), HeadHeight + Math.Max(0, down)))
                 {
@@ -973,7 +974,7 @@ namespace mbi.rebarx.ui.drawing
                     // The final size changes the position of CAP TOP. Check the mark again at that size.
                     Layout roomier = OffTheMark(type, inside, aside => place(head, aside));
                     if (roomier.Refusal(inside) != null) continue;
-                    if (roomier.ToeDetail.Width < step.ToeDetail.Width && ToeRatio(roomier) > ToeRatio(step)) continue;
+                    if (roomier.HeadPlan.Ratio > step.HeadPlan.Ratio) continue;
                     return roomier;
                 }
                 return step;
@@ -986,7 +987,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 const double ClearMm = 1.5;
                 Layout step = place(0);
-                Bounds? text = HeadDetailScene.CapTopText(type, step.HeadDetail);
+                Bounds? text = HeadDetailScene.CapTopText(type, step.HeadDetail, step.HeadPlan);
                 double mark = Size.Width / 2;
                 if (text == null || text.Value.MaxY <= inside.MaxY - SheetFrame.CentringMarkReachMm || text.Value.MaxX <= mark || text.Value.MinX >= mark + ClearMm) return step;
                 Layout moved = place(mark + ClearMm - text.Value.MinX);
@@ -1047,6 +1048,12 @@ namespace mbi.rebarx.ui.drawing
                     ToeDetail = new Bounds(toeLeft, Up(y + rowHeight), toeLeft + toeWidth, Up(y + rowHeight - ToeHeight)),
                     Slots = new List<SheetSlot>(),
                 };
+
+                // Plan both details before checking the frame. The scale controls text, breaks,
+                // the boxes on the elevation and the transforms used by PDF and CAD.
+                (layout.HeadPlan, layout.ToePlan) = HeadDetailScene.Plans(type, headWidth, rowHeight)
+                    .Select(plan => (Head: plan, Toe: ToeDetailScene.PlanAt(type, toeWidth, ToeHeight, plan.Ratio)))
+                    .First(pair => pair.Toe != null);
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm, detailsRight = detailsX + SectionUnits.DetailsWidth(type, ratio);

@@ -1007,24 +1007,26 @@ namespace RebarX.UI.Tests
             Reader reader = Reader.Example();
             reader.Add(new[]
             {
-                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 3000, 75, 9000, 1)),
-                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 24, 25), Sheet.Row("P1", 2, 4500, 18, 25)),
-                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 100)),
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
+                    Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
                 Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.5)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)),
             });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
             {
-                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press(),
+                    string.Join(", ", context.Errors.Select(e => e.Message)));
                 Assert.Empty(context.Errors);
             }
             Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 2." + (cad ? "dwg" : "pdf"))));
             string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
             Assert.Contains(Squeezed("Pile type P1"), text);
             Assert.Contains(Squeezed("Warning"), text);
-            Assert.Contains(Squeezed("head detail at 1:50"), text);
-            Assert.Contains(Squeezed("no room at the elevation's 1:34.1"), text);
+            Assert.Contains(Squeezed("head detail at 1:25 and the toe detail at 1:25"), text);
+            Assert.Contains(Squeezed("no room at the elevation's 1:22.7"), text);
             Assert.Contains(Squeezed("Pile types · P1 · Diameter"), text);
         }
 
