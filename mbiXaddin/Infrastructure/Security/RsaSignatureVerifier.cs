@@ -11,6 +11,7 @@
  * linked, as it reaches the network, the database and the disk.
  * ======================================================================================================== */
 
+using mbiXaddin.Core;
 using System;
 using System.Linq;
 using System.Numerics;
@@ -56,7 +57,7 @@ namespace mbiXaddin.Infrastructure.Security
         }
 
         // What stands before a SHA-256 hash in a signature: the DER that names the hash, with the NULL that RFC 8017
-        // (9.2, note 1) writes, and without it, which the same note says a check may meet.
+        // (9.2, note 1) writes, and without it, a form BouncyCastle accepted here before #2012.
         private static readonly byte[] Sha256WithNull =
             { 0x30, 0x31, 0x30, 0x0D, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20 };
         private static readonly byte[] Sha256WithoutNull =
@@ -80,10 +81,7 @@ namespace mbiXaddin.Infrastructure.Security
             BigInteger value = Number(signature);
             if (value >= modulus) return false;
 
-            byte[] hash;
-            using (var sha = SHA256.Create())
-                hash = sha.ComputeHash(data);
-
+            byte[] hash = HashUtility.Sha256(data);
             BigInteger signed = BigInteger.ModPow(value, Number(key.Exponent), modulus);
             return signed == SignedBlock(Sha256WithNull, hash, length) || signed == SignedBlock(Sha256WithoutNull, hash, length);
         }
