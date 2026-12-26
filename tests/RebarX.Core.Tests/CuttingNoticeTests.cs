@@ -497,8 +497,8 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Changes_d_and_e_cut_every_run_as_one_bar_and_say_nothing()
         {
-            Assert.Empty(Example(stock: 13200).Issues);
-            Assert.Empty(Example(zones: new double[] { 0, 9500, 20, 25, 9500, 20300, 20, 20, 20300, 30000, 10, 18 }).Issues);
+            Expect.Only(Example(stock: 13200));
+            Expect.Only(Example(zones: new double[] { 0, 9500, 20, 25, 9500, 20300, 20, 20, 20300, 30000, 10, 18 }));
         }
 
         [Fact]
@@ -567,7 +567,7 @@ namespace RebarX.Core.Tests
             // 1,000 above + 11,000: one bar of 12,000.
             PileSchedule schedule = Example(zones: new double[] { 0, 11000, 10, 25 }, cage: 11000);
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
         }
     }
 }

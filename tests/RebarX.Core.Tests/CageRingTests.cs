@@ -17,7 +17,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             ExpectRings(p1.Rings,
                         ("P1-04", 75, 16, 774),
@@ -36,7 +36,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             ExpectRings(p1.Rings,
                         ("P1-05", 75, 16, 764),
@@ -62,7 +62,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             ExpectRings(p1.Rings,
                         ("P1-04", 75, 16, 774),
@@ -89,7 +89,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             // 830 - 2 x 20 - 16 = 774; 830 - 2 x 20 - 12 = 778.
             ExpectRings(p1.Rings,
@@ -123,7 +123,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Empty(p1.Rings);
             Assert.Empty(p1.RingZones);
@@ -160,7 +160,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             PileTypeSchedule p2 = Expect.Type(schedule, "P2");
             Assert.Equal(2, p1.LongitudinalZones.Count);
@@ -193,7 +193,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule p1 = Expect.Type(schedule, "P1");
             Assert.Equal(2, p1.SpiralZones.Count);
             Assert.Same(spiralTop, p1.SpiralZones[0]);

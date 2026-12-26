@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.platform.projects;
 using mbi.project.file;
 using Xunit;
 
@@ -69,7 +70,7 @@ namespace Project.File.Tests
                 .Select(t => new TableSchema(t.ToLowerInvariant(), t, new string[0], new[] { new ColumnSpec("Type", ColumnType.Text, required: false) }, new TableSheetLayout(t))).ToArray();
             Assert.Equal(10, tables.Length);
 
-            var format = new ProjectFileFormat("RebarX", 1, tables);
+            var format = new ProjectFormat("RebarX", 1, tables);
             ProjectFileRead read;
             using (Stream file = Open(name)) read = ProjectFileReader.Read(file, format);
             Same(expected, read);
