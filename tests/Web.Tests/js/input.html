@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks/input.css">
+<link rel="stylesheet" href="/source/controls/input.css">
+<style>
+  body { margin: 40px; font: 14px/20px "Segoe UI", sans-serif; }
+  .input { width: 160px; }
+  p { margin: 12px 0; }
+</style>
+<body>
+<p><label for="text">Name</label> <label class="input"><input id="text" type="text" dir="auto" placeholder="None yet"></label></p>
+<p><label for="number">Easting</label> <label class="input"><input id="number" type="text" inputmode="decimal" aria-describedby="number-wrong"><span class="input-unit">mm</span></label>
+  <span class="input-message" id="number-wrong"></span></p>
+<p><label for="bare">Count</label> <label class="input"><input id="bare" type="text" inputmode="decimal"><span class="input-unit"></span></label></p>
+<p><label for="read">Length</label> <label class="input"><input id="read" type="text" inputmode="decimal" readonly value="512,343.80"><span class="input-unit">mm</span></label></p>
+<p><label for="off">Depth</label> <label class="input"><input id="off" type="text" inputmode="decimal" readonly aria-disabled="true" aria-description="Choose a type first." value="25"><span class="input-unit">m</span></label></p>
+<p><label for="search">Search</label> <label class="input" data-kind="quiet"><input id="search" type="text" dir="auto" placeholder="Search"></label></p>
+</body>
+</html>

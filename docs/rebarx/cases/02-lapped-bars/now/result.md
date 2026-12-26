@@ -1,4 +1,4 @@
-# 02-lapped-bars: printed by RebarX at `5566d11d`
+# 02-lapped-bars: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: matches**
 
@@ -9,7 +9,7 @@
 ## RebarX's findings
 
 - Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 19,000 mm with 12,000 mm stock bars.
-- Info K-11: P1's cage is made in 2, 12,000 and 8,500 mm long. One cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral.
+- Info K-11: P1 is made in 2 cages, 12,000 and 8,500 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
 
 ## Bar bending schedule
 

@@ -9,7 +9,7 @@ static class Program
 {
     sealed class Hasher : IContentHasher { public string Sha256Hex(string t) { using (var h = SHA256.Create()) return string.Concat(h.ComputeHash(Encoding.UTF8.GetBytes(t)).Select(b => b.ToString("x2"))); } }
     static readonly Hasher H = new Hasher();
-    internal static readonly ProjectFileFormat Format = new ProjectFileFormat("RebarX", 1, RebarXTables.All, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { [RebarXTables.Settings.TableId] = new[] { RebarXTables.StartingSettingsRow() } });
+    internal static readonly ProjectFormat Format = new ProjectFormat("RebarX", 1, RebarXTables.All, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { [RebarXTables.Settings.TableId] = new[] { RebarXTables.StartingSettingsRow() } });
     static string Text(CellValue v) => v.Kind + ":" + (v.Kind == CellKind.Number ? BitConverter.DoubleToInt64Bits(v.Number).ToString("x16") : v.ToString());
     static string Text(TableContent t) => t.TableId + "|" + t.HeaderRow + "|" + string.Join("|", t.Headers) + "\n" + string.Join("\n", t.Rows.Select(r => string.Join("|", r.Select(Text))));
     static ProjectFileRead Read(byte[] b) => ProjectFileReader.Read(new MemoryStream(b), Format);

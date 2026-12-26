@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Xml;
 using mbi.platform.editing;
+using mbi.platform.projects;
 
 namespace mbi.project.file
 {
@@ -28,7 +29,7 @@ namespace mbi.project.file
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException"><paramref name="file"/> cannot read or seek.</exception>
         /// <exception cref="IOException">The stream failed.</exception>
-        public static ProjectFileRead Read(Stream file, ProjectFileFormat format)
+        public static ProjectFileRead Read(Stream file, ProjectFormat format)
         {
             if (file == null) throw new ArgumentNullException(nameof(file));
             if (format == null) throw new ArgumentNullException(nameof(format));
@@ -40,7 +41,7 @@ namespace mbi.project.file
         }
 
         // The same of a file's bytes; null stands for more of them than a project has.
-        internal static ProjectFileRead ReadBytes(byte[] bytes, ProjectFileFormat format)
+        internal static ProjectFileRead ReadBytes(byte[] bytes, ProjectFormat format)
         {
             if (bytes == null) return ProjectFileRead.Refused(FileOutcome.TooLarge, "The file is too large to be a project. Keep the project in a workbook of its own, without large pictures.");
 
@@ -94,7 +95,7 @@ namespace mbi.project.file
             return bytes;
         }
 
-        private static ProjectFileRead Project(WorkbookContent workbook, ProjectFileFormat format)
+        private static ProjectFileRead Project(WorkbookContent workbook, ProjectFormat format)
         {
             if (workbook.Tables.Count == 0) return ProjectFileRead.Refused(FileOutcome.NoTables, "This workbook holds no " + format.Product + " project.");
 
@@ -115,7 +116,7 @@ namespace mbi.project.file
                                             .Select(u => new UnreadCell(schema.TableId, table.Headers[u.Column], u.SheetRow, u.Reason)));
             }
             string questions;
-            workbook.Properties.TryGetValue(format.QuestionsMark, out questions);
+            workbook.Properties.TryGetValue(ProjectFileMarks.Questions(format), out questions);
             return ProjectFileRead.Of(tables, missing, unread, ReadOnlyReason(workbook, format), questions, workbook.Date1904);
         }
 
@@ -139,10 +140,10 @@ namespace mbi.project.file
         }
 
         // A file with no mark is one of the days before the mark, and is version 1.
-        private static string ReadOnlyReason(WorkbookContent workbook, ProjectFileFormat format)
+        private static string ReadOnlyReason(WorkbookContent workbook, ProjectFormat format)
         {
             string mark;
-            if (!workbook.Properties.TryGetValue(format.VersionMark, out mark)) return null;
+            if (!workbook.Properties.TryGetValue(ProjectFileMarks.Version(format), out mark)) return null;
             int version;
             if (!int.TryParse(mark, NumberStyles.None, CultureInfo.InvariantCulture, out version) || version < 1)
                 return "This file's format mark is '" + mark + "', which this version of " + format.Product + " does not know. The file opens to read only.";

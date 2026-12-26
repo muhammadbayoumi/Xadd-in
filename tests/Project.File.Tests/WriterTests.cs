@@ -9,6 +9,7 @@ using System.Text;
 using System.Xml.Linq;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.projects;
 using mbi.project.file;
 using Xunit;
 
@@ -30,7 +31,7 @@ namespace Project.File.Tests
             }
         }
 
-        private static readonly ProjectFileFormat Format = new ProjectFileFormat("DuctX", 3, new[]
+        private static readonly ProjectFormat Format = new ProjectFormat("DuctX", 3, new[]
         {
             new TableSchema("ducts", "DuctX_Ducts", new[] { "Mark" }, new[]
             {
@@ -134,7 +135,7 @@ namespace Project.File.Tests
 
             Assert.Equal((questions, true), (Read(file).OpenQuestions, Read(file).Date1904));
             Assert.Equal("3", Part(file, "docProps/custom.xml").Elements().Single(p => (string)p.Attribute("name") == "DuctX.FileFormat").Value);
-            Assert.NotNull(ProjectFileReader.Read(new MemoryStream(file), new ProjectFileFormat("DuctX", 2, Format.Tables)).ReadOnlyReason);
+            Assert.NotNull(ProjectFileReader.Read(new MemoryStream(file), new ProjectFormat("DuctX", 2, Format.Tables)).ReadOnlyReason);
 
             byte[] answered = Write(Ducts(Own));
             Assert.Null(Read(answered).OpenQuestions);
@@ -446,7 +447,7 @@ namespace Project.File.Tests
             Assert.Throws<ArgumentNullException>(() => ProjectFileWriter.Write(null, new ProjectFileContent(new[] { Settings })));
             Assert.Throws<ArgumentNullException>(() => ProjectFileWriter.Write(Format, null));
             TableSchema ducts = Format.Tables[0];
-            Assert.Throws<ArgumentException>(() => new ProjectFileFormat("DuctX", 1, new[] { ducts, new TableSchema("two", "Two", new string[0], ducts.Columns, ducts.Layout) }));
+            Assert.Throws<ArgumentException>(() => new ProjectFormat("DuctX", 1, new[] { ducts, new TableSchema("two", "Two", new string[0], ducts.Columns, ducts.Layout) }));
         }
     }
 }
