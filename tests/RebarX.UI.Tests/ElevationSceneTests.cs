@@ -156,12 +156,22 @@ namespace RebarX.UI.Tests
                          calls.Last(c => c.Lines[0].Text.StartsWith("LAP ", StringComparison.Ordinal)).Lines.Select(l => l.Text));
         }
 
-        private static PileTypeSchedule PairedPile(bool fewer = false)
+        /// <summary>
+        /// The second joint's lap runs from 19500 to 20900. Where the other 13 bars stop inside it, high or low, they still
+        /// stand there and do not lap.
+        /// </summary>
+        [Theory]
+        [InlineData(20100)]
+        [InlineData(20300)]
+        public void Bars_that_stop_inside_a_lap_are_counted_among_those_there(double change)
+            => Assert.Contains("LAP 1400 mm (43.75d) / 13 OF 26 BARS / TOP \u221221.500 / CAGE JOINT", LapCallouts(PairedPile(true, change)));
+
+        private static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900)
             => PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 24900, 1) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2),
-                        fewer ? new LongitudinalZoneRow(1, "P1", 20900, 24900, 13, 32) : new LongitudinalZoneRow(1, "P1", 20900, 24900, 26, 25, 2) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, change, 26, 32, 2),
+                        fewer ? new LongitudinalZoneRow(1, "P1", change, 24900, 13, 32) : new LongitudinalZoneRow(1, "P1", 20900, 24900, 26, 25, 2) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 20900, 16, 150), new SpiralZoneRow(1, "P1", 20900, 24900, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 24900, 20, 2000) },
                 new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -27, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
