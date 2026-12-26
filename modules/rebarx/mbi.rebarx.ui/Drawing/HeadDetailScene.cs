@@ -60,6 +60,9 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>How much of the pile is drawn under the cut-off, mm of the model.</summary>
             internal double Below;
 
+            /// <summary>Room for the bars above the cut-off, mm of the model.</summary>
+            internal double Above;
+
             /// <summary>How much of the cap over the bars a break line leaves out, mm of paper; 0 for a whole cap.</summary>
             internal double Cut;
 
@@ -175,7 +178,8 @@ namespace mbi.rebarx.ui.drawing
             }
             double foot = Math.Max(drawn / ratio, callouts) + FootMm;
             if (foot + over + TopMm > heightMm + 1e-6 && !last) return null;
-            return new Plan { Ratio = ratio, Half = half, BarWidth = barWidth, Below = drawn, Foot = foot, Cut = taken, Turns = turns };
+            return new Plan { Ratio = ratio, Half = half, BarWidth = barWidth, Below = drawn, Foot = foot, Cut = taken, Turns = turns,
+                              Above = Math.Max(0, heightMm - foot - TopMm) * ratio };
         }
 
         // How many lines the detail's callouts take with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
@@ -245,7 +249,8 @@ namespace mbi.rebarx.ui.drawing
             (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, 0, plan.Below, plan.Turns);
             (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, 0, plan.Below);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
-            var pieces = HeadPieces(type, bars);
+            double projection = Projection(type), tip = Math.Min(projection, plan.Above);
+            var pieces = HeadPieces(type, bars).Where(b => b.Bar.To >= 0 || -b.Bar.To < tip).ToList();
             var layers = new List<Layer> { new Layer("head.concrete", PileRoles.Concrete, concrete, 0) };
             if (spiral.Count > 0) layers.Add(new Layer("head.spiral", PileRoles.Spiral, spiral, 1));
             if (rings.Count > 0) layers.Add(new Layer("head.ring", PileRoles.Ring, rings, 1));
@@ -255,7 +260,7 @@ namespace mbi.rebarx.ui.drawing
                 var visible = size.GroupBy(b => (Math.Round(b.X, 3), Math.Min(0, b.Bar.To))).Select(g => g.First());
                 layers.Add(new Layer("head.bar." + DetailParts.Length(size.Key), role, visible.Select(b =>
                     (Primitive)new Polyline(new EntityRef(PileEntities.Bar, b.Bar.Mark),
-                                            new[] { paper.M(b.X, -b.Bar.From), paper.M(b.X, -Math.Min(b.Bar.To, plan.Below)) }, false,
+                                            new[] { paper.M(b.X, Math.Min(-b.Bar.From, tip)), paper.M(b.X, -Math.Min(b.Bar.To, plan.Below)) }, false,
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
             }
 
@@ -264,7 +269,6 @@ namespace mbi.rebarx.ui.drawing
             var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
             notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
 
-            double projection = Projection(pieces);
             if (type.Cap != null)
             {
                 // A line drawn down has its left on +x, so an offset out to the left is negative.
@@ -276,10 +280,10 @@ namespace mbi.rebarx.ui.drawing
                                     over >= 8 || thin ? "PILE CAP" : "PILE\nCAP",
                                     RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation));
             }
-            if (projection > 0)
+            if (projection > 0 && pieces.Count > 0)
             {
-                (CageBar highest, double x) = pieces.Where(b => -b.Bar.From >= projection - BarCutting.Tolerance).OrderBy(b => b.X).First();
-                notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, projection / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
+                (CageBar highest, double x) = pieces.OrderBy(b => b.Bar.From).ThenBy(b => b.X).First();
+                notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, tip / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
             }
             (string mark, double radius, double first) = FirstTie(type);
             if (mark != null && first > 0 && first <= plan.Below)
@@ -344,8 +348,8 @@ namespace mbi.rebarx.ui.drawing
             return bars > cap || type.Cap == null ? bars * exaggeration / ratio + 3 : cap * exaggeration / ratio;
         }
 
-        // A lap can lie entirely above the cut-off. Draw the upper pieces on the same line, keeping the
-        // bar count and the callouts based on the section at the cut-off.
+        // Work up from the cut-off, alternating sides of each stock lap at the elevation's 1.6 diameter spacing.
+        // The bar count and callouts still describe the section at the cut-off.
         private static List<(CageBar Bar, double X)> HeadPieces(PileTypeSchedule type, List<(CageBar Bar, double X)> atCutOff)
         {
             var pieces = new List<(CageBar Bar, double X)>(atCutOff);
@@ -353,17 +357,23 @@ namespace mbi.rebarx.ui.drawing
             foreach (CageLine line in type.Lines)
             {
                 if (!line.Bars.Any(b => b.To < 0)) continue;
-                var byRun = line.Bars.Where(positions.ContainsKey).ToDictionary(b => b.Run, b => positions[b]);
-                foreach (CageBar bar in line.Bars)
-                    if (bar.To < 0 && byRun.TryGetValue(bar.Run, out double x)) pieces.Add((bar, x));
+                foreach (CageBar crossing in line.Bars.Where(positions.ContainsKey))
+                {
+                    double x = positions[crossing], step = (x < 0 ? -1.6 : 1.6) * crossing.Bar;
+                    bool beside = true;
+                    foreach (CageBar bar in line.Bars.Reverse())
+                    {
+                        if (bar.To >= 0 || bar.Run != crossing.Run) continue;
+                        pieces.Add((bar, beside ? x + step : x));
+                        beside = !beside;
+                    }
+                }
             }
             return pieces;
         }
 
-        private static double Projection(PileTypeSchedule type) => Projection(HeadPieces(type, DetailParts.BarsAt(type, 0)));
-
-        private static double Projection(IEnumerable<(CageBar Bar, double X)> pieces) =>
-            Math.Max(0, -pieces.Select(b => b.Bar.From).DefaultIfEmpty(0).Min());
+        private static double Projection(PileTypeSchedule type) =>
+            Math.Max(0, type.Lines.SelectMany(line => line.Bars).Select(bar => -bar.From).DefaultIfEmpty(0).Max());
 
         // Whether the cap is drawn too thin at 1:ratio for PILE CAP on two lines, 11.4 mm of letters.
         private static bool Thin(PileTypeSchedule type, double ratio) => type.Cap != null && type.Cap.Thickness / ratio < 12;
