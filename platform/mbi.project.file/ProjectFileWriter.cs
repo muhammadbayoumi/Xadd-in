@@ -61,6 +61,14 @@ namespace mbi.project.file
         /// </exception>
         public static byte[] Write(ProjectFileFormat format, ProjectFileContent content)
         {
+            string resultsReason;
+            byte[] file = Write(format, content, out resultsReason);
+            return resultsReason == null ? file : throw new ArgumentException(resultsReason, nameof(content));
+        }
+
+        // The same, where the project is written all the same without result sheets that cannot stand beside its tables, and why is told.
+        internal static byte[] Write(ProjectFileFormat format, ProjectFileContent content, out string resultsReason)
+        {
             if (format == null) throw new ArgumentNullException(nameof(format));
             if (content == null) throw new ArgumentNullException(nameof(content));
             string unknown = content.Tables.Select(t => t.TableId).FirstOrDefault(id => format.Tables.All(t => t.TableId != id));
@@ -76,7 +84,7 @@ namespace mbi.project.file
                 if (table == null) throw new ArgumentException("The table '" + schema.TableId + "' is missing.", nameof(content));
                 sheets.Add(Sheet(schema, table, sheets.Count == 0 ? format.Product + " keeps only its own tables in this file." : null));
             }
-            if (content.Results != null) AddResults(sheets, content.Results);
+            resultsReason = content.Results == null ? null : AddResults(sheets, content.Results);
 
             var marks = new List<KeyValuePair<string, object>> { new KeyValuePair<string, object>(format.VersionMark, format.Version) };
             if (content.OpenQuestions != null) marks.Add(new KeyValuePair<string, object>(format.QuestionsMark, content.OpenQuestions));
@@ -126,7 +134,7 @@ namespace mbi.project.file
         }
 
         // Excel takes no blank name and no two alike in a table, whatever wrote the file they came from. It names them itself then, and so is it here.
-        private static string[] ColumnNames(IReadOnlyList<string> headers)
+        internal static string[] ColumnNames(IReadOnlyList<string> headers)
         {
             var names = new string[headers.Count];
             var taken = new HashSet<string>(headers, StringComparer.OrdinalIgnoreCase);
@@ -143,14 +151,20 @@ namespace mbi.project.file
 
         // The result sheets, by the plan Excel's side carries out in an open workbook, so that the two are one sheet: its rows, its formats, and a
         // stamp whose fingerprint says that nobody changed the sheet since.
-        private static void AddResults(List<SheetToWrite> sheets, ProjectFileResults results)
+        // Null, or why they cannot stand there, and then none of them is added.
+        private static string AddResults(List<SheetToWrite> sheets, ProjectFileResults results)
         {
+            int inputs = sheets.Count;
             ResultStamp stamp = results.Sheets.Stamp;
             foreach (ResultSheet result in results.Sheets.Sheets)
             {
                 var names = new WorkbookNames(sheets.Select(s => s.Name).ToList(), sheets.SelectMany(s => s.Tables.Select(t => new NamedTable(t.Name, s.Name))).ToList(), new string[0]);
                 ResultSheetPlan plan = ResultSheetPlanner.Plan(stamp, result, names, name => Standing(sheets.Single(s => s.Name == name)));
-                if (plan.Refusal != null) throw new ArgumentException("The result sheet '" + result.Name + "' cannot stand beside the project's tables.", nameof(results));
+                if (plan.Refusal != null)
+                {
+                    sheets.RemoveRange(inputs, sheets.Count - inputs);
+                    return "The results were not saved: their sheet '" + result.Name + "' cannot stand beside the project's tables.";
+                }
 
                 ResultSheetWrite write = ResultSheetWrite.Of(stamp, result, plan);
                 var sheet = new SheetToWrite(plan.SheetName) { Page = result.PageSetup };
@@ -186,6 +200,7 @@ namespace mbi.project.file
                     sheet.Widths.Add(column, Math.Max(NarrowestColumn, sheet.Tables.Where(t => t.Columns.Length >= column).Max(t => t.Columns[column - 1].Length) + HeaderButton));
                 sheets.Add(sheet);
             }
+            return null;
         }
 
         // A sheet already in this file, as the plan asks after one whose name a result sheet would take. A table's own sheet holds no stamp, so the
