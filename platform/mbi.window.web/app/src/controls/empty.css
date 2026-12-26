@@ -1,0 +1,31 @@
+/* The frame's empty page. Safe centering keeps the first line reachable in a short room. */
+.empty {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.empty h2 {
+  margin: 0;
+  font: 600 14px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
+}
+
+.empty p {
+  max-width: 420px;
+  margin: 0;
+  color: var(--color-muted-foreground);
+}
+
+.empty > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}

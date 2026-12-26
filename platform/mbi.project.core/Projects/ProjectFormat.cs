@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using mbi.platform.editing;
 
-namespace mbi.project.file
+namespace mbi.platform.projects
 {
-    /// <summary>What a product says of its project file: its name, the format version it writes, and the tables that are its own.</summary>
-    public sealed class ProjectFileFormat
+    /// <summary>What a product says of its projects: its name, the version of the file it writes, the tables that are its own, and the rows they start with.</summary>
+    public sealed class ProjectFormat
     {
         private readonly IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> _startingRows;
 
@@ -17,7 +17,7 @@ namespace mbi.project.file
         /// <param name="startingRows">The rows a table missing from a file starts with, by its id, such as the one row of a settings table; null for none.</param>
         /// <exception cref="ArgumentException">There is no product, no table, or two tables of one name or on one sheet.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="version"/> is below 1.</exception>
-        public ProjectFileFormat(string product, int version, IReadOnlyList<TableSchema> tables,
+        public ProjectFormat(string product, int version, IReadOnlyList<TableSchema> tables,
                                  IReadOnlyDictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> startingRows = null)
         {
             if (string.IsNullOrWhiteSpace(product)) throw new ArgumentException("A product needs a name.", nameof(product));
@@ -42,13 +42,11 @@ namespace mbi.project.file
         /// <summary>The product's tables.</summary>
         public IReadOnlyList<TableSchema> Tables { get; }
 
-        internal string VersionMark => Product + ".FileFormat";
-
-        internal string QuestionsMark => Product + ".OpenQuestions";
-
-        /// <summary>A table as it starts: its columns, and its starting rows where it has any.</summary>
-        internal TableContent Starting(TableSchema schema)
+        /// <summary>One of its tables as it starts: its columns, and its starting rows where it has any.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+        public TableContent Starting(TableSchema schema)
         {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
             IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows = null;
             _startingRows?.TryGetValue(schema.TableId, out rows);
             string[] headers = schema.Columns.Select(c => c.Header).ToArray();

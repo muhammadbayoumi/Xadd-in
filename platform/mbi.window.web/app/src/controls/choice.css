@@ -1,0 +1,44 @@
+/* Two or three plain or icon buttons. An icon has its spoken name on the button. */
+.choice {
+  display: inline-flex;
+  vertical-align: middle;
+  padding: calc(var(--button-corner) / 3);
+  border-radius: calc(var(--button-corner) + var(--button-corner) / 3);
+  background: var(--color-muted);
+  border: thin solid var(--button-quiet-edge, transparent);
+}
+
+.choice > .button[role="radio"] { border: thin solid transparent; }
+.choice > .button[role="radio"][aria-checked="true"] {
+  background: var(--color-control-raised);
+  border-color: var(--color-border);
+  box-shadow: 0 calc(var(--button-corner) / 6) calc(var(--button-corner) / 3) var(--color-border);
+  color: var(--color-foreground);
+}
+
+:root[data-theme="contrast"] .choice > .button[aria-checked="true"]:not([aria-disabled="true"]) {
+  background: var(--color-tertiary);
+  color: var(--button-on-accent);
+  border-color: currentColor;
+  outline-color: var(--button-on-accent);
+  outline-offset: var(--button-on-accent-ring);
+}
+
+.choice > .button[role="radio"]:not([aria-disabled="true"]):hover {
+  background: var(--color-accent);
+  color: var(--button-on-accent, var(--color-foreground));
+  border-color: var(--color-border-control-hover);
+}
+
+.choice > .button[role="radio"]:not([aria-disabled="true"]):active {
+  background: var(--color-tertiary);
+  color: var(--button-on-accent, var(--color-foreground));
+  box-shadow: none;
+  border-color: currentColor;
+}
+
+.choice > .button[role="radio"][aria-disabled="true"] {
+  color: var(--button-off-words, var(--color-tertiary-foreground));
+  box-shadow: none;
+}
+.choice > .button[aria-checked="true"][aria-disabled="true"] { border-color: currentColor; }

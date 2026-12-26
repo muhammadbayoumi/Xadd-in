@@ -175,5 +175,40 @@ namespace Platform.Tests.DesignSystem
         {
             Assert.Equal("pack", Assert.Throws<ArgumentNullException>(() => PackVariables.Of(null)).ParamName);
         }
+
+        // The colours of the web window's frame that no pack has (#2107): each name, its text in a light and in a dark pack,
+        // and in a contrast theme.
+        public static readonly TheoryData<string, string, string, string> OfTheWindow = new TheoryData<string, string, string, string>
+        {
+            { "shadow", "#00000029", "#00000029", "transparent" },
+            { "tab-shadow", "#00000014", "#00000014", "transparent" },
+            { "dim", "#00000066", "#00000066", "transparent" },
+            { "tip", "#0b0b0b", "#0b0b0b", "Canvas" },
+            { "tip-words", "#ffffff", "#ffffff", "CanvasText" },
+            { "tip-quiet", "#b4b4b4", "#b4b4b4", "CanvasText" },
+            { "tip-edge", "transparent", "#ffffff29", "CanvasText" },
+        };
+
+        [Theory]
+        [MemberData(nameof(OfTheWindow))]
+        public void The_frame_has_its_own_colours(string name, string light, string dark, string contrast)
+        {
+            foreach (Pack pack in PackRegistry.All)
+                Assert.Equal(pack.Id.EndsWith(".dark", StringComparison.Ordinal) ? dark : light, PackVariables.Of(pack)["--window-" + name]);
+            Assert.Equal(contrast, PackVariables.Contrast()["--window-" + name]);
+        }
+
+        [Theory]
+        [InlineData("clay.light", "#1f1e1d05", null)]
+        [InlineData("clay.dark", "#faf9f506", "#ef8c88")]
+        [InlineData("supabase.light", "#03030303", null)]
+        [InlineData("supabase.dark", "#edefee03", null)]
+        public void The_sidebar_and_a_row_that_destroys_have_their_colours(string id, string side, string stop)
+        {
+            IReadOnlyDictionary<string, string> variables = PackVariables.Of(PackOf(id));
+            Assert.Equal(side, variables["--window-side"]);
+            Assert.Equal(stop ?? variables["--color-destructive-600"], variables["--window-stop-hover"]);
+            Assert.Equal(new[] { "Canvas", "HighlightText" }, new[] { PackVariables.Contrast()["--window-side"], PackVariables.Contrast()["--window-stop-hover"] });
+        }
     }
 }

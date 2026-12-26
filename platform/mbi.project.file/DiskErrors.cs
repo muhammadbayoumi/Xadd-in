@@ -1,61 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
+using mbi.platform.projects;
 
 namespace mbi.project.file
 {
-    /// <summary>Why a project's file was not opened or saved.</summary>
-    public enum FileProblem
-    {
-        /// <summary>Nothing went wrong.</summary>
-        None,
-
-        /// <summary>The file was read, and holds no project this version can open (<see cref="ProjectFileRead.Outcome"/>).</summary>
-        NotReadable,
-
-        /// <summary>The project holds something no .xlsx file can (<see cref="ProjectFileWriter.Refusal"/>).</summary>
-        Content,
-
-        /// <summary>The file must never be saved over: a newer version wrote it.</summary>
-        NewerVersion,
-
-        /// <summary>Another program changed the file since the project last read or wrote it.</summary>
-        Changed,
-
-        /// <summary>A file of this name is there, and nobody said that it may go.</summary>
-        AlreadyThere,
-
-        /// <summary>Another program has the file open.</summary>
-        Held,
-
-        /// <summary>The file is marked read-only.</summary>
-        ReadOnlyFile,
-
-        /// <summary>The user may not write there.</summary>
-        NotAllowed,
-
-        /// <summary>The file is not there.</summary>
-        FileGone,
-
-        /// <summary>The folder is not there.</summary>
-        FolderGone,
-
-        /// <summary>The path is longer than Windows takes.</summary>
-        PathTooLong,
-
-        /// <summary>The drive or the network place does not answer.</summary>
-        DriveGone,
-
-        /// <summary>The disk is full.</summary>
-        DiskFull,
-
-        /// <summary>The file is kept online only, and could not be fetched.</summary>
-        OnlineOnly,
-
-        /// <summary>Anything else.</summary>
-        Other,
-    }
-
     /// <summary>What an error of the disk means, and how it is said to the user.</summary>
     internal static class DiskErrors
     {

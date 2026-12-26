@@ -208,14 +208,20 @@
 
 .button-split > .button {
   height: 26px;
-  border-radius: calc(var(--button-corner, 8px) - 1px) 0 0 calc(var(--button-corner, 8px) - 1px);
+  border-radius: 0;
+}
+
+.button-split > .button:first-child {
+  border-start-start-radius: calc(var(--button-corner, 8px) - 1px);
+  border-end-start-radius: calc(var(--button-corner, 8px) - 1px);
 }
 
 .button-split > .button + .button {
   width: 27px;                               /* F0, with the line */
   padding: 0;
-  border-left: 1px solid var(--color-border);
-  border-radius: 0 calc(var(--button-corner, 8px) - 1px) calc(var(--button-corner, 8px) - 1px) 0;
+  border-inline-start: 1px solid var(--color-border);
+  border-start-end-radius: calc(var(--button-corner, 8px) - 1px);
+  border-end-end-radius: calc(var(--button-corner, 8px) - 1px);
 }
 
 /* Both halves off: the box and the line between them are off too. */

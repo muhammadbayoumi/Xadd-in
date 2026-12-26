@@ -184,7 +184,7 @@ All three files must be on one volume (the same page), which is why they share t
 - **A recovery copy** of each unsaved project is written to the add-in's own local folder, 2 seconds after the last change. The 2 seconds is this study's own number; writing a case took 3 to 6 ms. With it are kept the path of its file, both remembered versions, the renames made in the window and the questions still open (4.1), the time, and the owning process with its start time, since Windows uses a process number again. A copy whose process is still running is left alone. It is deleted after a save, and after Don't save.
 - **Excel closing asks nothing.** The owner's choice, 2026-12-26 ([#1956 -8084860121](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084860121)). The add-in's window ends with Excel, so the copy is written at once and the projects come back, still unsaved, the next time the window opens. A file sent to someone before that lacks the last changes, which the question told the owner. Excel still asks its own question about a workbook with cells that are not saved. A question of RebarX's there cannot be trusted: Excel tells an add-in that a workbook is closing before it asks its own save question ([Microsoft](https://learn.microsoft.com/en-us/office/vba/api/excel.workbook.beforeclose)), so the user can still cancel and stay, and closing the last workbook does not always close Excel. A crash and a shutdown of Windows take the same path.
 - **What comes back** is shown with its changes, and a banner: "Tower A has unsaved changes from 10:42.", with **Save** and **Discard…**. If a row being typed could not be finished when Excel closed, it adds: "The row being typed was not kept." Discard asks once, then shows the file as it was saved; a project with no file closes. If the file changed meanwhile, it is joined by 4.1.
-- **The same file opened twice** goes to the project that is already open.
+- **The same file opened twice** goes to the project that is already open. One file reached by two paths, such as a mapped drive and its network path, is two projects, since the core compares paths and asks no disk. The second of the two to save meets a changed file, so nothing is lost.
 
 ### 4.5 Minimizing Excel
 
@@ -293,6 +293,7 @@ public interface IProduct
     string Glyph { get; }
     ProjectFormat Format { get; }      // the tables, their starting rows, the version; null where it keeps no file
     IReadOnlyList<KeyLink> Links { get; }                           // the columns that name a row of another table (4.1)
+    string SectionOf(string tableId);                               // the page a table's own findings count in
     IProductProject Open(IProject project, IModuleLog log);
 }
 
@@ -309,6 +310,13 @@ public interface IProject
     string ReadOnlyReason { get; }                                  // null while it can change
 }
 
+public interface IProjectFiles                                      // what keeps the files, so that the core holds none: mbi.project.file
+{
+    string WholePath(string path);
+    Task<ProjectFileOpened> OpenAsync(ProjectFormat format, string path);
+    Task<ProjectFileSaved> SaveAsync(ProjectFormat format, string path, ProjectFileContent content, FileVersion version, bool over);
+}
+
 public interface IProductProject : IDisposable
 {
     Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation);
@@ -316,7 +324,9 @@ public interface IProductProject : IDisposable
 }
 ```
 
-Every signal of the project is raised on the thread that caused it, so also on a background thread when a check ends. The project holds no lock while it raises one. A view posts it to its own thread and does not wait.
+`Projects` is the window's list of them: it makes a new one ("Project 1"), opens a file once, saves, closes, and gives each its name in the list. A save writes what the project held as it was pressed, on a background thread. What is typed meanwhile stays unsaved.
+
+Every signal of the project is raised on the thread that caused it, so also on a background thread when a check or a save ends. The project holds no lock while it raises one. A view posts it to its own thread and does not wait.
 
 ```csharp
 // mbi.window.pages. RebarX's half of it is mbi.rebarx.pages.
