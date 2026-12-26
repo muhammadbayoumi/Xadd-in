@@ -1,4 +1,4 @@
-import { test, equal, until, open, click, mouse, press, type, setClipboard, clipboardText } from './run.js';
+import { test, equal, until, open, browser, click, mouse, press, type, setClipboard, clipboardText } from './run.js';
 
 // The two forms over the list, on a page of their own. Every colour is made up, so a colour that is seen here came from the role
 // it is named for.
@@ -28,7 +28,7 @@ async function openForms({ texts = three, value = '', look = 'clay.light' } = {}
   } });
   button.focus();
   const isOpen = () => popup.matches(':popover-open');
-  const rows = () => [...popup.querySelectorAll('[role="option"]')].filter((each) => !each.hidden);
+  const rows = () => [...popup.querySelectorAll('[role="option"]')].filter((each) => each.getClientRects().length > 0);
   const current = () => popup.querySelector('[data-current]')?.textContent ?? null;
   const focus = () => page.document.activeElement;
   const search = () => popup.querySelector('input'), note = () => popup.querySelector('[role="status"]');
@@ -85,6 +85,21 @@ test('A held key presses nothing a second time', async () => {
   await press('ArrowDown');
   await press('Enter', { times: 4 });
   equal([isOpen(), chosen], [false, ['Auger']]);
+  // Held down before the focus came here: it opens nothing.
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F4', code: 'F4', windowsVirtualKeyCode: 115, autoRepeat: true });
+  equal(isOpen(), false);
+});
+
+test('A held key does not reach what a choice opens', async () => {
+  const { get, state, chosen } = await openForms({ value: 'Bored' });
+  let presses = 0;
+  get('other').addEventListener('click', () => { presses += 1; });
+  // As a page whose choice puts the focus on another control.
+  chosen.push = (text) => { state.value = text; get('other').focus(); };
+  await press('F4');
+  await press('ArrowDown');
+  await press('Enter', { times: 4 });
+  equal([state.value, get('other').ownerDocument.activeElement.id, presses], ['Auger', 'other', 0]);
 });
 
 test('A letter opens on the first row that begins so', async () => {
@@ -233,8 +248,11 @@ test('Eight rows have no search, nine have one', async () => {
 test('A press in the search keeps the list', async () => {
   const { page, button, popup, isOpen, search, focus, rows, chosen, get } = await openForms({ texts: numbered(30), value: 'P1' });
   await press('P');
-  await click(search());
-  equal([isOpen(), focus() === search()], [true, true]);
+  equal(search().selectionStart, 1);
+  // A press puts the caret, as in any box: here before the letter.
+  const text = search().getBoundingClientRect();
+  for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, text.left + 1, text.top + 8, { button: 'left', clickCount: 1 });
+  equal([isOpen(), focus() === search(), search().selectionStart], [true, true, 0]);
   const drawn = page.document.createElement('style');
   drawn.textContent = '.list-rows { scrollbar-width: auto; scrollbar-color: auto; } .list-rows::-webkit-scrollbar { width: 14px; }';
   page.document.head.append(drawn);
@@ -263,7 +281,8 @@ test('A press in the search keeps the list', async () => {
 
 test('The search opens upwards and stays there', async () => {
   const { button, popup, focus } = await openForms({ texts: numbered(40) });
-  button.parentElement.style.top = '560px';
+  // No room under it for the whole list, and room enough for the few rows a search leaves: it stays where it is all the same.
+  button.parentElement.style.top = '400px';
   button.focus();
   await press('F4');
   const gap = () => button.getBoundingClientRect().top - popup.getBoundingClientRect().bottom;
@@ -338,6 +357,8 @@ test('A value reads from its own side', async () => {
   const { button, style } = await openForms({ value: 'قاعدة 12 (أ)' });
   const [words, chevron] = button.children;
   equal([style(words).direction, words.getBoundingClientRect().right <= chevron.getBoundingClientRect().left], ['rtl', true]);
+  // It has all the room up to the chevron.
+  equal(chevron.getBoundingClientRect().left - words.getBoundingClientRect().right, 6);
   // At the side its text begins from, as in the input box.
   const range = words.ownerDocument.createRange();
   range.selectNodeContents(words);
@@ -382,6 +403,7 @@ test('The box takes any text, and its chevron opens', async () => {
   box.focus();
   await type('P9');
   equal([box.value, isOpen()], ['P9', false]);
+  get('other').focus();
   await click(get('chevron'));
   equal([isOpen(), box.value, page.document.activeElement.id, popup.querySelector('[data-current]').textContent, popup.querySelector('input')], [true, 'P9', 'box', 'P9', null]);
   list.move(1);

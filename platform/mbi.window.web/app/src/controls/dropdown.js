@@ -112,12 +112,10 @@ export function putDropDownOn(button, popup, { read, choose, words }) {
       list.close();
       ignoreHeldKey(page);
     } else if (key === 'F4' || (altKey && key === 'ArrowUp')) {
-      if (repeat) return event.preventDefault();
       take(list.current());
       ignoreHeldKey(page);
     } else if (key === 'Enter' || (key === ' ' && !inText)) {
-      // Held on from the key that opened the list, it would take the row.
-      if (!repeat && list.current() >= 0) {
+      if (list.current() >= 0) {
         take(list.current());
         ignoreHeldKey(page);
       }
