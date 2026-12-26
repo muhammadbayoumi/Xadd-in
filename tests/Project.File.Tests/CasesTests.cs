@@ -37,13 +37,22 @@ namespace Project.File.Tests
         {
             switch (value.Kind)
             {
-                case CellKind.Number: return "n:" + value.Number.ToString("G17", CultureInfo.InvariantCulture);
+                case CellKind.Number: return Number(value.Number);
                 case CellKind.Boolean: return "b:" + (value.Boolean ? "TRUE" : "FALSE");
                 case CellKind.Text: return Text(value.Text);
                 case CellKind.Error: return "e:" + value;
                 default: return "";
             }
         }
+
+        // By its bits, with 15 digits to read it by: 32-bit .NET Framework prints a number such as 1025.2 wrong at 17 digits, though it
+        // reads it right (measured, 2026-12-26).
+        private static string Number(double number) =>
+            "n:" + number.ToString("G15", CultureInfo.InvariantCulture) + "~" + BitConverter.DoubleToInt64Bits(number).ToString("x16", CultureInfo.InvariantCulture);
+
+        // A line of expected.txt, its numbers put the same way.
+        private static string Exact(string line) => string.Join("|", line.Split('|').Select(cell =>
+            cell.StartsWith("n:", StringComparison.Ordinal) ? Number(double.Parse(cell.Substring(2), CultureInfo.InvariantCulture)) : cell));
 
         private static string Text(string text) => "s:" + text.Replace("\\", "\\\\").Replace("\n", "\\n").Replace("\r", "\\r").Replace("|", "\\p");
 
@@ -67,7 +76,7 @@ namespace Project.File.Tests
             Assert.Null(read.ReadOnlyReason);
             Assert.Empty(read.Missing);
             Assert.Empty(read.Unread);
-            Assert.Equal(expected, read.Tables.SelectMany(t => new[] { "= " + t.ExcelName + "|" + t.HeaderRow, string.Join("|", t.Headers.Select(Text)) }
+            Assert.Equal(expected.Select(Exact), read.Tables.SelectMany(t => new[] { "= " + t.ExcelName + "|" + t.HeaderRow, string.Join("|", t.Headers.Select(Text)) }
                 .Concat(t.Rows.Select(r => string.Join("|", r.Select(Text))))));
         }
     }
