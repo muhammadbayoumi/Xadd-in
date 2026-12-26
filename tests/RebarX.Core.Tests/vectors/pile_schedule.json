@@ -1,5 +1,5 @@
 {
- "schema": "rebarx-pile-vectors/28",
+ "schema": "rebarx-pile-vectors/27",
  "generator": "tools/rebarx/pile_model.py",
  "units": "mm",
  "cases": [

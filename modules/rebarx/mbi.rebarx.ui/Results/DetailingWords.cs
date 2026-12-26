@@ -18,6 +18,7 @@ namespace mbi.rebarx.ui.results
         {
             title = null;
             detail = null;
+            if (!data.Has("clause")) return false;      // every D rule names one, and no other rule does
             string type = data.Text("type"), clause = data.Text("reference") + ", " + data.Text("clause");
             switch (issue.RuleId)
             {
