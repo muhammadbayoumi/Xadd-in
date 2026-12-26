@@ -290,6 +290,24 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void The_browser_is_asked_at_each_turn_until_the_page_is_ready()
+        {
+            Page(300).Open();
+            Pump(() => _made[0].Asked == 3);
+            Assert.Equal(3, _made[0].Asked);
+            _made[0].Send(Ready);
+            Pump();
+            int asked = _made[0].Asked;
+            PumpFor(900);
+            Assert.Equal(asked, _made[0].Asked);
+
+            // To the last turn.
+            Page(50).Open();
+            Pump(() => _made[1].Did.Count == 2);
+            Assert.Equal(30, _made[1].Asked);
+        }
+
+        [Fact]
         public void A_page_that_never_says_it_is_ready_is_given_up()
         {
             Page(300).Open();
@@ -580,6 +598,10 @@ namespace Window.WebView.Tests
                 Did.Add("open");
                 return _test._opening();
             }
+
+            public int Asked { get; private set; }
+
+            public void Ask() => Asked++;
 
             public void Reload() => Take("reload");
 

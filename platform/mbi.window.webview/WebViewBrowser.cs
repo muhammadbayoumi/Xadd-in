@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.modules;
@@ -14,6 +16,15 @@ namespace mbi.window.webview
         private readonly WebEngine _engine;
         private readonly IModuleLog _log;
         private readonly WebView2 _view = new WebView2();
+
+        // After so many turns of the wait with no answer the browser hangs.
+        private const int MostSilent = 5;
+
+        // The browser's process, held by its handle from the opening: an id alone can belong to another program later.
+        private Process _process;
+        private Task<string> _question;
+        private int _silent;
+        private bool _disposed;
 
         public WebViewBrowser(WebWindow window, WebEngine engine, IModuleLog log)
         {
@@ -38,6 +49,7 @@ namespace mbi.window.webview
                 // block on today's WebView2; it is entered because one browser can serve only windows of the same awareness.
                 using (_window.Block()) made = _view.EnsureCoreWebView2Async(environment);
                 await made;
+                Hold(_view.CoreWebView2.BrowserProcessId);
             }
             catch
             {
@@ -49,11 +61,69 @@ namespace mbi.window.webview
             _view.CoreWebView2.Navigate(PageRequest.Start);
         }
 
-        public void Reload() => _view.CoreWebView2.Reload();
+        // Not CoreWebView2.Reload: where the page's process ended before it had loaded, the address is still about:blank.
+        public void Reload() => _view.CoreWebView2.Navigate(PageRequest.Start);
+
+        public void Ask()
+        {
+            if (_process == null) return;
+            if (_question != null && _question.IsCompleted)
+            {
+                // An answer that is an error is an answer too; reading it keeps it from being an unobserved one.
+                _ = _question.Exception;
+                _question = null;
+                _silent = 0;
+            }
+
+            _silent++;
+            if (_question == null) _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
+        }
 
         public void Post(string message) => _view.CoreWebView2.PostWebMessageAsJson(message);
 
-        public void Dispose() => _view.Dispose();
+        /// <summary>
+        /// Ends the control. It waits for the browser's answer and holds Excel's thread with it, so a browser that does not
+        /// answer any more is ended first. One that answers never is: all windows of one engine share it.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            if (_silent >= MostSilent && !(_question?.IsCompleted ?? true))
+            {
+                _log.Warning("The page's browser does not answer and is ended.");
+                try
+                {
+                    _process.Kill();
+                }
+                catch (Exception ended) when (ended is InvalidOperationException || ended is Win32Exception)
+                {
+                    // It has ended already.
+                }
+
+                _engine.Forget();
+            }
+
+            _process?.Dispose();
+            _process = null;
+            _view.Dispose();
+        }
+
+        private void Hold(uint id)
+        {
+            if (_disposed) return;
+            try
+            {
+                _process = Process.GetProcessById((int)id);
+                _ = _process.Handle;
+            }
+            catch (Exception ended) when (ended is ArgumentException || ended is InvalidOperationException || ended is Win32Exception)
+            {
+                // It has ended already, and WebView2 says so by itself.
+                _process?.Dispose();
+                _process = null;
+            }
+        }
 
         private void Prepare(CoreWebView2 core)
         {

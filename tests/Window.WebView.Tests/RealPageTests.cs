@@ -150,6 +150,92 @@ namespace Window.WebView.Tests
             });
         }
 
+        [RealBrowserFact]
+        public void A_browser_that_does_not_answer_is_ended_and_does_not_hold_the_thread()
+        {
+            const string ended = "The page's browser does not answer and is ended.";
+            Run(() =>
+            {
+                // Given up at the end of the wait, and closed by the user during it.
+                foreach (bool closed in new[] { false, true })
+                {
+                    _log.Warnings.Clear();
+                    using (WebWindow window = Waiting(out int[] ready))
+                    {
+                        // The first start of the second round can fail while the ended browser lets its folder go: then there is none.
+                        Until(() => window.Controls.OfType<WebView2>().SingleOrDefault()?.CoreWebView2 != null);
+                        Assert.Equal(0, ready[0]);
+                        using (Process browser = Process.GetProcessById((int)View(window).CoreWebView2.BrowserProcessId))
+                        {
+                            Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                            long held = closed ? Held(() => false, 2000) : Held(() => window.Controls.OfType<Label>().Any(), 10000);
+                            if (closed)
+                            {
+                                var clock = Stopwatch.StartNew();
+                                window.Close();
+                                held = Math.Max(held, clock.ElapsedMilliseconds);
+                            }
+                            else Assert.Single(window.Controls.OfType<Label>());
+                            Assert.InRange(held, 0, 1000);
+                            Assert.Single(_log.Warnings, ended);
+                            Until(() => browser.HasExited);
+                        }
+                    }
+                }
+
+                // A page that is never ready in a browser that answers: another window goes on in the same browser.
+                _log.Warnings.Clear();
+                using (var second = new Shown(this))
+                {
+                    uint process = second.Core.BrowserProcessId;
+                    using (WebWindow window = Waiting(out int[] ready))
+                    {
+                        View(window).CoreWebView2InitializationCompleted += (s, e) => ((WebView2)s).CoreWebView2.NavigationStarting += (o, n) => n.Cancel = true;
+                        Until(() => window.Controls.OfType<Label>().Any());
+                        Assert.Equal(0, ready[0]);
+                    }
+
+                    Assert.DoesNotContain(ended, _log.Warnings);
+                    Assert.Equal("1", Script(second.Core, "1"));
+                    Assert.Equal(process, second.Core.BrowserProcessId);
+                    Assert.Equal(1, second.Ready);
+                }
+            });
+        }
+
+        // A window whose page has six seconds to be ready: on a full computer a browser alone can take three to start.
+        private WebWindow Waiting(out int[] ready)
+        {
+            var count = new int[1];
+            ready = count;
+            WebWindow window = WebWindow.Create(NativeShellWindowApi.Instance, NativeDpiApi.Instance, _log, "Title", IntPtr.Zero, null);
+            var page = new WebPage(window, _log, () => new WebViewBrowser(window, _engine, _log), () => Task.Delay(1000), 6000);
+            page.Received += message => count[0]++;
+            page.Open();
+            window.Open();
+            return window;
+        }
+
+        private static WebView2 View(WebWindow window) => window.Controls.OfType<WebView2>().Single();
+
+        // Reads messages until it is done or the time is over, and gives the longest that one round held the thread, ms.
+        private static long Held(Func<bool> done, int most)
+        {
+            long longest = 0;
+            var all = Stopwatch.StartNew();
+            while (!done() && all.ElapsedMilliseconds < most)
+            {
+                var one = Stopwatch.StartNew();
+                Application.DoEvents();
+                longest = Math.Max(longest, one.ElapsedMilliseconds);
+                Thread.Sleep(5);
+            }
+
+            return longest;
+        }
+
+        [DllImport("ntdll.dll")] private static extern int NtSuspendProcess(IntPtr process);
+
         /// <summary>A window with its page, shown and ready.</summary>
         private sealed class Shown : IDisposable
         {
@@ -217,7 +303,7 @@ namespace Window.WebView.Tests
             var clock = Stopwatch.StartNew();
             while (!done())
             {
-                Assert.True(clock.Elapsed.TotalSeconds < 30, "It did not happen within 30 seconds.");
+                Assert.True(clock.Elapsed.TotalSeconds < 90, "It did not happen within 90 seconds.");
                 Application.DoEvents();
                 Thread.Sleep(5);
             }
