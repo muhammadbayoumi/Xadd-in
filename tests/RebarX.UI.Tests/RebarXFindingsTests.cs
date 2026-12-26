@@ -139,7 +139,7 @@ namespace RebarX.UI.Tests
         {
             // Both cite the Pile cell of a row with no key, so both have one key, and the set would refuse the second.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, null, "PC1"));
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.575, null, null, "PC1"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Count(i => i.RuleId == PileRules.PileWithoutMark));
 
@@ -180,7 +180,7 @@ namespace RebarX.UI.Tests
         public void Severities_Map()
         {
             // A pile under a cap Pile caps does not hold: the core's Warning, which blocks nothing.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC9"));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC9"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.UnknownCap);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
