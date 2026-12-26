@@ -231,6 +231,22 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
+        public void Nothing_of_the_page_before_is_received_until_the_next_one_is_ready()
+        {
+            const string picked = "{\"t\":\"picked\",\"v\":1,\"entity\":\"\"}";
+            _page.Open();
+            _made[0].Send(Ready);
+            _made[0].End(PageRepair.LoadAgain);
+            _made[0].Send(picked);
+            _made[0].Send(Ready);
+            _made[0].Send(picked);
+            Pump();
+
+            Assert.Equal(new[] { "ready", "ready", "picked" }, _received);
+            Assert.Equal(new[] { "The page sent \"picked\" before it was ready." }, _log.Infos);
+        }
+
+        [Fact]
         public void A_page_that_does_not_open_is_started_five_times()
         {
             _opening = () => Task.FromException(new InvalidOperationException("No browser."));

@@ -178,6 +178,12 @@ namespace mbi.window.webview
                 // from Excel otherwise.
                 if (_window.ContainsFocus) _browser.Control.Focus();
             }
+            else if (!_ready)
+            {
+                // Said by the page before its end: nothing of it is taken for the page that comes after.
+                _log.Info("The page sent \"" + message.Name + "\" before it was ready.");
+                return;
+            }
 
             Received?.Invoke(message);
         }
