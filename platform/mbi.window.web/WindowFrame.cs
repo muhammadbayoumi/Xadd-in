@@ -175,7 +175,6 @@ namespace mbi.window.web
             }
 
             busy = true;
-            bool background = false;
             try
             {
                 if (pending) Refresh();
@@ -183,16 +182,13 @@ namespace mbi.window.web
                 if (disposed || slot == null) return FrameAnswer.Dropped;
                 bool ran = slot.Confirm == null ? slot.Press() : confirmed && slot.PressConfirmed(slot.Action);
                 if (!ran) return FrameAnswer.Dropped;
-                if (slot.Running != null)
-                {
-                    slot.Running.Task.ContinueWith(Completed, TaskScheduler.Default);
-                    background = true;
-                }
+                // Its own button is off while it runs. The rest of the window stays free, as in today's window.
+                slot.Running?.Task.ContinueWith(Completed, TaskScheduler.Default);
                 return FrameAnswer.Done;
             }
             finally
             {
-                busy = background;
+                busy = false;
                 Changed();
             }
         }
@@ -202,7 +198,6 @@ namespace mbi.window.web
             var failure = work.Exception?.InnerException;
             later(() =>
             {
-                busy = false;
                 Changed();
                 if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             });
@@ -277,9 +272,21 @@ namespace mbi.window.web
             bool readTab = tab != null && staleTab;
             stalePage = staleTab = false;
 
+            // A body that fails holds nothing back: the frame goes without it, never with the words of the page before, and the
+            // next change asks again. The failure is thrown on its own turn, inside the caller's guard.
+            PageData Read(string id)
+            {
+                try { return current.Pages.Body(id); }
+                catch (Exception problem)
+                {
+                    later(() => ExceptionDispatchInfo.Capture(problem).Throw());
+                    return null;
+                }
+            }
+
             if (!content) pageBody = null;
-            if (readPage) pageBody = current.Pages.Body(page);
-            var tabBody = readTab ? current.Pages.Body(tab) : null;
+            if (readPage) pageBody = Read(page);
+            var tabBody = readTab ? Read(tab) : null;
 
             string message = text.Write(projects, current, page, tab, pageBody);
             if (message != last)
@@ -288,8 +295,8 @@ namespace mbi.window.web
                 last = message;
             }
 
-            if (readPage && !disposed) BodyShown?.Invoke(current, page, pageBody);
-            if (readTab && !disposed) BodyShown?.Invoke(current, tab, tabBody);
+            if (pageBody != null && readPage && !disposed) BodyShown?.Invoke(current, page, pageBody);
+            if (tabBody != null && !disposed) BodyShown?.Invoke(current, tab, tabBody);
         }
 
         /// <summary>Stop listening and cancel any pending refresh.</summary>

@@ -53,7 +53,8 @@ namespace Window.Web.Tests
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged { add { } remove { } }
-        public PageData Body(string id) => new StartBody("Body");
+        private Func<string, PageData> bodies = id => new StartBody("Body");
+        public PageData Body(string id) => bodies(id);
         void IProductPages.Typing(TypedRow row) { }
 
         private void Replace(PageAction job)
@@ -102,6 +103,45 @@ namespace Window.Web.Tests
 
         private static XElement Button(XElement root, string label) =>
             root.Descendants("press").Select(e => e.Parent).Single(b => b.Element("label").Value == label);
+
+        [Fact]
+        public async Task The_rest_of_the_window_is_free_while_work_runs()
+        {
+            var done = new TaskCompletionSource<bool>();
+            int runs = 0;
+            var root = Start(new PageAction("go", "Go", null, new ButtonAction((token, progress) => { runs++; return done.Task; })));
+            int go = (int)Button(root, "Go").Element("press");
+            Assert.Equal(Done, Press(go));
+            Assert.Equal("Running", Button(Read("one"), "Go").Element("why").Value);
+            Assert.Equal(Dropped, Press(go));
+            Assert.Equal(1, runs);
+            Assert.Equal(Done, Open("two"));
+            var two = Read("two");
+            Assert.Equal(Done, Press((int)Button(two, "Back").Element("press")));
+            root = Read("one");
+            Assert.Equal("Running", Button(root, "Go").Element("why").Value);
+            workEnded = true;
+            done.SetResult(true);
+            await posted.Task;
+            Assert.Equal("true", Button(Read("one"), "Go").Element("on").Value);
+        }
+
+        [Fact]
+        public void A_body_that_fails_shows_no_other_pages_words_and_holds_nothing_back()
+        {
+            bodies = id => id == "two" ? throw new InvalidOperationException("Oh.") : new StartBody("Words of " + id);
+            int back = (int)Button(Start(new PageAction("go", "Go", null, new ButtonAction(() => { }))), "Back").Element("press");
+            Assert.Equal(Done, Open("two"));
+            Assert.Equal("Oh.", Assert.Throws<InvalidOperationException>(Drain).Message);
+            Assert.Equal("null", (string)Read("two").Element("page").Element("start").Attribute("type"));
+            frame.Changed();
+            try { Drain(); } catch (InvalidOperationException) { }
+            Assert.DoesNotContain(sent, each => each.Descendants("title").Any(t => t.Value == "Words of one"));
+            sent.Clear();
+            // The next press is not lost to the page that fails.
+            Assert.Equal(Done, Press(back));
+            Assert.Equal("Words of one", Read("one").Element("page").Element("start").Element("title").Value);
+        }
 
         [Fact]
         public void Reload_keeps_numbers_and_calculate_opens_the_drawing()
