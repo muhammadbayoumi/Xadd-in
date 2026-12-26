@@ -270,9 +270,9 @@ namespace Platform.Tests.Drawing.Pdf
 
             public void FillAlpha(double alpha) { }
 
-            public void StartFixedLabel(double x, double y) { }
+            public void StartFixedSize(double x, double y) { }
 
-            public void EndFixedLabel() { }
+            public void EndFixedSize() { }
         }
     }
 }
