@@ -76,7 +76,7 @@ test('What the user folds stays until another page opens', async () => {
 });
 
 test('A new frame keeps the focus and the place', async () => {
-  const { page, get, row, active } = await openSidebar();
+  const { page, get, row, words, active } = await openSidebar();
   const frame = copy(), pages = frame.projects[0].elements[0].pages = Array.from({ length: 40 }, (_, at) => pageRow(`p${at}`));
   frame.open.page = 'p0';
   page.say(structuredClone(frame));
@@ -88,7 +88,7 @@ test('A new frame keeps the focus and the place', async () => {
   pages.unshift(pageRow('new'));
   page.say(structuredClone(frame));
   await drawn(page);
-  equal([active() === held, Math.round(held.getBoundingClientRect().top - top)], [true, 0]);
+  equal([active() === held, words(held), Math.round(held.getBoundingClientRect().top - top)], [true, 'p20', 0]);
 });
 
 test('When the row with the focus goes the next takes it', async () => {
@@ -105,7 +105,8 @@ test('When the row with the focus goes the next takes it', async () => {
   frame.projects.pop();
   page.say(structuredClone(frame));
   equal([words(active()), active().ariaCurrent], ['Ducts', 'page']);
-  // Never from another part of the window.
+  // Never from another part of the window, also when the row that goes had it before.
+  last().focus();
   const box = cell();
   frame.projects[0].elements[0].pages.pop();
   page.say(structuredClone(frame));
@@ -141,6 +142,8 @@ test('An open menu stays with its row, and goes with it', async () => {
 test('The account opens its menu over its button', async () => {
   const { page, get } = await openSidebar();
   const foot = get('.nav-foot');
+  // At the bottom, under a list that does not fill the window.
+  equal([foot.getBoundingClientRect().bottom, get('.navigation').getBoundingClientRect().bottom], [640, foot.getBoundingClientRect().top]);
   equal([foot.querySelector('.fade').textContent, foot.querySelector('.nav-letter').textContent], ['Sample user · Premium', 'S']);
   await click(foot);
   const menu = get('.menu:popover-open'), at = menu.getBoundingClientRect(), under = foot.getBoundingClientRect();
@@ -151,6 +154,24 @@ test('The account opens its menu over its button', async () => {
   await press('Escape');
   page.say({ ...copy(), account: null });
   equal(get('.nav-foot'), null);
+});
+
+test('A menu that loses a row stays, with the focus', async () => {
+  const { page, get, active } = await openSidebar();
+  const frame = copy();
+  frame.projects[0].elements[0].pages = Array.from({ length: 40 }, (_, at) => pageRow(`p${at}`));
+  frame.open.page = 'p35';
+  page.say(structuredClone(frame));
+  get('.navigation').scrollTop = 0;
+  await drawn(page);
+  get('.nav-foot').focus();
+  await press('Enter');
+  equal(active().textContent, 'Settings');
+  frame.account.menu.shift();
+  page.say(structuredClone(frame));
+  await drawn(page);
+  // The open page's row is far down: a focus on it would move the list, and that closes a menu.
+  equal([get('.menu:popover-open') === active(), get('.navigation').scrollTop], [true, 0]);
 });
 
 test('The open page is brought into view, once', async () => {

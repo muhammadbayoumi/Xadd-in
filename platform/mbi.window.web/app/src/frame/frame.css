@@ -45,7 +45,6 @@
 
 .sidebar > .navigation {
   flex: 1;
-  min-height: 0;
 }
 
 .page {
