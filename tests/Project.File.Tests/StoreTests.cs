@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.project.file;
@@ -26,6 +27,12 @@ namespace Project.File.Tests
         }, results, questions);
 
         private static byte[] Bytes(string mark) => ProjectFileWriter.Write(Book.Format(), Content(mark));
+
+        // The made-up disk never pauses, so the answer is there at once.
+        private static ProjectFileSaved Save(ProjectFileStore store, string path, ProjectFileContent content, FileVersion version, bool over = false) =>
+            store.SaveAsync(path, content, version, over).GetAwaiter().GetResult();
+
+        private static ProjectFileOpened Open(ProjectFileStore store, string path) => store.OpenAsync(path).GetAwaiter().GetResult();
 
         // The first pile's mark in a file, or null where it is no whole project.
         private static string MarkIn(byte[] file)
@@ -105,7 +112,11 @@ namespace Project.File.Tests
 
             public void Delete(string path) => Call("Delete", () => Files.Remove(path));
 
-            public void Wait(int milliseconds) => Waited += milliseconds;
+            public Task Pause(int milliseconds)
+            {
+                Waited += milliseconds;
+                return Task.CompletedTask;
+            }
         }
 
         private static (FakeDisk Disk, ProjectFileStore Store, FileVersion Version) Opened(string mark = "old")
@@ -113,7 +124,7 @@ namespace Project.File.Tests
             var disk = new FakeDisk();
             disk.Files[Path1] = Bytes(mark);
             var store = new ProjectFileStore(Book.Format(), disk);
-            FileVersion version = store.Open(Path1).Version;
+            FileVersion version = Open(store, Path1).Version;
             disk.Calls.Clear();
             return (disk, store, version);
         }
@@ -126,15 +137,15 @@ namespace Project.File.Tests
             var disk = new FakeDisk();
             var store = new ProjectFileStore(Book.Format(), disk);
 
-            ProjectFileSaved first = store.Save(Path1, Content("P1"), null);
+            ProjectFileSaved first = Save(store, Path1, Content("P1"), null);
             Assert.Equal((FileProblem.None, null, null, null), (first.Problem, first.Reason, first.ResultsReason, first.Left));
             Assert.Equal("P1", MarkIn(disk.Files[Path1]));
             Assert.Equal("P1", first.Version.Content.Tables[0].Rows[0][0].Text);
 
-            ProjectFileSaved second = store.Save(Path1, Content("P2", questions: "q"), first.Version);
+            ProjectFileSaved second = Save(store, Path1, Content("P2", questions: "q"), first.Version);
             Assert.Equal(FileProblem.None, second.Problem);
             Assert.Equal("P2", MarkIn(disk.Files[Path1]));
-            Assert.Equal("q", store.Open(Path1).Version.Content.OpenQuestions);
+            Assert.Equal("q", Open(store, Path1).Version.Content.OpenQuestions);
             Assert.Single(disk.Files);
         }
 
@@ -144,7 +155,7 @@ namespace Project.File.Tests
             var (disk, store, version) = Opened();
             disk.Files.Clear();
 
-            Assert.Equal(FileProblem.None, store.Save(Path1, Content("new"), version).Problem);
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("new"), version).Problem);
             Assert.Equal("new", MarkIn(disk.Files.Single().Value));
         }
 
@@ -155,7 +166,7 @@ namespace Project.File.Tests
             int left = 3;
             disk.Before = (call, number) => call == "Replace" && left-- > 0 ? Error(32) : null;
 
-            Assert.Equal(FileProblem.None, store.Save(Path1, Content("new"), version).Problem);
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("new"), version).Problem);
             Assert.Equal("new", MarkIn(disk.Files.Single().Value));
             Assert.Equal(350, disk.Waited);
         }
@@ -166,7 +177,7 @@ namespace Project.File.Tests
         {
             var (disk, store, version) = Opened();
             disk.Files[Path1] = Repacked(disk.Files[Path1]);
-            Assert.Equal(FileProblem.None, store.Save(Path1, Content("new"), version).Problem);
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("new"), version).Problem);
             Assert.Equal("new", MarkIn(disk.Files.Single().Value));
         }
 
@@ -193,7 +204,7 @@ namespace Project.File.Tests
                 var (disk, store, version) = Opened();
                 disk.Files[Path1] = now;
 
-                ProjectFileSaved saved = store.Save(Path1, Content("mine"), version);
+                ProjectFileSaved saved = Save(store, Path1, Content("mine"), version);
 
                 Assert.Equal(FileProblem.Changed, saved.Problem);
                 Assert.Contains("under another name", saved.Reason);
@@ -206,9 +217,9 @@ namespace Project.File.Tests
         {
             var (disk, store, version) = Opened("theirs");
 
-            Assert.Equal(FileProblem.AlreadyThere, store.Save(Path1, Content("mine"), null).Problem);
+            Assert.Equal(FileProblem.AlreadyThere, Save(store, Path1, Content("mine"), null).Problem);
             Assert.Equal("theirs", MarkIn(disk.Files.Single().Value));
-            Assert.Equal(FileProblem.None, store.Save(Path1, Content("mine"), null, over: true).Problem);
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("mine"), null, over: true).Problem);
             Assert.Equal("mine", MarkIn(disk.Files.Single().Value));
         }
 
@@ -219,9 +230,9 @@ namespace Project.File.Tests
             byte[] newer = ProjectFileWriter.Write(Book.Format(9), Content("theirs"));
             disk.Files[Path1] = newer;
             var store = new ProjectFileStore(Book.Format(), disk);
-            FileVersion version = store.Open(Path1).Version;
+            FileVersion version = Open(store, Path1).Version;
 
-            ProjectFileSaved saved = store.Save(Path1, Content("mine"), version);
+            ProjectFileSaved saved = Save(store, Path1, Content("mine"), version);
 
             Assert.Equal(FileProblem.NewerVersion, saved.Problem);
             Assert.EndsWith("Save the project under another name.", saved.Reason);
@@ -232,7 +243,7 @@ namespace Project.File.Tests
         public void What_no_file_can_hold_is_said_before_the_disk_is_touched()
         {
             var (disk, store, version) = Opened();
-            ProjectFileSaved saved = store.Save(Path1, Content(new string('x', 40000)), version);
+            ProjectFileSaved saved = Save(store, Path1, Content(new string('x', 40000)), version);
 
             Assert.Equal(FileProblem.Content, saved.Problem);
             Assert.Contains("40,000", saved.Reason);
@@ -249,7 +260,7 @@ namespace Project.File.Tests
                 new TableContent("piles", "Mbi_Piles", 2, new[] { "Mark", "mark", "" }, new[] { new[] { CellValue.FromError(2045), CellValue.FromNumber(6.34364036E-06), CellValue.FromNumber(1.0 / 3) }, new CellValue[3], new CellValue[3] }),
                 Content("x").Tables[1],
             });
-            Assert.Equal(FileProblem.None, new ProjectFileStore(Book.Format(), disk).Save(Path1, odd, null).Problem);
+            Assert.Equal(FileProblem.None, Save(new ProjectFileStore(Book.Format(), disk), Path1, odd, null).Problem);
         }
 
         private sealed class Hasher : IContentHasher
@@ -266,11 +277,11 @@ namespace Project.File.Tests
             var disk = new FakeDisk();
             var store = new ProjectFileStore(Book.Format(), disk);
 
-            ProjectFileSaved with = store.Save(Path1, Content("P1", results: new ProjectFileResults(Sheets("Mbi_Results"), new string('b', 64), new Hasher())), null);
+            ProjectFileSaved with = Save(store, Path1, Content("P1", results: new ProjectFileResults(Sheets("Mbi_Results"), new string('b', 64), new Hasher())), null);
             Assert.Equal((FileProblem.None, null), (with.Problem, with.ResultsReason));
 
             // A table of the project has the result table's name.
-            ProjectFileSaved without = store.Save(Path1, Content("P2", results: new ProjectFileResults(Sheets("Mbi_Piles"), new string('b', 64), new Hasher())), with.Version);
+            ProjectFileSaved without = Save(store, Path1, Content("P2", results: new ProjectFileResults(Sheets("Mbi_Piles"), new string('b', 64), new Hasher())), with.Version);
             Assert.Equal(FileProblem.None, without.Problem);
             Assert.Contains("'Results' cannot stand", without.ResultsReason);
             Assert.Equal("P2", MarkIn(disk.Files.Single().Value));
@@ -291,7 +302,7 @@ namespace Project.File.Tests
                 var (disk, _, version) = Opened();
                 var store = new ProjectFileStore(Book.Format(), disk, (ProjectFileFormat format, ProjectFileContent content, out string reason) => { reason = null; return ProjectFileWriter.Write(format, change(content)); });
 
-                ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+                ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
 
                 Assert.Equal(FileProblem.Other, saved.Problem);
                 Assert.Contains("did not read back", saved.Reason);
@@ -317,7 +328,7 @@ namespace Project.File.Tests
                 var (disk, store, version) = Opened();
                 disk.Before = (name, number) => name == call ? Error(code) : null;
 
-                ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+                ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
 
                 Assert.Equal((problem, null, null), (saved.Problem, saved.Version, saved.Left));
                 Assert.Contains(word, saved.Reason);
@@ -332,9 +343,9 @@ namespace Project.File.Tests
         {
             var (disk, store, version) = Opened();
             disk.Before = (name, number) => name == "Replace" ? new UnauthorizedAccessException() : null;
-            Assert.Equal(FileProblem.NotAllowed, store.Save(Path1, Content("new"), version).Problem);
+            Assert.Equal(FileProblem.NotAllowed, Save(store, Path1, Content("new"), version).Problem);
             disk.ReadOnly.Add(Path1);
-            Assert.Equal(FileProblem.ReadOnlyFile, store.Save(Path1, Content("new"), version).Problem);
+            Assert.Equal(FileProblem.ReadOnlyFile, Save(store, Path1, Content("new"), version).Problem);
             Assert.Equal("old", MarkIn(disk.Files.Single().Value));
         }
 
@@ -344,9 +355,9 @@ namespace Project.File.Tests
         {
             var disk = new FakeDisk { Before = (name, number) => name == "WriteNew" ? new DirectoryNotFoundException() : null };
             var store = new ProjectFileStore(Book.Format(), disk);
-            Assert.Equal(FileProblem.FolderGone, store.Save(Path1, Content("new"), null).Problem);
+            Assert.Equal(FileProblem.FolderGone, Save(store, Path1, Content("new"), null).Problem);
 
-            ProjectFileSaved saved = store.Save(@"C:\" + new string('d', 250) + @"\Tower A.xlsx", Content("new"), null);
+            ProjectFileSaved saved = Save(store, @"C:\" + new string('d', 250) + @"\Tower A.xlsx", Content("new"), null);
             Assert.Equal(FileProblem.PathTooLong, saved.Problem);
             Assert.Contains("has 266 letters", saved.Reason);
         }
@@ -365,7 +376,7 @@ namespace Project.File.Tests
                 return Error(1177);
             };
 
-            ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+            ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
 
             Assert.Equal((FileProblem.Other, null), (saved.Problem, saved.Left));
             Assert.Equal(Path1, disk.Files.Single().Key);
@@ -374,7 +385,7 @@ namespace Project.File.Tests
             // And where it cannot be, both files stay, and the new one is named.
             Func<string, int, Exception> half = disk.Before;
             disk.Before = (name, number) => name == "Move" ? Error(5) : half(name, number);
-            saved = store.Save(Path1, Content("new"), version);
+            saved = Save(store, Path1, Content("new"), version);
 
             Assert.Contains("'" + Path.GetFileName(saved.Left) + "' in the same folder", saved.Reason);
             Assert.Equal("new", MarkIn(disk.Files[saved.Left]));
@@ -387,7 +398,7 @@ namespace Project.File.Tests
             var (disk, store, version) = Opened();
             disk.Before = (name, number) => { if (name == "Replace") disk.Gone = true; return disk.Gone && name != "Exists" ? Error(64) : null; };
 
-            ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+            ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
 
             Assert.Equal(FileProblem.DriveGone, saved.Problem);
             Assert.DoesNotContain("Delete", disk.Calls);
@@ -401,7 +412,7 @@ namespace Project.File.Tests
             var (disk, store, version) = Opened();
             disk.After = (name, number) => name == "Replace" ? Error(64) : null;
 
-            Assert.Equal(FileProblem.None, store.Save(Path1, Content("new"), version).Problem);
+            Assert.Equal(FileProblem.None, Save(store, Path1, Content("new"), version).Problem);
             Assert.Equal("new", MarkIn(disk.Files.Single().Value));
         }
 
@@ -411,7 +422,7 @@ namespace Project.File.Tests
             var (disk, store, version) = Opened();
             disk.Before = (name, number) => name == "Delete" ? new UnauthorizedAccessException() : null;
 
-            ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+            ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
 
             Assert.Equal(FileProblem.None, saved.Problem);
             Assert.Equal("new", MarkIn(disk.Files[Path1]));
@@ -425,7 +436,7 @@ namespace Project.File.Tests
             int calls;
             {
                 var (disk, store, version) = Opened();
-                store.Save(Path1, Content("new"), version);
+                Save(store, Path1, Content("new"), version);
                 calls = disk.Calls.Count;
             }
             Exception[] errors = { Error(32), Error(112), Error(64), Error(5), Error(1176), new UnauthorizedAccessException(), new FileNotFoundException(), new DirectoryNotFoundException() };
@@ -441,7 +452,7 @@ namespace Project.File.Tests
                             if (after) disk.After = fail;
                             else disk.Before = fail;
 
-                            ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+                            ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
                             string where = error.GetType().Name + " " + error.HResult.ToString("X") + ", call " + at + (after ? " after" : " before") + (forGood ? " for good" : "");
                             string[] own = disk.Files.Keys.Where(f => f != Path1).ToArray();
                             tried++;
@@ -474,26 +485,26 @@ namespace Project.File.Tests
         {
             var disk = new FakeDisk();
             var store = new ProjectFileStore(Book.Format(), disk);
-            Assert.Equal((FileProblem.FileGone, null), (store.Open(Path1).Problem, store.Open(Path1).Version));
-            Assert.Contains("moved, renamed or deleted", store.Open(Path1).Reason);
+            Assert.Equal((FileProblem.FileGone, null), (Open(store, Path1).Problem, Open(store, Path1).Version));
+            Assert.Contains("moved, renamed or deleted", Open(store, Path1).Reason);
 
             disk.Files[Path1] = Encoding.UTF8.GetBytes("Mark,Length");
-            ProjectFileOpened opened = store.Open(Path1);
+            ProjectFileOpened opened = Open(store, Path1);
             Assert.Equal(FileProblem.NotReadable, opened.Problem);
             Assert.Contains("not an .xlsx", opened.Reason);
 
             disk.Before = (name, number) => Error(32);
-            Assert.Equal(FileProblem.Held, store.Open(Path1).Problem);
-            Assert.EndsWith("then open it again.", store.Open(Path1).Reason);
+            Assert.Equal(FileProblem.Held, Open(store, Path1).Problem);
+            Assert.EndsWith("then open it again.", Open(store, Path1).Reason);
         }
 
         [Fact]
         public void A_path_with_no_folder_is_the_callers_mistake()
         {
             var store = new ProjectFileStore(Book.Format());
-            Assert.Throws<ArgumentException>(() => store.Open("Tower A.xlsx"));
-            Assert.Throws<ArgumentException>(() => store.Save(@"C:\Projects\", Content("x"), null));
-            Assert.Throws<ArgumentNullException>(() => store.Save(Path1, null, null));
+            Assert.Throws<ArgumentException>(() => Open(store, "Tower A.xlsx"));
+            Assert.Throws<ArgumentException>(() => Save(store, @"C:\Projects\", Content("x"), null));
+            Assert.Throws<ArgumentNullException>(() => Save(store, Path1, null, null));
             Assert.Throws<ArgumentNullException>(() => new ProjectFileStore(null));
         }
 
@@ -507,24 +518,24 @@ namespace Project.File.Tests
             try
             {
                 var store = new ProjectFileStore(Book.Format());
-                FileVersion version = store.Save(path, Content("P1"), null).Version;
-                version = store.Save(path, Content("P2"), version).Version;
-                Assert.Equal("P2", store.Open(path).Version.Content.Tables[0].Rows[0][0].Text);
+                FileVersion version = Save(store, path, Content("P1"), null).Version;
+                version = Save(store, path, Content("P2"), version).Version;
+                Assert.Equal("P2", Open(store, path).Version.Content.Tables[0].Rows[0][0].Text);
 
                 // As Excel holds a workbook it has open: others may read what it saved last, and nobody may take its place.
                 using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
                 {
-                    Assert.Equal("P2", store.Open(path).Version.Content.Tables[0].Rows[0][0].Text);
-                    Assert.Equal(FileProblem.Held, store.Save(path, Content("P3"), version).Problem);
+                    Assert.Equal("P2", Open(store, path).Version.Content.Tables[0].Rows[0][0].Text);
+                    Assert.Equal(FileProblem.Held, Save(store, path, Content("P3"), version).Problem);
                 }
                 System.IO.File.SetAttributes(path, FileAttributes.ReadOnly);
-                Assert.Equal(FileProblem.ReadOnlyFile, store.Save(path, Content("P3"), version).Problem);
+                Assert.Equal(FileProblem.ReadOnlyFile, Save(store, path, Content("P3"), version).Problem);
                 System.IO.File.SetAttributes(path, FileAttributes.Normal);
-                Assert.Equal("P2", store.Open(path).Version.Content.Tables[0].Rows[0][0].Text);
+                Assert.Equal("P2", Open(store, path).Version.Content.Tables[0].Rows[0][0].Text);
                 Assert.Equal(new[] { path }, Directory.GetFiles(folder));
 
-                Assert.Equal(FileProblem.FolderGone, store.Save(Path.Combine(folder, "gone", "Tower A.xlsx"), Content("P3"), null).Problem);
-                ProjectFileSaved far = store.Save(Path.Combine(folder, new string('n', 255 - folder.Length) + ".xlsx"), Content("P3"), null);
+                Assert.Equal(FileProblem.FolderGone, Save(store, Path.Combine(folder, "gone", "Tower A.xlsx"), Content("P3"), null).Problem);
+                ProjectFileSaved far = Save(store, Path.Combine(folder, new string('n', 255 - folder.Length) + ".xlsx"), Content("P3"), null);
                 Assert.True(far.Problem == FileProblem.None || far.Problem == FileProblem.PathTooLong, far.Problem + " " + far.Reason);
             }
             finally

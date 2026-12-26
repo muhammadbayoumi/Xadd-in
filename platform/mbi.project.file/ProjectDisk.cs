@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Threading;
+using System.Threading.Tasks;
 
 namespace mbi.project.file
 {
@@ -28,8 +28,8 @@ namespace mbi.project.file
         /// <summary>Deletes a file.</summary>
         void Delete(string path);
 
-        /// <summary>Waits before another try.</summary>
-        void Wait(int milliseconds);
+        /// <summary>A pause before another try, which holds up no thread.</summary>
+        Task Pause(int milliseconds);
     }
 
     /// <summary>Windows' own files. How each call answers when it is refused was measured (study/save-check.cs, #1956 task 5).</summary>
@@ -72,6 +72,6 @@ namespace mbi.project.file
 
         public void Delete(string path) => File.Delete(path);
 
-        public void Wait(int milliseconds) => Thread.Sleep(milliseconds);
+        public Task Pause(int milliseconds) => Task.Delay(milliseconds);
     }
 }

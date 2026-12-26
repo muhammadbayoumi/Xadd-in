@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Threading.Tasks;
 using mbi.platform.editing;
 
 namespace mbi.project.file
@@ -72,13 +73,13 @@ namespace mbi.project.file
 
     /// <summary>
     /// Opens and saves a project's .xlsx file so that no failure costs the file that was there (#1956, section 4.3 of its design). The new file
-    /// is written beside the old one and read back first, and takes its place only then, while the old one is kept under another name. It
-    /// waits on the disk, so a window calls it from another thread than its own.
+    /// is written beside the old one and read back first, and takes its place only then, while the old one is kept under another name. A
+    /// pause between two tries holds up no thread, but the disk itself does, so a window calls it away from its own thread.
     /// </summary>
     public sealed class ProjectFileStore
     {
         // How long a save waits for a program that holds the file for a moment, such as a virus scanner: 1.5 s in all, this design's own number.
-        private static readonly int[] Waits = { 50, 100, 200, 400, 750 };
+        private static readonly int[] Pauses = { 50, 100, 200, 400, 750 };
 
         internal delegate byte[] Writer(ProjectFileFormat format, ProjectFileContent content, out string resultsReason);
 
@@ -101,11 +102,11 @@ namespace mbi.project.file
 
         /// <summary>Opens a project's file. Another program may have it open: what it saved last is read.</summary>
         /// <param name="path">The file, with its whole path.</param>
-        public ProjectFileOpened Open(string path)
+        public async Task<ProjectFileOpened> OpenAsync(string path)
         {
             CheckPath(path);
             byte[] bytes = null;
-            Exception error = Try(() => bytes = _disk.Read(path, ProjectFileReader.MostBytes), path);
+            Exception error = await Try(() => bytes = _disk.Read(path, ProjectFileReader.MostBytes), path).ConfigureAwait(false);
             if (error != null)
             {
                 FileProblem problem = DiskErrors.Meaning(error, path, _disk);
@@ -121,7 +122,7 @@ namespace mbi.project.file
         /// <param name="content">What it is to hold.</param>
         /// <param name="version">What the file was when the project last read or wrote it, or null for a file the project has not met: a new one, or Save as.</param>
         /// <param name="over">Whether a file that is there and that the project has not met may go, since the user said so.</param>
-        public ProjectFileSaved Save(string path, ProjectFileContent content, FileVersion version, bool over = false)
+        public async Task<ProjectFileSaved> SaveAsync(string path, ProjectFileContent content, FileVersion version, bool over = false)
         {
             CheckPath(path);
             if (content == null) throw new ArgumentNullException(nameof(content));
@@ -139,35 +140,35 @@ namespace mbi.project.file
             // The file that is there now is the one the project knows, or nothing goes over it.
             bool there = false;
             ProjectFileSaved stop = null;
-            Exception error = Try(() =>
+            Exception error = await Try(() =>
             {
                 there = _disk.Exists(path);
                 if (there) stop = Stop(path, version, over);
-            }, path);
+            }, path).ConfigureAwait(false);
             if (error != null) return Failed(error, path, null);
             if (stop != null) return stop;
 
             string folder = Path.GetDirectoryName(path), own = Path.Combine(folder, "~" + Guid.NewGuid().ToString("N").Substring(0, 8)), file = own + ".new.tmp", backup = own + ".old.tmp";
             // Once: no other program knows this file's name, so none can hold it.
-            error = Try(() => _disk.WriteNew(file, bytes), path, 0);
+            error = await Try(() => _disk.WriteNew(file, bytes), path, 0).ConfigureAwait(false);
             if (error != null)
             {
-                Clear(file);
+                await Clear(file).ConfigureAwait(false);
                 return Failed(error, path, null);
             }
 
-            error = Try(() =>
+            error = await Try(() =>
             {
                 if (there) _disk.Replace(file, path, backup);
                 else _disk.Move(file, path);
-            }, path);
+            }, path).ConfigureAwait(false);
             if (error == null || Holds(path, saved.Hash))
-                return new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, there && !Clear(backup) ? backup : null);
+                return new ProjectFileSaved(FileProblem.None, null, saved, resultsReason, there && !await Clear(backup).ConfigureAwait(false) ? backup : null);
 
             // It failed. The file that was there comes first: where Windows had taken it away already, it is put back. Only a disk that shows it
             // loses the new one; a drive that went away shows nothing, and then nothing is deleted.
-            if (there && !_disk.Exists(path) && _disk.Exists(backup)) Try(() => _disk.Move(backup, path), path);
-            if (there && _disk.Exists(path)) return Failed(error, path, Clear(file) ? null : file);
+            if (there && !_disk.Exists(path) && _disk.Exists(backup)) await Try(() => _disk.Move(backup, path), path).ConfigureAwait(false);
+            if (there && _disk.Exists(path)) return Failed(error, path, await Clear(file).ConfigureAwait(false) ? null : file);
             if (!there && !_disk.Exists(file)) return Failed(error, path, null);
             return Failed(error, path, file);
         }
@@ -188,7 +189,7 @@ namespace mbi.project.file
         }
 
         // A disk call, tried again for a short while where another program holds the file. The error, or null.
-        private Exception Try(Action call, string path, int waits = int.MaxValue)
+        private async Task<Exception> Try(Action call, string path, int pauses = int.MaxValue)
         {
             for (int i = 0; ; i++)
             {
@@ -199,15 +200,15 @@ namespace mbi.project.file
                 }
                 catch (Exception error) when (DiskErrors.IsOfTheDisk(error))
                 {
-                    if (i == Math.Min(waits, Waits.Length) || DiskErrors.Meaning(error, path, _disk) != FileProblem.Held) return error;
+                    if (i == Math.Min(pauses, Pauses.Length) || DiskErrors.Meaning(error, path, _disk) != FileProblem.Held) return error;
                 }
-                _disk.Wait(Waits[i]);
+                await _disk.Pause(Pauses[i]).ConfigureAwait(false);
             }
         }
 
         // Deletes a file of the save's own; whether it is gone. It is not asked first whether it is there: a disk that cannot tell says no, and the
         // file would be left with nothing said. Windows takes the deletion of a file that is not there for done.
-        private bool Clear(string file) => Try(() => _disk.Delete(file), file) == null;
+        private async Task<bool> Clear(string file) => await Try(() => _disk.Delete(file), file).ConfigureAwait(false) == null;
 
         // Whether the file on the disk is the one just written, whatever Windows said of putting it there: a network can lose the answer alone.
         private bool Holds(string path, string hash)
