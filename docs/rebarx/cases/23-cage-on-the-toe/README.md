@@ -13,3 +13,5 @@
 ## What the print shows
 
 RebarX gives this schedule exactly, and Z-06 says why the spiral and the rings end above the cage's end.
+
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** nothing on the sheet gives the 75 mm between the last ring and turn and the cage's bottom (#2274).

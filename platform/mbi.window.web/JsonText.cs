@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace mbi.window.web
@@ -39,6 +40,13 @@ namespace mbi.window.web
 
         /// <summary>Adds a list of texts and returns this object.</summary>
         public JsonText Add(string name, IEnumerable<string> values) => AddList(name, values, Quoted);
+
+        /// <summary>Adds a list of whole numbers and returns this object.</summary>
+        public JsonText Add(string name, IEnumerable<int> values)
+        {
+            if (values == null) throw new ArgumentNullException(nameof(values));
+            return AddLiteral(name, "[" + string.Join(",", values.Select(value => value.ToString(CultureInfo.InvariantCulture))) + "]");
+        }
 
         /// <summary>The complete JSON object, including the braces.</summary>
         public override string ToString() => "{" + _fields.ToString() + "}";
