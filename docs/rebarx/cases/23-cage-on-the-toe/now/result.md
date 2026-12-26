@@ -1,4 +1,4 @@
-# 23-cage-on-the-toe: printed by RebarX at `44dc7256`
+# 23-cage-on-the-toe: printed by RebarX at `76cc9e0e`
 
 **Against expected.json: matches**
 
@@ -8,7 +8,7 @@
 
 ## RebarX's findings
 
-- Info Z-06: P1's spiral and rings end 75 mm above the pile's toe, at 17,925 mm. The cage ends 0 mm above the toe, and only the main bars go on to its end, at 18,000 mm. To take the spiral and the rings to it, leave 75 mm or more below the cage: correct Bottom cover or Cage length in Pile types.
+- Info Z-06: P1's last ring and spiral turn stand no lower than 17,925 mm, 75 mm above the pile's toe. The cage ends 0 mm above the toe, and only its main bars go on to its end, at 18,000 mm. To take the spiral and the rings to it, leave 75 mm or more below the cage: correct Toe in Piles, or Cage length in Pile types.
 - Info K-06: Bars P1-01 and P1-02 lap from 9,500 to 11,000 mm. The H25 bars run 19,000 mm with 12,000 mm stock bars.
 - Info K-11: P1 is made in 2 cages, 12,000 and 8,500 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
 
