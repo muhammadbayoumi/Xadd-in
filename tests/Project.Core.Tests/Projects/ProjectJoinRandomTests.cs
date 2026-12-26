@@ -33,7 +33,7 @@ namespace Platform.Tests.ProjectList
                 var random = new Random(seed);
                 // In every other history the values repeat, as pitches and lengths do.
                 var numbers = new Numbers(seed % 2 == 1);
-                Sides before = Sides.Of(random, numbers, seed % 3 == 0), here = before.Copy(), there = before.Copy();
+                Sides before = Sides.Of(random, numbers, seed % 3 == 0, isRough && seed % 4 == 0), here = before.Copy(), there = before.Copy();
                 for (int i = 0; i < stepsHere; i++) here.Step(random, numbers, isRough);
                 for (int i = 0; i < stepsThere; i++) there.Step(random, numbers, isRough);
 
@@ -69,12 +69,13 @@ namespace Platform.Tests.ProjectList
                     || new[] { here.Tables(), left }.SelectMany(t => t).Where(t => t.TableId == table.TableId).Any(t => Joins.IsUnclear(t));
                 Assert.True(isTold || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count, "Two rows of one name in " + table.TableId + ". " + story);
 
-                // No row stands twice where no side has it twice, unless that is told. Where the other program gave a name to another row, or a new one to
-                // this, nobody can know that the two are one; and zones are taken whole.
-                foreach (IGrouping<double, IReadOnlyList<CellValue>> same in table.TableId == "zones" || left.Count < 3 || !there.KeepsTheNamesOf(before) ? new IGrouping<double, IReadOnlyList<CellValue>>[0] : table.Rows.GroupBy(r => r[row].Number).Where(g => g.Count() > 1).ToArray())
-                    Assert.True(new[] { here.Tables(), left }.Any(side => side.Where(t => t.TableId == table.TableId).Any(t => t.Rows.Count(r => r[row].Number == same.Key) >= same.Count())) ||
-                        joined.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice || n.Kind == JoinNoteKind.NamesTakenBack || n.Kind == JoinNoteKind.KeptGoneHere || n.Kind == JoinNoteKind.KeptGoneThere),
-                        "Row " + same.Key + " of " + table.TableId + " stands twice, untold. " + story);
+                // No row stands more often than on either side, or than both together made of it, unless that is told. Where the other program gave a row another name, nobody
+                // can know that the two are one; and zones are taken whole.
+                int Times(IReadOnlyList<TableContent> side, double number) => side.Where(t => t.TableId == table.TableId).Sum(t => t.Rows.Count(r => r[row].Number == number));
+                int Most(double number) => new[] { 1, Times(here.Tables(), number), Times(left, number), Times(here.Tables(), number) + Times(left, number) - Times(before.Tables(), number) }.Max();
+                if (table.TableId != "zones" && left.Count == 3 && there.KeepsTheNamesOfItsRows(before))
+                    foreach (IGrouping<double, IReadOnlyList<CellValue>> same in table.Rows.GroupBy(r => r[row].Number).Where(g => g.Count() > Most(g.Key)))
+                        Assert.True(joined.Notes.Any(n => n.TableId == table.TableId && n.Kind != JoinNoteKind.CellsTaken && n.Kind != JoinNoteKind.ChangedTwice && n.Kind != JoinNoteKind.ColumnGone), "Row " + same.Key + " of " + table.TableId + " stands twice, untold. " + story);
                 foreach (IReadOnlyList<CellValue> cells in table.Rows)
                 {
                     foreach (CellValue value in cells.Skip(first)) result.Add(value.Number);
@@ -142,6 +143,10 @@ namespace Platform.Tests.ProjectList
                 }
                 Dictionary<string, CellValue> now = Of(side, r => r[cell.TableId == "types" ? "Type" : "Mark"].ToString() == cell.Key), old = now == null ? null : Of(before.Tables(), r => r["Row"].Equals(now["Row"]));
                 if (old == null || !old.ContainsKey(cell.Header) || !now.ContainsKey(cell.Header)) continue;
+
+                // Of rows that shared a name, or had none, nobody can say which is which: one that was changed is a new one, with every cell of it.
+                CellValue then = old[cell.TableId == "types" ? "Type" : "Mark"];
+                if (then.IsBlank || before.Tables().Single(t => t.TableId == cell.TableId).Rows.Count(r => r[0].Equals(then)) > 1) continue;
 
                 // By its name: a row that was given another one's is that one from then on.
                 string name = cell.TableId == "types" ? "Type" : "Mark";
@@ -214,7 +219,7 @@ namespace Platform.Tests.ProjectList
 
             private List<Line> _types = new List<Line>(), _zones = new List<Line>(), _piles = new List<Line>();
 
-            internal static Sides Of(Random random, Numbers numbers, bool isLoose)
+            internal static Sides Of(Random random, Numbers numbers, bool isLoose, bool isUnclear)
             {
                 var sides = new Sides();
                 for (int i = 0; i < 3; i++) sides.AddType(numbers, "P" + (i + 1), random.Next(4));
@@ -223,6 +228,10 @@ namespace Platform.Tests.ProjectList
                 // A pile can name a type that nobody has made yet.
                 if (isLoose) sides._piles[0].Type = "P" + (random.Next(3) + 4);
                 if (isLoose) for (int i = 0; i < 2; i++) sides.Add(sides._zones, numbers, null, "P5");
+
+                // Two piles share a mark, and one has none yet.
+                if (isUnclear) sides._piles[1].Name = "K1";
+                if (isUnclear) sides._piles[3].Name = "";
                 return sides;
             }
 
@@ -326,6 +335,13 @@ namespace Platform.Tests.ProjectList
 
             /// <summary>Whether every type and pile still there has the name it had, and no other row took one.</summary>
             internal bool KeepsTheNamesOf(Sides before) => _types.All(t => before._types.All(b => (b.Name == t.Name) == (b.Row == t.Row))) && _piles.All(t => before._piles.All(b => (b.Name == t.Name) == (b.Row == t.Row)));
+
+            /// <summary>Whether every row still there has the name it had, and every new one a new name.</summary>
+            internal bool KeepsTheNamesOfItsRows(Sides before)
+            {
+                bool Keeps(List<Line> now, List<Line> then) => now.All(n => then.Any(t => t.Row == n.Row) ? then.All(t => t.Row != n.Row || t.Name == n.Name) : then.All(t => t.Name != n.Name));
+                return Keeps(_types, before._types) && Keeps(_piles, before._piles);
+            }
 
             /// <summary>The names given here to rows of the first version, as the window records them; a zone's is its type's and its number.</summary>
             internal IReadOnlyDictionary<string, string> RenamedSince(Sides before, string tableId) => NamesSince(before, tableId).Where(n => n.Key != n.Value).ToDictionary(n => n.Key, n => n.Value);
