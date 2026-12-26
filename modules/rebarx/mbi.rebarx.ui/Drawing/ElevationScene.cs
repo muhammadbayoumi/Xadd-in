@@ -774,11 +774,11 @@ namespace mbi.rebarx.ui.drawing
             double low = above + clear;          // mm: the highest a callout's first line may stand, under the one before it
             // Where the texts and the sloped leaders of the callouts already placed run, from a first text's middle to a last's.
             var taken = new List<(double From, double To)>();
-            // Bundle names take free spaces after the normal column. The cover gets the last choice.
-            // Keep the existing dense cover reservation on sheets without bundles.
-            bool bundles = callouts.Any(c => c.Bundle != null);
-            int Order(Callout c) => c.Bundle != null ? 1 : c.Inner.HasValue && (!dense || bundles) ? 2 : 0;
-            List<Callout> column = callouts.OrderBy(Order).ThenBy(c => byPlace && Order(c) == 0 ? c.Nearest : c.Preferred).ThenBy(c => c.Preferred).ToList();
+            // A dense column must reserve the cover's row as before, even when a bundle will take first choice of free space.
+            var column = callouts.Where(c => c.Bundle == null && (dense || !c.Inner.HasValue))
+                .OrderBy(c => byPlace ? c.Nearest : c.Preferred).ThenBy(c => c.Preferred).ToList();
+            var floating = callouts.Where(c => c.Bundle != null).OrderBy(c => c.Preferred).ToList();
+            if (!dense || floating.Count > 0) floating.AddRange(callouts.Where(c => c.Inner.HasValue));
             // Where a callout's first line would bring one of its lines to a cut's very distance, and whether all are clear there.
             double[] Edges(int lines) => cuts.SelectMany(cut => Enumerable.Range(0, lines)
                                              .SelectMany(i => new[] { cut - i * pitch - clear, cut - i * pitch + clear })).ToArray();
@@ -793,7 +793,6 @@ namespace mbi.rebarx.ui.drawing
                 for (int i = column.Count - 1; i >= 0; i--)
                 {
                     Callout callout = column[i];
-                    if (Order(callout) != 0) continue;
                     int lines = callout.Lines.Length;
                     double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
                     latest[callout] = new[] { last }.Concat(Edges(lines)).Where(at => at <= last && IsClear(at, lines)).DefaultIfEmpty(last).Max();
@@ -817,14 +816,16 @@ namespace mbi.rebarx.ui.drawing
                 pitch = lower;
                 Reserve();
             }
-            foreach (Callout callout in column)
+            for (int row = 0; row < column.Count + floating.Count; row++)
             {
+                bool free = row >= column.Count;
+                Callout callout = free ? floating[row - column.Count] : column[row];
                 int lines = callout.Lines.Length;
                 double span = (lines - 1) * pitch, preferred = callout.Preferred;
                 double[] edges = Edges(lines);
                 bool Clear(double at) => IsClear(at, lines);
                 // Under the callouts before it all the same, where the column has no room for all of them.
-                double limit = latest.TryGetValue(callout, out double lowest) ? Math.Max(lowest, low) : double.PositiveInfinity;
+                double limit = !free && latest.TryGetValue(callout, out double lowest) ? Math.Max(lowest, low) : double.PositiveInfinity;
 
                 (double At, double X)? level = null;
                 foreach ((double first, double last, double x) in callout.Places)
@@ -838,7 +839,7 @@ namespace mbi.rebarx.ui.drawing
                 }
 
                 double textAt, dotAt, dotX;
-                if (Order(callout) != 0)
+                if (free)
                 {
                     // A free interval can start or end at a cut, a neighbouring callout or a bar end.
                     var candidates = new[] { preferred, above + clear, foot }.Concat(edges)
@@ -878,6 +879,10 @@ namespace mbi.rebarx.ui.drawing
                                                    .OrderBy(place => Math.Abs(place.At - wanted)).First();
                 }
 
+                low = Math.Max(low, textAt + span + pitch);
+                // The cover's reserved row has kept the other labels in place. Draw the cover only after the names.
+                if (!free && callout.Inner.HasValue && floating.Count > 0) continue;
+
                 // If the slope would pass a section letter, finish the slope between the face
                 // and the letter. Its level leg is already clear of every letter and cut.
                 double elbow = bend;
@@ -900,7 +905,6 @@ namespace mbi.rebarx.ui.drawing
                 if (callout.Inner.HasValue)
                     primitives.Add(new Polyline(callout.Entity, new[] { Place(callout.Inner.Value, dotAt), Place(dotX, dotAt) }, false, leader));
                 taken.Add((Math.Min(textAt, dotAt), Math.Max(textAt + span, dotAt)));
-                low = Math.Max(low, textAt + span + pitch);
             }
 
             return primitives;

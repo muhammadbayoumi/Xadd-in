@@ -920,6 +920,32 @@ namespace RebarX.UI.Tests
             }
         }
 
+        // The single bar run, rings and cuts are the same either way. A dense column may have reserved a row for the cover.
+        [Theory]
+        [InlineData(40, 83)]
+        [InlineData(52, 64)]
+        [InlineData(54, 61)]
+        public void Bundle_name_leaves_a_dense_ring_column_in_place(int zones, int spacing)
+        {
+            int height = 9000 / zones;
+            double[] Column(int bundle)
+            {
+                var project = new PileProject(
+                    new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                    new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                    new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25, bundle) },
+                    new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                    Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
+                    new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
+                    new[] { new PileCapRow(0, "PC1", 1500) });
+                var calls = Callouts(BundlePaper(PileSchedule.Build(project).Types.Single()));
+                Assert.Equal(bundle - 1, calls.Count(c => c.Lines[0].Text.Contains("\u00D7")));
+                return calls.Where(c => !c.Lines[0].Text.Contains("\u00D7") && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal))
+                    .SelectMany(c => c.Lines).Select(l => l.Anchor.Y).ToArray();
+            }
+            Assert.Equal(Column(1), Column(2));
+        }
+
         [Fact]
         public void Bundle_name_is_already_on_the_screen()
         {
