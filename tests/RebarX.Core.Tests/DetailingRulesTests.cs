@@ -62,6 +62,38 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
+        public void Every_reference_Settings_offers_has_its_name_and_its_rules()
+        {
+            foreach (DetailingReference reference in Enum.GetValues(typeof(DetailingReference)))
+            {
+                var project = Project(count: 3, bar: 40);
+                var settings = new PilePreferences(12000, 60, double.NaN, 48, 100, cover: 100, detailingReference: reference);
+                Issue few = Assert.Single(Detailing(new PileProject(settings, project.Types, project.Longitudinal, project.Spiral, project.Rings, project.Piles, project.Caps)),
+                                          i => i.RuleId == "D-01");
+                Assert.Equal(DetailingReferences.Name(reference), few.Data["reference"]);
+            }
+            Assert.Throws<ArgumentOutOfRangeException>(() => DetailingReferences.Name((DetailingReference)99));
+        }
+
+        [Fact]
+        public void A_reference_that_is_none_takes_the_default_and_is_named()
+        {
+            var settings = new PilePreferences(12000, 60, 60, 48, 100, detailingReference: (DetailingReference)99);
+            PileProject project = Project();
+            PileSchedule schedule = PileSchedule.Build(new PileProject(settings, project.Types, project.Longitudinal, project.Spiral, project.Rings, project.Piles, project.Caps));
+            Assert.Equal(DetailingReference.Aci318Of2025, schedule.Preferences.DetailingReference);
+            Assert.Equal(PileTables.DetailingReference, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+        }
+
+        [Fact]
+        public void A_spiral_zone_that_ends_above_the_first_turn_is_not_judged()
+        {
+            PileProject project = Project();
+            SpiralZoneRow[] spirals = { new SpiralZoneRow(0, "P1", 0, 70, 8, 150), new SpiralZoneRow(1, "P1", 70, 12000, 12, 150) };
+            Assert.Empty(Detailing(new PileProject(project.Preferences, project.Types, project.Longitudinal, spirals, project.Rings, project.Piles, project.Caps)));
+        }
+
+        [Fact]
         public void Two_types_with_the_same_setting_have_a_finding_each()
             => Assert.Equal(new[] { "P1", "P2" }, Detailing(Project(turns: SpiralEndTurns.None, marks: new[] { "P1", "P2" })).Select(i => i.Data["type"]));
 

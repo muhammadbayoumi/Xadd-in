@@ -215,7 +215,8 @@ namespace mbi.rebarx.ui
                     // The cages a long pile is made in (#1222): a blank length is the stock length.
                     maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength)),
                     spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting),
-                    fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting)),
+                    fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
+                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),

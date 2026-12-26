@@ -5,6 +5,26 @@ using System.Linq;
 namespace mbi.rebarx.core
 {
     /// <summary>
+    /// The code a pile's cage is checked against (#1522): one for a project, chosen in Settings. A value joins only with its rules,
+    /// since Settings offers every value here.
+    /// </summary>
+    public enum DetailingReference
+    {
+        /// <summary>ACI 318-25: the default, the owner's «D ACI 318».</summary>
+        Aci318Of2025 = 0,
+    }
+
+    /// <summary>What a <see cref="DetailingReference"/> is called, in Settings and in the findings.</summary>
+    public static class DetailingReferences
+    {
+        /// <summary>A reference's name, such as "ACI 318-25".</summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="reference"/> is not one of the enum's values.</exception>
+        public static string Name(DetailingReference reference)
+            => reference == DetailingReference.Aci318Of2025 ? DetailingRules.Reference
+                : throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such detailing reference.");
+    }
+
+    /// <summary>
     /// The limits a bored pile's cage is checked against, D-01 to D-08, and the clause each comes from (#1522). The one
     /// reference is ACI 318-25, the owner's «D ACI 318». Its wound bar is read as continuously wound ties, which
     /// §13.4.4.1.1(e) allows (the coordinator's ruling, #1522 -7986150341); a bar counted as a spiral (§25.7.3) has other
@@ -176,7 +196,7 @@ namespace mbi.rebarx.core
         private void Detailing(string rule, TypeState type, IEnumerable<SourceRef> cells, string clause, double value, double limit,
                                params KeyValuePair<string, string>[] more)
             => Add(rule, IssueSeverity.Warning, cells, null,
-                   new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("reference", DetailingRules.Reference), IssueText.Pair("clause", clause),
+                   new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("reference", DetailingReferences.Name(_preferences.DetailingReference)), IssueText.Pair("clause", clause),
                            IssueText.Pair("value", value), IssueText.Pair("limit", limit) }.Concat(more));
     }
 }
