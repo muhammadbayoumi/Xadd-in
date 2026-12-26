@@ -7,20 +7,20 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707, #1734 and the first ring and turn at the head (#1561) are fixed; the sheet has open problems (#1412, #1359, #1411) |
 | [02-lapped-bars](02-lapped-bars/README.md) | A cage of 18 m: a lap in the main bars | Schedule and sheet right; case 01's open problems only |
 | [03-fewer-bars-below](03-fewer-bars-below/README.md) | Two longitudinal zones, fewer bars below | Schedule and sheet right; case 01's open problems only |
-| [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
+| [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule right; nothing says which of its two rings goes where (#2236) |
 | [05-two-spiral-pitches](05-two-spiral-pitches/README.md) | Two spiral pitches | Schedule right, the lap of the two spirals included; the sheet does not show that lap (#1214) |
-| [06-two-ring-zones](06-two-ring-zones/README.md) | Two ring zones | Schedule right; the second ring mark has no detail (#1744); one ring has two marks (#1459) |
+| [06-two-ring-zones](06-two-ring-zones/README.md) | Two ring zones | Schedule right; one ring has two marks (#1459) |
 | [07-short-last-bar](07-short-last-bar/README.md) | A run 500 mm over the stock length | Schedule right, and RebarX warns of the short bar (K-04) |
 | [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |
 | [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | **Fails:** the schedule is right, but there is no sheet 2 (#1608), and the window does not say why (#1748) |
 | [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right, with a warning of too little main steel (D-02, #1522); case 01's open problems only |
 | [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214); sheet 3's sections have no titles (#1412); the same spiral bars have two marks (#1459) |
-| [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
+| [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule and sheets right; case 01's open problems only |
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. Sheet 2 cannot fit the 9 mm cage (#1839) |
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right, with the warning that the cap has no room for the bars (C-05, #1747) |
-| [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule right; the rings are 1,785 apart and labelled @2000 (#1746) |
+| [15-even-rings](15-even-rings/README.md) | Rings spread evenly | Schedule and sheet right; case 01's open problems only |
 | [16-bundled-bars](16-bundled-bars/README.md) | Main bars in pairs, in three cages: a pair laps level at a joint | **Fails:** one bar has three marks (#1459). The rest of the schedule is right; the elevation does not show the pairs (#1808), and no note says how a pair's laps stand (#1809) |
-| [17-larger-bars-below](17-larger-bars-below/README.md) | Two longitudinal zones, larger bars below: they run up past the change (#1558) | Schedule right; one of the two rings has no detail (#1744); the size-change lap is not named (#1583) |
+| [17-larger-bars-below](17-larger-bars-below/README.md) | Two longitudinal zones, larger bars below: they run up past the change (#1558) | Schedule right; nothing says which of its two rings goes where (#2236) |
 | [18-all-in-metres](18-all-in-metres/README.md) | Case 13 with the zones typed in metres too | The bars are made, with a Warning that the cage is shorter than the pile is wide, and one that no spiral or ring is made (#1839) |
 | [19-zones-too-short](19-zones-too-short/README.md) | The main bars' zones stop 1,000 short of the cage's end | Main bars end at 8,000 mm. Z-01 reports the 1,000 mm shortfall (#1839) |
 | [20-zones-too-long](20-zones-too-long/README.md) | The main bars' zones run 1,000 past the cage's end | Main bars end at 10,000 mm. Z-01 reports the 900 mm extension below the toe (#1839) |
