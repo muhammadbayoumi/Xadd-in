@@ -69,7 +69,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 | A changed cell | It is taken | Excel's value is used. The banner names the cell and both values, with a button that puts the typed one back. From four cells on, it names three and counts the rest, with one button for all. |
 | An added row | It is added | The same new key on both: joined cell by cell, by the line above |
 | A row that is gone | It is deleted | Gone on one side, changed on the other: the changed row stays, and the banner says so |
-| One row changed in different cells (a type counts with its zones) | It is taken | Both changes are taken, and the banner names the row: "P1 was changed in both places: Diameter in Excel, Pitch here. Check it." Excel may have given P1's name to another row. |
+| One row changed in different cells (a type counts with every row that names it) | It is taken | Both changes are taken, and the banner names the row: "P1 was changed in both places: Diameter in Excel, Pitch here. Check it." Excel may have given P1's name to another row. |
 | A key renamed in the window | It is taken | Excel's changes to that row follow it, by the rule below |
 | A key renamed in Excel | Excel cannot tell it from one row deleted and another added, so it is read as those two | The rule below |
 | A blank or repeated key | The table is taken from the side that changed | Excel's table, with the window's changed rows added after it and named |
@@ -78,7 +78,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 
 **A rename made in the window** is recorded from the window's own write of the key. `EditService` raises a `KeyChange` for that write, and also for renames it guesses by sheet row when it reads (`EditService.cs`, line 1015). The project records the first kind only. It keeps them since each remembered version.
 
-- Excel's changes to that row follow the new name. A zone or a pile is a row of its own table, so it follows when the window changed its Type too.
+- **The join first reads Excel and the remembered version with the window's new names**: with P1 renamed P9 here, every row there that names P1 names P9. So Excel's changes follow, and so does a pile that Excel added to P1 meanwhile.
 - **When Excel changed the names as well, the window's renames in that table are taken back before the join**, all of them together. That is so when a new name is a row that Excel added since the remembered version, or when an old name is gone from Excel. Every row in the window that names a new name then names the old one. The banner says "The names in Excel changed too, so P9 is P1 again here." The join then goes on with the old names, and a rename taken back counts as a change to its row, so the row is not lost. Two unrelated rows are never merged. If this gives two rows one name, the line for a repeated key applies.
 
 **When P1 is gone from Excel**, what happens depends on the window:
@@ -86,15 +86,15 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 | In the window | In Excel | What stays | What is said |
 |---|---|---|---|
 | Nothing that names P1 changed | | What Excel has | "What came from Excel" counts it: rows added and deleted |
-| A row that names P1 changed, in any table | No new row in P1's table | P1, with the window's row and its zones, whole | "P1 is gone from Excel. You changed it here, so it was kept. It can still count in the bar schedule." |
+| A row that names P1 changed, in any table | No new row in P1's table | P1, with the window's row and its zones, whole | "P1 is gone from Excel. You changed it here, so it was kept. It can still count in the bar schedule." with **Keep P1** |
 | The same | One new row, P9 | P1 as above, and P9 as Excel has it | "Excel has no P1 any more, and P9 is new there. You changed P1 here, so both are kept. Both can count in the bar schedule." with **Keep both** and **P9 is P1 renamed** |
 | The same | Several new rows | The same | The same words with their names, then "If one of them replaces P1, delete P1." with **Keep all** |
 
 A pile keeps the type it names after the join, so renaming a type never counts a row of Piles twice. A typed Pile count can be counted twice, and so can a renamed pile: K1 and K1a are two rows of Piles until the user answers, and the banner says so in the same words.
 
 - **P9 is P1 renamed** joins the two as one row: the window's edits go to P9, what still names P1 names P9, and P1 goes. It is one step for Undo.
-- **Keep both** and **Keep all** end the question and change nothing.
-- **The question belongs to P1 and is kept until it is answered**, with P1's rows as Excel last had them, since the remembered versions move forward at the next read. The recovery copy holds it too. Each join brings its names up to date: a new row that Excel renames again or deletes leaves the question, and the row that is new in its place enters it. It ends with an answer, when P1 is deleted, or when no new row is left. The banner's × answers nothing: it hides the banner until the next hand-over or save. Several questions are asked one at a time.
+- **Keep P1**, **Keep both** and **Keep all** end the question and change nothing.
+- **The question belongs to P1 and is kept until it is answered**, with P1's rows as Excel last had them, since the remembered versions move forward at the next read. The recovery copy holds it too. Each join brings its names up to date: a new row that Excel renames again or deletes leaves the question, and the row that is new in its place enters it. With no new row left, it shows the words of the second line. It ends only with an answer or when P1 is deleted. The banner's × answers nothing: it hides the banner until the next hand-over or save. Several questions are asked one at a time.
 
 **Saving with the question open** asks nothing. It writes both types as they stand, with no value changed or invented. The totals can then be wrong with no other warning: with a pile count of 4 typed for both types, case 01 counts 5,557 kg where 2,800 is right ([measured](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085464147)). **Open for the owner:** whether this notice comes back when the file is opened again (section 9, question 6).
 
@@ -502,7 +502,7 @@ Each task is one PR, except 11, which is three. The web-window test has [its res
 4. **The writer**, with the format version, the result sheets and the notice in A2. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
 5. **Saving**: 4.3, with each failure and its reason. A file changed meanwhile is found here and stops the save until task 7 joins it. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice, one product to a project. It owns the `EditService` and records the window's renames from its own writes only. The guard test on window types starts here.
-7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save, and after Excel renamed the new row again. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a save onto a file changed meanwhile (4.3), a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
+7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save, and after Excel renamed the new row again or deleted it; a pile that Excel adds to P1 while the window renamed P1 and added a new P1; a pile moved to P1 here while Excel gave P1's name to another type. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a save onto a file changed meanwhile (4.3), a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with the renames and the open questions, and with no screen. Check: an open question comes back and can be answered.
 
 **Part B: RebarX without Excel.** It draws the window the owner picks. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
@@ -548,7 +548,7 @@ A fourth review, by a new reviewer, read those two corrections on 2026-12-26: 4 
 - The question is kept until it is answered, also after a save and a recovery (4.1, 4.4).
 - The pages had been compiled together with the project's files. The four parts now compile as four assemblies (8).
 
-The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points left, all accepted: the window's renames in a table are taken back together, the question belongs to the type that is gone and cannot end unanswered (4.1), and the join's banners come before a save can join (task 10).
+The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points left, all accepted: the window's renames in a table are taken back together, the question belongs to the type that is gone and cannot end unanswered (4.1), and the join's banners come before a save can join (task 10). Its last check confirmed those and found three histories still open, each closed by a simpler rule: Excel is read with the window's new names before the join, a type counts with every row that names it, and a question ends only with an answer or when its type is deleted (4.1). These three were not reviewed again.
 
 ## 12. The files here
 
