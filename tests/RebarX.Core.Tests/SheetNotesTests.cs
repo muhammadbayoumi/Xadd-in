@@ -270,6 +270,9 @@ namespace RebarX.Core.Tests
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
             " AND WHERE THE BARS CHANGE SIZE,",
             " AND STAGGERED BY AT LEAST 1,425 mm (H25) ELSEWHERE.")]
+        [InlineData(24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 26, 25, 2 },   // docs/rebarx/cases/21
+            "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
+            " AND WHERE THE BARS CHANGE SIZE.")]
         [InlineData(14000, Blank, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },     // the joint is at the change
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
         [InlineData(9000, Blank, new double[] { 0, 9000, 26, 32, 2 })]                             // no lap
