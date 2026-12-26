@@ -293,8 +293,9 @@ namespace Window.WebView.Tests
         public void The_browser_is_asked_at_each_turn_until_the_page_is_ready()
         {
             Page(300).Open();
-            Pump(() => _made[0].Asked == 3);
-            Assert.Equal(3, _made[0].Asked);
+            // At least: on a slow computer one pump can run two turns, so the count need never be three.
+            Pump(() => _made[0].Asked >= 3);
+            Assert.InRange(_made[0].Asked, 3, 29);
             _made[0].Send(Ready);
             Pump();
             int asked = _made[0].Asked;

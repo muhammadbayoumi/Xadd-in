@@ -425,6 +425,13 @@ namespace mbi.rebarx.core
         public const string CountedAsTyped = "P-08";
 
         /// <summary>
+        /// P-09, Warning, once for a type: some of its piles have no cut-off or no toe, so the schedule has no toe and no length
+        /// below the cage for it, and sheet 2 does not write them (data: type; count, the piles with a blank; piles, the type's;
+        /// cutOffs and toes, how many of each are blank). The cells are the blanks, pile by pile. Silent if the type has no levels.
+        /// </summary>
+        public const string MissingPileLevels = "P-09";
+
+        /// <summary>
         /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can
         /// stand under it. The cell is the row's Cap. The pile caps are the owner's table (#788 issuecomment-7836615841).
         /// </summary>
