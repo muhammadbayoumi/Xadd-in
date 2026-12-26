@@ -24,6 +24,13 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_drawing_can_supply_its_own_count()
+        {
+            Assert.Equal("""{"t":"drawing","v":1,"caption":"Plan","svg":"<svg/>","hidden":"{shown}/{all}"}""",
+                WebMessages.DrawingText("Plan", "<svg/>", "{shown}/{all}"));
+        }
+
+        [Fact]
         public void Each_message_to_the_page_is_its_name_the_protocol_and_its_fields()
         {
             var values = new[]
