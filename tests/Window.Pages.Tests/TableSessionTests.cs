@@ -521,6 +521,8 @@ namespace Window.Pages.Tests
             desk.Type(2, 2, Pile, "P7");
 
             Assert.Equal("1:/11.0/75 2:P7/abc!/75", Table(desk));
+            // It is known by its name from then on.
+            Assert.Equal(new[] { "3 Written: 2.Length=60.0<60>; 2.Double=120" }, desk.Type(3, 2, Length, "60"));
         }
 
         [Fact]
@@ -552,6 +554,62 @@ namespace Window.Pages.Tests
             Assert.DoesNotContain("abc!", string.Join(" ", desk.Session.CellsOf(2).Select(c => c.Text + (c.State == CellState.Refused ? "!" : ""))));
             Assert.Equal("P0", desk.Session.CellsOf(desk.Session.Rows[0]).First().Text);
             Assert.All(desk.Session.CellsOf(desk.Session.Rows[0]), cell => Assert.Equal(CellState.Written, cell.State));
+        }
+
+        // The user changes the sheet by hand: these are its rows now.
+        private static void ByHand(Desk desk, params CellValue[][] rows)
+        {
+            desk.Store.Inner.Remove(Piles);
+            desk.Store.Inner.Add(Piles, "Piles", 1, new[] { Pile, Length, Cover }, rows);
+            desk.Edits.MarkChanged(ChangeOrigin.Manual, Piles);
+            desk.Edits.ReadChanged();
+        }
+
+        [Fact]
+        public void A_row_with_no_name_that_was_changed_by_hand_stays_in_its_place()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Type(1, 1, Cover, "5o");
+
+            ByHand(desk, Line(null, 30), Line(null, 12));
+
+            Assert.Equal("1:/30.0/5o! 2:/12.0/75", Table(desk));
+        }
+
+        [Fact]
+        public void Its_place_says_nothing_once_a_row_came_above_it()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Type(1, 1, Cover, "5o");
+
+            ByHand(desk, Line(null, 7), Line(null, 30), Line(null, 12));
+
+            // Neither of the two is known to be the row the text was typed in.
+            Assert.Equal("3:/7.0/75 4:/30.0/75 2:/12.0/75", Table(desk));
+        }
+
+        [Fact]
+        public void A_name_changed_in_another_window_goes_to_the_row_it_was_written_in()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line("P1", 12), Line("P1", 13));
+            desk.Type(1, 2, Cover, "5o");
+            var rename = new EditBatch("Edit Pile");
+            rename.Set(Piles, new RowRef("P1", 3), Pile, T("P9"));
+
+            desk.Edits.Submit(rename);
+
+            Assert.Equal("1:P1/11.0/75 2:P9/12.0/5o! 3:P1/13.0/75", Table(desk));
+        }
+
+        [Fact]
+        public void A_name_changed_in_another_table_is_not_this_one_s()
+        {
+            var desk = new Desk(null, Line("C1", 11));
+            var rename = new EditBatch("Edit Cap");
+            rename.Set(Caps, new RowRef("C1", 2), "Cap", T("C9"));
+            desk.Edits.Submit(rename);
+
+            Assert.Equal(new[] { "1 Written: 1.Length=60.0<60>; 1.Double=120" }, desk.Type(1, 1, Length, "60"));
         }
 
         [Fact]
