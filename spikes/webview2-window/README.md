@@ -70,7 +70,12 @@ There is **one window for all open projects**, by the [owner's decision of 2026-
 - [x] Pass criteria written
 - [x] Machine checked
 - [x] The owner agreed on 2026-12-25 («موافق»): at most 3 hours, starting after the weekly limit renews at 23:00 UTC. About one hour of it types on their PC, unlocked and with nobody using it. The test add-in's registration and trust entry are temporary. If an Excel is open at the start, the typing part waits for their answer
-- [ ] Test add-in and page
+- [x] Test add-in, page and driver written, and the add-in builds. **No check has run yet, and Excel has not been started**
+- [x] 2026-12-26, first attempt, started 02:07. The PC slept during the first build and woke at 07:42, with the owner using it. The 3 hours were over, so the test stopped there. The build had registered the add-in at 07:43; `unregister.ps1` removed it minutes later, and the add-ins, trust entries, disabled list and certificates were the same as before the build
+- [ ] The owner's word on a new time
+
+To continue: `build.ps1` (registers) and `unregister.ps1` (removes and compares) run in the owner's own terminal, not in this session's shell. Then `driver start`, `driver open`, `driver typing`. The driver's other checks are still to be written.
+
 - [ ] Checks 1 to 10
 - [ ] Registration removed and shown to be gone
 - [ ] Results on PR #1955, and a short report for the owner in Arabic
