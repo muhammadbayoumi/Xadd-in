@@ -47,6 +47,7 @@ namespace mbi.Tests.Web
             { "broken.js", "It fails later", "Error: Later" },
             { "broken.js", "It throws a text", "Only text" },
             { "broken.js", "It throws nothing", "undefined" },
+            { "broken.js", "It fails in a listener", "Error: got 1, expected 2" },
             { "broken.js", "It is not there", "broken.js has no test named 'It is not there'." },
             { "nothing.js", "Any", "nothing.js" },
         };
@@ -92,6 +93,40 @@ namespace mbi.Tests.Web
 
             Assert.StartsWith("broken.js, '" + name + "': The test did not end in 1 seconds." + Environment.NewLine + picture, failure.Message);
             await _browser.Run("broken.js", "It passes");
+        }
+
+        [Fact]
+        public async Task A_picture_that_cannot_be_written_does_not_hide_the_error()
+        {
+            // A folder where the picture would go, so no picture can be written.
+            string picture = Path.Combine(Browser.PictureFolder, "broken.js It passes not.png");
+            Directory.CreateDirectory(picture);
+            try
+            {
+                FailException failure = await Assert.ThrowsAsync<FailException>(() => _browser.Run("broken.js", "It passes not"));
+
+                Assert.StartsWith("broken.js, 'It passes not': ", failure.Message);
+                Assert.Contains("Error: got 1, expected 3", failure.Message);
+                Assert.Contains("No picture: ", failure.Message);
+            }
+            finally
+            {
+                Directory.Delete(picture);
+            }
+        }
+
+        [Fact]
+        public async Task A_file_that_cannot_be_read_is_told_at_once()
+        {
+            // Held as an editor, a build or a virus scanner holds a file: no other program may read it meanwhile.
+            using (var held = new FileStream(Path.Combine(Browser.TestFolder, "broken.js"), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var watch = Stopwatch.StartNew();
+                FailException failure = await Assert.ThrowsAsync<FailException>(() => _browser.Run("broken.js", "It passes"));
+
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "It took " + watch.Elapsed.TotalSeconds + " seconds.");
+                Assert.Contains("Failed to fetch dynamically imported module", failure.Message);
+            }
         }
 
         [Fact]

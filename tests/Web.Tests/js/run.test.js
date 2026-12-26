@@ -31,6 +31,9 @@ test('Until waits, and says what never came', async () => {
   there = true;
   const message = await refusal(() => until(() => !there, 50));
   if (message !== 'Never true: () => !there') throw new Error(`Got: ${message}`);
+  // An async condition is asked for its answer, and not taken for true because a promise itself is true.
+  const promised = await refusal(() => until(async () => false, 50));
+  if (promised !== 'Never true: async () => false') throw new Error(`Got: ${promised}`);
 });
 
 test('A page takes its size and the place of the last', async () => {
@@ -64,6 +67,13 @@ test('A sign is typed, and is not taken for another key', async () => {
   input.setSelectionRange(1, 1);
   for (const sign of ['.', '(', '%']) await press(sign);
   equal(input.value, 'a.(%b');
+});
+
+test('Half a sign is refused, and Edge goes on', async () => {
+  const half = await refusal(() => press('\ud83d'));
+  if (half === null) throw new Error('Half a surrogate pair went through as a key.');
+  const after = await refusal(() => press('a'));
+  if (after !== null) throw new Error(`Edge did not go on after it: ${after}`);
 });
 
 test('A key that is not in the table is refused', async () => {

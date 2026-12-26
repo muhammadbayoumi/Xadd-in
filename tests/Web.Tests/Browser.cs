@@ -43,6 +43,9 @@ namespace mbi.Tests.Web
         private readonly SemaphoreSlim sending = new SemaphoreSlim(1);
         private readonly object gate = new object();
 
+        // The first error of a tab that no promise carried, as a listener or a timer threw it, by the tab's session.
+        private readonly Dictionary<string, string> uncaught = new Dictionary<string, string>();
+
         private ClientWebSocket socket;
         private int nextId;
         private bool ended;
@@ -81,10 +84,17 @@ namespace mbi.Tests.Web
             }
             catch
             {
-                // Nothing stays behind of an Edge that did not come as far as its socket.
-                if (Process != null)
-                    await EndAsync();
-                await DeleteAsync(Profile);
+                // Nothing stays behind of an Edge that did not come as far as its socket. The first error is the one that goes
+                // out: a second one, of the ending or of the folder, does not take its place.
+                try
+                {
+                    if (Process != null)
+                        await EndAsync();
+                    await DeleteAsync(Profile);
+                }
+                catch (Exception)
+                {
+                }
                 throw;
             }
         }
@@ -97,6 +107,7 @@ namespace mbi.Tests.Web
         {
             string target = (string)(await Command("Target.createTarget", new JsonObject { ["url"] = "about:blank" }))["targetId"];
             string session = (string)(await Command("Target.attachToTarget", new JsonObject { ["targetId"] = target, ["flatten"] = true }))["sessionId"];
+            bool passed = false;
             try
             {
                 await Command("Page.enable", session: session);
@@ -122,20 +133,41 @@ namespace mbi.Tests.Web
                     }, session, limit);
                     if (answer["exceptionDetails"] != null)
                         failure = TextOf(answer["exceptionDetails"]);
+                    else
+                    {
+                        // The body's promise kept its word. A listener or a timer of the test may have thrown meanwhile.
+                        lock (gate)
+                            uncaught.TryGetValue(session, out failure);
+                    }
                 }
                 catch (TimeoutException)
                 {
                     failure = $"The test did not end in {(int)(limit ?? Answer).TotalSeconds} seconds.";
+                }
+                catch (InvalidOperationException e) when (e.Message != Ended)
+                {
+                    // Such as a page that went to another address. An Edge that ended goes out as it is.
+                    failure = e.Message;
                 }
                 if (failure != null)
                 {
                     string picture = await PictureAsync(session, file, name);
                     Assert.Fail($"{file}, '{name}': {failure}{Environment.NewLine}{picture}");
                 }
+                passed = true;
             }
             finally
             {
-                await Command("Target.closeTarget", new JsonObject { ["targetId"] = target });
+                lock (gate)
+                    uncaught.Remove(session);
+                // The failure of the closing is let out only when nothing else is on its way out, so it takes no other's place.
+                try
+                {
+                    await Command("Target.closeTarget", new JsonObject { ["targetId"] = target });
+                }
+                catch (Exception e) when (!passed && (e is InvalidOperationException || e is TimeoutException))
+                {
+                }
             }
         }
 
@@ -284,12 +316,15 @@ namespace mbi.Tests.Web
 
         private async Task SendAsync(JsonObject message)
         {
+            // Made here, before the try below. A text that is no good UTF-16, as half of a surrogate pair, throws here, and
+            // is then the error of the test that asked. In the try it would be taken for a dead socket, and Edge would end
+            // for the whole class.
+            byte[] bytes = Encoding.UTF8.GetBytes(message.ToJsonString());
             // A ClientWebSocket takes one send at a time.
             await sending.WaitAsync();
             try
             {
-                await socket.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(message.ToJsonString())), WebSocketMessageType.Text, true,
-                                       CancellationToken.None);
+                await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
             }
             catch (Exception e) when (e is WebSocketException || e is InvalidOperationException || e is ObjectDisposedException)
             {
@@ -368,6 +403,9 @@ namespace mbi.Tests.Web
             JsonObject parameters = message["params"]?.AsObject() ?? new JsonObject();
             lock (gate)
             {
+                // An error that no promise carries. The first of a tab is the one that fails its test.
+                if (method == "Runtime.exceptionThrown" && !uncaught.ContainsKey(session))
+                    uncaught[session] = TextOf(parameters["exceptionDetails"]);
                 if (waiting.TryGetValue(method + " " + session, out TaskCompletionSource<JsonObject> listener))
                     listener.TrySetResult(parameters);
             }
@@ -392,14 +430,45 @@ namespace mbi.Tests.Web
                     return;
                 }
                 bool there = File.Exists(file);
+                byte[] bytes = there ? await BytesAsync(file) : null;
+                if (there && bytes == null)
+                {
+                    // Held by another program for two seconds: the page is told now, and not left waiting.
+                    answer["errorReason"] = "Failed";
+                    await Command("Fetch.failRequest", answer, session);
+                    return;
+                }
                 answer["responseCode"] = there ? 200 : 404;
                 // A module with another type than text/javascript does not run.
                 answer["responseHeaders"] = new JsonArray(new JsonObject { ["name"] = "Content-Type", ["value"] = TypeOf(file) });
-                answer["body"] = there ? Convert.ToBase64String(File.ReadAllBytes(file)) : "";
+                answer["body"] = there ? Convert.ToBase64String(bytes) : "";
                 await Command("Fetch.fulfillRequest", answer, session);
             }
             catch (Exception e) when (e is InvalidOperationException || e is TimeoutException)
             {
+            }
+        }
+
+        // The file's bytes, read with whatever share another program leaves: an editor, a build or a virus scanner can have
+        // the file open for writing. Null when it could not be read for two seconds.
+        private static async Task<byte[]> BytesAsync(string file)
+        {
+            for (var watch = Stopwatch.StartNew(); ; await Task.Delay(50))
+            {
+                try
+                {
+                    using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var copy = new MemoryStream())
+                    {
+                        stream.CopyTo(copy);
+                        return copy.ToArray();
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    if (watch.Elapsed >= TimeSpan.FromSeconds(2))
+                        return null;
+                }
             }
         }
 
@@ -455,7 +524,8 @@ namespace mbi.Tests.Web
             return value == null ? "undefined" : value.GetValueKind() == JsonValueKind.String ? (string)value : value.ToJsonString();
         }
 
-        // Takes a picture of the tab while it still exists, and gives the line that names it.
+        // Takes a picture of the tab while it still exists, and gives the line that names it. Whatever goes wrong with the
+        // picture is a line of its own: the test's own error is on its way out, and must not be hidden by it.
         private async Task<string> PictureAsync(string session, string file, string name)
         {
             char[] letters = (file + " " + name + ".png").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray();
@@ -470,6 +540,10 @@ namespace mbi.Tests.Web
             catch (TimeoutException)
             {
                 return "No picture: the page no longer answers.";
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is IOException || e is UnauthorizedAccessException)
+            {
+                return "No picture: " + e.Message;
             }
         }
 

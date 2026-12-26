@@ -22,9 +22,10 @@ export function equal(actual, expected) {
 }
 
 // Looks every 10 ms until condition() is true. Past the limit it says which condition never came.
+// The condition is awaited. Without that one that gives a promise is taken for true at once: a promise itself is true.
 export async function until(condition, limit = 5000) {
   const end = Date.now() + limit;
-  while (!condition()) {
+  while (!await condition()) {
     if (Date.now() > end) throw new Error(`Never true: ${condition.toString()}`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }

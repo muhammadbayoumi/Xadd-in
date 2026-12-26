@@ -17,3 +17,9 @@ test('It waits for ever', () => new Promise(() => {}));
 test('It never stops', () => {
   for (;;) ;
 });
+// A check that fails where no promise carries it: only the event Runtime.exceptionThrown tells of it.
+test('It fails in a listener', () => {
+  document.body.addEventListener('click', () => equal(1, 2));
+  document.body.click();
+});
+test('It passes not', () => equal(1, 3));
