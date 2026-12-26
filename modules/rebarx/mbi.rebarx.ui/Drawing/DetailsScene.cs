@@ -8,19 +8,19 @@ using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
 {
-    /// <summary>What a detail beside a section draws: a spiral zone's spiral, or a ring zone's ring.</summary>
+    /// <summary>What a detail beside a section draws: a spiral zone's spiral, or the rings of one bar size.</summary>
     internal enum DetailKind
     {
         /// <summary>A spiral zone's spiral: its true helix, three turns of its pitch.</summary>
         Spiral,
 
-        /// <summary>A ring zone's ring and its lap.</summary>
+        /// <summary>A type's rings of one bar size: the widest and its lap, and a line for each mark.</summary>
         Ring,
     }
 
     /// <summary>
-    /// One detail beside a section of sheet 2 (#1373): its kind, its zone, and the level of the cut it is drawn for, which
-    /// chooses the ring's mark where a ring zone holds more than one of its size (the owner's answer 3 on #1373).
+    /// One detail beside a section of sheet 2 (#1373): its kind, its zone, and the level of the cut it is drawn for. A ring's
+    /// zone gives the bar size only: its detail names every ring mark of that size (the owner's «A تفصيلة واحدة», #1744).
     /// </summary>
     internal sealed class DetailItem
     {
@@ -110,8 +110,8 @@ namespace mbi.rebarx.ui.drawing
         private const double ADownMm = 7, BRightMm = 2.5, LabelsUnderAMm = 9.5, LabelStepMm = 5.2, SpiralFootMm = 2;
 
         // s2:747-772: the ring 0.6 mm, the lap 1 mm inside it, the lap's dimension 9 mm outside, the label 6.5 mm under the
-        // ring's foot, and the detail ending 1.5 mm under the label's line (s2:776).
-        private const double RingWidthMm = 0.6, LapInsideMm = 1, LapOutMm = 9, RingLabelUnderMm = 6.5, RingFootMm = 1.5;
+        // ring's foot, and the detail ending 1.5 mm under the label's line (s2:776). Each next mark's line is 5 mm lower (#1976).
+        private const double RingWidthMm = 0.6, LapInsideMm = 1, LapOutMm = 9, RingLabelUnderMm = 6.5, RingFootMm = 1.5, RingLineMm = 5;
 
         // The lap's extension lines and ticks end 6 DIP past its arc (DimensionLayout.OvershootDip), 1.6 mm; a label's capitals
         // stand 4.8 mm over its foot: 3.5 mm, and Segoe UI's 0.251 em under the baseline.
@@ -136,8 +136,8 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException"><paramref name="items"/> is empty, or the version is blank.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="ratio"/> is not a scale: more than 0 and finite.</exception>
         /// <exception cref="InvalidOperationException">
-        /// A spiral zone has no spiral bar of its stretch, or a ring zone no ring bar of its size at the cut's level: the
-        /// message names the zone.
+        /// A spiral zone has no spiral bar of its stretch, or the type no ring bar of a ring zone's size: the message names
+        /// the zone.
         /// </exception>
         internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version)
         {
@@ -152,7 +152,7 @@ namespace mbi.rebarx.ui.drawing
             {
                 double height = item.Kind == DetailKind.Spiral
                     ? DrawSpiral(type, item, paper, top, pile, bars, dims, texts)
-                    : DrawRing(type, (RingZoneRow)item.Zone, item.At, paper, top, pile, bars, dims, texts);
+                    : DrawRing(type, item, paper, top, pile, bars, dims, texts);
                 top -= height + GapMm;
             }
 
@@ -182,7 +182,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (DetailItem item in items)
                 height += item.Kind == DetailKind.Spiral
                     ? SpiralHeight(type, item, ratio)
-                    : RingHeight(Ring(type, (RingZoneRow)item.Zone, item.At), ratio);
+                    : RingHeight(Rings(type, item), ratio);
             return height + GapMm * (items.Count - 1);
         }
 
@@ -319,25 +319,28 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- the ring (s2:741-776) -----------------------------------------------------------------------------------------
 
-        // The zone's ring at the cut: of its ring marks of the zone's size, the one whose stretch holds the cut's level (the
-        // owner's answer 3 on #1373). At a boundary two hold it, and the one with the smaller A is drawn, the ring inside the
-        // larger bar, as SectionScene.InnermostRing draws it at the cut (Profile.Pieces, «at the boundary of two the one of
-        // the larger bar»). SectionScene's rule is private to it and outside #1373's files, so the rule is kept here once.
-        private static ScheduleBar Ring(PileTypeSchedule type, RingZoneRow zone, double at)
+        // The rings of a detail: every ring mark of the zone's bar size, wherever in the cage, in the schedule's order (the
+        // owner's «A تفصيلة واحدة», #1744).
+        private static List<ScheduleBar> Rings(PileTypeSchedule type, DetailItem item)
         {
-            ScheduleBar ring = type.Bars.Where(b => b.Role == BarRole.Ring && b.Bar == zone.Bar && b.From <= at && at <= b.To
-                                                    && b.A.HasValue && b.B.HasValue)
-                                        .OrderBy(b => b.A.Value).FirstOrDefault();
-            if (ring == null)
+            var zone = (RingZoneRow)item.Zone;
+            List<ScheduleBar> rings = type.Bars.Where(b => b.Role == BarRole.Ring && b.Bar == zone.Bar && b.A.HasValue && b.B.HasValue).ToList();
+            if (rings.Count == 0)
                 throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                     "The ring zone {0:g} to {1:g} mm has no {2:g} mm ring bar of its A and B at {3:g} mm in the schedule: its detail is not drawn.",
-                    zone.From, zone.To, zone.Bar, at));
-            return ring;
+                    zone.From, zone.To, zone.Bar, item.At));
+            return rings;
         }
 
-        // s2:776: from the detail's top to 1.5 mm under the label's line, the ring at the scale.
-        private static double RingHeight(ScheduleBar ring, double ratio)
-            => RingTop(ring, ratio) + ring.A.Value / ratio + RingLabelUnder(ring, ratio) + RingFootMm;
+        // The ring drawn: the first of the widest.
+        private static ScheduleBar Widest(List<ScheduleBar> rings) => rings.OrderByDescending(b => b.A.Value).First();
+
+        // s2:776: from the detail's top to 1.5 mm under the last mark's line, the widest ring at the scale.
+        private static double RingHeight(List<ScheduleBar> rings, double ratio)
+        {
+            ScheduleBar ring = Widest(rings);
+            return RingTop(ring, ratio) + ring.A.Value / ratio + RingLabelUnder(ring, ratio) + RingLineMm * (rings.Count - 1) + RingFootMm;
+        }
 
         // How far the lap's dimension reaches over the ring, and as far under it, mm of paper: its arc and the ends of its
         // extension lines, round the ring's centre. Zero for a lap short enough to stay beside the ring.
@@ -357,10 +360,12 @@ namespace mbi.rebarx.ui.drawing
         // The part of the ring's centre line its lap takes.
         private static double LapShare(ScheduleBar ring) => ring.B.Value / (Math.PI * (ring.A.Value - ring.Bar));
 
-        private static double DrawRing(PileTypeSchedule type, RingZoneRow zone, double at, Paper paper, double top, EntityRef pile,
+        private static double DrawRing(PileTypeSchedule type, DetailItem item, Paper paper, double top, EntityRef pile,
                                        List<Primitive> lines, List<Primitive> dims, List<Primitive> texts)
         {
-            ScheduleBar ring = Ring(type, zone, at);
+            List<ScheduleBar> rings = Rings(type, item);
+            ScheduleBar ring = Widest(rings);
+            bool alike = rings.All(x => x.A.Value == ring.A.Value);
             double a = ring.A.Value, b = ring.B.Value, bar = ring.Bar;
             double r = a / 2 / paper.Ratio;                                                 // mm of paper
             double cy = top - RingTop(ring, paper.Ratio) - r;
@@ -368,7 +373,7 @@ namespace mbi.rebarx.ui.drawing
             var entity = new EntityRef(PileEntities.Bar, ring.Mark);
             var stroke = new StrokeStyle(PileRoles.Ring, LineKind.Solid, RingWidthMm, SizeUnit.Paper);
 
-            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm), "RING " + BarLabels.Number(ring.Mark) + paper.Scale, TitleMm,
+            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm), "RING " + BarLabels.Numbers(rings.Select(x => x.Mark)) + paper.Scale, TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
 
             // s2:747: the ring, a full circle.
@@ -388,16 +393,21 @@ namespace mbi.rebarx.ui.drawing
             dims.Add(new ArcDimension(entity, centre, r * paper.Mm, start, sweep, LapOutMm * paper.Mm, lap, TextMm, SizeUnit.Paper,
                                       PileRoles.Annotation));
 
-            // s2:769-770: A across the ring's diameter, on it.
-            dims.Add(new Dimension(entity, paper.P(0, cy), paper.P(2 * r, cy), 0, "A = " + Thousands(a), TextMm, SizeUnit.Paper, null,
+            // s2:769-770: A across the ring's diameter, on it: its value where every mark has it, or else each line gives its own.
+            dims.Add(new Dimension(entity, paper.P(0, cy), paper.P(2 * r, cy), 0, alike ? "A = " + Thousands(a) : "A", TextMm, SizeUnit.Paper, null,
                                    PileRoles.Annotation, DimensionTextSide.Above));
 
-            // s2:771-773, decision 4: the label under the ring.
-            string words = BarLabels.Of(ring.Mark, ring.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar, type.ShapeReference)
-                                                   + " @" + zone.Spacing.ToString("g", CultureInfo.InvariantCulture), ring.Length);
-            texts.Add(new Label(entity, paper.P(0, cy - r - RingLabelUnder(ring, paper.Ratio)), words, TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0,
-                                PileRoles.Annotation));
-            return RingHeight(ring, paper.Ratio);
+            // s2:771-773, decision 4: a label a mark under the ring. The spacing stays on the elevation (#1976).
+            double y = cy - r - RingLabelUnder(ring, paper.Ratio);
+            foreach (ScheduleBar mark in rings)
+            {
+                string words = BarLabels.Of(mark.Mark, mark.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar, type.ShapeReference)
+                                                       + (alike ? "" : " \u00B7 A = " + Thousands(mark.A.Value)), mark.Length);
+                texts.Add(new Label(new EntityRef(PileEntities.Bar, mark.Mark), paper.P(0, y), words, TextMm, SizeUnit.Paper,
+                                    LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+                y -= RingLineMm;
+            }
+            return RingHeight(rings, paper.Ratio);
         }
 
         // ---- helpers ---------------------------------------------------------------------------------------------------------

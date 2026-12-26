@@ -545,9 +545,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// Which details stand beside which section (s2:791-811, assign()): each spiral zone beside the first cut it shows in,
-        /// then each ring zone, in the cuts' order, beside the first cut that holds no detail yet, or the last cut when every
-        /// cut has one. A zone is told by its start and end. A ring's detail carries the level of the cut it stands beside
-        /// when that cut shows its zone, or else of the first cut that does, so its mark is one the zone holds there.
+        /// then one ring detail for each ring bar size, in the cuts' order, beside the first cut that holds no detail yet, or
+        /// the last cut when every cut has one. A spiral zone is told by its start and end. A ring's detail carries the first
+        /// zone of its size a cut shows, and names every ring mark of that size (#1744), whichever zone holds it.
         /// </summary>
         /// <param name="cuts">The type's cuts, in order down the cage (<see cref="PileSections.CutsOf"/>).</param>
         /// <returns>One list a cut, in the cuts' order: its details, top first; empty for a cut with none.</returns>
@@ -563,10 +563,10 @@ namespace mbi.rebarx.ui.drawing
                 if (zone != null && spirals.Add((zone.From, zone.To))) rows[i].Add(new DetailItem(DetailKind.Spiral, zone, cuts[i].At));
             }
 
-            var seen = new HashSet<(double, double)>();
+            var seen = new HashSet<double>();
             var rings = new List<(RingZoneRow Zone, double At)>();
             foreach (SectionCut cut in cuts)
-                if (cut.Ring != null && seen.Add((cut.Ring.From, cut.Ring.To))) rings.Add((cut.Ring, cut.At));
+                if (cut.Ring != null && seen.Add(cut.Ring.Bar)) rings.Add((cut.Ring, cut.At));
             foreach ((RingZoneRow zone, double first) in rings)
             {
                 int free = rows.FindIndex(r => r.Count == 0);

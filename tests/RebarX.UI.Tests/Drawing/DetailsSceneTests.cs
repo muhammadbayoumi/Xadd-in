@@ -239,7 +239,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new EntityRef(PileEntities.Bar, "P1-06"), spiral[2].Entity);
 
             Label[] ring = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "RING 09   1:10", "(09) \u00B7 10 H20 @2000 \u00B7 L = 4,204" }, ring.Select(l => l.Text));
+            Assert.Equal(new[] { "RING 09   1:10", "(09) \u00B7 10 H20 \u00B7 L = 4,204" }, ring.Select(l => l.Text));
             // The ring's own: 13.167 mm down, and its label's foot as far under it as the lap's dimension, 1 mm and 4.8 mm of
             // capitals (#1745); s2:771's 6.5 mm where the lap stays beside the ring.
             Assert.Equal(-(13.1669 + 97.6 + 13.4669), ring[1].Anchor.Y / Mm, 3);
@@ -397,25 +397,131 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Throws<ArgumentOutOfRangeException>(() => DetailsScene.Height(type, new[] { Spiral(type, 0) }, ratio));
         }
 
-        [Fact]
-        public void A_ring_zone_draws_the_ring_of_the_mark_at_its_cut()
-        {
-            // The owner's answer 3 on #1373: the main bars change size within one ring zone, so the zone holds two 20 mm ring
-            // marks, each its own A; the ring drawn is the one whose stretch holds the cut's level.
-            PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 18000,
+        // Two runs of main bars, so two 20 mm ring marks of two sizes under one ring zone.
+        private static PileTypeSchedule TwoSizes()
+            => RebarXSheet2Tests.Type(1200, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 32), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
-            ScheduleBar[] rings = type.Bars.Where(b => b.Role == BarRole.Ring).ToArray();
+
+        // One run of main bars under two zones of 20 mm rings, so two ring marks of one size.
+        private static PileTypeSchedule TwoAlike()
+            => RebarXSheet2Tests.Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, null,
+                new[] { new RingZoneRow(0, "P1", 0, 3000, 20, 1000), new RingZoneRow(1, "P1", 3000, 18000, 20, 2000) });
+
+        // Three runs of main bars under one ring zone.
+        private static PileTypeSchedule ThreeSizes()
+            => RebarXSheet2Tests.Type(1200, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 32), new LongitudinalZoneRow(1, "P1", 6000, 12000, 20, 25), new LongitudinalZoneRow(2, "P1", 12000, 18000, 20, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
+
+        // One run of main bars under a zone of 20 mm rings and one of 16 mm.
+        private static PileTypeSchedule TwoRingBars()
+            => RebarXSheet2Tests.Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, null,
+                new[] { new RingZoneRow(0, "P1", 0, 3000, 20, 1000), new RingZoneRow(1, "P1", 3000, 18000, 16, 2000) });
+
+        // Four cuts, so that the sections and their details are on sheet 3.
+        private static PileTypeSchedule FourCuts()
+            => RebarXSheet2Tests.Type(1200, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 15000, 12, 150), new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) });
+
+        private static ScheduleBar[] RingBars(PileTypeSchedule type) => type.Bars.Where(b => b.Role == BarRole.Ring).ToArray();
+
+        // The marks' lines under a ring: the texts after the title.
+        private static Label[] Lines(Scene scene) => LayerOf(scene, "details.texts").Primitives.Cast<Label>().Skip(1).ToArray();
+
+        private static string Count(double value) => value.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+
+        private static DetailItem[] RingItems(PileTypeSchedule type)
+            => RebarXSheet2.Assign(PileSections.CutsOf(type)).SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring).ToArray();
+
+        [Theory]
+        [InlineData(5000.0)]
+        [InlineData(15000.0)]
+        public void A_ring_detail_draws_its_widest_ring_and_a_line_for_each_mark(double at)
+        {
+            // The owner's «A تفصيلة واحدة» (#1744): the main bars change size within one ring zone, so there are two 20 mm ring
+            // marks, each its own A, and one detail names both, whichever cut it stands beside.
+            PileTypeSchedule type = TwoSizes();
+            ScheduleBar[] rings = RingBars(type);
             Assert.Equal(2, rings.Length);
             Assert.NotEqual(rings[0].A, rings[1].A);
+            ScheduleBar widest = rings.OrderBy(b => b.A).Last();
 
-            foreach (double at in new[] { 5000.0, 15000.0 })
+            Scene scene = DetailsScene.Draw(type, new[] { Ring(type, at) }, Ratio, "v1");
+            Arc ring = LayerOf(scene, "details").Primitives.Cast<Arc>().First();
+            Assert.Equal(new EntityRef(PileEntities.Bar, widest.Mark), ring.Entity);
+            Near(widest.A.Value / 20 * Mm, ring.Radius);
+            Assert.Equal("RING " + BarLabels.Number(rings[0].Mark) + ", " + BarLabels.Number(rings[1].Mark) + "   1:10",
+                         LayerOf(scene, "details.texts").Primitives.Cast<Label>().First().Text);
+            Assert.Equal("A", Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
+
+            Label[] lines = Lines(scene);
+            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") \u00B7 " + b.PerPile + " H20 \u00B7 A = " + Count(b.A.Value)
+                                           + " \u00B7 L = " + Count(b.Length)), lines.Select(l => l.Text));
+            Assert.Equal(rings.Select(b => new EntityRef(PileEntities.Bar, b.Mark)), lines.Select(l => l.Entity));
+            Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
+        }
+
+        [Fact]
+        public void Two_ring_marks_of_one_size_share_a_detail_that_writes_their_A_once()
+        {
+            PileTypeSchedule type = TwoAlike();
+            ScheduleBar[] rings = RingBars(type);
+            Assert.Equal(2, rings.Length);
+            Assert.Equal(rings[0].A, rings[1].A);
+
+            Scene scene = DetailsScene.Draw(type, new[] { Assert.Single(RingItems(type)) }, Ratio, "v1");
+            Assert.Equal("A = " + Count(rings[0].A.Value), Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
+            Assert.Equal(rings.Select(b => "(" + BarLabels.Number(b.Mark) + ") \u00B7 " + b.PerPile + " H20 \u00B7 L = " + Count(b.Length)),
+                         Lines(scene).Select(l => l.Text));
+        }
+
+        [Fact]
+        public void Three_ring_marks_take_three_lines_and_the_next_detail_stands_clear()
+        {
+            PileTypeSchedule type = ThreeSizes();
+            Assert.Equal(3, RingBars(type).Length);
+            DetailItem ring = Ring(type, 5000);
+            Label[] lines = Lines(DetailsScene.Draw(type, new[] { ring }, Ratio, "v1"));
+            Assert.Equal(3, lines.Length);
+            Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
+            Near(5 * Mm, lines[1].Anchor.Y - lines[2].Anchor.Y);
+            Near(-lines[0].Anchor.Y / Mm + 1.5 + 10, DetailsScene.Height(type, new[] { ring }, Ratio));
+
+            Label[] both = LayerOf(DetailsScene.Draw(type, new[] { ring, Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
+            Label next = both.Single(l => l.Text.StartsWith("SPIRAL", StringComparison.Ordinal));
+            // The title's capitals, 5 mm over its foot, stand under the last line.
+            Assert.True(next.Anchor.Y + 5 * Mm < lines[2].Anchor.Y, "the next title runs into the last line");
+        }
+
+        [Fact]
+        public void Two_ring_bar_sizes_take_a_detail_each()
+        {
+            PileTypeSchedule type = TwoRingBars();
+            DetailItem[] items = RingItems(type);
+            Assert.Equal(2, items.Length);
+            foreach (DetailItem item in items)
+                Assert.Equal(RingBars(type).Where(b => b.Bar == item.Zone.Bar).Select(b => new EntityRef(PileEntities.Bar, b.Mark)),
+                             Lines(DetailsScene.Draw(type, new[] { item }, Ratio, "v1")).Select(l => l.Entity));
+        }
+
+        [Fact]
+        public void Every_ring_mark_stands_in_one_detail_of_the_types_sheets()
+        {
+            Assert.True(RebarXSheet3.Needed(FourCuts()));
+            foreach (PileTypeSchedule type in new[] { TwoSizes(), TwoAlike(), ThreeSizes(), TwoRingBars(), FourCuts() })
             {
-                ScheduleBar held = rings.Single(b => b.From <= at && at <= b.To);
-                Scene scene = DetailsScene.Draw(type, new[] { Ring(type, at) }, Ratio, "v1");
-                Arc ring = LayerOf(scene, "details").Primitives.Cast<Arc>().First();
-                Assert.Equal(new EntityRef(PileEntities.Bar, held.Mark), ring.Entity);
-                Near(held.A.Value / 20 * Mm, ring.Radius);
+                var title = new TitleBlock("", "", "", "", "", "", TitleBlock.DefaultStatus, "", null);
+                mbi.platform.drawing.Sheet sheet = RebarXSheet3.Needed(type)
+                    ? RebarXSheet3.Of(type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1")
+                    : RebarXSheet2.Of(type, title, new[] { "NOTE" }, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 3, "v1");
+                string[] lines = sheet.Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal))
+                    .SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).Select(l => l.Text).ToArray();
+                foreach (ScheduleBar ring in RingBars(type))
+                    Assert.Single(lines, l => l.StartsWith("(" + BarLabels.Number(ring.Mark) + ") ", StringComparison.Ordinal));
             }
         }
     }
