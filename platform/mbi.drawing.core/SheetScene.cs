@@ -212,10 +212,14 @@ namespace mbi.platform.drawing
             }
         }
 
-        // A label at its anchor on paper, its size in millimetres and its direction steepened by the exaggeration.
+        // A label at its anchor on paper, its size and its offset in millimetres and its direction steepened by the
+        // exaggeration. An offset can be under 0, which PaperLength refuses: it is taken by the length of one unit.
         private static Label Text(Label label, PaperTransform paper)
-            => new Label(label.Entity, paper.ToPaper(label.Anchor), label.Text, paper.PaperLength(label.Size, label.Unit), SizeUnit.World,
-                         label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo);
+        {
+            double unit = paper.PaperLength(1, label.Unit);
+            return new Label(label.Entity, paper.ToPaper(label.Anchor), label.Text, paper.PaperLength(label.Size, label.Unit), SizeUnit.World,
+                             label.Alignment, paper.ToPaperAngle(label.Angle), label.Role, label.Halo, label.OffsetAcross * unit, label.OffsetUp * unit);
+        }
 
         private static Marker Mark(Marker marker, PaperTransform paper)
             => new Marker(marker.Entity, paper.ToPaper(marker.Point), marker.Kind, paper.PaperLength(marker.Size, marker.Unit), SizeUnit.World, marker.Role);

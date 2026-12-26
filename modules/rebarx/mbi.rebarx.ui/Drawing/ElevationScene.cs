@@ -617,7 +617,9 @@ namespace mbi.rebarx.ui.drawing
                 if (!laps.Add((lap.From, lap.To, lap.Words))) continue;
                 string[] words = { lap.Words, "TOP " + Level(type, lap.From) };
                 // A cage is lifted in one piece: a lap that ends one is where it is joined to the next on site (#1222).
-                if (type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - lap.To) < Slack)) words = words.Append("CAGE JOINT").ToArray();
+                // Cut from the bottom, the upper bars' feet there can stand at two levels, and the lower bars start at one.
+                if (type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - lap.To) < Slack)
+                    || type.Cages.Skip(1).Any(cage => Math.Abs(cage.From - lap.From) < Slack)) words = words.Append("CAGE JOINT").ToArray();
                 callouts.Add(new Callout(pile, words,
                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
             }
