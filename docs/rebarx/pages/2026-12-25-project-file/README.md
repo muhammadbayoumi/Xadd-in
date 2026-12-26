@@ -1,6 +1,6 @@
 # RebarX's project file: start, save, open, and the way to Excel and back
 
-A design, 2026-12-25, approved by the owner on 2026-12-26 (section 9). Nothing here is built. The web-window test of PR #1955 is done ([result](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536)). The build waits for the owner's choice of window.
+A design, 2026-12-25, approved by the owner on 2026-12-26 (section 9). Nothing here is built. The owner chose a web window, in two steps, the same day ([decision](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085921982)). So the build no longer waits, and its tasks run in order.
 
 - **The drawn page for the owner:** [index.html](index.html), in Arabic, with pictures of RebarX's shipped window.
 - **The mock-up:** branch [`mock/project-file`](https://github.com/muhammadbayoumi/Xadd-in/tree/mock/project-file), which never merges.
@@ -92,11 +92,11 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 
 A pile keeps the type it names after the join, so renaming a type never counts a row of Piles twice. A typed Pile count can be counted twice, and so can a renamed pile: K1 and K1a are two rows of Piles until the user answers, and the banner says so in the same words.
 
-- **P9 is P1 renamed** joins the two as one row: the window's edits go to P9, what still names P1 names P9, and P1 goes. It is one step for Undo.
+- **P9 is P1 renamed** joins the two as one row: the cells the window changed in P1 go into P9, and P1's zones too if the window changed them. Where Excel had changed the same cell or the zones as well, the table above decides, with its banner. What still names P1 names P9, and P1 goes. It is one step for Undo.
 - **Keep P1**, **Keep both** and **Keep all** end the question and change nothing.
-- **The question belongs to P1 and is kept until it is answered**, with P1's rows as Excel last had them, since the remembered versions move forward at the next read. The recovery copy holds it too. Each join brings its names up to date: a new row that Excel renames again or deletes leaves the question, and the row that is new in its place enters it. With no new row left, it shows the words of the second line. It ends only with an answer or when P1 is deleted. The banner's × answers nothing: it hides the banner until the next hand-over or save. Several questions are asked one at a time.
+- **The question belongs to P1 and is kept until it is answered**: in the project, in the recovery copy and in the file (4.2). It holds the names, and each of P1's cells that the window changed with the value it had before; for the zones, a hash of what they were. Later edits of P1 here are added. It needs no copy of the old rows, so the button works the same after the file is opened again. Each join brings its names up to date: a new row that Excel renames again or deletes leaves the question, and the row that is new in its place enters it. With no new row left, it shows the words of the second line. It ends only with an answer or when P1 is deleted. The banner's × answers nothing: it hides the banner until the next hand-over or save. Several questions are asked one at a time.
 
-**Saving with the question open** asks nothing. It writes both types as they stand, with no value changed or invented. The totals can then be wrong with no other warning: with a pile count of 4 typed for both types, case 01 counts 5,557 kg where 2,800 is right ([measured](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085464147)). **Open for the owner:** whether this notice comes back when the file is opened again (section 9, question 7).
+**Saving with the question open** asks nothing. It writes both types as they stand, with no value changed or invented, and the question beside them. The totals can be wrong until it is answered: with a pile count of 4 typed for both types, case 01 counts 5,557 kg where 2,800 is right ([measured](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085464147)). So the banner comes back each time the file is opened, the owner's decision (section 9, answer 7). It never stops a save and never changes a quantity.
 
 Which columns name a row of another table is the product's list, never a guess from a column's name. RebarX's is short: Type in the three zone tables and in Piles names a pile type, and Cap in Piles names a pile cap. Type in References is a document's type, so no rename touches it. The same rule holds for every table with a key.
 
@@ -113,6 +113,7 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 - **The ten input tables**, one sheet each, laid out as `TableSheetLayout` lays them out today: title in A1, description in A2, headers in row 4. Tables are found by their table name, ignoring case, as `ExcelTableStore.Find` does now. So the files of today, and the 21 case workbooks, open as they are.
 - **The result sheets** (`RebarX_BBS` and its two mass tables) with their stamp, written as output and never read as input. **Save calculates first**, so a saved file never holds an old bar schedule. If the project cannot be calculated, the sheet is written with the reason in place of the rows, and the inputs are saved all the same. In an open workbook the sheets go through today's result-sheet writer, with its refusals for a sheet the user has changed: the inputs are then saved, and a banner says that the bar schedule was not, and why. A save made in Excel itself does not calculate, so the sheet's stamp shows the earlier time until the window saves again. Opening a file calculates in memory, and writes nothing.
 - **The format version**, in the custom document property `RebarX.FileFormat` = 1. Excel keeps it through its own save (measured).
+- **The questions still open** about a renamed type (4.1), in the property `RebarX.OpenQuestions`: what 4.1 says a question holds. Reading a file never takes a value from it. A name in it that the file no longer has leaves the question. With no question open, the property is not written. Excel keeps a text of 8,000 characters whole through its own save (measured).
 
 | The file | What happens |
 |---|---|
@@ -309,7 +310,7 @@ public interface IProductPages : IDisposable
 }
 ```
 
-The view is the only part made for one kind of window. This is its WinForms form:
+The view is the only part made for one kind of window. This is its WinForms form, for the pages of today. The web window's form is written with task 9, after the first step (section 9, answer 8):
 
 ```csharp
 // mbi.platform. The window is given the host and one of these for each product.
@@ -471,6 +472,7 @@ Run on 2026-12-25 with the files in [study/](study).
 | Time for one case | Read 3 to 4 ms on net8.0 and 15 to 120 ms on net48; write 3 to 6 ms |
 | Size | 20 KB becomes 16 to 17 KB |
 | Excel's save keeps `RebarX.FileFormat` | Yes |
+| How long a text Excel's save keeps in such a property (`property.py`, 2026-12-26) | 200 to 8,000 characters, and Arabic, all whole |
 | The layers of section 5, compiled apart from today's files on net8.0 with no UI (`noui.py`, 2026-12-26) | 0 errors. Project: 42 platform files and 38 of RebarX's 50. Drawings: 42 of 51. Pages: 2 of RebarX's and 2 of the window's; the mixed files are task 11's. |
 | The order of the checks with no dispatcher (`order.cs`, run by `noui.py`, 2026-12-26) | B that ends before A stays, a change drops the result before it, and a listener that waits for another thread does not block. The first two fail without the latest-run rule, and the third fails when `Changed` is raised inside the lock. |
 | Locks, and minimizing with two workbooks open | In 4.3 and 4.5 |
@@ -479,42 +481,43 @@ Run on 2026-12-25 with the files in [study/](study).
 
 ## 9. The owner's answers, 2026-12-26
 
-Asked one at a time: 1 to 4 with the drawn page, 5 by the coordinator, 6 with its own picture, and 7 from the discussion on #1955. The words are on #1956.
+Asked one at a time: 1 to 4 with the drawn page, 5 by the coordinator, 6 with its own picture, and 7 and 8 by the coordinator, from the discussion and the test on #1955. The words are on #1956.
 
 | Question | Answer |
 |---|---|
 | 1. A save into a file that holds other sheets | At once, with no search for additions. A fixed notice is enough (4.2). |
 | 2. Closing Excel while a project is unsaved | No question. The work comes back the next time (4.4). |
 | 3. The screens, with the new uses and places marked **D** in section 7 | Approved ([-8084922794](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084922794)). |
-| 4. When the build starts | After the web-window test's result and the owner's choice of window ([-8084942630](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084942630)). |
+| 4. When the build starts | After the web-window test's result and the owner's choice of window ([-8084942630](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084942630)). Both are in: see 8. |
 | 5. Two of our products in one file | Never. Each has its own workbook, a new project always makes a new one, and nothing looks for the other's tables (4.10). |
 | 6. A type renamed in Excel that was changed in the window (picture 23) | Both stay, and the window asks with two buttons ([-8085993698](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8085993698)). |
-| 7. A question about a renamed type that is still open: does it come back when the file is opened again? | **Open.** It was put to the owner from the discussion on #1955. |
+| 7. A question about a renamed type that is still open, when the file is opened again | It comes back each time, until the user chooses ([-8085921982](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085921982)). |
+| 8. The window | A web window, in two steps ([-8085921982](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085921982)). First, what the test left out is tried on a real RebarX drawing page and on two monitors of different scaling. Only if that passes, the pages move one at a time, and the native window stays in use until then. If it fails with no sound fix, it comes back to the owner. |
 
 ## 10. The build, in order
 
-Each task is one PR, except 11, which is three. The web-window test has [its result](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536): the flow works in a web window. Nothing starts before the owner has picked the window (section 9), and #328 gives the place in the order. Every part that is not finished merges hidden.
+Each task is one PR, except 11, which is three, and 12, which is one for each page and one for the switch. The owner chose a web window in two steps (section 9, answer 8), so the tasks can start, and #328 gives the place in the order. Tasks 1 to 8 and 11 do not depend on the window. Tasks 9, 10 and 12 to 14 draw it, so they wait for the first step to pass. That step, the trial on a real drawing page and two monitors, is not one of these tasks. Every part that is not finished merges hidden.
 
 **Part A: the project and its file.** No screen, so it holds whichever window is chosen. Nothing the user sees changes.
 
 1. **Move `Editing/` and `Validation/`** to `mbi.project.core` (net48 and net8.0), with the five files they need: `IContentHasher`, `IModuleLog`, `ResultSheetsWrite`, `EntityRef` and `TableEntities`. **One thing changes: `Validator` takes no dispatcher.** Today it is safe because every result comes back on the window's thread. Without a view the project keeps the order itself: one lock covers every use of its state (a change, a start, a cancel and a result), a result is taken only from the latest run, and `Changed` is raised on the thread that finished, after the lock is released. A view posts it to its own thread, never waits for that thread, and reads the findings that hold when it gets there. These files compile alone with that change, with no error (`noui.py`). Check: every test passes on both, and with no view: a check B that ends before an older check A keeps B's findings when A arrives, a change that arrives before a result is taken drops that result, and a listener that waits for another thread's change does not block. `noui.py` runs these three already, on the changed file.
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
-4. **The writer**, with the format version, the result sheets and the notice in A2. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
+4. **The writer**, with the format version, the open questions, the result sheets and the notice in A2. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
 5. **Saving**: 4.3, with each failure and its reason. A file changed meanwhile is found here and stops the save until task 7 joins it. It starts by measuring a network drive and OneDrive.
 6. **The project and the list of projects**: names, states, the same file twice, one product to a project. It owns the `EditService` and records the window's renames from its own writes only. The guard test on window types starts here.
-7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save, and after Excel renamed the new row again or deleted it; a pile that Excel adds to P1 while the window renamed P1 and added a new P1; a pile moved to P1 here while Excel gave P1's name to another type. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a save onto a file changed meanwhile (4.3), a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
+7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of its tables; three for the zones; the five histories of a rename in Excel on [#1955](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085082668) and the two that end in one workbook; a guess of `EditService` by sheet row, which is not recorded; a rename in the window with Excel's changes, with Excel's own P9, with P1 renamed in Excel too, and a swap and a chain of two names; P1 deleted in Excel and P2 renamed P1; a pile renamed; a question answered after a save, and after the file is closed and opened again, and after Excel renamed the new row again or deleted it; a pile that Excel adds to P1 while the window renamed P1 and added a new P1; a pile moved to P1 here while Excel gave P1's name to another type. In all of them no edit lands on another name unless the window recorded the rename or the user said so. Then a save onto a file changed meanwhile (4.3), a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with the renames and the open questions, and with no screen. Check: an open question comes back and can be answered.
 
-**Part B: RebarX without Excel.** It draws the window the owner picks. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
+**Part B: RebarX without Excel.** It draws the web window the owner chose. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
 
-9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. If the owner picks a web window, it takes over the six points that [the test](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536) says a real build must carry over, and starts with two monitors of different scaling, which the test could not try. `ShellHost` is not touched.
+9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. It takes over the six points that [the test](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536) says a real build must carry over. `ShellHost` is not touched.
 10. **The host's places**, as data in `mbi.window.pages` and drawn by the window: #1193's join with the project's key, the start page with its notice, New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, the work that comes back, and the banners of the join with their buttons (4.1, pictures 10, 21 and 23), since a save can join from task 12 on.
 11. **RebarX in three layers, in three PRs.** Today's window keeps working after each. Check for each: every test passes, and what moved builds on net8.0.
     - **The drawings' geometry** to `mbi.drawing.core`: 42 of the 51 files in `Drawing/`. RebarX's results need it: its findings and bar schedule ask `PileScenes` which types are drawn.
     - **RebarX's project half** to `mbi.rebarx.project`: 38 of the 50 files in `mbi.rebarx.ui`. Two names move out of window files with them, `RebarXContent.SectionOf` and `RebarXModule.Version`. Two files are split: what `RebarXCalculate` works out moves and its writing to a workbook stays until task 12, and `RebarXRead` leaves `RebarXResults`. Check: **the 21 cases on both frameworks: open the `.xlsx`, edit one cell, validate, calculate, save, reopen and compare, with no workbook, window or dispatcher.**
     - **RebarX's pages** to `mbi.rebarx.pages`: `RebarXDerived`, `RebarXSettings`, the rest of `RebarXResults`, and what the three mixed files and `ProjectWarnings` say as data. `RecordSection.cs` and `TableEditorParts.cs` move from `Window/` to `mbi.window.pages` for them, with two number formats of `TableEditor`, and `TableHeaders` becomes visible to it.
-12. **RebarX takes a project, and its button opens the new window.** What draws stays in `ui`. RebarX's old path goes in the same change (`RebarXCreate`, which writes tables into the open workbook, the recognize page, its workbook services), with the guard test. Check: a press with an empty workbook open writes nothing to it. The user's line goes in `RELEASE_NOTES.md`. There is one switch and no bridge between the two windows. This is the largest task.
+12. **RebarX takes a project, and its button opens the new window.** Its pages are drawn for the web window first, one PR for each page, and that window stays hidden meanwhile. The native window stays in use until the last one, as the owner decided. Then the button switches once. RebarX's old path goes in the same change (`RebarXCreate`, which writes tables into the open workbook, the recognize page, its workbook services), with the guard test. Check: a press with an empty workbook open writes nothing to it. The user's line goes in `RELEASE_NOTES.md`. There is no bridge between the two windows. This is the largest task.
 
 Until task 14, a workbook open in Excel is opened by its last save, and has to be closed there before the window can save it. The owner is the only user until launch, so nobody else meets this.
 
@@ -523,7 +526,7 @@ Until task 14, a workbook open in Excel is opened by its last save, and has to b
 13. **Open in Excel, and minimizing**: the hand-over through the open workbook, and through the file for the hosts to come. It starts by measuring a project of several hundred piles.
 14. **Reading back**: the join with a workbook open in Excel, saving into it, the open workbooks in the Open menu, and which project a press shows. With it, D-S1 and 3.2.1 in `STATIONX-DESIGN.md`, and its own line in `RELEASE_NOTES.md`.
 
-Part A does not depend on the test, and this study recommended starting it at once. The owner chose to wait, so that all 14 tasks run in order after the choice of window. A CAD host is not built until the owner asks for it.
+The owner first chose to wait for the test's result, and it is in. A CAD host is not built until the owner asks for it.
 
 ## 11. The independent review
 
@@ -549,11 +552,11 @@ A fourth review, by a new reviewer, read those two corrections on 2026-12-26: 4 
 - The question is kept until it is answered, also after a save and a recovery (4.1, 4.4).
 - The pages had been compiled together with the project's files. The four parts now compile as four assemblies (8).
 
-The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points left, all accepted: the window's renames in a table are taken back together, the question belongs to the type that is gone and cannot end unanswered (4.1), and the join's banners come before a save can join (task 10). Its last check confirmed those and found three histories still open, each closed by a simpler rule: Excel is read with the window's new names before the join, a type counts with every row that names it, and a question ends only with an answer or when its type is deleted (4.1). These three were not reviewed again.
+The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points left, all accepted: the window's renames in a table are taken back together, the question belongs to the type that is gone and cannot end unanswered (4.1), and the join's banners come before a save can join (task 10). Its last check confirmed those and found three histories still open, each closed by a simpler rule: Excel is read with the window's new names before the join, a type counts with every row that names it, and a question ends only with an answer or when its type is deleted (4.1). Those three, and what the owner's last two answers changed (4.1, 4.2, 9 and 10), were not reviewed again.
 
 ## 12. The files here
 
 - `index.html`: the page for the owner, and `build.py`, which makes it from the pictures and its words.
 - `shots/`: the pictures, `<light or dark>-<number>-<state>[-small].png`.
 - `study/capture.ps1` and `study/compose.py`: how the pictures are made. A hidden desktop draws the dim behind a card as opaque black, so `compose.py` puts the 40 % dim back over the picture of the same window.
-- `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
+- `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `property.py` measures what Excel keeps of a property. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
