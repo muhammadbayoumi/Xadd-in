@@ -1,3 +1,4 @@
+using System.Linq;
 using mbi.gallery;
 using Xunit;
 
@@ -42,6 +43,20 @@ namespace Gallery.Tests
         }
 
         [Theory]
+        [InlineData(null, null, "clay.dark", null)]
+        [InlineData("supabase.light", null, "supabase.light", null)]
+        [InlineData("clay.light", "P2", "clay.light", "P2")]
+        [InlineData("pink", null, "pink", null)]
+        public void Web_takes_a_look_and_a_type_or_opens_the_first_look(string look, string type, string expectedLook, string expectedType)
+        {
+            GalleryArguments parsed = GalleryArguments.Parse(new[] { "--web", look, type }.Where(a => a != null).ToArray());
+
+            Assert.Equal(GalleryCommand.Web, parsed.Command);
+            Assert.Equal(expectedLook, parsed.Look);
+            Assert.Equal(expectedType, parsed.Type);
+        }
+
+        [Theory]
         [InlineData("--capture")]
         [InlineData("--capture", "")]
         [InlineData("--capture", "a", "b")]
@@ -54,6 +69,7 @@ namespace Gallery.Tests
         [InlineData("--budget", "1.5", "f")]
         [InlineData("--budget", "60", " ")]
         [InlineData("--budget", "f", "60")]
+        [InlineData("--web", "clay.dark", "P2", "x")]
         public void Anything_else_is_a_usage_error(params string[] args)
         {
             GalleryArguments parsed = GalleryArguments.Parse(args);
@@ -61,6 +77,8 @@ namespace Gallery.Tests
             Assert.Equal(GalleryCommand.Usage, parsed.Command);
             Assert.Null(parsed.Folder);
             Assert.Equal(0, parsed.Minutes);
+            Assert.Null(parsed.Look);
+            Assert.Null(parsed.Type);
         }
     }
 }
