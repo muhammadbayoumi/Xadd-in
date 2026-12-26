@@ -16,8 +16,12 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+<<<<<<< HEAD
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.
 - RebarX's notice after your first change no longer promises Ctrl+Z, which doesn't work in the window yet.
+=======
+- In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
+>>>>>>> origin/main
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
