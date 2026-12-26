@@ -91,6 +91,27 @@ namespace Platform.Tests.Cad
             => document.Entities.Where(e => e.Layer.Name == SheetCad.LayerName(role, layerId));
 
         [Theory]
+        [InlineData(LabelAlignment.TopLeft, 1)]
+        [InlineData(LabelAlignment.TopCentre, 1)]
+        [InlineData(LabelAlignment.TopRight, 1)]
+        [InlineData(LabelAlignment.MiddleLeft, 0)]
+        [InlineData(LabelAlignment.Centre, 0)]
+        [InlineData(LabelAlignment.MiddleRight, 0)]
+        [InlineData(LabelAlignment.BottomLeft, -1)]
+        [InlineData(LabelAlignment.BottomCentre, -1)]
+        [InlineData(LabelAlignment.BottomRight, -1)]
+        public void Letters_stand_where_the_pdfs_do(LabelAlignment alignment, int row)
+        {
+            // The PDF hangs the font's box, 2210 up and 514 down of 2048 to the em; the capitals are 1434 of it (#1261).
+            CadDocument read = RoundTrip("dxf", With(1, new Label(default(EntityRef), new Point2(0, 0), "H", 3.5, SizeUnit.Paper, alignment, 0, Bars)));
+            MText text = read.Entities.OfType<MText>().Single();
+            double em = 3.5 * 2048 / 1434, boxTop = row == 1 ? 0 : row == 0 ? 2724 / 2048.0 * em / 2 : 2724 / 2048.0 * em;
+            double baseline = boxTop - 2210 / 2048.0 * em, middle = baseline + 3.5 / 2;
+            double cad = text.InsertPoint.Y - 160 + (row == 1 ? -1.75 : row == 0 ? 0 : 1.75);
+            Assert.Equal(middle, cad, 6);
+        }
+
+        [Theory]
         [MemberData(nameof(Formats))]
         public void The_file_is_AC1032_in_millimetres(string format)
         {
@@ -141,6 +162,41 @@ namespace Platform.Tests.Cad
         }
 
         [Theory]
+        [InlineData(0, 4, 2)]
+        [InlineData(90, -2, 4)]
+        public void A_label_that_stands_off_its_point_is_inserted_there(double degrees, double right, double up)
+        {
+            // 4 mm across and 2 mm up as the text reads (#1969, 2.34a).
+            MText Placed(double across, double above)
+            {
+                var label = new Label(default(EntityRef), new Point2(0, 0), "OFFSET", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, degrees * Math.PI / 180,
+                                      Dimensions, false, across, above);
+                var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", Dimensions, new Primitive[] { label }, 0) }, 1, "model");
+                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, new Point2(0, 0))) });
+                return Assert.Single(SheetCad.Build(sheet).Entities.OfType<MText>(), t => t.Value == "OFFSET");
+            }
+
+            MText with = Placed(4, 2), without = Placed(0, 0);
+            Assert.Equal(right, with.InsertPoint.X - without.InsertPoint.X, 9);
+            Assert.Equal(up, with.InsertPoint.Y - without.InsertPoint.Y, 9);
+        }
+
+        [Fact]
+        public void The_default_table_style_has_valid_text_and_alignment_for_both_CAD_writers()
+        {
+            // ACadSharp's DXF reader does not restore the cell formats. Check the source fields of both writers.
+            var document = SheetCad.Build(Sample());
+            var table = Assert.Single(document.TableStyles);
+            foreach (var cell in new[] { table.TitleCellStyle, table.HeaderCellStyle, table.DataCellStyle })
+            {
+                Assert.Same(document.TextStyles[TextStyle.DefaultName], cell.TextStyle);
+                Assert.Equal(0.18, cell.TextHeight, 9);
+                Assert.Equal(TableStyle.CellAlignmentType.MiddleCenter, cell.CellAlignment);
+                Assert.Equal((int)cell.CellAlignment, cell.Alignment);
+            }
+        }
+
+        [Theory]
         [MemberData(nameof(Formats))]
         public void Text_is_in_the_Segoe_UI_style_at_its_capital_height(string format)
         {
@@ -152,6 +208,8 @@ namespace Platform.Tests.Cad
             List<MText> texts = read.Entities.OfType<MText>().ToList();
             Assert.NotEmpty(texts);
             Assert.All(texts, t => Assert.Equal(SheetCad.TextStyleName, t.Style.Name));
+            // AutoCAD AUDIT changes an unset DWG spacing style to AtLeast, the value it reads from a DXF.
+            Assert.All(texts, t => Assert.Equal(LineSpacingStyleType.AtLeast, t.LineSpacingStyle));
 
             MText label = On(read, Dimensions, "dims").OfType<MText>().Single(t => t.Value.StartsWith("P1", StringComparison.Ordinal));
             Assert.Equal("P1\\PØ1000", label.Value);
@@ -159,7 +217,11 @@ namespace Platform.Tests.Cad
             Assert.Equal(3.5, label.Height, 9);
             Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
             Assert.Equal(140, label.InsertPoint.X, 9);
-            Assert.Equal(210, label.InsertPoint.Y, 9);
+            // The anchor is the foot of the font's box; an MTEXT stands on its letters' baseline, 514 of the capitals' 1434 units
+            // higher (Segoe UI's descent), so that both files print the letters in one place (#1780).
+            Assert.Equal(210 + 3.5 * 514 / 1434, label.InsertPoint.Y, 9);
+            // Its lines stand the font's own line apart, 2724 units, where an MTEXT's stand 5/3 of its height at a spacing of 1.
+            Assert.Equal(2724 / 1434.0 * 3 / 5, label.LineSpacing, 9);
 
             Assert.Contains(read.Entities.OfType<MText>(), t => t.Value == "\\{A\\}\\\\B");
         }
@@ -235,8 +297,7 @@ namespace Platform.Tests.Cad
             // Dimensions of one text height, 3.5 mm (#1328 part a1): "2000" as Sample's, its line under its points, so
             // written the other way round; "4000", its line over its points; "6000", its text below its line; and "8000",
             // a line from (70, 140) up to (70, 180) with its text below it, which reads from below and so stands on the
-            // line's right. On the screen each text stands Label.HaloDip, 2 DIP, off its line, so the middle of its box is
-            // that and half the text's height from the line, on the text's side.
+            // line's right. On the screen each text stands Label.HaloDip, 2 DIP, off its line, on the text's side.
             Sheet sheet = With(1,
                 new Dimension(default(EntityRef), new Point2(-1, -2), new Point2(1, -2), -0.5, "2000", 3.5, SizeUnit.Paper, null, Dimensions),
                 new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), 0.5, "4000", 3.5, SizeUnit.Paper, null, Dimensions),
@@ -246,31 +307,37 @@ namespace Platform.Tests.Cad
                               DimensionTextSide.Below));
             CadDocument read = RoundTrip(format, sheet);
 
-            // 2 DIP on paper and half the text's height, 2.279 mm. The first three lines lie at y = 110, 210 and 170,
-            // their middles at x = 140; the fourth at x = 70, its middle at y = 160. ACadSharp's own block stands each
-            // text a gap off its line toward its definition point instead: "2000" under its line, "6000" and "8000" on
-            // the side the screen puts above it, and the line through the text.
-            double off = 2 * 25.4 / 96 + 3.5 / 2;
+            // The first three lines lie at y = 110, 210 and 170, their middles at x = 140; the fourth at x = 70, its middle at
+            // y = 160. The font's box stands 2 DIP off the line, on its foot over it and from its top under it. The picture's
+            // text stands on its letters: their baseline 514 of the capitals' 1434 units over the box's foot, or their capitals
+            // 2210 - 1434 = 776 units under its top (#1780). The dimension's own text place, from which a CAD program draws it
+            // again, is the letters' middle, half their height, 1.75 mm, further out.
+            const double box = 2 * 25.4 / 96, over = box + 3.5 * 514 / 1434, under = box + 3.5 * 776 / 1434, half = 3.5 / 2;
             var expected = new[]
             {
-                (Text: "2000", X: 140.0, Y: 110.0 + off),
-                (Text: "4000", X: 140.0, Y: 210.0 + off),
-                (Text: "6000", X: 140.0, Y: 170.0 - off),
-                (Text: "8000", X: 70.0 + off, Y: 160.0),
+                (Text: "2000", X: 140.0, Y: 110.0, Right: 0, Up: 1, On: AttachmentPointType.BottomCenter),
+                (Text: "4000", X: 140.0, Y: 210.0, Right: 0, Up: 1, On: AttachmentPointType.BottomCenter),
+                (Text: "6000", X: 140.0, Y: 170.0, Right: 0, Up: -1, On: AttachmentPointType.TopCenter),
+                (Text: "8000", X: 70.0, Y: 160.0, Right: 1, Up: 0, On: AttachmentPointType.TopCenter),
             };
-            foreach (var (text, x, y) in expected)
+            foreach (var (text, x, y, right, up, on) in expected)
             {
                 DimensionAligned dimension = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == text);
                 MText label = dimension.Block.Entities.OfType<MText>().Single();
 
+                double gap = on == AttachmentPointType.BottomCenter ? over : under;
                 Assert.True(dimension.IsTextUserDefinedLocation, text + "'s text is not at the dimension's own place.");
-                Assert.Equal(x, label.InsertPoint.X, 6);
-                Assert.Equal(y, label.InsertPoint.Y, 6);
+                Assert.Equal(x + right * (gap + half), dimension.TextMiddlePoint.X, 6);
+                Assert.Equal(y + up * (gap + half), dimension.TextMiddlePoint.Y, 6);
+                Assert.Equal(on, label.AttachmentPoint);
+                Assert.Equal(x + right * gap, label.InsertPoint.X, 6);
+                Assert.Equal(y + up * gap, label.InsertPoint.Y, 6);
             }
         }
 
-        [Fact]
-        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own()
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dimension_too_small_for_its_paper_view_is_written_without_a_text_place_of_its_own(string format)
         {
             // At 1:1,000,000,000 a millimetre of paper is a million metres, so an extension line's 6 DIP past the dimension
             // line, 1.6e6 m, would pass the scene's edge for a dimension 5e5 m inside it: the layout lays out nothing, on
@@ -281,10 +348,14 @@ namespace Platform.Tests.Cad
             var viewport = new Viewport("far", model, new PaperTransform(ModelPaper, 1e-6, 1, new Point2(9.9925e8, 0)));
             Assert.Empty(dimension.Parts(viewport.Transform.View));
 
-            DimensionAligned cad = SheetCad.Build(new Sheet(SheetSize.A3, new[] { viewport })).Entities.OfType<DimensionAligned>().Single();
+            var sheet = new Sheet(SheetSize.A3, new[] { viewport });
+            DimensionAligned cad = SheetCad.Build(sheet).Entities.OfType<DimensionAligned>().Single();
 
             Assert.Equal("500", cad.Text);
             Assert.False(cad.IsTextUserDefinedLocation);
+            var read = Assert.Single(RoundTrip(format, sheet).Entities.OfType<DimensionAligned>());
+            var text = Assert.Single(read.Block.Entities.OfType<MText>());
+            Assert.Equal(LineSpacingStyleType.AtLeast, text.LineSpacingStyle);
         }
 
         [Fact]
@@ -306,11 +377,100 @@ namespace Platform.Tests.Cad
 
             // The block's longest line is the dimension line: 40 mm along y = 110 from x = 120 to 160.
             DimensionAligned dimension = document.Entities.OfType<DimensionAligned>().Single(d => d.Text == "2000");
-            ACadSharp.Entities.Line line = dimension.Block.Entities.OfType<ACadSharp.Entities.Line>()
-                .OrderByDescending(l => Math.Abs(l.EndPoint.X - l.StartPoint.X)).First();
-            Assert.Equal(110, line.StartPoint.Y, 9);
-            Assert.Equal(110, line.EndPoint.Y, 9);
-            Assert.Equal(40, Math.Abs(line.EndPoint.X - line.StartPoint.X), 9);
+            List<CSMath.XY> line = dimension.Block.Entities.OfType<LwPolyline>().Select(l => l.Vertices.Select(v => v.Location).ToList())
+                .OrderByDescending(l => Math.Abs(l[1].X - l[0].X)).First();
+            Assert.Equal(110, line[0].Y, 9);
+            Assert.Equal(110, line[1].Y, 9);
+            Assert.Equal(40, Math.Abs(line[1].X - line[0].X), 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_text_placed_away_hides_its_leader(string format)
+        {
+            // The leader ends at the text's foot, so it runs up through the text: drawn first, as SheetPdf draws it, it lies under
+            // the text's background mask. Drawn last, a "75" reads as "7|5" (#1834's review).
+            var dimension = new Dimension(default(EntityRef), new Point2(-2, 2), new Point2(-2, 1.8), -0.5, "75", 3.5, SizeUnit.Paper, new Point2(-2.5, 1), Dimensions);
+            List<Entity> block = RoundTrip(format, With(1, dimension)).Entities.OfType<DimensionAligned>().Single(d => d.Text == "75").Block.Entities.ToList();
+            Assert.Equal(6, block.OfType<LwPolyline>().Count());          // two extension lines, the line, two ticks and the leader
+            Assert.IsType<MText>(block.Last());
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_straight_dimensions_block_is_the_drawing_cores_picture(string format)
+        {
+            // A level one, 40 mm on paper at y = 210, and a vertical one, 80 mm at x = 90, whose text reads from below (#1780).
+            var level = new Dimension(default(EntityRef), new Point2(-1, 2), new Point2(1, 2), 0.5, "A = 2,000", 3.5, SizeUnit.Paper, null, Dimensions);
+            var upright = new Dimension(default(EntityRef), new Point2(-2, -2), new Point2(-2, 2), 0.5, "B = 4,000", 3.5, SizeUnit.Paper, null, Dimensions);
+            CadDocument read = RoundTrip(format, With(1, level, upright));
+
+            foreach (var (text, a, b, turn) in new[]
+            {
+                ("A = 2,000", new Point2(120, 210), new Point2(160, 210), 0.0),
+                ("B = 4,000", new Point2(90, 120), new Point2(90, 200), Math.PI / 2),
+            })
+            {
+                BlockRecord block = read.Entities.OfType<DimensionAligned>().Single(d => d.Text == text).Block;
+                List<(Point2 Start, Point2 End)> lines = block.Entities.OfType<LwPolyline>().Select(l => l.Vertices.Select(v => v.Location).ToList())
+                    .Select(v => (new Point2(v[0].X, v[0].Y), new Point2(v[1].X, v[1].Y))).ToList();
+
+                // Two extension lines, the dimension line, a tick at each end, the text, and nothing else.
+                Assert.Equal(5, lines.Count);
+                Assert.Equal(6, block.Entities.Count);
+                // Drawn first, so that the background mask of the text lies under the dimension's own line.
+                Assert.IsType<MText>(block.Entities.First());
+                foreach (Point2 end in new[] { a, b })
+                {
+                    // A tick: 45° through the line's end, TickDip along and across, on both sides of it.
+                    (Point2 Start, Point2 End) tick = Assert.Single(lines, l => Math.Abs((l.Start.X + l.End.X) / 2 - end.X) < 1e-6
+                                                                             && Math.Abs((l.Start.Y + l.End.Y) / 2 - end.Y) < 1e-6);
+                    Assert.True(Math.Abs(tick.End.X - tick.Start.X) > 0.5, text + ": the tick has no width.");
+                    Assert.Equal(Math.Abs(tick.End.X - tick.Start.X), Math.Abs(tick.End.Y - tick.Start.Y), 6);
+                }
+
+                // The text lies along the line, its box 2 DIP off it and its letters the font's descent more, over the level one and left of the upright one.
+                MText label = Assert.Single(block.Entities.OfType<MText>());
+                double off = 2 * 25.4 / 96 + 3.5 * 514 / 1434;
+                Assert.Equal(text, label.Value);
+                Assert.Equal(AttachmentPointType.BottomCenter, label.AttachmentPoint);
+                Assert.Equal((a.X + b.X) / 2 - off * Math.Sin(turn), label.InsertPoint.X, 6);
+                Assert.Equal((a.Y + b.Y) / 2 + off * Math.Cos(turn), label.InsertPoint.Y, 6);
+                Assert.Equal(Math.Cos(turn), label.AlignmentPoint.X, 6);
+                Assert.Equal(Math.Sin(turn), label.AlignmentPoint.Y, 6);
+                Assert.All(block.Entities, e => Assert.True(e.Color.IsByBlock, e.GetType().Name + " is not ByBlock."));
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_dashed_polyline_carries_its_dashes_round_its_corners(string format)
+        {
+            var points = new[] { new Point2(-1, 0), new Point2(0, 0.1), new Point2(1, 0) };
+            Polyline Line(LineKind kind, bool closed) => new Polyline(default(EntityRef), points, closed, new StrokeStyle(Bars, kind, 1, SizeUnit.Device));
+            CadDocument read = RoundTrip(format, With(1, Line(LineKind.Dashed, false), Line(LineKind.Dashed, true), Line(LineKind.Solid, false)));
+
+            List<LwPolyline> lines = On(read, Bars, "only").OfType<LwPolyline>().ToList();
+            Assert.Equal(new[] { true, true, false }, lines.Select(l => l.Flags.HasFlag(LwPolylineFlags.Plinegen)));
+            Assert.Equal(new[] { false, true, false }, lines.Select(l => l.IsClosed));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void A_text_or_line_takes_its_roles_colour_in_print(string format)
+        {
+            var at = new Point2(0, 0);
+            CadDocument read = RoundTrip(format, With(1,
+                new Label(default(EntityRef), at, "OWNER", 1.7, SizeUnit.Paper, LabelAlignment.TopLeft, 0, SheetRoles.BlockLabel),
+                new Label(default(EntityRef), at, "Client", 2.6, SizeUnit.Paper, LabelAlignment.TopLeft, 0, SheetRoles.Text),
+                new Polyline(default(EntityRef), new[] { at, new Point2(1, 0) }, false, new StrokeStyle(SheetRoles.BlockLabel, LineKind.Solid, 1, SizeUnit.Device))));
+
+            // The PDF's gray (#1796); black stays the layer's colour 7, which a CAD program draws white on a dark screen.
+            ACadSharp.Color gray = read.Entities.OfType<MText>().Single(t => t.Value == "OWNER").Color;
+            Assert.Equal((0x77, 0x77, 0x77), ((int)gray.R, (int)gray.G, (int)gray.B));
+            Assert.True(read.Entities.OfType<MText>().Single(t => t.Value == "Client").Color.IsByLayer);
+            ACadSharp.Color line = read.Entities.OfType<LwPolyline>().Single().Color;
+            Assert.Equal((0x77, 0x77, 0x77), ((int)line.R, (int)line.G, (int)line.B));
         }
 
         [Theory]
@@ -352,13 +512,14 @@ namespace Platform.Tests.Cad
             Assert.Equal(start + 2 * Math.PI, dimension.StartAngle, 9);
             Assert.Equal(end, dimension.EndAngle, 9);
 
-            // The text stands outside the dimension arc, 11.8 mm on paper from the centre: the middle of its box is
-            // Label.HaloDip, 2 DIP, off the arc and half its height further out, where the box hangs outward as the text
+            // The text stands outside the dimension arc, 11.8 mm on paper from the centre: its box is
+            // Label.HaloDip, 2 DIP, off the arc, and its letters' middle 776 of the capitals' 1434 units and half their height
+            // further out, where the box hangs outward as the text
             // reads from below.
             double reach = paper.PaperLength(lap.Radius + lap.Offset, SizeUnit.World);
             double distance = Math.Sqrt(Math.Pow(dimension.TextMiddlePoint.X - centre.X, 2) + Math.Pow(dimension.TextMiddlePoint.Y - centre.Y, 2));
             Assert.True(distance > reach, "The text's middle point is " + distance + " mm from the centre, not outside the dimension arc at " + reach + " mm.");
-            Assert.Equal(reach + 2 * 25.4 / 96 + 3.5 / 2, distance, 6);
+            Assert.Equal(reach + 2 * 25.4 / 96 + 3.5 * 776 / 1434 + 3.5 / 2, distance, 6);
             Assert.True(dimension.IsTextUserDefinedLocation);
 
             // The dimension arc runs through its definition point, its middle: 0.59 m out at 0 rad, (151.8, 160) on paper.
@@ -383,6 +544,7 @@ namespace Platform.Tests.Cad
             // The dimension arc's radius: 0.5 m and the 0.09 m offset, at 20 mm a metre.
             Assert.Equal(11.8, Assert.Single(block.Entities.OfType<ACadSharp.Entities.Arc>()).Radius, 9);
             Assert.Equal(Lap().Text, Assert.Single(block.Entities.OfType<MText>()).Value);
+            Assert.IsType<MText>(block.Entities.First());
             Assert.Equal(6, block.Entities.Count);
             // The block's entities print as the dimension does, whatever their scene layer's weight and colour: thin, ByBlock.
             Assert.All(block.Entities, e => Assert.Equal(LineWeightType.W25, e.LineWeight));
@@ -534,6 +696,11 @@ namespace Platform.Tests.Cad
             Assert.Equal(BoundaryPathFlags.External | BoundaryPathFlags.Polyline, hatch.Paths[0].Flags & (BoundaryPathFlags.External | BoundaryPathFlags.Polyline));
             Assert.Equal(BoundaryPathFlags.Polyline, hatch.Paths[1].Flags & (BoundaryPathFlags.External | BoundaryPathFlags.Polyline));
             Assert.Equal(HatchStyleType.Normal, hatch.Style);
+            Assert.Equal(65, hatch.Transparency.Value);
+
+            // Cut by the viewport's right edge, at 5 m, it is as see-through (#1799).
+            var cut = new Polygon(default(EntityRef), Square(4, -1, 6, 1), null, Bars, null, FillPattern.Solid);
+            Assert.Equal(65, RoundTrip(format, With(1, cut)).Entities.OfType<Hatch>().Single().Transparency.Value);
         }
 
         [Fact]
@@ -542,6 +709,39 @@ namespace Platform.Tests.Cad
             Assert.Equal(65, SheetCad.TransparencyPercent(Polygon.FillOpacity));
             Assert.Equal(0, SheetCad.TransparencyPercent(1));
             Assert.Equal(90, SheetCad.TransparencyPercent(0));
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void Roundoff_at_a_viewport_edge_keeps_anchored_annotations_but_not_those_outside(string format)
+        {
+            // The viewport runs from -5 to 5 m. Converting paper positions back to metres can miss an edge by one ulp (#1928).
+            const double edge = 5.000000000000001, outside = 5.0001;
+            Label Note(double x, string text) => new Label(default, new Point2(x, 0), text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+            Dimension Span(double x, string text) => new Dimension(default, new Point2(-x, 1), new Point2(x, 1), 0.5, text, 3.5, SizeUnit.Paper, null, Dimensions);
+            Marker Ring(double y) => new Marker(default, new Point2(0, y), MarkerKind.Ring, 2, SizeUnit.Paper, Bars);
+            Symbol North(double y) => new Symbol(default, SymbolKind.NorthArrow, new Point2(1, y), 40);
+            CadDocument read = RoundTrip(format, With(1, Note(-edge, "EDGE"), Note(-outside, "OUTSIDE"), Span(edge, "A"), Span(outside, "B"),
+                                                        Ring(edge), Ring(outside), North(-edge), North(-outside)));
+
+            Assert.Equal(new[] { "EDGE", "N" }, read.Entities.OfType<MText>().Select(t => t.Value).OrderBy(t => t, StringComparer.Ordinal));
+            Assert.Equal("A", Assert.Single(read.Entities.OfType<DimensionAligned>()).Text);
+            Assert.Equal(ModelPaper.MaxY, Assert.Single(read.Entities.OfType<Circle>()).Center.Y, 9);
+        }
+
+        [Theory]
+        [MemberData(nameof(Formats))]
+        public void An_anchor_half_a_millimetre_outside_stays_out_at_a_large_world_origin(string format)
+        {
+            // Here the next representable world Y is 1 mm away on paper. Growing a world bound can round it up by that much.
+            var paper = new PaperTransform(new Bounds(40, 0, 240, 201), 128, 65536, new Point2(0, 9e8));
+            var outside = new Point2(0, 9e8 + 101 * Math.Pow(2, -23));
+            Assert.Equal(201.5, paper.ToPaper(outside).Y);
+            Label Note(Point2 point, string text) => new Label(default, point, text, 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, Dimensions);
+            var notes = new Primitive[] { Note(paper.WorldCentre, "IN"), Note(outside, "OUT") };
+            var scene = new Scene(default, new[] { new Layer("notes", Dimensions, notes, 0) }, paper.VerticalExaggeration, "far");
+            var sheet = new Sheet(SheetSize.A3, new[] { new Viewport("far", scene, paper) });
+            Assert.Equal("IN", Assert.Single(RoundTrip(format, sheet).Entities.OfType<MText>()).Value);
         }
 
         [Theory]
@@ -671,8 +871,8 @@ namespace Platform.Tests.Cad
 
             MText n = document.Entities.OfType<MText>().Single();
             Assert.Equal("N", n.Value);
-            Assert.Equal(180 + s / 2, n.InsertPoint.Y, 9);
-            Assert.Equal(s * SymbolLayout.NorthEm * SheetCad.CapHeightPerEm, n.Height, 9);
+            Assert.Equal(180 + s / 2 + s * SymbolLayout.NorthEm * 514 / 2048, n.InsertPoint.Y, 9);
+            Assert.Equal(s * SymbolLayout.NorthEm * Label.CapHeightPerEm, n.Height, 9);
         }
 
         [Fact]
@@ -692,8 +892,8 @@ namespace Platform.Tests.Cad
             Assert.Equal(SymbolLayout.ScaleBarText(s / 20), text.Value);
             Assert.Equal("0.529 m", text.Value);
             Assert.Equal(160 + s / 2, text.InsertPoint.X, 9);
-            Assert.Equal(180 + s * SymbolLayout.ScaleBarTextLift, text.InsertPoint.Y, 9);
-            Assert.Equal(s * SymbolLayout.ScaleBarEm * SheetCad.CapHeightPerEm, text.Height, 9);
+            Assert.Equal(180 + s * SymbolLayout.ScaleBarTextLift + s * SymbolLayout.ScaleBarEm * 514 / 2048, text.InsertPoint.Y, 9);
+            Assert.Equal(s * SymbolLayout.ScaleBarEm * Label.CapHeightPerEm, text.Height, 9);
         }
 
         [Fact]

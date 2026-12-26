@@ -151,8 +151,27 @@ namespace mbiXaddin.Core.Modules
         /// </summary>
         public const string WindowCoreAssembly = "mbi.window.core";
 
+        /// <summary>
+        /// The project core, the tables and their checks with no window (#1956, task 1). The platform references it, so it
+        /// ships and loads with the platform, as the window core does.
+        /// </summary>
+        public const string ProjectCoreAssembly = "mbi.project.core";
+
+        /// <summary>
+        /// The drawings' own code, with nothing that paints them (#1956, task 11). The platform references it, so it ships and
+        /// loads with the platform, as the window core does.
+        /// </summary>
+        public const string DrawingCoreAssembly = "mbi.drawing.core";
+
+        /// <summary>
+        /// What a product gives a window, as data (#1956). The platform references it, so it ships and loads with the platform,
+        /// as the window core does.
+        /// </summary>
+        public const string WindowPagesAssembly = "mbi.window.pages";
+
         /// <summary>The platform's assemblies, the platform's first: every one ships with the add-in (G12).</summary>
-        public static readonly IReadOnlyList<string> PlatformAssemblies = Array.AsReadOnly(new[] { PlatformAssembly, WindowCoreAssembly });
+        public static readonly IReadOnlyList<string> PlatformAssemblies =
+            Array.AsReadOnly(new[] { PlatformAssembly, WindowCoreAssembly, ProjectCoreAssembly, DrawingCoreAssembly, WindowPagesAssembly });
 
         /// <summary>
         /// The Module tab's name in the ribbon designer (design 2.5.1). The tab holds every module's group, and the

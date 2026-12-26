@@ -6,9 +6,13 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using ACadSharp.IO;
+using RebarX.UI.Tests.Drawing;
 using mbi.cad;
+using mbi.platform.designsystem;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.rebarx.core;
@@ -17,8 +21,8 @@ using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 
 // Cases schema <out.json>              RebarX's input tables, for make.py to write a workbook from
-// Cases run <tables.json> <out folder> a workbook's tables (as run.py reads them) through RebarX: facts.json, and each
-//                                      pile type's sheets as PDF, DWG and DXF
+// Cases run <tables.json> <out folder> a workbook's tables (as run.py reads them) through RebarX: facts.json, print.json (the
+//                                      colours a sheet prints in), and each pile type's sheets as PDF, SVG, DWG and DXF
 //
 // The run takes the product's own path: TableReading.Read, PileInput.Read, PileSchedule.Build, RebarXFindings.Of,
 // BbsSchedule.Of, then what the Drawing tab's Export calls (RebarXDrawingTab.SheetOf, SectionsSheetOf and Run). Two steps
@@ -37,7 +41,20 @@ internal static class Program
     {
         if (args.Length == 2 && args[0] == "schema") { Write(args[1], RebarXTables.All.Select(Schema).ToList()); return 0; }
         if (args.Length == 3 && args[0] == "run") { Run(args[1], args[2]); return 0; }
-        Console.Error.WriteLine("Cases schema <out.json> | Cases run <tables.json> <out folder>");
+        if (args.Length == 3 && args[0] == "check-cad")
+        {
+            Run(args[1], args[2]);
+            // Read back the three actual files, outside the handler for sheets that could not be drawn.
+            foreach (string pdf in Directory.GetFiles(args[2], "*.pdf"))
+            {
+                Write(Path.ChangeExtension(pdf, "text.json"), O(
+                    "pdf", CadSheetText.FromPdf(File.ReadAllBytes(pdf)),
+                    "dwg", CadSheetText.FromCad(DwgReader.Read(Path.ChangeExtension(pdf, "dwg"), null)),
+                    "dxf", CadSheetText.FromCad(DxfReader.Read(Path.ChangeExtension(pdf, "dxf"), null))));
+            }
+            return 0;
+        }
+        Console.Error.WriteLine("Cases schema <out.json> | Cases run|check-cad <tables.json> <out folder>");
         return 2;
     }
 
@@ -75,10 +92,11 @@ internal static class Program
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
         var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir)).ToList();
+        Write(Path.Combine(outDir, "print.json"), PackVariables.Print());
         Write(Path.Combine(outDir, "facts.json"), O(
             "findings", RebarXFindings.Of(workbook, CancellationToken.None).Findings
                                       .Select(f => O("rule", f.RuleId, "severity", f.Severity.ToString(), "title", f.Title, "detail", f.Detail)).ToList(),
-            "complete", schedule.IsComplete && !bbs.HasError,
+            "complete", !bbs.IsPartial,
             "bbs", O("headers", bbs.Table.Columns.Select(c => c.Header).ToList(), "rows", bbs.Table.Rows.Select(r => r.Select(Plain).ToList()).ToList()),
             "preferences", O("spiral_end_turns", input.Project.Preferences.SpiralEndTurns.ToString(),
                              "lap_spiral", Finite(input.Project.Preferences.LapSpiral), "bottom_cover", Finite(input.Project.Preferences.BottomCover)),
@@ -97,9 +115,10 @@ internal static class Program
             string name = type.Mark + " - Sheet " + number;
             try
             {
-                notes = notes ?? SheetNotes.Lines(type, p, input.ProjectNotes);
+                notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes);
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
+                File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dwg"))) SheetCad.WriteDwg(s, sheet);
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dxf"))) SheetCad.WriteDxf(s, sheet);
                 sheets.Add(O("name", name, "refused", null));

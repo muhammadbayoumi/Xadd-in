@@ -10,6 +10,7 @@ using ACadSharp.IO;
 using ACadSharp.Objects;
 using ACadSharp.Tables;
 using ACadSharp.Types.Units;
+using ACadSharp.XData;
 using CSMath;
 using mbi.platform.drawing;
 using Arc = mbi.platform.drawing.Arc;
@@ -20,6 +21,7 @@ using Dimension = mbi.platform.drawing.Dimension;
 using Viewport = mbi.platform.drawing.Viewport;
 using MeasurementUnits = ACadSharp.Header.MeasurementUnits;
 using CadArc = ACadSharp.Entities.Arc;
+using CadDimension = ACadSharp.Entities.Dimension;
 using CadLine = ACadSharp.Entities.Line;
 using Polyline = mbi.platform.drawing.Polyline;
 
@@ -47,6 +49,8 @@ namespace mbi.cad
     /// <see cref="Polygon"/>'s fill is a native HATCH from its <see cref="FillPattern"/>.</item>
     /// <item>An <see cref="ArcDimension"/> is a native ARC_DIMENSION, its block filled from its own parts, where the viewport
     /// draws it round and holds it whole; elsewhere its parts are written as plain entities, cut as the others are (#1371).</item>
+    /// <item>Each layout's page setup has "Plot transparency" on, so a plot shows the bars through the concrete as the PDF
+    /// does (#1779).</item>
     /// <item>An optional coordinate-system name (#1206) is kept in the XRECORD <see cref="CoordinateSystemKey"/> of the
     /// drawing's named-object dictionary, the place DWG and DXF both give an application's own data.</item>
     /// </list>
@@ -64,15 +68,6 @@ namespace mbi.cad
         /// <summary>The text style's font file: Segoe UI, the font the screen and the PDF draw with.</summary>
         public const string FontFile = "segoeui.ttf";
 
-        /// <summary>
-        /// A CAD text height per em: Segoe UI's capital height, 1434 of its 2048 units (the OS/2 table's sCapHeight in
-        /// Windows 11's segoeui.ttf). A CAD text height is the height of the capitals. A label's and a dimension's size is
-        /// already that height: 3.5 mm text is 3.5 mm capitals, as ISO 3098-1 measures text (owner, #1200 2026-12-21), so
-        /// they are written as they are. Only a symbol's caption, whose size is an em share of the symbol
-        /// (<see cref="SymbolLayout"/>), goes through this ratio, to keep the proportions the screen draws.
-        /// </summary>
-        public const double CapHeightPerEm = 1434.0 / 2048;
-
         /// <summary>The key, in the drawing's named-object dictionary, of the XRECORD that holds the coordinate-system name (#1206).</summary>
         public const string CoordinateSystemKey = "MBI_COORDINATE_SYSTEM";
 
@@ -88,6 +83,10 @@ namespace mbi.cad
         /// hundredth of a millimetre, far under any pen.
         /// </summary>
         public const double ChordToleranceMm = Flattening.SmallestTolerance;
+
+        // The application name AutoCAD keeps a page setup's "Plot transparency" under, as extended data on the layout: 1 is on.
+        // Without it a CAD program plots the concrete, a hatch 65 % transparent, solid black over the bars (#1779).
+        private const string PlotTransparencyKey = "PLOTTRANSPARENCY";
 
         // A device-independent pixel on paper: 1/96 inch.
         private const double MmPerDip = PaperTransform.MillimetresPerInch / 96;
@@ -181,6 +180,17 @@ namespace mbi.cad
                 this.coordinateSystem = string.IsNullOrWhiteSpace(coordinateSystem) ? null : coordinateSystem;
                 textStyle = new TextStyle(TextStyleName) { Filename = FontFile };
                 document.TextStyles.Add(textStyle);
+
+                // ACadSharp emits a default table style even on sheets without native tables.
+                // Supply the defaults AutoCAD AUDIT otherwise restores in all three row types.
+                var table = document.TableStyles.Single();
+                foreach (var cell in new[] { table.TitleCellStyle, table.HeaderCellStyle, table.DataCellStyle })
+                {
+                    cell.TextStyle = document.TextStyles[TextStyle.DefaultName];
+                    cell.TextHeight = 0.18;
+                    cell.CellAlignment = TableStyle.CellAlignmentType.MiddleCenter; // DXF
+                    cell.Alignment = (int)cell.CellAlignment;                       // DWG
+                }
             }
 
             public CadDocument Draw(Sheet sheet)
@@ -188,6 +198,8 @@ namespace mbi.cad
                 document.Header.InsUnits = UnitsType.Millimeters;
                 document.Header.MeasurementUnits = MeasurementUnits.Metric;
                 document.Header.CurrentTextStyleName = TextStyleName;
+                foreach (Layout layout in document.Layouts)
+                    layout.ExtendedData.Add(PlotTransparencyKey, new ExtendedData(new ExtendedDataRecord[] { new ExtendedDataInteger32(1) }));
                 if (coordinateSystem != null)
                 {
                     var record = new XRecord(CoordinateSystemKey);
@@ -199,10 +211,14 @@ namespace mbi.cad
                 {
                     PaperTransform paper = viewport.Transform;
                     Bounds window = paper.VisibleWorld(0);
+                    // Test anchors in paper mm. Near a distant world origin, rounding a grown world bound
+                    // can move it a whole millimetre on paper (#1928). Keep the exact window for geometry.
+                    const double anchorToleranceMm = 1e-7;
+                    Bounds anchors = paper.Paper.Inflate(anchorToleranceMm, anchorToleranceMm);
                     foreach (SceneLayer layer in viewport.Scene.Layers)
                     {
                         Layer cad = LayerOf(layer);
-                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window);
+                        foreach (Primitive primitive in layer.Primitives) Shape(primitive, cad, paper, window, anchors);
                     }
                 }
 
@@ -222,8 +238,10 @@ namespace mbi.cad
                 return cad;
             }
 
-            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window)
+            private void Shape(Primitive primitive, Layer layer, PaperTransform paper, Bounds window, Bounds anchors)
             {
+                bool OnPaper(Point2 anchor) => anchors.Contains(paper.ToPaper(anchor));
+
                 switch (primitive)
                 {
                     case Polyline line:
@@ -236,22 +254,22 @@ namespace mbi.cad
                         Area(area, layer, paper, window);
                         return;
                     case Label label:
-                        if (window.Contains(label.Anchor)) Text(label, layer, paper);
+                        if (OnPaper(label.Anchor)) Text(label, layer, paper);
                         return;
                     case Dimension dimension:
-                        if (window.Contains(dimension.From) && window.Contains(dimension.To)) Measure(dimension, layer, paper);
+                        if (OnPaper(dimension.From) && OnPaper(dimension.To)) Measure(dimension, layer, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (paper.VerticalExaggeration == 1 && window.Contains(arcDimension.Bounds))
                             ArcMeasure(arcDimension, layer, paper);
                         else
-                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window);
+                            foreach (Primitive part in arcDimension.Parts(paper.View)) Shape(part, layer, paper, window, anchors);
                         return;
                     case Marker marker:
-                        if (window.Contains(marker.Point)) Mark(marker, layer, paper);
+                        if (OnPaper(marker.Point)) Mark(marker, layer, paper);
                         return;
                     case Symbol symbol:
-                        if (window.Contains(symbol.Anchor)) Sign(symbol, layer, paper);
+                        if (OnPaper(symbol.Anchor)) Sign(symbol, layer, paper);
                         return;
                     default:
                         throw new InvalidOperationException("The CAD writer has no drawing for " + primitive.GetType().Name + ".");
@@ -269,7 +287,7 @@ namespace mbi.cad
                     List<Point2> distinct = vertices.Where((p, i) => i == 0 || p != piece[i - 1]).ToList();
                     if (distinct.Count < 2) continue;
                     var polyline = new LwPolyline(distinct.Select(p => new LwPolyline.Vertex(XY(paper.ToPaper(p))))) { IsClosed = whole };
-                    Add(polyline, layer, Nearest(PrintPalette.PrintedMm(stroke, paper)), stroke.Kind);
+                    Stroked(polyline, layer, stroke, paper);
                 }
             }
 
@@ -281,15 +299,14 @@ namespace mbi.cad
                 {
                     XYZ centre = XYZ(paper.ToPaper(arc.Centre));
                     double radius = paper.PaperLength(arc.Radius, SizeUnit.World);
-                    LineWeightType weight = Nearest(PrintPalette.PrintedMm(arc.Stroke, paper));
                     if (full)
                     {
-                        Add(new Circle(centre, radius), layer, weight, arc.Stroke.Kind);
+                        Stroked(new Circle(centre, radius), layer, arc.Stroke, paper);
                     }
                     else
                     {
                         (double start, double end) = Counterclockwise(arc.StartAngle, arc.SweepAngle);
-                        Add(new CadArc(centre, radius, Turn(start), Turn(end)), layer, weight, arc.Stroke.Kind);
+                        Stroked(new CadArc(centre, radius, Turn(start), Turn(end)), layer, arc.Stroke, paper);
                     }
 
                     return;
@@ -300,6 +317,16 @@ namespace mbi.cad
                 // repeats, whole or cut.
                 if (full && chords.Count > 3) chords = chords.Take(chords.Count - 1).ToList();
                 Lines(chords, full, arc.Stroke, layer, paper, window);
+            }
+
+            // A stroke's line: its printed width, its role's colour in print and its line type. A dashed polyline carries its
+            // dashes on round its corners (DXF code 70, 128), as the PDF does: without the flag a CAD program starts them
+            // again at every vertex, and a curve drawn as short pieces comes out in uneven dashes (#1781).
+            private void Stroked(Entity entity, Layer layer, StrokeStyle stroke, PaperTransform paper)
+            {
+                entity.Color = ColourOf(stroke.Role);
+                if (stroke.Kind != LineKind.Solid && entity is LwPolyline polyline) polyline.Flags |= LwPolylineFlags.Plinegen;
+                Add(entity, layer, Nearest(PrintPalette.PrintedMm(stroke, paper)), stroke.Kind);
             }
 
             // An area: its fill as a HATCH of its loops cut to the viewport, then each loop's stroke.
@@ -366,16 +393,24 @@ namespace mbi.cad
                 Add(hatch, layer, null, LineKind.Solid);
             }
 
+            // ACadSharp's default (None) makes AutoCAD repair DWG text on AUDIT, including text inside dimension blocks.
+            private const LineSpacingStyleType TextSpacingStyle = LineSpacingStyleType.AtLeast;
+
             // A label: an MTEXT whose attachment point is the label's alignment, over a background mask for a halo.
             private void Text(Label label, Layer layer, PaperTransform paper) => Add(TextOf(label, paper), layer, label.Role, LineKind.Solid);
 
             private MText TextOf(Label label, PaperTransform paper)
             {
                 double height = paper.PaperLength(label.Size, label.Unit), angle = paper.ToPaperAngle(label.Angle);
+                // The offset can be under 0, which PaperLength refuses: it is taken by the length of one unit.
+                double unit = paper.PaperLength(1, label.Unit), across = label.OffsetAcross * unit;
+                Point2 at = paper.ToPaper(label.Anchor), beside = new Point2(at.X + across * Math.Cos(angle), at.Y + across * Math.Sin(angle));
                 var text = new MText
                 {
-                    InsertPoint = XYZ(paper.ToPaper(label.Anchor)),
+                    InsertPoint = XYZ(Up(beside, LettersUp(label.Alignment) * height / Label.CapHeightPerEm + label.OffsetUp * unit, angle)),
                     Height = height,
+                    LineSpacingStyle = TextSpacingStyle,
+                    LineSpacing = LineSpacing,
                     // MTEXT keeps its direction as the x axis's direction vector (DXF code 11).
                     AlignmentPoint = new XYZ(Math.Cos(angle), Math.Sin(angle), 0),
                     AttachmentPoint = Attachment(label.Alignment),
@@ -392,10 +427,38 @@ namespace mbi.cad
                 return text;
             }
 
+            // How far up an MTEXT stands from its label's anchor, in ems, so that its letters print where the PDF's do (#1780).
+            // The label's alignment places the font's box; an MTEXT's places its letters, from the last line's baseline to the
+            // first line's capitals.
+            private static double LettersUp(LabelAlignment alignment)
+            {
+                const double top = Label.CapHeightPerEm - Label.AscentPerEm, bottom = Label.DescentPerEm;
+                switch (alignment)
+                {
+                    case LabelAlignment.TopLeft:
+                    case LabelAlignment.TopCentre:
+                    case LabelAlignment.TopRight:
+                        return top;
+                    case LabelAlignment.BottomLeft:
+                    case LabelAlignment.BottomCentre:
+                    case LabelAlignment.BottomRight:
+                        return bottom;
+                    default:
+                        return (top + bottom) / 2;
+                }
+            }
+
+            // An MTEXT's lines stand 5/3 of its height apart at a spacing of 1 (the DXF reference, code 44): this many times
+            // that is the font's own line, as the PDF's and the screen's.
+            private const double LineSpacing = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * 3 / 5;
+
+            // A place on paper moved up as a text at an angle reads.
+            private static Point2 Up(Point2 place, double by, double angle)
+                => new Point2(place.X - by * Math.Sin(angle), place.Y + by * Math.Cos(angle));
+
             // An arc dimension (#1328 part a3, #1371): a native ARC_DIMENSION of the measured arc on paper, its arc through
-            // the dimension arc's middle, the module's text and #1335's style, its text where the screen stands it. ACadSharp
-            // does not draw an arc dimension's block (its UpdateBlock only makes the empty anonymous *D block), so the block
-            // is filled from the drawing core's own parts (DimensionLayout.ArcParts), taken to paper in their order.
+            // the dimension arc's middle, the module's text and #1335's style, its text where the screen stands it, and
+            // its picture the drawing core's own (Picture).
             private void ArcMeasure(ArcDimension arcDimension, Layer layer, PaperTransform paper)
             {
                 (double start, double end) = Counterclockwise(arcDimension.StartAngle, arcDimension.SweepAngle);
@@ -422,12 +485,24 @@ namespace mbi.cad
                 {
                     // The text's box stands on its anchor (bottom centre) or hangs from it (top centre), as ArcParts puts it.
                     cad.IsTextUserDefinedLocation = true;
-                    cad.TextMiddlePoint = XYZ(BoxMiddle(text, text.Alignment != LabelAlignment.TopCentre, paper));
+                    cad.TextMiddlePoint = XYZ(LettersMiddle(text, text.Alignment != LabelAlignment.TopCentre, paper));
                 }
 
                 Add(cad, layer, null, LineKind.Solid);
+                Picture(cad, parts, layer, paper);
+            }
+
+            // A dimension's picture: its anonymous *D block, which a CAD program shows until it works the dimension out again
+            // from its style, filled with the drawing core's own parts, taken to paper. ACadSharp's own picture
+            // of a straight dimension has no ticks and lays its text level, over the line (#1780), and it draws none for an arc
+            // dimension; so that a file looks as the PDF does, neither is kept. The text goes in first: its background mask is a
+            // box, not the letters' outline as the PDF's halo, and would hide the dimension's own line beside it.
+            private void Picture(CadDimension cad, IReadOnlyList<Primitive> parts, Layer layer, PaperTransform paper, bool placed = false)
+            {
                 cad.UpdateBlock();
-                foreach (Primitive part in parts)
+                cad.Block.Entities.Clear();
+                // A text placed away keeps the parts' order, as in SheetPdf: its leader runs up through it, under its mask.
+                foreach (Primitive part in parts.OrderBy(p => p is Label && !placed ? 0 : 1))
                 {
                     Entity entity;
                     switch (part)
@@ -444,7 +519,7 @@ namespace mbi.cad
                             entity = TextOf(label, paper);
                             break;
                         default:
-                            throw new InvalidOperationException("The CAD writer has no drawing for an arc dimension's " + part.GetType().Name + ".");
+                            throw new InvalidOperationException("The CAD writer has no drawing for a dimension's " + part.GetType().Name + ".");
                     }
 
                     // Each part prints as the dimension does: thin, in the colour of the block's insert.
@@ -457,9 +532,9 @@ namespace mbi.cad
 
             // A dimension: a native aligned DIMENSION between From and To on paper, its line through the paper point of the
             // scene's offset line, and the module's text where the screen stands it. Under an exaggeration that line stays
-            // parallel to From → To. ACadSharp builds a dimension's *D block with the line on the left of its first point →
-            // second point only, so a line on the right is written with the two points the other way round: the text is the
-            // module's, and the distance is the same either way.
+            // parallel to From → To. A line on the right of its first point → second point is written with the two points the
+            // other way round, so it is always on their left: the text is the module's, and the distance is the same either
+            // way. Its picture is the drawing core's own (Picture).
             private void Measure(Dimension dimension, Layer layer, PaperTransform paper)
             {
                 Point2 from = paper.ToPaper(dimension.From), to = paper.ToPaper(dimension.To);
@@ -486,50 +561,30 @@ namespace mbi.cad
                     Style = DimensionStyleOf(height, dimension.TextSide),
                 };
                 Add(cad, layer, null, LineKind.Solid);
-                // Its anonymous *D block: the geometry a CAD program shows until it recomputes the dimension itself.
-                cad.UpdateBlock();
-                if (dimension.TextAt.HasValue)
-                {
-                    cad.IsTextUserDefinedLocation = true;
-                    cad.TextMiddlePoint = XYZ(paper.ToPaper(dimension.TextAt.Value));
-                    cad.UpdateBlock();
-                }
-                else
-                {
-                    // ACadSharp's block stands the text a gap off the line toward the definition point, and reads neither the
-                    // style's side nor the two points written the other way round: its text lies under a line the screen puts
-                    // it over, over a line the screen puts it under, and the line runs through it. So the text's place is made
-                    // the dimension's own, and the block is built again from it.
-                    Point2? middle = TextMiddle(dimension, paper);
-                    if (middle.HasValue)
-                    {
-                        cad.IsTextUserDefinedLocation = true;
-                        cad.TextMiddlePoint = XYZ(middle.Value);
-                        cad.UpdateBlock();
-                    }
-                }
-            }
-
-            // The middle of a dimension's text box on paper, where its text stands beside its line (#1328 part a1): the anchor
-            // DimensionLayout gives the text, Label.HaloDip off the line's middle on the text's side, moved half the text's
-            // height up as the text reads for text above the line and down for text below it. Null when the view lays out no
-            // parts, a dimension too small for its paper view to draw: the text then has no place of its own.
-            private static Point2? TextMiddle(Dimension dimension, PaperTransform paper)
-            {
                 IReadOnlyList<Primitive> parts = dimension.Parts(paper.View);
-                if (parts.Count == 0) return null;
-                return BoxMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper);
+                // Too small for its paper view to draw: no parts, and no place for its text. The picture is ACadSharp's.
+                if (parts.Count == 0)
+                {
+                    cad.UpdateBlock();
+                    foreach (MText text in cad.Block.Entities.OfType<MText>()) text.LineSpacingStyle = TextSpacingStyle;
+                    return;
+                }
+
+                // The text's place is made the dimension's own, so that it keeps it when a CAD program works the dimension out
+                // again: CAD reads the side from the two points' order, which may be the other way round here.
+                cad.IsTextUserDefinedLocation = true;
+                cad.TextMiddlePoint = XYZ(dimension.TextAt.HasValue
+                    ? paper.ToPaper(dimension.TextAt.Value)
+                    : LettersMiddle((Label)parts[parts.Count - 1], dimension.TextSide != DimensionTextSide.Below, paper));
+                Picture(cad, parts, layer, paper, dimension.TextAt.HasValue);
             }
 
-            // The middle of a text's box on paper, from an anchor on the box's bottom edge (`up`) or its top edge: the
-            // anchor moved half the text's height up as the text reads, or down.
-            private static Point2 BoxMiddle(Label text, bool up, PaperTransform paper)
+            // The middle of a text's letters on paper, from an anchor on its box's bottom edge (`up`) or its top edge.
+            private static Point2 LettersMiddle(Label text, bool up, PaperTransform paper)
             {
-                double half = paper.PaperLength(text.Size, text.Unit) / 2;
-                if (!up) half = -half;
-                double angle = paper.ToPaperAngle(text.Angle);
-                Point2 anchor = paper.ToPaper(text.Anchor);
-                return new Point2(anchor.X - half * Math.Sin(angle), anchor.Y + half * Math.Cos(angle));
+                double height = paper.PaperLength(text.Size, text.Unit);
+                double letters = LettersUp(up ? LabelAlignment.BottomCentre : LabelAlignment.TopCentre) * height / Label.CapHeightPerEm;
+                return Up(paper.ToPaper(text.Anchor), letters + (up ? height : -height) / 2, paper.ToPaperAngle(text.Angle));
             }
 
             // An arc's two ends as a CAD arc takes them, counter-clockwise from the smaller: a negative sweep starts
@@ -596,8 +651,9 @@ namespace mbi.cad
             {
                 Add(new MText
                 {
-                    InsertPoint = new XYZ(x, y, 0),
-                    Height = em * CapHeightPerEm,
+                    InsertPoint = new XYZ(x, y + LettersUp(LabelAlignment.BottomCentre) * em, 0),
+                    Height = em * Label.CapHeightPerEm,
+                    LineSpacingStyle = TextSpacingStyle,
                     AttachmentPoint = AttachmentPointType.BottomCenter,
                     Value = MTextValue(value),
                     Style = textStyle,
@@ -605,9 +661,13 @@ namespace mbi.cad
             }
 
             // Puts an entity on its layer, in the line type of `kind`, at `role`'s weight where that is not the layer's.
+            // A role with a colour of its own in print, as a sheet block's gray captions, takes it here too (#1796).
             // A null role is a hatch's, a dimension's or a leader's line, which prints thin.
             private void Add(Entity entity, Layer layer, string role, LineKind kind)
-                => Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role), kind);
+            {
+                if (role != null) entity.Color = ColourOf(role);
+                Add(entity, layer, role == null ? Nearest(PrintPalette.ThinMm) : LineWeight(role), kind);
+            }
 
             // Puts an entity on its layer, in the line type of `kind`, at `weight` where that is not the layer's: a stroke's
             // printed width (PrintPalette.PrintedMm) as the nearest standard lineweight.
@@ -641,9 +701,8 @@ namespace mbi.cad
             // "-BELOW" for text that stands below its line: the text above or below the line as it reads, ticks, not arrows,
             // and DimensionLayout's gap and overshoot, in the Segoe UI text style. CAD's above and below are in the text's
             // reading frame, as DimensionTextSide's are, so the style keeps the side when a CAD program recomputes a dimension
-            // whose two points are written the other way round. The block ACadSharp stores does not read the style's side:
-            // Measure sets the text's place itself (TextMiddlePoint), so the stored block keeps that side too, until the
-            // dimension is recomputed.
+            // whose two points are written the other way round. The stored picture is the drawing core's own parts
+            // (Picture), so it keeps that side too.
             private DimensionStyle DimensionStyleOf(double height, DimensionTextSide side)
             {
                 double key = Math.Round(height, 3);

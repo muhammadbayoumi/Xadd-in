@@ -25,12 +25,12 @@ namespace mbi.rebarx.core
         /// rounds as the code says, and takes its shape codes and steel notation alone where it does not (#1556, the
         /// owner's answer issuecomment-7964322326);</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
-        /// <item>the cover to the spiral, the type's own or the project's;</item>
+        /// <item>the cover to the spiral, or to the main bars where the spiral is left out (#1839): the type's own or the project's;</item>
         /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
         /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
         /// <c>48d, MIN. 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
         /// <item>the stock length;</item>
-        /// <item>the spiral's end turns, when the type has a spiral;</item>
+        /// <item>the spiral's end turns, when the type has a spiral, and what joins the spirals of two cages (#1222);</item>
         /// <item>the rings inside the longitudinal bars, when it has rings;</item>
         /// <item>the rounding step.</item>
         /// </list>
@@ -44,9 +44,8 @@ namespace mbi.rebarx.core
         /// <paramref name="type"/>, <paramref name="preferences"/> or <paramref name="projectNotes"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="projectNotes"/> holds a null line, or an Error stopped a bar type of <paramref name="type"/>
-        /// (<see cref="PileTypeSchedule.Blocked"/>). Sheet 2 draws no such type, and its notes would mislead: a cover V-01
-        /// refused stops every bar type yet would print, and rings still cut lose their lap when the bars they sit in stop.
+        /// <paramref name="projectNotes"/> holds a null line, or <paramref name="type"/> has no drawings
+        /// (<see cref="PileTypeSchedule.DrawingStops"/>). A bar type a Warning left out has no line of its own (#1839).
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">A bar-shapes reference RebarX does not have.</exception>
         public static IReadOnlyList<string> Lines(PileTypeSchedule type, PilePreferences preferences, IReadOnlyList<string> projectNotes)
@@ -55,7 +54,7 @@ namespace mbi.rebarx.core
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             if (projectNotes == null) throw new ArgumentNullException(nameof(projectNotes));
             if (projectNotes.Any(line => line == null)) throw new ArgumentException("A project note is null.", nameof(projectNotes));
-            if (type.Blocked.Count > 0) throw new ArgumentException("The pile type has no notes: an Error stopped a bar type of it.", nameof(type));
+            if (type.DrawingStops) throw new ArgumentException("The pile type has no notes: its drawing stops.", nameof(type));
 
             string letter = BarShapes.SteelLetter(type.ShapeReference);
             var lines = new List<string>
@@ -66,24 +65,35 @@ namespace mbi.rebarx.core
             };
             lines.AddRange(Steel(letter, type.ShapeReference));
 
-            // A type no Error stopped has a known cover: an unknown one is refused by V-01 (PileTypeSchedule.Cover).
-            lines.Add("COVER TO THE SPIRAL: " + Number(type.Cover, "#,0.##") + " mm.");
+            // With no spiral the main bars are the outermost (#1839).
+            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "#,0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
             BarShapeReference reference = type.ShapeReference;
-            string[] first = new[] { Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference),
+            // A blank lap is longer in a bundle of three (#1580): it takes a line of its own after the first, or the first's
+            // place where every main bar stands in one.
+            double[] three = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) != 1)
+                                 .Select(z => z.Bar).Distinct().ToArray();
+            string bundles = three.Length == 0 || !Has(type, BarRole.Longitudinal) ? null
+                : "LONGITUDINAL IN BUNDLES OF THREE "
+                  + string.Join(", ", three.Select(bar => Lap(preferences, BarRole.Longitudinal, bar, reference, PilePreferences.BundleOfThreeLap)));
+            double[] other = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) == 1)
+                                 .Select(z => z.Bar).ToArray();
+            string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, three.Length == 0 ? null : other);
+            string[] first = new[] { single ?? bundles,
                                      Laps(type, preferences, BarRole.Spiral, "SPIRAL", reference) }.Where(p => p != null).ToArray();
             string rings = Laps(type, preferences, BarRole.Ring, "RINGS", reference);
             if (first.Length > 0)
             {
-                lines.Add("LAPS: " + string.Join(", ", first) + (rings == null ? "." : ","));
-                if (rings != null) lines.Add(" " + rings + ".");
+                string[] after = new[] { single == null ? null : bundles, rings }.Where(p => p != null).ToArray();
+                lines.Add("LAPS: " + string.Join(", ", first) + (after.Length == 0 ? "." : ","));
+                for (int i = 0; i < after.Length; i++) lines.Add(" " + after[i] + (i == after.Length - 1 ? "." : ","));
             }
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
 
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
-            if (Has(type, BarRole.Spiral)) lines.Add(EndTurns(preferences.SpiralExtraTurns));
+            if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, type.Cages.Count > 1));
             if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
@@ -97,11 +107,13 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// One bar type's part of the laps note: its name, then the lap of each of its sizes in the schedule, once each in
-        /// mark order; null when the schedule has no bar of it.
+        /// mark order, only those among <paramref name="among"/> where it is given; null when the schedule has no such bar.
         /// </summary>
-        private static string Laps(PileTypeSchedule type, PilePreferences preferences, BarRole role, string name, BarShapeReference reference)
+        private static string Laps(PileTypeSchedule type, PilePreferences preferences, BarRole role, string name, BarShapeReference reference,
+                                   double[] among = null)
         {
-            double[] sizes = type.Bars.Where(b => b.Role == role).Select(b => b.Bar).Distinct().ToArray();
+            double[] sizes = type.Bars.Where(b => b.Role == role && (among == null || among.Contains(b.Bar)))
+                                 .Select(b => b.Bar).Distinct().ToArray();
             if (sizes.Length == 0) return null;
             return name + " " + string.Join(", ", sizes.Select(bar => Lap(preferences, role, bar, reference)));
         }
@@ -112,22 +124,46 @@ namespace mbi.rebarx.core
         /// lap the rule leaves under <see cref="PilePreferences.MinimumLap"/> is raised to it, and the note keeps the rule and
         /// names the minimum, as the code writes a lap: the larger of its rule and 300 mm (ACI 318-19 Table 25.5.2.1 for a
         /// longitudinal bar, §25.7.3.6 for a spiral). An H6 spiral's 48d is 288 mm, so it prints <c>48d, MIN. 300 mm (H6)</c>
-        /// (#1481, the owner's answer); a typed 50 on an H6 prints <c>50d = 300 mm (H6)</c>.
+        /// (#1481, the owner's answer), and in a bundle of three both are <paramref name="times"/> as long (#1580); a typed 50 on an H6 prints <c>50d = 300 mm (H6)</c>.
         /// </summary>
-        private static string Lap(PilePreferences preferences, BarRole role, double bar, BarShapeReference reference)
+        private static string Lap(PilePreferences preferences, BarRole role, double bar, BarShapeReference reference, double times = 1)
         {
-            double inBars = preferences.LapInBars(role, bar), length = preferences.LapLength(role, bar);
+            preferences = preferences.LapSource(role, bar);     // a typed lap no stock bar can take is a blank (#1839)
+            double inBars = preferences.LapInBars(role, bar) * times, length = preferences.LapLength(role, bar) * times;
             string relation = length > inBars * bar ? "d, MIN. " : "d = ";
             return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 
-        /// <summary>The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>).</summary>
-        private static string EndTurns(double turns)
+        /// <summary>
+        /// The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>), and,
+        /// for a pile made in more than one cage, what the spirals do where two meet (<see cref="SpiralAtCageJoint"/>, #1222), so
+        /// that nobody takes the joint for an end.
+        /// </summary>
+        private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint)
         {
-            return turns > 0
-                ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END."
+            double turns = preferences.SpiralExtraTurns, closing = preferences.SpiralJointTurns;
+            string ends = turns > 0
+                ? "THE SPIRAL TAKES " + Number(turns, "0.##") + " EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH "
                 : "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.";
+            // Sheet 2 spreads them, as turns that touch print as one thick line (#1892).
+            const string apart = " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.";
+            const string laps = "THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.";
+            // Broken here, as the notes block holds about 100 characters on a line and does not wrap them.
+            if (joint && closing == 0)
+                return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps }
+                    .Concat(turns > 0 ? new[] { apart } : new string[0]);
+            var lines = new List<string> { turns > 0 ? ends + "IS NOT AN END." : ends };
+            if (joint)
+                lines.Add(turns > 0
+                    ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.");
+            else if (turns > 0) lines.Add(apart);
+            if (!joint) return lines;
+            lines.Add(" AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
+                      + (preferences.SpiralLapsAtJoint ? "AND" : "WITH NO LAP."));
+            if (preferences.SpiralLapsAtJoint) lines.Add(" " + laps);
+            return lines;
         }
 
         /// <summary>

@@ -352,10 +352,29 @@ namespace Platform.Tests.Hosting
         }
 
         [Fact]
-        public void The_empty_state_Add_adds_one_row_and_Enter_after_it_adds_none()
+        public void The_only_Add_above_an_empty_table_adds_one_row_and_Enter_after_it_adds_none()
         {
-            // #1357 fault 3: one press of the centre Add, then Enter, must leave one new row, with the keys in the grid and
-            // not on the Add button the empty state hid.
+            // #1887: the caption now owns the only Add on an empty RebarX table. Click it through the host's loop.
+            WithTableInShell(new CellValue[0][], (owner, window, table, store) =>
+            {
+                table.SetAdd("Add pile");
+                table.ShowNewRowLine = true;
+                table.SetEmpty("No piles yet.", null, null);
+                PumpLikeExcel();
+                Assert.True(table.ShowsEmpty);
+                Assert.Equal(1, table.Editor.RowCount);
+                Button add = Descendants(table).OfType<Button>().Single(b => b.Visible && b.Text == "Add pile");
+                Assert.Same(table.AddButton, add);
+                Click(add);
+                AssertAddedOnce(table, store);
+            });
+        }
+
+        [Fact]
+        public void Space_on_an_empty_state_action_adds_one_row_and_Enter_after_it_adds_none()
+        {
+            // Other pages can still put an action inside the empty state. When that button hides, the
+            // next key must go to the grid, even if the button itself held the keyboard (#1357).
             WithTableInShell(new CellValue[0][], (owner, window, table, store) =>
             {
                 table.ShowNewRowLine = true;
@@ -364,15 +383,20 @@ namespace Platform.Tests.Hosting
                 Assert.True(table.ShowsEmpty);
                 Button add = Descendants(table.EmptyStateControl).OfType<Button>().Single(b => b.Text == "Add pile");
 
-                Click(add);
-                Assert.False(table.ShowsEmpty);
-                Assert.Equal(2, table.Editor.RowCount);
-                Assert.True(table.Editor.ContainsFocus);
-
-                Assert.Empty(Press(Keys.Enter));
-                Assert.Equal(2, table.Editor.RowCount);
-                Assert.Empty(store.Read(Piles).Snapshot.Rows);
+                Assert.True(add.Focus());
+                Assert.Empty(Press(Keys.Space));
+                AssertAddedOnce(table, store);
             });
+        }
+
+        private static void AssertAddedOnce(TableView table, InMemoryTableStore store)
+        {
+            Assert.False(table.ShowsEmpty);
+            Assert.Equal(2, table.Editor.RowCount);
+            Assert.True(table.Editor.ContainsFocus);
+            Assert.Empty(Press(Keys.Enter));
+            Assert.Equal(2, table.Editor.RowCount);
+            Assert.Empty(store.Read(Piles).Snapshot.Rows);
         }
 
         [Fact]
@@ -460,12 +484,22 @@ namespace Platform.Tests.Hosting
             }, table => table.AddDerived(Twice()));
         }
 
-        [Fact]
-        public void A_refused_value_keeps_the_cell_on_Tab()
+        /// <summary>
+        /// Every keyboard layout this computer has loaded, by its handle: the letter a key types depends on it. No test
+        /// loads another, which would add it to the user's own list.
+        /// </summary>
+        public static IEnumerable<object[]> LoadedLayouts() =>
+            InputLanguage.InstalledInputLanguages.Cast<InputLanguage>().Select(l => new object[] { l.Handle.ToString("X8") });
+
+        [Theory]
+        [MemberData(nameof(LoadedLayouts))]
+        public void A_refused_value_keeps_the_cell_on_Tab(string layout)
         {
             // #1401's gate, MUST-1: Tab runs the check the grid's own Tab runs, so a value it refuses stays in its cell.
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
+                // On this test's own thread alone, which ends with the test (#1736, #1865).
+                InputLanguage.CurrentInputLanguage = InputLanguage.InstalledInputLanguages.Cast<InputLanguage>().Single(l => l.Handle.ToString("X8") == layout);
                 table.SetAdd("Add pile");
                 PumpLikeExcel();
                 Click(table.AddButton);
@@ -473,11 +507,14 @@ namespace Platform.Tests.Hosting
                 List<int> taken = Type("7");
                 taken.AddRange(Press(Keys.Tab));
                 taken.AddRange(Type("1A"));
+                // The letter on that key depends on the keyboard layout. Tab must keep exactly what was typed.
+                string refused = grid.EditingControl.Text;
+                Assert.Matches(@"^1\p{L}$", refused);
                 taken.AddRange(Press(Keys.Tab));
                 Assert.Empty(taken);
                 Assert.Equal("Length", grid.Columns[grid.CurrentCell.ColumnIndex].Name);
                 Assert.True(grid.IsCurrentCellInEditMode);
-                Assert.Equal("1a", grid.EditingControl.Text);
+                Assert.Equal(refused, grid.EditingControl.Text);
             }, table => table.AddDerived(Twice()));
         }
 
@@ -501,16 +538,571 @@ namespace Platform.Tests.Hosting
         [Fact]
         public void A_read_only_grid_keeps_todays_Tab()
         {
-            // #1401's gate (requirements, SHOULD-2): with no cell that takes input, Windows' Tab moves as it did, onto the ×.
+            // #1401's gate (requirements, SHOULD-2): with no cell that takes input, Windows' Tab moves as it did, to the next
+            // cell on screen.
             WithTableInShell(TwoPiles(), (owner, window, table, store) =>
             {
                 TableEditor grid = table.Editor;
                 grid.SetReadOnly("The workbook is read-only.");
                 ClickCell(grid, 0, "Pile");
                 Assert.Empty(Press(Keys.Tab));
-                Assert.Same(grid.DeleteColumn, grid.Columns[grid.CurrentCell.ColumnIndex]);
+                Assert.Equal(grid.Columns["Pile"].DisplayIndex + 1, grid.Columns[grid.CurrentCell.ColumnIndex].DisplayIndex);
             });
         }
+
+        [Theory]
+        [InlineData("16", 0, 16)]
+        [InlineData("25", 0, 25)]
+        [InlineData("25", 1200, 25)]
+        [InlineData("12", 1200, 12)]
+        [InlineData("14", 0, 14)]
+        [InlineData("28", 0, 28)]
+        public void A_value_typed_in_a_list_cell_is_stored_as_typed_at_any_speed(string typed, int pause, int stored)
+        {
+            // #1718: Windows' fixed list took the nearest item: 14 stored 10, 28 stored 20, and 25 with a second between its
+            // digits stored 20, all without a word. 14 and 28 are on no list: they are kept, with the list's warning.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                foreach (char digit in typed)
+                {
+                    Assert.Empty(Type(digit.ToString()));
+                    if (pause > 0) System.Threading.Thread.Sleep(pause);
+                }
+                Assert.Empty(Press(Keys.Enter));
+
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(14), grid.Rows[1].Cells["Length"].Value);
+                bool listed = Bars.Contains(typed);
+                Assert.Equal(listed ? string.Empty : "Warning: " + typed + " is not a bar size.", grid.Rows[0].Cells["Length"].ErrorText);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void A_value_typed_in_a_list_cell_is_kept_on_Tab_and_when_another_cell_is_clicked()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Assert.Empty(Type("28"));
+                Assert.Empty(Press(Keys.Tab));
+                Assert.Equal(CellValue.FromNumber(28), grid.Rows[0].Cells["Length"].Value);
+
+                ClickCell(grid, 1, "Length");
+                Assert.Empty(Type("18"));
+                ClickCell(grid, 0, "Pile");
+                Assert.Equal(CellValue.FromNumber(18), grid.Rows[1].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void A_list_cell_still_opens_its_list_by_key_and_takes_the_item_picked()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Assert.Empty(Press(Keys.F4));
+                var box = Assert.IsAssignableFrom<ComboBox>(grid.EditingControl);
+                Assert.True(box.DroppedDown);
+                Assert.Empty(Press(Keys.Down)); // from 12, the value held, to 16
+                Press(Keys.Enter); // its character goes to the closed box, as Escape's does
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(1, grid.CurrentCell.RowIndex);
+                Assert.Equal(CellValue.FromNumber(16), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void Escape_takes_back_what_was_typed_in_a_list_cell()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Assert.Empty(Type("28"));
+                Press(Keys.Escape); // the character Escape makes goes on to Excel once the box is closed, as for a text cell
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(CellValue.FromNumber(12), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData("2", 2)] // Windows completed it to 20
+        [InlineData("1", 1)]
+        public void The_start_of_an_item_typed_in_a_list_cell_is_not_completed_to_it(string typed, int stored)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type(typed);
+                Assert.Equal(typed, grid.EditingControl.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(Keys.Enter)]
+        [InlineData(Keys.Tab)]
+        [InlineData(Keys.F4)]
+        [InlineData(Keys.None)] // another cell clicked
+        public void A_value_off_the_list_outlives_the_list_opened_over_it(Keys close)
+        {
+            // With Windows' completion on, Enter on the open list emptied the box. Either half of the fix alone stops it.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                Press(Keys.F4);
+                Assert.True(((ComboBox)grid.EditingControl).DroppedDown);
+                if (close != Keys.None) Press(close);
+                if (grid.IsCurrentCellInEditMode) ClickCell(grid, 1, "Pile");
+                Assert.Equal(CellValue.FromNumber(28), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal("Warning: 28 is not a bar size.", grid.Rows[0].Cells["Length"].ErrorText);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        // #1788: Windows selects the text that equals an item as the list closes, so the next digit took its place: 1, then 2,
+        // stored 2 and not 12.
+        [Theory]
+        [InlineData(Keys.F4)]
+        [InlineData(Keys.Escape)]
+        public void Typing_goes_on_after_the_list_was_opened_and_closed(Keys close)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("1");
+                Press(Keys.F4);
+                Assert.True(((ComboBox)grid.EditingControl).DroppedDown);
+                Press(close);
+                Assert.False(((ComboBox)grid.EditingControl).DroppedDown);
+                Type("2");
+                Assert.Equal("12", grid.EditingControl.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(12), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", new[] { "1", "12", "20" }, v => v + " is not a bar size."));
+        }
+
+        // #1788: after a pick with the arrows the pointer moved the list's highlight, and Enter stored another item than it showed.
+        [Fact]
+        public void Enter_takes_the_item_the_open_list_shows_after_an_arrow_and_the_pointer()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                Press(Keys.F4);
+                Press(Keys.Down);
+                var box = (ComboBox)grid.EditingControl;
+                Assert.Equal("1", box.Text);
+                // The pointer resting on an item highlights it, and leaves the box's text as it is.
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+                Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                SendMessage(info.List, 0x0186, (IntPtr)2, IntPtr.Zero); // LB_SETCURSEL
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(20), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", new[] { "1", "12", "20" }, v => v + " is not a bar size."));
+        }
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+
+        [Fact]
+        public void The_caret_keys_move_inside_the_text_of_a_list_cell_as_in_a_text_cell()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("26");
+                Press(Keys.Left);
+                Press(Keys.Delete);
+                Type("5");
+                Assert.Equal("25", grid.EditingControl.Text);
+
+                Press(Keys.Home);
+                Type("1");
+                Assert.Equal("125", grid.EditingControl.Text);
+                Press(Keys.Right);
+                Type("3");
+                Assert.Equal("1235", grid.EditingControl.Text);
+                Press(Keys.End);
+                Type("4");
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(12354), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Fact]
+        public void Clearing_a_list_cell_leaves_it_blank()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Press(Keys.F2);
+                Press(Keys.Back);
+                Press(Keys.Back);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.Empty, grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Enter }, 1)]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.F4, Keys.Enter }, 1)]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Tab }, 1)]
+        [InlineData(new[] { Keys.D1, Keys.F4 }, 1)] // another cell clicked
+        [InlineData(new[] { Keys.F4, Keys.D2, Keys.Enter }, 2)] // typed over the open list
+        [InlineData(new[] { Keys.F4, Keys.D1, Keys.D6, Keys.Enter }, 16)]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Enter }, 10)] // picked: the list's first
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Down, Keys.Enter }, 12)]
+        [InlineData(new[] { Keys.D2, Keys.D8, Keys.Down, Keys.Enter }, 10)]
+        [InlineData(new[] { Keys.F4, Keys.Down, Keys.D2, Keys.D5, Keys.Enter }, 25)] // picked, then typed over
+        public void The_open_list_never_puts_its_nearest_item_over_the_text_typed(Keys[] keys, int stored)
+        {
+            // Windows selects the first item that starts with the text as the list opens and as it closes: 1 became 10.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                foreach (Keys key in keys)
+                {
+                    Press(key);
+                    if (key == Keys.F4) Assert.Equal(keys[0] == Keys.F4 ? "12" : "1", grid.EditingControl.Text);
+                }
+                if (grid.IsCurrentCellInEditMode) ClickCell(grid, 1, "Pile");
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(2, false)]
+        [InlineData(40, false)]
+        [InlineData(40, true)]
+        public void Wheel_after_Escape_scrolls_the_table_without_picking_an_item(int count, bool fixedChoices)
+        {
+            TableSchema schema = fixedChoices ? Plans : Piles;
+            string column = fixedChoices ? "On key plan" : "Length";
+            CellValue before = fixedChoices ? CellValue.FromText("No") : CellValue.FromNumber(12);
+            var rows = Enumerable.Range(1, count).Select(i => new[] { CellValue.FromText("P" + i), before }).ToArray();
+            WithTableInShell(rows, (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, column);
+                Press(Keys.F4);
+                var box = Assert.IsType<TableChoiceBox>(grid.EditingControl);
+                Assert.True(box.DroppedDown);
+                Press(Keys.Escape);
+                Assert.False(box.DroppedDown);
+                string text = box.Text;
+
+                WheelDown(box);
+                Assert.Equal(text, box.Text);
+                if (count > 2 && SystemInformation.MouseWheelScrollLines != 0)
+                    Assert.True(grid.FirstDisplayedScrollingRowIndex > 0);
+                Press(Keys.Tab);
+                Assert.Equal(before, grid.Rows[0].Cells[column].Value);
+                Assert.Equal(before, store.Read(schema).Snapshot.Rows[0][column]);
+            }, table =>
+            {
+                if (!fixedChoices) table.SetList(column, Bars, v => v + " is not a bar size.");
+            }, schema);
+        }
+
+        [Fact]
+        public void Wheel_keeps_the_bar_size_being_typed_and_Tab_stores_it()
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                var box = Assert.IsType<TableChoiceBox>(grid.EditingControl);
+                Assert.False(box.DroppedDown);
+                WheelDown(box);
+                Assert.Equal("28", box.Text);
+                Press(Keys.Tab);
+                Assert.Equal(CellValue.FromNumber(28), store.Read(Piles).Snapshot.Rows[0]["Length"]);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        private static void WheelDown(ComboBox box)
+        {
+            const int WM_MOUSEWHEEL = 0x020A;
+            Point p = box.PointToScreen(new Point(5, 5));
+            Assert.True(PostMessage(box.Handle, WM_MOUSEWHEEL, (IntPtr)(-120 << 16), (IntPtr)((p.Y << 16) | (p.X & 0xffff))));
+            PumpLikeExcel();
+        }
+
+        [Theory]
+        [InlineData(new[] { Keys.F4, Keys.Down }, "12")] // an item chosen in the list, then cancelled
+        [InlineData(new[] { Keys.F4 }, "12")]
+        [InlineData(new[] { Keys.F4, Keys.D2, Keys.D5 }, "12")] // typed over the open list
+        [InlineData(new[] { Keys.D2, Keys.D8, Keys.F4 }, "28")]
+        [InlineData(new[] { Keys.D1, Keys.F4, Keys.Down, Keys.Down }, "1")]
+        public void Escape_closes_the_open_list_and_takes_back_what_was_chosen_in_it(Keys[] keys, string before)
+        {
+            foreach (bool second in new[] { true, false })
+            {
+                WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+                {
+                    TableEditor grid = table.Editor;
+                    ClickCell(grid, 0, "Length");
+                    foreach (Keys key in keys) Press(key);
+                    var box = (ComboBox)grid.EditingControl;
+                    Assert.True(box.DroppedDown);
+
+                    Press(Keys.Escape);
+                    Assert.False(box.DroppedDown);
+                    Assert.True(grid.IsCurrentCellInEditMode);
+                    Assert.Equal(before, box.Text);
+
+                    if (second) Press(Keys.Escape); // the cell's own value comes back
+                    else ClickCell(grid, 1, "Pile");
+                    Assert.False(grid.IsCurrentCellInEditMode);
+                    Assert.Equal(CellValue.FromNumber(second ? 12 : int.Parse(before)), grid.Rows[0].Cells["Length"].Value);
+                }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_refused_value_corrected_and_left_by_Tab_loses_its_mark(bool list)
+        {
+            // #1732: the right value was stored, and the words about the wrong one stayed.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("9");
+                Assert.True(PostMessage(GetFocus(), WM_CHAR, (IntPtr)'x', (IntPtr)1)); // a letter key's own depends on the keyboard's language
+                PumpLikeExcel();
+                Assert.Equal("9x", grid.EditingControl.Text);
+                Press(Keys.Tab);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.StartsWith("Error: ", grid.CurrentCell.ErrorText);
+
+                Press(Keys.Back);
+                Press(Keys.Back);
+                Type("16");
+                Press(Keys.Tab);
+                Assert.Equal(CellValue.FromNumber(16), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(string.Empty, grid.Rows[0].Cells["Length"].ErrorText);
+            }, table =>
+            {
+                if (list) table.SetList("Length", Bars, v => v + " is not a bar size.");
+            });
+        }
+
+        [Theory]
+        [InlineData(new[] { Keys.F2, Keys.Enter })]
+        [InlineData(new[] { Keys.F4, Keys.Enter })]
+        [InlineData(new[] { Keys.F4, Keys.Down, Keys.Escape })] // then another cell clicked
+        [InlineData(new[] { Keys.F2, Keys.F4, Keys.F4, Keys.Tab })]
+        public void A_value_that_begins_an_item_is_not_taken_for_the_item(Keys[] keys)
+        {
+            // 2 is off the list, as one typed in Excel; 20 begins with it.
+            CellValue[][] rows = TwoPiles();
+            rows[0][1] = CellValue.FromNumber(2);
+            WithTableInShell(rows, (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Press(keys[0]);
+                Assert.Equal("2", grid.EditingControl.Text);
+                foreach (Keys key in keys.Skip(1)) Press(key);
+                if (grid.IsCurrentCellInEditMode) ClickCell(grid, 1, "Pile");
+                Assert.Equal(CellValue.FromNumber(2), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(false, false)] // a text cell, to compare
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void A_read_or_a_resize_between_two_digits_changes_neither_the_text_nor_the_caret(bool list, bool resize)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("2");
+                if (resize) window.Width += 200;
+                else table.Bind(store.Read(Piles).Snapshot);
+                PumpLikeExcel();
+                Assert.Equal("2", grid.EditingControl.Text);
+                Type("5");
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(25), grid.Rows[0].Cells["Length"].Value);
+            }, table =>
+            {
+                if (list) table.SetList("Length", Bars, v => v + " is not a bar size.");
+            });
+        }
+
+        [Theory]
+        [InlineData(false)] // a text cell, to compare
+        [InlineData(true)]
+        public void F2_puts_the_caret_after_the_value(bool list)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Press(Keys.F2);
+                Type("5");
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(125), grid.Rows[0].Cells["Length"].Value);
+            }, table =>
+            {
+                if (list) table.SetList("Length", Bars, v => v + " is not a bar size.");
+            });
+        }
+
+        // A table with a choice column of its own.
+        private static readonly TableSchema Plans = new TableSchema("plans", "Plans", new[] { "Pile" }, new[]
+        {
+            new ColumnSpec("Pile", ColumnType.Text, true),
+            new ColumnSpec("On key plan", ColumnType.Choice, false, choices: new[] { "No", "Yes" }),
+        }, new TableSheetLayout("Plans"));
+
+        [Fact]
+        public void A_choice_begun_and_refused_stays_as_typed_and_is_taken_once_it_is_whole()
+        {
+            // The refusal's mark takes room and narrows the box, and Windows then showed Yes over the y it refused.
+            var rows = new[] { new[] { CellValue.FromText("A-01"), CellValue.FromText("No") }, new[] { CellValue.FromText("A-02"), CellValue.FromText("No") } };
+            WithTableInShell(rows, (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "On key plan");
+                TypeText("Y");
+                Press(Keys.Tab);
+                Assert.True(grid.IsCurrentCellInEditMode);
+                Assert.StartsWith("Error: ", grid.CurrentCell.ErrorText);
+                Assert.Equal("Y", grid.EditingControl.Text);
+
+                TypeText("es");
+                Press(Keys.Tab);
+                Assert.Equal(CellValue.FromText("Yes"), grid.Rows[0].Cells["On key plan"].Value);
+                Assert.Equal(string.Empty, grid.Rows[0].Cells["On key plan"].ErrorText);
+            }, schema: Plans);
+        }
+
+        // Characters as such: a letter key's own depends on the keyboard's language. The first opens the cell by F2 and clears it.
+        private static void TypeText(string text)
+        {
+            if (!(Control.FromChildHandle(GetFocus()) is ComboBox))
+            {
+                Press(Keys.F2);
+                ((ComboBox)Control.FromChildHandle(GetFocus())).SelectAll();
+            }
+            foreach (char c in text)
+            {
+                Assert.True(PostMessage(GetFocus(), WM_CHAR, (IntPtr)c, (IntPtr)1));
+                PumpLikeExcel();
+            }
+        }
+
+        [Fact]
+        public void The_next_list_cell_opens_on_its_own_value_not_on_the_text_typed_before_it()
+        {
+            // Windows reuses one box for every list cell.
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type("28");
+                Press(Keys.Enter);
+                Assert.Equal(1, grid.CurrentCell.RowIndex);
+                Press(Keys.F4);
+                Assert.Equal("14", grid.EditingControl.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(28), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(14), grid.Rows[1].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("1")]
+        public void An_item_clicked_in_the_open_list_is_taken_whatever_was_typed(string typed)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                Type(typed);
+                Press(Keys.F4);
+                var box = (ComboBox)grid.EditingControl;
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+                Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                IntPtr at = (IntPtr)(((box.ItemHeight * 3 + box.ItemHeight / 2) << 16) | 10); // the fourth: 20
+                Assert.True(PostMessage(info.List, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+                Assert.True(PostMessage(info.List, WM_LBUTTONUP, IntPtr.Zero, at));
+                PumpLikeExcel();
+                Assert.False(box.DroppedDown);
+                Assert.Equal("20", box.Text);
+                Press(Keys.Enter);
+                Assert.Equal(CellValue.FromNumber(20), grid.Rows[0].Cells["Length"].Value);
+                Assert.Equal(CellValue.FromNumber(20), store.Read(Piles).Snapshot.Rows[0]["Length"]);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [Theory]
+        [InlineData(new Keys[0], new[] { Keys.Enter }, 20)] // the item the pointer is on is the one shown chosen
+        [InlineData(new Keys[0], new[] { Keys.Escape, Keys.Enter }, 12)]
+        [InlineData(new[] { Keys.D2, Keys.D8 }, new[] { Keys.Enter }, 28)] // typed: a pointer resting on the list picks nothing
+        [InlineData(new[] { Keys.D2, Keys.D8 }, new[] { Keys.Enter }, 28, true)] // nor after a read opened the box again
+        public void Enter_takes_the_item_the_pointer_is_on_unless_text_was_typed(Keys[] typed, Keys[] then, int stored, bool read = false)
+        {
+            WithTableInShell(TwoPiles(), (owner, window, table, store) =>
+            {
+                TableEditor grid = table.Editor;
+                ClickCell(grid, 0, "Length");
+                foreach (Keys key in typed) Press(key);
+                if (read) table.Bind(store.Read(Piles).Snapshot);
+                Press(Keys.F4);
+                var box = (ComboBox)grid.EditingControl;
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
+                Assert.True(GetComboBoxInfo(box.Handle, ref info));
+                const int WM_MOUSEMOVE = 0x0200;
+                PostMessage(info.List, WM_MOUSEMOVE, IntPtr.Zero, (IntPtr)((box.ItemHeight / 2 << 16) | 9));
+                PostMessage(info.List, WM_MOUSEMOVE, IntPtr.Zero, (IntPtr)(((box.ItemHeight * 3 + box.ItemHeight / 2) << 16) | 10)); // 20
+                PumpLikeExcel();
+                Assert.Equal(3, box.SelectedIndex);
+                foreach (Keys key in then) Press(key);
+                Assert.False(grid.IsCurrentCellInEditMode);
+                Assert.Equal(CellValue.FromNumber(stored), grid.Rows[0].Cells["Length"].Value);
+            }, table => table.SetList("Length", Bars, v => v + " is not a bar size."));
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ComboInfo
+        {
+            public int Size;
+            public int ItemLeft, ItemTop, ItemRight, ItemBottom;
+            public int ButtonLeft, ButtonTop, ButtonRight, ButtonBottom;
+            public int ButtonState;
+            public IntPtr Combo;
+            public IntPtr Item;
+            public IntPtr List;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetComboBoxInfo(IntPtr combo, ref ComboInfo info);
+
+        private static readonly string[] Bars = { "10", "12", "16", "20", "25" };
 
         // The Issues tab's list (#1438): its keys come through Excel's loop too, and a row's press goes to its cell (D10 A).
         [Fact]
@@ -674,11 +1266,22 @@ namespace Platform.Tests.Hosting
         {
             Rectangle cell = grid.GetCellDisplayRectangle(grid.Columns[column].Index, row, false);
             Assert.False(cell.IsEmpty);
-            IntPtr at = (IntPtr)(((cell.Y + cell.Height / 2) << 16) | (cell.X + cell.Width / 2));
+            var point = new Point(cell.X + cell.Width / 2, cell.Y + cell.Height / 2);
+            IntPtr at = (IntPtr)((point.Y << 16) | point.X);
+            string before = Layout(grid, point);
             Assert.True(PostMessage(grid.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
             Assert.True(PostMessage(grid.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
             PumpLikeExcel();
-            Assert.Equal(row, grid.CurrentCell.RowIndex);
+            // A click that lands beside its cell shows here, with where the columns stood, and not later as a key that did nothing.
+            Assert.True(grid.CurrentCell?.RowIndex == row && grid.CurrentCell.OwningColumn.Name == column,
+                        "The click on " + column + ", row " + row + ", chose " + grid.CurrentCellAddress + ".\nBefore: " + before + "\nAfter: " + Layout(grid, point));
+        }
+
+        private static string Layout(TableEditor grid, Point point)
+        {
+            DataGridView.HitTestInfo hit = grid.HitTest(point.X, point.Y);
+            return point + " hits column " + hit.ColumnIndex + ", row " + hit.RowIndex + "; scrolled " + grid.HorizontalScrollingOffset + "; client " + grid.ClientSize + "; columns "
+                 + string.Join(" ", grid.Columns.Cast<DataGridViewColumn>().Select(c => { Rectangle r = grid.GetColumnDisplayRectangle(c.Index, false); return c.Name + "=" + r.Left + ".." + r.Right; }));
         }
 
         // A key pressed while Shift is held: the thread's key state says Shift is down, as Windows' own would.
@@ -718,13 +1321,17 @@ namespace Platform.Tests.Hosting
         /// A table of <paramref name="rows"/> piles, attached to an in-memory store, in a shell window on the real route,
         /// owned by a form standing in for Excel, both shown: the window is active and holds the focus.
         /// </summary>
-        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act, Action<TableView> before = null)
+        private static void WithTableInShell(CellValue[][] rows, Action<Form, ShellWindow, TableView, InMemoryTableStore> act, Action<TableView> before = null, TableSchema schema = null)
         {
+            schema = schema ?? Piles;
             Sta.Run(() =>
             {
+                // A new thread starts with the keys held on the PC at that moment: a Ctrl held in another window loses the
+                // digits typed here, and a Shift turns them into signs.
+                Assert.True(SetKeyboardState(new byte[256]));
                 var store = new InMemoryTableStore(TextHasher.Instance);
-                store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, Piles.Columns.Select(c => c.Header).ToArray(), rows);
-                var edits = new EditService(new[] { Piles }, store, TextHasher.Instance);
+                store.Add(schema.TableId, schema.DefaultName, TableSheetLayout.HeaderRow, schema.Columns.Select(c => c.Header).ToArray(), rows);
+                var edits = new EditService(new[] { schema }, store, TextHasher.Instance);
                 edits.Reload();
 
                 using (var owner = new Form { ShowInTaskbar = false })
@@ -733,14 +1340,14 @@ namespace Platform.Tests.Hosting
                 using (var window = new ShellWindow(NativeShellWindowApi.Instance, owner.Handle, 600, 400) { Size = new Size(900, 500) })
                 {
                     IntPtr unused = viewWindow.Handle;
-                    TableView table = view.CreateTable(Piles);
+                    TableView table = view.CreateTable(schema);
                     table.Dock = DockStyle.Fill;
                     var page = new Panel();
                     page.Controls.Add(table);
                     window.SetContent(page);
                     before?.Invoke(table);
-                    table.Bind(edits.Current.Tables[Piles.TableId]);
-                    using (TableEdits.Attach(table, edits, Piles.TableId))
+                    table.Bind(edits.Current.Tables[schema.TableId]);
+                    using (TableEdits.Attach(table, edits, schema.TableId))
                     {
                         owner.Show();
                         window.ShowOwned();
@@ -751,7 +1358,6 @@ namespace Platform.Tests.Hosting
             });
         }
 
-        // A left click in the middle of a control, posted as Windows posts it, through Excel's loop.
         private static readonly TableSchema Rounding = new TableSchema("rounding", "Rounding", new string[0], new[]
         {
             new ColumnSpec("Stock length", ColumnType.Number, true, unit: "mm"),
@@ -833,10 +1439,28 @@ namespace Platform.Tests.Hosting
             PumpLikeExcel();
         }
 
+        // A posted mouse message alone does not change Control.MouseButtons. Keep the left button down
+        // while WinForms handles the press and takes focus, then deliver the release through the same loop.
         private static void Click(Control control)
         {
+            Assert.True(control.Visible && control.Enabled);
             IntPtr at = (IntPtr)(((control.Height / 2) << 16) | (control.Width / 2));
-            Assert.True(PostMessage(control.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+            var state = new byte[256];
+            Assert.True(GetKeyboardState(state));
+            byte original = state[(int)Keys.LButton];
+            state[(int)Keys.LButton] = 0x80;
+            Assert.True(SetKeyboardState(state));
+            try
+            {
+                Assert.True(PostMessage(control.Handle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, at));
+                PumpLikeExcel();
+                Assert.True(control.Capture, "The button did not capture the press at " + control.PointToScreen(Point.Empty));
+            }
+            finally
+            {
+                state[(int)Keys.LButton] = original;
+                Assert.True(SetKeyboardState(state));
+            }
             Assert.True(PostMessage(control.Handle, WM_LBUTTONUP, IntPtr.Zero, at));
             PumpLikeExcel();
         }

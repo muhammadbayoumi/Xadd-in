@@ -29,7 +29,19 @@ namespace mbi.rebarx.ui.drawing
     {
         // s3:46, s3:131, s3:47, s3:167: the unit's edge, the room left of the circle, above it, the lead to the call-outs and
         // the room under the circle to the title's line.
-        private const double Edge = 3, Left = 9, Top = 10, Lead = 6, Under = 9;
+        private const double Edge = 3, LeastLeft = 9, Top = 10, Lead = 6, Under = 9;
+
+        /// <summary>How far over the circle the diameter's line stands, mm of paper (s3:147), in the room the unit keeps there.</summary>
+        internal const double DiameterOver = 5;
+
+        /// <summary>How far left of the circle the cover's figure ends, mm of paper (s3:155).</summary>
+        internal const double CoverOut = 1;
+
+        // The scale's line under the title's (s3:180, 1.5 H).
+        private const double ScaleUnder = 1.5 * RebarXSheet2.TextMm;
+
+        // A title's width at most, in ems a character: over Segoe UI's own for «SECTION W–W», its widest (0.60).
+        private const double TitleEms = 0.65;
 
         // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
         // room kept is P1's, 167.04 - 141 = 26.04 mm.
@@ -50,7 +62,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>The details stand 6 mm right of their unit (s2:593); so do two columns of units on the sections sheet.</summary>
         internal const double DetailsGapMm = 6;
 
-        // The details' box: as wide as the largest A of a spiral or a ring at the scale and 20 mm (s2:606).
+        // The details' box: as wide as the largest A of a spiral or a ring at the scale and 20 mm (s2:606), or the widest words of a ring.
         private const double DetailsMore = 20;
 
         // The room a unit keeps above and below its details where they make it grow (#1373, the owner's answer 2): the
@@ -58,27 +70,38 @@ namespace mbi.rebarx.ui.drawing
         private const double DetailsRoom = Edge;
 
         /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
-        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + Left + 2 * Radius(type, ratio) + Lead + CallOutRoom;
+        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + CallOutRoom;
 
         /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
         internal static double Height(PileTypeSchedule type, double ratio)
-            => Edge + Top + 2 * Radius(type, ratio) + Under + 1.5 * RebarXSheet2.TextMm + Edge;
+            => Edge + Top + 2 * Radius(type, ratio) + Under + ScaleUnder + Edge;
+
+        /// <summary>
+        /// A section's title's place from the pile's axis, mm of paper (s3:167, s3:179-180): its middle across, and the lines
+        /// its letters and its scale's stand on. It is centred on the pile, save under a circle so small that the title would pass
+        /// the unit's left edge: there it starts at the edge.
+        /// </summary>
+        internal static (double X, double Line, double ScaleLine) TitlePlace(PileTypeSchedule type, double ratio, string title)
+        {
+            double r = Radius(type, ratio), half = TitleEms * RebarXSheet2.TitleMm / Label.CapHeightPerEm * title.Length / 2;
+            return (Math.Max(0, half - (Edge + Left(type) + r)), -(r + Under), -(r + Under + ScaleUnder));
+        }
 
         /// <summary>Where the section's axis stands in its unit's box, at 1:<paramref name="ratio"/>.</summary>
         internal static Point2 Axis(Bounds unit, PileTypeSchedule type, double ratio)
         {
             double r = Radius(type, ratio);
-            return new Point2(unit.MinX + Edge + Left + r, unit.MaxY - (Edge + Top + r));
+            return new Point2(unit.MinX + Edge + Left(type) + r, unit.MaxY - (Edge + Top + r));
         }
 
         /// <summary>
         /// The details' box's width, mm of paper, at 1:<paramref name="ratio"/>: the largest A of the type's spiral and ring
-        /// bars at the scale, and 20 mm (s2:606).
+        /// bars at the scale, and 20 mm (s2:606); more where a ring's title or line is wider, as the box's edge would cut it (#1976).
         /// </summary>
         internal static double DetailsWidth(PileTypeSchedule type, double ratio)
         {
             double largest = type.Bars.Where(b => b.Role != BarRole.Longitudinal && b.A.HasValue).Select(b => b.A.Value).DefaultIfEmpty(0).Max();
-            return largest / ratio + DetailsMore;
+            return Math.Max(largest / ratio + DetailsMore, DetailsScene.RingWordsWidth(type, ratio));
         }
 
         /// <summary>
@@ -95,6 +118,12 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static Point2 DetailsOrigin(Bounds box, PileTypeSchedule type, IReadOnlyList<DetailItem> details, double ratio)
             => new Point2(box.MinX, box.MaxY - (box.Height - DetailsScene.Height(type, details, ratio)) / 2);
+
+        // The room left of the circle, mm of paper: rev 7's, or more where the cover's figure is longer than that and the edge
+        // hold (112.5 lost its first digit at the edge, #1877's gate). The more comes out of the call-outs' room on the right,
+        // empty today, and the unit keeps its width: a wider one had sheet 3 refuse piles of 2650 and 2700 mm.
+        private static double Left(PileTypeSchedule type)
+            => type.Cover > 0 ? Math.Max(LeastLeft, CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) - Edge) : LeastLeft;
 
         // The pile's radius at the scale, mm of paper (s3:127).
         private static double Radius(PileTypeSchedule type, double ratio) => type.Row.Diameter / 2 / ratio;
@@ -150,7 +179,7 @@ namespace mbi.rebarx.ui.drawing
         {
             foreach (Unit u in _units)
             {
-                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.Draw(type, u.Cut, version),
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.SectionId(u.Cut), SectionScene.OnSheet(type, u.Cut, Ratio, version),
                                                                RebarXSheet2.Placed(u.Section, Ratio, 1, SectionUnits.Axis(u.Section, type, Ratio))),
                                                   Sheet);
                 if (u.Details.Count == 0) continue;

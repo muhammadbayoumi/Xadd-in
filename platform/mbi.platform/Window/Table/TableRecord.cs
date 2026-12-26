@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 using mbi.platform.editing;
@@ -16,13 +18,14 @@ namespace mbi.platform.window
     /// each a heading, a short line under it, and a grid of rows Column · Value · Unit · Source (concept v26's Settings,
     /// with the owner's header words). A value takes typing where the table's own cell would (#1319, the owner's «Settings
     /// editable», #1277 -7902987302): the value goes through the grid's commit (<see cref="TableEditor.CommitTyped"/>), so
-    /// it leaves as a typed cell does; labels, units, sources and fixed rows stay read-only. The values are the table's own grid's, formatted by it
+    /// it leaves as a typed cell does. A selectable unit writes its own choice column. Other units, labels, sources and fixed rows stay read-only.
+    /// The values are the table's own grid's, formatted by it
     /// (<see cref="TableEditor.FormatCell"/>), so a number, a choice or an italic fallback reads as it does in the table; the
     /// grid stays hidden behind it, bound to the same read. What the read found wrong is never silent: a problem on a
     /// column colours its row's label and value and says why on their tooltips, and every problem is listed above the
     /// sections. While the table loads, the values show the window's skeleton. UI thread only.
     /// </summary>
-    internal sealed class TableRecord : Panel
+    internal sealed partial class TableRecord : Panel
     {
         internal const string ColumnName = "Column";
         internal const string ValueName = "Value";
@@ -44,8 +47,16 @@ namespace mbi.platform.window
         private const int SectionGap = 22;
         private const int LineGap = 2;
         private const int GridGap = 8;
+        // A list's choice does not break inside.
+        private const char NoBreakSpace = (char)0xA0;
+        // What ends each choice of a list but the last, held to it by a no-break space,
+        // so a list breaks only after a dot and no line starts with one.
+        private static readonly string ListEnd = NoBreakSpace + "·";
         // Between the choices the Unit cell lists.
-        internal const string ChoiceSeparator = " · ";
+        internal static readonly string ChoiceSeparator = ListEnd + " ";
+
+        // An inherited value's mark as the record shows it, held to its value.
+        private static readonly string HeldMark = NoBreakSpace + TableEditor.InheritedMark.TrimStart();
 
         private readonly TableEditor _editor;
         private readonly IControlThemeApi _themeApi;
@@ -151,7 +162,8 @@ namespace mbi.platform.window
                     ColumnSpec spec = _editor.Schema.FindColumn(record.Header);
                     // The cell's own: a problem of its column, on the row shown or on no row (a missing column); a second
                     // row's problem is that row's, as the grid places it (TableEditor.ShowProblems), and only listed here.
-                    List<TableProblem> own = found.Where(p => p.Header != null && TableHeaders.Comparer.Equals(p.Header, spec.Header)
+                    List<TableProblem> own = found.Where(p => p.Header != null && (TableHeaders.Comparer.Equals(p.Header, spec.Header)
+                                                              || TableHeaders.Comparer.Equals(p.Header, record.UnitHeader))
                                                               && (p.SheetRow <= 0 || p.SheetRow == sheetRow)).ToList();
                     // The value being typed into keeps what the user typed; the read shows once the editor closes.
                     _readOwn[line] = own;
@@ -183,17 +195,27 @@ namespace mbi.platform.window
         /// What the Unit cell says: a number's unit; for a choice column, the choices other than the one shown, so the row
         /// says what else it could be; otherwise nothing.
         /// </summary>
-        internal static string UnitOf(ColumnSpec spec, string shown)
+        internal static string UnitOf(ColumnSpec spec, string shown, Func<string, bool> holds = null)
         {
             if (spec.Type == ColumnType.Choice)
             {
-                IEnumerable<string> others = spec.Choices.Where(c => !string.Equals(c, shown, StringComparison.OrdinalIgnoreCase));
-                return string.Join(ChoiceSeparator, others);
+                // The shown choice is found as the core finds it (ColumnSpec.FindChoice),
+                // so one written with a no-break space, or in other capitals, is not listed as another.
+                string found = string.IsNullOrEmpty(shown) ? shown : spec.FindChoice(CellValue.FromText(shown)) ?? shown;
+                List<string> others = spec.Choices.Where(c => !string.Equals(c, found, StringComparison.OrdinalIgnoreCase)).ToList();
+                // A list's choice that Unit holds whole does not
+                // break inside, so the list wraps only after a dot; a wider one keeps its spaces and wraps at them
+                // (FitColumns says which). A single choice keeps its spaces, wraps at them and grows its row.
+                if (others.Count > 1)
+                    return string.Join(ChoiceSeparator, others.Select(c => holds == null || holds(c) ? c.Replace(' ', NoBreakSpace) : c));
+                return others.Count == 1 ? others[0] : string.Empty;
             }
             return spec.Unit ?? string.Empty;
         }
 
-        internal void ApplyTheme(WindowTheme theme)
+        internal void ApplyTheme(WindowTheme theme) => KeepOpenList(() => SetTheme(theme));
+
+        private void SetTheme(WindowTheme theme)
         {
             _theme = theme;
             _colours = TableEditorColours.For(theme);
@@ -209,9 +231,12 @@ namespace mbi.platform.window
                     part.Line.BackColor = theme.Background;
                 }
                 _colours.ApplyTo(part.Grid);
+                // One cell is selected at a time, and its ring shows it, as in the tables (#1887).
+                if (!_colours.IsContrast) part.Grid.DefaultCellStyle.SelectionBackColor = _colours.Background;
             }
             ColourProblems();
             AskForNativeParts();
+            ColourChoices();
         }
 
         /// <inheritdoc />
@@ -237,7 +262,9 @@ namespace mbi.platform.window
             grid.ClearSelection();
         }
 
-        internal void ApplyDpi(int dpi)
+        internal void ApplyDpi(int dpi) => KeepOpenList(() => SetDpi(dpi));
+
+        private void SetDpi(int dpi)
         {
             _dpi = dpi <= 0 ? DpiScale.Default : dpi;
             Font oldHeading = _headingFont, oldFont = _font, oldItalic = _italic, oldHeader = _headerFont;
@@ -267,11 +294,13 @@ namespace mbi.platform.window
                     // A fallback's value moves to the new italic before the old one is disposed.
                     DataGridViewCell value = row.Cells[ValueName];
                     if (oldItalic != null && oldItalic != _italic && value.HasStyle && ReferenceEquals(value.Style.Font, oldItalic)) value.Style.Font = _italic;
+                    KeepArrowRoom(value);
                 }
                 if (part.Grid.IsHandleCreated) part.Grid.ColumnHeadersHeight = rowHeight;
             }
             ResumeLayout(false);
             FitColumns();
+            ColourChoices();
             if (oldHeading != _headingFont) oldHeading?.Dispose();
             if (oldFont != _font) oldFont?.Dispose();
             if (oldItalic != _italic) oldItalic?.Dispose();
@@ -289,13 +318,28 @@ namespace mbi.platform.window
             return old;
         }
 
+        /// <summary>The room kept at the right of the sections and under the last one, in pixels, where the record reaches its page's edges.</summary>
+        internal int EdgeRoom
+        {
+            get => _edgeRoom;
+            set
+            {
+                if (_edgeRoom == value) return;
+                _edgeRoom = value;
+                PerformLayout();
+                FitColumns();
+            }
+        }
+
+        private int _edgeRoom;
+
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
             // AutoScroll lays the panel out as it is set, before its parts are made.
             if (_problems == null) return;
-            int width = Math.Max(0, ClientSize.Width);
+            int width = Math.Max(0, ClientSize.Width - _edgeRoom);
             int y = AutoScrollPosition.Y;
             int problems = ProblemsHeight(width);
             _problems.Bounds = new Rectangle(0, y, width, problems);
@@ -316,7 +360,7 @@ namespace mbi.platform.window
                 y += part.Grid.Height;
                 first = false;
             }
-            AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y);
+            AutoScrollMinSize = new Size(0, y - AutoScrollPosition.Y + _edgeRoom);
         }
 
         /// <summary>
@@ -416,6 +460,8 @@ namespace mbi.platform.window
                     Color? colour = own == null ? null : RoleOf(own);
                     if (_moduleOwn.TryGetValue(line, out Severity module) && !_colours.IsContrast && colour != _colours.Error)
                         colour = module == Severity.Error ? _colours.Error : _colours.Warning;
+                    // A paste Windows refused, on the row being typed.
+                    if (line == _pasteRefused && !_colours.IsContrast) colour = _colours.Error;
                     // The label and the value; a row with no colour goes back to the grid's, so a new theme recolours it.
                     foreach (string name in new[] { ColumnName, ValueName })
                     {
@@ -497,14 +543,23 @@ namespace mbi.platform.window
             grid.Columns.Add(TextColumn(UnitName, UnitHeader, DataGridViewAutoSizeColumnMode.None));
             grid.Columns.Add(TextColumn(SourceName, SourceHeader, DataGridViewAutoSizeColumnMode.Fill));
             grid.Columns[ValueName].HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleRight;
-            // Only a value takes typing, and only where Fill finds the table's cell would take it.
+            // Individual cells stay read-only until Fill finds a bound value or unit that can be edited.
             grid.Columns[ValueName].ReadOnly = false;
+            if (section.Rows.Any(r => r.UnitHeader != null)) grid.Columns[UnitName].ReadOnly = false;
             foreach (RecordRow record in section.Rows)
             {
                 int i = grid.Rows.Add();
                 DataGridViewRow line = grid.Rows[i];
                 line.Cells[ColumnName].Value = record.IsFixed ? record.Label : _editor.Schema.FindColumn(record.Header).Header;
                 line.Cells[SourceName].Value = record.Source ?? string.Empty;
+                if (record.UnitHeader != null)
+                {
+                    var spec = _editor.Schema.FindColumn(record.UnitHeader);
+                    var choice = new UnitCell { Tag = spec, FlatStyle = FlatStyle.Flat, DisplayStyleForCurrentCellOnly = false };
+                    choice.Items.AddRange(spec.Choices.Cast<object>().ToArray());
+                    line.Cells[UnitName] = choice;
+                }
+                line.Cells[UnitName].ReadOnly = true;
                 if (record.IsFixed)
                 {
                     line.Cells[ValueName].Value = record.FixedValue;
@@ -516,6 +571,8 @@ namespace mbi.platform.window
                 {
                     // A TRUE or FALSE value is a box (#1556): Windows' own check box, which a click or Space ticks or clears.
                     if (_editor.Schema.FindColumn(record.Header).Type == ColumnType.Boolean) line.Cells[ValueName] = new RecordBoxCell();
+                    // A choice opens its list (#1721).
+                    else if (_editor.Schema.FindColumn(record.Header).Type == ColumnType.Choice) line.Cells[ValueName] = new RecordChoiceCell();
                     line.Cells[ValueName].ReadOnly = true;
                 }
             }
@@ -536,24 +593,48 @@ namespace mbi.platform.window
             {
                 ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
                 if (spec != null) FollowTyping(grid.Rows[e.RowIndex], spec);
+                if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit)
+                    SetUnitAccess(unit);
             };
             grid.CellBeginEdit += (s, e) => BeginTyping(grid, e);
-            grid.EditingControlShowing += (s, e) => ShowEditor(e);
+            grid.EditingControlShowing += (s, e) => ShowEditor((DataGridView)s, e);
             grid.CellValidating += (s, e) => CheckTyping(grid, e);
-            grid.CellEndEdit += (s, e) => EndTyping(grid, e.RowIndex);
+            grid.CellEndEdit += (s, e) =>
+            {
+                if (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit) ShowUnit(unit, RowShown());
+                else EndTyping(grid, e.RowIndex);
+            };
             // A box takes its click or Space at once: the grid commits it, and the table takes TRUE or FALSE (Tick).
             grid.CurrentCellDirtyStateChanged += (s, e) =>
             {
-                if (grid.IsCurrentCellDirty && grid.CurrentCell is RecordBoxCell) grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
+                if (grid.IsCurrentCellDirty && (grid.CurrentCell is RecordBoxCell || grid.CurrentCell is UnitCell))
+                    grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
             };
-            grid.CellValueChanged += (s, e) => { if (!_showing) Tick(grid, e.RowIndex, e.ColumnIndex); };
+            grid.CellValueChanged += (s, e) =>
+            {
+                if (_showing || e.RowIndex < 0 || e.ColumnIndex < 0) return;
+                if (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit) ChangeUnit(unit);
+                else Tick(grid, e.RowIndex, e.ColumnIndex);
+            };
+            grid.CellClick += (s, e) =>
+            {
+                if (grid.CurrentCell is UnitCell unit && !unit.ReadOnly && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)
+                    && grid.BeginEdit(false) && grid.EditingControl is ComboBox box) box.DroppedDown = true;
+            };
             grid.KeyDown += (s, e) => { if (e.KeyCode == Keys.Space && !e.Alt && !e.Control && !e.Shift) EditBox(grid); };
+            grid.CellMouseUp += (s, e) => OpenList(grid, e);
             grid.CellMouseDown += (s, e) =>
             {
+                _arrowPressed = ArrowAt(grid, e);
                 if (e.Button == MouseButtons.Left && grid.CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex)) EditBox(grid);
             };
             grid.CurrentCellChanged += (s, e) => { if (grid.Focused) ShowCell(grid); };
-            grid.CellPainting += (s, e) => PaintCell(grid, e);
+            grid.CellPainting += (s, e) =>
+            {
+                PaintCell(grid, e);
+                PaintRing(e);
+                PaintArrow(grid, e);
+            };
             return grid;
         }
 
@@ -587,6 +668,11 @@ namespace mbi.platform.window
 
         private void BeginTyping(DataGridView grid, DataGridViewCellCancelEventArgs e)
         {
+            if (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit)
+            {
+                e.Cancel = !CanChoose(unit);
+                return;
+            }
             ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
             if (spec == null || !_editor.TakesTyping(0, spec.Header))
             {
@@ -595,15 +681,112 @@ namespace mbi.platform.window
             }
             object raw = _editor.Rows[0].Cells[_editor.Columns[spec.Header].Index].Value;
             _editBlank = !(raw is CellValue) || ((CellValue)raw).IsBlank;
-            _editShown = grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty;
+            _editShown = (grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value as string ?? string.Empty).Replace("\r\n", "\n");
         }
 
-        private void ShowEditor(DataGridViewEditingControlShowingEventArgs e)
+        /// <summary>Reads the clipboard's text, empty when it holds none. A test gives its own, so none touches the user's.</summary>
+        internal Func<string> ReadClipboard { get; set; } = Clipboard.GetText;
+
+        // A paste reader for each section's editing box, made once.
+        private readonly Dictionary<TextBox, PasteReader> _pastes = new Dictionary<TextBox, PasteReader>();
+
+        private void ShowEditor(DataGridView grid, DataGridViewEditingControlShowingEventArgs e)
         {
             // A blank value with a fallback shows its italic choice; the editor opens empty, so typing replaces it and Enter
             // keeps the blank, as in the table (TableEditor.OnEditingControlShowing).
             if (_editBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = _font;
+            if (e.Control is TableChoiceBox choice && grid.CurrentCell != null)
+                ShowChoices(choice, TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex));
+            // A wrapping text's editor is a multi-line box, which DataGridView lets take
+            // Return; no value takes a typed line break in the window, as main's one-line editor took none, so Enter and
+            // Shift+Enter both keep the value.
+            if (e.Control is TextBox box)
+            {
+                box.AcceptsReturn = false;
+                // Excel keeps a line break as a lone LF, which a Windows edit box does not
+                // break on; the editor shows each line, as the cell does, and EndTyping keeps Excel's LF.
+                box.Text = box.Text.Replace("\r\n", "\n").Replace("\n", "\r\n");
+                // A paste is read as the grid reads Excel's clipboard: one cell, unquoted,
+                // without the line break that ends it; only a text of lines, such as notes, keeps its line breaks, as main's
+                // one-line box stopped at the first.
+                PasteReader reader;
+                if (!_pastes.TryGetValue(box, out reader))
+                {
+                    _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); },
+                                                                () => ShowCaret(box));
+                    box.Disposed += (s, args) => _pastes.Remove(box);
+                    box.TextChanged += (s, args) =>
+                    {
+                        GrowTyped(box);
+                        ShowCaret(box);
+                    };
+                    // As it opens too, once it stands in its cell: the box is smaller than the cell, by the ring's room, so a
+                    // saved text can take a line more in it.
+                    box.GotFocus += (s, args) =>
+                    {
+                        GrowTyped(box);
+                        ShowCaret(box);
+                    };
+                }
+                ColumnSpec spec = grid.CurrentCell == null ? null
+                                  : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
+                reader.Lines = spec != null && spec.Lines;
+            }
+        }
+
+        // The row grown for the text being typed, which a refit (the page's width changed) does not shrink; null when none is.
+        private DataGridViewRow _typedRow;
+
+        // The row grows as a wrapping text is typed (#1887), so that its lines show inside the ring, up to the page's height;
+        // EndTyping's FitColumns gives the row its own height again, Escape included.
+        private void GrowTyped(TextBox box)
+        {
+            var grid = (box as IDataGridViewEditingControl)?.EditingControlDataGridView;
+            if (!box.Multiline || !box.WordWrap || !box.Visible || grid?.CurrentRow == null || !grid.IsCurrentCellInEditMode) return;
+            // A line break at the end opens a line of its own, which a measure leaves out.
+            string text = box.Text.Length == 0 || box.Text.EndsWith("\n", StringComparison.Ordinal) ? box.Text + " " : box.Text;
+            int needed = TextRenderer.MeasureText(text, box.Font, new Size(Math.Max(1, box.ClientSize.Width), int.MaxValue),
+                                                  TextFormatFlags.TextBoxControl | TextFormatFlags.WordBreak | TextFormatFlags.NoPadding
+                                                  | TextFormatFlags.NoPrefix).Height;
+            DataGridViewRow line = grid.CurrentRow;
+            int most = Math.Min(TableEditor.MostWidth, Math.Max(line.Height, ClientSize.Height));
+            int height = Math.Min(most, line.Height + needed - box.ClientSize.Height);
+            if (height <= line.Height) return;
+            _typedRow = line;
+            line.Height = height;
+            // Until it settles: Windows takes the page's new height for its scroll only at the layout after the one that sets
+            // it, and a scroll bar that comes in narrows the page. Four at most, so that it always ends.
+            Size before;
+            int tries = 0;
+            do
+            {
+                before = ClientSize;
+                PerformLayout();
+            }
+            while (++tries < 2 || (tries < 4 && before != ClientSize));
+            // The lines that had scrolled out of the smaller box come back, and the caret stays where it was.
+            int start = box.SelectionStart, length = box.SelectionLength;
+            box.Select(0, 0);
+            box.ScrollToCaret();
+            box.Select(start, length);
+            box.ScrollToCaret();
+            ShowCell(grid);
+        }
+
+        // The page follows the caret's line in a wrapping text, whether or not the row grew: lines pasted at once, an arrow key.
+        private void ShowCaret(TextBox box)
+        {
+            if (!box.Multiline || !box.Visible || !box.IsHandleCreated) return;
+            int line = box.GetLineFromCharIndex(box.SelectionStart + box.SelectionLength);
+            int first = box.GetFirstCharIndexFromLine(line);
+            int height = TextRenderer.MeasureText(" ", box.Font, Size.Empty, TextFormatFlags.TextBoxControl | TextFormatFlags.NoPadding).Height;
+            // Windows gives no place for a line that holds nothing yet, at the text's end: it is under the one before it.
+            int y = first < box.TextLength || line == 0 ? box.GetPositionFromCharIndex(Math.Max(0, first)).Y
+                                                         : box.GetPositionFromCharIndex(box.GetFirstCharIndexFromLine(line - 1)).Y + height;
+            int top = PointToClient(box.PointToScreen(new Point(0, y))).Y, bottom = top + height + TableEditorColours.RingWidth(_dpi) + 1;
+            if (top < 0) ScrollTo(Clamped(top - AutoScrollPosition.Y));
+            else if (bottom > ClientSize.Height) ScrollTo(Clamped(bottom - ClientSize.Height - AutoScrollPosition.Y));
         }
 
         // A value the platform's check refuses keeps the editor open, the row in the error's colour with the words on its
@@ -611,29 +794,79 @@ namespace mbi.platform.window
         private void CheckTyping(DataGridView grid, DataGridViewCellValidatingEventArgs e)
         {
             // A box holds no text to check: Tick sends TRUE or FALSE, which the table's check takes.
-            if (!grid.IsCurrentCellInEditMode || grid.CurrentCell is RecordBoxCell) return;
-            ColumnSpec spec = TypedSpec(grid, e.RowIndex, e.ColumnIndex);
+            if (!grid.IsCurrentCellInEditMode || grid.CurrentCell is RecordBoxCell || grid.CurrentCell is UnitCell) return;
+            e.Cancel = Refuses(grid, e.RowIndex, e.ColumnIndex, e.FormattedValue as string);
+        }
+
+        // Whether the check refuses the text typed in a value, which its row then says.
+        private bool Refuses(DataGridView grid, int rowIndex, int columnIndex, string text)
+        {
+            ColumnSpec spec = TypedSpec(grid, rowIndex, columnIndex);
             // No row to type into (a read with none, a load) or a table that takes nothing now: nothing to check, and
             // EndTyping sends nothing.
             int row = RowShown();
-            if (spec == null || row < 0 || !_editor.TakesTyping(row, spec.Header)) return;
-            TableProblem refused = _editor.CheckTyped(row, spec.Header, e.FormattedValue as string);
-            if (refused == null) return;
-            DataGridViewRow line = grid.Rows[e.RowIndex];
+            if (spec == null || row < 0 || !_editor.TakesTyping(row, spec.Header)) return false;
+            TableProblem refused = _editor.CheckTyped(row, spec.Header, text);
+            if (refused == null) return false;
+            // A refused value's words replace a refused paste's.
+            ClearPasteRefusal();
+            DataGridViewRow line = grid.Rows[rowIndex];
             line.Tag = new List<TableProblem> { refused };
             line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText = Said(refused);
             ColourProblems();
-            e.Cancel = true;
+            // A warning allows focus to move. EndTyping restores the stored number and retains the warning.
+            return !refused.IsWarning;
+        }
+
+        // The row being typed when Windows refused a paste, until a paste
+        // is read or its editor closes, and the tooltips the refusal covered.
+        private DataGridViewRow _pasteRefused;
+        private string _pasteValueTip, _pasteColumnTip;
+
+        // A paste Windows refused because another program holds the clipboard, shown as
+        // CheckTyping shows a refusal: the row in the error's colour, the grid's words on its tooltip (TableEditor's
+        // PasteFromClipboard, #932), the editor open and its text as it was.
+        private void RefusePaste(DataGridView grid)
+        {
+            if (grid.CurrentCell == null) return;
+            DataGridViewRow line = grid.Rows[grid.CurrentCell.RowIndex];
+            if (_pasteRefused != line)
+            {
+                ClearPasteRefusal();
+                _pasteValueTip = line.Cells[ValueName].ToolTipText;
+                _pasteColumnTip = line.Cells[ColumnName].ToolTipText;
+            }
+            _pasteRefused = line;
+            line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText =
+                _editor.Words.Prefixed(Severity.Error, _editor.Words.ClipboardBusy);
+            ColourProblems();
+        }
+
+        // Any paste read that works clears a refusal, the clipboard
+        // empty or not; the grid's paste clears only when the clipboard holds text (ClearRefusal). The row takes back its
+        // colour and the tooltips the refusal covered. So does the editor closing.
+        private void ClearPasteRefusal()
+        {
+            DataGridViewRow line = _pasteRefused;
+            if (line == null) return;
+            _pasteRefused = null;
+            line.Cells[ValueName].ToolTipText = _pasteValueTip ?? string.Empty;
+            line.Cells[ColumnName].ToolTipText = _pasteColumnTip ?? string.Empty;
+            _pasteValueTip = _pasteColumnTip = null;
+            ColourProblems();
         }
 
         private void EndTyping(DataGridView grid, int rowIndex)
         {
+            _typedRow = null;
+            ClearPasteRefusal();
             ColumnSpec spec = TypedSpec(grid, rowIndex, grid.Columns[ValueName].Index);
             if (spec == null) return;
             DataGridViewRow line = grid.Rows[rowIndex];
             // A box sent its value as it was ticked (Tick); it holds no text to send.
             if (line.Cells[ValueName] is RecordBoxCell) return;
-            string text = line.Cells[ValueName].Value as string ?? string.Empty;
+            // The editor's CRLF back to Excel's LF.
+            string text = (line.Cells[ValueName].Value as string ?? string.Empty).Replace("\r\n", "\n");
             int row = RowShown();
             // Escape, or the text the cell showed: nothing leaves it; nor does anything with no row to take it. Otherwise the
             // grid's commit; EndEdit closes the editor without validating (as when focus leaves), so a refused value never
@@ -646,6 +879,8 @@ namespace mbi.platform.window
             // What the grid holds now, in its own format.
             ShowValue(line, spec, own, row);
             ColourProblems();
+            // The row takes the typed value's height at once, not at the next read.
+            FitColumns();
         }
 
         /// <summary>
@@ -680,10 +915,29 @@ namespace mbi.platform.window
             try
             {
                 Show(line, spec, own, row);
+                ShowSources(row);
             }
             finally
             {
                 _showing = false;
+            }
+        }
+
+        // The Sources that follow the record's other values (RecordRow.SourceOf), from the table's grid's row, or the ones
+        // given for a table with no row. Any value shown may be one they follow, so each showing brings them up to date.
+        private void ShowSources(int row)
+        {
+            foreach (Part part in _parts)
+            {
+                for (int i = 0; i < part.Grid.Rows.Count; i++)
+                {
+                    RecordRow record = part.Section.Rows[i];
+                    if (record.SourceOf == null) continue;
+                    string source = row < 0 ? record.Source
+                                            : record.SourceOf(header => _editor.ShownValueAt(_editor.Columns[header].Index, row));
+                    DataGridViewCell cell = part.Grid.Rows[i].Cells[SourceName];
+                    if (!string.Equals(cell.Value as string, source ?? string.Empty, StringComparison.Ordinal)) cell.Value = source ?? string.Empty;
+                }
             }
         }
 
@@ -692,6 +946,9 @@ namespace mbi.platform.window
             DataGridViewCell value = line.Cells[ValueName];
             DataGridViewCell unit = line.Cells[UnitName];
             value.Style = new DataGridViewCellStyle();
+            // A text value wraps (FitColumns sizes its row).
+            if (spec.Type == ColumnType.Text) value.Style.WrapMode = DataGridViewTriState.True;
+            KeepArrowRoom(value);
             FollowTyping(line, spec);
             if (row < 0)
             {
@@ -699,7 +956,7 @@ namespace mbi.platform.window
                 value.Value = value is RecordBoxCell ? null : (object)string.Empty;
                 if (value is RecordBoxCell none) none.Neither = false;
                 value.ToolTipText = Tip(own, null);
-                unit.Value = _loading ? string.Empty : UnitOf(spec, null);
+                if (!(unit is UnitCell)) unit.Value = _loading ? string.Empty : UnitOf(spec, null);
             }
             else
             {
@@ -720,8 +977,9 @@ namespace mbi.platform.window
                 // value's mark (RecordValueCell) follow from it.
                 value.Style.Tag = shown.CellStyle.Tag;
                 value.ToolTipText = Tip(own, _editor.ToolTipOf(column, row));
-                unit.Value = UnitOf(spec, value.Value as string);
+                if (!(unit is UnitCell)) unit.Value = UnitOf(spec, value.Value as string);
             }
+            if (unit is UnitCell selector) ShowUnit(selector, row);
             // The module's findings on the value (TableEditor.ShowFindings), which the hidden grid alone would keep.
             bool module = _editor.TryModuleMark(row, spec.Header, out Severity severity, out string text);
             if (module)
@@ -781,6 +1039,16 @@ namespace mbi.platform.window
         /// </summary>
         private static object Ticked(CellValue shown) => shown.Kind == CellKind.Boolean ? (object)shown.Boolean : null;
 
+        // The selected cell's ring, over what the cell draws and as high as its row (#1887).
+        private void PaintRing(DataGridViewCellPaintingEventArgs e)
+        {
+            if (_colours.IsContrast || _loading || e.RowIndex < 0 || e.ColumnIndex < 0 || (e.State & DataGridViewElementStates.Selected) == 0) return;
+            if (!e.Handled) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
+            e.Handled = true;
+            _colours.DrawRing(e.Graphics, new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width, e.CellBounds.Height - 1), _dpi,
+                              AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right | AnchorStyles.Bottom);
+        }
+
         private void PaintCell(DataGridView grid, DataGridViewCellPaintingEventArgs e)
         {
             if (e.RowIndex < 0)
@@ -816,6 +1084,73 @@ namespace mbi.platform.window
             e.Handled = true;
         }
 
+        // The unit shares a record row with the number but edits a separate workbook column.
+        private sealed class UnitCell : DataGridViewComboBoxCell
+        {
+            public override Type EditType => typeof(UnitEditor);
+        }
+
+        private sealed class UnitEditor : DataGridViewComboBoxEditingControl
+        {
+            public UnitEditor() { }
+
+            protected override void OnMouseWheel(MouseEventArgs e)
+            {
+                if (DroppedDown) base.OnMouseWheel(e);
+                else if (EditingControlDataGridView is RecordGrid grid) grid.Turn(e.Delta);
+                if (e is HandledMouseEventArgs handled) handled.Handled = true;
+            }
+        }
+
+        private bool MissingUnit(UnitCell cell)
+        {
+            string header = ((ColumnSpec)cell.Tag).Header;
+            return _readOwn.TryGetValue(cell.OwningRow, out var own)
+                   && own.Any(p => p.Kind == TableProblemKind.MissingOptionalHeader && TableHeaders.Comparer.Equals(p.Header, header));
+        }
+
+        private bool CanChoose(UnitCell cell) =>
+            RowShown() >= 0 && _editor.TakesTyping(0, ((ColumnSpec)cell.Tag).Header) && !MissingUnit(cell);
+
+        // A table can be bound before its edit service is attached.
+        internal void RefreshUnitAccess()
+        {
+            foreach (Part part in _parts)
+                foreach (DataGridViewRow row in part.Grid.Rows)
+                    if (row.Cells[UnitName] is UnitCell unit) SetUnitAccess(unit);
+        }
+
+        private void SetUnitAccess(UnitCell cell)
+        {
+            cell.ReadOnly = !CanChoose(cell);
+            cell.DisplayStyle = cell.ReadOnly ? DataGridViewComboBoxDisplayStyle.Nothing : DataGridViewComboBoxDisplayStyle.DropDownButton;
+            string header = ((ColumnSpec)cell.Tag).Header;
+            cell.ToolTipText = MissingUnit(cell) ? "Add the '" + header + "' column to the worksheet table to change the unit."
+                                                : header + (cell.ReadOnly ? " (read-only)" : string.Empty);
+        }
+
+        private void ShowUnit(UnitCell cell, int row)
+        {
+            var spec = (ColumnSpec)cell.Tag;
+            bool showing = _showing;
+            _showing = true;
+            try
+            {
+                SetUnitAccess(cell);
+                string selected = row < 0 ? null : spec.FindChoice(_editor.ShownValueAt(_editor.Columns[spec.Header].Index, row));
+                cell.Value = _loading ? null : selected ?? spec.Choices[0];
+            }
+            finally { _showing = showing; }
+        }
+
+        private void ChangeUnit(UnitCell cell)
+        {
+            var spec = (ColumnSpec)cell.Tag;
+            if (CanChoose(cell) && cell.Value is string selected)
+                _editor.CommitTyped(0, spec.Header, selected);
+            ShowUnit(cell, RowShown());
+        }
+
         private static DataGridViewTextBoxColumn TextColumn(string name, string header, DataGridViewAutoSizeColumnMode mode) =>
             new DataGridViewTextBoxColumn
             {
@@ -830,28 +1165,304 @@ namespace mbi.platform.window
         // pictures); Source fills what is left. Each grid's text is measured with its handle, so a grid without one waits.
         private void FitColumns()
         {
-            if (_parts.Any(p => !p.Grid.IsHandleCreated)) return;
-            foreach (string name in new[] { ColumnName, ValueName, UnitName })
+            if (_parts.Count == 0 || _parts.Any(p => !p.Grid.IsHandleCreated)) return;
+            var widths = new Dictionary<string, int>(StringComparer.Ordinal);
+            TableEditor.DiscardFirstMeasure(Font);
+            // Column alone: Windows searches for a wrapping cell's preferred width step by step, minutes for a full cell's text.
+            widths[ColumnName] = _parts.Max(p => p.Grid.Columns[ColumnName].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
+            // Value's width comes from every value but the long texts (a column the
+            // spec marks LongText: sentences or lines), each measured on one line, at most half of what Column and Unit leave,
+            // so typing a sentence moves no column (Supabase table.mdx@86c813ec:57). A text wider than Value wraps within it
+            // and its row grows (table.mdx:59; Windows typography, "wrap if multiple lines are enabled"): nothing in Value is
+            // cut, so the keyboard reads it whole too.
+            // A choice counts as its first, the value a new project shows, so no pick
+            // and no refused value moves Value; one wider than Value wraps at its spaces, and its row grows.
+            int value = _parts.Max(p => p.Grid.Columns[ValueName].HeaderCell.PreferredSize.Width);
+            // A number, a box and a fixed value do not wrap, so Value is never narrower than the widest of them. A text in a
+            // number's cell, which the read refuses, is not one: a sentence there would push the other columns out.
+            int whole = value;
+            foreach (Part part in _parts)
+                foreach (DataGridViewRow line in part.Grid.Rows)
+                {
+                    if (IsLong(part, line)) continue;
+                    DataGridViewCell cell = line.Cells[ValueName];
+                    ColumnSpec choice = ChoiceOf(part, line);
+                    int needs = choice != null ? FirstChoice(cell, choice) : IsText(part, line) ? OneLine(cell) : cell.PreferredSize.Width;
+                    value = Math.Max(value, needs);
+                    if (choice == null && !IsText(part, line) && !HoldsText(part, line)) whole = Math.Max(whole, needs);
+                }
+            if (_loading) value = Math.Max(value, SkeletonBlock.MinimumWidth(_dpi));
+            // Unit's width comes from the table's columns,
+            // never from the values shown: every unit on one line; in a list of three or more choices, its other choices
+            // whole, as a new project shows them; and every word of every choice. A choice wider than that, such as a
+            // two-choice list's other one, or a list's first, which Unit shows only after a pick or a refusal, keeps its
+            // spaces and wraps at them, and its row grows; no line starts with a list's dot. So no pick and no refused
+            // value moves a column; in RebarX's Settings, the record's one user, a list's widest other choice sets it.
+            int unit = _parts.Max(p => p.Grid.Columns[UnitName].HeaderCell.PreferredSize.Width);
+            int words = unit;
+            foreach (Part part in _parts)
+                foreach (DataGridViewRow line in part.Grid.Rows)
+                {
+                    DataGridViewCell cell = line.Cells[UnitName];
+                    ColumnSpec choice = ChoiceOf(part, line);
+                    if (choice == null)
+                    {
+                        words = Math.Max(words, OneLine(cell));
+                        continue;
+                    }
+                    List<string> others = choice.Choices.Skip(1).ToList();
+                    if (others.Count > 1) unit = Math.Max(unit, others.Max(c => Piece(cell, c)));
+                    if (choice.Choices.Count > 0) words = Math.Max(words, choice.Choices.Max(c => WidestWord(cell, c + ListEnd)));
+                }
+            unit = Math.Max(unit, words);
+            if (_loading) unit = Math.Max(unit, SkeletonBlock.MinimumWidth(_dpi));
+            int left = ClientSize.Width - _edgeRoom - widths[ColumnName];
+            widths[ValueName] = Math.Max(whole, Math.Min(value, (left - unit) / 2));
+            // In a narrow page Source gives way first, then Unit's lists, which wrap at their spaces down to their widest word.
+            unit = Math.Max(words, Math.Min(unit, left - widths[ValueName]));
+            widths[UnitName] = unit;
+            // What each choice row's Unit shows now: a list's choice that fits is held whole.
+            if (!_loading)
+                foreach (Part part in _parts)
+                    foreach (DataGridViewRow line in part.Grid.Rows)
+                    {
+                        ColumnSpec choice = ChoiceOf(part, line);
+                        if (choice == null) continue;
+                        DataGridViewCell cell = line.Cells[UnitName];
+                        string text = UnitOf(choice, line.Cells[ValueName].Value as string, c => Piece(cell, c) <= unit);
+                        if (!Equals(cell.Value, text)) cell.Value = text;
+                    }
+            foreach (Part part in _parts)
+                foreach (KeyValuePair<string, int> width in widths)
+                {
+                    DataGridViewColumn column = part.Grid.Columns[width.Key];
+                    column.Width = Math.Max(column.MinimumWidth, Math.Min(TableEditor.MostWidth, width.Value));
+                }
+            // Each cell's wrap follows what it holds now; a row grows when
+            // a cell's wrap makes it taller than the row on one line, measured on the row itself, and keeps the template's
+            // spare height, so its label and its value both sit in its middle.
+            bool resized = false;
+            foreach (Part part in _parts)
             {
-                int width = _parts.Max(p => p.Grid.Columns[name].GetPreferredWidth(DataGridViewAutoSizeColumnMode.AllCells, true));
-                // A skeleton needs room for its block where the values are blank.
-                if (_loading && name != ColumnName) width = Math.Max(width, SkeletonBlock.MinimumWidth(_dpi));
-                foreach (Part part in _parts) part.Grid.Columns[name].Width = width;
+                List<DataGridViewRow> lines = part.Grid.Rows.Cast<DataGridViewRow>().ToList();
+                foreach (DataGridViewRow line in lines) Wrap(line, false, false);
+                List<int> single = lines.Select(l => l.GetPreferredHeight(l.Index, DataGridViewAutoSizeRowMode.AllCells, true)).ToList();
+                // A choice wraps in Value too, as a pick wider than its first may.
+                foreach (DataGridViewRow line in lines)
+                    Wrap(line, IsText(part, line) || IsChoice(part, line),
+                         (line.Cells[UnitName].Value as string ?? string.Empty).Contains(ChoiceSeparator) || IsChoice(part, line));
+                int template = part.Grid.RowTemplate.Height;
+                foreach (DataGridViewRow line in lines)
+                {
+                    int grown = line.GetPreferredHeight(line.Index, DataGridViewAutoSizeRowMode.AllCells, true);
+                    int one = single[line.Index];
+                    int height = grown > one ? Math.Max(template, grown + Math.Max(0, template - one)) : template;
+                    // Windows lets a row be no taller than a column is wide, and throws on a taller one (#1731).
+                    height = Math.Min(TableEditor.MostWidth, height);
+                    if (line.Height == height || (line == _typedRow && height < line.Height)) continue;
+                    line.Height = height;
+                    resized = true;
+                }
             }
+            if (resized) PerformLayout();
+        }
+
+        // A value the user types as text wraps when it is wider than Value; numbers, choices and fixed rows do not.
+        private bool IsText(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            return !row.IsFixed && _editor.Schema.FindColumn(row.Header).Type == ColumnType.Text;
+        }
+
+        // A row whose cell in the sheet holds a text, whatever its column's kind.
+        private bool HoldsText(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            int shown = RowShown();
+            return !row.IsFixed && shown >= 0 && _editor.EditorRows[shown][_editor.Schema.FindColumn(row.Header).Header].Kind == CellKind.Text;
+        }
+
+        // A long text, sentences or lines, counts toward no width.
+        private bool IsLong(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            return !row.IsFixed && _editor.Schema.FindColumn(row.Header).LongText;
+        }
+
+        // A choice the user picks, whose other choices Unit shows.
+        private bool IsChoice(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            return !row.IsFixed && _editor.Schema.FindColumn(row.Header).Type == ColumnType.Choice;
+        }
+
+        // The width a single choice's widest word takes in its cell; the choice wraps at
+        // its spaces, so no word of it is cut.
+        private static int WidestWord(DataGridViewCell cell, string text)
+        {
+            if (text.Length == 0) return 0;
+            Font font = cell.InheritedStyle.Font;
+            return text.Split(' ').Max(word => TextRenderer.MeasureText(word, font).Width) + cell.InheritedStyle.Padding.Horizontal + 8;
+        }
+
+        // A row's Value and Unit wrap, or keep one line.
+        private static void Wrap(DataGridViewRow line, bool value, bool unit)
+        {
+            line.Cells[ValueName].Style.WrapMode = value ? DataGridViewTriState.True : DataGridViewTriState.False;
+            line.Cells[UnitName].Style.WrapMode = unit ? DataGridViewTriState.True : DataGridViewTriState.False;
+        }
+
+        // A cell's text measured on one line, as Widest measures a choice; a wrapping cell's
+        // PreferredSize is its wrapped size, narrower than one line.
+        private static int OneLine(DataGridViewCell cell)
+        {
+            string text = Convert.ToString(cell.FormattedValue, CultureInfo.CurrentCulture) ?? string.Empty;
+            if (text.Length == 0) return 0;
+            return TextRenderer.MeasureText(text, cell.InheritedStyle.Font).Width + cell.InheritedStyle.Padding.Horizontal + 8;
+        }
+
+        // The width one choice of a list takes in its cell, whole, with its dot.
+        private static int Piece(DataGridViewCell cell, string choice) =>
+            TextRenderer.MeasureText(choice + ListEnd, cell.InheritedStyle.Font).Width + cell.InheritedStyle.Padding.Horizontal + 8;
+
+        // The column of a row that holds a choice, or null.
+        private ColumnSpec ChoiceOf(Part part, DataGridViewRow line)
+        {
+            RecordRow row = part.Section.Rows[line.Index];
+            if (row.IsFixed) return null;
+            ColumnSpec spec = _editor.Schema.FindColumn(row.Header);
+            return spec != null && spec.Type == ColumnType.Choice ? spec : null;
+        }
+
+        // The width a choice column's first choice, the value a new project shows, takes
+        // on one line: upright as a typed one, or in italics with its inherited mark as a blank shows it (#1377 Q1 A).
+        private int FirstChoice(DataGridViewCell cell, ColumnSpec spec)
+        {
+            if (spec.Choices.Count == 0) return 0;
+            string first = spec.Choices[0];
+            Font upright = _font ?? cell.InheritedStyle.Font;
+            Font italic = _italic ?? upright;
+            return Math.Max(TextRenderer.MeasureText(first, upright).Width,
+                            TextRenderer.MeasureText(first + HeldMark, italic).Width)
+                   + cell.InheritedStyle.Padding.Horizontal + 8;
+        }
+
+        /// <summary>
+        /// The text a paste puts in the record's editor, read as the grid reads Excel's
+        /// clipboard (<see cref="TableEditor.ClipboardBlock"/>): each cell unquoted, a row's cells apart by a tab, without
+        /// the line break that ends the copy. A
+        /// text of lines (<see cref="ColumnSpec.Lines"/>, such as notes) takes every line, as a text from another program
+        /// brings them; any other text keeps no line break, as main's one-line box stopped at the first. The box's lines end
+        /// in CRLF; EndTyping keeps Excel's LF.
+        /// </summary>
+        internal static string Pasted(string clipboard, bool lines)
+        {
+            if (string.IsNullOrEmpty(clipboard)) return string.Empty;
+            List<string[]> block = TableEditor.ClipboardBlock(clipboard);
+            // Any other value takes the block's first row whole, its cells apart by a tab
+            // as Excel keeps them in a cell it edits, so no cell copied is dropped unseen.
+            string text = lines ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : string.Join("\t", block[0]);
+            text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (!lines)
+            {
+                int end = text.IndexOf('\n');
+                if (end >= 0) text = text.Substring(0, end);
+            }
+            return text.Replace("\n", "\r\n");
+        }
+
+        // Reads a paste into a section's editing box through Pasted: Ctrl+V and the box's
+        // own menu send WM_PASTE, and Shift+Insert is taken as one. DataGridView makes the box's window again when a cell's
+        // wrap turns it to or from many lines, so the reader follows the window.
+        private sealed class PasteReader : NativeWindow
+        {
+            private const int WmPaste = 0x0302;
+            private const int WmKeyDown = 0x0100;
+            private const int VkInsert = 0x2D;
+            private readonly TextBox _box;
+            private readonly Func<string> _clipboard;
+            private readonly Action<bool> _read;
+            private readonly Action _pressed;
+            internal bool Lines;
+
+            // read: told whether each read was refused (true) or worked (false). pressed: told of each key the box has taken.
+            internal PasteReader(TextBox box, Func<string> clipboard, Action<bool> read, Action pressed)
+            {
+                _box = box;
+                _clipboard = clipboard;
+                _read = read;
+                _pressed = pressed;
+                box.HandleCreated += (s, e) => AssignHandle(box.Handle);
+                box.HandleDestroyed += (s, e) => ReleaseHandle();
+                if (box.IsHandleCreated) AssignHandle(box.Handle);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                bool shiftInsert = m.Msg == WmKeyDown && (int)(long)m.WParam == VkInsert && Control.ModifierKeys == Keys.Shift;
+                if (m.Msg == WmPaste || shiftInsert)
+                {
+                    if (_box.ReadOnly) return;
+                    // One read, as the grid's (#979). A clipboard another program
+                    // holds refuses the paste on the row, with the grid's words, and is never thrown on Excel's thread
+                    // (Rule 6); and the paste goes in as typing does, so the box's undo takes it back.
+                    string text;
+                    try
+                    {
+                        text = _clipboard();
+                    }
+                    catch (ExternalException)
+                    {
+                        _read(true);
+                        return;
+                    }
+                    // A read that works clears an earlier refusal.
+                    _read(false);
+                    if (text.Length > 0) _box.Paste(Pasted(text, Lines));
+                    return;
+                }
+                base.WndProc(ref m);
+                if (m.Msg == WmKeyDown) _pressed();
+            }
+        }
+
+        // The cap follows the record's width.
+        protected override void OnClientSizeChanged(EventArgs e)
+        {
+            base.OnClientSizeChanged(e);
+            FitColumns();
         }
 
         /// <summary>
         /// A record's value: an inherited one carries its «↓» where it is drawn or measured, and nowhere it is copied, edited
         /// or read out, as the table's cell does (<see cref="TableCellWords.Shown"/>, #1377 Q1 A).
         /// </summary>
-        internal sealed class RecordValueCell : DataGridViewTextBoxCell
+        internal class RecordValueCell : DataGridViewTextBoxCell
         {
+            /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+            public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                        DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                        bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+            {
+                window.RingRoom.Take((DataGridView as RecordGrid)?.RingRoom ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+                base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                            singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
+            }
+
             /// <inheritdoc />
             protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                         TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
-                                                        DataGridViewDataErrorContexts context) =>
-                TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter, formattedValueTypeConverter, context),
-                                     cellStyle, context);
+                                                        DataGridViewDataErrorContexts context)
+            {
+                object shown = TableCellWords.Shown(base.GetFormattedValue(value, rowIndex, ref cellStyle, valueTypeConverter,
+                                                                           formattedValueTypeConverter, context), cellStyle, context);
+                // The record wraps its values, so the mark is held to its value by a
+                // no-break space and never takes a line of its own.
+                var text = shown as string;
+                return text != null && text.EndsWith(TableEditor.InheritedMark, StringComparison.Ordinal)
+                    ? text.Substring(0, text.Length - TableEditor.InheritedMark.Length) + HeldMark
+                    : shown;
+            }
         }
 
         /// <summary>
@@ -967,6 +1578,20 @@ namespace mbi.platform.window
             {
                 _record = record;
             }
+
+            /// <summary>The room the selected value's ring takes from its typing box; none in a contrast theme (#1887).</summary>
+            internal Padding RingRoom => _record._colours.IsContrast ? Padding.Empty : new Padding(TableEditorColours.RingWidth(_record._dpi));
+
+            /// <summary>In a pack the ring shows the current value, and Windows' dotted box would be a second frame (#1887).</summary>
+            protected override bool ShowFocusCues => _record._colours.IsContrast && base.ShowFocusCues;
+
+            /// <inheritdoc />
+            protected override bool ProcessDataGridViewKey(KeyEventArgs e) =>
+                ((e.KeyData & ~Keys.Shift) == Keys.Tab && !IsCurrentCellInEditMode && _record.TabToValue(this, e.Shift)) || base.ProcessDataGridViewKey(e);
+
+            /// <summary>Tab while a value is typed: its editor hands it to the grid.</summary>
+            protected override bool ProcessDialogKey(Keys keyData) =>
+                ((keyData & ~Keys.Shift) == Keys.Tab && _record.TabToValue(this, (keyData & Keys.Shift) != 0)) || base.ProcessDialogKey(keyData);
 
             /// <summary>Turns the wheel over the grid, for tests: true when the grid left the turn to no one else.</summary>
             internal bool Turn(int delta)

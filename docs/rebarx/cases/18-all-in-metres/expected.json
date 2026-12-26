@@ -1,0 +1,20 @@
+{
+ "findings": [
+  "V-06",
+  "Z-02"
+ ],
+ "refused": [
+  "P1 - Sheet 2"
+ ],
+ "bbs": [
+  {
+   "Bar mark": "P1-01",
+   "Type and size": "H25",
+   "No. of members": 4,
+   "No. in each": 12,
+   "Total no.": 48,
+   "Length": 1025,
+   "Shape code": "00"
+  }
+ ]
+}

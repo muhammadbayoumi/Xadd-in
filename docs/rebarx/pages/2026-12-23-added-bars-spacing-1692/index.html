@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لما عدد الأسياخ يزيد لتحت: المسافة الحقيقية، ولا ملاحظة بس؟</title>
+<meta name="claude:search" content="Two ways RebarX can check bar spacing in a pile where the number of main bars rises going down, drawn side by side, in Arabic.">
+<style>
+/* Self-contained: no font, script or picture is fetched. Light and dark come from one set
+   of names; the project's drawing style, as its profile names it, sets their values. */
+:root{color-scheme:light dark;
+  --bg:#ffffff;--ink:#16202a;--mute:#56626e;--line:#c6cfd8;--panel:#f3f6f9;
+  --concrete:#e8ecf0;--steel:#1f4fd1;--measure:#b42318;--accent:#1f4fd1}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1621;--ink:#e3eaf2;--mute:#9fb0c2;--line:#2c3f55;--panel:#142233;
+  --concrete:#1c2c3e;--steel:#8fb0ff;--measure:#ff8a80;--accent:#8fb0ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+header,main{max-width:1200px;margin-inline:auto;padding:22px max(4vw,16px)}
+header{border-bottom:1px solid var(--line)}
+h1{font-size:clamp(24px,3.4vw,34px);line-height:1.2;margin:0 0 8px}
+h2{font-size:19px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:75ch}
+.lead{color:var(--mute)}
+/* Each warning the model gave while the options were computed, in its own words. */
+.warning{border-inline-start:3px solid var(--measure);padding-inline-start:10px;color:var(--measure);font-weight:600}
+.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.option{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.option.recommended{border:2px solid var(--accent)}
+.badge{display:inline-block;margin:0 0 6px;padding:0 10px;border:1.5px solid var(--accent);border-radius:12px;color:var(--accent);font-size:13px;font-weight:700}
+figure{margin:0 0 10px;border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--panel)}
+svg{display:block;width:100%;height:auto}
+svg text{font:600 12px system-ui,"Segoe UI",Tahoma,Arial,sans-serif;fill:var(--ink);direction:ltr}
+.concrete{fill:var(--concrete);stroke:var(--line)}
+.link{fill:none;stroke:var(--mute)}
+.bar{fill:var(--steel)}
+.dim{stroke:var(--measure);stroke-width:1}
+svg text.measure{fill:var(--measure)}
+.outcome{font-variant-numeric:tabular-nums}
+.why{border-inline-start:3px solid var(--accent);padding-inline-start:10px}
+cite{font-style:normal;color:var(--mute)}
+/* What the layout check finds: the labels in the measure colour, and its report on top. */
+svg text.overlap{fill:var(--measure);stroke:var(--measure);stroke-width:.6px}
+#layout-check{margin:0;padding:10px max(4vw,16px);background:var(--measure);color:var(--bg);font-weight:700;white-space:pre-line}
+</style>
+</head>
+<body>
+<p id="layout-check" role="status" hidden></p>
+<header>
+<h1>لما عدد الأسياخ يزيد لتحت: المسافة الحقيقية، ولا ملاحظة بس؟</h1>
+<p class="lead">مثال على خازوق قطر <span data-key="case.dia">1,000</span> مم: <span data-key="case.above">10</span> أسياخ قطر <span data-key="case.bar">32</span> لحد <span data-key="case.change">10,000</span> مم، وبعدها <span data-key="case.below">14</span> سيخ. الرسمتين لنفس القطاع في الجزء اللي تحت. في A، الأزرق هو الأسياخ الزيادة، والباقي نازل من فوق.</p>
+<div class="warnings"></div>
+</header>
+<main>
+<div class="options"><article class="option recommended" id="option-A"><p class="badge">موصى به</p><h2>A · يحسب المسافة الحقيقية</h2><figure><svg viewBox="0 0 420 410" role="img" aria-label="option A"><circle class="concrete" cx="210.0" cy="205.0" r="170.0"/><circle cx="210.0" cy="205.0" r="133.3" fill="none" stroke="var(--mute)" stroke-width="5.4"/><circle cx="210.0" cy="79.9" r="5.4" fill="var(--ink)"/><circle cx="283.5" cy="103.8" r="5.4" fill="var(--ink)"/><circle cx="329.0" cy="166.3" r="5.4" fill="var(--ink)"/><circle cx="329.0" cy="243.7" r="5.4" fill="var(--ink)"/><circle cx="283.5" cy="306.2" r="5.4" fill="var(--ink)"/><circle cx="210.0" cy="330.1" r="5.4" fill="var(--ink)"/><circle cx="136.5" cy="306.2" r="5.4" fill="var(--ink)"/><circle cx="91.0" cy="243.7" r="5.4" fill="var(--ink)"/><circle cx="91.0" cy="166.3" r="5.4" fill="var(--ink)"/><circle cx="136.5" cy="103.8" r="5.4" fill="var(--ink)"/><circle cx="248.7" cy="86.0" r="5.4" fill="var(--steel)"/><circle cx="335.1" cy="205.0" r="5.4" fill="var(--steel)"/><circle cx="171.3" cy="324.0" r="5.4" fill="var(--steel)"/><circle cx="84.9" cy="205.0" r="5.4" fill="var(--steel)"/><path d="M215.4 80.7L243.3 85.2M229.3 82.9L210.0 163.0" fill="none" stroke="var(--measure)" stroke-width="2"/><text x="210.0" y="185.0" text-anchor="middle" style="font-size:20px;fill:var(--measure)"><tspan data-key="A.real">83.1</tspan> mm</text><text x="210.0" y="209.0" text-anchor="middle">MIN <tspan data-key="A.minimum">100</tspan> mm</text></svg></figure><p class="outcome">الأسياخ الـ <span data-key="A.above">10</span> اللي فوق بتكمل في مكانها، والـ <span data-key="A.added">4</span> الزيادة بتدخل بينهم. أقل مسافة <span data-key="A.real">83.1</span> مم، والحد <span data-key="A.minimum">100</span>، فالبرنامج يحذّرك. والقطاع في اللوحة يترسم بنفس الترتيب ده. لو خليت الـ <span data-key="A.below">14</span> سيخ من أول القفص، المسافة تبقى <span data-key="A.today">131.8</span> مم.</p><p class="why">الرقم والرسم يبقوا زي اللي هيتنفذ في الموقع. وعدد الأسياخ وأطوالها مش بيتغيروا. التوصية رأي الجلسة، مفيش بند كود بيحسمها.</p></article><article class="option" id="option-B"><h2>B · يفضل زي دلوقتي، ومعاه ملاحظة</h2><figure><svg viewBox="0 0 420 410" role="img" aria-label="option B"><circle class="concrete" cx="210.0" cy="205.0" r="170.0"/><circle cx="210.0" cy="205.0" r="133.3" fill="none" stroke="var(--mute)" stroke-width="5.4"/><circle cx="210.0" cy="79.9" r="5.4" fill="var(--ink)"/><circle cx="264.3" cy="92.3" r="5.4" fill="var(--ink)"/><circle cx="307.8" cy="127.0" r="5.4" fill="var(--ink)"/><circle cx="332.0" cy="177.2" r="5.4" fill="var(--ink)"/><circle cx="332.0" cy="232.8" r="5.4" fill="var(--ink)"/><circle cx="307.8" cy="283.0" r="5.4" fill="var(--ink)"/><circle cx="264.3" cy="317.7" r="5.4" fill="var(--ink)"/><circle cx="210.0" cy="330.1" r="5.4" fill="var(--ink)"/><circle cx="155.7" cy="317.7" r="5.4" fill="var(--ink)"/><circle cx="112.2" cy="283.0" r="5.4" fill="var(--ink)"/><circle cx="88.0" cy="232.8" r="5.4" fill="var(--ink)"/><circle cx="88.0" cy="177.2" r="5.4" fill="var(--ink)"/><circle cx="112.2" cy="127.0" r="5.4" fill="var(--ink)"/><circle cx="155.7" cy="92.3" r="5.4" fill="var(--ink)"/><path d="M215.3 81.1L259.0 91.1M237.1 86.1L210.0 163.0" fill="none" stroke="var(--ink)" stroke-width="2"/><text x="210.0" y="185.0" text-anchor="middle" style="font-size:20px;fill:var(--ink)"><tspan data-key="B.today">131.8</tspan> mm</text><text x="210.0" y="209.0" text-anchor="middle">MIN <tspan data-key="B.minimum">100</tspan> mm</text></svg></figure><p class="outcome">البرنامج يفضل يحسب ويرسم الـ <span data-key="B.below">14</span> سيخ متوزعين بالتساوي: <span data-key="B.today">131.8</span> مم، يعني فوق الحد <span data-key="B.minimum">100</span>. ويكتبلك ملاحظة إن التوزيع ده مش هيحصل لو الأسياخ اللي فوق كملت في مكانها.</p></article></div>
+</main>
+<script>
+// The layout check, inlined into every page by build.py and run once the page and its
+// fonts have loaded. Every <text> in every <svg> is a label. A label whose box overlaps
+// another label's in the same drawing, or runs past the edge of its drawing, is marked
+// on the page and reported as text: in #layout-check, which shows only when there is
+// something to report, and on the console. A session reads the report without a
+// screenshot, through the browser's JavaScript tool: `checkLayout()` runs the pass
+// again and returns it.
+function checkLayout() {
+  const found = [];
+  document.querySelectorAll("svg text.overlap").forEach((el) => el.classList.remove("overlap"));
+  const drawings = [...document.querySelectorAll("svg")];
+  const mark = (...labels) => labels.forEach(({ el }) => el.classList.add("overlap"));
+  drawings.forEach((svg, n) => {
+    const name = svg.getAttribute("aria-label") || `drawing ${n + 1}`;
+    const edge = svg.getBoundingClientRect();
+    const labels = [...svg.querySelectorAll("text")]
+      .map((el) => ({ el, box: el.getBoundingClientRect(), text: el.textContent.trim() }))
+      .filter(({ box }) => box.width > 0 && box.height > 0);
+    labels.forEach((a, i) => {
+      if (a.box.left < edge.left - 0.5 || a.box.right > edge.right + 0.5 ||
+          a.box.top < edge.top - 0.5 || a.box.bottom > edge.bottom + 0.5) {
+        found.push(`${name}: "${a.text}" runs past the edge of the drawing`);
+        mark(a);
+      }
+      labels.slice(i + 1).forEach((b) => {
+        const across = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+        const down = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+        if (across > 1 && down > 1) {
+          found.push(`${name}: "${a.text}" overlaps "${b.text}"`);
+          mark(a, b);
+        }
+      });
+    });
+  });
+  // A page with no drawing checked nothing, and says so rather than reading as clean.
+  if (!drawings.length) found.push("no drawing on the page to check");
+  const counted = `${drawings.length} drawing${drawings.length === 1 ? "" : "s"}`;
+  const report = found.length
+    ? `layout: ${found.length} to fix in ${counted}\n${found.join("\n")}`
+    : `layout: clean, nothing overlaps in ${counted}`;
+  const out = document.getElementById("layout-check");
+  if (out) {
+    out.textContent = report;
+    out.hidden = found.length === 0;
+  }
+  document.documentElement.dataset.layout = found.length ? "to-fix" : "clean";
+  (found.length ? console.warn : console.info)(report);
+  return report;
+}
+
+window.addEventListener("load", () => {
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(checkLayout);
+});
+</script>
+</body>
+</html>

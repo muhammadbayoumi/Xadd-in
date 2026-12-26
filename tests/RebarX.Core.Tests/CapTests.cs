@@ -64,11 +64,11 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_type_whose_embedment_is_refused_loses_its_cap_and_keeps_its_cut_off()
+        public void A_type_whose_embedment_is_refused_keeps_its_cap_and_its_cut_off()
         {
             PileTypeSchedule type = Expect.Type(Capped("PC1", "PC1", -1, new PileCapRow(0, "PC1", 1500)).Build(), "P1");
 
-            Assert.Null(type.Cap);
+            Assert.Equal(1500.0, type.Cap.Thickness);
             Assert.Equal(-2.5, type.CutOff);
         }
 
@@ -137,19 +137,24 @@ namespace RebarX.Core.Tests
         [InlineData(-1.0)]
         [InlineData(1000.5)]
         [InlineData(double.PositiveInfinity)]
-        public void An_impossible_embedment_is_refused_and_stops_no_bar_but_every_cap(double embedment)
+        public void An_impossible_embedment_is_read_as_blank_and_the_cap_is_drawn_with_none(double embedment)
         {
             PileSchedule schedule = Capped("PC1", "PC1", embedment, new PileCapRow(0, "PC1", 1500)).Build();
+            PileSchedule blank = Capped("PC1", "PC1", double.NaN, new PileCapRow(0, "PC1", 1500)).Build();
 
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
             Expect.Only(schedule, PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Expect.Cell(issue.Cells.Single(), PileTables.Settings, 0, PileTables.Embedment);
             Assert.Empty(issue.Blocks);
             Assert.Equal("0", issue.Data["min"]);
             Assert.Equal("1000", issue.Data["max"]);
-            PileTypeSchedule p1 = Expect.Type(schedule, "P1");
-            Assert.Empty(p1.Blocked);
-            Assert.Null(p1.Cap);
+            Assert.Equal("blank", issue.Data["used"]);
+            Assert.True(schedule.IsComplete);
+            PileTypeCap cap = Expect.Type(schedule, "P1").Cap, asBlank = Expect.Type(blank, "P1").Cap;
+            Assert.Equal((asBlank.Thickness, asBlank.Embedment), (cap.Thickness, cap.Embedment));
+            Assert.Equal((1500.0, 0.0), (cap.Thickness, cap.Embedment));
+            Expect.BuiltAs(blank, schedule);
         }
 
         [Theory]
@@ -352,6 +357,91 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = Capped("PC1", null, 75, new PileCapRow(0, "PC1", 1500)).Build();
 
             Assert.Equal(new[] { "PC1", null }, schedule.Piles.Select(p => p.Row.Cap).ToArray());
+        }
+
+        private static Issue[] Past(double thickness, double bar = 25, double projection = 40, double embedment = 75, ProjectionUnit unit = ProjectionUnit.BarDiameters,
+                                    double? second = null)
+        {
+            var input = Capped("PC1", second.HasValue ? "PC2" : "PC1", embedment, new PileCapRow(0, "PC1", thickness), new PileCapRow(1, "PC2", second ?? 9000));
+            input.Preferences = new PilePreferences(12000, 40, 60, 40, 100, projection: projection, embedment: embedment, projectionUnit: unit,
+                                                    maxLiftedCageLength: Input.AnyCage);
+            input.WithLongitudinal(0, 12000, 16, bar);
+            PileSchedule schedule = input.Build();
+            Assert.Empty(schedule.Types[0].Blocked);
+            return schedule.Issues.Where(i => i.RuleId == PileRules.BarsPassCap).ToArray();
+        }
+
+        /// <summary>
+        /// Case 14 (#1747): 40 x 25 = 1,000 above the cut-off, and 600 - 75 - 50 = 475 of room, 19 diameters. 1,000 + 75 + 50 =
+        /// 1,125 takes them.
+        /// </summary>
+        [Fact]
+        public void Bars_that_project_past_the_caps_room_are_warned()
+        {
+            Issue past = Assert.Single(Past(600));
+            Assert.Equal(IssueSeverity.Warning, past.Severity);
+            Assert.Empty(past.Blocks);
+            Assert.Equal(new[] { ("Settings", 0, "Projection"), ("Piles", 0, "Cap"), ("Piles", 1, "Cap") }, past.Cells.Select(c => (c.Table, c.Row, c.Column)));
+            Assert.Equal((25.0, 40.0, 1000.0, 600.0, 75.0, 50.0), (Number(past, "bar"), Number(past, "projection"), Number(past, "above"),
+                                                                  Number(past, "thickness"), Number(past, "embedment"), Number(past, "cover")));
+            Assert.Equal((475.0, 19.0, 1125.0, 2.0, 2.0), (Number(past, "room"), Number(past, "most"), Number(past, "least"), Number(past, "piles"), Number(past, "under")));
+        }
+
+        /// <summary>The edge, with the cover each bar size keeps, a blank embedment, and a projection in mm; and no room at all.</summary>
+        [Theory]
+        [InlineData(1125, 25, 40, 75, ProjectionUnit.BarDiameters, null)]
+        [InlineData(1124, 25, 40, 75, ProjectionUnit.BarDiameters, 39.0)]
+        [InlineData(755, 16, 40, 75, ProjectionUnit.BarDiameters, null)]        // 640 + 75 + 40
+        [InlineData(754, 16, 40, 75, ProjectionUnit.BarDiameters, 39.0)]
+        [InlineData(925, 20, 40, 75, ProjectionUnit.BarDiameters, null)]        // 800 + 75 + 50
+        [InlineData(924, 20, 40, 75, ProjectionUnit.BarDiameters, 39.0)]
+        [InlineData(1050, 25, 40, double.NaN, ProjectionUnit.BarDiameters, null)]
+        [InlineData(1049, 25, 40, double.NaN, ProjectionUnit.BarDiameters, 39.0)]
+        [InlineData(925, 25, 800, 75, ProjectionUnit.Millimetres, null)]
+        [InlineData(900, 25, 800, 75, ProjectionUnit.Millimetres, 775.0)]
+        [InlineData(125, 25, 40, 75, ProjectionUnit.BarDiameters, 0.0)]
+        [InlineData(100, 25, 40, 75, ProjectionUnit.BarDiameters, 0.0)]
+        [InlineData(100, 25, 0, 75, ProjectionUnit.BarDiameters, null)]         // no projection, under a cap with no room
+        public void The_most_that_fits_is_given_only_where_the_bars_do_not(double thickness, double bar, double projection, double embedment, ProjectionUnit unit, double? most)
+        {
+            Issue[] past = Past(thickness, bar, projection, embedment, unit);
+            Assert.Equal(most.HasValue ? new[] { most.Value } : new double[0], past.Select(i => Number(i, "most")));
+        }
+
+        [Fact]
+        public void A_blank_projection_has_its_own_notice_and_a_type_without_a_cap_has_none()
+        {
+            Assert.Empty(Past(600, projection: double.NaN));
+            Input input = Capped(null, null);
+            input.Preferences = Input.With(projection: 40);
+            Assert.DoesNotContain(input.Build().Issues, i => i.RuleId == PileRules.BarsPassCap);
+        }
+
+        /// <summary>The thinnest cap is reported, with only the piles under a cap too thin: one of 900, or both of 900 and 1,000.</summary>
+        [Fact]
+        public void The_thinnest_cap_is_the_one_reported()
+        {
+            Issue one = Assert.Single(Past(1500, second: 900));
+            Assert.Equal((900.0, 1.0, 2.0), (Number(one, "thickness"), Number(one, "piles"), Number(one, "under")));
+            Assert.Equal(new[] { 1 }, one.Cells.Skip(1).Select(c => c.Row));
+            Issue both = Assert.Single(Past(1000, second: 900));
+            Assert.Equal((900.0, 2.0), (Number(both, "thickness"), Number(both, "piles")));
+        }
+
+        /// <summary>
+        /// H16 to 500 with H32 below that laps up past the cut-off, so both stand in a cap of 700: the H32's 1,280 fits 17 diameters of 575, the H16's 640
+        /// fits 36 of 585, and the H32 is named. An H32 that starts below the cut-off is not.
+        /// </summary>
+        [Theory]
+        [InlineData(500, 700, 32)]
+        [InlineData(5000, 700, 16)]
+        [InlineData(500, 100, 32)]      // no room for either: the larger, which needs the thicker cap
+        public void Of_two_sizes_at_the_cut_off_the_one_that_allows_the_least_is_named(double change, double thickness, double named)
+        {
+            Input input = Capped("PC1", "PC1", 75, new PileCapRow(0, "PC1", thickness));
+            input.Preferences = Input.With(projection: 40, embedment: 75);
+            input.WithLongitudinal(0, change, 16, 16, change, 12000, 16, 32);
+            Assert.Equal(named, Number(Expect.Single(input.Build(), PileRules.BarsPassCap), "bar"));
         }
     }
 }

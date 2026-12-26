@@ -105,7 +105,7 @@ namespace mbi.rebarx.ui.drawing
         /// <paramref name="revisions"/> or <paramref name="references"/> is null.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// An Error stopped the type, the type has no sections sheet (<see cref="Needed"/>), the version is blank, one of the
+        /// The type's drawing stops, the type has no sections sheet (<see cref="Needed"/>), the version is blank, one of the
         /// lists holds a null item, or the blocks do not fit the column.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="sheets"/> is less than 3.</exception>
@@ -131,8 +131,7 @@ namespace mbi.rebarx.ui.drawing
                 throw new ArgumentOutOfRangeException(nameof(sheets), sheets,
                                                       "The sections sheet is one of " + Number.ToString(CultureInfo.InvariantCulture) + " sheets or more.");
             if (string.IsNullOrWhiteSpace(version)) throw new ArgumentException("The version is null, empty or white space.", nameof(version));
-            if (PileScenes.Refusal(type) == PileLeftOutReason.Error)
-                throw new ArgumentException("The pile type is not drawn: an Error stopped it.", nameof(type));
+            if (PileScenes.Stops(type)) throw new ArgumentException("The pile type is not drawn: its drawing stops.", nameof(type));
             if (!Needed(type)) throw new ArgumentException(NoSectionsSheet, nameof(type));
 
             SheetSize size = RebarXSheet2.Size;
@@ -152,7 +151,7 @@ namespace mbi.rebarx.ui.drawing
             => "The pile type has no sections sheet: it has " + RebarXSheet2.MostSections.ToString(CultureInfo.InvariantCulture) + " cuts or fewer.";
 
         // The ladder: the sections and their details at 1:10, else at 1:20 (#1521's choice A, as sheet 2's middle column takes
-        // it). A type that fits neither is refused, the 1:20 step saying why.
+        // it), each with fewer spiral turns and then with the rings elsewhere before the next. A type that fits neither is refused, the 1:20 step saying why.
         internal static SectionsLayout Layout(PileTypeSchedule type)
         {
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
@@ -160,10 +159,21 @@ namespace mbi.rebarx.ui.drawing
             string refusal = null;
             foreach (double ratio in SectionUnits.Ratios)
             {
-                SectionsLayout sections = Place(type, cuts, details, ratio, out refusal);
-                if (refusal == null) return sections;
+                // The spirals' three turns, or fewer where the sheet is short of room for them, as on sheet 2 (#1374).
+                foreach (int halves in DetailItem.HalfTurnSteps)
+                {
+                    SectionsLayout sections = Place(type, cuts, RebarXSheet2.With(details, halves), ratio, out refusal);
+                    if (refusal == null) return sections;
+                }
+
+                // Then the rings beside the cuts with the most room, as on sheet 2 (#1976).
+                foreach (int halves in DetailItem.HalfTurnSteps)
+                {
+                    SectionsLayout sections = Place(type, cuts, RebarXSheet2.RingsWithMostRoom(type, RebarXSheet2.With(details, halves), ratio), ratio, out refusal);
+                    if (refusal == null) return sections;
+                }
             }
-            throw new InvalidOperationException(refusal);
+            throw RebarXSheet2.NoFit(refusal);
         }
 
         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right
@@ -206,6 +216,8 @@ namespace mbi.rebarx.ui.drawing
             double width = columns.Count * columnWidth + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
+            left -= OffTheMark(type, columns, heights, details, ratio, left + unitWidth + SectionUnits.DetailsGapMm, columnWidth, top, left - room.MinX);
+
             var sections = new SectionsLayout(ratio, Number);
             for (int m = 0; m < columns.Count; m++)
             {
@@ -227,10 +239,31 @@ namespace mbi.rebarx.ui.drawing
             return refusal == null ? sections : null;
         }
 
+        // How far left the group moves off the room's middle so that the frame's bottom centring mark, which ends 10 mm inside it
+        // (SheetFrame), does not stand in the words under a column's last details, where it read as a 1 (#1864): to 1 mm clear of
+        // the mark, the session's own. None where no words reach it, or where the room on the left does not hold the move.
+        private static double OffTheMark(PileTypeSchedule type, List<List<int>> columns, List<double> heights, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+                                         double ratio, double detailsX, double columnWidth, double top, double most)
+        {
+            const double clear = 1;
+            double mark = RebarXSheet2.Size.Width / 2, end = Room.MinY + SheetFrame.CentringMarkReachMm + clear, move = 0;
+            for (int m = 0; m < columns.Count; m++)
+            {
+                IReadOnlyList<DetailItem> last = details[columns[m][columns[m].Count - 1]];
+                if (last.Count == 0) continue;
+                double height = heights[columns[m][columns[m].Count - 1]];
+                double foot = top - columns[m].Sum(i => heights[i]) - (columns[m].Count - 1) * SectionUnits.GapMm
+                              + (height - DetailsScene.Height(type, last, ratio)) / 2;
+                double x = detailsX + m * (columnWidth + SectionUnits.DetailsGapMm), right = x + DetailsScene.WordsWidth(type, last, ratio);
+                if (foot < end && x < mark + clear && right > mark - clear) move = Math.Max(move, right - (mark - clear));
+            }
+            return move <= most ? move : 0;
+        }
+
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
         // draws beside them, each named only where the sheet draws it, in the words and order of the owner's line, «SECTIONS,
         // SPIRAL AND RING DETAILS» (the coordinator's ruling on #1521, -7968882412). The line says what the layout holds, so it
-        // stays true of a type with no spiral or no ring detail, though every type drawn today has a spiral (PileScenes.Drawable).
+        // stays true of a type with no spiral or no ring detail, whose bars may have been left out (#1839).
         internal static string Shows(SectionsLayout sections)
         {
             bool spiral = sections.Units.Any(u => u.Details.Any(d => d.Kind == DetailKind.Spiral));

@@ -41,9 +41,9 @@ namespace Platform.Tests.Drawing
             // a dot's radius (8, 7.5591 and 30,000), the same and 0.5 for a ring or a cross, nothing for a label and
             // 24 px for a symbol. So the distance is D - ink: 2.75 at D = ink + T - 0.25, which is picked, and 3.25 at
             // D = ink + T + 0.25.
-            var view = new ViewTransform(100_000, ve, HitTestingTests.Grid, HitTestingTests.Screen, 96);
+            var view = new ViewTransform(100_000, ve, DrawingSamples.Grid, DrawingSamples.Screen, 96);
             var failures = new List<string>();
-            foreach (Primitive sample in KindSamples.All(unit, HitTestingTests.Grid))
+            foreach (Primitive sample in KindSamples.All(unit, DrawingSamples.Grid))
             {
                 Scene scene = Scene(ve, new Layer("all", "drawing.structure", new Primitive[] { sample }, 0));
                 Point2 from;
@@ -78,10 +78,10 @@ namespace Platform.Tests.Drawing
                         goesLeft = false;
                         ink = KindSamples.Pixels(marker.Size, marker.Unit, view) / 2 + 0.5;
                         break;
-                    case Label label when !SceneRenderer.LabelDrawn(view.DeviceLength(label.Size, label.Unit), view.Dpi):
+                    case Label label when !SceneRenderer.LabelDrawn(view.DeviceLength(label.Em, label.Unit), view.Dpi):
                         // A label the renderer leaves out (here 0.4 m at 100,000 px a metre, past LargestEm) is not picked
                         // even on its anchor (#149, C2).
-                        if (HitTesting.Pick(scene, view, label.Anchor, T, HitTestingTests.Box) != null)
+                        if (HitTesting.Pick(scene, view, label.Anchor, T, DrawingSamples.Box) != null)
                             failures.Add(sample.Entity.Key + " in " + unit + " is picked, though it is not drawn.");
                         continue;
                     case Label label:
@@ -106,7 +106,7 @@ namespace Platform.Tests.Drawing
                     double d = ink + T + (within ? -0.25 : 0.25);
                     Point2 probe = goesLeft ? new Point2(from.X - d / view.Scale, from.Y)
                                             : new Point2(from.X, from.Y - d / view.ScaleUp);
-                    Primitive picked = HitTesting.Pick(scene, view, probe, T, HitTestingTests.Box);
+                    Primitive picked = HitTesting.Pick(scene, view, probe, T, DrawingSamples.Box);
                     if (within ? !ReferenceEquals(picked, sample) : picked != null)
                         failures.Add(sample.Entity.Key + " in " + unit + " at an exaggeration of " + ve + ", D = " + d + " px: "
                                      + (picked == null ? "nothing is picked" : picked.Entity.Key + " is picked")
@@ -123,19 +123,19 @@ namespace Platform.Tests.Drawing
             // 0.6 m at 100,000 px a metre, drawn at the scale across: a ring 60,000 px across, so r = 30,000 at every
             // exaggeration, and o = 0.5. A point d px from its centre is |d - 30,000| - 0.5 from the ring: 30,003.25 px
             // gives 2.75, within the tolerance, and 30,003.75 px gives 3.25, beyond it.
-            var view = new ViewTransform(100_000, 0.3, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            var ring = new Marker(new EntityRef("t", "ring"), HitTestingTests.Grid, MarkerKind.Ring, 0.6, SizeUnit.World,
+            var view = new ViewTransform(100_000, 0.3, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            var ring = new Marker(new EntityRef("t", "ring"), DrawingSamples.Grid, MarkerKind.Ring, 0.6, SizeUnit.World,
                                   "drawing.bar");
             Scene scene = Scene(0.3, new Layer("rings", "drawing.structure", new Primitive[] { ring }, 0));
 
             // Up the device, where the scale is 30,000: 1.00010833 m above the grid point in the scene is picked, and
             // 1.000125 m is not.
-            Assert.Same(ring, HitTesting.Pick(scene, view, HitTestingTests.At(view, 0, 30_003.25), T, HitTestingTests.Box));
-            Assert.Null(HitTesting.Pick(scene, view, HitTestingTests.At(view, 0, 30_003.75), T, HitTestingTests.Box));
+            Assert.Same(ring, HitTesting.Pick(scene, view, DrawingSamples.At(view, 0, 30_003.25), T, DrawingSamples.Box));
+            Assert.Null(HitTesting.Pick(scene, view, DrawingSamples.At(view, 0, 30_003.75), T, DrawingSamples.Box));
 
             // Down: the same two distances below it.
-            Assert.Same(ring, HitTesting.Pick(scene, view, HitTestingTests.At(view, 0, -30_003.25), T, HitTestingTests.Box));
-            Assert.Null(HitTesting.Pick(scene, view, HitTestingTests.At(view, 0, -30_003.75), T, HitTestingTests.Box));
+            Assert.Same(ring, HitTesting.Pick(scene, view, DrawingSamples.At(view, 0, -30_003.25), T, DrawingSamples.Box));
+            Assert.Null(HitTesting.Pick(scene, view, DrawingSamples.At(view, 0, -30_003.75), T, DrawingSamples.Box));
         }
 
         [Fact]
@@ -143,13 +143,13 @@ namespace Platform.Tests.Drawing
         {
             // Dot B is centred 6 px right of the point, so 2 px from its disc, and dot A on the point, so 0. B's layer
             // has the higher priority, so B is picked.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            Marker b = Dot(new EntityRef("t", "B"), HitTestingTests.At(view, 6, 0));
-            Marker a = Dot(new EntityRef("t", "A"), HitTestingTests.Grid);
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            Marker b = Dot(new EntityRef("t", "B"), DrawingSamples.At(view, 6, 0));
+            Marker a = Dot(new EntityRef("t", "A"), DrawingSamples.Grid);
             Scene scene = Scene(1, new Layer("high", "drawing.structure", new Primitive[] { b }, 1),
                                    new Layer("low", "drawing.structure", new Primitive[] { a }, 0));
 
-            Assert.Same(b, HitTesting.Pick(scene, view, HitTestingTests.Grid, T, HitTestingTests.Box));
+            Assert.Same(b, HitTesting.Pick(scene, view, DrawingSamples.Grid, T, DrawingSamples.Box));
         }
 
         [Fact]
@@ -157,52 +157,52 @@ namespace Platform.Tests.Drawing
         {
             // Dot A is centred 5 px from the point, so 1 px from its disc, and dot B, drawn after it in the same layer,
             // 6 px, so 2. The nearer is picked.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            Marker a = Dot(new EntityRef("t", "A"), HitTestingTests.At(view, 5, 0));
-            Marker b = Dot(new EntityRef("t", "B"), HitTestingTests.At(view, -6, 0));
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            Marker a = Dot(new EntityRef("t", "A"), DrawingSamples.At(view, 5, 0));
+            Marker b = Dot(new EntityRef("t", "B"), DrawingSamples.At(view, -6, 0));
             Scene scene = Scene(1, new Layer("dots", "drawing.structure", new Primitive[] { a, b }, 0));
 
-            Assert.Same(a, HitTesting.Pick(scene, view, HitTestingTests.Grid, T, HitTestingTests.Box));
+            Assert.Same(a, HitTesting.Pick(scene, view, DrawingSamples.Grid, T, DrawingSamples.Box));
         }
 
         [Fact]
         public void A_tie_goes_to_the_shape_drawn_last()
         {
             // Each dot is centred 6 px from the point, so every distance is 2.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            Marker a = Dot(new EntityRef("t", "A"), HitTestingTests.At(view, 6, 0));
-            Marker b = Dot(new EntityRef("t", "B"), HitTestingTests.At(view, -6, 0));
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            Marker a = Dot(new EntityRef("t", "A"), DrawingSamples.At(view, 6, 0));
+            Marker b = Dot(new EntityRef("t", "B"), DrawingSamples.At(view, -6, 0));
             string role = "drawing.structure";
 
             // In one layer, the dot drawn last.
             Assert.Same(b, HitTesting.Pick(Scene(1, new Layer("dots", role, new Primitive[] { a, b }, 0)),
-                                           view, HitTestingTests.Grid, T, HitTestingTests.Box));
+                                           view, DrawingSamples.Grid, T, DrawingSamples.Box));
             Assert.Same(a, HitTesting.Pick(Scene(1, new Layer("dots", role, new Primitive[] { b, a }, 0)),
-                                           view, HitTestingTests.Grid, T, HitTestingTests.Box));
+                                           view, DrawingSamples.Grid, T, DrawingSamples.Box));
 
             // In two layers of one priority, the dot in the layer that comes later.
             Assert.Same(b, HitTesting.Pick(Scene(1, new Layer("first", role, new Primitive[] { a }, 0),
                                                new Layer("second", role, new Primitive[] { b }, 0)),
-                                           view, HitTestingTests.Grid, T, HitTestingTests.Box));
+                                           view, DrawingSamples.Grid, T, DrawingSamples.Box));
         }
 
         [Fact]
         public void An_empty_entity_is_never_picked()
         {
             // A dot with no entity is on the point, so 0 px from it, and is never picked.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            Marker drawingOnly = Dot(default(EntityRef), HitTestingTests.Grid);
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            Marker drawingOnly = Dot(default(EntityRef), DrawingSamples.Grid);
             Scene alone = Scene(1, new Layer("only", "drawing.structure", new Primitive[] { drawingOnly }, 0));
 
-            Assert.Null(HitTesting.Pick(alone, view, HitTestingTests.Grid, T, HitTestingTests.Box));
+            Assert.Null(HitTesting.Pick(alone, view, DrawingSamples.Grid, T, DrawingSamples.Box));
 
             // In a layer of priority 1, it does not keep dot A, whose disc is 2 px from the point in a layer of
             // priority 0, from being picked.
-            Marker a = Dot(new EntityRef("t", "A"), HitTestingTests.At(view, 6, 0));
+            Marker a = Dot(new EntityRef("t", "A"), DrawingSamples.At(view, 6, 0));
             Scene both = Scene(1, new Layer("high", "drawing.structure", new Primitive[] { drawingOnly }, 1),
                                   new Layer("low", "drawing.structure", new Primitive[] { a }, 0));
 
-            Assert.Same(a, HitTesting.Pick(both, view, HitTestingTests.Grid, T, HitTestingTests.Box));
+            Assert.Same(a, HitTesting.Pick(both, view, DrawingSamples.Grid, T, DrawingSamples.Box));
         }
 
         [Fact]
@@ -210,30 +210,30 @@ namespace Platform.Tests.Drawing
         {
             // A dot centred 8 px from the point, so 4 px from its disc; at grid coordinates, where 8e-5 m rounds to
             // its nearest double, 4.0000144. That is beyond a tolerance of 3 and within one of 4.25.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            Marker far = Dot(new EntityRef("t", "A"), HitTestingTests.At(view, 8, 0));
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            Marker far = Dot(new EntityRef("t", "A"), DrawingSamples.At(view, 8, 0));
             Scene dots = Scene(1, new Layer("dots", "drawing.structure", new Primitive[] { far }, 0));
 
-            Assert.Null(HitTesting.Pick(dots, view, HitTestingTests.Grid, T, HitTestingTests.Box));
-            Assert.Same(far, HitTesting.Pick(dots, view, HitTestingTests.Grid, 4.25, HitTestingTests.Box));
+            Assert.Null(HitTesting.Pick(dots, view, DrawingSamples.Grid, T, DrawingSamples.Box));
+            Assert.Same(far, HitTesting.Pick(dots, view, DrawingSamples.Grid, 4.25, DrawingSamples.Box));
 
             // A dot centred on the point is 0 px from it, so it is picked at a tolerance of 0.
-            Marker centre = Dot(new EntityRef("t", "A"), HitTestingTests.Grid);
+            Marker centre = Dot(new EntityRef("t", "A"), DrawingSamples.Grid);
             Scene one = Scene(1, new Layer("dots", "drawing.structure", new Primitive[] { centre }, 0));
 
-            Assert.Same(centre, HitTesting.Pick(one, view, HitTestingTests.Grid, 0, HitTestingTests.Box));
+            Assert.Same(centre, HitTesting.Pick(one, view, DrawingSamples.Grid, 0, DrawingSamples.Box));
 
             // A scene with no layers picks nothing.
-            Assert.Null(HitTesting.Pick(Scene(1), view, HitTestingTests.Grid, T, HitTestingTests.Box));
+            Assert.Null(HitTesting.Pick(Scene(1), view, DrawingSamples.Grid, T, DrawingSamples.Box));
         }
 
         [Fact]
         public void Pick_refuses_what_it_cannot_pick()
         {
             // Dot A is on the point, so it is picked wherever nothing is refused.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            Point2 point = HitTestingTests.Grid;
-            TextMeasure measure = HitTestingTests.Box;
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            Point2 point = DrawingSamples.Grid;
+            TextMeasure measure = DrawingSamples.Box;
             Marker a = Dot(new EntityRef("t", "A"), point);
             Scene scene = Scene(1, new Layer("dots", "drawing.structure", new Primitive[] { a }, 0));
 
@@ -250,11 +250,11 @@ namespace Platform.Tests.Drawing
             Assert.Equal("point", Assert.Throws<ArgumentOutOfRangeException>(() => HitTesting.Pick(scene, view, new Point2(2e9, 0), T, measure)).ParamName);
 
             // A view at an exaggeration of 2 for a scene at 1.
-            var exaggerated = new ViewTransform(100_000, 2, HitTestingTests.Grid, HitTestingTests.Screen, 96);
+            var exaggerated = new ViewTransform(100_000, 2, DrawingSamples.Grid, DrawingSamples.Screen, 96);
             Assert.Equal("view", Assert.Throws<ArgumentException>(() => HitTesting.Pick(scene, exaggerated, point, T, measure)).ParamName);
 
             // A label whose measure gives no size.
-            var label = new Label(new EntityRef("t", "label"), HitTestingTests.Grid, "AB", 16, SizeUnit.Device, LabelAlignment.TopLeft, 0,
+            var label = new Label(new EntityRef("t", "label"), DrawingSamples.Grid, "AB", 16, SizeUnit.Device, LabelAlignment.TopLeft, 0,
                                   "drawing.annotation");
             Scene labels = Scene(1, new Layer("labels", "drawing.annotation", new Primitive[] { label }, 0));
 
@@ -268,12 +268,12 @@ namespace Platform.Tests.Drawing
             // centre, Distance flattens the whole circle to 0.01 px, 262,145 points, and gives 1e8 - 1. A pick needs
             // that distance right only up to its tolerance: its window reaches 3 + 1 + 1 = 5 px from the centre, no
             // chord of the circle comes near it, and nothing is picked without flattening.
-            var view = new ViewTransform(100_000, 1, HitTestingTests.Grid, HitTestingTests.Screen, 96);
-            var circle = new Arc(new EntityRef("t", "circle"), HitTestingTests.Grid, 1_000, 0, 2 * Math.PI, Pen);
+            var view = new ViewTransform(100_000, 1, DrawingSamples.Grid, DrawingSamples.Screen, 96);
+            var circle = new Arc(new EntityRef("t", "circle"), DrawingSamples.Grid, 1_000, 0, 2 * Math.PI, Pen);
             Scene scene = Scene(1, new Layer("arcs", "drawing.structure", new Primitive[] { circle }, 0));
             var watch = Stopwatch.StartNew();
 
-            double distance = HitTesting.Distance(circle, view, HitTestingTests.Grid, HitTestingTests.Box);
+            double distance = HitTesting.Distance(circle, view, DrawingSamples.Grid, DrawingSamples.Box);
             watch.Stop();
             long whole = watch.ElapsedTicks;
             Assert.InRange(distance, 1e8 - 1 - 0.02, 1e8 - 1 + 0.02);
@@ -283,7 +283,7 @@ namespace Platform.Tests.Drawing
             for (int i = 0; i < 3; i++)
             {
                 watch.Restart();
-                Primitive picked = HitTesting.Pick(scene, view, HitTestingTests.Grid, T, HitTestingTests.Box);
+                Primitive picked = HitTesting.Pick(scene, view, DrawingSamples.Grid, T, DrawingSamples.Box);
                 watch.Stop();
                 fastest = Math.Min(fastest, watch.ElapsedTicks);
                 Assert.Null(picked);

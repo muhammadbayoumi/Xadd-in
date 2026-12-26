@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.window.pages: what a product gives a window, as data (#1956, section 5 of its design): its pages and what each one
+    holds. A native window and a web window draw the same pages from it.
+
+    - BCL, mbi.window.core, mbi.project.core and mbi.drawing.core only. No control, no dispatcher, no file, no host and no
+      product. G7 (tests/Modules.Tests) holds the references, and this project's own tests hold the source.
+    - The types that were mbi.platform's keep its namespace, so no code that uses them changed.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only
+      fail in the release build (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.window.pages</RootNamespace>
+    <AssemblyName>mbi.window.pages</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\mbi.drawing.core\mbi.drawing.core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Today's table makes the rows and asks for a new row's values; their tests drive both. -->
+    <InternalsVisibleTo Include="mbi.platform" />
+    <InternalsVisibleTo Include="Platform.Tests" />
+    <InternalsVisibleTo Include="Window.Pages.Tests" />
+  </ItemGroup>
+
+</Project>

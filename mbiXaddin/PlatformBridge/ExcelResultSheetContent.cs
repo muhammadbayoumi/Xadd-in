@@ -2,6 +2,7 @@
 // Every cell, range and format comes from mbi.platform's ResultSheetWrite; this only copies it into the sheet.
 
 using System;
+using System.Linq;
 using mbi.platform.editing;
 using mbiXaddin.Infrastructure.Engines;
 using mbiXaddin.Infrastructure.Interop;
@@ -35,8 +36,13 @@ namespace mbiXaddin.PlatformBridge
             foreach (SheetValues values in write.Values)
                 WorksheetRenderer.WriteDataBlock(sheet, values.Range.FirstRow, values.Value2);
 
+            // Every table is there before any total row shows: showing one moves the cells under its table down a row, in that
+            // table's columns alone, unless a table under it holds them. The titles and headers of the tables still to be
+            // created moved so, and the next write refused the sheet (#1765).
             foreach (ResultTableWrite table in write.Tables)
-                WriteTable(sheet, table);
+                EnsureTable(sheet, table);
+            foreach (ResultTableWrite table in write.Tables.Where(t => t.TotalRow != 0))
+                ShowTotals(sheet, table);
 
             // NumberFormat takes Excel's English codes, which ResultColumn holds; never NumberFormatLocal.
             foreach (SheetFormat format in write.NumberFormats)
@@ -114,16 +120,15 @@ namespace mbiXaddin.PlatformBridge
             return failed;
         }
 
-        private static void WriteTable(Excel.Worksheet sheet, ResultTableWrite write)
+        // The table of the write on the sheet: a kept one must be there already, any other is created and named.
+        private static void EnsureTable(Excel.Worksheet sheet, ResultTableWrite write)
         {
-            int columns = write.Range.LastColumn;
             Excel.ListObject table = null;
             try
             {
                 if (write.IsKept)
                 {
-                    table = ExcelResultSheetReader.FindTable(sheet, write.Name);
-                    if (table == null) throw new InvalidOperationException("The table '" + write.Name + "' is not on the sheet.");
+                    table = Find(sheet, write.Name);
                 }
                 else
                 {
@@ -138,16 +143,29 @@ namespace mbiXaddin.PlatformBridge
                         throw;
                     }
                 }
+            }
+            finally { ComInterop.Release(table); }
+        }
 
-                if (write.TotalRow == 0) return;
-                // The row a total row takes is emptied first, so showing it moves nothing; Excel then writes its own label
-                // and SUBTOTAL there, which the module's totals replace.
-                WorksheetRenderer.WithRange(sheet, write.TotalRow, 1, write.TotalRow, columns, r => r.ClearContents());
+        // Shows the table's total row and writes the module's totals in it.
+        private static void ShowTotals(Excel.Worksheet sheet, ResultTableWrite write)
+        {
+            Excel.ListObject table = null;
+            try
+            {
+                table = Find(sheet, write.Name);
+                // The row a total row takes is emptied first; Excel then writes its own label and SUBTOTAL there, which the
+                // module's totals replace.
+                WorksheetRenderer.WithRange(sheet, write.TotalRow, 1, write.TotalRow, write.Range.LastColumn, r => r.ClearContents());
                 table.ShowTotals = true;
                 WorksheetRenderer.WriteDataBlock(sheet, write.TotalRow, write.TotalValues);
             }
             finally { ComInterop.Release(table); }
         }
+
+        // The table of that name on the sheet, which must hold it; the caller releases it.
+        private static Excel.ListObject Find(Excel.Worksheet sheet, string name) =>
+            ExcelResultSheetReader.FindTable(sheet, name) ?? throw new InvalidOperationException("The table '" + name + "' is not on the sheet.");
 
         // A table over a header and body already written; the caller releases it.
         private static Excel.ListObject Create(Excel.Worksheet sheet, SheetRange range)

@@ -384,13 +384,14 @@ namespace mbi.rebarx.core
     /// <summary>One stock bar of a longitudinal bar line, where it stands in the cage.</summary>
     public sealed class CageBar
     {
-        internal CageBar(string mark, double from, double to, double bar, int run)
+        internal CageBar(string mark, double from, double to, double bar, int run, int place)
         {
             Mark = mark;
             From = from;
             To = to;
             Bar = bar;
             Run = run;
+            Place = place;
         }
 
         /// <summary>The mark of the <see cref="ScheduleBar"/> it is counted in, such as "P1-02".</summary>
@@ -413,28 +414,110 @@ namespace mbi.rebarx.core
         /// on <see cref="From"/>, <see cref="To"/> and <see cref="Bar"/> (#1582's review).
         /// </summary>
         public int Run { get; }
+
+        /// <summary>
+        /// Its place round the cage, numbered from 0 as the bar lines are: the bars of a bundle share one, the bundle's first
+        /// bar on the first of their lines (#1501). It belongs to the run, since a line's place is its zone's.
+        /// </summary>
+        public int Place { get; }
     }
 
     /// <summary>One longitudinal bar line.</summary>
     public sealed class CageLine
     {
-        internal CageLine(IEnumerable<CageBar> bars)
+        internal CageLine(IEnumerable<CageBar> bars, IEnumerable<CageLineLap> laps)
         {
             Bars = new ReadOnlyCollection<CageBar>(bars.ToList());
+            Laps = new ReadOnlyCollection<CageLineLap>(laps.ToList());
         }
 
         /// <summary>Its stock bars, top down.</summary>
         public IReadOnlyList<CageBar> Bars { get; }
+
+        /// <summary>
+        /// Its laps, in the order of <see cref="Bars"/>: where two of a run's bars overlap, and where two runs do (#1583).
+        /// The bar lines of a run are cut alike, so they repeat its laps.
+        /// </summary>
+        public IReadOnlyList<CageLineLap> Laps { get; }
+    }
+
+    /// <summary>
+    /// One lap of a longitudinal bar line (#1583): where a bar and the next bar of its run lie side by side, or where the line's
+    /// run and its next run do.
+    /// </summary>
+    public sealed class CageLineLap
+    {
+        internal CageLineLap(CageBar above, CageBar below, double from, double to, double bar)
+        {
+            Above = above;
+            Below = below;
+            From = from;
+            To = to;
+            Bar = bar;
+        }
+
+        /// <summary>The bar above, one of the line's <see cref="CageLine.Bars"/>: between two runs, the upper run's last bar.</summary>
+        public CageBar Above { get; }
+
+        /// <summary>The next bar of the line: between two runs, the lower run's first bar, of another <see cref="CageBar.Run"/>.</summary>
+        public CageBar Below { get; }
+
+        /// <summary>
+        /// Where the lap starts, mm down from the top of the cage: the lower bar's top. Between two runs it can be above
+        /// <see cref="Above"/>'s own top, where the upper run's last bar starts inside the lap.
+        /// </summary>
+        public double From { get; }
+
+        /// <summary>Where the lap ends, mm down from the top of the cage: the first of the two ends.</summary>
+        public double To { get; }
+
+        /// <summary>The lap's length, mm.</summary>
+        public double Length => To - From;
+
+        /// <summary>
+        /// The bar diameter the lap is sized by, mm: its run's, or, where the bar size changes, the larger bar's
+        /// (#1558). NaN where the overlap is no lap rule's length, so that no reader
+        /// writes it as bar diameters: where a line stops and is added again beside itself; where the cage's end, or a zone
+        /// shorter than the lap, cuts a lap short; or where a lap raised to the cut-off grows by the projection into the cap.
+        /// </summary>
+        public double Bar { get; }
+    }
+
+    /// <summary>One of the cages a pile is made in, lifted alone (#1222), with every main bar in it, mm down from the pile head.</summary>
+    public sealed class PileCage
+    {
+        internal PileCage(double from, double to)
+        {
+            From = from;
+            To = to;
+        }
+
+        /// <summary>Where its highest bar starts: above the pile head, a negative level, by the bars' projection in the first.</summary>
+        public double From { get; }
+
+        /// <summary>Where its bars end, its foot.</summary>
+        public double To { get; }
     }
 
     /// <summary>A stretch of the cage where a bar line's bars overlap.</summary>
     public sealed class CageLap
     {
-        internal CageLap(double from, double to)
+        private readonly double _tightestFrom, _tightestTo;
+
+        internal CageLap(double from, double to, double tightestFrom, double tightestTo, bool detail)
         {
             From = from;
             To = to;
+            _tightestFrom = tightestFrom;
+            _tightestTo = tightestTo;
+            if (detail && tightestTo > tightestFrom) SectionAt = (tightestFrom + tightestTo) / 2;
         }
+
+        /// <summary>True where a forced cut already shows the same bars as the requested detail.</summary>
+        public bool ShowsTightestGap(double at) => _tightestFrom < at && at < _tightestTo;
+
+        /// <summary>Depth of the tightest stretch to detail, mm below cut-off. Null for a lap without a detail.</summary>
+        public double? SectionAt { get; }
 
         /// <summary>Where the lap starts, mm down from the top of the cage.</summary>
         public double From { get; }
@@ -472,14 +555,77 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// The extra turns that anchor a spiral at one of its ends, as <see cref="PilePreferences.SpiralEndTurns"/> sets them, and
+    /// where they stand (#1841). They touch each other, so they are as deep as their number times the spiral's bar, from the
+    /// spiral's end inward, and no deeper than the zone, or its part in the cage, that they are in. ACI 318M-25 25.7.3.4 gives the number and not the place: turns that touch are RebarX's own choice,
+    /// and the steel does not depend on it, as each is counted as long as a turn of the zone.
+    /// </summary>
+    public sealed class SpiralExtraTurns
+    {
+        internal SpiralExtraTurns(double turns, double from, double to)
+        {
+            Turns = turns;
+            From = from;
+            To = to;
+        }
+
+        /// <summary>Number of turns at this end, including coincident allowances on a short spiral.</summary>
+        public double Turns { get; }
+
+        /// <summary>
+        /// Where they start, mm down from the top of the cage: the spiral's first turn at the top, and the turns' own depth
+        /// above the zone's end at the toe.
+        /// </summary>
+        public double From { get; }
+
+        /// <summary>Where they end, mm down from the top of the cage, inside the zone.</summary>
+        public double To { get; }
+    }
+
+    /// <summary>
+    /// One spiral zone's run in one cage, in mm down from the head (#1936).
+    /// Its bounds are the scheduled bars' own. A lap beyond a joint adds steel but does not move the joint.
+    /// </summary>
+    public sealed class SpiralStretch
+    {
+        internal SpiralStretch(double from, double to, double bar, double upper, double lower)
+        {
+            From = from;
+            To = to;
+            // Touching turns occupy their number of bar diameters, clipped to this stretch.
+            if (upper > 0) UpperTurns = new SpiralExtraTurns(upper, from, Math.Min(to, from + upper * bar));
+            if (lower > 0) LowerTurns = new SpiralExtraTurns(lower, Math.Max(from, to - lower * bar), to);
+        }
+
+        /// <summary>Start of the stretch, mm.</summary>
+        public double From { get; }
+
+        /// <summary>End of the stretch, mm.</summary>
+        public double To { get; }
+
+        /// <summary>Top or joint turns at the upper end, null where there are none.</summary>
+        public SpiralExtraTurns UpperTurns { get; }
+
+        /// <summary>Toe or joint turns at the lower end, null where there are none.</summary>
+        public SpiralExtraTurns LowerTurns { get; }
+    }
+
+    /// <summary>
     /// One zone row of a pile type, with the results the core computes for it, so a zone table can show them beside the row
     /// (#1422; the owner's «All six», #1378). A value the core cannot compute is null, and so is every value of a bar type
     /// an Error stopped.
     /// </summary>
     public sealed class CageZone
     {
-        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks)
+        internal CageZone(PileZoneRow zone, double? clearSpacing, double? turns, double? spiralLength, IEnumerable<string> marks,
+                          SpiralExtraTurns topTurns = null, SpiralExtraTurns toeTurns = null, double? spiralLap = null,
+                          IEnumerable<SpiralStretch> spiralStretches = null)
         {
+            SpiralStretches = spiralStretches == null ? (IReadOnlyList<SpiralStretch>)Array.Empty<SpiralStretch>() : Array.AsReadOnly(spiralStretches.ToArray());
+            TopTurns = topTurns;
+            ToeTurns = toeTurns;
+            SpiralLap = spiralLap;
+            SpiralLapInBars = spiralLap / zone.Bar;
             Table = zone.Table;
             Row = zone.Row;
             From = zone.From;
@@ -516,7 +662,8 @@ namespace mbi.rebarx.core
         /// <summary>
         /// A spiral zone's turns: its length over its pitch, the pitch its bars are bent to (<see cref="ScheduleBar.B"/>, on 5 mm
         /// where the schedule rounds as the code says, #1556), and in the top zone and the bottom zone the spiral's end turns as
-        /// <see cref="PilePreferences.SpiralEndTurns"/> sets them. Null for a longitudinal or ring zone, and when the spiral
+        /// <see cref="PilePreferences.SpiralEndTurns"/> sets them, and the part of a turn it runs on by to lap the spiral of the
+        /// zone above or below it (#1214). Null for a longitudinal or ring zone, and when the spiral
         /// bars are stopped.
         /// </summary>
         public double? Turns { get; }
@@ -527,6 +674,31 @@ namespace mbi.rebarx.core
         /// stopped.
         /// </summary>
         public double? SpiralLength { get; }
+
+        /// <summary>One entry per cage this spiral crosses, top down. Empty for other bars and unwound zones.</summary>
+        public IReadOnlyList<SpiralStretch> SpiralStretches { get; }
+
+        /// <summary>
+        /// The extra turns at the spiral's top end, on the zone that has that end: the first that makes a turn. Null on every
+        /// other zone, where Settings asks for none, and when the spiral bars are stopped (#1841).
+        /// </summary>
+        public SpiralExtraTurns TopTurns { get; }
+
+        /// <summary>The extra turns at the spiral's toe end, on the last zone, as <see cref="TopTurns"/> (#1841).</summary>
+        public SpiralExtraTurns ToeTurns { get; }
+
+        /// <summary>
+        /// The lap where two pieces of a spiral zone's bar are joined, mm along the bar, as its bars are cut with it. Null for a
+        /// zone made in one piece, for a zone that makes no turn, for a longitudinal or ring zone, and when the spiral bars are
+        /// stopped (#1841).
+        /// </summary>
+        public double? SpiralLap { get; }
+
+        /// <summary>
+        /// <see cref="SpiralLap"/> in diameters of the zone's bar; null where it is. A blank lap raised to its least length gives
+        /// more than Settings asks for: 50 for H6's 300 mm, which sheet 2's note writes as 48d, MIN. 300 mm.
+        /// </summary>
+        public double? SpiralLapInBars { get; }
 
         /// <summary>
         /// The marks of the bars the zone made, in mark order (#1532). A spiral zone's are its full stock bars, then its last
@@ -545,12 +717,16 @@ namespace mbi.rebarx.core
     {
         internal PileTypeSchedule(PileTypeRow row, string mark, BarShapeReference shapeReference, int piles, double cover,
                                   double ringLapInBars, IEnumerable<ScheduleBar> bars, IEnumerable<BarRole> blocked, double? spiralInsideDiameter,
-                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps,
+                                  IEnumerable<CageLine> lines, IEnumerable<CageLap> laps, IEnumerable<PileCage> cages,
                                   IEnumerable<CageRing> rings, IEnumerable<LongitudinalZoneRow> longitudinalZones,
                                   IEnumerable<SpiralZoneRow> spiralZones, IEnumerable<RingZoneRow> ringZones,
-                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff)
+                                  IEnumerable<CageZone> zones, PileTypeCap cap, double? cutOff, bool barsCollide, bool leftOut,
+                                  CageLayout layout)
         {
+            Layout = layout;
             Row = row;
+            BarsCollide = barsCollide;
+            DrawingStops = barsCollide || leftOut || !spiralInsideDiameter.HasValue;
             Cap = cap;
             CutOff = cutOff;
             Mark = mark;
@@ -563,6 +739,7 @@ namespace mbi.rebarx.core
             SpiralInsideDiameter = spiralInsideDiameter;
             Lines = new ReadOnlyCollection<CageLine>(lines.ToList());
             Laps = new ReadOnlyCollection<CageLap>(laps.ToList());
+            Cages = new ReadOnlyCollection<PileCage>(cages.ToList());
             Rings = new ReadOnlyCollection<CageRing>(rings.ToList());
             LongitudinalZones = new ReadOnlyCollection<LongitudinalZoneRow>(longitudinalZones.ToList());
             SpiralZones = new ReadOnlyCollection<SpiralZoneRow>(spiralZones.ToList());
@@ -580,6 +757,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The type's row as read.</summary>
         public PileTypeRow Row { get; }
+
+        /// <summary>The bar positions used for both the clear spacing check and the drawn sections.</summary>
+        public CageLayout Layout { get; }
 
         /// <summary>The type's mark, trimmed.</summary>
         public string Mark { get; }
@@ -617,7 +797,21 @@ namespace mbi.rebarx.core
         /// </summary>
         public IReadOnlyList<ScheduleBar> Bars { get; }
 
-        /// <summary>The bar types an Error stopped; their bars are not in <see cref="Bars"/>.</summary>
+        /// <summary>
+        /// The bars run into each other: the main bars have no clear spacing between them somewhere, laps included (S-01), or the
+        /// cage has no room in the pile (F-01). It is the one thing that stops the type's drawings; its bars stay in
+        /// <see cref="Bars"/> where they could be worked out (the owner's rule, #1839).
+        /// </summary>
+        public bool BarsCollide { get; }
+
+        /// <summary>
+        /// Whether the type has no drawings: its bars run into each other (<see cref="BarsCollide"/>), an Error left a bar type
+        /// out, or its cage's length or its section is not known. A bar type a Warning left out stops nothing: the drawings show the bars there are
+        /// (#1839).
+        /// </summary>
+        public bool DrawingStops { get; }
+
+        /// <summary>The bar types left out; their bars are not in <see cref="Bars"/>.</summary>
         public IReadOnlyList<BarRole> Blocked { get; }
 
         /// <summary>
@@ -630,7 +824,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Where each longitudinal bar stands: every bar line, each with its stock bars top down, as the bars are cut. First the
         /// bar lines that stop above the last zone, by their place among the lines, each ending where Settings' Bars past zone
-        /// change says, at its zone's end by default (#1494, #1500), but never past the cage bottom; then the last zone's bar
+        /// change says, at its zone's end by default (#1494, #1500), but never past the last zone's end; then the last zone's bar
         /// lines, in their order. Empty when the longitudinal bars are blocked.
         /// </summary>
         public IReadOnlyList<CageLine> Lines { get; }
@@ -642,14 +836,20 @@ namespace mbi.rebarx.core
         public IReadOnlyList<CageLap> Laps { get; }
 
         /// <summary>
+        /// The cages the pile is made in, top down (#1222): one, or more where it is longer than the crane lifts. Two meet at the
+        /// main bars' lap that ends at the upper one's <see cref="PileCage.To"/>. None where the main bars are left out.
+        /// </summary>
+        public IReadOnlyList<PileCage> Cages { get; }
+
+        /// <summary>
         /// Where each ring stands: every ring, top down, with the mark it is counted in and the diameter it is cut to.
         /// Empty when the ring bars are blocked.
         /// </summary>
         public IReadOnlyList<CageRing> Rings { get; }
 
         /// <summary>
-        /// The type's longitudinal zones: every row the core gave to this type, sorted by where it starts, then by
-        /// where it ends, then by row.
+        /// The longitudinal zones as laid, including bars that continue through a short zone (#1618), sorted
+        /// by start, end and row. The project retains the counts as entered.
         /// </summary>
         public IReadOnlyList<LongitudinalZoneRow> LongitudinalZones { get; }
 
@@ -685,18 +885,54 @@ namespace mbi.rebarx.core
         /// </summary>
         public double? CutOff { get; }
 
+        /// <summary>
+        /// The toes of the type's piles, m: the deepest, <see cref="PileRange.Least"/>, and the highest, <see cref="PileRange.Most"/>
+        /// (#1523, the owner's «D المدى»). Null unless every pile of the type has a cut-off and a toe V-01 accepts, the toe not
+        /// above the cut-off, or when the piles table has no row of the type. The piles need not share one cut-off.
+        /// </summary>
+        public PileRange Toe { get; internal set; }
+
+        /// <summary>
+        /// The shaft below the cage, mm, the least and the most of the type's piles: each pile's cut-off less its toe, less the
+        /// cage's length; 0 where the cage runs past the toe, which P-05 reports. Null where <see cref="Toe"/> is, and when V-01
+        /// refused the cage's length.
+        /// </summary>
+        public PileRange BelowCage { get; internal set; }
+
+        /// <summary>
+        /// The bottom cover the type takes, mm: its own, or Settings', which a blank makes
+        /// <see cref="PilePreferences.DefaultBottomCover"/>. Null when V-01 refused it.
+        /// </summary>
+        public double? BottomCover { get; internal set; }
+
         /// <summary>The steel in one pile, kg, from the bars computed.</summary>
         public double KgPerPile { get; }
 
         /// <summary>The steel in every pile of the type, kg, from the bars computed.</summary>
         public double KgTotal { get; }
 
-        /// <summary>True when the Errors left this bar type's bars uncomputed.</summary>
+        /// <summary>True when this bar type's bars were left out, by an Error or a Warning (#1839).</summary>
         /// <param name="role">The bar type.</param>
         public bool IsBlocked(BarRole role)
         {
             return Blocked.Contains(role);
         }
+    }
+
+    /// <summary>The least and the most of a value over a type's piles, alike where they all have one (#1523).</summary>
+    public sealed class PileRange
+    {
+        internal PileRange(double least, double most)
+        {
+            Least = least;
+            Most = most;
+        }
+
+        /// <summary>The least value; for a level, the deepest.</summary>
+        public double Least { get; }
+
+        /// <summary>The most; for a level, the highest.</summary>
+        public double Most { get; }
     }
 
     /// <summary>

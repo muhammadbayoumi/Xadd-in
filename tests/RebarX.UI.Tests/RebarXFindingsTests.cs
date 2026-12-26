@@ -36,14 +36,32 @@ namespace RebarX.UI.Tests
 
             Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == "Z-02");
 
-            Assert.Equal(Severity.Error, finding.Severity);
+            Assert.Equal(Severity.Warning, finding.Severity);
             // P1's Type cell of Pile types, which the core cites for a type with no spiral zone.
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
-            Assert.Equal(new[] { "SpiralBars/P1", "RingBars/P1" }, finding.Blocks);
-            Assert.Equal(BbsSummary.Item(issue, BarShapeReference.Bs8666Of2005), finding.Title);
-            Assert.Null(finding.Detail);
+            // What a Warning leaves out is in its words: only an Error blocks in the platform (ruling R4).
+            Assert.NotEmpty(issue.Blocks);
+            Assert.Empty(finding.Blocks);
+            Assert.Equal(("P1 has no spiral zones.", "P1's spiral is left out. No row says which bars to use. Add a row for P1 to Spiral zones."), (finding.Title, finding.Detail));
             Assert.Null(finding.SectionId);
             Assert.Empty(finding.Fixes);
+        }
+
+        // #1439: the finding a type's "Not drawn" line opens.
+        [Theory]
+        [InlineData(Severity.Error, "SpiralBars/P1", true)]
+        [InlineData(Severity.Error, "LongitudinalBars/p1", true)]
+        [InlineData(Severity.Error, "RingBars/*", true)]
+        [InlineData(Severity.Error, "SpiralBars/P10", false)]
+        [InlineData(Severity.Error, "KeyPlan/P1", false)]
+        [InlineData(Severity.Error, "Drawing/p1", true)]
+        [InlineData(Severity.Error, "Drawing/P10", false)]
+        [InlineData(Severity.Warning, null, false)]
+        public void StopsDrawingOf_AnErrorOnTheTypesBars_OrOnEveryTypes_OrItsDrawings(Severity severity, string block, bool stops)
+        {
+            var finding = new Finding("Z-02", severity, "Title", null, null, new[] { TableEntities.Table(PileTables.Types) }, null,
+                                      block == null ? new string[0] : new[] { block });
+            Assert.Equal(stops, RebarXFindings.StopsDrawingOf(finding, "P1"));
         }
 
         [Fact]
@@ -58,10 +76,10 @@ namespace RebarX.UI.Tests
             Finding finding = RebarXFindings.Of(workbook, CancellationToken.None).Findings
                 .Single(f => f.RuleId == PileRules.ValueImpossible);
 
-            Assert.Equal(Severity.Error, finding.Severity);
+            Assert.Equal((IssueSeverity.Warning, Severity.Warning), (issue.Severity, finding.Severity));
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", "Minimum clear spacing") }, finding.Subjects);
-            Assert.Equal(BbsSummary.Item(issue, BarShapeReference.Bs8666Of2005), finding.Title);
-            Assert.Equal(issue.Blocks.Select(k => k.Kind + "/" + (k.Subject ?? "*")).Distinct(), finding.Blocks);
+            Assert.Equal(BbsSummary.Item(issue, BarShapeReference.Bs8666Of2005), finding.Title + " " + finding.Detail.TrimEnd('.'));
+            Assert.Empty(finding.Blocks);
         }
 
         [Fact]
@@ -73,18 +91,34 @@ namespace RebarX.UI.Tests
 
             Finding platform = Assert.Single(TableFindings.Of(settings, null));
             Finding core = RebarXFindings.Of(workbook, CancellationToken.None).Findings
-                .Single(f => f.RuleId == PileRules.ValueImpossible && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
+                .Single(f => f.Severity != Severity.Info && f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Stock length")));
 
-            Assert.Equal(platform.Subjects[0], Assert.Single(core.Subjects));
-            // A stock length the core cannot use stops every bar type of every pile type: "*" is every type.
-            Assert.Equal(new[] { "LongitudinalBars/*", "SpiralBars/*", "RingBars/*" }, core.Blocks);
+            // One finding of both (#334), so it takes the platform's place in the set.
+            Assert.Equal(platform.Key, core.Key);
+            Assert.Equal(platform.Subjects, core.Subjects);
+            // A stock length the core cannot use is replaced, and stops nothing (#1839); the text in its cell is the table's Error.
+            Assert.Equal(Severity.Error, core.Severity);
+            Assert.Empty(core.Blocks);
         }
 
         [Fact]
-        public void TwoIssuesOnOneCell_AreOneFinding_BlockingWhatEitherBlocks()
+        public void BarsThatCollide_StopTheTypesDrawings_AndNoBars()
         {
-            // A type with neither longitudinal nor spiral zones: the core's Z-02 twice on P1's Type cell, one blocking the
-            // longitudinal bars and the rings, the other the spiral and the rings.
+            // A spiral pitch of its bar's size: the core's V-01 Error blocks no output, and the finding stops P1's drawings (#1839).
+            Finding finding = RebarXFindings.Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 12))),
+                                                CancellationToken.None).Findings.Single(f => f.RuleId == PileRules.ValueImpossible);
+
+            Assert.Equal(Severity.Error, finding.Severity);
+            Assert.Equal(new[] { "Drawing/P1" }, finding.Blocks);
+            Assert.True(RebarXFindings.StopsDrawingOf(finding, "p1"));
+            Assert.False(RebarXFindings.StopsDrawingOf(finding, "P2"));
+        }
+
+        [Fact]
+        public void TwoIssuesOnOneCell_AreOneFinding_SayingWhatEitherLeavesOut()
+        {
+            // A type with neither longitudinal nor spiral zones: the core's Z-02 twice on P1's Type cell, one leaving out the
+            // longitudinal bars and the rings, the other the spiral.
             WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.LongitudinalZones), Sheet.Read(RebarXTables.SpiralZones));
             IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(workbook).Project).Issues;
             List<Issue> z02 = issues.Where(i => i.RuleId == PileRules.NoZones).ToList();
@@ -94,10 +128,9 @@ namespace RebarX.UI.Tests
 
             Finding finding = Assert.Single(set.Findings, f => f.RuleId == PileRules.NoZones);
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Type") }, finding.Subjects);
-            Assert.Equal(new[] { "LongitudinalBars/P1", "RingBars/P1", "SpiralBars/P1" }, finding.Blocks);
-            Assert.Equal(BbsSummary.Item(z02[0], BarShapeReference.Bs8666Of2005), finding.Title);
-            Assert.Null(finding.Detail);
-            Assert.NotEqual(BbsSummary.Item(z02[1], BarShapeReference.Bs8666Of2005), finding.Title);
+            Assert.Empty(finding.Blocks);
+            Assert.Equal("P1 has no main bar zones.", finding.Title);
+            Assert.Equal("P1's main bars and rings are left out. No row says which bars to use. Add a row for P1 to Longitudinal zones. P1 has no spiral zones. P1's spiral is left out. No row says which bars to use. Add a row for P1 to Spiral zones.", finding.Detail);
             Assert.Equal(issues.Count - 1, set.Findings.Count);
         }
 
@@ -106,13 +139,14 @@ namespace RebarX.UI.Tests
         {
             // Both cite the Pile cell of a row with no key, so both have one key, and the set would refuse the second.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, "PC1"));
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, null, "PC1"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Count(i => i.RuleId == PileRules.PileWithoutMark));
 
-            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.PileWithoutMark);
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.MissingKey);
 
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "", "Pile") }, finding.Subjects);
+            Assert.Equal(TableEntities.Cell(PileTables.Piles, "", "Pile"), finding.Subjects[0]);
+            Assert.Equal("Rows 5, 6 of Piles have no Pile name.", finding.Title);
             Assert.Empty(finding.Blocks);
         }
 
@@ -124,9 +158,10 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot workbook = Example.Workbook(caps);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.CapNameRepeated).Cells.Count);
 
-            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == PileRules.CapNameRepeated);
+            Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.DuplicateKey);
 
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Caps, "PC1", "Cap") }, finding.Subjects);
+            // It takes the place of the table's own finding, which is on the row (KeyFaults).
+            Assert.Equal(new[] { TableEntities.Row(PileTables.Caps, "PC1") }, finding.Subjects);
         }
 
         [Fact]
@@ -144,17 +179,17 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Severities_Map()
         {
-            // A pile with no mark: the core's Warning, which blocks nothing.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, "PC1"));
+            // A pile under a cap Pile caps does not hold: the core's Warning, which blocks nothing.
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC9"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
-            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.PileWithoutMark);
+            Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.UnknownCap);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
 
             Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == issue.RuleId);
 
             Assert.Equal(Severity.Warning, finding.Severity);
             Assert.Empty(finding.Blocks);
-            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "", "Pile") }, finding.Subjects);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Piles, "A1", "Cap") }, finding.Subjects);
         }
 
         [Fact]
@@ -176,13 +211,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Findings_FollowTheCoresOrder()
         {
-            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.SpiralZones), Example.Settings(Sheet.Row("long", 60, 60, 60, -5)));
+            WorkbookSnapshot workbook = Example.Workbook(Sheet.Read(RebarXTables.SpiralZones), Example.Settings(Sheet.Row(500, 60, 60, 60, -5)));
             IReadOnlyList<Issue> issues = PileSchedule.Build(PileInput.Read(workbook).Project).Issues;
 
             FindingSet set = RebarXFindings.Of(workbook, CancellationToken.None);
 
             Assert.True(issues.Count > 1);
-            Assert.Equal(issues.Select(i => i.RuleId + " " + BbsSummary.Item(i, BarShapeReference.Bs8666Of2005)), set.Findings.Select(f => f.RuleId + " " + f.Title));
+            Assert.Equal(issues.Select(i => i.RuleId + " " + BbsSummary.Item(i, BarShapeReference.Bs8666Of2005)),
+                         set.Findings.Select(f => f.RuleId + " " + (f.Title + " " + f.Detail).Trim().TrimEnd('.')));
         }
 
         [Fact]

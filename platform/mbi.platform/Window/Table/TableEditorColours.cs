@@ -3,6 +3,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.designsystem;
+using mbi.platform.hosting;
 using Oxygen.Tokens;
 
 namespace mbi.platform.window
@@ -69,6 +70,7 @@ namespace mbi.platform.window
             Color card = Over(page, t.Card);
             Color band = dark ? page : Over(card, t.Muted);
             Color popover = Over(page, t.Popover);
+            Color current = Over(card, t.Tertiary);
             return new TableEditorColours(
                 pack.Id,
                 dark,
@@ -106,11 +108,23 @@ namespace mbi.platform.window
                 Over(card, Color.FromArgb((int)Math.Round(t.Warning300.A * 0.75), t.Warning300)),
                 Over(card, t.Warning600),
                 // Row roles, the owner's «(B)» (#147 -7768873517): the row's text, and its leading edge, in the role's
-                // darkest token; no tint. Clay has no success role and no info-600, so an added row takes info.
+                // darkest token; no tint. An added row takes info: Clay has no info-600, and had no success role when he chose.
                 Over(card, t.Info),
                 Over(card, t.Destructive600),
                 Over(card, t.Destructive600),
-                Over(card, t.Warning600)) { Page = page };
+                Over(card, t.Warning600))
+            {
+                Page = page,
+                // The current row, as concept v26 draws it (v26.html:75; the roles in #1698 -7980782972). An inherited value
+                // takes muted-foreground there: in Clay tertiary-foreground is under 4.5:1 on that ground.
+                CurrentRow = current,
+                CurrentRowBar = Over(current, t.BrandLink),
+                CurrentRowInherited = Over(current, t.MutedForeground),
+                // The selection (#1887): the window's ring, at 3.7:1 or more on every ground a cell takes, and a fill one step
+                // over the current row's, so that a range shows on that row too.
+                SelectionRing = Over(card, t.Ring),
+                SelectionFill = Over(current, t.Tertiary)
+            };
         }
 
         /// <summary>
@@ -161,6 +175,21 @@ namespace mbi.platform.window
 
         /// <summary><c>background</c>: the page's ground, which the grid shows where it has no rows; a contrast theme's window colour.</summary>
         public Color Page { get; private set; }
+
+        /// <summary><c>tertiary</c>: the ground of the row the cursor is on; <c>null</c> in a contrast theme, which keeps Windows' look.</summary>
+        public Color? CurrentRow { get; private set; }
+
+        /// <summary><c>brand-link</c>: the bar at the current row's left.</summary>
+        public Color CurrentRowBar { get; private set; }
+
+        /// <summary><c>muted-foreground</c>: an inherited value on the current row.</summary>
+        public Color CurrentRowInherited { get; private set; }
+
+        /// <summary><c>ring</c>: the line round the selected cells, the window's keyboard focus colour (#1887).</summary>
+        public Color SelectionRing { get; private set; }
+
+        /// <summary><c>tertiary</c> over the current row: the selected cells' fill; <c>null</c> in a contrast theme, which keeps Windows' highlight.</summary>
+        public Color? SelectionFill { get; private set; }
 
         /// <summary><c>foreground</c>: the cells' text.</summary>
         public Color Foreground { get; }
@@ -246,8 +275,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Colours a grid as the table's grid is coloured (#1022's review, S7: one helper, no copy): the cells in the pack's
-        /// colours; selection in Windows' highlight in every theme, as Clay defines no role for it and D16 keeps selection
-        /// and focus native (class T, #147 N3); the column headers a flat band in the pack's colours, and the row headers in
+        /// colours; selection in the pack's too, as the owner asked (#1887, which ends D16's Windows highlight here); the column headers a flat band in the pack's colours, and the row headers in
         /// the rows' own; one line between rows and none beside a cell, as concept v26 draws them (#1698). Under a contrast
         /// theme, Windows' own colours (#147 N4) and a line on every side. The header edge is drawn by
         /// <see cref="PaintHeaderEdge"/>.
@@ -260,8 +288,8 @@ namespace mbi.platform.window
             grid.GridColor = GridLine;
             grid.DefaultCellStyle.BackColor = Background;
             grid.DefaultCellStyle.ForeColor = Foreground;
-            grid.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
-            grid.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+            grid.DefaultCellStyle.SelectionBackColor = SelectionFill ?? SystemColors.Highlight;
+            grid.DefaultCellStyle.SelectionForeColor = IsContrast ? SystemColors.HighlightText : Foreground;
             grid.DefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             grid.RowsDefaultCellStyle.BackColor = Background;
@@ -304,6 +332,25 @@ namespace mbi.platform.window
                 e.Graphics.FillRectangle(line, e.CellBounds.X, e.CellBounds.Bottom - 1, e.CellBounds.Width, 1);
             e.Handled = true;
             return true;
+        }
+
+        /// <summary>The ring's width at a DPI.</summary>
+        internal static int RingWidth(int dpi) => Math.Max(1, DpiScale.ToPixels(2, dpi));
+
+        /// <summary>
+        /// Draws the selection's ring on the sides of <paramref name="cell"/> that ask for it, inside its bounds: 2 DIP wide,
+        /// as the window's keyboard focus ring (WindowRenderer.DrawFocus). The tables and the record call it (#1887).
+        /// </summary>
+        internal void DrawRing(Graphics g, Rectangle cell, int dpi, AnchorStyles sides)
+        {
+            int w = RingWidth(dpi);
+            using (var ring = new SolidBrush(SelectionRing))
+            {
+                if ((sides & AnchorStyles.Left) != 0) g.FillRectangle(ring, cell.X, cell.Y, w, cell.Height);
+                if ((sides & AnchorStyles.Right) != 0) g.FillRectangle(ring, cell.Right - w, cell.Y, w, cell.Height);
+                if ((sides & AnchorStyles.Top) != 0) g.FillRectangle(ring, cell.X, cell.Y, cell.Width, w);
+                if ((sides & AnchorStyles.Bottom) != 0) g.FillRectangle(ring, cell.X, cell.Bottom - w, cell.Width, w);
+            }
         }
 
         private static Color Over(Color under, Color over) => PackColours.Over(under, over);

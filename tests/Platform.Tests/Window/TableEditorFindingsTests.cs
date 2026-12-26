@@ -102,24 +102,25 @@ namespace Platform.Tests.Window
                 editor.ShowFindings(new[] { cell, row, column });
 
                 Assert.Equal("Error: Bar too small.", editor.Mark("A-01", "Bar"));
-                Assert.Equal("Error: Bar too small.", editor.Row("A-01").ErrorText);
-                Assert.Equal("Warning: No zones.", editor.Row("A-02").ErrorText);
+                // The cell's own stays on it; the row's stands on the row's first cell (#1698).
+                Assert.Equal(string.Empty, editor.Row("A-01").Cells[0].ErrorText);
+                Assert.Equal("Row warning: No zones.", editor.Row("A-02").Cells[0].ErrorText);
                 Assert.Equal("Warning: Mixed bars.", editor.Header("Bar"));
                 // Nothing else.
                 Assert.Equal(string.Empty, editor.Mark("A-01", "Type"));
                 Assert.Equal(string.Empty, editor.Mark("A-02", "Bar"));
-                Assert.Equal(string.Empty, editor.Row("A-03").ErrorText);
+                Assert.Equal(string.Empty, editor.Row("A-03").Cells[0].ErrorText);
                 Assert.Equal(string.Empty, editor.Header("Type"));
 
                 // The next set lacks the cell's and the column's: their marks go, the row's stays.
                 editor.ShowFindings(new[] { row });
                 Assert.Equal(string.Empty, editor.Mark("A-01", "Bar"));
-                Assert.Equal(string.Empty, editor.Row("A-01").ErrorText);
+                Assert.Equal(string.Empty, editor.Row("A-01").Cells[0].ErrorText);
                 Assert.Equal(string.Empty, editor.Header("Bar"));
-                Assert.Equal("Warning: No zones.", editor.Row("A-02").ErrorText);
+                Assert.Equal("Row warning: No zones.", editor.Row("A-02").Cells[0].ErrorText);
 
                 editor.ShowFindings(new Finding[0]);
-                Assert.Equal(string.Empty, editor.Row("A-02").ErrorText);
+                Assert.Equal(string.Empty, editor.Row("A-02").Cells[0].ErrorText);
             });
         }
 
@@ -139,7 +140,7 @@ namespace Platform.Tests.Window
 
                 foreach (string key in new[] { "A-01", "A-02", "A-03" })
                 {
-                    Assert.Equal(string.Empty, editor.Row(key).ErrorText);
+                    Assert.Equal(string.Empty, editor.Row(key).Cells[0].ErrorText);
                     foreach (string column in new[] { "Pile", "Type", "Bar" }) Assert.Equal(string.Empty, editor.Mark(key, column));
                 }
                 Assert.Equal(string.Empty, editor.Header("Bar"));
@@ -202,7 +203,7 @@ namespace Platform.Tests.Window
 
                 Assert.Equal("Error: Bar too small.", editor.Mark("A-03", "Bar"));
                 Assert.Equal(string.Empty, editor.Mark("A-02", "Bar"));
-                Assert.Equal(string.Empty, editor.Row("A-02").ErrorText);
+                Assert.Equal(string.Empty, editor.Row("A-02").Cells[0].ErrorText);
             });
         }
 
@@ -213,9 +214,10 @@ namespace Platform.Tests.Window
             {
                 editor.ShowFindings(new[] { F("Z-01", Severity.Error, "No key.", TableEntities.Row(Id, "")) });
 
-                Assert.Equal("Error: No key.", editor.Rows[0].ErrorText);
-                Assert.Equal("Error: No key.", editor.Rows[1].ErrorText);
-                Assert.Equal(string.Empty, editor.Row("A-03").ErrorText);
+                // On the first cell, the row's own comes before the cell's.
+                Assert.StartsWith("Row error: No key.\nError: 'Pile' is empty", editor.Rows[0].Cells[0].ErrorText);
+                Assert.StartsWith("Row error: No key.\nError: 'Pile' is empty", editor.Rows[1].Cells[0].ErrorText);
+                Assert.Equal(string.Empty, editor.Row("A-03").Cells[0].ErrorText);
 
                 editor.ShowFindings(new[] { F("Z-02", Severity.Error, "Bar too small.", Cell("a-03", "bar")) });
                 Assert.Equal("Error: Bar too small.", editor.Mark("A-03", "Bar"));
@@ -260,7 +262,34 @@ namespace Platform.Tests.Window
                 Assert.True(editor.ShowRefusedDelete(a02, "The row is locked."));
 
                 Assert.Equal("Error: Changed in Excel.", editor.Mark("A-01", "Bar"));
-                Assert.Equal("Error: The row is locked.", editor.Row("A-02").ErrorText);
+                Assert.Equal("Row error: The row is locked.", editor.Row("A-02").Cells[0].ErrorText);
+            });
+        }
+
+        /// <summary>One mistake shows one sign (#1887): a cell's finding names its row too, as <see cref="TableFindings"/> makes it.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ACellsFinding_ThatNamesItsRowToo_StandsOnTheRowOnlyWhereItsCellIsNotSeen(bool seen)
+        {
+            With(editor =>
+            {
+                editor.Columns["Bar"].Visible = seen;
+                editor.ShowFindings(new[] { F("Z-01", Severity.Error, "Bar is empty.", Cell("A-01", "Bar"), TableEntities.Row(Id, "A-01")) });
+
+                Assert.Equal(seen ? string.Empty : "Row error: Bar is empty.", editor.Row("A-01").Cells[0].ErrorText);
+                Assert.Equal("Error: Bar is empty.", editor.Mark("A-01", "Bar"));
+                // The row keeps its edge, 2 px at its start, with a sign of its own or without one; the current row's bar has 3.
+                Padding room = editor.RingRoomOf(editor.Row("A-01").Cells.Cast<DataGridViewCell>().First(c => c.Visible));
+                Assert.Equal(2, room.Left - room.Right);
+
+                // Another finding on the row as a whole keeps its own sign there.
+                editor.ShowFindings(new[]
+                {
+                    F("Z-01", Severity.Error, "Bar is empty.", Cell("A-01", "Bar"), TableEntities.Row(Id, "A-01")),
+                    F("Z-02", Severity.Warning, "No zones.", TableEntities.Row(Id, "A-01")),
+                });
+                Assert.Equal(seen ? "Row warning: No zones." : "Row error: Bar is empty.\nNo zones.", editor.Row("A-01").Cells[0].ErrorText);
             });
         }
 
@@ -273,7 +302,7 @@ namespace Platform.Tests.Window
                 editor.SetFinding(editor.At("A-03"), null, Severity.Warning, "Read oddly.");
                 editor.ShowFindings(new[] { F("Z-01", Severity.Error, "No zones.", TableEntities.Row(Id, "A-03")) });
 
-                Assert.Equal("Error: Read oddly.\nNo zones.", editor.Row("A-03").ErrorText);
+                Assert.Equal("Row error: Read oddly.\nNo zones.", editor.Row("A-03").Cells[0].ErrorText);
             });
         }
 
@@ -326,7 +355,7 @@ namespace Platform.Tests.Window
                 editor.ClearFindings();
 
                 Assert.Equal("Error: Bar too small.", editor.Mark("A-01", "Bar"));
-                Assert.Equal("Warning: No zones.", editor.Row("A-02").ErrorText);
+                Assert.Equal("Row warning: No zones.", editor.Row("A-02").Cells[0].ErrorText);
                 Assert.Equal("Warning: Mixed bars.", editor.Header("Bar"));
             });
         }

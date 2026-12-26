@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -8,10 +9,11 @@ namespace mbi.rebarx.ui.drawing
     /// <summary>One cross-section of a pile type, cut at <see cref="At"/> down from the top of the cage.</summary>
     public sealed class SectionCut
     {
-        internal SectionCut(string letter, double at, LongitudinalZoneRow longitudinal, SpiralZoneRow spiral, RingZoneRow ring)
+        internal SectionCut(string letter, double at, LongitudinalZoneRow longitudinal, SpiralZoneRow spiral, RingZoneRow ring, bool atLap = false)
         {
             Letter = letter;
             At = at;
+            AtLap = atLap;
             Longitudinal = longitudinal;
             Spiral = spiral;
             Ring = ring;
@@ -22,6 +24,9 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>Where the section is cut, mm down from the top of the cage.</summary>
         public double At { get; }
+
+        /// <summary>The section deliberately shows a lap, or its entire zone is lapped.</summary>
+        public bool AtLap { get; }
 
         /// <summary>The longitudinal zone that holds <see cref="At"/>, or <c>null</c> where none does.</summary>
         public LongitudinalZoneRow Longitudinal { get; }
@@ -40,12 +45,35 @@ namespace mbi.rebarx.ui.drawing
     /// </summary>
     public static class PileSections
     {
-        /// <summary>A pile type's cuts, from its cage's length and its three kinds of zone rows.</summary>
+        /// <summary>
+        /// A pile type's cuts, from its cage's length and the zone rows of the bar types it has (#1839), less each spiral or ring zone that made
+        /// no bar, such as one that ends above the first ring's level (#1561): it has nothing to cut or to detail.
+        /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <returns>The cuts, in order down the cage; empty when no level is kept.</returns>
         internal static IReadOnlyList<SectionCut> CutsOf(PileTypeSchedule type)
         {
-            return Cuts(type.Row.CageLength, type.LongitudinalZones, type.SpiralZones, type.RingZones);
+            return PlanCuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
+                        PileScenes.SpiralZones(type).Where(zone => !Empty(type, PileTables.Spiral, zone)),
+                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps);
+        }
+
+        /// <summary>Whether the core placed no bar in a zone whose bar type is not left out (<see cref="CageZone.Marks"/>).</summary>
+        internal static bool Empty(PileTypeSchedule type, string table, PileZoneRow zone)
+        {
+            return type.Zones.Any(z => z.Table == table && z.From == zone.From && z.To == zone.To && z.Marks != null && z.Marks.Count == 0);
+        }
+
+        /// <summary>
+        /// A spiral zone's bars, in mark order, as the core lists them on it (<see cref="CageZone.Marks"/>), those of every cage
+        /// it runs through (#1222). A section and its detail both read them here, so a cut above the first turn
+        /// (<see cref="PilePreferences.FirstTransverseBelowHead"/>, #1561) still shows its zone's spiral.
+        /// </summary>
+        internal static IEnumerable<ScheduleBar> SpiralBars(PileTypeSchedule type, SpiralZoneRow zone)
+        {
+            var marks = new HashSet<string>(type.Zones.Where(z => z.Table == PileTables.Spiral && z.From == zone.From && z.To == zone.To && z.Marks != null)
+                                                      .SelectMany(z => z.Marks), StringComparer.Ordinal);
+            return type.Bars.Where(b => marks.Contains(b.Mark));
         }
 
         /// <summary>Cuts a pile type's cross-sections along its cage and letters them in order.</summary>
@@ -58,6 +86,11 @@ namespace mbi.rebarx.ui.drawing
         /// <exception cref="ArgumentException">A list holds a null row.</exception>
         public static IReadOnlyList<SectionCut> Cuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings)
+            => PlanCuts(cageLength, longitudinal, spiral, rings, Array.Empty<CageLap>());
+
+        private static IReadOnlyList<SectionCut> PlanCuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
+                                                      IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings,
+                                                      IReadOnlyList<CageLap> laps)
         {
             List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
             List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
@@ -65,7 +98,7 @@ namespace mbi.rebarx.ui.drawing
 
             // Through the reading the elevation uses too, given the rows copied above so that the arguments are read once.
             IReadOnlyList<double> levels = Levels(cageLength, longRows, spiralRows, ringRows);
-            var cuts = new List<SectionCut>();
+            var positions = new List<(double At, bool AtLap)>();
             SectionKey lastKey = default(SectionKey);
 
             for (int i = 0; i < levels.Count; i++)
@@ -79,14 +112,48 @@ namespace mbi.rebarx.ui.drawing
                 RingZoneRow ringZone = ZoneAt(ringRows, mid);
 
                 var key = new SectionKey(longZone, spiralZone, ringZone);
-                if (cuts.Count > 0 && key.SameAs(lastKey))
+                if (positions.Count > 0 && key.SameAs(lastKey))
                     continue;
 
                 lastKey = key;
-                cuts.Add(new SectionCut(ColumnLetter(cuts.Count), mid, longZone, spiralZone, ringZone));
+                positions.Add(OrdinaryCut(start, end, laps));
             }
 
+            // A forced cut can lie in the same lap but above the added bars. Only reuse a cut
+            // that shows the actual stretch with the smallest gap.
+            foreach (var lap in laps)
+                if (lap.SectionAt.HasValue && lap.SectionAt.Value > 0 && lap.SectionAt.Value < cageLength
+                    && !positions.Any(p => p.AtLap && lap.ShowsTightestGap(p.At)))
+                    positions.Add((lap.SectionAt.Value, true));
+
+            var cuts = positions.OrderBy(p => p.At).Select((p, i) => new SectionCut(ColumnLetter(i), p.At,
+                ZoneAt(longRows, p.At), ZoneAt(spiralRows, p.At), ZoneAt(ringRows, p.At), p.AtLap)).ToList();
             return new ReadOnlyCollection<SectionCut>(cuts);
+        }
+
+        // #1524: stay in the same zone, nearest its middle. Leave 200 mm at each end of
+        // a clear stretch, or use its midpoint if it is too short. The upper stretch wins a tie.
+        private static (double At, bool AtLap) OrdinaryCut(double start, double end, IReadOnlyList<CageLap> laps)
+        {
+            double middle = (start + end) / 2;
+            if (!laps.Any(l => l.From <= middle && middle <= l.To)) return (middle, false);
+            double? nearest = null;
+            void Consider(double from, double to)
+            {
+                if (to - from <= BarCutting.Tolerance) return;
+                double candidate = to - from < 400 ? (from + to) / 2 : Math.Max(from + 200, Math.Min(to - 200, middle));
+                if (!nearest.HasValue || Math.Abs(candidate - middle) < Math.Abs(nearest.Value - middle))
+                    nearest = candidate;
+            }
+            double left = start;
+            foreach (var lap in laps)
+            {
+                if (lap.From >= end) break;
+                Consider(left, lap.From);
+                left = Math.Max(left, lap.To);
+            }
+            Consider(left, end);
+            return (nearest ?? middle, !nearest.HasValue);
         }
 
         /// <summary>

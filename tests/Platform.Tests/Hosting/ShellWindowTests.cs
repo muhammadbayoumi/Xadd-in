@@ -508,8 +508,28 @@ namespace Platform.Tests.Hosting
 
                 w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
 
-                Assert.Equal(new[] { normal }, api.Placed);
+                Assert.All(api.Placed, placed => Assert.Equal(normal, placed));
+                Assert.Equal(normal, api.Now);
                 Assert.Equal(state, w.WindowState);
+            }
+        }
+
+        [Theory]
+        [InlineData(120, 96, false)]
+        [InlineData(96, 120, false)]
+        [InlineData(120, 96, true)]
+        public void ApplyPlacement_on_a_screen_of_another_scaling_keeps_the_size_asked_for(int main, int second, bool maximized)
+        {
+            // #1992: 1100x700 asked for on the second screen opened at 880x560, and smaller again after each close.
+            var api = new FakeShellWindowApi { Dpi = main, TargetDpi = second };
+            using (var w = Create(api))
+            {
+                var normal = new Rectangle(2220, 75, 1100, 700);
+
+                w.ApplyPlacement(new OpenPlacement(normal, maximized, true));
+
+                Assert.Equal(normal, api.Now);
+                Assert.Equal(second, w.Dpi);
             }
         }
 
@@ -693,5 +713,29 @@ namespace Platform.Tests.Hosting
                 Assert.False(maximized);
             }
         }
+
+        [Fact]
+        public void A_window_restored_down_after_it_was_minimized_maximized_is_not_told_maximized()
+        {
+            const int maximize = 0xF030, minimize = 0xF020, restore = 0xF120;
+            using (var form = new Form { ShowInTaskbar = false })
+            {
+                form.Show();
+                bool AfterCommand(int command)
+                {
+                    SendMessage(form.Handle, 0x0112, new IntPtr(command), IntPtr.Zero); // WM_SYSCOMMAND, as the title bar's buttons send it
+                    Assert.True(NativeShellWindowApi.Instance.TryGetPlacement(form.Handle, out _, out bool maximized));
+                    return maximized;
+                }
+
+                Assert.True(AfterCommand(maximize));
+                Assert.True(AfterCommand(minimize)); // Remembered: it comes back maximized.
+                Assert.True(AfterCommand(restore));
+                Assert.False(AfterCommand(restore)); // Restored down: Windows leaves its flag set.
+            }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
     }
 }

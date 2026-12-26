@@ -63,7 +63,7 @@ namespace RebarX.Core.Tests
         [Theory]
         [InlineData(48.0, true, 48.0, 770.0)]
         [InlineData(48.0, false, 48.0, 768.0)]
-        [InlineData(double.NaN, true, PilePreferences.DefaultLapRing, 770.0)]
+        [InlineData(double.NaN, true, PilePreferences.LeastLapSpiral, 770.0)]
         [InlineData(43.75, true, 43.75, 700.0)]
         public void A_type_carries_the_rings_lap_settings_ask_for_which_its_B_meets(double typed, bool roundAsCode, double asked, double b)
         {
@@ -152,7 +152,7 @@ namespace RebarX.Core.Tests
             Assert.DoesNotContain(schedule.Issues, i => i.Severity == IssueSeverity.Error);
             Assert.All(Expect.Bars(p1, BarRole.Spiral), b => Assert.Equal(pitch, b.B));
             Assert.All(Expect.Bars(p1, BarRole.Spiral), b => Assert.Equal(850, b.A));
-            Assert.Equal(12000 / pitch + 3, p1.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 9);
+            Assert.Equal((12000 - 75) / pitch + 3, p1.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 9);
         }
 
         [Fact]
@@ -172,11 +172,10 @@ namespace RebarX.Core.Tests
         }
 
         [Fact]
-        public void A_box_neither_ticked_nor_cleared_still_finds_a_ring_longer_than_its_stock_at_the_whole_mm()
+        public void A_box_neither_ticked_nor_cleared_finds_a_ring_longer_than_its_stock_as_a_ticked_one()
         {
-            // Rounding up only lengthens a ring, so the ring too long at the whole mm is too long at any step. A box neither
-            // ticked nor cleared is refused (V-01) and leaves the whole mm and no dimension step (CheckRounding), so K-02 still
-            // measures the ring above as worked out, 13011, where ticked it is 13025: as #670's refused step did (#1556, #1619).
+            // A box neither ticked nor cleared is read as ticked (V-01, #1839), so K-02 measures the ring above as the schedule
+            // rounds it: 13025, where the whole mm is 13011 (#1556, #1619).
             var input = new Input { Preferences = Input.With(roundAsCode: null) };
             input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
             input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
@@ -184,8 +183,8 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Assert.Equal("13011", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
-            Assert.Equal(PileTables.RoundAsCode, Expect.Single(schedule, PileRules.ValueImpossible).Data["field"]);
+            Assert.Equal("13025", Expect.Single(schedule, PileRules.RingLongerThanStock).Data["length"]);
+            Expect.Replaced(schedule, PileTables.RoundAsCode, "-1", "1");
             Expect.Only(schedule, PileRules.RingLongerThanStock, PileRules.ValueImpossible);
         }
 

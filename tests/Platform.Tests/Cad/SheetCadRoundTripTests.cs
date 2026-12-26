@@ -6,6 +6,8 @@ using System.Linq;
 using ACadSharp;
 using ACadSharp.Entities;
 using ACadSharp.IO;
+using ACadSharp.Objects;
+using ACadSharp.XData;
 using mbi.cad;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -309,6 +311,25 @@ namespace Platform.Tests.Cad
 
             Assert.Equal(LayerNames(own), LayerNames(other));
             Assert.Equal(PerLayer(own), PerLayer(other));
+        }
+
+        // The concrete is a hatch 65 % transparent, and a CAD program plots it solid black over the bars unless the page setup
+        // says "Plot transparency" (#1779). The setting is read back by the name and the value AutoCAD keeps it under.
+        [Theory]
+        [InlineData("dwg")]
+        [InlineData("dxf")]
+        public void EveryLayout_PlotsTransparency(string format)
+        {
+            CadDocument read = RoundTrip(format, TheSheet());
+
+            Layout[] layouts = read.Layouts.ToArray();
+            Assert.Contains(layouts, layout => layout.Name == Layout.ModelLayoutName);
+            Assert.All(layouts, layout =>
+            {
+                Assert.True(layout.ExtendedData.ContainsKeyName("PLOTTRANSPARENCY"), "The " + format + " file's layout " + layout.Name + " does not plot transparency.");
+                ExtendedDataRecord record = Assert.Single(layout.ExtendedData.Get("PLOTTRANSPARENCY").Records);
+                Assert.Equal(1, Assert.IsType<ExtendedDataInteger32>(record).Value);
+            });
         }
 
         // A string's first letter as its code point, "U+002D".

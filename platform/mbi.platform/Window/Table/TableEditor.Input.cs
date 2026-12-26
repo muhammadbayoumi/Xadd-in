@@ -31,6 +31,7 @@ namespace mbi.platform.window
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
         private readonly ToolStripMenuItem _menuDelete = new ToolStripMenuItem();
         private readonly ToolStripMenuItem _menuShow = new ToolStripMenuItem();
+        private readonly ToolStripMenuItem _menuPin = new ToolStripMenuItem();
         private TableEditorRow _menuRow;
         private CellValue _editBefore;
         private bool _leaving;
@@ -67,6 +68,11 @@ namespace mbi.platform.window
             _menuShow.Click += (s, e) => { if (_menuRow != null) ShowInSheetRequested?.Invoke(this, new RowEventArgs(_menuRow)); };
             _menu.Items.Add(_menuDelete);
             _menu.Items.Add(_menuShow);
+            if (Keyed)
+            {
+                _menuPin.Click += (s, e) => ToggleKeyPin();
+                _menu.Items.Add(_menuPin);
+            }
         }
 
         /// <summary>The row menu in the pack's popover colours, or, under a contrast theme, Windows' own menu.</summary>
@@ -225,18 +231,15 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The value a typed text stands for. In a text column it stays text, as typed (#147 item 28: a mark such as "12"
-        /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>): a
-        /// number, TRUE or FALSE, or the text. Blank text is an empty cell.
+        /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>,
+        /// <see cref="TypedNumber"/>): a number, TRUE or FALSE, or the text. Blank text is an empty cell.
         /// </summary>
         public CellValue Typed(string text, ColumnSpec spec = null)
         {
             if (text == null || text.Trim().Length == 0) return CellValue.Empty;
             if (spec != null && spec.Type == ColumnType.Text) return CellValue.FromText(text);
             string trimmed = text.Trim();
-            double number;
-            if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, _numbers, out number)
-                && !double.IsNaN(number) && !double.IsInfinity(number))
-                return CellValue.FromNumber(number);
+            if (TypedNumber.TryRead(trimmed, _numbers, out double number)) return CellValue.FromNumber(number);
             if (string.Equals(trimmed, "TRUE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(true);
             if (string.Equals(trimmed, "FALSE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(false);
             return CellValue.FromText(text);
@@ -384,7 +387,11 @@ namespace mbi.platform.window
             // keeps the blank.
             if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
             e.Control.Font = Font;
-            if (e.Control is ComboBox choice) AskForNativeField(choice);
+            e.Control.GotFocus -= OnBoxFocusChanged;
+            e.Control.GotFocus += OnBoxFocusChanged;
+            e.Control.LostFocus -= OnBoxFocusChanged;
+            e.Control.LostFocus += OnBoxFocusChanged;
+            if (e.Control is TableChoiceBox choice) TakeText(choice);
             // The editor lines its text up as the cell shows the value: on its column's side (ColumnSpec.Side), else a number
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
             // event, so each cell sets it here.
@@ -392,6 +399,36 @@ namespace mbi.platform.window
             ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
             bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
             e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
+        }
+
+        /// <summary>
+        /// Lets a list cell's box take text (#1718). Windows opens it as a fixed list, where typing picks the nearest item and
+        /// what matches none is dropped without a word: 28 stored 20. The text typed is the value, checked as any cell's is when
+        /// the user leaves it: a schema's choice column refuses a value it lacks, and a list column marks it (<see cref="SetList"/>).
+        /// The list still opens with F4, Alt+Down and the arrow.
+        /// </summary>
+        private void TakeText(TableChoiceBox choice)
+        {
+            choice.DropDownStyle = ComboBoxStyle.DropDown;
+            // Windows reuses the box as the cursor moves between list cells.
+            choice.MouseWheel -= WheelOverChoice;
+            choice.MouseWheel += WheelOverChoice;
+            // Nor is it completed to the first item that starts with it: "2" became 20.
+            choice.AutoCompleteMode = AutoCompleteMode.None;
+            AskForNativeField(choice);
+            // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
+            string header = Columns[CurrentCell.ColumnIndex].Name;
+            choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
+        }
+
+        // After Escape the box still has focus. A wheel turn there must not pick a value that Tab will store (#1937).
+        private void WheelOverChoice(object sender, MouseEventArgs e)
+        {
+            var box = (TableChoiceBox)sender;
+            if (box.DroppedDown) return;
+            if (e is HandledMouseEventArgs handled) handled.Handled = true;
+            Point at = PointToClient(box.PointToScreen(e.Location));
+            OnMouseWheel(new HandledMouseEventArgs(e.Button, e.Clicks, at.X, at.Y, e.Delta));
         }
 
         /// <summary>
@@ -467,7 +504,7 @@ namespace mbi.platform.window
         {
             _leaving = false;
             base.OnEnter(e);
-            InvalidateCurrentCell();
+            InvalidateCurrentRow();
         }
 
         /// <inheritdoc />
@@ -475,8 +512,28 @@ namespace mbi.platform.window
         {
             _leaving = true;
             base.OnLeave(e);
-            InvalidateCurrentCell();
+            InvalidateCurrentRow();
         }
+
+        // As the window itself takes or loses the keys, such as to Excel, no Enter or Leave comes, and Windows draws the current
+        // cell again alone: its row's shade goes with it.
+
+        /// <inheritdoc />
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            InvalidateCurrentRow();
+        }
+
+        /// <inheritdoc />
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            InvalidateCurrentRow();
+        }
+
+        // The box a cell is typed in has the keys in the grid's place. Windows keeps one for every cell of its kind.
+        private void OnBoxFocusChanged(object sender, EventArgs e) => InvalidateCurrentRow();
 
         /// <inheritdoc />
         protected override void OnValidated(EventArgs e)
@@ -492,7 +549,39 @@ namespace mbi.platform.window
         /// The keys the grid defines beyond Windows' (#147 item 19): Delete over selected rows asks to delete them, and over
         /// cells clears them as one batch; Ctrl+0 clears the current cell; the Apps key and Shift+F10 open the row menu.
         /// </summary>
-        protected override bool ProcessDataGridViewKey(KeyEventArgs e)
+        protected override bool ProcessDataGridViewKey(KeyEventArgs e) => TellingMoves(() =>
+        {
+            bool taken = ProcessGridKey(e);
+            if (e != null && (e.KeyCode == Keys.End || e.KeyData == (Keys.Control | Keys.Right) || e.KeyData == (Keys.Control | Keys.Shift | Keys.Right)))
+                BackFromDelete(e.Shift);
+            return taken;
+        });
+
+        /// <summary>
+        /// End and Ctrl+Right go to the last column on screen, which is the × (#1698): there a typed value is lost and Space
+        /// deletes the row. They stop at the cell before it, the row's last value, as they did while the × stood after the
+        /// key; the arrow alone still goes on to the ×.
+        /// </summary>
+        private void BackFromDelete(bool extending)
+        {
+            if (!IsCurrentCellInEditMode && CurrentCell?.OwningColumn == DeleteColumn) ProcessLeftKey(extending ? Keys.Shift | Keys.Left : Keys.Left);
+        }
+
+        /// <summary>
+        /// A key moved the cursor to another cell. A grid as high as its rows has nothing of its own to scroll, so the page that
+        /// holds it brings the cell into view (<see cref="TableView"/>); a click is on a cell in view already.
+        /// </summary>
+        internal event EventHandler MovedByKey;
+
+        private bool TellingMoves(Func<bool> key)
+        {
+            Point before = CurrentCellAddress;
+            bool taken = key();
+            if (!IsDisposed && CurrentCellAddress != before && CurrentCell != null) MovedByKey?.Invoke(this, EventArgs.Empty);
+            return taken;
+        }
+
+        private bool ProcessGridKey(KeyEventArgs e)
         {
             if (e == null || IsCurrentCellInEditMode || _loading) return base.ProcessDataGridViewKey(e);
             switch (e.KeyData)
@@ -520,7 +609,9 @@ namespace mbi.platform.window
         }
 
         /// <summary>Tab and Shift+Tab while a cell is edited: they come from the cell's editor, which hands them to the grid.</summary>
-        protected override bool ProcessDialogKey(Keys keyData)
+        protected override bool ProcessDialogKey(Keys keyData) => TellingMoves(() => ProcessGridDialogKey(keyData));
+
+        private bool ProcessGridDialogKey(Keys keyData)
         {
             if (!_loading && (keyData == Keys.Tab || keyData == (Keys.Shift | Keys.Tab)) && TabToInputCell(keyData == (Keys.Shift | Keys.Tab)))
                 return true;
@@ -551,6 +642,8 @@ namespace mbi.platform.window
                     ShowRefusal(editing, refused.Message, quietIfStanding: false);
                     return true;
                 }
+                // The words about the value it had: EndEdit leaves the cell before OnCellValidating can take them back (#1732).
+                if (_refusal == editing) ClearRefusal();
                 if (!EndEdit()) return true;
             }
             // The commit may have written the row (a new row's first value): the way on is read from the grid as it is now.
@@ -600,10 +693,19 @@ namespace mbi.platform.window
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
-        /// <summary>A right click on a row opens the row menu; on the row header it first selects that row.</summary>
+        /// <summary>A header offers pinning even with no rows. A right click on a row opens its row menu.</summary>
         private void MenuOnMouseUp(DataGridViewCellMouseEventArgs e)
         {
-            if (e.Button != MouseButtons.Right || e.RowIndex < 0 || !Keyed) return;
+            if (e.Button != MouseButtons.Right || !Keyed) return;
+            if (e.RowIndex < 0)
+            {
+                if (e.ColumnIndex < 0) return;
+                _menuRow = null;
+                PreparePinMenu(headerOnly: true);
+                Rectangle header = GetCellDisplayRectangle(e.ColumnIndex, -1, false);
+                _menu.Show(this, new Point(header.X + e.X, header.Y + e.Y));
+                return;
+            }
             if (e.ColumnIndex < 0 && !Rows[e.RowIndex].Selected)
             {
                 ClearSelection();
@@ -632,7 +734,27 @@ namespace mbi.platform.window
             _menuDelete.ToolTipText = off ?? string.Empty;
             _menuShow.Text = _words.ShowInSheet;
             _menuShow.Enabled = !_menuRow.IsNew;
+            PreparePinMenu(headerOnly: false);
             return true;
+        }
+
+        private void PreparePinMenu(bool headerOnly)
+        {
+            _menuDelete.Available = _menuShow.Available = !headerOnly;
+            _menuPin.Text = (_keysPinned ? _words.Unpin : _words.Pin) + " " + KeyTitle.Replace("&", "&&");
+        }
+
+        private void ToggleKeyPin()
+        {
+            // Frozen applies to the whole leading band. Keep the same widths and selection in either mode.
+            if (_lastKey == null) return;
+            _keysPinned = !_keysPinned;
+            if (_keysPinned) _lastKey.Frozen = true;
+            else foreach (DataGridViewColumn column in Columns) column.Frozen = false;
+            // Pinning takes space from the right edge. Bring a displaced current cell back into view.
+            if (CurrentCell != null && !CurrentCell.Frozen && HasScrollingRoom()
+                && GetCellDisplayRectangle(CurrentCell.ColumnIndex, CurrentCell.RowIndex, true).Width < CurrentCell.OwningColumn.Width)
+                FirstDisplayedScrollingColumnIndex = CurrentCell.ColumnIndex;
         }
 
         // ---------------------------------------------------------------------------------------------------------------
@@ -862,8 +984,18 @@ namespace mbi.platform.window
         /// Windows keeps every filling column at its least width or wider (#1377 task 3). It takes it out of the fill, so the
         /// filling columns after it keep their weights (<see cref="FitColumn"/>; #1665's gate).
         /// </summary>
-        private static void Widen(DataGridViewColumn column, int wanted)
+        private void Widen(DataGridViewColumn column, int wanted)
         {
+            wanted = Math.Min(MostWidth, wanted);
+            if (InKeyBand(column))
+            {
+                if (wanted > KeyWidth(column))
+                {
+                    _keyWidths[column.Name] = wanted;
+                    SizeKeyColumns();
+                }
+                return;
+            }
             if (column.InheritedAutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
             {
                 if (column.Width < wanted) column.Width = wanted;
@@ -888,6 +1020,11 @@ namespace mbi.platform.window
             DataGridViewCell cell = Rows[e.RowIndex].Cells[e.ColumnIndex];
             var choice = cell as TableChoiceCell;
             bool arrow = choice != null && choice.ShowsDropDown(e.RowIndex);
+            if (!HighContrast)
+            {
+                PaintGlyphInPack(e, cell, arrow);
+                return;
+            }
             if (!arrow) e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
             Padding padding = e.CellStyle.Padding;
             e.CellStyle.Padding = GlyphPadding(padding);
@@ -899,6 +1036,23 @@ namespace mbi.platform.window
             {
                 e.CellStyle.Padding = padding;
             }
+            e.Handled = true;
+        }
+
+        // The same layout with the kind's own sign: the cell without Windows' icon, then the sign where that icon would be.
+        private void PaintGlyphInPack(DataGridViewCellPaintingEventArgs e, DataGridViewCell cell, bool arrow)
+        {
+            Padding padding = e.CellStyle.Padding;
+            if (arrow) e.CellStyle.Padding = GlyphPadding(padding);
+            try
+            {
+                e.Paint(e.ClipBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ErrorIcon);
+            }
+            finally
+            {
+                e.CellStyle.Padding = padding;
+            }
+            PaintSign(e, cell);
             e.Handled = true;
         }
 

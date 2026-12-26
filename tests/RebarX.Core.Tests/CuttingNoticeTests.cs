@@ -11,7 +11,7 @@ namespace RebarX.Core.Tests
     /// K-04, K-05 and K-06, the cutting notices of #1447: the owner's «Build as proposed (Rec.)» on its proposal (#1447
     /// issuecomment-7950120655). The example is the owner's pile of 2026-12-22 as #1447's page gives it, its inputs alone:
     /// sizes, lengths and counts. Each change is the page's: a and c move a zone end, b and d the stock length, e both zone
-    /// ends, and f is "Lower bars run up". The proposal's table of what each change gives is what these tests hold the core to.
+    /// ends, and f has the smaller bars run on, up (its "Lower bars run up", before #1558). The proposal's table of what each change gives is what these tests hold the core to.
     /// </summary>
     public class CuttingNoticeTests
     {
@@ -23,11 +23,11 @@ namespace RebarX.Core.Tests
         private static readonly double[] Owners = { 0, 10000, 20, 25, 10000, 22000, 20, 20, 22000, 30000, 10, 18 };
 
         private static PileSchedule Example(double stock = 12000, double[] zones = null, double cage = 30000,
-                                            SizeChangeLapPosition position = SizeChangeLapPosition.UpperBarsRunDown,
+                                            BarPastSizeChange pastSize = BarPastSizeChange.Larger,
                                             double lap = double.NaN, double projection = 40,
                                             bool roundAsCode = true,
                                             BarsPastZoneChange past = BarsPastZoneChange.OneLap, double pastLength = double.NaN,
-                                            SizeChangeLapBar lapBar = SizeChangeLapBar.Larger, double diameter = 1200,
+                                            double diameter = 1200,
                                             double[] rings = null)
         {
             zones = zones ?? Owners;
@@ -35,12 +35,13 @@ namespace RebarX.Core.Tests
             // Blank laps take ACI 318-19's 60 diameters (#1368); the bars project 40 diameters into the cap. The bars that stop
             // run one lap past their zone, the rule the proposal's table was drawn under (#1447 -7950120655, before #1500's
             // zone end, the default since): its table is what these tests hold the core to. The zone end's tests say so.
-            var preferences = new PilePreferences(stock, lap, double.NaN, double.NaN, 100, lapBar, position,
+            var preferences = new PilePreferences(stock, lap, double.NaN, double.NaN, 100, pastSize,
                                                   AddedBarsStart.OneLapAbove, LapClearSpacing.PairAsOneBar,
                                                   RingDistribution.FromTopWithBottomRing, SpiralEndTurns.OneAndAHalf,
                                                   roundAsCode, BarShapeReference.Bs8666Of2005, KeyPlanPiles.Type,
                                                   cover: 75, projection: projection, embedment: 75,
-                                                  barsPastZoneChange: past, barsPastZoneChangeLength: pastLength);
+                                                  barsPastZoneChange: past, barsPastZoneChangeLength: pastLength,
+                                                  maxLiftedCageLength: Input.AnyCage);      // one cage (#1222)
             var longitudinal = new List<LongitudinalZoneRow>();
             for (int i = 0; i < zones.Length / 4; i++)
                 longitudinal.Add(new LongitudinalZoneRow(i, "p", zones[4 * i], zones[4 * i + 1], zones[4 * i + 2], zones[4 * i + 3]));
@@ -203,29 +204,39 @@ namespace RebarX.Core.Tests
             Suggests(half, 20, 500, 9500, 11000, 1, -70.2, "20", "20", "12500", "2", CuttingKeys.ReachesBottom, "1", "2");
         }
 
-        [Theory]
-        [InlineData(11000.0, true)]     // the T25 run is 13,200: its lap rises 1,200, all of it, to 9,800 to 11,000
-        [InlineData(11025.0, false)]    // 13,225: a rise of 1,225 would pass the whole lap
-        public void A_lap_rises_at_most_its_whole_length(double zone1, bool suggests)
+        [Fact]
+        public void A_lap_can_rise_by_its_whole_length()
         {
-            // Lapped by the smaller bar, the T25 bars run down a T20 lap of 1,200 mm. The lap may rise until all of it lies in
-            // zone 1, and no further: the owner's limit (#1447 -7965792946; the model's case lap-rise-whole-lap).
-            PileSchedule schedule = Example(zones: new[] { 0, zone1, 20, 25, zone1, 30000, 20, 20 }, past: BarsPastZoneChange.None,
-                                            lapBar: SizeChangeLapBar.Smaller);
+            // The T25 run is 13,500, so its lap rises 1,500, all of it, to 9,500 to 11,000, wholly in zone 1 (the model's case
+            // lap-rise-whole-lap). A pile saves 20 bars of 3,000 T25 and takes 20 x 1,500 T20 more, 157.2 kg less, and one
+            // ring, at 11,275, then goes round inside the T20 bars and is 25 mm longer: 157.1.
+            PileSchedule schedule = Example(zones: new double[] { 0, 11000, 20, 25, 11000, 30000, 20, 20 }, past: BarsPastZoneChange.None);
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
-            if (suggests) Suggests(half, 20, 1200, 9800, 11000, 1, -148.8);
-            else Assert.Equal(8, half.Data.Count);
+            Suggests(half, 20, 1500, 9500, 11000, 1, -157.1);
+        }
+
+        [Theory]
+        [InlineData(10985.0, true)]     // the T25 run is 13,197.5: 1,197.5 goes up to a rise of 1,200
+        [InlineData(10995.0, false)]    // 13,207.5: 1,207.5 goes up to 1,225, past the whole lap, 1,212.5
+        public void A_lap_rises_no_further_than_its_whole_length(double zone1, bool suggests)
+        {
+            // The owner's limit (#1447 -7965792946; the model's case lap-rise-past-the-whole-lap), at 48.5 bar diameters.
+            PileSchedule schedule = Example(zones: new[] { 0, zone1, 20, 25, zone1, 30000, 20, 20 }, past: BarsPastZoneChange.None, lap: 48.5);
+
+            Issue half = Expect.Single(schedule, HalfLap);
+            Assert.Equal(suggests, half.Data.ContainsKey(CuttingKeys.Rise));
+            if (suggests) Assert.Equal("1200", half.Data[CuttingKeys.Rise]);
         }
 
         [Fact]
-        public void Lower_bars_run_up_leave_no_lap_to_raise()
+        public void Smaller_bars_that_run_up_leave_no_lap_to_raise()
         {
             // The T20 bars run their lap up into zone 1, so all of it lies there already: the T25 bars end at 11,500 and
             // run 12,500 (K-04), and nothing is suggested (the model's case lap-rise-lower-bars-run-up).
             PileSchedule schedule = Example(zones: new double[] { 0, 11500, 20, 25, 11500, 22000, 20, 20, 22000, 30000, 20, 18 },
-                                            position: SizeChangeLapPosition.LowerBarsRunUp, past: BarsPastZoneChange.None);
+                                            pastSize: BarPastSizeChange.Smaller, past: BarsPastZoneChange.None);
 
             Issue half = Expect.Single(schedule, HalfLap);
             IsNotice(half, 0);
@@ -383,12 +394,12 @@ namespace RebarX.Core.Tests
         [InlineData(12.0, true)]        // a T12 ring has room inside both
         public void A_lap_rise_that_would_leave_a_ring_no_room_gives_no_suggestion(double ring, bool suggests)
         {
-            // A Ø265 pile, the spiral's inside 83 mm: 4 T16 lines run down a T32 lap to 12,560 (K-04), and their lap would
+            // A Ø265 pile, the spiral's inside 83 mm: 4 T16 lines, the smaller bars running on, run down a T32 lap to 12,560 (K-04), and their lap would
             // rise 575 mm, putting the T32 from 9,425 under zone 1's last rings, at 9,600 and 9,700. With T25 rings there the
             // build that prices the rise has no room for them (F-01) and stops the rings, which the schedule does not, so its
             // kg would leave them out: nothing is suggested. Zone 2's T12 rings fit inside the T32 either way.
             PileSchedule schedule = Example(zones: new double[] { 0, 10000, 4, 16, 10000, 30000, 4, 32 },
-                                            past: BarsPastZoneChange.None, diameter: 265,
+                                            past: BarsPastZoneChange.None, pastSize: BarPastSizeChange.Smaller, diameter: 265,
                                             rings: new[] { 0, 9700, ring, 1600, 9700, 30000, 12, 1600 });
 
             Issue half = Expect.Single(schedule, HalfLap);
@@ -418,7 +429,7 @@ namespace RebarX.Core.Tests
             // names another (#1492's tests review, round 2, SHOULD-1).
             PileSchedule schedule = Example(zones: new double[] { 0, 12000, 20, 25, 12000, 16000, 20, 20, 16000, 24000, 15, 20,
                                                                   24000, 30000, 10, 16 },
-                                            position: SizeChangeLapPosition.LowerBarsRunUp);
+                                            pastSize: BarPastSizeChange.Smaller);
 
             Issue onLap = Assert.Single(Notices(schedule, OnLap), i => i.Data["mark"] == "p-02");
             IsNotice(onLap, 0);
@@ -493,7 +504,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void Change_f_lower_bars_run_up_gives_each_T20_run_its_K06()
         {
-            PileSchedule schedule = Example(position: SizeChangeLapPosition.LowerBarsRunUp);
+            PileSchedule schedule = Example(pastSize: BarPastSizeChange.Smaller);
 
             List<Issue> runs = Notices(schedule, OverStock);
             Assert.True(runs.Count == 2, Expect.Describe(schedule));

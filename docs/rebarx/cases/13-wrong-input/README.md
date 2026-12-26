@@ -7,22 +7,16 @@
 | Cage length | 9000 | **9** |
 | Zones | 9,000 mm | 9,000 mm, unchanged |
 
-## What the print shows
+## Expected result
 
-[before/](before/) and [now/](now/) are the same print, made on 2026-12-23 with the product code of main `57431699`.
+RebarX keeps the 9,000 mm zones for all three types of steel. The schedule matches [case 01](../01-simple-pile/README.md), including the 1,000 mm projection on each H25 bar.
 
-The columns are in mm, so a 9 typed for 9 m is a 9 mm cage. RebarX must refuse it, and it does: three errors, no schedule and no sheet, as `expected.json` says.
+- V-06 flags the 9 mm cage as shorter than the 1,200 mm diameter and suggests checking the units.
+- Z-01 reports the 8,991 mm difference. The window combines the three zone warnings into one finding with links to all four cells.
+- The spiral and rings have enough length for the first turn and ring, so Z-02 does not apply. [Case 18](../18-all-in-metres/README.md) covers zones entered as 9 mm too.
 
-**The reason is not clear.** The user reads, three times over:
+Sheet 2 still has too little room for the labels of a 9 mm cage. The warnings page lists this pile type before those with sheets. The bar schedule remains available.
 
-> Z-01 Error (type P1, role longitudinal, problem beyond, from 9, to 9000) and 1 more cell
+## Earlier prints
 
-It never says that the zones run past the end of the cage, that the cage is 9 mm long, or that mm were expected. Only the cutting notices have been put in words; every other rule still shows its number and data, which waits for the messages plan (#296).
-
-| On the sheet | Issue |
-|---|---|
-| RebarX's findings read as rule numbers and data, not as sentences | #296 |
-
-## Clauses that fail
-
-The two that fail are measured on the 9 mm cage, so they say nothing about the pile.
+[before/](before/) shows the original refusal. [now/](now/) at `6febfa19` shows the earlier behaviour that cut each zone at 9 mm.

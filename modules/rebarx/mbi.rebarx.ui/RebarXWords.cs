@@ -14,10 +14,11 @@ namespace mbi.rebarx.ui
         /// <summary>A keyed table's words: what its empty state says, and its Add button.</summary>
         internal sealed class TableWords
         {
-            internal TableWords(string empty, string add)
+            internal TableWords(string empty, string add, string newRow)
             {
                 Empty = empty;
                 Add = add;
+                NewRow = newRow;
             }
 
             /// <summary>What the table says while it holds no row.</summary>
@@ -25,17 +26,20 @@ namespace mbi.rebarx.ui
 
             /// <summary>The Add button above the table, and the empty state's action.</summary>
             internal string Add { get; }
+
+            /// <summary>The grey words on the row a new one is typed in, as concept v26's "New pile" (#1698 -7980693728).</summary>
+            internal string NewRow { get; }
         }
 
         // By table id. Settings, one row shown as its record, has no Add (#1285 rule 8).
         private static readonly Dictionary<string, TableWords> Tables = new Dictionary<string, TableWords>(StringComparer.Ordinal)
         {
-            [PileTables.Types] = new TableWords("No pile types yet.", "Add pile type"),
-            [PileTables.Longitudinal] = new TableWords("No longitudinal zones yet.", "Add zone"),
-            [PileTables.Spiral] = new TableWords("No spiral zones yet.", "Add zone"),
-            [PileTables.Rings] = new TableWords("No ring zones yet.", "Add zone"),
-            [PileTables.Piles] = new TableWords("No piles yet.", "Add pile"),
-            [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap"),
+            [PileTables.Types] = new TableWords("No pile types yet.", "Add pile type", "New pile type"),
+            [PileTables.Longitudinal] = new TableWords("No longitudinal zones yet.", "Add zone", "New zone"),
+            [PileTables.Spiral] = new TableWords("No spiral zones yet.", "Add zone", "New zone"),
+            [PileTables.Rings] = new TableWords("No ring zones yet.", "Add zone", "New zone"),
+            [PileTables.Piles] = new TableWords("No piles yet.", "Add pile", "New pile"),
+            [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap", "New pile cap"),
         };
 
         // What each zone table holds, for its words while Cage shows one pile type's zones.
@@ -64,17 +68,29 @@ namespace mbi.rebarx.ui
             return tableId != null && Tables.TryGetValue(tableId, out words) ? words : null;
         }
 
-        /// <summary>The id of a table's Add action, in its empty state.</summary>
-        internal static string AddActionId(string tableId) => "rebarx.add." + tableId;
-
         /// <summary>The banner after the window's first write in a workbook (Q3), its words and its one action.</summary>
         internal const string UndoNoticeId = "rebarx.undo-notice";
 
-        internal const string UndoNoticeText = "Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.";
+        // Ctrl+Z is promised again once the window has it (#1720; the web window plan's 2.29, #1969).
+        internal const string UndoNoticeText = "Changes made here can't be undone yet, and they clear Excel's own undo list.";
 
         internal const string UndoNoticeCloseId = "rebarx.undo-notice.got-it";
 
         internal const string UndoNoticeCloseText = "Got it";
+
+        /// <summary>What Cage's page says under «No pile types yet.» (#1885).</summary>
+        internal const string CageEmptyDetail = "Cage holds the bars of a pile type, so a type comes first.";
+
+        internal const string CageEmptyActionId = "rebarx.cage.add-type";
+
+        /// <summary>Pile types' banner once its first type is whole, which leads on to that type's bars in Cage (#1885).</summary>
+        internal const string CageNextId = "rebarx.cage-next";
+
+        internal static string CageNext(string type) => type + " has no bars yet. Type its zones in Cage (Ctrl+Enter).";
+
+        internal const string CageNextActionId = "rebarx.cage-next.go";
+
+        internal const string CageNextAction = "Go to Cage";
 
         /// <summary>
         /// The Warning on Cage's page where Pile types was not read, which says why Cage draws no row of pile types (#1299 part

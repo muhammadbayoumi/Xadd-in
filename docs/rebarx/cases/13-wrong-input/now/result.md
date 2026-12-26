@@ -1,17 +1,15 @@
-# 13-wrong-input: printed by RebarX at `ae2db535`
+# 13-wrong-input: printed by RebarX at `90ceffcf + changes`
 
 **Against expected.json: matches**
 
 ## Sheets
 
-- P1 - Sheet 2: refused, ArgumentException: The pile type has no notes: an Error stopped a bar type of it.
-Parameter name: type
+- P1 - Sheet 2: refused, InvalidOperationException: The cage, 9 mm, is drawn 0.45 mm tall, too short for its texts: the pile type does not fit sheet 2.
 
 ## RebarX's findings
 
-- Error Z-01: Z-01 Error (type P1, role longitudinal, problem beyond, from 9, to 9000) and 1 more cell. 
-- Error Z-01: Z-01 Error (type P1, role spiral, problem beyond, from 9, to 9000) and 1 more cell. 
-- Error Z-01: Z-01 Error (type P1, role ring, problem beyond, from 9, to 9000) and 1 more cell. 
+- Warning V-06: P1's cage is 9 mm long, shorter than the pile is wide, 1,200 mm. It looks typed in metres. Bar lengths follow the zones. Type it in mm: Cage length in Pile types.
+- Warning Z-01: P1's longitudinal, spiral and ring zones add up to 9,000 mm, but its cage is 9 mm long. RebarX kept the zone lengths as entered, ending 8,991 mm past the cage bottom. Either length could be wrong. Check Cage length in Pile types and Length in Longitudinal zones, Spiral zones and Ring zones.
 
 ## Bar bending schedule
 
@@ -19,6 +17,10 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
+| P1 | P1-01 | H25 | 4 | 12 | 48 | 10000 | 00 | 10000 |  |  | 1849.6 |
+| P1 | P1-02 | H12 | 4 | 16 | 64 | 12000 | 77 | 1000 | 150 | 3.861605332 | 681.8 |
+| P1 | P1-03 | H12 | 4 | 1 | 4 | 11450 | 77 | 1000 | 150 | 3.684615088 | 40.7 |
+| P1 | P1-04 | H20 | 4 | 6 | 24 | 3850 | 75 | 925 | 960 |  | 227.9 |
 
 ## Clauses
 
@@ -32,8 +34,8 @@ Lengths in mm, masses in kg.
 | P1 | at least four bars of 12 mm | EN 1536:2010+A1:2015, 7.5.2.3 | RQ | 4 bars, 12 mm | 12 bars, 25 mm | meets |
 | P1 | at least six bars enclosed by a spiral | ACI 318M-25, 13.4.4.1.1(a), 10.7.3.1(c) | RQ | 6 bars | 12 bars | meets |
 | P1 | bar spacing at most 400 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 249 mm c/c | meets |
-| P1 | clear distance between bars at least 100 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 224 mm | meets |
-| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 224 mm | meets |
+| P1 | clear distance between bars at least 100 mm (0-9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 221 mm | meets |
+| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 221 mm | meets |
 | P1 | spiral at least 6 mm and a quarter of the largest bar (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.1, Table 4 | RC | 6.25 mm | 12 mm | meets |
 | P1 | spiral bar at least 10 mm (0-9 m) | ACI 318M-25, 13.4.4.1.1(e), 25.7.3.2 | RQ | 10 mm | 12 mm | meets |
 | P1 | clear gap between spiral turns at least the bars' clear distance of 7.5.2 (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.2 | RQ | 100 mm | 138 mm | meets |

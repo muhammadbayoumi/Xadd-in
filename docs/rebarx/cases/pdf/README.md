@@ -7,33 +7,56 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [01-simple-pile - P1 - Sheet 2 - rev 0.pdf](<01-simple-pile - P1 - Sheet 2 - rev 0.pdf>) | `1a54ad34` | First print |
 | [01-simple-pile - P1 - Sheet 2 - rev 1.pdf](<01-simple-pile - P1 - Sheet 2 - rev 1.pdf>) | `3a5b74bc` | «MAIN BARS» and its note print in full (#1707) |
 | [01-simple-pile - P1 - Sheet 2 - rev 2.pdf](<01-simple-pile - P1 - Sheet 2 - rev 2.pdf>) | `576b22c6` | No circled bar mark; the mark is in brackets (#1734) |
+| [01-simple-pile - P1 - Sheet 2 - rev 3.pdf](<01-simple-pile - P1 - Sheet 2 - rev 3.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [02-lapped-bars - P1 - Sheet 2 - rev 0.pdf](<02-lapped-bars - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [02-lapped-bars - P1 - Sheet 2 - rev 1.pdf](<02-lapped-bars - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [02-lapped-bars - P1 - Sheet 2 - rev 2.pdf](<02-lapped-bars - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [03-fewer-bars-below - P1 - Sheet 2 - rev 0.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [03-fewer-bars-below - P1 - Sheet 2 - rev 1.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [03-fewer-bars-below - P1 - Sheet 2 - rev 2.pdf](<03-fewer-bars-below - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [04-smaller-bars-below - P1 - Sheet 2 - rev 0.pdf](<04-smaller-bars-below - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [04-smaller-bars-below - P1 - Sheet 2 - rev 1.pdf](<04-smaller-bars-below - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [04-smaller-bars-below - P1 - Sheet 2 - rev 2.pdf](<04-smaller-bars-below - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [05-two-spiral-pitches - P1 - Sheet 2 - rev 0.pdf](<05-two-spiral-pitches - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [05-two-spiral-pitches - P1 - Sheet 2 - rev 1.pdf](<05-two-spiral-pitches - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [05-two-spiral-pitches - P1 - Sheet 2 - rev 2.pdf](<05-two-spiral-pitches - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [06-two-ring-zones - P1 - Sheet 2 - rev 0.pdf](<06-two-ring-zones - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [06-two-ring-zones - P1 - Sheet 2 - rev 1.pdf](<06-two-ring-zones - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [06-two-ring-zones - P1 - Sheet 2 - rev 2.pdf](<06-two-ring-zones - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [07-short-last-bar - P1 - Sheet 2 - rev 0.pdf](<07-short-last-bar - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [07-short-last-bar - P1 - Sheet 2 - rev 1.pdf](<07-short-last-bar - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [07-short-last-bar - P1 - Sheet 2 - rev 2.pdf](<07-short-last-bar - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [08-no-cap - P1 - Sheet 2 - rev 0.pdf](<08-no-cap - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [08-no-cap - P1 - Sheet 2 - rev 1.pdf](<08-no-cap - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [08-no-cap - P1 - Sheet 2 - rev 2.pdf](<08-no-cap - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [10-diameter-2000 - P1 - Sheet 2 - rev 0.pdf](<10-diameter-2000 - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [10-diameter-2000 - P1 - Sheet 2 - rev 1.pdf](<10-diameter-2000 - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [10-diameter-2000 - P1 - Sheet 2 - rev 2.pdf](<10-diameter-2000 - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [11-four-sections - P1 - Sheet 2 - rev 0.pdf](<11-four-sections - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [11-four-sections - P1 - Sheet 2 - rev 1.pdf](<11-four-sections - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [11-four-sections - P1 - Sheet 2 - rev 2.pdf](<11-four-sections - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [11-four-sections - P1 - Sheet 3 - rev 0.pdf](<11-four-sections - P1 - Sheet 3 - rev 0.pdf>) | `f91eefa6` | First print |
 | [11-four-sections - P1 - Sheet 3 - rev 1.pdf](<11-four-sections - P1 - Sheet 3 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [11-four-sections - P1 - Sheet 3 - rev 2.pdf](<11-four-sections - P1 - Sheet 3 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [12-three-types - P1 - Sheet 2 - rev 0.pdf](<12-three-types - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [12-three-types - P1 - Sheet 2 - rev 1.pdf](<12-three-types - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [12-three-types - P1 - Sheet 2 - rev 2.pdf](<12-three-types - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [12-three-types - P2 - Sheet 2 - rev 0.pdf](<12-three-types - P2 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [12-three-types - P2 - Sheet 2 - rev 1.pdf](<12-three-types - P2 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [12-three-types - P2 - Sheet 2 - rev 2.pdf](<12-three-types - P2 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [12-three-types - P3 - Sheet 2 - rev 0.pdf](<12-three-types - P3 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [12-three-types - P3 - Sheet 2 - rev 1.pdf](<12-three-types - P3 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [12-three-types - P3 - Sheet 2 - rev 2.pdf](<12-three-types - P3 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [14-thin-cap - P1 - Sheet 2 - rev 0.pdf](<14-thin-cap - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [14-thin-cap - P1 - Sheet 2 - rev 1.pdf](<14-thin-cap - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [14-thin-cap - P1 - Sheet 2 - rev 2.pdf](<14-thin-cap - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [15-even-rings - P1 - Sheet 2 - rev 0.pdf](<15-even-rings - P1 - Sheet 2 - rev 0.pdf>) | `f91eefa6` | First print |
 | [15-even-rings - P1 - Sheet 2 - rev 1.pdf](<15-even-rings - P1 - Sheet 2 - rev 1.pdf>) | `ae2db535` | No circled bar mark; the mark is in brackets (#1734) |
+| [15-even-rings - P1 - Sheet 2 - rev 2.pdf](<15-even-rings - P1 - Sheet 2 - rev 2.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [16-bundled-bars - TP1 - Sheet 2 - rev 0.pdf](<16-bundled-bars - TP1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [17-larger-bars-below - P1 - Sheet 2 - rev 0.pdf](<17-larger-bars-below - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [19-zones-too-short - P1 - Sheet 2 - rev 0.pdf](<19-zones-too-short - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [20-zones-too-long - P1 - Sheet 2 - rev 0.pdf](<20-zones-too-long - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [21-pairs-change-size - TP1 - Sheet 2 - rev 0.pdf](<21-pairs-change-size - TP1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [21-pairs-change-size - TP1 - Sheet 3 - rev 0.pdf](<21-pairs-change-size - TP1 - Sheet 3 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
+| [22-full-bars-from-bottom - P1 - Sheet 2 - rev 0.pdf](<22-full-bars-from-bottom - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |

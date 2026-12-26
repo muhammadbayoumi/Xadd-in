@@ -65,6 +65,7 @@ namespace RebarX.Core.Tests
                 " RINGS 60d = 1,200 mm (H20).",
                 "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
+                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
                 " PROJECT NOTES:",
@@ -93,6 +94,7 @@ namespace RebarX.Core.Tests
                 " RINGS 60d = 1,200 mm (H20).",
                 "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
+                " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
                 "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.",
                 "CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.",
             }, notes);
@@ -103,7 +105,7 @@ namespace RebarX.Core.Tests
         {
             IReadOnlyList<string> notes = Notes(ExampleP1());
 
-            Assert.Equal(10, notes.Count);
+            Assert.Equal(11, notes.Count);
             Assert.Equal("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm.", notes.Last());
             Assert.DoesNotContain(notes, l => l.Contains("PROJECT NOTES"));
         }
@@ -113,7 +115,7 @@ namespace RebarX.Core.Tests
         {
             IReadOnlyList<string> notes = Notes(ExampleP1(), new[] { "b", "A note, lower case.", "3. NUMBERED BY HAND" });
 
-            Assert.Equal(new[] { " PROJECT NOTES:", " b", " A note, lower case.", " 3. NUMBERED BY HAND" }, notes.Skip(10));
+            Assert.Equal(new[] { " PROJECT NOTES:", " b", " A note, lower case.", " 3. NUMBERED BY HAND" }, notes.Skip(11));
         }
 
         [Fact]
@@ -205,7 +207,7 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12)." }, Laps(notes));
             Assert.DoesNotContain(notes, l => l.Contains("RING"));
-            Assert.Equal(8, notes.Count);
+            Assert.Equal(9, notes.Count);
         }
 
         [Fact]
@@ -235,8 +237,8 @@ namespace RebarX.Core.Tests
             PileTypeSchedule type = Expect.Type(input.Build(), "P1");
             CageZone top = type.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 0);
             CageZone bottom = type.Zones.Single(z => z.Table == PileTables.Spiral && z.To == 18000);
-            Assert.Equal(3000 / 100.0 + 1.5, top.Turns.Value, 9);
-            Assert.Equal(15000 / 150.0 + 1.5, bottom.Turns.Value, 9);
+            Assert.Equal((3000 - 75) / 100.0 + 1.5, top.Turns.Value, 9);
+            Assert.Equal(15000 / 150.0 + 1.5 + 720 / BarCutting.HelixTurn(1038, 150), bottom.Turns.Value, 9);     // its lap too (#1214)
             Assert.Contains("THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                             SheetNotes.Lines(type, input.Preferences, None));
         }
@@ -282,11 +284,27 @@ namespace RebarX.Core.Tests
             // A spiral pitched under its bar stops the spiral alone; the type is still refused. So is a type with no spiral.
             Input underPitched = ExampleP1();
             underPitched.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 12, 10) };
-            Assert.Contains(BarRole.Spiral, Refused(underPitched).Blocked);
+            Assert.True(Refused(underPitched).BarsCollide);
 
             Input noSpiral = ExampleP1();
             noSpiral.Spiral.Clear();
-            Refused(noSpiral);
+            PileSchedule warned = PileSchedule.Build(new PileProject(noSpiral.Preferences, noSpiral.Types, noSpiral.Longitudinal, noSpiral.Spiral,
+                                                                     noSpiral.Rings, noSpiral.Piles, noSpiral.Caps));
+            IReadOnlyList<string> lines = SheetNotes.Lines(Expect.Type(warned, "P1"), warned.Preferences, None);
+            Assert.DoesNotContain(lines, line => line.Contains("SPIRAL TAKES") || line.Contains("SPIRAL 60d"));     // drawn without it (#1839)
+        }
+
+        // A typed lap or stock length that cannot be used is not what the bars were cut to, so the notes print what was (#1839).
+        [Fact]
+        public void The_notes_print_the_settings_the_bars_were_cut_with()
+        {
+            Input input = ExampleP1();
+            input.Preferences = Input.With(stock: 0, lapLong: 480, lapSpiral: 60, lapRing: 60);
+            PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
+                                                                       input.Rings, input.Piles, input.Caps));
+            IReadOnlyList<string> lines = SheetNotes.Lines(Expect.Type(schedule, "P1"), schedule.Preferences, None);
+            Assert.Contains(lines, line => line.StartsWith("BARS ARE CUT FROM 12,000 mm"));
+            Assert.Contains(lines, line => line.StartsWith("LAPS: LONGITUDINAL 60d = 1,500 mm (H25)"));
         }
 
         // The type as the schedule builds it, Errors and all, after showing that an Error stopped a bar type of it and that
@@ -296,7 +314,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
                                                                        input.Rings, input.Piles, input.Caps));
             PileTypeSchedule type = Expect.Type(schedule, "P1");
-            Assert.NotEmpty(type.Blocked);
+            Assert.True(type.DrawingStops);
             Assert.Equal("type", Assert.Throws<ArgumentException>(() => SheetNotes.Lines(type, input.Preferences, None)).ParamName);
             return type;
         }

@@ -19,6 +19,21 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MaxCageLength = 200000;
 
+        /// <summary>
+        /// The thickest pile cap the core accepts, mm: V-01 refuses a Thickness past it. A range that catches typing mistakes,
+        /// the core's own (no code sets it).
+        /// </summary>
+        public const double MaxCapThickness = 10000;
+
+        /// <summary>
+        /// The largest pile diameter the core accepts, mm: V-01's range, the core's own, to catch typing mistakes. The window
+        /// reads it too, so that it shows no CSL tube count for a diameter V-01 refuses (#1132).
+        /// </summary>
+        public const double MaxDiameter = 10000;
+
+        /// <summary>The most CSL tubes a type may be given: V-01's range, the core's own, to catch typing mistakes (#1132).</summary>
+        public const double MaxCslTubes = 16;
+
         /// <summary>The smallest bar size the core accepts, mm: V-01's range, the core's own.</summary>
         public const double MinBar = 4;
 
@@ -75,11 +90,14 @@ namespace mbi.rebarx.core
         /// <summary>Column: the minimum clear spacing of the longitudinal bars, mm.</summary>
         public const string MinClearSpacing = "MinClearSpacing";
 
-        /// <summary>Column: which bar sets the lap where the longitudinal bar size changes (<see cref="SizeChangeLapBar"/>).</summary>
-        public const string SizeChangeLapBar = "SizeChangeLapBar";
+        /// <summary>Optional maximum aggregate size, mm, used for the default limit at a lap.</summary>
+        public const string MaxAggregateSize = "MaxAggregateSize";
 
-        /// <summary>Column: where that lap sits (<see cref="SizeChangeLapPosition"/>).</summary>
-        public const string SizeChangeLapPosition = "SizeChangeLapPosition";
+        /// <summary>Whether to show additional cross-sections at critical laps.</summary>
+        public const string ShowLapSections = "ShowLapSections";
+
+        /// <summary>Column: which bar runs on past a change of bar size (<see cref="BarPastSizeChange"/>).</summary>
+        public const string BarPastSizeChange = "BarPastSizeChange";
 
         /// <summary>Column: where bars added going down start (<see cref="AddedBarsStart"/>).</summary>
         public const string AddedBarsStart = "AddedBarsStart";
@@ -100,6 +118,15 @@ namespace mbi.rebarx.core
         /// #1501).
         /// </summary>
         public const string BundleLapStagger = "BundleLapStagger";
+
+        /// <summary>Column: the longest cage the crane lifts alone, mm; blank takes the stock length (#1222).</summary>
+        public const string MaxLiftedCageLength = "MaxLiftedCageLength";
+
+        /// <summary>Column: the spiral where two cages meet (<see cref="mbi.rebarx.core.SpiralAtCageJoint"/>, #1222).</summary>
+        public const string SpiralAtCageJoint = "SpiralAtCageJoint";
+
+        /// <summary>Column: the end of the pile its full stock bars start from (<see cref="mbi.rebarx.core.FullStockBars"/>, #1222).</summary>
+        public const string FullStockBars = "FullStockBars";
 
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
@@ -123,10 +150,12 @@ namespace mbi.rebarx.core
         public const string KeyPlanPiles = "KeyPlanPiles";
 
         /// <summary>
-        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters
+        /// Column: how far the longitudinal bars that reach the cut-off run above it, into the pile cap, in the selected unit
         /// (#788 item 3).
         /// </summary>
         public const string Projection = "Projection";
+        /// <summary>The unit selected for the main bars' projection into the cap.</summary>
+        public const string ProjectionUnit = "ProjectionUnit";
 
         /// <summary>
         /// Column: how far every pile's head enters its cap, mm, typed once in Settings: the cap's soffit is the cut-off less
@@ -202,7 +231,7 @@ namespace mbi.rebarx.core
         /// <summary>Column: a pile type's CSL tube count, as typed, in the types table (#1132).</summary>
         public const string CslTubes = "CslTubes";
 
-        /// <summary>Column: whether a pile type is a test pile, in the types table (#1132).</summary>
+        /// <summary>Column: whether a pile type is a test pile (<see cref="mbi.rebarx.core.TestPile"/>), in the types table (#1132).</summary>
         public const string TestPile = "TestPile";
 
         /// <summary>Column: a pile's working platform level, m, in the piles table (#1132).</summary>
@@ -369,43 +398,41 @@ namespace mbi.rebarx.core
         /// </summary>
         internal static string BarMark(string typeMark, int number)
         {
-            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", typeMark, number);
+            // A mark too long for its bars' marks to fit a cell is cut short there (V-05, #1839).
+            string type = typeMark.Length > MaxLength ? typeMark.Substring(0, MaxLength) : typeMark;
+            return string.Format(CultureInfo.InvariantCulture, "{0}-{1:00}", type, number);
         }
     }
 
     /// <summary>
-    /// Which bar sets the lap where the longitudinal bar size changes between two zones (#231 issuecomment-7517656844).
-    /// The lap is the longitudinal lap, in bar diameters, times that bar.
+    /// Which bar runs on into the other's zone where the bar size changes between two longitudinal or two spiral zones: by
+    /// size, wherever it stands, so it runs down or up (#1558, #1559, the owner's words of 2026-12-23). The other bar stops at
+    /// the change. It runs on by one lap of the larger bar, whichever is chosen: that lap is never short of what ACI 318-19
+    /// §25.5.2.2 asks of two sizes where the laps are left blank.
     /// </summary>
-    public enum SizeChangeLapBar
+    public enum BarPastSizeChange
     {
-        /// <summary>The larger bar: the default, the recommended choice.</summary>
+        /// <summary>The larger bar: the default.</summary>
         Larger = 0,
 
-        /// <summary>The smaller bar.</summary>
-        Smaller = 1,
-    }
-
-    /// <summary>Where the lap sits where the longitudinal bar size changes (#231 issuecomment-7517656844).</summary>
-    public enum SizeChangeLapPosition
-    {
         /// <summary>
-        /// The bars above run one lap down past the change, lapping the bars below: the default, the recommended choice.
+        /// The smaller bar. Only the smaller bars then cross the change, so the larger bar's development past it (ACI 318-19
+        /// §25.4.1.1) is the designer's to decide.
         /// </summary>
-        UpperBarsRunDown = 0,
-
-        /// <summary>The bars below start one lap above the change.</summary>
-        LowerBarsRunUp = 1,
+        Smaller = 1,
     }
 
     /// <summary>Where the longitudinal bars added going down start (#231 issuecomment-7517656844).</summary>
     public enum AddedBarsStart
     {
-        /// <summary>One lap above the top of the zone that needs them: the default, the recommended choice.</summary>
-        OneLapAbove = 0,
+        /// <summary>At the top of that zone, as entered. The default for new and blank settings (#1511).</summary>
+        AtZoneTop = 0,
 
-        /// <summary>At the top of that zone, as entered.</summary>
-        AtZoneTop = 1,
+        /// <summary>One lap above the top of the zone that needs them.</summary>
+        OneLapAbove = 1,
+
+        /// <summary>Extend added bars up to the start of a matching lower cage, otherwise keep the zone top.</summary>
+        AtLowerCageStart = 2,
     }
 
     /// <summary>
@@ -413,7 +440,7 @@ namespace mbi.rebarx.core
     /// above (#1494, the owner's «A · عند حد الـ zone (موصى به)», -7954944071). That end is the design drawing's: the designer
     /// sets where a bar is no longer needed and its anchorage past it (ACI 318-19 §9.7.3.3 and §9.7.3.4), so a shop drawing
     /// that runs the bar on counts that anchorage twice. Where the bar size changes, the bars that go on keep
-    /// <see cref="SizeChangeLapBar"/> and <see cref="SizeChangeLapPosition"/>.
+    /// <see cref="BarPastSizeChange"/>.
     /// </summary>
     public enum BarsPastZoneChange
     {
@@ -475,6 +502,44 @@ namespace mbi.rebarx.core
         FromTop = 2,
     }
 
+    /// <summary>How the projection of a main bar into the pile cap is measured.</summary>
+    public enum ProjectionUnit
+    {
+        /// <summary>A multiple of each bar's diameter, including in older workbooks.</summary>
+        BarDiameters = 0,
+        /// <summary>A fixed length for every diameter.</summary>
+        Millimetres = 1,
+    }
+
+    /// <summary>
+    /// The end of the pile the main bars' full stock bars start from (#1222, the owner's «العلوى default والاخر اختيار»). Each
+    /// run takes its shorter bar at the other end, so the cages' joints move with the choice; no bar is cut short to suit a cage.
+    /// </summary>
+    public enum FullStockBars
+    {
+        /// <summary>The top bar is a full one, and the lowest takes the remainder: the default.</summary>
+        FromTop = 0,
+
+        /// <summary>The lowest bar is a full one, and the top bar takes the remainder.</summary>
+        FromBottom = 1,
+    }
+
+    /// <summary>
+    /// What joins the spirals of two cages where they meet (#1222, the owner's answers, issuecomment-7890875539 and
+    /// -7891110755). In each the upper cage's spiral reaches the foot of its main bars, and the lower cage's starts there.
+    /// </summary>
+    public enum SpiralAtCageJoint
+    {
+        /// <summary>The upper spiral runs on by one lap, and neither has closing turns there: the default, the owner's choice.</summary>
+        Lap = 0,
+
+        /// <summary>One and a half closing turns on each spiral, and no lap: the two meet end to end.</summary>
+        ClosingTurns = 1,
+
+        /// <summary>The lap, and one and a half closing turns on each spiral.</summary>
+        LapAndClosingTurns = 2,
+    }
+
     /// <summary>
     /// The spiral's extra turns at its two ends, its top and its bottom; a change of pitch is no end (#231
     /// issuecomment-7550283817).
@@ -528,6 +593,16 @@ namespace mbi.rebarx.core
         No = 0,
 
         /// <summary>Chosen.</summary>
+        Yes = 1,
+    }
+
+    /// <summary>Whether a pile type is a test pile (#1132): a list, as <see cref="OnKeyPlan"/> is, so a mistyped one is refused.</summary>
+    public enum TestPile
+    {
+        /// <summary>Not a test pile: the default, which a blank cell takes.</summary>
+        No = 0,
+
+        /// <summary>A test pile.</summary>
         Yes = 1,
     }
 
@@ -596,33 +671,40 @@ namespace mbi.rebarx.core
         public const double MinimumLap = 300;
 
         /// <summary>
-        /// The longitudinal lap a blank cell takes for a bar under <see cref="LargeBarFrom"/>, in bar diameters (#1368, the
-        /// owner's ruling of 2026-12-21): ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where
-        /// ℓd = fy / (2.1 √f'c) = 36.5Ø for f'c 30 MPa and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
+        /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
+        /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
+        /// 3 in. (75 mm) from the top. The zones stay typed from the head, and Z-01 checks them from there.
         /// </summary>
-        public const double DefaultLapLongitudinalSmall = 48;
+        public const double FirstTransverseBelowHead = 75;
 
         /// <summary>
-        /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters (#1368):
-        /// ACI 318-19 §25.4.2.3 with a Class B splice, §25.5.2.1, 1.3 ℓd, where ℓd = fy / (1.7 √f'c) = 45.1Ø for f'c 30 MPa
-        /// and fy 420 MPa, uncoated deformed bars in normal-weight concrete.
+        /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420
+        /// steel and f'c 30: the owner's own rounding (#1368) of ACI 318-25's Class B splice, 58.6Ø
+        /// (<see cref="LapGrades.LapInBars"/> gives every other).
         /// </summary>
         public const double DefaultLapLongitudinalLarge = 60;
 
         /// <summary>
-        /// The smallest bar, mm, that takes <see cref="DefaultLapLongitudinalLarge"/>: ACI 318-19 §25.4.2.3 parts its
-        /// development lengths between No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
+        /// The lap a blank cell takes for a spiral bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420 steel
+        /// and f'c 30: the longitudinal bar's, since a wound bar is a tie spliced as Class B (ACI 318-25 §13.4.4.1.1(e)). The
+        /// owner's table of #1368 has 48 here; the change is put to them on #1800. This constant alone holds the number.
+        /// </summary>
+        public const double DefaultLapSpiralLarge = 60;
+
+        /// <summary>How many times a single bar's lap ACI asks of a bar in a bundle of three (ACI 318-25 §25.6.1.5, #1580).</summary>
+        public const double BundleOfThreeLap = 1.2;
+
+        /// <summary>
+        /// The smallest bar, mm, that takes the longer lap: ACI 318-25 §25.4.2.3 parts its development lengths between
+        /// No. 6 (19 mm) and No. 7 (22 mm) bars; the owner's table puts 20 mm with the larger.
         /// </summary>
         public const double LargeBarFrom = 20;
 
-        /// <summary>The spiral lap a blank cell takes, in bar diameters: ACI 318-19 §25.7.3.6, 48Ø (#1368).</summary>
-        public const double DefaultLapSpiral = 48;
-
         /// <summary>
-        /// The ring lap a blank cell takes, in bar diameters: not from the code, the spiral's 48Ø by the owner's choice
-        /// (#1368, «A ولكن وضح انها مش طبقاا للكود»). Like a typed ring lap, it has no minimum.
+        /// The shortest lap a blank cell takes for a spiral, and for a ring, in bar diameters: ACI 318-25 §25.7.3.6, 48Ø. For
+        /// a ring it is not from the code, but the spiral's by the owner's choice (#1368, «A ولكن وضح انها مش طبقاا للكود»).
         /// </summary>
-        public const double DefaultLapRing = 48;
+        public const double LeastLapSpiral = 48;
 
         /// <summary>
         /// The projection into the pile cap a new project starts with, in bar diameters: the example the owner approved
@@ -642,20 +724,19 @@ namespace mbi.rebarx.core
         /// <param name="stockLength">The length of a stock bar, mm.</param>
         /// <param name="lapLongitudinal">
         /// The lap of the longitudinal bars, in bar diameters; shorter than 300 mm with one of a type's bars, it is refused
-        /// for that type (K-03). NaN when blank: each bar takes <see cref="DefaultLapLongitudinalSmall"/> or
-        /// <see cref="DefaultLapLongitudinalLarge"/>, raised to 300 mm.
+        /// for that type (K-03). NaN when blank: each bar takes the code's (<see cref="LapGrades.LapInBars"/>), raised to
+        /// 300 mm.
         /// </param>
         /// <param name="lapSpiral">
-        /// The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is. NaN when blank:
-        /// <see cref="DefaultLapSpiral"/>, raised to 300 mm.
+        /// The lap of the spiral bars, in bar diameters; under 300 mm, refused as that lap is. NaN when blank: the
+        /// code's (<see cref="LapGrades.LapInBars"/>), raised to 300 mm.
         /// </param>
         /// <param name="lapRing">
         /// The lap that closes a ring, in bar diameters; a welded ring takes its weld length, so it has no minimum. NaN when
-        /// blank: <see cref="DefaultLapRing"/>.
+        /// blank: the spiral's of a small bar (<see cref="LapGrades.LapInBars"/>).
         /// </param>
         /// <param name="minClearSpacing">The minimum clear spacing of the longitudinal bars, mm.</param>
-        /// <param name="sizeChangeLapBar">Which bar sets the lap where the longitudinal bar size changes.</param>
-        /// <param name="sizeChangeLapPosition">Where that lap sits.</param>
+        /// <param name="barPastSizeChange">Which bar runs on where the bar size changes.</param>
         /// <param name="addedBarsStart">Where longitudinal bars added going down start.</param>
         /// <param name="lapClearSpacing">How S-01 counts the bars at a lap.</param>
         /// <param name="ringDistribution">How a ring zone's rings are spread.</param>
@@ -672,8 +753,8 @@ namespace mbi.rebarx.core
         /// takes it.
         /// </param>
         /// <param name="projection">
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters; NaN when
-        /// blank, which projects nothing.
+        /// Main bar length above cut-off, in the selected unit. An empty worksheet cell passes NaN for automatic
+        /// development length. An explicit zero or a code caller omitting this argument projects nothing.
         /// </param>
         /// <param name="embedment">
         /// How far every pile's head enters its cap, mm; NaN when blank, which is none: the soffit is then at the cut-off.
@@ -708,17 +789,22 @@ namespace mbi.rebarx.core
         /// <param name="bundleLapStagger">
         /// How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.
         /// </param>
+        /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
+        /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
+        /// <param name="fullStockBars">The end the full stock bars start from (#1222); a value outside the enum is refused.</param>
+        /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
+        /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
+        /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
-                               double minClearSpacing, SizeChangeLapBar sizeChangeLapBar = SizeChangeLapBar.Larger,
-                               SizeChangeLapPosition sizeChangeLapPosition = SizeChangeLapPosition.UpperBarsRunDown,
-                               AddedBarsStart addedBarsStart = AddedBarsStart.OneLapAbove,
+                               double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
+                               AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
                                LapClearSpacing lapClearSpacing = LapClearSpacing.PairAsOneBar,
                                RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing,
                                SpiralEndTurns spiralEndTurns = SpiralEndTurns.OneAndAHalf,
                                bool? roundAsCode = DefaultRoundAsCode,
                                BarShapeReference barShapeReference = BarShapeReference.Bs8666Of2020,
                                KeyPlanPiles keyPlanPiles = KeyPlanPiles.Type, double cover = double.NaN,
-                               double projection = double.NaN, double embedment = double.NaN,
+                               double projection = 0, double embedment = double.NaN,
                                double bottomCover = 0, double cslTubeDiameter = double.NaN,
                                double cslAboveCutOff = double.NaN, double spacerFewest = double.NaN,
                                double spacerSpacing = double.NaN, double overCasting = double.NaN,
@@ -730,15 +816,21 @@ namespace mbi.rebarx.core
                                CoordinateGrid coordinateGrid = CoordinateGrid.Wgs84UtmZone38N,
                                BarsPastZoneChange barsPastZoneChange = BarsPastZoneChange.None,
                                double barsPastZoneChangeLength = double.NaN,
-                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps)
+                               BundleLapStagger bundleLapStagger = BundleLapStagger.OnePointThreeLaps,
+                               double maxLiftedCageLength = double.NaN,
+                               SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
+                               ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
+                               bool showLapSections = DefaultShowLapSections,
+                               FullStockBars fullStockBars = FullStockBars.FromTop)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
             LapSpiral = lapSpiral;
             LapRing = lapRing;
             MinClearSpacing = minClearSpacing;
-            SizeChangeLapBar = sizeChangeLapBar;
-            SizeChangeLapPosition = sizeChangeLapPosition;
+            MaxAggregateSize = maxAggregateSize;
+            ShowLapSections = showLapSections;
+            BarPastSizeChange = barPastSizeChange;
             AddedBarsStart = addedBarsStart;
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
@@ -748,6 +840,7 @@ namespace mbi.rebarx.core
             KeyPlanPiles = keyPlanPiles;
             Cover = cover;
             Projection = projection;
+            ProjectionUnit = projectionUnit;
             Embedment = embedment;
             BottomCover = bottomCover;
             CslTubeDiameter = cslTubeDiameter;
@@ -762,53 +855,71 @@ namespace mbi.rebarx.core
             ConcreteMethod = Text(concreteMethod);
             ConcreteTests = Text(concreteTests);
             SteelGrade = Text(steelGrade);
+            LapGrades = new LapGrades(SteelGrade, ConcreteGrade);
             TestPileTitle = testPileTitle;
             SettingOutPiles = settingOutPiles;
             CoordinateGrid = coordinateGrid;
             BarsPastZoneChange = barsPastZoneChange;
             BarsPastZoneChangeLength = barsPastZoneChangeLength;
             BundleLapStagger = bundleLapStagger;
+            MaxLiftedCageLength = maxLiftedCageLength;
+            SpiralAtCageJoint = spiralAtCageJoint;
+            FullStockBars = fullStockBars;
         }
+
+        /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
+        internal PilePreferences Copy() => (PilePreferences)MemberwiseClone();
 
         private static string Text(string value) => (value ?? string.Empty).Trim();
 
         private static double OrDefault(double value, double blank) => double.IsNaN(value) ? blank : value;
 
         /// <summary>The length of a stock bar, mm.</summary>
-        public double StockLength { get; }
+        public double StockLength { get; internal set; }
 
         /// <summary>The lap of the longitudinal bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
-        public double LapLongitudinal { get; }
+        public double LapLongitudinal { get; internal set; }
 
         /// <summary>The lap of the spiral bars, in bar diameters; NaN when blank, which takes the code's lap.</summary>
-        public double LapSpiral { get; }
+        public double LapSpiral { get; internal set; }
 
-        /// <summary>The lap that closes a ring, in bar diameters; NaN when blank, which takes 48Ø.</summary>
-        public double LapRing { get; }
+        /// <summary>The lap that closes a ring, in bar diameters; NaN when blank, which takes the spiral's of a small bar.</summary>
+        public double LapRing { get; internal set; }
 
         /// <summary>The minimum clear spacing of the longitudinal bars, mm.</summary>
-        public double MinClearSpacing { get; }
+        public double MinClearSpacing { get; internal set; }
+
+        /// <summary>Maximum aggregate size, mm. NaN means unknown.</summary>
+        public double MaxAggregateSize { get; }
+
+        /// <summary>Show additional sections at critical laps in new projects and where the setting is blank.</summary>
+        public const bool DefaultShowLapSections = true;
+
+        /// <summary>Whether to show additional sections at critical laps.</summary>
+        public bool ShowLapSections { get; }
+
+        // #1222, #1692. EN 1536 7.5.2.6–7: the 80 mm allowance applies along the lap only.
+        // The project treats 100 as the default. Any other specified minimum holds everywhere.
+        internal double LapMinimumSpacing => MinClearSpacing == DefaultMinClearSpacing && MaxAggregateSize > 0 && MaxAggregateSize <= 20
+            ? 80 : MinClearSpacing;
 
         /// <summary>The cover a type that gives none takes, mm; NaN when blank or unreadable.</summary>
         public double Cover { get; }
 
-        /// <summary>Which bar sets the lap where the longitudinal bar size changes; a value outside the enum is refused.</summary>
-        public SizeChangeLapBar SizeChangeLapBar { get; }
-
-        /// <summary>Where that lap sits; a value outside the enum is refused.</summary>
-        public SizeChangeLapPosition SizeChangeLapPosition { get; }
+        /// <summary>Which bar runs on where the bar size changes, by one lap of the larger bar; a value outside the enum is refused.</summary>
+        public BarPastSizeChange BarPastSizeChange { get; internal set; }
 
         /// <summary>Where longitudinal bars added going down start; a value outside the enum is refused.</summary>
-        public AddedBarsStart AddedBarsStart { get; }
+        public AddedBarsStart AddedBarsStart { get; internal set; }
 
         /// <summary>How S-01 counts the bars at a lap; a value outside the enum is refused.</summary>
-        public LapClearSpacing LapClearSpacing { get; }
+        public LapClearSpacing LapClearSpacing { get; internal set; }
 
         /// <summary>How a ring zone's rings are spread; a value outside the enum is refused.</summary>
-        public RingDistribution RingDistribution { get; }
+        public RingDistribution RingDistribution { get; internal set; }
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
-        public SpiralEndTurns SpiralEndTurns { get; }
+        public SpiralEndTurns SpiralEndTurns { get; internal set; }
 
         /// <summary>
         /// Whether the schedule rounds as its bar-shapes reference says (#1556: the owner's check box beside the code,
@@ -818,7 +929,7 @@ namespace mbi.rebarx.core
         /// so that no bar is short, and the dimensions stay as they are worked out. Null is a box neither ticked nor cleared:
         /// V-01 refuses it, as it refused #670's step outside its choices, and stops every bar, so no length is rounded by it.
         /// </summary>
-        public bool? RoundAsCode { get; }
+        public bool? RoundAsCode { get; internal set; }
 
         /// <summary>
         /// The box a new project is made with, and the box a blank cell reads as: ticked (#1556, the owner's
@@ -853,16 +964,14 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>The standard the bar shapes are read from; a value outside the enum is refused.</summary>
-        public BarShapeReference BarShapeReference { get; }
+        public BarShapeReference BarShapeReference { get; internal set; }
 
         /// <summary>Which piles the drawing sheet's key plan shows; a value outside the enum is refused.</summary>
-        public KeyPlanPiles KeyPlanPiles { get; }
+        public KeyPlanPiles KeyPlanPiles { get; internal set; }
 
         /// <summary>
         /// A bar type's lap for a bar, in bar diameters: its typed preference, or where that is blank the code's for the bar
-        /// (#1368): <see cref="DefaultLapLongitudinalSmall"/> under <see cref="LargeBarFrom"/> and
-        /// <see cref="DefaultLapLongitudinalLarge"/> from it for a longitudinal bar, <see cref="DefaultLapSpiral"/> for a
-        /// spiral, and <see cref="DefaultLapRing"/> for a ring.
+        /// and the project's steel and concrete (<see cref="LapGrades.LapInBars"/>; #1368, #1527, #1800).
         /// </summary>
         /// <param name="role">The bar type.</param>
         /// <param name="bar">The bar diameter, mm.</param>
@@ -870,16 +979,7 @@ namespace mbi.rebarx.core
         public double LapInBars(BarRole role, double bar)
         {
             double typed = TypedLap(role);
-            if (!double.IsNaN(typed)) return typed;
-            switch (role)
-            {
-                case BarRole.Longitudinal:
-                    return bar < LargeBarFrom ? DefaultLapLongitudinalSmall : DefaultLapLongitudinalLarge;
-                case BarRole.Spiral:
-                    return DefaultLapSpiral;
-                default:
-                    return DefaultLapRing;
-            }
+            return double.IsNaN(typed) ? LapGrades.LapInBars(role, bar) : typed;
         }
 
         /// <summary>
@@ -895,6 +995,39 @@ namespace mbi.rebarx.core
             double length = LapInBars(role, bar) * bar;
             if (!double.IsNaN(TypedLap(role)) || role == BarRole.Ring) return length;
             return Math.Max(MinimumLap, length);
+        }
+
+        /// <summary>
+        /// How much longer than a single bar's a blank longitudinal lap is in a bundle of <paramref name="bundle"/> bars: 20 %
+        /// for three, nothing for a pair or a bar alone (ACI 318-25 §25.6.1.5, §25.6.1.7; the coordinator's ruling on #1580). A
+        /// typed lap never changes, so for it this is 1.
+        /// </summary>
+        /// <param name="bundle">The bars in the bundle; 1 or NaN for single bars.</param>
+        public double BundleLapFactor(double bundle)
+        {
+            return double.IsNaN(LapLongitudinal) && bundle == 3 ? BundleOfThreeLap : 1;
+        }
+
+        /// <summary>
+        /// The settings a bar's lap is read from: these; or, where a typed lap is as long as the stock bar and so cannot be cut,
+        /// these with that lap blank (K-01, #1839). The schedule and the sheet's notes both read it here.
+        /// </summary>
+        internal PilePreferences LapSource(BarRole role, double bar)
+        {
+            if (role == BarRole.Ring || double.IsNaN(TypedLap(role)) || Cuts(LapLength(role, bar))) return this;
+            PilePreferences blank = Copy();
+            if (role == BarRole.Longitudinal) blank.LapLongitudinal = double.NaN;
+            else blank.LapSpiral = double.NaN;
+            return blank;
+        }
+
+        /// <summary>
+        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
+        /// further than the one above it.
+        /// </summary>
+        internal bool Cuts(double lap)
+        {
+            return lap < StockLength && BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
         }
 
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
@@ -925,18 +1058,29 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// How far the longitudinal bars that reach the cut-off run above it, into the pile cap, in bar diameters (#788 item
-        /// 3, the owner's «اوافق على الموصى» on #660 issuecomment-7834487602); NaN when blank, which projects nothing. Each
-        /// run that starts at the top of the cage starts this many of its own bar's diameters above it, and is cut from stock
-        /// bars again (#344).
+        /// Projection above cut-off in the selected unit. A blank (NaN) uses the bar's tension development length.
         /// </summary>
-        public double Projection { get; }
+        public double Projection { get; internal set; }
+
+        /// <summary>The project-wide unit for the main bars' projection.</summary>
+        public ProjectionUnit ProjectionUnit { get; internal set; }
+
+        /// <summary>Extension in mm for a bar reaching the cut-off, before stock cutting or rounding.</summary>
+        internal double ProjectionInMm(double diameter, bool spaced, int bundle) =>
+            diameter <= 0 ? 0 : double.IsNaN(Projection) ? LapGrades.DevelopmentMm(diameter, spaced, bundle) :
+            ProjectionUnit == ProjectionUnit.Millimetres ? Projection : Projection * diameter;
 
         /// <summary>
         /// How far every pile's head enters its cap, mm (#788, issuecomment-7836615841): the cap's soffit is the cut-off less
         /// it, and its top the soffit and the cap's thickness. NaN when blank, which is none.
         /// </summary>
-        public double Embedment { get; }
+        public double Embedment { get; internal set; }
+
+        /// <summary>
+        /// The cover a pile cap keeps over a main bar's end, mm: 50 over 16 mm, and 40 to 16 mm (ACI 318-19 Table 20.5.1.3.1 and SBC
+        /// 304-CR-18 Table 20.6.1.3.1, concrete in contact with ground; #1747). RebarX holds no cover of the cap's own; one would win.
+        /// </summary>
+        internal static double CapTopCover(double bar) => bar > 16 ? 50 : 40;
 
         /// <summary>
         /// The bottom cover a type that gives none takes, mm (#1304), as given; NaN when blank, which takes
@@ -945,9 +1089,8 @@ namespace mbi.rebarx.core
         public double BottomCover { get; }
 
         // #1132's inputs (#1488). Each number is held as given, NaN when blank; its ...OrDefault is the value as typed, or
-        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it:
-        // nothing reads them yet, and step 3 of #1132, which hands them to the calculators, keeps each check's result
-        // first, as the type's BottomCoverOk does.
+        // the default where it is blank. V-01 refuses a typed value out of range, but the ...OrDefault still returns it: a
+        // calculator reads the schedule's CheckedInputs, which hold none for a refused one.
 
         /// <summary>The CSL tubes' outside diameter, mm, as given; NaN when blank.</summary>
         public double CslTubeDiameter { get; }
@@ -1006,6 +1149,9 @@ namespace mbi.rebarx.core
         /// <summary>The steel grade, trimmed; empty when not given (a new project starts with <see cref="DefaultSteelGrade"/>).</summary>
         public string SteelGrade { get; }
 
+        /// <summary>The two grades as the blank laps read them (#1527, #1800).</summary>
+        public LapGrades LapGrades { get; }
+
         /// <summary>How a test pile type's sheet is titled; a value outside the enum is refused.</summary>
         public TestPileTitle TestPileTitle { get; }
 
@@ -1019,16 +1165,40 @@ namespace mbi.rebarx.core
         /// How far the longitudinal bars that stop where a zone has fewer bars run past the zone above (#1494); a value
         /// outside the enum is refused.
         /// </summary>
-        public BarsPastZoneChange BarsPastZoneChange { get; }
+        public BarsPastZoneChange BarsPastZoneChange { get; internal set; }
 
         /// <summary>
         /// That run, mm, when <see cref="BarsPastZoneChange"/> is <see cref="mbi.rebarx.core.BarsPastZoneChange.TypedLength"/>;
         /// NaN when blank.
         /// </summary>
-        public double BarsPastZoneChangeLength { get; }
+        public double BarsPastZoneChangeLength { get; internal set; }
 
         /// <summary>How far apart the laps of a bundle's bars are staggered (#1501); a value outside the enum is refused.</summary>
-        public BundleLapStagger BundleLapStagger { get; }
+        public BundleLapStagger BundleLapStagger { get; internal set; }
+
+        /// <summary>
+        /// The longest cage the crane lifts alone, mm, the bars' projection counted (#1222); NaN when blank. A longer cage is made
+        /// in more, which <see cref="CageLimit"/> decides.
+        /// </summary>
+        public double MaxLiftedCageLength { get; internal set; }
+
+        /// <summary>What joins the spirals of two cages where they meet (#1222); a value outside the enum is refused.</summary>
+        public SpiralAtCageJoint SpiralAtCageJoint { get; internal set; }
+
+        /// <summary>The end of the pile the main bars' full stock bars start from (#1222).</summary>
+        public FullStockBars FullStockBars { get; internal set; }
+
+        /// <summary>Whether the upper of two cages' spirals laps the lower one's.</summary>
+        internal bool SpiralLapsAtJoint => SpiralAtCageJoint != SpiralAtCageJoint.ClosingTurns;
+
+        /// <summary>
+        /// The closing turns on each side of a cage joint: 1.5 where <see cref="SpiralAtCageJoint"/> asks for them, whatever
+        /// <see cref="SpiralEndTurns"/> says of the pile's own two ends, and none otherwise.
+        /// </summary>
+        internal double SpiralJointTurns => SpiralAtCageJoint == SpiralAtCageJoint.Lap ? 0 : 1.5;
+
+        /// <summary>The longest cage, mm: <see cref="MaxLiftedCageLength"/>, or the stock length where it is blank (#1222).</summary>
+        public double CageLimit => OrDefault(MaxLiftedCageLength, StockLength);
     }
 
     /// <summary>One pile type: the pile and its cage.</summary>
@@ -1053,9 +1223,9 @@ namespace mbi.rebarx.core
         /// <param name="cslTubes">
         /// The CSL tube count, a whole number, as typed; null when blank, so the type takes <see cref="mbi.rebarx.core.CslTubes.Count"/>'s rule (#1132).
         /// </param>
-        /// <param name="testPile">Whether the type is a test pile (#1132); false when blank.</param>
+        /// <param name="testPile">Whether the type is a test pile (#1132), No when blank; a value outside the enum is refused.</param>
         public PileTypeRow(int row, string mark, double diameter, double? cover, double cageLength, double? piles,
-                           double? bottomCover = null, double? cslTubes = null, bool testPile = false)
+                           double? bottomCover = null, double? cslTubes = null, TestPile testPile = TestPile.No)
         {
             Row = row;
             Mark = mark;
@@ -1096,8 +1266,8 @@ namespace mbi.rebarx.core
         /// <summary>The CSL tube count, as typed; null when blank: the type takes the rule's count (#1132).</summary>
         public double? CslTubes { get; }
 
-        /// <summary>Whether the type is a test pile (#1132).</summary>
-        public bool TestPile { get; }
+        /// <summary>Whether the type is a test pile (#1132), No when blank; a value outside the enum is refused.</summary>
+        public TestPile TestPile { get; }
     }
 
     /// <summary>A stretch of one pile type's cage where one bar type keeps the same arrangement.</summary>

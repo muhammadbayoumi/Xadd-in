@@ -1,0 +1,109 @@
+{
+ "forms": {
+  "T-short": {
+   "lines": 1,
+   "cap": 2.94,
+   "inside": true,
+   "chars": 43
+  },
+  "A-short": {
+   "lines": 1,
+   "cap": 2.94,
+   "inside": true,
+   "chars": 43
+  },
+  "B-short": {
+   "lines": 1,
+   "cap": 2.94,
+   "inside": true,
+   "chars": 43
+  },
+  "T-case": {
+   "lines": 1,
+   "cap": 2.94,
+   "inside": false,
+   "chars": 99
+  },
+  "A-case": {
+   "lines": 2,
+   "cap": 2.94,
+   "inside": true,
+   "chars": 99
+  },
+  "B-case": {
+   "lines": 1,
+   "cap": 2.17,
+   "inside": true,
+   "chars": 99
+  },
+  "T-long": {
+   "lines": 1,
+   "cap": 2.94,
+   "inside": false,
+   "chars": 182
+  },
+  "A-long": {
+   "lines": 3,
+   "cap": 2.94,
+   "inside": true,
+   "chars": 182
+  },
+  "B-long": {
+   "lines": 1,
+   "cap": 1.8,
+   "inside": false,
+   "chars": 182
+  }
+ },
+ "crops": {
+  "T-short": [
+   177,
+   26.0
+  ],
+  "A-short": [
+   177,
+   26.0
+  ],
+  "B-short": [
+   177,
+   26.0
+  ],
+  "T-case": [
+   177,
+   26.0
+  ],
+  "A-case": [
+   177,
+   26.0
+  ],
+  "B-case": [
+   177,
+   26.0
+  ],
+  "T-long": [
+   177,
+   26.0
+  ],
+  "A-long": [
+   177,
+   26.0
+  ],
+  "B-long": [
+   177,
+   26.0
+  ]
+ },
+ "width": 193,
+ "block": 150,
+ "names": {
+  "case": 99,
+  "long": 182,
+  "short": 43
+ },
+ "chars": {
+  "one": 74,
+  "three": 222,
+  "three_least": 362,
+  "one_least": 120
+ }
+}

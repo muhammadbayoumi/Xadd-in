@@ -24,9 +24,6 @@ namespace mbi.platform.window
         /// <summary>The leading edge of a row with a role, in logical pixels (grid.css@86c813ec:66-69, «a stronger left border»).</summary>
         private const int RowEdgeWidth = 2;
 
-        /// <summary>The width of the frame a selected waiting cell takes, in logical pixels (#147 N3).</summary>
-        private const int SelectionFrameWidth = 2;
-
         /// <summary>The width of the frame a waiting cell takes under a contrast theme, in logical pixels (#147 S4).</summary>
         private const int ContrastFrameWidth = 2;
 
@@ -274,8 +271,8 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Shows a finding on a cell, or on its row when <paramref name="header"/> is <c>null</c>, on Windows' error glyph,
-        /// "Error:" or "Warning:" first. A cell or a row keeps its first finding; a row's header shows its own, else its first
-        /// cell's (#147 item 11). The row's text takes its gravest finding's colour. A list column's off-list warning gives way
+        /// "Error:" or "Warning:" first. A cell or a row keeps its first finding; a row's own shows on its first cell, before
+        /// that cell's (#1698). The row's text takes its gravest finding's colour. A list column's off-list warning gives way
         /// to a finding set on its cell (<see cref="SetList"/>).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
@@ -328,7 +325,8 @@ namespace mbi.platform.window
         /// Shows a module's findings on the cells, rows and column headers of this table they name (#870 part 4), in place of
         /// the set shown before, whose marks go. A finding names its places by <see cref="TableEntities"/>' references: a
         /// cell or a row by its row's key (every row of the key, so every row with none for ""), a column by its header; a
-        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. An
+        /// reference of another table, of the whole table, or of a row or column the grid does not show, marks nothing. A finding
+        /// that names a cell and its row marks the cell alone where its column shows, so one mistake has one sign (#1887). An
         /// <see cref="Severity.Info"/> marks nothing either: the grid shows errors and warnings. Where findings meet on a place,
         /// with each other or with the read's own problem there, the gravest severity is shown and every message is listed;
         /// a list column's off-list warning gives way, as to <see cref="SetFinding"/>. Excel's refusal of a cell is shown
@@ -359,6 +357,13 @@ namespace mbi.platform.window
             {
                 if (finding.Severity == Severity.Info) continue;
                 var mark = new Mark(finding.Severity, Prefixed(finding.Severity, finding.Title), finding.Title);
+                // The rows whose wrong cell is seen: a finding that names its row too shows one sign, on that cell (#1887).
+                var onACell = new HashSet<string>(TableReading.KeyComparer);
+                foreach (EntityRef subject in finding.Subjects)
+                {
+                    if (TableEntities.TryRead(subject, out string tableId, out string key, out string header) && key != null
+                        && string.Equals(tableId, _schema.TableId, StringComparison.Ordinal) && ColumnOf(header)?.Visible == true) onACell.Add(key);
+                }
                 foreach (EntityRef subject in finding.Subjects)
                 {
                     if (!TableEntities.TryRead(subject, out string tableId, out string key, out string header)
@@ -370,6 +375,7 @@ namespace mbi.platform.window
                         if (column != null) _moduleColumns[column.Name] = Joined(Get(_moduleColumns, column.Name), mark);
                         continue;
                     }
+                    if (header == null && onACell.Contains(key)) continue;
                     if (byKey == null) byKey = ShownRowsByKey();
                     if (!byKey.TryGetValue(key, out List<TableEditorRow> keyed)) continue;
                     foreach (TableEditorRow row in keyed)
@@ -529,7 +535,7 @@ namespace mbi.platform.window
         /// A delete Excel refused: the row no longer waits, and carries the message as an error until the user next changes
         /// the row or asks to delete it again (#147 S5). On a row the window's filter keeps off the grid
         /// (<see cref="RowFilter"/>), the refusal is listed (<see cref="TableProblems"/>) until the filter shows the row, and
-        /// is on its row header then. False when the editor no longer holds the row. The message is said once (#147 item 4).
+        /// is on its first cell then. False when the editor no longer holds the row. The message is said once (#147 item 4).
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="row"/> is null.</exception>
         /// <exception cref="ArgumentException">The message is blank.</exception>
@@ -541,7 +547,7 @@ namespace mbi.platform.window
             row.Pending = RowPending.None;
             SetAnswer(row, RowAnswer, new Mark(Severity.Error, Prefixed(Severity.Error, message), message));
             if (gridRow != null) RowChanged(gridRow);
-            Announce(Prefixed(Severity.Error, message));
+            Announce(_words.RowPrefixed(Severity.Error, message));
             return true;
         }
 
@@ -648,8 +654,9 @@ namespace mbi.platform.window
         /// <summary>
         /// Pairs each row of a read with the row the editor held it as, shown or kept off the grid by the window's filter
         /// (<see cref="RowFilter"/>), or with <c>null</c> for a row it did not hold (#147 N1): first by key; then a row added
-        /// in the window that the read holds under the key its values make, so it is never shown twice; then, for a read row
-        /// whose key is blank, a row on the same sheet row whose key was blank too. A read row under another key than the row
+        /// in the window that the read holds under the key its values make, so it is never shown twice; then a row
+        /// whose key was blank, on the same sheet row, where the read's key is blank too or is the one its own values make, so
+        /// a name typed after the row's other values leaves the user on their row (#1925). A read row under another key than the row
         /// the grid showed on its sheet row is another row, such as a pile deleted in Excel and another typed into its row
         /// (#147 S1): the old row's waits go with it.
         /// </summary>
@@ -687,8 +694,9 @@ namespace mbi.platform.window
             }
             for (int i = 0; i < match.Length; i++)
             {
-                if (match[i] == null && keyOf(i).Length == 0 && bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found) && claimed.Add(found))
-                    match[i] = found;
+                if (match[i] != null || !bySheetRow.TryGetValue(snapshot.Rows[i].SheetRow, out found)) continue;
+                if (keyOf(i).Length > 0 && !TableReading.KeyComparer.Equals(keyOf(i), TableReading.KeyOf(_schema, found.Values))) continue;
+                if (claimed.Add(found)) match[i] = found;
             }
             return snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])).ToList();
         }
@@ -838,26 +846,23 @@ namespace mbi.platform.window
         private void RefreshCells(IReadOnlyCollection<DataGridViewCell> cells)
         {
             List<DataGridViewCell> own = cells.Where(c => c.DataGridView == this).ToList();
-            foreach (DataGridViewCell cell in own) cell.ErrorText = cell == _refusal ? _refusalText : MarkOf(cell)?.Text ?? string.Empty;
+            foreach (DataGridViewCell cell in own) cell.ErrorText = GlyphOf(cell);
             foreach (DataGridViewColumn column in own.Select(c => c.OwningColumn).Distinct()) RoomForColumn(column, takeBack: false);
             foreach (DataGridViewCell cell in own) PadCell(cell);
         }
 
         /// <summary>
-        /// After a row's state changed: its header's glyph, the row's own refusal or finding, else its first cell's in the
-        /// order on screen (#147 item 11); the row's gravest finding, for its colour; the lock of a row waiting to be deleted;
-        /// its tooltips; and the row drawn again.
+        /// After a row's state changed: the row's own refusal or finding, on its first cell (<see cref="GlyphOf"/>); the row's
+        /// gravest finding, for its colour; the lock of a row waiting to be deleted; its tooltips; and the row drawn again.
         /// </summary>
         private void RowChanged(DataGridViewRow gridRow)
         {
             var row = gridRow?.Tag as TableEditorRow;
             if (row == null || gridRow.DataGridView != this) return;
-            Mark own = AnswerOf(row, RowAnswer);
-            if (own == null) own = Joined(Get(_rowFindings, row), Get(_moduleRows, row));
+            Mark own = RowMarkOf(row);
             List<Mark> cells = gridRow.Cells.Cast<DataGridViewCell>().OrderBy(c => Columns[c.ColumnIndex].DisplayIndex)
                                       .Select(MarkOf).Where(m => m != null).ToList();
-            bool refused = _refusal != null && _refusal.OwningRow == gridRow;
-            if (RowHeadersVisible) gridRow.ErrorText = refused ? _refusalText : own?.Text ?? cells.FirstOrDefault()?.Text ?? string.Empty;
+            ShowRowMark(gridRow);
 
             List<Mark> all = own == null ? cells : cells.Concat(new[] { own }).ToList();
             if (all.Count == 0) _rowKind.Remove(row);
@@ -865,6 +870,50 @@ namespace mbi.platform.window
             LockIfDeleting(gridRow);
             foreach (DataGridViewCell cell in gridRow.Cells) cell.ToolTipText = ToolTipOf(cell.ColumnIndex, gridRow.Index) ?? string.Empty;
             InvalidateRow(gridRow.Index);
+        }
+
+        // What stands on the row as a whole: Excel's refusal of it, else the read's finding and the module's.
+        private Mark RowMarkOf(TableEditorRow row) => AnswerOf(row, RowAnswer) ?? Joined(Get(_rowFindings, row), Get(_moduleRows, row));
+
+        /// <summary>
+        /// The words of a cell's glyph: the stage-1 refusal, else what stands on the row as a whole, on the row's first cell, as
+        /// the row has no header to show it (#1698), and then the cell's own. "Row error:" tells the two apart.
+        /// </summary>
+        private string GlyphOf(DataGridViewCell cell)
+        {
+            if (cell == _refusal) return _refusalText;
+            var row = cell.OwningRow?.Tag as TableEditorRow;
+            bool first = Keyed && row != null && cell.OwningColumn == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            string words = MarkOf(cell)?.Text ?? string.Empty;
+            Mark whole = first ? RowMarkOf(row) : null;
+            if (whole == null) return words;
+            string rowWords = _words.RowPrefixed(whole.Severity, whole.Message);
+            return words.Length == 0 ? rowWords : rowWords + "\n" + words;
+        }
+
+        // The gravest of what GlyphOf's words say.
+        private Severity SeverityOf(DataGridViewCell cell)
+        {
+            if (cell == _refusal) return Severity.Error;
+            Severity own = MarkOf(cell)?.Severity ?? Severity.Warning;
+            var row = cell.OwningRow?.Tag as TableEditorRow;
+            bool first = Keyed && row != null && cell.OwningColumn == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
+            Mark whole = first ? RowMarkOf(row) : null;
+            return whole != null && whole.Severity > own ? whole.Severity : own;
+        }
+
+        // Puts the row's own mark on its first cell. The column is laid out once, for the first glyph it gets: a read may mark
+        // every row, and a column's room looks at all of them (#984's gate).
+        private void ShowRowMark(DataGridViewRow gridRow)
+        {
+            DataGridViewColumn first = Keyed ? Columns.GetFirstColumn(DataGridViewElementStates.Visible) : null;
+            if (first == null) return;
+            DataGridViewCell cell = gridRow.Cells[first.Index];
+            string words = GlyphOf(cell);
+            if (cell.ErrorText == words) return;
+            cell.ErrorText = words;
+            if (words.Length > 0 && ColumnRoom(first) == 0) RoomForColumn(first, takeBack: false);
+            PadCell(cell);
         }
 
         /// <summary>
@@ -960,21 +1009,20 @@ namespace mbi.platform.window
             var row = Rows[e.RowIndex].Tag as TableEditorRow;
             if (row == null) return false;
             // A selection the grid does not draw (record row 10) frames and edges the cell as an unselected one.
-            bool selected = (e.State & DataGridViewElementStates.Selected) != 0 && !SelectionHiddenAt(e.RowIndex, e.ColumnIndex);
+            bool selected = SelectionFillsAt(e.RowIndex, e.ColumnIndex);
             bool waiting = _pending.Contains(Rows[e.RowIndex].Cells[e.ColumnIndex]);
             bool leading = Columns[e.ColumnIndex] == Columns.GetFirstColumn(DataGridViewElementStates.Visible);
             // A contrast theme has no role colour: only an added row's edge, in WindowText (#147 N4).
             Color? edge = HighContrast ? (row.Pending == RowPending.Added ? SystemColors.WindowText : (Color?)null) : RoleOf(row);
-            bool framed = waiting && (HighContrast || selected);
+            bool framed = waiting && HighContrast;
             if (!(edge.HasValue && leading) && !framed) return false;
 
             if (paintCell) e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
             var cell = new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1);
             if (framed)
             {
-                Rectangle at = HighContrast ? Rectangle.Inflate(cell, -Scaled(ContrastFrameGap), -Scaled(ContrastFrameGap)) : cell;
-                Color frameColour = HighContrast ? (selected ? SystemColors.HighlightText : SystemColors.WindowText) : SelectionFrame();
-                using (var pen = new Pen(frameColour, Scaled(HighContrast ? ContrastFrameWidth : SelectionFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
+                Rectangle at = Rectangle.Inflate(cell, -Scaled(ContrastFrameGap), -Scaled(ContrastFrameGap));
+                using (var pen = new Pen(selected ? SystemColors.HighlightText : SystemColors.WindowText, Scaled(ContrastFrameWidth)) { Alignment = System.Drawing.Drawing2D.PenAlignment.Inset })
                     e.Graphics.DrawRectangle(pen, at.X, at.Y, at.Width - 1, at.Height - 1);
             }
             if (edge.HasValue && leading)
@@ -990,10 +1038,6 @@ namespace mbi.platform.window
             e.Handled = true;
             return true;
         }
-
-        /// <summary>A selected waiting cell's frame: Windows' highlight, or its text colour where the highlight is under 3:1 on the fill (#147 N3).</summary>
-        internal Color SelectionFrame() =>
-            PackColours.ContrastRatio(SystemColors.Highlight, _colours.WaitingBack) >= 3.0 ? SystemColors.Highlight : SystemColors.HighlightText;
 
         private Font Struck() => _struck ?? (_struck = new Font(Font, FontStyle.Strikeout));
 

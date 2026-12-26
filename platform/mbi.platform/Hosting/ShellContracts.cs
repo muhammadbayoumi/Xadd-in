@@ -92,8 +92,8 @@ namespace mbi.platform.hosting
         WindowContent Content { get; }
 
         /// <summary>
-        /// The body of the page with that id, made once, when the view first opens the page, on the UI thread, inside the
-        /// window's DPI context; or null where the page has none, and the view draws the page's empty or loading state.
+        /// The body of the page with that id, made once, when the view first shows the page in its content state, on the
+        /// UI thread inside the window's DPI context. Null where the page has no body. Empty and loading states use their own controls.
         /// The view owns the body and disposes it before the content.
         /// </summary>
         Control CreatePageBody(string pageId);
@@ -265,6 +265,27 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
+    /// The window's link, as a content may ask for one for a body (#1439): the shell's own context gives it beside
+    /// <see cref="IShellContext"/>, as <see cref="IShellTabs"/> is. The link is the view's, as a table is
+    /// (<see cref="IShellContext.CreateTable"/>): in its theme, kept so at each change of it.
+    /// </summary>
+    public interface IShellLinks
+    {
+        /// <summary>
+        /// A line of words that is a link; what follows it is the caller's (<see cref="System.Windows.Forms.LinkLabel.LinkClicked"/>).
+        /// UI thread, from a page's or a tab's body.
+        /// </summary>
+        LinkLine CreateLink(string text);
+    }
+
+    /// <summary>The link a content's context makes (#1439).</summary>
+    public static class ShellContextLinks
+    {
+        /// <summary>The window's link of those words (<see cref="IShellLinks.CreateLink"/>), or null where the context makes none.</summary>
+        public static LinkLine CreateLink(this IShellContext context, string text) => (context as IShellLinks)?.CreateLink(text);
+    }
+
+    /// <summary>
     /// What a host's <see cref="IHostServices"/> may also implement, so that its contents' validation has a timer and a
     /// background thread (#870). Implemented by the host, never the platform (guard G13: no thread pool or threading timer
     /// under platform/). Its <see cref="IValidationScheduler.After"/> runs on the UI thread; its
@@ -304,9 +325,11 @@ namespace mbi.platform.hosting
     }
 
     /// <summary>
-    /// Where the window's size and position are remembered (design 3.10) and the window's settings (W-S6 part 5b, #961:
-    /// the coordinator's ruling D1): <c>window.json</c> beside the module's <c>settings.json</c>, per module, and per
-    /// monitor layout for a placement.
+    /// What the windows remember (design 3.10), on this machine only, in two files named <c>window.json</c>. One is each
+    /// module's own, beside its <c>settings.json</c>: the place of that module's window, per monitor layout. The other is
+    /// under no module: the web window's place, its settings (W-S6 part 5b, #961) and its kept parts, whatever product is
+    /// open in it (#1969, 2.11). Nothing here throws for the disk's sake. Another program can hold the file for a moment, so
+    /// a member can wait up to 200 ms.
     /// </summary>
     public interface IShellSettingsStore
     {
@@ -317,14 +340,33 @@ namespace mbi.platform.hosting
         void WritePlacement(string moduleId, WindowPlacementRecord record);
 
         /// <summary>
-        /// The window's settings saved for this module (W-S6 part 5b, #961), or null when nothing usable is stored.
+        /// The web window's place under this layout. Where it has none yet, the one saved for <paramref name="oldModuleId"/>,
+        /// so the user keeps the place they set (#1189, D3); null when neither is usable.
         /// </summary>
-        WindowSettings ReadWindowSettings(string moduleId);
+        WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId);
+
+        /// <summary>Saves the web window's place under its own layout key, and leaves every module's as it is.</summary>
+        void WriteWindowPlacement(WindowPlacementRecord record);
+
+        /// <summary>The web window's settings (W-S6 part 5b, #961), or null when nothing usable is stored.</summary>
+        WindowSettings ReadWindowSettings();
 
         /// <summary>
-        /// Saves the window's settings for this module, replacing what it had, and keeps the placements.
+        /// Changes the web window's settings: <paramref name="change"/> is given what is stored now, or
+        /// <see cref="WindowSettings.Install"/>, and its answer is saved, so another window's newer values are kept. It is not
+        /// called when the file cannot be read or stays in use, and then nothing is saved. So a window applies the same change
+        /// to its own copy and draws from that: a choice holds while it is open, even when it could not be saved.
         /// </summary>
-        void WriteWindowSettings(string moduleId, WindowSettings settings);
+        void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change);
+
+        /// <summary>The widths the user dragged and the side pane's side, or null when nothing usable is stored.</summary>
+        KeptParts ReadParts();
+
+        /// <summary>
+        /// Changes the dragged widths and the side pane's side, as <see cref="ChangeWindowSettings"/> changes the settings.
+        /// Called once when a drag ends, not on every move.
+        /// </summary>
+        void ChangeParts(Func<KeptParts, KeptParts> change);
     }
 
     /// <summary>

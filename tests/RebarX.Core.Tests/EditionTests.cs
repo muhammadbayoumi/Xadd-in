@@ -71,32 +71,39 @@ namespace RebarX.Core.Tests
         {
             // 1886 - 2 x 75 - 2 x 10 = 1716 inside the spiral, less 2 x 20 and 16, is a 1,660 centre line; with the blank lap
             // 48 x 16 = 768, pi x 1,660 + 768 = 5,983.0. Under 2005 that is cut 6,000, as long as the 6,000 mm stock bar; under
-            // 2020 it is 6,008.0, cut 6,025, which no stock bar makes (K-02), so the rings stop.
+            // 2020 it is 6,008.0, cut 6,025, longer than the stock bar: made at that length, with a Warning (K-02, #1839).
             PileSchedule y2005 = StockRing(BarShapeReference.Bs8666Of2005).Build();
             PileSchedule y2020 = StockRing(BarShapeReference.Bs8666Of2020).Build();
 
             Assert.DoesNotContain(y2005.Issues, i => i.RuleId == PileRules.RingLongerThanStock);
             Assert.Equal(new[] { 6000 }, RingLengths(y2005));
             Issue issue = Expect.Single(y2020, PileRules.RingLongerThanStock);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Equal("6025", issue.Data["length"]);
-            Expect.Blocks(issue, (OutputKind.RingBars, "P1"));
-            Assert.Empty(Expect.Bars(Expect.Type(y2020, "P1"), BarRole.Ring));
+            Assert.Empty(issue.Blocks);
+            Assert.Equal(new[] { 6025 }, RingLengths(y2020));
         }
 
         [Fact]
-        public void A_refused_edition_gives_no_ring_length_so_K_02_reads_none()
+        public void A_refused_edition_is_2020_for_the_ring_length_K_02_reads()
         {
-            // RuleTests' ring that no stock bar makes (13,025 mm, a T32 ring in a 4 m pile), under a reference RebarX does not
-            // have: V-01 refuses it and stops every bar, and K-02 reads no ring, whose length the edition gives (#1555).
-            var input = new Input { Preferences = Input.With(shapes: (BarShapeReference)2) };
-            input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
-            input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
-            input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
+            // RuleTests' ring that no stock bar makes (13,025 mm under 2005, a T32 ring in a 4 m pile), under a reference RebarX
+            // does not have: V-01 takes the default edition, 2020, which gives the ring's length (#1555, #1839).
+            Input LongRing(BarShapeReference edition)
+            {
+                var input = new Input { Preferences = Input.With(shapes: edition) };
+                input.Types[0] = new PileTypeRow(0, "P1", 4000, 75, 12000, 2);
+                input.Longitudinal[0] = new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 32);
+                input.Rings[0] = new RingZoneRow(0, "P1", 0, 12000, 32, 2500);
+                return input;
+            }
 
-            PileSchedule schedule = input.Build();
+            PileSchedule schedule = LongRing((BarShapeReference)2).Build();
 
-            Expect.Cell(Expect.Single(schedule, PileRules.ValueImpossible).Cells.Single(), PileTables.Settings, 0, PileTables.BarShapeReference);
-            Expect.Only(schedule, PileRules.ValueImpossible);
+            Expect.Cell(Expect.Replaced(schedule, PileTables.BarShapeReference, "2", "0").Cells.Single(),
+                        PileTables.Settings, 0, PileTables.BarShapeReference);
+            Expect.Single(schedule, PileRules.RingLongerThanStock);
+            Expect.BuiltAs(LongRing(BarShapeReference.Bs8666Of2020).Build(), schedule);
         }
 
         /// <summary>One type P1, a 12 m cage: 12 longitudinal bars, a spiral at 150 and rings at 2.5 m, cover 75.</summary>

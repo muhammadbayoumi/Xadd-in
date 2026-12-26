@@ -18,18 +18,13 @@ namespace mbi.platform.drawing
     public static class DrawingPalettes
     {
         /// <summary>The role of a concrete area's fill, apart from its outline, so the dark theme can recess it.</summary>
-        public const string ConcreteArea = "drawing.concrete.area";
+        public const string ConcreteArea = DrawingRoles.ConcreteArea;
 
         /// <summary>The role of a link the canvas draws, such as the failure's way to the log: the brand's link colour.</summary>
-        public const string Link = "drawing.link";
+        public const string Link = DrawingRoles.Link;
 
         /// <summary>The roles every palette names.</summary>
-        public static readonly IReadOnlyList<string> Roles = new[]
-        {
-            "drawing.alignment", "drawing.annotation", "drawing.bar", "drawing.bar.1", "drawing.bar.2", "drawing.bar.3",
-            "drawing.bar.4", "drawing.concrete", ConcreteArea, "drawing.lap", Link, "drawing.ring", "drawing.section-cut",
-            "drawing.spiral", "drawing.structure",
-        };
+        public static readonly IReadOnlyList<string> Roles = DrawingRoles.All;
 
         // Light: #457's test palette on Clay's paper; concrete at the owner's 3.10 margin (stage 6, answer 1, #672).
         private static readonly IReadOnlyDictionary<string, int> LightRoles = new Dictionary<string, int>

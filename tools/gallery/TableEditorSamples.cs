@@ -41,31 +41,37 @@ namespace mbi.gallery
 
         /// <summary>
         /// Type, Diameter, Cover, Cage length, Pile count, Bottom cover: P3 types its cover, 100, made for this state so that it
-        /// differs from Settings' 75; the rest leave it, and every bottom cover, to Settings (#1304).
+        /// differs from Settings' 75; the rest leave it, and every bottom cover, to Settings (#1304). Then CSL tube count and
+        /// Test pile (#1132): P1 leaves its count to the rule, 4 for 1200 mm, P2 types 0, none, and P3 types 6 and is a test
+        /// pile. A build that leaves the two out drops them.
         /// </summary>
         public static IReadOnlyList<CellValue[]> PileTypesRows() => new[]
         {
-            new[] { T("P1"), N(1200), CellValue.Empty, N(18000), CellValue.Empty, CellValue.Empty },
-            new[] { T("P2"), N(900), CellValue.Empty, N(14000), CellValue.Empty, CellValue.Empty },
-            new[] { T("P3"), N(600), N(100), N(10000), CellValue.Empty, CellValue.Empty },
+            TypeRow(T("P1"), N(1200), CellValue.Empty, N(18000), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty),
+            TypeRow(T("P2"), N(900), CellValue.Empty, N(14000), CellValue.Empty, CellValue.Empty, N(0), CellValue.Empty),
+            TypeRow(T("P3"), N(600), N(100), N(10000), CellValue.Empty, CellValue.Empty, N(6), T("Yes")),
         };
 
-        /// <summary>Type, No., Length, Count, Bar.</summary>
+        // The two last columns are only in a build that shows the inputs no output reads yet (RebarXTables.ShowsUnreadInputs).
+        private static CellValue[] TypeRow(params CellValue[] cells) => cells.Take(RebarXTables.PileTypes.Columns.Count).ToArray();
+
+        /// <summary>Type, No., Length, Count, Bar, Bars per bundle (blank, single bars).</summary>
         public static IReadOnlyList<CellValue[]> LongitudinalRows() => new[]
         {
-            new[] { T("P1"), N(1), N(10000), N(20), N(25) },
-            new[] { T("P1"), N(2), N(8000), N(10), N(25) },
-            new[] { T("P2"), N(1), N(8000), N(14), N(20) },
-            new[] { T("P2"), N(2), N(6000), N(8), N(20) },
-            new[] { T("P3"), N(1), N(10000), N(8), N(16) },
+            new[] { T("P1"), N(1), N(10000), N(20), N(25), CellValue.Empty },
+            new[] { T("P1"), N(2), N(8000), N(10), N(25), CellValue.Empty },
+            new[] { T("P2"), N(1), N(8000), N(14), N(20), CellValue.Empty },
+            new[] { T("P2"), N(2), N(6000), N(8), N(20), CellValue.Empty },
+            new[] { T("P3"), N(1), N(10000), N(8), N(16), CellValue.Empty },
         };
 
         /// <summary>Pile, Type, Easting, Northing, Cut-off, Toe, On key plan: the concept page's five piles.</summary>
         public static IReadOnlyList<CellValue[]> PilesRows() => new[]
         {
-            Pile("A-01", "P1", 512340.20, 2731118.45, -2.50, -20.50),
-            Pile("A-02", "P1", 512343.80, 2731118.45, -2.50, -20.50),
-            Pile("A-03", "P2", 512347.40, 2731118.45, -2.50, -14.50),
+            // Row A stands on a working platform at +0.50 m (#1132); row B on none.
+            Pile("A-01", "P1", 512340.20, 2731118.45, -2.50, -20.50, 0.50),
+            Pile("A-02", "P1", 512343.80, 2731118.45, -2.50, -20.50, 0.50),
+            Pile("A-03", "P2", 512347.40, 2731118.45, -2.50, -14.50, 0.50),
             Pile("B-01", "P2", 512340.20, 2731122.05, -2.50, -15.50),
             Pile("B-02", "P3", 512343.80, 2731122.05, -3.00, -25.00),
         };
@@ -142,10 +148,13 @@ namespace mbi.gallery
         }
 
         /// <summary>A pile; its On key plan is blank, as a new row leaves it.</summary>
-        private static CellValue[] Pile(string mark, string type, double easting, double northing, double cutOff, double toe)
+        private static CellValue[] Pile(string mark, string type, double easting, double northing, double cutOff, double toe,
+                                        double? platform = null)
         {
             var row = new List<CellValue> { T(mark), T(type), N(easting), N(northing), N(cutOff), N(toe) };
             while (row.Count < RebarXTables.Piles.Columns.Count) row.Add(CellValue.Empty);
+            int at = RebarXTables.CoreColumns(PileTables.Piles).ToList().IndexOf(PileTables.Platform);
+            if (platform.HasValue && at >= 0) row[at] = N(platform.Value);
             return row.ToArray();
         }
 

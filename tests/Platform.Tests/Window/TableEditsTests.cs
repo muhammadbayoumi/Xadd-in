@@ -139,6 +139,41 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void ACellTypedAgain_IsNotLeftWaiting_WhenItsPasteIsEmptiedByNewerEdits()
+        {
+            With(rig =>
+            {
+                // Excel is busy for an added row's insert, and for it again when the paste behind it is sent: the paste sets
+                // both piles' lengths.
+                rig.Store.FailNext(WriteOutcome.Busy, 2);
+                rig.View.AddRow();
+                rig.Type(2, "Pile", "C-01");
+                rig.Editor.CurrentCell = rig.Editor.Rows[0].Cells["Length"];
+                Assert.True(rig.Editor.PasteText("20\r\n30\r\n"));
+                Assert.Equal(2, rig.Edits.Pending.Count);
+
+                // A-02's length is typed again, and the store throws on the insert ahead: it and the typed edit are dropped,
+                // and the paste, which sets A-02's length no more, still waits.
+                rig.Gate.ThrowNext = true;
+                Assert.ThrowsAny<Exception>(() => rig.Type(1, "Length", "25"));
+                Application.DoEvents();
+                Assert.Single(rig.Edits.Pending);
+
+                // A-01's length is typed again too: the paste is left with nothing to set and ends with nothing written (#1443).
+                rig.Type(0, "Length", "50");
+                Application.DoEvents();
+                Assert.Empty(rig.Edits.Pending);
+                Assert.Equal(N(50), rig.Stored.Rows[0]["Length"]);
+                Assert.Equal(N(14), rig.Stored.Rows[1]["Length"]);
+                rig.Written(0, "Length", N(50));
+
+                // Nothing is left to set A-02's length, and Excel holds 14 in it.
+                Assert.DoesNotContain(rig.Editor.Words.Waiting, rig.Described(1, "Length") ?? string.Empty);
+                Assert.Equal(N(14), rig.Shown(1, "Length"));
+            });
+        }
+
+        [Fact]
         public void TypedCell_IsOneSet()
         {
             With(rig =>
@@ -477,8 +512,8 @@ namespace Platform.Tests.Window
                 Assert.Equal(2, rig.Stored.Rows.Count);
                 Assert.Equal(2, rig.Editor.EditorRows.Count);
                 Assert.Equal(RowPending.None, rig.Editor.EditorRows[0].Pending);
-                Assert.Equal("Error: " + Refused, rig.Editor.Rows[0].ErrorText);
-                Assert.Equal("Error: " + Refused, rig.Editor.LastAnnouncement);
+                Assert.Equal("Row error: " + Refused, rig.Editor.Rows[0].Cells[0].ErrorText);
+                Assert.Equal("Row error: " + Refused, rig.Editor.LastAnnouncement);
             });
         }
 

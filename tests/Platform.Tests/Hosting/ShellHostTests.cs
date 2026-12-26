@@ -148,18 +148,13 @@ namespace Platform.Tests.Hosting
                 Written.Add((moduleId, record));
             }
 
-            public readonly Dictionary<string, WindowSettings> SavedSettings = new Dictionary<string, WindowSettings>();
-            public readonly List<(string Module, WindowSettings Settings)> WrittenSettings = new List<(string, WindowSettings)>();
-
-            public WindowSettings ReadWindowSettings(string moduleId)
-            {
-                return SavedSettings.ContainsKey(moduleId) ? SavedSettings[moduleId] : null;
-            }
-
-            public void WriteWindowSettings(string moduleId, WindowSettings settings)
-            {
-                WrittenSettings.Add((moduleId, settings));
-            }
+            // The web window's own: a host of today's windows uses none of them (#1969, 2.11).
+            public WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId) => throw new NotSupportedException();
+            public void WriteWindowPlacement(WindowPlacementRecord record) => throw new NotSupportedException();
+            public WindowSettings ReadWindowSettings() => throw new NotSupportedException();
+            public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change) => throw new NotSupportedException();
+            public KeptParts ReadParts() => throw new NotSupportedException();
+            public void ChangeParts(Func<KeptParts, KeptParts> change) => throw new NotSupportedException();
 
             // IDpiApi
             public IntPtr ContextOf(DpiAwareness awareness) => new IntPtr(-4);
@@ -338,6 +333,14 @@ namespace Platform.Tests.Hosting
                                                                     mbi.platform.window.FindingsListOptions options)
             {
                 ListsAsked.Add(findings);
+                return null;
+            }
+
+            public readonly List<string> LinksAsked = new List<string>();
+
+            public mbi.platform.window.LinkLine CreateLink(string text)
+            {
+                LinksAsked.Add(text);
                 return null;
             }
 
@@ -657,7 +660,7 @@ namespace Platform.Tests.Hosting
             Open("rebarx");
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { normal, first }, _f.Windows.Placed);
+            Assert.Equal(new[] { normal, first }, _f.Windows.Placed.Distinct());
         }
 
         [Fact]
@@ -666,7 +669,7 @@ namespace Platform.Tests.Hosting
             Open();
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Equal(new[] { first }, _f.Windows.Placed.Distinct());
         }
 
         [Fact]
@@ -677,7 +680,7 @@ namespace Platform.Tests.Hosting
             Open();
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Equal(new[] { first }, _f.Windows.Placed.Distinct());
             Assert.Single(_f.Errors);
             Assert.Equal(1, _host.Count);
         }
@@ -1097,6 +1100,22 @@ namespace Platform.Tests.Hosting
             Assert.Single(_views[0].TabsOpened);
             b.Context.ShowTab("drawing");
             Assert.Equal(new[] { "drawing" }, _views[1].TabsOpened);
+        }
+
+        [Fact]
+        public void A_link_asked_for_is_made_by_the_windows_own_view()
+        {
+            // #1439: without it a content's link falls back to plain words, and nothing says so.
+            var host = HostWithViews();
+            var a = OpenOn(host, "stationx");
+            OpenOn(host, "rebarx");
+
+            Assert.IsAssignableFrom<IShellLinks>(a.Context);
+            a.Context.CreateLink("Not drawn: P1 (Error)");
+
+            Assert.Equal(new[] { "Not drawn: P1 (Error)" }, _views[0].LinksAsked);
+            Assert.Empty(_views[1].LinksAsked);
+            Assert.Throws<ArgumentException>(() => a.Context.CreateLink(" "));
         }
 
         [Fact]

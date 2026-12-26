@@ -4,26 +4,27 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 
 namespace mbi.rebarx.ui.results
 {
     /// <summary>
     /// The summary lines of the BBS sheet (plan #310, part R3, task 4), as the page the owner answered draws them
-    /// (#310 issuecomment-7651189388): the counts, whether every type is complete, each type left out with its rule ids, then
-    /// every finding by cell. Until the messages plan (#296) words each finding, a core issue is written as its rule id and its
-    /// data, save the cutting notices #1447 worded (<see cref="IssueWords"/>), and a platform finding as the platform's own
+    /// (#310 issuecomment-7651189388): the counts, whether every type is complete, each type left out, or written without some of its bars, with its rule ids, then
+    /// the bundles of each type that has them, zone by zone from the top (#1501), and every finding by cell. Until the messages plan (#296) words each finding, a core issue is written as its rule id and its
+    /// data, save those that have words (<see cref="IssueWords"/>), and a platform finding as the platform's own
     /// message, so none is left out.
     /// </summary>
     public static class BbsSummary
     {
-        /// <summary>The line that follows the counts while no Error stands.</summary>
+        /// <summary>The line that follows the counts while nothing is left out (<see cref="BbsSchedule.IsPartial"/>).</summary>
         public const string Complete = "Every pile type is complete.";
 
         /// <summary>
         /// The summary of a BBS built from an input (<see cref="BbsSchedule.Of(PileInput)"/>): the issues are its schedule's,
         /// and the findings its input's, so the two always belong together. The counts cover both, each finding once at its
-        /// highest severity (<see cref="BbsFindings.Count"/>, #587); the complete line follows while no Error stands
-        /// (<see cref="BbsSchedule.HasError"/>), as the mass tables' totals read. A BBS of a schedule alone is refused.
+        /// highest severity (<see cref="BbsFindings.Count"/>, #587); the complete line follows while nothing is left out
+        /// (<see cref="BbsSchedule.IsPartial"/>), as the mass tables' totals read. A BBS of a schedule alone is refused.
         /// </summary>
         public static IReadOnlyList<string> Lines(BbsSchedule bbs)
         {
@@ -37,13 +38,29 @@ namespace mbi.rebarx.ui.results
             {
                 string.Format(CultureInfo.InvariantCulture, "Errors {0} · Warnings {1} · Info {2}", counts.Errors, counts.Warnings, counts.Info),
             };
-            if (!bbs.HasError) lines.Add(Complete);
+            if (!bbs.IsPartial) lines.Add(Complete);
             foreach (BbsLeftOut left in bbs.LeftOut)
                 lines.Add(left.Mark + " is not written: " + string.Join(", ", left.RuleIds) + ".");
-            BarShapeReference reference = input.Project.Preferences.BarShapeReference;
+            foreach (PileTypeSchedule type in bbs.Written.Where(t => t.Blocked.Count > 0))
+                lines.Add(type.Mark + " is written without its " + IssueWords.And(type.Blocked.Select(FindingWords.Of).ToArray()) + ": "
+                          + string.Join(", ", BbsSchedule.NotCalculated(bbs.Schedule, type)) + ".");
+            BarShapeReference reference = bbs.Schedule.Preferences.BarShapeReference;
+            foreach (PileTypeSchedule type in bbs.Written.Where(t => PileScenes.LongitudinalZones(t).Any(z => z.BarsPerBundle > 1)))
+                lines.Add(type.Mark + " has bundled main bars: "
+                          + string.Join(", then ", type.LongitudinalZones.Select(z => BarLabels.Zone(z, reference))) + ".");
+            // A fault the table's own check and the core both find is told once, in the core's words (#1851).
+            Func<string, bool> drawn = PileScenes.DrawnOf(bbs.Schedule);
+            ISet<TableProblem> told = KeyFaults.Told(input, issues);
+            IReadOnlyDictionary<Issue, TableProblem> cells = CellFaults.Told(input, issues);
+            told.UnionWith(cells.Values);
+            IReadOnlyDictionary<TableProblem, (string Title, string Detail)> unread = CellFaults.Unread(input, told);
             foreach (CellFindings group in BbsFindings.Group(input, issues))
-                lines.Add(Where(group.Cell) + ": " + string.Join("; ", group.Problems.Select(p => p.Message.TrimEnd('.'))
-                                                                     .Concat(group.Issues.Select(i => Item(i, reference)))));
+            {
+                List<string> said = group.Problems.Where(p => !told.Contains(p))
+                                         .Select(p => unread.TryGetValue(p, out (string Title, string Detail) own) ? (own.Title + " " + own.Detail).TrimEnd('.') : p.Message.TrimEnd('.'))
+                                         .Concat(group.Issues.Select(i => Item(i, reference, input.Project, KeyFaults.TitleOfRepeated(i, input), drawn, ProblemOf(i, cells)))).Distinct().ToList();
+                if (said.Count > 0) lines.Add(Where(group.Cell) + ": " + string.Join("; ", said));
+            }
             return lines.AsReadOnly();
         }
 
@@ -71,6 +88,9 @@ namespace mbi.rebarx.ui.results
 
         private static readonly char[] Separators = { ',', ';', '(', ')', '"' };
 
+        private static TableProblem ProblemOf(Issue issue, IReadOnlyDictionary<Issue, TableProblem> cells)
+            => cells.TryGetValue(issue, out TableProblem problem) ? problem : null;
+
         private static string Where(InputCell cell)
         {
             // The project's group holds an issue that cites no table; every rule of the core cites one today, so no input
@@ -82,15 +102,34 @@ namespace mbi.rebarx.ui.results
         }
 
         /// <summary>
-        /// A core issue in words: one that has words (<see cref="IssueWords"/>, the cutting notices) as its title and its line,
+        /// A core issue in words: one that has words (<see cref="IssueWords"/>) as its title and its line,
         /// the bars' letter from <paramref name="reference"/>; any other as its rule id and severity, its data, and how many
         /// more cells it cites. The BBS sheet's lines and the window's findings (<see cref="RebarXFindings"/>) both word an
         /// issue here. Like the platform's messages on a line, it ends without a full stop.
         /// </summary>
-        internal static string Item(Issue issue, BarShapeReference reference)
+        /// <param name="issue">The issue.</param>
+        /// <param name="reference">The bar-shapes reference, for the bars' letter.</param>
+        /// <param name="project">The project the issue is of, for Z-01's words.</param>
+        /// <param name="named">The title that names the issue's rows (<see cref="KeyFaults.TitleOfRepeated"/>); null for the words' own.</param>
+        /// <param name="drawn">Whether a pile type is drawn (<see cref="PileScenes.DrawnOf"/>); null for a project whose types all are.</param>
+        /// <param name="cell">The table's own problem on the issue's cell, told with it (<see cref="CellFaults"/>); null for none.</param>
+        internal static string Item(Issue issue, BarShapeReference reference, PileProject project = null, string named = null, Func<string, bool> drawn = null,
+                                    TableProblem cell = null)
         {
-            string title, detail;
-            if (IssueWords.TryWord(issue, reference, out title, out detail)) return (title + " " + detail).TrimEnd('.');
+            string title, detail, type;
+            bool worded = IssueWords.TryWord(issue, reference, out title, out detail, project, drawn);
+            if (worded && named != null) title = named;
+            string titleOfCell, detailOfCell;
+            if (worded && cell != null && FindingWords.OfCell(issue, cell, detail, out titleOfCell, out detailOfCell))
+            {
+                title = titleOfCell;
+                detail = detailOfCell;
+            }
+            if (worded)
+                // A type left out is told by its rules' ids ("P1 is not written: Z-01."), so an Error's words name the type and
+                // the rule here.
+                return (issue.Severity == IssueSeverity.Error ? (issue.Data.TryGetValue("type", out type) ? type + " " : "") + issue.RuleId + ": " : "")
+                       + (detail == null ? title : title + " " + detail).TrimEnd('.');
             string item = issue.RuleId + " " + issue.Severity;
             if (issue.Data.Count > 0) item += " (" + string.Join(", ", issue.Data.Select(d => d.Key + " " + Quoted(Value(d.Value)))) + ")";
             int others = issue.Cells.Count - 1;

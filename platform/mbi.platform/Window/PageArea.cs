@@ -23,12 +23,12 @@ namespace mbi.platform.window
     {
         private PageColours(Color card, Color foreground, Color skeleton, Color info, Color infoEdge,
             Color warningFill, Color warningText, Color warningEdge, Color stopFill, Color stopText, Color stopEdge,
-            Color popover, Color popoverHover, Color stopTextHover, bool dark)
+            Color popover, Color popoverHover, Color stopTextHover, Color success, bool dark)
         {
             Card = card; Foreground = foreground; Skeleton = skeleton; Info = info; InfoEdge = infoEdge;
             WarningFill = warningFill; WarningText = warningText; WarningEdge = warningEdge;
             StopFill = stopFill; StopText = stopText; StopEdge = stopEdge;
-            Popover = popover; PopoverHover = popoverHover; StopTextHover = stopTextHover; IsDark = dark;
+            Popover = popover; PopoverHover = popoverHover; StopTextHover = stopTextHover; Success = success; IsDark = dark;
         }
 
         /// <summary>Makes C's colours from one of Oxygen's packs.</summary>
@@ -66,6 +66,7 @@ namespace mbi.platform.window
                 // clears 4.5:1 there. Clay dark's #EE8884 measures 4.47:1 on its fill, #3C3C3A, so it takes #EF8C88, the
                 // same hue lightened, at 4.62:1.
                 pack.Id == "clay.dark" ? Color.FromArgb(0xEF, 0x8C, 0x88) : stopText,
+                PackColours.Over(bg, t.Success),
                 PackColours.IsDark(pack));
         }
 
@@ -75,8 +76,9 @@ namespace mbi.platform.window
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             SystemColors.Window, SystemColors.WindowText, SystemColors.WindowText,
             // The hover is Windows' Highlight, the value WindowTheme.Contrast() gives its Hover. Delete's words on it are
-            // WindowText, as at rest: 4.67:1 on Windows' default Highlight, where HighlightText is 4.4989:1 (#968).
-            SystemColors.Window, SystemColors.Highlight, SystemColors.WindowText, false);
+            // HighlightText, as every other item's: 7:1 or more in Windows 11's four contrast themes, where WindowText is
+            // under 2:1 (#2016).
+            SystemColors.Window, SystemColors.Highlight, SystemColors.HighlightText, SystemColors.WindowText, false);
 
         /// <summary>The card: an Info banner's fill.</summary>
         public Color Card { get; }
@@ -109,6 +111,8 @@ namespace mbi.platform.window
         /// (#968).
         /// </summary>
         public Color StopTextHover { get; }
+        /// <summary>The sign of a good result on the window's background: success (Oxygen decision 0038, #1683).</summary>
+        public Color Success { get; }
         /// <summary>Whether the pack is dark: the ×'s subtle fills are white, else black (Fluent).</summary>
         public bool IsDark { get; }
 
@@ -248,6 +252,17 @@ namespace mbi.platform.window
                     ? _state : new EmptyState(_theme, _colours, page, _font, _dpi);
             else wanted = body;
 
+            // A page's body stands clear of the page's sides (#1698); its empty state and its skeleton have the whole of it.
+            // A body of parts takes that room itself, as a part that scrolls reaches the page's edge.
+            int inset = DpiScale.ToPixels(BodyInset, _dpi);
+            var parts = wanted as PageBody;
+            if (parts != null)
+            {
+                parts.Inset = inset;
+                WindowTheme theme = _theme;
+                parts.TakeLook(scroll => Api?.SetExplorerLook(scroll, !theme.IsContrast, theme.IsDark));
+            }
+            _content.Padding = parts == null && wanted != null && ReferenceEquals(wanted, body) ? new Padding(inset) : Padding.Empty;
             ((wanted as Skeleton))?.SetTop(_banners.HasBanners);
             for (int i = _content.Controls.Count - 1; i >= 0; i--)
             {
@@ -325,6 +340,9 @@ namespace mbi.platform.window
             Show(_page, _body, true);
         }
 
+        /// <summary>The room around a page's body at 96 DPI, and between the tables it stacks: concept v26's (<c>.main</c>, v26.html:53).</summary>
+        internal const int BodyInset = 14;
+
         // The page's padding: Supabase PageContainer's px-6 (layout.mdx@86c813ec), 24.
         internal const int Gap = 24;
 
@@ -356,19 +374,17 @@ namespace mbi.platform.window
     /// it (<see cref="SlotLook"/>, #262). Read again at each show of C (stage 5 round 1, M2). Window.Core refuses an action
     /// that asks first in a banner or an empty state (#903, stage 7), so pressing one never needs the window's confirm.
     /// </summary>
-    internal sealed class ActionButton : Button
+    internal sealed class ActionButton : PageButton
     {
         private readonly ButtonSlot _slot;
 
-        internal ActionButton(PageAction action)
+        internal ActionButton(PageAction action, WindowTheme theme, int dpi, bool small = false, string glyph = null)
+            : base(theme, dpi, EmphasisOf(action), small, glyph)
         {
             _slot = SlotOf(action);
             Name = action.Id;
             Text = action.Label;
             AccessibleName = action.Label;
-            FlatStyle = FlatStyle.System;
-            AutoSize = true;
-            UseVisualStyleBackColor = true;
             if (Bidi.IsRightToLeft(action.Label)) RightToLeft = RightToLeft.Yes;
             Click += (s, e) =>
             {
@@ -398,8 +414,11 @@ namespace mbi.platform.window
         internal void Take(PageAction action)
         {
             _slot.Put(action);
+            Kind = EmphasisOf(action);
             Read();
         }
+
+        private static ButtonEmphasis EmphasisOf(PageAction action) => action.Action?.Emphasis ?? ButtonEmphasis.Secondary;
 
         /// <summary>The place for a product's action in C.</summary>
         internal static ButtonSlot SlotOf(PageAction action) =>
@@ -661,7 +680,7 @@ namespace mbi.platform.window
             int tab = 0;
             foreach (PageAction action in banner.Actions)
             {
-                var button = new ActionButton(action) { TabIndex = tab++ };
+                var button = new ActionButton(action, theme, dpi) { TabIndex = tab++ };
                 _buttons.Add(button);
                 Controls.Add(button);
             }

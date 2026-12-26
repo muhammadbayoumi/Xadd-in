@@ -20,6 +20,8 @@ namespace Platform.Tests.Window
     public partial class TableRecordTests
     {
         private const string Mark = " \u2193";
+        // The record wraps its values, so the mark is held to its value by a no-break space (#1504).
+        private static readonly string HeldMark = (char)0xA0 + "\u2193";
         private const DataGridViewDataErrorContexts Drawn = DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.Display;
         private const DataGridViewDataErrorContexts Measured = DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.PreferredSize;
         private const DataGridViewDataErrorContexts Copied = DataGridViewDataErrorContexts.Formatting | DataGridViewDataErrorContexts.ClipboardContent;
@@ -96,8 +98,8 @@ namespace Platform.Tests.Window
                 Assert.Equal("B420", grade.Value);
                 Assert.True(grade.Style.Font.Italic);
                 Assert.Equal(TableEditorColours.For(Light).InheritedText, grade.Style.ForeColor);
-                Assert.Equal("B420" + Mark, grade.GetEditedFormattedValue(1, Drawn));
-                Assert.Equal("B420" + Mark, grade.GetEditedFormattedValue(1, Measured));
+                Assert.Equal("B420" + HeldMark, grade.GetEditedFormattedValue(1, Drawn));
+                Assert.Equal("B420" + HeldMark, grade.GetEditedFormattedValue(1, Measured));
                 // Copied, its edit started, or read out, the value is its words alone.
                 Assert.Equal("B420", grade.GetEditedFormattedValue(1, Copied));
                 Assert.Equal("B420", grade.FormattedValue);
@@ -129,7 +131,7 @@ namespace Platform.Tests.Window
                 // and the mark still tell the kind (as TableEditor.FormatAnswers' role colour does in the grid).
                 Assert.Equal(light.Error.Value, cover.Style.ForeColor);
                 Assert.True(cover.Style.Font.Italic);
-                Assert.Equal("75" + Mark, cover.GetEditedFormattedValue(0, Drawn));
+                Assert.Equal("75" + HeldMark, cover.GetEditedFormattedValue(0, Drawn));
 
                 // A new theme recolours the kind.
                 steel.ApplyTheme(Dark);
@@ -293,7 +295,8 @@ namespace Platform.Tests.Window
                 Assert.True(after[0].Font.Height > height);
                 Assert.True(after[2].Font.Italic);
                 Assert.Throws<ArgumentException>(() => italic.GetHeight());
-                Assert.Equal(12, legend.Padding.Top);
+                // The page gives the room above it (PageArea.BodyInset); under it stand the 14 px between two blocks.
+                Assert.Equal(new Padding(0, 0, 0, 21), legend.Padding);
 
                 piles.Dispose();
                 Assert.True(legend.IsDisposed);

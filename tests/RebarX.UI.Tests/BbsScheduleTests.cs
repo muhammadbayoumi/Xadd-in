@@ -11,7 +11,7 @@ using Xunit;
 namespace RebarX.UI.Tests
 {
     /// <summary>
-    /// The BBS sheet's bar bending schedule (plan #310, part R3, task 2): each type written whole or left out, with the
+    /// The BBS sheet's bar bending schedule (plan #310, part R3, task 2): each type written with the bars it has, with the
     /// owner's columns (#310 issuecomment-7651189388). Every schedule is built through the core's public API, and each test's
     /// input stands beside it.
     /// </summary>
@@ -37,7 +37,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 20, 2500) });
-            Assert.Empty(schedule.Issues);
+            Assert.Empty(Cutting.ButNotices(schedule.Issues));
             // The rows expected, type by type: each bar's twelve cells, as the core gives them.
             List<(string Type, ScheduleBar Bar)> bars = schedule.Types.SelectMany(t => t.Bars.Select(b => (t.Mark, b))).ToList();
 
@@ -118,10 +118,10 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_an_Error_stops_in_part_is_left_out_with_its_rule_ids()
+        public void A_type_with_a_bar_type_left_out_is_written_with_its_other_bars()
         {
-            // P1's spiral and ring zones have no size: two V-01 stop its spiral and its rings, and its longitudinal bars are
-            // whole. P2 is whole.
+            // P1's spiral and ring zones have no size: two V-01 leave its spiral and its rings out, and its longitudinal bars
+            // are written (#1839). P2 is whole.
             PileSchedule schedule = Schedule(1,
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1200, 75, 15000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 15000, 20, 25) },
@@ -131,18 +131,21 @@ namespace RebarX.UI.Tests
 
             BbsSchedule bbs = BbsSchedule.Of(schedule);
 
-            Assert.Equal(new[] { "P1 V-01" }, bbs.LeftOut.Select(l => l.Mark + " " + string.Join(" ", l.RuleIds)));
-            Assert.Equal(new[] { "P2" }, bbs.Written.Select(t => t.Mark));
-            Assert.All(bbs.Table.Rows, r => Assert.Equal("P2", r[0].Text));
-            Assert.Equal(schedule.Types.Single(t => t.Mark == "P2").Bars.Count, bbs.Table.Rows.Count);
+            Assert.Empty(bbs.LeftOut);
+            Assert.Equal(new[] { "P1", "P2" }, bbs.Written.Select(t => t.Mark));
+            Assert.Equal(schedule.Types.SelectMany(t => t.Bars).Count(), bbs.Table.Rows.Count);
+            Assert.All(schedule.Types[0].Bars, b => Assert.Equal(BarRole.Longitudinal, b.Role));
+            Assert.True(bbs.IsPartial);
+            Assert.Equal(new[] { "V-01" }, BbsSchedule.NotCalculated(schedule, schedule.Types[0]));
+            Assert.Empty(BbsSchedule.NotCalculated(schedule, schedule.Types[1]));
         }
 
         [Fact]
-        public void An_Error_of_every_type_leaves_every_type_out_and_the_table_empty()
+        public void A_type_with_no_bars_at_all_is_left_out_with_its_rule_ids()
         {
-            // A stock length of 0 is refused (V-01), and its Error blocks every role of every type: no subject.
-            var project = new PileProject(new PilePreferences(0, 40, 60, 40, 100),
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
+            // Neither type has a Diameter (V-01), so no bar of either can be made.
+            var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100),
+                new[] { new PileTypeRow(0, "P1", double.NaN, 75, 12000, null), new PileTypeRow(1, "P2", double.NaN, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) },
@@ -156,7 +159,38 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_whose_Error_blocks_nothing_is_written()
+        public void A_value_that_is_only_replaced_leaves_the_schedule_whole()
+        {
+            // A stock length of 0: 12000 is used, and nothing is left out (#1839).
+            PileInput input = PileInput.Read(Example.Workbook(Example.SettingsWithStock(0)));
+
+            BbsSchedule bbs = BbsSchedule.Of(input);
+
+            Assert.Contains(bbs.Schedule.Issues, i => i.RuleId == PileRules.ValueImpossible);
+            Assert.False(bbs.IsPartial);
+            Assert.Empty(bbs.LeftOut);
+            Assert.Equal(BbsSchedule.Of(PileInput.Read(Example.Workbook())).Table.Rows.Count, bbs.Table.Rows.Count);
+        }
+
+        [Fact]
+        public void Bars_that_run_into_each_other_stay_in_the_schedule()
+        {
+            // A spiral pitch of its bar's size: no drawing, but its bars are listed (#1839).
+            PileSchedule schedule = Schedule(1,
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 10) },
+                new RingZoneRow[0]);
+            Assert.True(schedule.Types.Single().DrawingStops);
+
+            BbsSchedule bbs = BbsSchedule.Of(schedule);
+
+            Assert.Equal(new[] { "P1" }, bbs.Written.Select(t => t.Mark));
+            Assert.Contains(bbs.Table.Rows, r => r[3].Text == "H10" || r[2].Text == "H10");
+        }
+
+        [Fact]
+        public void A_type_whose_finding_blocks_nothing_is_written()
         {
             // P1 types 2.5 piles while its one pile counts it: the typed count is refused, and blocks nothing.
             PileSchedule schedule = Schedule(1,
@@ -164,8 +198,9 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Issue error = schedule.Issues.Single(i => i.Severity == IssueSeverity.Error);
-            Assert.Empty(error.Blocks);
+            Issue issue = schedule.Issues.Single(i => i.RuleId == PileRules.ValueImpossible);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
 
             BbsSchedule bbs = BbsSchedule.Of(schedule);
 
@@ -175,23 +210,23 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_mark_typed_twice_is_left_out_after_the_stopped_types()
+        public void A_mark_typed_twice_is_written_once_by_its_first_row()
         {
-            // P1 is typed twice, so the core builds no P1 (V-03). P2's ring zone has no size, so V-01 stops it. P3 is whole.
+            // P1 is typed twice: its first row is used (V-03, #1839).
             PileSchedule schedule = Schedule(1,
                 new[]
                 {
-                    new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null),
-                    new PileTypeRow(2, "p1 ", 1000, 75, 12000, null), new PileTypeRow(3, "P3", 1000, 75, 12000, null),
+                    new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "p1 ", 900, 75, 12000, null),
                 },
-                new[] { new LongitudinalZoneRow(0, "P2", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P3", 0, 12000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P2", 0, 12000, 10, 150), new SpiralZoneRow(1, "P3", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P2", 0, 12000, 0, 2500), new RingZoneRow(1, "P3", 0, 12000, 16, 2500) });
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
 
             BbsSchedule bbs = BbsSchedule.Of(schedule);
 
-            Assert.Equal(new[] { "P2 V-01", "P1 V-03" }, bbs.LeftOut.Select(l => l.Mark + " " + string.Join(" ", l.RuleIds)));
-            Assert.Equal(new[] { "P3" }, bbs.Written.Select(t => t.Mark));
+            Assert.Empty(bbs.LeftOut);
+            Assert.Equal(1000, Assert.Single(bbs.Written).Row.Diameter);
+            Assert.True(bbs.IsPartial);
         }
 
         /// <summary>
@@ -217,12 +252,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_stopped_by_two_rules_lists_them_in_the_order_of_the_core_issues()
         {
-            // P1's ring zone has no size (V-01), and its spiral zone stops at 6000 of a 12000 cage (Z-01). P2 is whole.
+            // P1 has no Diameter (V-01), and its spiral zone has a gap at the top (Z-01). P2 is whole.
             PileSchedule schedule = Schedule(1,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
+                new[] { new PileTypeRow(0, "P1", double.NaN, 75, 12000, null), new PileTypeRow(1, "P2", 1000, 75, 12000, null) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20), new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 6000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
-                new[] { new RingZoneRow(0, "P1", 0, 12000, 0, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
+                new[] { new SpiralZoneRow(0, "P1", 500, 12000, 10, 150), new SpiralZoneRow(1, "P2", 0, 12000, 10, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 16, 2500) });
             string[] order = schedule.Issues.Where(i => i.Blocks.Count > 0).Select(i => i.RuleId).Distinct().ToArray();
             Assert.Equal(2, order.Length);
 
@@ -241,14 +276,14 @@ namespace RebarX.UI.Tests
 
             Assert.Same(input, bbs.Input);
             Assert.Equal(Show.Schedule(PileSchedule.Build(input.Project)), Show.Schedule(bbs.Schedule));
-            Assert.False(bbs.HasError);
+            Assert.False(bbs.IsPartial);
             Assert.Null(BbsSchedule.Of(bbs.Schedule).Input);
         }
 
         [Fact]
-        public void An_Error_of_the_core_or_of_the_platform_stands_and_a_warning_does_not()
+        public void The_schedule_is_partial_where_the_core_left_something_out_or_the_platform_has_an_Error()
         {
-            // A ring size of 0 (V-01, the core's); a pile mark typed twice (the platform's repeated key); no Pile count column
+            // A ring size of 0 (V-01, the core's Warning that leaves the rings out); a pile mark typed twice (the platform's repeated key); no Pile count column
             // (the platform's missing optional column, a Warning).
             TableSnapshot rings = Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 18000, 0, 2000));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
@@ -258,7 +293,7 @@ namespace RebarX.UI.Tests
                                                   Sheet.Row("P1", 1200, 75, 18000));
 
             Assert.Equal(new[] { true, true, false },
-                         new[] { rings, piles, types }.Select(t => BbsSchedule.Of(PileInput.Read(Example.Workbook(t))).HasError));
+                         new[] { rings, piles, types }.Select(t => BbsSchedule.Of(PileInput.Read(Example.Workbook(t))).IsPartial));
         }
 
         /// <summary>Every kind the platform finds is an Error, except a missing optional column. Linear in the kinds.</summary>

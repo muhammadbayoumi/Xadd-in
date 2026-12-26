@@ -10,21 +10,24 @@
 ## The schedule by hand
 
 - **Main bars:** 18,000 + 40 × 25 = 19,000. The lap is 60 × 25 = 1,500, so 12,000 + 8,500 − 1,500 = 19,000: **12 of 12,000 and 12 of 8,500**. The lap runs from 9,500 to 11,000.
-- **Spiral:** 18,000 / 150 + 3 = 123 turns of 3,107.5 = 382,224. With laps of 576: **33 of 12,000 and one of 5,250**.
-- **Rings:** 0 to 18 m at 2 m: **10**, each 3,850.
-- **Mass:** 5,596.4 kg for the four piles.
+- **Cages:** Maximum lifted cage length is blank, so a cage is no longer than a stock bar: **two, of 12,000 and 8,500**, that meet at the main bars' lap (#1222).
+- **Spiral:** each cage has its own, and the upper one runs one lap of 576 past the foot of its bars, at 11,000. A turn is 3,107.5.
+  - Upper cage, 75 to 11,000: 72.83 + 1.5 turns = 230,992, and the lap = 231,568: **20 of 12,000 and one of 3,100**.
+  - Lower cage, 11,000 to 18,000: 46.67 + 1.5 turns = 149,679: **13 of 12,000 and one of 1,175**.
+- **Rings:** 75 to 16,075 at 2 m, and 18 m: **10**, each 3,850.
+- **Mass:** 5,593.0 kg for the four piles.
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
 ## What the print shows
 
-[now/](now/) was printed on 2026-12-23 with the product code of main `57431699`.
+[now/](now/) was printed on 2026-12-23, after the first part of #1222.
 
-RebarX gives this schedule exactly, with one notice, K-06, that says where the two bars lap. The sheet agrees with it: 01 is 12,000, 02 is 8,500, and the lap is «LAP 1500 mm (60d), TOP −11.500», which is −2.00 − 9.50. Section A is at 9.0 m, clear of the lap.
+RebarX gives this schedule exactly, with two notices: K-06 says where the two bars lap, and K-11 says that the cage is made in two and how long each is. The sheet agrees with it: 01 is 12,000, 02 is 8,500, and the lap is «LAP 1500 mm (60d), TOP −11.500», which is −2.00 − 9.50. Section A is at 9.0 m, clear of the lap.
 
 No new problem.
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1561 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 
 ## Clauses that fail
 

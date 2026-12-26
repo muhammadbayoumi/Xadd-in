@@ -8,6 +8,7 @@ using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 using Xunit;
 
@@ -83,6 +84,80 @@ namespace RebarX.UI.Tests
             }, make: WithScheduler(store, clock));
         }
 
+        // #1439: a type's "Not drawn" line opens the tab on the first Error that stops that type, not another's.
+        [Fact]
+        public void Issues_ANotDrawnLine_OpensTheTabOnThatTypesFirstError()
+        {
+            var clock = new FakeScheduler();
+            // Each type's spiral pitch is its bar's size, so its turns run into each other (#1839).
+            Dictionary<string, object[][]> typed = TwoTypesRows();
+            typed[PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 12), Sheet.Row("P2", 1, 12000, 10, 10) };
+            var store = new Store(typed);
+            string p2 = KeyOf(store, PileTables.Spiral, 2);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                FindingsList list = Issues(rig);
+                LinkLine[] lines = Descendants(drawing).OfType<LinkLine>().OrderBy(l => l.Text).ToArray();
+                Assert.Equal(new[] { "Not drawn: P1 (bars run into each other)", "Not drawn: P2 (bars run into each other)" }, lines.Select(l => l.Text));
+
+                Follow(lines[1]);
+
+                Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
+                Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
+                Assert.True(RebarXFindings.StopsDrawingOf(at, "P2"), at.Title);
+                Assert.True(TableEntities.TryRead(at.Subjects[0], out string table, out string key, out _));
+                Assert.Equal((PileTables.Spiral, p2), (table, key));
+                // Only moved to: nothing opened its page.
+                Assert.Empty(rig.Context.PagesShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // A type with no Diameter has no drawings though its finding is a Warning (#1839): its line opens that finding.
+        [Fact]
+        public void Issues_ANotDrawnLine_OfATypeWithNoDiameter_OpensItsWarning()
+        {
+            var clock = new FakeScheduler();
+            Dictionary<string, object[][]> typed = TwoTypesRows();
+            typed[PileTables.Types] = new[] { typed[PileTables.Types][0], Sheet.Row("P2", 0, 75, 12000, 4) };
+            typed[PileTables.Rings] = new[] { Sheet.Row("P1", 1, 18000, 0, 2000) };      // another Warning, above P2's or below it
+            var store = new Store(typed);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                FindingsList list = Issues(rig);
+
+                Follow(Assert.Single(Descendants(drawing).OfType<LinkLine>()));
+
+                Finding at = list.Shown.ElementAt(Descendants(list).OfType<DataGridView>().Single().CurrentCellAddress.Y);
+                Assert.Equal((Severity.Warning, "Diameter is 0 mm; it must be more than 0 and at most 10,000 mm."), (at.Severity, at.Title));
+            }, make: WithScheduler(store, clock));
+        }
+
+        // Before the tab was ever opened there is no list: the line asks for the tab, and nothing throws.
+        [Fact]
+        public void Issues_ANotDrawnLine_WithNoListYet_OpensTheTab()
+        {
+            var clock = new FakeScheduler();
+            var store = new Store(new Dictionary<string, object[][]> { [PileTables.Spiral] = new[] { Sheet.Row("P1", 1, 18000, 12, 12) } });
+            With(store, rig =>
+            {
+                Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
+                rig.Form.Controls.Add(drawing);
+                Follow(Assert.Single(Descendants(drawing).OfType<LinkLine>()));
+                Assert.Equal(new[] { RebarXIssuesTab.TabId }, rig.Context.TabsShown);
+            }, make: WithScheduler(store, clock));
+        }
+
+        // The link followed as Enter on it does (LinkLabel.OnLinkClicked, a left button).
+        private static void Follow(LinkLine link) =>
+            typeof(LinkLabel).GetMethod("OnLinkClicked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(link, new object[] { new LinkLabelLinkClickedEventArgs(link.Links[0]) });
+
         [Fact]
         public void Issues_ARowDeletedSinceTheRun_IsSaidOnTheList()
         {
@@ -103,6 +178,93 @@ namespace RebarX.UI.Tests
 
                 Assert.Equal("Row " + TableReading.DisplayKey(key) + " is no longer in Piles.", list.Note);
             }, make: WithScheduler(store, clock));
+        }
+
+        // A good sign beside a table nothing checked would mislead (#1805): one of the piles' seven that is missing or refused is
+        // named, and one of the sheet's blocks' three only where Excel refused it, as an older workbook lacks those rightly.
+        [Theory]
+        [InlineData(PileTables.Rings, false, "Rings not checked")]
+        [InlineData(PileTables.Rings, true, "Rings not checked")]
+        [InlineData("RebarX_Parties", true, "Parties not checked")]
+        [InlineData("RebarX_Parties", false, RebarXIssuesTab.NoErrorsText)]
+        [InlineData("RebarX_Revisions", false, RebarXIssuesTab.NoErrorsText)]
+        [InlineData("RebarX_References", false, RebarXIssuesTab.NoErrorsText)]
+        public void Issues_WithNothingFound_TheStatusItemNamesATableTheChecksRanWithout(string table, bool refused, string words)
+        {
+            var clock = new FakeScheduler();
+            var store = new Store();
+            TableSchema schema = RebarXTables.All.Single(s => s.TableId == table || s.DefaultName == table);
+            if (refused) store.Counted.Refused.Add(schema.TableId); else store.Tables.Remove(schema.TableId);
+            With(store, rig =>
+            {
+                rig.Context.RunPosted();
+                StatusItem item = rig.Content.Content.StatusItems.Single(i => i.Id == RebarXIssuesTab.TabId);
+                Assert.Equal((words, words == RebarXIssuesTab.NoErrorsText ? StatusTone.Success : StatusTone.Neutral), (item.Text, item.Tone));
+            }, make: WithScheduler(store, clock));
+        }
+
+        // #1823: the tab says it too, and where to look; once the table is read, a run that finds nothing says "No issues."
+        [Fact]
+        public void Issues_WithNothingFound_TheListNamesATableNotChecked_UntilItIsRead()
+        {
+            var findings = new RaisedFindings();
+            var missing = new List<TableSchema> { RebarXTables.RingZones };
+            bool cageShowsTypes = false;
+            With(new Store(), rig =>
+            {
+                using (var tab = new RebarXIssuesTab(rig.Context, findings, RebarXContent.SectionOf, page => page == RebarXContent.CagePage ? "Cage" : "Pile caps",
+                                                     table => table == PileTables.Rings ? "Rings" : null, entity => TableGoTo.Shown, null, () => cageShowsTypes, null,
+                                                     () => missing.Select(s => s.TableId).ToList()))
+                {
+                    var list = (FindingsList)tab.CreateBody();
+                    rig.Form.Controls.Add(list);
+                    rig.Form.Show();
+                    findings.Raise(new FindingSet(new Finding[0], 0, "one"));
+                    Assert.Equal("Rings not checked. The Cage page says why.", list.StateWords);
+
+                    missing.Add(RebarXTables.PileCaps);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "two"));
+                    Assert.Equal("Not checked: Rings, Pile caps. Each table's page says why.", list.StateWords);
+
+                    // With no pile type, Cage shows Pile types in place of its tables, so it says nothing of Rings.
+                    cageShowsTypes = true;
+                    findings.Raise(new FindingSet(new Finding[0], 0, "types"));
+                    Assert.Equal("Not checked: Rings, Pile caps.", list.StateWords);
+                    missing.RemoveAt(1);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "types alone"));
+                    Assert.Equal("Rings not checked.", list.StateWords);
+                    cageShowsTypes = false;
+
+                    // No page shows Parties.
+                    missing.Add(RebarXTables.Parties);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "parties"));
+                    Assert.EndsWith(".", list.StateWords);
+                    Assert.DoesNotContain("says why", list.StateWords);
+
+                    missing.Clear();
+                    missing.Add(RebarXTables.PileCaps);
+                    findings.Raise(new FindingSet(new Finding[0], 0, "three"));
+                    Assert.Equal("Pile caps not checked. The Pile caps page says why.", list.StateWords);
+
+                    missing.Clear();
+                    findings.Raise(new FindingSet(new Finding[0], 0, "four"));
+                    Assert.Equal("No issues.", list.StateWords);
+                }
+            });
+        }
+
+        private sealed class RaisedFindings : IFindingsView
+        {
+            public FindingSet Current { get; private set; } = FindingSet.Empty;
+
+            public event EventHandler<FindingsChanged> Changed;
+
+            public void Raise(FindingSet next)
+            {
+                FindingsChanged change = FindingsDiff.Compare(Current, next, null);
+                Current = next;
+                Changed?.Invoke(this, change);
+            }
         }
 
         [Fact]

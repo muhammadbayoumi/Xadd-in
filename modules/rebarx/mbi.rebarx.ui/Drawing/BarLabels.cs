@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -27,6 +28,28 @@ namespace mbi.rebarx.ui.drawing
             if (mark == null) throw new ArgumentNullException(nameof(mark));
             return mark.Substring(mark.LastIndexOf('-') + 1);
         }
+
+        /// <summary>
+        /// Marks' numbers in a title: "05, 06", and three or more that follow one another as "03–06", so a pile of several
+        /// cages, with two spiral marks in each, keeps its title inside the details' box (#1222).
+        /// </summary>
+        internal static string Numbers(IEnumerable<string> marks)
+        {
+            string[] numbers = marks.Select(Number).ToArray();
+            var parts = new List<string>();
+            for (int first = 0, next; first < numbers.Length; first = next)
+            {
+                next = first + 1;
+                while (next < numbers.Length && Follows(numbers[next - 1], numbers[next])) next++;
+                if (next - first > 2) parts.Add(numbers[first] + "\u2013" + numbers[next - 1]);
+                else parts.AddRange(numbers.Skip(first).Take(next - first));
+            }
+            return string.Join(", ", parts);
+        }
+
+        private static bool Follows(string number, string next)
+            => int.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out int a)
+               && int.TryParse(next, NumberStyles.None, CultureInfo.InvariantCulture, out int b) && b == a + 1;
 
         /// <summary>
         /// A bar's label in the one form: the mark's number in brackets, then <paramref name="countAndBar"/> where it is given (such as
@@ -88,17 +111,35 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// A longitudinal zone's bars: their count, the steel letter and the size, «26H32», or, where the zone bundles them,
+        /// its bundles by the bars of each, «13×2H32», as the owner's decision writes it (#1494 -7955087371, #1501).
+        /// </summary>
+        /// <param name="zone">The zone, which the core accepted.</param>
+        /// <param name="reference">The project's bar-shapes reference, which gives the letter.</param>
+        internal static string Zone(LongitudinalZoneRow zone, BarShapeReference reference)
+        {
+            bool bundled = zone.BarsPerBundle > 1;      // NaN, a blank, is single bars
+            return (bundled ? Plain(zone.Count / zone.BarsPerBundle) + "\u00D7" + Plain(zone.BarsPerBundle) : Plain(zone.Count))
+                   + BarShapes.SteelLetter(reference) + Plain(zone.Bar);
+        }
+
+        private static string Plain(double value) => value.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
         /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
         /// the elevation's lap callout writes it «as on the bars beside the pile» (s2:603-605); this is the one place both
         /// read it from.
         /// </summary>
         /// <param name="overlap">How far the two bars overlap, mm.</param>
-        /// <param name="bar">The diameter the lap is counted in, mm: the lower bar's, the one that starts at the lap's top.</param>
+        /// <param name="bar">
+        /// The diameter the lap is sized by, mm (<see cref="CageLineLap.Bar"/>), or NaN for an overlap no lap rule sizes, which has
+        /// its length alone: «LAP 1000 mm» (#1583).
+        /// </param>
         internal static string Lap(double overlap, double bar)
         {
             double lap = Math.Round(overlap);
-            return LapWords(lap, lap / bar);
+            return double.IsNaN(bar) ? "LAP " + lap.ToString("0", CultureInfo.InvariantCulture) + " mm" : LapWords(lap, lap / bar);
         }
 
         /// <summary>
@@ -113,6 +154,14 @@ namespace mbi.rebarx.ui.drawing
         {
             return LapWords(Math.Round(b), lapInBars);
         }
+
+        /// <summary>
+        /// A spiral's splice in its detail (#1777), in the main bars' words: «LAP 600 mm (50d)». A lap at the least one,
+        /// <see cref="PilePreferences.MinimumLap"/>, goes without its diameters: the laps note gives the rule's own, «48d, MIN. 300 mm»,
+        /// and a second count beside it would read as another lap.
+        /// </summary>
+        internal static string SpiralLap(double lap, double inBars)
+            => lap > PilePreferences.MinimumLap ? LapWords(Math.Round(lap), Math.Round(inBars, 2)) : "LAP " + Math.Round(lap).ToString("0", CultureInfo.InvariantCulture) + " mm";
 
         // A lap's words, from its length in whole millimetres and its count in bar diameters: «LAP 1500 mm (60d)».
         private static string LapWords(double length, double diameters)

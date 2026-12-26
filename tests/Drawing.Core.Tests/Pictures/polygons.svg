@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="292" viewBox="0 0 700 292" font-family="monospace">
+<title>Polygons: holes by the even-odd rule; a loop outside the outer one, which that rule fills; a fill alone; a stroke alone</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="areas" data-role="drawing.concrete" data-hit-priority="1">
+<path d="M28,196 308,196 308,28 28,28ZM84,140 140,140 140,84ZM364,168 392,168 392,140Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="area:with-holes"/>
+<path d="M448,196 532,196 532,112 448,112Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" data-entity="area:fill-only"/>
+<path d="M588,196 672,196 672,112 588,112Z" fill-rule="evenodd" fill="none" stroke="#2b2b2b" stroke-width="1.5" stroke-linejoin="round" data-role="drawing.structure" data-entity="area:stroke-only"/>
+</g>
+<g data-layer="notes" data-role="drawing.annotation" data-hit-priority="0">
+<text x="28" y="210" font-size="15.71" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="28" dy="0.8em">an outer loop, a hole, and a loop outside it</tspan></text>
+<text x="448" y="210" font-size="15.71" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="448" dy="0.8em">a fill alone</tspan></text>
+<text x="588" y="210" font-size="15.71" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="588" dy="0.8em">a stroke alone</tspan></text>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="28" y="28" width="364" height="168"/>
+<rect x="448" y="112" width="84" height="84"/>
+<rect x="588" y="112" width="84" height="84"/>
+</g>
+<text x="28" y="244" font-size="12" fill="#2b2b2b">Polygons: holes by the even-odd rule; a loop outside the outer one, which that rule</text>
+<text x="28" y="260" font-size="12" fill="#2b2b2b">fills; a fill alone; a stroke alone</text>
+<text x="28" y="276" font-size="11" fill="#6b6b6b">extents [0, -0.5 .. 23, 6] m; local origin (0, 0); vertical exaggeration 1; bounds dashed</text>
+</svg>

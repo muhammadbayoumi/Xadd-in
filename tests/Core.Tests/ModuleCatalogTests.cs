@@ -119,6 +119,9 @@ namespace Core.Tests
             });
             Assert.Equal(ModuleCatalog.PlatformAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.platform", "mbi.platform.csproj")));
             Assert.Equal(ModuleCatalog.WindowCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.window.core", "mbi.window.core.csproj")));
+            Assert.Equal(ModuleCatalog.ProjectCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.project.core", "mbi.project.core.csproj")));
+            Assert.Equal(ModuleCatalog.DrawingCoreAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.drawing.core", "mbi.drawing.core.csproj")));
+            Assert.Equal(ModuleCatalog.WindowPagesAssembly, AssemblyNameOf(Path.Combine(root, "platform", "mbi.window.pages", "mbi.window.pages.csproj")));
         }
 
         // Guard G12 (design 2.3.2 and 2.9) checks the package in a release; G12Tests runs its script and holds each row to

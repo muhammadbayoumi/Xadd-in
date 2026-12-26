@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1416" height="972" viewBox="0 0 1416 972" font-family="monospace">
+<title>The pile head of a 1200 mm pile under a 1500 mm cap</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="head.concrete" data-role="drawing.concrete" data-hit-priority="0">
+<path d="M321.56,819.2 801.56,819.2 801.56,652 321.56,652Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="321.56,819.2 321.56,622 801.56,622 801.56,819.2" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="289.56,819.2 545.56,819.2 561.56,803.2 577.56,835.2 593.56,819.2 833.56,819.2" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<path d="M92,652 1031.13,652 1031.13,52 92,52Z" fill-rule="evenodd" fill="#a8a398" fill-opacity="0.35" data-fill-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="92,52 1031.13,52" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="92,652 321.56,652" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="92,28 92,328 108,344 76,360 92,376 92,676" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="1031.13,652 801.56,652" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+<polyline points="1031.13,28 1031.13,328 1015.13,344 1047.13,360 1031.13,376 1031.13,676" fill="none" stroke="#a8a398" stroke-width="1" stroke-linejoin="round" data-role="drawing.concrete" data-entity="type:P1"/>
+</g>
+<g data-layer="head.spiral" data-role="drawing.spiral" data-hit-priority="1">
+<polyline points="353.96,652 361.04,652.8 381.78,653.6 414.77,654.4 457.76,655.2 507.83,656 561.56,656.8 615.29,657.6 665.36,658.4 708.36,659.2 741.35,660 762.09,660.8 769.16,661.6" fill="none" stroke="#c2185b" stroke-width="2.27" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="769.16,661.6 762.09,662.4 741.35,663.2 708.36,664 665.36,664.8 615.29,665.6 561.56,666.4 507.83,667.2 457.76,668 414.77,668.8 381.78,669.6 361.04,670.4 353.96,671.2" fill="none" stroke="#c2185b" stroke-width="1.59" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="353.96,671.2 361.04,672 381.78,672.8 414.77,673.6 457.76,674.4 507.83,675.2 561.56,676 615.29,676.8 665.36,677.6 708.36,678.4 741.35,679.2 762.09,680 769.16,680.8" fill="none" stroke="#c2185b" stroke-width="2.27" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="769.16,680.8 762.09,682.47 741.35,684.13 708.36,685.8 665.36,687.47 615.29,689.13 561.56,690.8 507.83,692.47 457.76,694.13 414.77,695.8 381.78,697.47 361.04,699.13 353.96,700.8" fill="none" stroke="#c2185b" stroke-width="1.59" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="353.96,700.8 361.04,702.47 381.78,704.13 414.77,705.8 457.76,707.47 507.83,709.13 561.56,710.8 615.29,712.47 665.36,714.13 708.36,715.8 741.35,717.47 762.09,719.13 769.16,720.8" fill="none" stroke="#c2185b" stroke-width="2.27" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="769.16,720.8 762.09,722.47 741.35,724.13 708.36,725.8 665.36,727.47 615.29,729.13 561.56,730.8 507.83,732.47 457.76,734.13 414.77,735.8 381.78,737.47 361.04,739.13 353.96,740.8" fill="none" stroke="#c2185b" stroke-width="1.59" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="353.96,740.8 361.04,742.47 381.78,744.13 414.77,745.8 457.76,747.47 507.83,749.13 561.56,750.8 615.29,752.47 665.36,754.13 708.36,755.8 741.35,757.47 762.09,759.13 769.16,760.8" fill="none" stroke="#c2185b" stroke-width="2.27" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="769.16,760.8 762.09,762.47 741.35,764.13 708.36,765.8 665.36,767.47 615.29,769.13 561.56,770.8 507.83,772.47 457.76,774.13 414.77,775.8 381.78,777.47 361.04,779.13 353.96,780.8" fill="none" stroke="#c2185b" stroke-width="1.59" stroke-linejoin="round" stroke-dasharray="6 4" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+<polyline points="353.96,780.8 361.04,782.47 381.78,784.13 414.77,785.8 457.76,787.47 507.83,789.13 561.56,790.8 615.29,792.47 665.36,794.13 708.36,795.8 741.35,797.47 762.09,799.13 769.16,800.8" fill="none" stroke="#c2185b" stroke-width="2.27" stroke-linejoin="round" data-role="drawing.spiral" data-entity="bar:P1-04"/>
+</g>
+<g data-layer="head.ring" data-role="drawing.ring" data-hit-priority="1">
+<polyline points="370.36,652 752.76,652" fill="none" stroke="#0e7c86" stroke-width="3.78" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-08"/>
+</g>
+<g data-layer="head.bar.25" data-role="drawing.bar.1" data-hit-priority="2">
+<polyline points="561.56,222 561.56,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="679.24,222 679.24,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="751.96,222 751.96,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="443.89,222 443.89,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="371.16,222 371.16,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="623.43,222 623.43,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="723.53,222 723.53,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="761.76,222 761.76,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="499.7,222 499.7,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="399.6,222 399.6,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="361.36,222 361.36,819.2" fill="none" stroke="#b4441b" stroke-width="4.72" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+</g>
+<g data-layer="head.texts" data-role="drawing.annotation" data-hit-priority="1">
+<polyline points="1031.13,652 1387.04,652" fill="none" stroke="#2b2b2b" stroke-width="1.32" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<path d="M1374.24,652 1361.44,634.08 1387.04,634.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
+<text x="1355.04" y="654.4" font-size="18.89" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="1355.04" dy="0.8em">SOFFIT −2.575</tspan></text>
+<polyline points="1031.13,622 1387.04,622" fill="none" stroke="#2b2b2b" stroke-width="1.32" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<path d="M1374.24,622 1361.44,604.08 1387.04,604.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
+<text x="1355.04" y="619.6" font-size="18.89" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="1355.04" dy="0em">CUT-OFF −2.500</tspan></text>
+<polyline points="1031.13,52 1387.04,52" fill="none" stroke="#2b2b2b" stroke-width="1.32" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<path d="M1374.24,52 1361.44,34.08 1387.04,34.08Z" fill-rule="evenodd" fill="#2b2b2b" fill-opacity="0.35" data-fill-role="drawing.annotation" data-entity="type:P1"/>
+<text x="1355.04" y="49.6" font-size="18.89" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="1355.04" dy="0em">CAP TOP −1.075</tspan></text>
+<circle cx="752.76" cy="652" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="752.76,652 833.56,728 851.16,728" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<text x="857.56" y="728" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="857.56" dy="0.35em">(08) · 10 H20 @2000</tspan></text>
+<circle cx="769.16" cy="760.8" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-04"/>
+<polyline points="769.16,760.8 833.56,769.6 851.16,769.6" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-04"/>
+<text x="857.56" y="769.6" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-04"><tspan x="857.56" dy="0.35em">(04, 05) · H12 @100</tspan></text>
+<circle cx="761.76" cy="811.2" r="1.89" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<polyline points="761.76,811.2 851.16,811.2" fill="none" stroke="#2b2b2b" stroke-width="0.94" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<text x="857.56" y="811.2" font-size="18.89" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="bar:P1-03"><tspan x="857.56" dy="0.35em">(01, 03) · 20 H25</tspan></text>
+<polyline points="90,52 22,52" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<polyline points="90,652 22,652" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<polyline points="28,52 28,652" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<polyline points="24,48 32,56" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<polyline points="24,648 32,656" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="type:P1"/>
+<text x="26" y="352" font-size="18.89" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" transform="rotate(-90 26 352)" data-role="drawing.annotation" data-entity="type:P1"><tspan x="26" dy="0em">1500</tspan></text>
+<text x="561.56" y="88" font-size="18.89" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="561.56" dy="0.35em">PILE CAP</tspan></text>
+<polyline points="359.36,222 275.36,222" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<polyline points="359.36,622 275.36,622" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<polyline points="281.36,222 281.36,622" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<polyline points="277.36,218 285.36,226" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<polyline points="277.36,618 285.36,626" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-03"/>
+<text x="279.36" y="422" font-size="18.89" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" transform="rotate(-90 279.36 422)" data-role="drawing.annotation" data-entity="bar:P1-03"><tspan x="279.36" dy="0em">1000</tspan></text>
+<polyline points="368.36,622 275.36,622" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="368.36,652 275.36,652" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="281.36,622 281.36,652" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="277.36,618 285.36,626" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="277.36,648 285.36,656" fill="none" stroke="#2b2b2b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<polyline points="281.36,637 281.36,714.4" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.annotation" data-entity="bar:P1-08"/>
+<text x="281.36" y="714.4" font-size="18.89" text-anchor="middle" fill="#2b2b2b" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" paint-order="stroke" data-role="drawing.annotation" data-entity="bar:P1-08"><tspan x="281.36" dy="0em">75</tspan></text>
+<text x="28" y="905.6" font-size="26.99" text-anchor="start" fill="#2b2b2b" data-role="drawing.annotation" data-entity="type:P1"><tspan x="28" dy="0em">DETAIL: PILE HEAD   1:20</tspan></text>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="321.56" y="652" width="480" height="167.2"/>
+<rect x="321.56" y="622" width="480" height="197.2"/>
+<rect x="289.56" y="803.2" width="544" height="32"/>
+<rect x="92" y="52" width="939.13" height="600"/>
+<rect x="92" y="52" width="939.13" height="0"/>
+<rect x="92" y="652" width="229.56" height="0"/>
+<rect x="76" y="28" width="32" height="648"/>
+<rect x="801.56" y="652" width="229.56" height="0"/>
+<rect x="1015.13" y="28" width="32" height="648"/>
+<rect x="353.96" y="652" width="415.2" height="9.6"/>
+<rect x="353.96" y="661.6" width="415.2" height="9.6"/>
+<rect x="353.96" y="671.2" width="415.2" height="9.6"/>
+<rect x="353.96" y="680.8" width="415.2" height="20"/>
+<rect x="353.96" y="700.8" width="415.2" height="20"/>
+<rect x="353.96" y="720.8" width="415.2" height="20"/>
+<rect x="353.96" y="740.8" width="415.2" height="20"/>
+<rect x="353.96" y="760.8" width="415.2" height="20"/>
+<rect x="353.96" y="780.8" width="415.2" height="20"/>
+<rect x="370.36" y="652" width="382.4" height="0"/>
+<rect x="561.56" y="222" width="0" height="597.2"/>
+<rect x="679.24" y="222" width="0" height="597.2"/>
+<rect x="751.96" y="222" width="0" height="597.2"/>
+<rect x="443.89" y="222" width="0" height="597.2"/>
+<rect x="371.16" y="222" width="0" height="597.2"/>
+<rect x="623.43" y="222" width="0" height="597.2"/>
+<rect x="723.53" y="222" width="0" height="597.2"/>
+<rect x="761.76" y="222" width="0" height="597.2"/>
+<rect x="499.7" y="222" width="0" height="597.2"/>
+<rect x="399.6" y="222" width="0" height="597.2"/>
+<rect x="361.36" y="222" width="0" height="597.2"/>
+<rect x="1031.13" y="652" width="355.91" height="0"/>
+<rect x="1361.44" y="634.08" width="25.6" height="17.92"/>
+<rect x="1031.13" y="622" width="355.91" height="0"/>
+<rect x="1361.44" y="604.08" width="25.6" height="17.92"/>
+<rect x="1031.13" y="52" width="355.91" height="0"/>
+<rect x="1361.44" y="34.08" width="25.6" height="17.92"/>
+<rect x="752.76" y="652" width="98.4" height="76"/>
+<rect x="769.16" y="760.8" width="82" height="8.8"/>
+<rect x="761.76" y="811.2" width="89.4" height="0"/>
+<rect x="28" y="52" width="64" height="600"/>
+<rect x="281.36" y="222" width="80" height="400"/>
+<rect x="281.36" y="622" width="89" height="92.4"/>
+</g>
+<text x="28" y="939.6" font-size="12" fill="#2b2b2b">The pile head of a 1200 mm pile under a 1500 mm cap</text>
+<text x="28" y="955.6" font-size="11" fill="#6b6b6b">extents [-1.334, -0.709 .. 2.064, 1.485] m; local origin (0, 0); vertical exaggeration 1; bounds dashed</text>
+</svg>

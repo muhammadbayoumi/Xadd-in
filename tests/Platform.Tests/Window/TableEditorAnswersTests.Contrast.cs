@@ -109,6 +109,8 @@ namespace Platform.Tests.Window
                 editor.CurrentCell = editor.Rows[1].Cells["Pile"];
                 first.Selected = true;
                 Rectangle pile = Place(editor, first);
+                // The edge starts on the line at the grid's left, which Windows counts as the first cell's.
+                pile.X--;
                 int middle = pile.Top + pile.Height / 2;
                 using (Bitmap drawn = Drawn(editor))
                 {
@@ -174,7 +176,7 @@ namespace Platform.Tests.Window
                 DataGridViewCell length = editor.Cell("A-02", "Length");
                 Rectangle at = Place(editor, length);
                 int middle = at.Top + at.Height / 2;
-                int frame = editor.SelectionFrame().ToArgb();
+                int frame = editor.Colours.SelectionRing.ToArgb();
                 int fill;
                 using (Bitmap drawn = Drawn(editor))
                 {
@@ -207,12 +209,13 @@ namespace Platform.Tests.Window
 
         /// <summary>
         /// Where a data cell lies in the grid. A form never shown lays out no displayed cell, so it is found from the sizes,
-        /// as <see cref="A_row_with_an_error_shows_Windows_glyph_in_its_header"/> finds a row header: past the row headers and
+        /// as <see cref="A_row_with_an_error_shows_Windows_glyph_in_its_first_cell"/> finds a row's glyph: past
         /// the visible columns before it on screen, under the header and the rows above it.
         /// </summary>
         private static Rectangle Place(Editor editor, DataGridViewCell cell)
         {
-            int left = editor.RowHeadersWidth;
+            // A grid with no row headers draws the first column's left line itself, where its cells have lines (a contrast theme).
+            int left = editor.CellBorderStyle == DataGridViewCellBorderStyle.Single ? 1 : 0;
             foreach (DataGridViewColumn column in editor.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex))
             {
                 if (column.Index == cell.ColumnIndex) break;

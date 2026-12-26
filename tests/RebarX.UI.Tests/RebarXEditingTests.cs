@@ -17,6 +17,8 @@ using mbi.rebarx.core;
 using mbi.rebarx.ui;
 using mbi.window.core;
 using Xunit;
+// The canvas alone: the drawing namespace has a scene's Label too.
+using DrawingCanvas = mbi.platform.drawing.DrawingCanvas;
 
 namespace RebarX.UI.Tests
 {
@@ -46,8 +48,8 @@ namespace RebarX.UI.Tests
         public void EmptyTable_ShowsItsWords_AndAdd()
         {
             // Every keyed table is in the workbook with no row, but Pile types, which keeps the example's row: with no type,
-            // Cage's body is the Pile types table and not its zone tables (#1299 part b). Pile types' own empty state is
-            // Cage_NoTypes_ShowsPileTypesEmpty's (RebarXEditingTests.Cage.cs). Settings keeps its row.
+            // Cage shows its own empty state and not its zone tables (#1885). Pile types' own empty state is
+            // Cage_NoTypes_ShowsItsOwnEmptyState's (RebarXEditingTests.Cage.cs). Settings keeps its row.
             var store = new Store(Keyed.Where(k => k.Table != PileTables.Types).Select(k => k.Table).ToArray());
             // Cage shows the example's first type, P1, and a zone table that shows one type's zones names the type, as the table
             // may hold other types' zones (#1299 stage 5).
@@ -64,16 +66,15 @@ namespace RebarX.UI.Tests
                     TableView view = rig.Open(page).Single(v => Grid(v).Schema.TableId == table);
                     Assert.True(view.ShowsEmpty, table);
                     Assert.Contains(forP1.TryGetValue(table, out string named) ? named : empty, Descendants(view).OfType<Label>().Select(l => l.Text));
-                    // The Add above the grid, and the empty state's own, both say the table's words.
-                    Button[] buttons = Descendants(view).OfType<Button>().Where(b => b.Text == add).ToArray();
-                    Assert.Equal(2, buttons.Length);
-                    Assert.Single(buttons, b => b.Name == "table.add");
-                    // The «*» row is there, under the empty state.
+                    // One Add, above the grid (#1887), in the table's words.
+                    Button button = Assert.Single(Descendants(view).OfType<Button>(), b => b.Text == add);
+                    Assert.Equal("table.add", button.Name);
+                    // The «*» row is there, over the words.
                     Assert.Equal(1, Grid(view).RowCount);
                     Assert.Equal("*", Grid(view).Rows[0].HeaderCell.Value);
 
-                    // The empty state's Add makes a row: the empty state goes, and nothing is sent yet.
-                    Press(buttons.Single(b => b.Name != "table.add"));
+                    // Add makes a row: the empty state goes, and nothing is sent yet.
+                    Press(button);
                     Assert.False(view.ShowsEmpty, table);
                     Assert.Equal(2, Grid(view).RowCount);
                     Assert.True(Grid(view).EditorRows[0].IsNew);
@@ -164,6 +165,30 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void Typing_a_projection_with_its_unit_warns_and_leaves_the_stored_number_unchanged()
+        {
+            var store = new Store();
+            store.Tables.SetCell(PileTables.Settings, Sheet.HeaderRow + 1, "Bar projection", CellValue.FromNumber(40));
+            With(store, rig =>
+            {
+                TableView settings = rig.Open(RebarXContent.SettingsPage).Single();
+                DataGridViewRow row = Descendants(settings).OfType<DataGridView>().Where(g => g != Grid(settings))
+                    .SelectMany(g => g.Rows.Cast<DataGridViewRow>()).Single(r => (string)r.Cells["Column"].Value == "Bar projection");
+                DataGridView grid = row.DataGridView;
+                grid.CurrentCell = row.Cells["Value"];
+                Assert.True(grid.BeginEdit(true));
+                grid.EditingControl.Text = "40d";
+                grid.NotifyCurrentCellDirty(true);
+                grid.CurrentCell = row.Cells["Unit"];
+                Assert.Same(row.Cells["Unit"], grid.CurrentCell);
+                Assert.Contains("Choose d or mm", row.Cells["Value"].ToolTipText);
+                Assert.Equal("40", row.Cells["Value"].Value);
+                Assert.Equal(CellValue.FromNumber(40), store.Tables.Read(RebarXTables.Settings).Snapshot.Rows[0]["Bar projection"]);
+                Assert.Equal(0, store.Tables.Calls);
+            });
+        }
+
+        [Fact]
         public void FirstWrite_ShowsTheUndoNotice_Once()
         {
             var store = new Store();
@@ -192,7 +217,7 @@ namespace RebarX.UI.Tests
                 Type(grid, 1, RebarXTables.PileCaps.Columns[0].Header, "PC2");
                 PageBanner notice = Assert.Single(caps().Banners);
                 Assert.Equal("rebarx.undo-notice", notice.Id);
-                Assert.Equal("Changes made here are undone with Ctrl+Z in this window; Excel's own undo list is cleared.", notice.Text);
+                Assert.Equal("Changes made here can't be undone yet, and they clear Excel's own undo list.", notice.Text);
                 Assert.Equal(BannerKind.Info, notice.Kind);
                 PageAction gotIt = Assert.Single(notice.Actions);
                 Assert.Equal("Got it", gotIt.Label);
@@ -231,7 +256,7 @@ namespace RebarX.UI.Tests
             {
                 TableEditor grid = Grid(rig.Open(RebarXContent.PilesPage).Single());
                 Control drawing = rig.Content.CreateTabBody(RebarXDrawingTab.TabId);
-                int canvases = rig.Context.Canvases;
+                string drawn = drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version;
                 WindowContent content = rig.Content.Content;
                 string x = RebarXTables.Piles.Columns[2].Header;
                 Assert.Single(store.Watchers);
@@ -246,9 +271,9 @@ namespace RebarX.UI.Tests
 
                 rig.Context.RunPosted();
                 Assert.Equal(CellValue.FromNumber(1234), rig.Content.Reads[RebarXTables.Piles].Snapshot.Rows[0][x]);
-                // The drawing is made again and the window redrawn, with no Recognize: the content is the same.
+                // The drawing shows the new reads and the window is redrawn, with no Recognize: the content is the same.
                 Assert.True(rig.Context.Redraws > redraws);
-                Assert.True(rig.Context.Canvases > canvases);
+                Assert.NotEqual(drawn, drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version);
                 Assert.Same(content, rig.Content.Content);
                 Application.DoEvents();
                 Assert.Equal(CellValue.FromNumber(1234), grid.Rows[0].Cells[x].Value);
@@ -499,13 +524,13 @@ namespace RebarX.UI.Tests
                 Assert.DoesNotContain(rig.Content, ServiceHandlers(rig));
 
                 int redraws = rig.Context.Redraws;
-                int canvases = rig.Context.Canvases;
+                string drawn = drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version;
                 rig.Context.RunPosted();
                 Application.DoEvents();
                 Assert.Equal(reads, store.Counted.ReadsOf(PileTables.Piles));
                 Assert.Same(before, rig.Content.Reads);
                 Assert.Equal(redraws, rig.Context.Redraws);
-                Assert.Equal(canvases, rig.Context.Canvases);
+                Assert.Equal(drawn, drawing.Controls.OfType<DrawingCanvas>().First().Scene.Version);
 
                 // A value typed in the view after the content went reaches nothing.
                 Type(grid, 0, depth, "1650");
@@ -516,18 +541,18 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void ReadOnlyTable_ItsEmptyStateAdd_AddsNothing()
+        public void ReadOnlyTable_ItsAdd_AddsNothing()
         {
-            // #1318's gate, tests SHOULD-4: the empty state's Add asks the view whether a row can be added now.
+            // #1318's gate, tests SHOULD-4: a table's Add asks the view whether a row can be added now.
             var store = new Store(PileTables.Caps);
             With(store, rig =>
             {
                 TableView caps = rig.Open(RebarXContent.PileCapsPage).Single();
-                Button empty = Descendants(caps).OfType<Button>().Single(b => b.Text == "Add pile cap" && b.Name != "table.add");
+                Button add = Descendants(caps).OfType<Button>().Single(b => b.Text == "Add pile cap");
                 Grid(caps).SetReadOnly("The workbook is read-only.");
                 Assert.Equal(0, Grid(caps).RowCount);
 
-                Press(empty);
+                Press(add);
                 Assert.Equal(0, Grid(caps).RowCount);
                 Assert.True(caps.ShowsEmpty);
                 Assert.Equal(0, store.Tables.Calls);
@@ -738,7 +763,25 @@ namespace RebarX.UI.Tests
             public ReadResult Read(TableSchema schema)
             {
                 _reads[schema.TableId] = ReadsOf(schema.TableId) + 1;
-                return Refused.Contains(schema.TableId) ? ReadResult.Fail(WriteOutcome.Busy, "editing") : _store.Read(schema);
+                if (Refused.Contains(schema.TableId)) return ReadResult.Fail(WriteOutcome.Busy, "editing");
+                ReadResult read = _store.Read(schema);
+                return Formulas.Contains(schema.TableId) ? WithFormulas(schema, read.Snapshot) : read;
+            }
+
+            /// <summary>The tables every read of which says the body holds a formula, as Excel's <c>HasFormula</c> does.</summary>
+            public HashSet<string> Formulas { get; } = new HashSet<string>(StringComparer.Ordinal);
+
+            private static ReadResult WithFormulas(TableSchema schema, TableSnapshot table)
+            {
+                int columns = table.Headers.Count, rows = table.Rows.Count;
+                var header = (object[,])Array.CreateInstance(typeof(object), new[] { 1, columns }, new[] { 1, 1 });
+                var body = (object[,])Array.CreateInstance(typeof(object), new[] { rows, columns }, new[] { 1, 1 });
+                for (int c = 0; c < columns; c++)
+                {
+                    header[1, c + 1] = table.Headers[c];
+                    for (int r = 0; r < rows; r++) body[r + 1, c + 1] = ExcelValues.ToValue2(table.Rows[r][table.Headers[c]]);
+                }
+                return ReadResult.Of(TableReading.Read(schema, new RawTable(table.ExcelName, table.HeaderRow, columns, header, rows, body, true), TextHasher.Instance));
             }
 
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes) => _store.Write(schema, writes);
@@ -746,7 +789,10 @@ namespace RebarX.UI.Tests
             public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
                 _store.InsertRows(schema, position, rows);
 
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _store.DeleteRows(schema, rows);
+            /// <summary>What every delete ends in where it is set, as Excel refuses one on a protected sheet whose cells are unlocked.</summary>
+            public WriteResult DeleteFails { get; set; }
+
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => DeleteFails ?? _store.DeleteRows(schema, rows);
         }
 
         private sealed class Shell : IShell
@@ -786,7 +832,7 @@ namespace RebarX.UI.Tests
     /// The window's side of RebarX's content for these tests: its tables are the view's; its dispatcher keeps each post
     /// until the test runs them (<see cref="RunPosted"/>); it counts redraws and canvases, and keeps the tabs asked for.
     /// </summary>
-    internal sealed class EditingContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellDispatcher, IModuleLog, IShellValidation
+    internal sealed class EditingContext : IShellContext, IShellTabs, IShellPages, IShellFindings, IShellLinks, IShellDispatcher, IModuleLog, IShellValidation
     {
         private readonly WindowView _view;
         private readonly List<Action> _posted = new List<Action>();
@@ -797,8 +843,6 @@ namespace RebarX.UI.Tests
         }
 
         public int Redraws { get; private set; }
-
-        public int Canvases { get; private set; }
 
         public List<string> TabsShown { get; } = new List<string>();
 
@@ -816,7 +860,7 @@ namespace RebarX.UI.Tests
         public bool WithoutDispatcher { get; set; }
 
         public IShellDispatcher Dispatcher => WithoutDispatcher ? null : this;
-        public IDialogs Dialogs => null;
+        public IDialogs Dialogs { get; set; }
         /// <summary>A context with no log, as the test host's is (#870 part 3's gate, SHOULD-1).</summary>
         public bool WithoutLog { get; set; }
 
@@ -828,9 +872,10 @@ namespace RebarX.UI.Tests
         public ChoiceRow CreateChoiceRow(string label) =>
             _view != null ? _view.CreateChoiceRow(label) : throw new InvalidOperationException("No window here.");
 
+        public LinkLine CreateLink(string text) => _view.CreateLink(text);
+
         public mbi.platform.drawing.DrawingCanvas CreateCanvas(string caption)
         {
-            Canvases++;
             return new mbi.platform.drawing.DrawingCanvas { AccessibleName = caption };
         }
 

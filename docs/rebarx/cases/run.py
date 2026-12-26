@@ -1,6 +1,6 @@
 """Print the cases: each workbook through RebarX as it is in this checkout, into the case's now/ folder.
 
-usage: python -X utf8 run.py [case ...] [--freeze]        no case prints them all
+usage: python -X utf8 run.py [case ...] [--freeze] [--why TEXT]        no case prints them all
 
 A case is a folder named NN-words holding one .xlsx and expected.json. now/ is written again at each run: every sheet as
 PDF and PNG, and result.md with RebarX's findings, its bar schedule against expected.json, and the clauses of the case
@@ -10,8 +10,8 @@ Exit code 1 when a case does not match its expected.json.
 """
 import argparse
 import datetime
-import importlib.util
 import filecmp
+import importlib.util
 import json
 import os
 import re
@@ -20,7 +20,6 @@ import subprocess
 import sys
 import tempfile
 
-import pymupdf
 from openpyxl import load_workbook
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -100,7 +99,7 @@ def result_md(name, facts, wrong, checks, commit):
         if t["details_left_out"]:
             out.append("- %s: the spiral and ring details are left out. %s" % (t["mark"], t["details_left_out"]))
     out += ["", "## RebarX's findings", ""]
-    out += ["- %s %s: %s. %s" % (f["severity"], f["rule"], f["title"], f["detail"] or "") for f in facts["findings"]] or ["None."]
+    out += ["- %s %s: %s. %s" % (f["severity"], f["rule"], f["title"].rstrip("."), f["detail"] or "") for f in facts["findings"]] or ["None."]
     headers = facts["bbs"]["headers"]
     out += ["", "## Bar bending schedule", "", "Lengths in mm, masses in kg.", "", "| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
     out += ["| " + " | ".join(cell(v) for v in row) + " |" for row in facts["bbs"]["rows"]]
@@ -138,6 +137,8 @@ def keep_rev(name, sheet, pdf, commit, why):
 
 
 def run(exe, name, freeze, commit, why):
+    import pymupdf
+
     folder = os.path.join(HERE, name)
     books = [f for f in os.listdir(folder) if f.endswith(".xlsx") and not f.startswith("~$")]
     if len(books) != 1:

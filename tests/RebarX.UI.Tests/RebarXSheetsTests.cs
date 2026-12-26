@@ -1,0 +1,349 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.editing;
+using mbi.platform.modules;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using Xunit;
+// Here Sheet is the fixture that reads a table, so a sheet of the drawing has its full name.
+using PlatformSheet = mbi.platform.drawing.Sheet;
+
+namespace RebarX.UI.Tests
+{
+    /// <summary>
+    /// What one read of the tables gives RebarX's sheets, as <see cref="RebarXSheets"/> holds it: where Of gives none (#1982),
+    /// what it keeps of the read, the type drawn first, and whether a type has a sections sheet. It holds too the cases of the
+    /// sheets the class makes (#1983): a pile type's sheet 2 and its sections sheet, the reason kept with the last one of each
+    /// where there is none, and the drawn types with a sheet missing. Each reads the example workbook with the tables its input
+    /// puts in place of the example's own. No window is made.
+    /// </summary>
+    public class RebarXSheetsTests
+    {
+        // What the core makes of the example, with the tables given in place of its own, and one table refused, if any.
+        private static RebarXRead Read(TableSchema refused, params TableSnapshot[] instead)
+        {
+            WorkbookSnapshot book = Example.Workbook(instead);
+            return RebarXRead.Of(RebarXTables.All.ToDictionary(schema => schema, schema => schema == refused
+                ? ReadResult.Fail(WriteOutcome.Busy, null) : ReadResult.Of(book.Tables[schema.TableId])), TextHasher.Instance);
+        }
+
+        private static RebarXSheets Of(params TableSnapshot[] instead) => RebarXSheets.Of(Read(null, instead));
+
+        // The same, with the log the sheets' warnings go to.
+        private static RebarXSheets Of(IModuleLog log, params TableSnapshot[] instead) => RebarXSheets.Of(Read(null, instead), log);
+
+        private static TableSnapshot Types(params object[][] rows) => Sheet.Read(RebarXTables.PileTypes, rows);
+
+        private static readonly object[] P1 = Example.Rows()[PileTables.Types][0];
+
+        // The example's tables with a second type, P5, after P1's rows in each: its cage has three spiral zones, so four cuts
+        // and a sections sheet (#1521), where P1 has three cuts and none.
+        private static TableSnapshot[] WithP5(int diameter)
+        {
+            Dictionary<string, object[][]> rows = Example.Rows();
+            return new[]
+            {
+                Types(P1, Sheet.Row("P5", diameter, 75, 18000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, rows[PileTables.Longitudinal].Concat(new[]
+                {
+                    Sheet.Row("P5", 1, 10000, 20, 25), Sheet.Row("P5", 2, 8000, 10, 25),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[]
+                {
+                    Sheet.Row("P5", 1, 3000, 12, 100), Sheet.Row("P5", 2, 12000, 12, 150), Sheet.Row("P5", 3, 3000, 12, 100),
+                }).ToArray()),
+                Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
+            };
+        }
+
+        // A log that keeps each warning's text, so that a test can count them; Info and Error are dropped.
+        private sealed class Log : IModuleLog
+        {
+            public List<string> Warnings { get; } = new List<string>();
+
+            public void Info(string message)
+            {
+            }
+
+            public void Warning(string message) => Warnings.Add(message);
+
+            public void Error(string message, Exception exception)
+            {
+            }
+        }
+
+        // The References table with that many rows, each a drawing the sheet refers to.
+        private static TableSnapshot References(int count)
+            => Sheet.Read(RebarXTables.References, Enumerable.Range(1, count).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray());
+
+        // WithP5's tables at 2700 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
+        // leave it out. P5's sheet 2 fits at 2700 mm, and its sheet 3 does not.
+        private static TableSnapshot[] FourTypes()
+        {
+            TableSnapshot[] tables = WithP5(2700);
+            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", 2700, 75, 18000, 1));
+            return tables;
+        }
+
+        [Fact]
+        public void Of_NoRead_GivesNone()
+        {
+            Assert.Null(RebarXSheets.Of(null));
+        }
+
+        [Fact]
+        public void Of_AReadWithARefusedBlockTable_GivesNone()
+        {
+            // The sheet's blocks print the References table, which Calculate never reads (#1598): the schedule stands, and the
+            // sheets are not made.
+            RebarXRead read = Read(RebarXTables.References);
+
+            Assert.NotNull(read);
+            Assert.False(read.Complete);
+            Assert.Null(RebarXSheets.Of(read));
+        }
+
+        [Fact]
+        public void Of_GivesTheSchedulesDrawings_AndSettingsValues()
+        {
+            // The Settings row as the example types it, then the project's name, who drew, checked and approved, and its one note.
+            object[] settings = Example.SettingsRow()
+                .Concat(new object[] { "Tower A", "Dana Drafter", "Chris Checker", "Alex Approver", "Laps are staggered." }).ToArray();
+            RebarXRead read = Read(null, Example.Settings(settings));
+
+            RebarXSheets sheets = RebarXSheets.Of(read);
+
+            Assert.Same(read, sheets.Read);
+            Assert.Same(read.Schedule, sheets.Schedule);
+            Assert.Equal(read.Snapshot.Fingerprint, sheets.Version);
+            Assert.Equal(new[] { "P1" }, sheets.Drawings.Types.Select(t => t.Mark));
+            Assert.Equal("Tower A", sheets.Name);
+            Assert.Equal("Tower A", sheets.Title.Project);
+            Assert.Equal(new[] { "Dana Drafter", "Chris Checker", "Alex Approver" },
+                         new[] { sheets.Title.DrawnBy, sheets.Title.CheckedBy, sheets.Title.ApprovedBy });
+            Assert.Equal(new[] { "Laps are staggered." }, sheets.Notes);
+            Assert.Empty(sheets.ScaleWarnings);
+        }
+
+        [Fact]
+        public void FirstDrawn_IsTheFirstTypeWithACage()
+        {
+            // P2 is typed first and has no zone in any table (#1886): its outline is drawn, and the type with a cage is first.
+            RebarXSheets sheets = Of(Types(Sheet.Row("P2", 1200, 75, 18000, 4), P1));
+
+            Assert.True(sheets.WaitsForItsCage("P2"));
+            Assert.False(sheets.WaitsForItsCage("P1"));
+            Assert.Equal("P1", sheets.FirstDrawn);
+        }
+
+        [Fact]
+        public void FirstDrawn_WhereNoTypeHasACage_IsTheFirst()
+        {
+            RebarXSheets sheets = Of(Types(Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P3", 1200, 75, 18000, 4)));
+
+            Assert.Equal("P2", sheets.FirstDrawn);
+        }
+
+        [Fact]
+        public void FirstDrawn_PassesATypeLeftOut_AndIsNullWhereNoneIsDrawn()
+        {
+            // P4 has no cage length, so the drawings leave it out: the first type drawn comes first.
+            RebarXSheets withP1 = Of(Types(Sheet.Row("P4", 1200, 75, null, 4), P1));
+            Assert.Equal(new[] { "P4" }, withP1.Drawings.LeftOut.Select(t => t.Mark));
+            Assert.Equal("P1", withP1.FirstDrawn);
+
+            // Alone, nothing is drawn and there is no first type.
+            Assert.Null(Of(Types(Sheet.Row("P4", 1200, 75, null, 4))).FirstDrawn);
+        }
+
+        [Theory]
+        [InlineData("P5", true)]
+        [InlineData("p5", true)]
+        [InlineData("P1", false)]
+        [InlineData("P9", false)]
+        [InlineData(null, false)]
+        public void NeedsSectionsSheet_OfATypeWithMoreThanThreeCuts(string mark, bool expected)
+        {
+            // P5 has four cuts, so a sections sheet; P1 has three, so none. A mark the schedule does not have has none.
+            Assert.Equal(expected, Of(WithP5(1200)).NeedsSectionsSheet(mark));
+        }
+
+        [Fact]
+        public void SheetOf_AReadyType_GivesItsSheetAndNoReason_MadeOnce()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log);
+
+            PlatformSheet sheet = sheets.SheetOf("P1", out string noSheet);
+            Assert.NotNull(sheet);
+            Assert.Null(noSheet);
+
+            // Asked again for the mark, the sheet kept is given and nothing is made or logged.
+            Assert.Same(sheet, sheets.SheetOf("P1", out noSheet));
+            Assert.Null(noSheet);
+            Assert.Empty(log.Warnings);
+
+            // P1 has three cuts, so no sections sheet, and no reason either.
+            Assert.Null(sheets.SectionsSheetOf("P1", out noSheet));
+            Assert.Null(noSheet);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("P9")]
+        public void NoSuchType_GivesNoSheetAndNoReason_EvenAfterARefusal(string mark)
+        {
+            // A refusal is kept for its mark alone: a mark the schedule does not have has no sheet and no reason, not the words
+            // of the mark asked of before it. Nor has it that mark's sheet. Each is asked twice: the second answer is the kept one.
+            RebarXSheets sheets = Of(FourTypes());
+            Assert.Null(sheets.SheetOf("P2", out string noSheet));
+            Assert.NotNull(noSheet);
+            AssertNoneTwice();
+            Assert.NotNull(sheets.SheetOf("P1", out noSheet));
+            AssertNoneTwice();
+            Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
+            Assert.NotNull(noSheet);
+            AssertNoneTwice();
+            sheets = Of(WithP5(1200));
+            Assert.NotNull(sheets.SectionsSheetOf("P5", out noSheet));
+            AssertNoneTwice();
+
+            void AssertNoneTwice()
+            {
+                for (int ask = 0; ask < 2; ask++)
+                {
+                    Assert.Null(sheets.SheetOf(mark, out string why));
+                    Assert.Null(why);
+                    Assert.Null(sheets.SectionsSheetOf(mark, out why));
+                    Assert.Null(why);
+                }
+            }
+        }
+
+        [Fact]
+        public void SheetOf_ATypeWithNoCage_SaysWhatToType()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log, Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4)));
+            const string words = "P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first.";
+
+            Assert.Null(sheets.SheetOf("P2", out string noSheet));
+            Assert.Equal(words, noSheet);
+            Assert.Null(sheets.SheetOf("P2", out noSheet));
+            Assert.Equal(words, noSheet);
+            Assert.Empty(log.Warnings);
+
+            Assert.NotNull(sheets.SheetOf("P1", out noSheet));
+            Assert.Null(noSheet);
+        }
+
+        [Fact]
+        public void SheetOf_WhereTheListsAreTooLong_NamesTheOneToShorten()
+        {
+            RebarXSheets sheets = Of(References(200));
+
+            Assert.Null(sheets.SheetOf("P1", out string noSheet));
+            Assert.Equal("P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten the References table.", noSheet);
+        }
+
+        [Fact]
+        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheTypeAlone_Once()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 2500, 75, 18000, 24)));
+
+            Assert.Null(sheets.SheetOf("P1", out string noSheet));
+            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
+            Assert.Null(sheets.SheetOf("P1", out noSheet));
+            Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
+
+            // The refusal is logged once, in all, and names the type alone.
+            string warning = Assert.Single(log.Warnings);
+            Assert.StartsWith("RebarX has no sheet 2 of pile type P1 (", warning);
+        }
+
+        [Fact]
+        public void SectionsSheetOf_ATypeWithMoreThanThreeCuts_GivesItsSheet3()
+        {
+            RebarXSheets sheets = Of(WithP5(1200));
+
+            PlatformSheet sheet2 = sheets.SheetOf("P5", out string noSheet);
+            Assert.NotNull(sheet2);
+            PlatformSheet sheet3 = sheets.SectionsSheetOf("P5", out noSheet);
+            Assert.NotNull(sheet3);
+            Assert.NotSame(sheet2, sheet3);
+            Assert.Null(noSheet);
+
+            Assert.Same(sheet3, sheets.SectionsSheetOf("P5", out noSheet));
+            Assert.Null(noSheet);
+        }
+
+        [Fact]
+        public void SectionsSheetOf_ATypeThatDoesNotFit_SaysSoOfSheet3Alone()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log, WithP5(2700));
+
+            Assert.NotNull(sheets.SheetOf("P5", out string noSheet));
+            Assert.Null(noSheet);
+            Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
+            Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
+            Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
+            Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
+
+            string warning = Assert.Single(log.Warnings);
+            Assert.StartsWith("RebarX has no sheet 3 of pile type P5 (", warning);
+        }
+
+        [Fact]
+        public void NoSheets_NamesEachDrawnTypeWithASheetMissing_AndNoTypeLeftOut()
+        {
+            var log = new Log();
+            RebarXSheets sheets = Of(log, FourTypes());
+
+            // The sheet 2 of P1 is made and kept; P5's sheet 3 is refused once.
+            PlatformSheet kept = sheets.SheetOf("P1", out string noSheet);
+            Assert.NotNull(kept);
+            Assert.Null(noSheet);
+            Assert.Null(sheets.SectionsSheetOf("P5", out noSheet));
+            string warning = Assert.Single(log.Warnings);
+
+            IReadOnlyDictionary<string, string> none = sheets.NoSheets();
+
+            Assert.Equal(new[] { "P4" }, sheets.Drawings.LeftOut.Select(t => t.Mark));
+            Assert.Equal(new[] { "P2", "P5" }, none.Keys.OrderBy(key => key, StringComparer.Ordinal));
+            Assert.Equal("P2 has no Sheet 2: its cage isn't entered yet. Type its zones in Cage first.", none["P2"]);
+            Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", none["P5"]);
+
+            // Made once: asked again, the same words. The sheet kept for P1 is not replaced, and P5's sheet 3 was made anew
+            // the once, so its warning is in the log twice and nothing else is.
+            Assert.Same(none, sheets.NoSheets());
+            Assert.Same(kept, sheets.SheetOf("P1", out noSheet));
+            Assert.Null(noSheet);
+            Assert.Equal(new[] { warning, warning }, log.Warnings);
+        }
+
+        [Fact]
+        public void SheetOf_WithASmallerHeadDetail_KeepsTheScaleWarning()
+        {
+            // The tables of ExportTests' export with a smaller head detail: P1 is 2000 mm across with a 9000 mm cage.
+            var log = new Log();
+            RebarXSheets sheets = Of(log,
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 2000, 75, 9000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 2500, 24, 32), Sheet.Row("P1", 2, 500, 24, 25),
+                    Sheet.Row("P1", 3, 500, 20, 25), Sheet.Row("P1", 4, 2500, 16, 25), Sheet.Row("P1", 5, 3000, 12, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.6)));
+
+            Assert.NotNull(sheets.SheetOf("P1", out string noSheet));
+            Assert.Null(noSheet);
+
+            KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
+            Assert.Equal("P1", warning.Key);
+            Assert.Contains("head detail at 1:25", warning.Value);
+            Assert.Equal(new[] { "Pile types, P1, Diameter. " + warning.Value }, log.Warnings);
+        }
+    }
+}

@@ -1,0 +1,67 @@
+diff --git a/tools/gallery/Capture.cs b/tools/gallery/Capture.cs
+index 5f2eedfa..c19d6d8a 100644
+--- a/tools/gallery/Capture.cs
++++ b/tools/gallery/Capture.cs
+@@ -33,6 +33,13 @@ namespace mbi.gallery
+         /// <summary>Captures every scenario into <paramref name="folder"/>; 0 when every one was captured settled.</summary>
+         public static int Run(IReadOnlyList<Scenario> scenarios, string folder)
+         {
++            // MOCK ONLY (#1438's mock-up, never merges): MBI_GALLERY_ONLY keeps the states whose id holds one of its parts.
++            string only = Environment.GetEnvironmentVariable("MBI_GALLERY_ONLY");
++            if (!string.IsNullOrWhiteSpace(only))
++            {
++                string[] parts = only.Split(',');
++                scenarios = scenarios.Where(s => parts.Any(p => s.Id.IndexOf(p.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
++            }
+             List<string> clashes = scenarios.SelectMany(s => s.Sizes.Select(size => FileName(s, size)))
+                 .GroupBy(f => f, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+             if (clashes.Count > 0)
+diff --git a/tools/gallery/RebarXScenarios.cs b/tools/gallery/RebarXScenarios.cs
+index 67909508..d8cfc1a5 100644
+--- a/tools/gallery/RebarXScenarios.cs
++++ b/tools/gallery/RebarXScenarios.cs
+@@ -89,6 +89,8 @@ namespace mbi.gallery
+                 yield return Make(pack.Item1 + "-data-settings-box-readonly", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes, after: ReadOnlyBox);
+                 yield return Make(pack.Item1 + "-data-settings-box-focused", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes, after: FocusBox);
+                 yield return Make(pack.Item1 + "-settings-sizes", () => Open(theme, Samples(all: true)), RebarXContent.SettingsPage, SettingsSizes);
++                yield return Make(pack.Item1 + "-mock1721-selected", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes, after: f => PickChoice(f, false));
++                yield return Make(pack.Item1 + "-mock1721-open", () => OpenTakingData(theme, newWorkbook: false), RebarXContent.SettingsPage, BoxSizes, after: f => PickChoice(f, true));
+                 yield return Make(pack.Item1 + "-settings-missing", () => Open(theme, Samples(all: true, settings: false)), RebarXContent.SettingsPage);
+                 // #1022's review: the states with no picture yet. Every option blank, each in italics as the choice RebarX
+                 // takes; a choice no option lists and a blank stock length, each coloured and listed above the sections;
+@@ -467,7 +469,7 @@ namespace mbi.gallery
+         }
+ 
+         private static Scenario Make(string state, Func<Form> open, string page, ScenarioSize[] sizes = null, Action<Form> after = null) =>
+-            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, Markers, page == null ? (Action<Form>)null : form =>
++            new Scenario(Surface, state, sizes ?? Sizes, ShowMode.Modeless, open, form => form.Visible, state.Contains("mock1721") ? (f => new Marker[0]) : (Func<Form, IEnumerable<Marker>>)Markers, page == null ? (Action<Form>)null : form =>
+             {
+                 Pick(form, page);
+                 after?.Invoke(form);
+@@ -541,6 +543,26 @@ namespace mbi.gallery
+                 throw new InvalidOperationException("The box beside the code is not current and selected.");
+         }
+ 
++        private static void PickChoice(Form form, bool open)
++        {
++            Application.DoEvents();
++            string header = RebarXTables.HeaderOf(PileTables.Settings, PileTables.BarShapeReference);
++            DataGridViewCell cell = Descendants(form).OfType<DataGridView>().Where(g => g.Columns.Contains("Column")).SelectMany(g => g.Rows.Cast<DataGridViewRow>())
++                .Where(r => (r.Cells["Column"].Value as string) == header).Select(r => r.Cells["Value"]).Single();
++            DataGridView grid = cell.DataGridView;
++            grid.Focus();
++            grid.CurrentCell = cell;
++            Application.DoEvents();
++            if (!open) return;
++            form.Move += (s, e) => form.BeginInvoke((Action)(() =>
++            {
++                grid.Focus();
++                grid.CurrentCell = cell;
++                if (!grid.IsCurrentCellInEditMode && !grid.BeginEdit(true)) throw new InvalidOperationException("no edit");
++                ((ComboBox)grid.EditingControl).DroppedDown = true;
++            }));
++        }
++
+         // The workbook read-only (#1556's design review, 5): Settings' table takes no press, and the box shows it. The table is
+         // bound again to what it holds, as a read that finds the workbook read-only binds it (TableEdits.Refused). The editor
+         // and the table held are the platform's own, reached by name: a rename fails the capture, not the picture.

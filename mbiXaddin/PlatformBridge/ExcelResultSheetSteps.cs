@@ -15,8 +15,8 @@ namespace mbiXaddin.PlatformBridge
     /// Carries out steps 1 to 6 of a <see cref="ResultSheetPlan"/> (its summary) on Excel's thread, inside the caller's
     /// <c>WorksheetRenderer.BeginFastWrite</c> scope. It rewrites in place by whole rows: it never deletes the sheet, never
     /// clears it whole (<c>ClearSheet</c> deletes every table, facts-excel 6.3), never selects, activates only to put back the
-    /// sheet a new sheet took (<see cref="Open"/>), and touches no
-    /// cell outside the plan's tables, rows and ranges.
+    /// sheet a new sheet took (<see cref="Open"/>). A sheet may also allow clearing the whole of an array
+    /// that one of its row changes would split.
     /// </summary>
     internal static class ExcelResultSheetSteps
     {
@@ -68,7 +68,7 @@ namespace mbiXaddin.PlatformBridge
         }
 
         /// <summary>
-        /// Steps 1 to 6 of a rewrite in place, in the plan's order: renames, deletes, every kept table's total row off,
+        /// Steps 1 to 6 of a rewrite in place, in the plan's order, once every kept table shows all its rows: renames, deletes, the total rows off that do not stay,
         /// shrinking resizes, row changes, growing resizes, clears. Nothing for a sheet the plan creates. The stamp is left as
         /// it is: the writer writes the new one last (the owner's answer on #303, «اترك الختم للنهاية»). Runs on Excel's
         /// thread, inside the caller's fast-write scope.
@@ -79,6 +79,10 @@ namespace mbiXaddin.PlatformBridge
             if (resultSheet == null) throw new ArgumentNullException(nameof(resultSheet));
             CheckPlan(plan);
             if (plan.CreatesSheet) return;
+
+            // Excel writes a block over filtered rows into the wrong ones, and deletes only the rows that show (#1767).
+            foreach (KeptTable kept in plan.KeptTables)
+                WithTable(sheet, kept.FoundName, ShowAllRows);
 
             // Step 1: renames, so every later step finds a kept table under the module's name.
             foreach (KeptTable kept in plan.KeptTables.Where(k => !string.Equals(k.FoundName, k.Name, StringComparison.Ordinal)))
@@ -104,38 +108,155 @@ namespace mbiXaddin.PlatformBridge
                 WorksheetRenderer.WithRange(sheet, firstRow, firstColumn, firstRow + rows - 1, firstColumn + columns - 1, r => r.Clear());
             }
 
-            // The plan's rows count a total row, but ExistingTable carries no total-row flag (#374 item 16): every kept
-            // table is resized without one, and the writer turns it on again where the module's table has one.
-            foreach (KeptTable kept in plan.KeptTables)
-                WithTable(sheet, kept.Name, table => { if (table.ShowTotals) table.ShowTotals = false; });
+            // A table is resized without a total row; one that keeps it is never resized: the plan's row changes run inside it.
+            foreach (KeptTable kept in plan.KeptTables.Where(k => !k.KeepsTotalRow))
+                WithTable(sheet, kept.Name, table => TotalRowOff(sheet, table));
+
+            // Excel refuses a whole-row insert through a table body alongside another table's header (#1855).
+            // Release the extra rows before the insert. Step 5 gives the table its final size.
+            foreach (KeptTable kept in plan.KeptTables.Where(k => k.RestoreEmptyBody))
+                WithTable(sheet, kept.Name, RestoreEmptyBody);
 
             // Step 3: the tables that shrink, at their old header row, before the rows under them go.
             foreach (KeptTable kept in plan.KeptTables.Where(k => k.ResizeBeforeRowChanges))
                 Resize(sheet, resultSheet, kept, kept.OldHeaderRow);
 
             // Step 4: whole rows, in the plan's order, each counted in the rows as they are when it runs.
+            int lastColumn = resultSheet.ClearBlockingArrays && plan.RowChanges.Count != 0 ? LastUsedColumn(sheet) : 0;
             foreach (RowChange change in plan.RowChanges)
             {
-                WorksheetRenderer.WithRange(sheet, change.Row, 1, change.Row + change.Count - 1, 1, r =>
-                {
-                    Excel.Range entire = null;
-                    try
-                    {
-                        entire = r.EntireRow;
-                        if (change.Kind == RowChangeKind.Insert) entire.Insert(Excel.XlInsertShiftDirection.xlShiftDown, Type.Missing);
-                        else entire.Delete(Excel.XlDeleteShiftDirection.xlShiftUp);
-                    }
-                    finally { ComInterop.Release(entire); }
-                });
+                if (resultSheet.ClearBlockingArrays) ClearBlockingArrays(sheet, change, lastColumn);
+                if (change.Kind == RowChangeKind.Insert) InsertRows(sheet, change.Row, change.Count);
+                else WithRows(sheet, change.Row, change.Count, rows => rows.Delete(Excel.XlDeleteShiftDirection.xlShiftUp));
             }
 
             // Step 5: the tables that grow or keep their height, at their new header row.
-            foreach (KeptTable kept in plan.KeptTables.Where(k => !k.ResizeBeforeRowChanges))
+            foreach (KeptTable kept in plan.KeptTables.Where(k => !k.ResizeBeforeRowChanges && !k.KeepsTotalRow))
                 Resize(sheet, resultSheet, kept, kept.NewHeaderRow);
 
             // Step 6: the cells the old results held that the new ones do not cover: values and formats (#303 lane call 7).
             foreach (SheetRange clear in plan.ClearRanges)
                 WorksheetRenderer.WithRange(sheet, clear.FirstRow, clear.FirstColumn, clear.LastRow, clear.LastColumn, r => r.Clear());
+        }
+
+        private static int LastUsedColumn(Excel.Worksheet sheet)
+        {
+            Excel.Range used = null, columns = null;
+            try
+            {
+                used = sheet.UsedRange;
+                columns = used.Columns;
+                return used.Column + columns.Count - 1;
+            }
+            finally { ComInterop.Release(columns, used); }
+        }
+
+        // #1867: Excel refuses a partial array edit. In the usual case this takes one HasArray read
+        // per cut, independent of the number of rows moving. Mixed ranges return DBNull in Excel 16.
+        private static void ClearBlockingArrays(Excel.Worksheet sheet, RowChange change, int lastColumn)
+        {
+            bool HasArray(int row, int first, int last)
+            {
+                bool found = false;
+                WorksheetRenderer.WithRange(sheet, row, first, row, last, range => found = !Equals(range.HasArray, false));
+                return found;
+            }
+
+            SheetRange ArrayAt(int row, int column)
+            {
+                SheetRange bounds = null;
+                WorksheetRenderer.WithCell(sheet, row, column, cell =>
+                {
+                    Excel.Range current = null;
+                    try
+                    {
+                        current = cell.CurrentArray;
+                        ExcelResultSheetReader.Size(current, out int rows, out int columns);
+                        int top = current.Row, left = current.Column;
+                        bounds = new SheetRange(top, top + rows - 1, left, left + columns - 1);
+                    }
+                    finally { ComInterop.Release(current); }
+                });
+                return bounds;
+            }
+
+            foreach (SheetRange array in change.SplitArrays(lastColumn, HasArray, ArrayAt))
+                WorksheetRenderer.WithRange(sheet, array.FirstRow, array.FirstColumn, array.LastRow, array.LastColumn, r => r.ClearContents());
+        }
+
+        private static void RestoreEmptyBody(Excel.ListObject table)
+        {
+            Excel.Range header = null, original = null;
+            try
+            {
+                header = table.HeaderRowRange;
+                original = header.Resize[2, Type.Missing];
+                table.Resize(original);
+            }
+            finally { ComInterop.Release(original, header); }
+        }
+
+        // Clears the choices of the table's filter, if any hides rows; its buttons stay.
+        private static void ShowAllRows(Excel.ListObject table)
+        {
+            Excel.AutoFilter filter = null;
+            try
+            {
+                filter = table.AutoFilter;
+                if (filter != null && filter.FilterMode) filter.ShowAllData();
+            }
+            finally { ComInterop.Release(filter); }
+        }
+
+        // Inserts the rows in parts, each no longer than the rows already inserted and the one at the place: Excel refuses to
+        // insert over rows that reach into the next table.
+        private static void InsertRows(Excel.Worksheet sheet, int row, int count)
+        {
+            for (int inserted = 0; inserted < count;)
+            {
+                int part = Math.Min(inserted + 1, count - inserted);
+                WithRows(sheet, row, part, rows => rows.Insert(Excel.XlInsertShiftDirection.xlShiftDown, Type.Missing));
+                inserted += part;
+            }
+        }
+
+        private static void WithRows(Excel.Worksheet sheet, int row, int count, Action<Excel.Range> body) =>
+            WorksheetRenderer.WithRange(sheet, row, 1, row + count - 1, 1, r =>
+            {
+                Excel.Range entire = null;
+                try
+                {
+                    entire = r.EntireRow;
+                    body(entire);
+                }
+                finally { ComInterop.Release(entire); }
+            });
+
+        // Turns the table's total row off. Excel leaves it on, with no error, while a formula elsewhere refers to one of its
+        // cells: they are then cut to the end of their row, taking the reference along, and deleted, so that the formula reads
+        // #REF! as for any deleted cell, never another cell's number.
+        private static void TotalRowOff(Excel.Worksheet sheet, Excel.ListObject table)
+        {
+            if (!table.ShowTotals) return;
+            table.ShowTotals = false;
+            if (!table.ShowTotals) return;
+
+            Excel.Range totals = null;
+            int row, columns;
+            try
+            {
+                totals = table.TotalsRowRange;
+                row = totals.Row;
+                ExcelResultSheetReader.Size(totals, out _, out columns);
+            }
+            finally { ComInterop.Release(totals); }
+            // In one piece, so that a reference to several of them goes along too.
+            WorksheetRenderer.WithRange(sheet, row, 1, row, columns, cells =>
+                WorksheetRenderer.WithRange(sheet, row, RawTable.SheetColumns - columns + 1, row, RawTable.SheetColumns, aside => cells.Cut(aside)));
+            table.ShowTotals = false;
+            WorksheetRenderer.WithRange(sheet, row, RawTable.SheetColumns - columns + 1, row, RawTable.SheetColumns,
+                                        aside => aside.Delete(Excel.XlDeleteShiftDirection.xlShiftUp));
+            if (table.ShowTotals) throw new InvalidOperationException("Excel keeps the total row of the table '" + table.Name + "'.");
         }
 
         // A kept table resized to its new height without its total row, its header on headerRow and its first column 1 (the

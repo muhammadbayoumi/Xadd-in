@@ -31,6 +31,10 @@ namespace mbi.platform.window
         private readonly string _tableId;
         // What a page gives a row the window adds (Attach): its values and its place; null for none.
         private readonly Func<NewRowRead, NewRowFill> _fill;
+        // What a page sets on the rows left as rows are deleted (Attach); null for nothing.
+        private readonly Func<RowsDeleted, IReadOnlyList<RowSet>> _afterDelete;
+        // A page's own words for a refusal (Attach); null for the service's.
+        private readonly Func<EditTicket, TableSnapshot, string> _refusalWords;
 
         // The batches Excel has not taken yet, with what each changed in the grid.
         private readonly Dictionary<EditBatch, Gesture> _waiting = new Dictionary<EditBatch, Gesture>();
@@ -49,8 +53,11 @@ namespace mbi.platform.window
         private bool _setReadOnly;
         private bool _detached;
 
-        private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill)
+        private TableEdits(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill,
+                           Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete, Func<EditTicket, TableSnapshot, string> refusalWords)
         {
+            _afterDelete = afterDelete;
+            _refusalWords = refusalWords;
             _view = view;
             _editor = view.Editor;
             _edits = edits;
@@ -64,6 +71,7 @@ namespace mbi.platform.window
             // A view disposed detaches, so the service never holds a disposed grid through its events.
             _view.Disposed += OnViewDisposed;
             FollowReadOnly();
+            _view.Record?.RefreshUnitAccess();
         }
 
         /// <summary>
@@ -89,16 +97,26 @@ namespace mbi.platform.window
         /// second row of a paste, and a row added while an earlier insert waits, see the ones before them.
         /// <c>null</c>, or a <c>null</c> it gives, adds nothing: the row goes to the end with its typed values.
         /// </param>
+        /// <param name="afterDelete">
+        /// Gives the cells the page sets on the rows left as the user deletes rows (<see cref="RowsDeleted"/>), such as a zone's
+        /// number: sent with the delete as one step, so one undo brings both back (#1769). <c>null</c> sets nothing.
+        /// </param>
+        /// <param name="refusalWords">
+        /// Gives the words a refused edit shows, from its ticket and the table as the service last read it, so a page can say
+        /// it in its own terms (#1897). <c>null</c>, or a <c>null</c> it gives, shows the service's words.
+        /// </param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         /// <exception cref="ArgumentException">The view shows another table.</exception>
-        public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null)
+        public static IDisposable Attach(TableView view, EditService edits, string tableId, Func<NewRowRead, NewRowFill> fill = null,
+                                         Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete = null,
+                                         Func<EditTicket, TableSnapshot, string> refusalWords = null)
         {
             if (view == null) throw new ArgumentNullException(nameof(view));
             if (edits == null) throw new ArgumentNullException(nameof(edits));
             if (tableId == null) throw new ArgumentNullException(nameof(tableId));
             if (!string.Equals(view.Editor.Schema.TableId, tableId, StringComparison.Ordinal))
                 throw new ArgumentException("The view shows '" + view.Editor.Schema.TableId + "', not '" + tableId + "'.", nameof(tableId));
-            return new TableEdits(view, edits, tableId, fill);
+            return new TableEdits(view, edits, tableId, fill, afterDelete, refusalWords);
         }
 
         /// <summary>Detaches: the table sends nothing more, and a rebind already posted binds nothing.</summary>
@@ -114,6 +132,7 @@ namespace mbi.platform.window
             _view.HandleCreated -= OnHandleCreated;
             _view.HandleCreated -= OnHandleCreatedLater;
             _view.Disposed -= OnViewDisposed;
+            if (!_view.IsDisposed) _view.Record?.RefreshUnitAccess();
             _later.Clear();
         }
 
@@ -161,7 +180,31 @@ namespace mbi.platform.window
                 batch.DeleteRow(_tableId, RefOf(row));
                 gesture.Deletes.Add(row);
             }
+            SetAfterDelete(batch, gesture);
             Send(batch, gesture);
+        }
+
+        /// <summary>
+        /// Adds what the page sets on the rows left once this batch's rows are gone. The cells are no part of the gesture: the read
+        /// after the write shows them, and a refusal shows on the deleted row. While another batch of the table waits for Excel
+        /// the delete goes alone: the service checks a batch's keys against the sheet without the waiting ones, so a number that
+        /// batch frees would refuse the delete.
+        /// </summary>
+        private void SetAfterDelete(EditBatch batch, Gesture gesture)
+        {
+            TableSnapshot table;
+            if (_afterDelete == null || gesture.Deletes.Count == 0 || !_edits.Current.Tables.TryGetValue(_tableId, out table)) return;
+            if (_edits.Pending.Any(waiting => waiting.Batch.Sets.Any(s => s.TableId == _tableId) || waiting.Batch.Inserts.Any(i => i.TableId == _tableId)
+                                              || waiting.Batch.Deletes.Any(d => d.TableId == _tableId))) return;
+            var deleted = new HashSet<int>(gesture.Deletes.Select(row => RefOf(row).SheetRow));
+            IReadOnlyList<RowSet> sets = _afterDelete(new RowsDeleted(table, table.Rows.Where(r => deleted.Contains(r.SheetRow)).ToList(),
+                                                                      table.Rows.Where(r => !deleted.Contains(r.SheetRow)).ToList()));
+            if (sets == null) return;
+            batch.DeletesFirst = true;
+            foreach (RowSet set in sets)
+            {
+                if (set.Row[set.Header] != set.Value) batch.Set(_tableId, new RowRef(set.Row.Key, set.Row.SheetRow), set.Header, set.Value);
+            }
         }
 
         /// <summary>One cell's edit into the batch: a <c>Set</c> on a row Excel holds, else the added row's <c>InsertRow</c>.</summary>
@@ -483,6 +526,7 @@ namespace mbi.platform.window
                     batch.DeleteRow(_tableId, RefOf(row));
                     sent.Deletes.Add(row);
                 }
+                SetAfterDelete(batch, sent);
                 Send(batch, sent);
             }
         }
@@ -505,9 +549,12 @@ namespace mbi.platform.window
             if (ticket.PartlyWritten) _editor.ShowPartlyWritten();
         }
 
-        /// <summary>The service's words for a refusal: its detail, else its first problem's.</summary>
-        private static string WordsOf(EditTicket ticket)
+        /// <summary>The words for a refusal: the page's, else the service's detail, else its first problem's.</summary>
+        private string WordsOf(EditTicket ticket)
         {
+            TableSnapshot table;
+            string own = _refusalWords != null && _edits.Current.Tables.TryGetValue(_tableId, out table) ? _refusalWords(ticket, table) : null;
+            if (!string.IsNullOrWhiteSpace(own)) return own;
             if (!string.IsNullOrWhiteSpace(ticket.Detail)) return ticket.Detail;
             TableProblem problem = ticket.Problems.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.Message));
             return problem != null ? problem.Message : TableEditorWords.Pending;
@@ -637,84 +684,5 @@ namespace mbi.platform.window
             public readonly List<TableEditorRow> Inserts = new List<TableEditorRow>();
             public readonly List<TableEditorRow> Deletes = new List<TableEditorRow>();
         }
-    }
-
-    /// <summary>
-    /// What a page's fill is asked with (<see cref="TableEdits.Attach"/>): the table as the service last read it, and the rows
-    /// the window sent as <c>InsertRow</c> that the read does not hold yet.
-    /// </summary>
-    public sealed class NewRowRead
-    {
-        /// <summary>Creates what one fill is asked with.</summary>
-        internal NewRowRead(TableSnapshot table, IReadOnlyList<NewRowPlaced> placed)
-        {
-            Table = table;
-            Placed = placed;
-        }
-
-        /// <summary>The table as the service last read it, or <c>null</c> when it holds none.</summary>
-        public TableSnapshot Table { get; }
-
-        /// <summary>
-        /// The rows this table sent as <c>InsertRow</c> that <see cref="Table"/> does not hold yet, in the order sent: those
-        /// still waiting for Excel, and those sent before this row in the same gesture, a paste's. None where the read holds
-        /// them all. Each keeps the place it was sent to; a new row's place is counted in the read's rows, where a placed row
-        /// at or above it goes first (<see cref="NewRowFill.Position"/>).
-        /// </summary>
-        public IReadOnlyList<NewRowPlaced> Placed { get; }
-    }
-
-    /// <summary>A row the window sent as <c>InsertRow</c> that the read does not hold yet (<see cref="NewRowRead.Placed"/>).</summary>
-    public sealed class NewRowPlaced
-    {
-        /// <summary>Creates one placed row.</summary>
-        internal NewRowPlaced(IReadOnlyDictionary<string, CellValue> values, int position)
-        {
-            Values = values;
-            Position = position;
-        }
-
-        /// <summary>Every value the row was sent with, the page's filled ones included, by the schema's headers.</summary>
-        public IReadOnlyDictionary<string, CellValue> Values { get; }
-
-        /// <summary>
-        /// The body position the row was sent to, as <see cref="NewRowFill.Position"/> counts it: in the rows of the read the
-        /// row was sent against.
-        /// </summary>
-        public int Position { get; }
-    }
-
-    /// <summary>
-    /// What a page gives a row the window adds (<see cref="TableEdits.Attach"/>): the values of the columns it fills itself,
-    /// sent with the row's insert, and the row's place in the table. The row sends nothing until the user types a value.
-    /// </summary>
-    public sealed class NewRowFill
-    {
-        /// <summary>Creates the fill of one row.</summary>
-        /// <param name="values">
-        /// The values by header, matched trimmed and ignoring case. Each is sent as it is given, over a value typed under the
-        /// same header.
-        /// </param>
-        /// <param name="position">
-        /// The body position the row goes to, counted from 0 in the rows of the read (<see cref="NewRowRead.Table"/>), as a
-        /// batch's places are (<see cref="RowInsert.Position"/>); the read's row count appends. A row the window sent earlier,
-        /// to this place or above it, that Excel did not write yet is written first and goes above this row; rows of one
-        /// gesture sent to one place go in the order sent. Below 0 or past the table's end, the row goes to its end.
-        /// </param>
-        /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
-        public NewRowFill(IReadOnlyDictionary<string, CellValue> values, int position)
-        {
-            Values = values ?? throw new ArgumentNullException(nameof(values));
-            Position = position;
-        }
-
-        /// <summary>The values by header, as the page gives them.</summary>
-        public IReadOnlyDictionary<string, CellValue> Values { get; }
-
-        /// <summary>
-        /// The body position the row goes to, counted from 0 in the rows of the read (<see cref="NewRowRead.Table"/>); below 0
-        /// or past the table's end, the row goes to its end.
-        /// </summary>
-        public int Position { get; }
     }
 }

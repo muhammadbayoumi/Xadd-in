@@ -69,19 +69,15 @@ namespace mbi.rebarx.ui
         internal const string Glyph = "rebarx";
         internal const string ElementId = "pile";
         internal const string NoElementPage = "no-element";
-        internal const string PileTypesPage = "pile-types";
-        internal const string CagePage = "cage";
-        internal const string PilesPage = "piles";
-        internal const string PileCapsPage = "pile-caps";
-        internal const string SchedulePage = "schedule";
-        internal const string SettingsPage = "settings";
-
-        // The two headings of the concept's list, under which an element's pages sit in the tree (v26,
-        // docs/rebarx/pages/2026-12-16-piles-module-concept-v26/review-v26.html lines 187-188 and 594-597; README
-        // "v22"): RebarX's input pages under Input, and its output pages under Output: the Bar schedule page, part 2d
-        // (#1097). Settings is last, under neither, after a line.
-        internal const string InputSection = "Input";
-        internal const string OutputSection = "Output";
+        // The page tree is RebarXPages' (#2066). These names stand for it until this class goes (#1956 task 12).
+        internal const string PileTypesPage = RebarXPages.PileTypesPage;
+        internal const string CagePage = RebarXPages.CagePage;
+        internal const string PilesPage = RebarXPages.PilesPage;
+        internal const string PileCapsPage = RebarXPages.PileCapsPage;
+        internal const string SchedulePage = RebarXPages.SchedulePage;
+        internal const string SettingsPage = RebarXPages.SettingsPage;
+        internal const string InputSection = RebarXPages.InputSection;
+        internal const string OutputSection = RebarXPages.OutputSection;
 
         // Recognize reads the ten tables again (#992): the first open's action, "Recognize this workbook", whose id is the
         // window core's tests' (RebarXFirstVersionTests), and each page's action in ⋯ More, "Recognize again" (concept v26,
@@ -115,24 +111,6 @@ namespace mbi.rebarx.ui
 
         internal const string NoElementPageTitle = "Start";
 
-        // Each page's tables, in the order the page shows them, with the heading each has when a page holds more than one.
-        private static readonly IReadOnlyDictionary<string, IReadOnlyList<(TableSchema Schema, string Caption)>> PageTables =
-            new Dictionary<string, IReadOnlyList<(TableSchema, string)>>(StringComparer.Ordinal)
-            {
-                [PileTypesPage] = new[] { (RebarXTables.PileTypes, (string)null) },
-                [CagePage] = new[]
-                {
-                    (RebarXTables.LongitudinalZones, "Longitudinal"),
-                    (RebarXTables.SpiralZones, "Spiral"),
-                    (RebarXTables.RingZones, "Rings"),
-                },
-                [PilesPage] = new[] { (RebarXTables.Piles, (string)null) },
-                [PileCapsPage] = new[] { (RebarXTables.PileCaps, (string)null) },
-                // Calculate's output, read back (#1097).
-                [SchedulePage] = new[] { (BbsTable.Schema, (string)null) },
-                [SettingsPage] = new[] { (RebarXTables.Settings, (string)null) },
-            };
-
         private readonly IShellContext _context;
         private readonly ITableReader _reader;
         // Calculate: writes the BBS sheet of the tables read, through the host's result sheets.
@@ -165,6 +143,8 @@ namespace mbi.rebarx.ui
         // (ValidateAsync), run after each change once the host's debounce ends. Null where there is no service, or the context
         // gives no scheduler (tests, the gallery), and then nothing is checked.
         private readonly Validator _validator;
+        // The same findings on the window's thread, which every view reads (#1956 task 1); null where there is no validator.
+        private readonly WindowFindings _findings;
         // The Issues tab and its status item (#1438), where the tables are checked; null where they are not.
         private readonly RebarXIssuesTab _issues;
         // Each table view's connection to the service, disposed with its view or with the content.
@@ -179,6 +159,9 @@ namespace mbi.rebarx.ui
         // 6); and whether the window's × closed it while Pile types was not read: it stays closed until Pile types is read.
         private bool _typesWarned;
         private bool _typesWarningClosed;
+        // The type Pile types' banner leads on to the cage of, null while it shows none; and whether the window's x closed it.
+        private string _leadsToCage;
+        private bool _leadClosed;
         // What the service's store last gave for each table, kept by KeptReads: a table it could not read keeps its outcome
         // here, as Current does not hold it. Null where there is no service.
         private readonly KeptReads _kept;
@@ -192,7 +175,7 @@ namespace mbi.rebarx.ui
         private string _lastCageType;
         // The zone views now shown, each with its table and its empty state's Add: their rows are the chosen type's, and follow a
         // change of it, and so do the words they say while they show none.
-        private readonly List<(TableView View, TableSchema Zones, PageAction Add)> _zoneViews = new List<(TableView, TableSchema, PageAction)>();
+        private readonly List<(TableView View, TableSchema Zones)> _zoneViews = new List<(TableView, TableSchema)>();
 
         // Views whose results wait for their page to show again: it was out of the window at a change (RecomputeResults).
         private readonly HashSet<TableView> _waiting = new HashSet<TableView>();
@@ -233,7 +216,7 @@ namespace mbi.rebarx.ui
             _calculateItem = new StatusItem(CalculateAction, RebarXCalculate.InputsChangedText, StatusTone.Neutral,
                 action: new ButtonAction(Calculate, () => _calculate.CanRun(_reads)));
             _create = new RebarXCreate(creation, workbook);
-            _results = new RebarXResults(hasher, context?.Log, () => _reads);
+            _results = new RebarXResults(hasher, context?.Log, () => _reads) { Typed = () => _typed };
             // The tab's export writes the sheet of the tables read now, and its "Saved" item joins the status line (#1315).
             // It draws from the results' own read of the tables: one schedule for each change (#1377 task 5, -7961871097).
             _drawing = new RebarXDrawingTab(context, _results.ReadOf, () => _reads, () =>
@@ -244,6 +227,7 @@ namespace mbi.rebarx.ui
                 BuildContent();
                 _context?.Redraw();
             });
+            _drawing.NameOfTable = id => string.Join(" · ", new[] { SectionOf(id) == null ? null : TitleOf(SectionOf(id)), RebarXPages.CaptionOf(id) }.Where(n => n != null));
             // Primary, as the concept draws Choose element ▾ (v5.html line 290); its item, as Calculate's, has no whyNot.
             _chooseElement = new PageChoice(ChooseElementChoice, ChooseElementText, null,
                 new[] { new PageAction(PileElementAction, PileElementText, null, new ButtonAction(CreatePile, () => _create.CanRun)) },
@@ -261,14 +245,19 @@ namespace mbi.rebarx.ui
                 // Live follow (rule 10): the store's own debounce (150 ms); the reads are posted through the window's
                 // dispatcher, never run inside the store's signal (#1282's gate, SHOULD-2). No dispatcher, no window to follow.
                 if (_context?.Dispatcher != null) _watch = store.WatchChanges(workbook, RebarXTables.All, TablesChanged);
-                // The validator publishes through the window's dispatcher and records a failed run in the module's log, so
-                // a context without either has none.
+                // The findings reach the views through the window's dispatcher, and the validator records a failed run in the
+                // module's log, so a context without either has none.
                 IValidationScheduler scheduler = _context.ValidationScheduler();
                 if (scheduler != null && _context.Dispatcher != null && _context.Log != null)
-                    _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Dispatcher, _context.Log,
-                                               ShellContextValidation.Debounce);
+                {
+                    _validator = new Validator(_edits, ValidateAsync, SectionOf, scheduler, _context.Log, ShellContextValidation.Debounce);
+                    _findings = new WindowFindings(_validator, _edits, _context.Dispatcher);
+                }
+                _typedWait = scheduler;
                 if (_validator != null)
-                    _issues = new RebarXIssuesTab(_context, _validator, SectionOf, TitleOf, CaptionOf, GoTo, _validator.Start, CageShowsTypes, _edits);
+                    _issues = new RebarXIssuesTab(_context, _findings, SectionOf, TitleOf, RebarXPages.CaptionOf, GoTo, _validator.Start, CageHasNoType, _edits, NotRead);
+                if (_issues != null) _drawing.ShowWhatStops = _issues.ShowWhatStops;
+                _drawing.Exporting = EndTypedRow;
             }
             else _reads = ReadAll();
             _bbs = ReadBbs();
@@ -282,7 +271,7 @@ namespace mbi.rebarx.ui
         /// The findings every view of RebarX reads (#870 parts 4-6; design-shell 6.2): the validator's; null where nothing is
         /// checked (<see cref="_validator"/>).
         /// </summary>
-        internal IFindingsView Findings => _validator;
+        internal IFindingsView Findings => _findings;
 
         /// <summary>
         /// Goes to the cell an entity names, for an Issues row (#1438): Cage first shows the type of a zone row of a type it
@@ -295,9 +284,11 @@ namespace mbi.rebarx.ui
             if (_context == null || !TableEntities.TryRead(entity, out tableId, out key, out header)) return TableGoTo.NotThisTable;
             string page = SectionOf(tableId);
             if (page == null) return TableGoTo.NotThisTable;
-            TableSchema zones = PageTables[CagePage].Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
+            TableSchema zones = RebarXPages.Of(CagePage).Tables.Select(t => t.Schema).FirstOrDefault(z => z.TableId == tableId);
             if (zones != null && key != null) ShowTypeOf(zones, key, header);
             _context.ShowPage(page);
+            // With no pile type Cage shows its empty state, and its zone tables wait unseen (CageHasNoType).
+            if (zones != null && CageHasNoType()) return TableGoTo.NotThisTable;
             TableView view = _views.FirstOrDefault(v => string.Equals(v.Schema.TableId, tableId, StringComparison.Ordinal)).View;
             return view == null ? TableGoTo.NotThisTable : view.GoTo(entity);
         }
@@ -323,11 +314,16 @@ namespace mbi.rebarx.ui
             if (mark.Length > 0 && CageTypes().Contains(mark, PileMarks.Comparer)) ChooseCageType(mark);
         }
 
-        // The section a table's findings count in: the page that shows it, as the window's sidebar counts a page (design-shell
-        // 5.3). Null for a table no page shows.
-        internal static string SectionOf(string tableId) =>
-            PageTables.Where(page => page.Value.Any(t => string.Equals(t.Schema.TableId, tableId, StringComparison.Ordinal)))
-                      .Select(page => page.Key).FirstOrDefault();
+        // The tables the checks ran without (#1805): one of the piles' seven that the service holds no read of, and one of the
+        // sheet's blocks' three where Excel refused it. A workbook made before those three lacks them rightly.
+        private IReadOnlyList<string> NotRead() =>
+            RebarXTables.All.Where(schema => !_edits.Current.Tables.ContainsKey(schema.TableId)
+                                             && (RebarXTables.BbsTables.Contains(schema)
+                                                 || _kept.Last(schema.TableId) is ReadResult last && last.Outcome != WriteOutcome.Missing))
+                            .Select(schema => schema.TableId).ToList();
+
+        /// <summary>The page that shows a table (<see cref="RebarXPages.SectionOf"/>).</summary>
+        internal static string SectionOf(string tableId) => RebarXPages.SectionOf(tableId);
 
         // The ten tables as the workbook holds them now.
         private IReadOnlyDictionary<TableSchema, ReadResult> ReadAll()
@@ -400,11 +396,11 @@ namespace mbi.rebarx.ui
         /// </summary>
         public Control CreatePageBody(string pageId)
         {
-            if (pageId == null || !PageTables.TryGetValue(pageId, out _)) return null;
+            if (RebarXPages.Of(pageId) == null) return null;
             // Made first: outside a window it throws, and no container is kept.
             Control[] made = MakeBody(pageId);
             // The container is the window's body, which stays while a Recognize gives it other tables.
-            var container = new Panel { Dock = DockStyle.Fill };
+            var container = new PageBody();
             container.Controls.AddRange(made);
             // A page that shows again takes the results that changed while it was out of the window (RecomputeResults).
             container.ParentChanged += (s, e) =>
@@ -420,13 +416,14 @@ namespace mbi.rebarx.ui
         // at the top, above the first table, where it stays while Cage's tables scroll under it. Where Pile types holds a type
         // to choose, Cage's row of pile types comes after the line (#1299 part c), so it is docked before it: at the very top,
         // the line under it. The row is made first, as the line names the kinds the row's own line shows too (#1596): a blank
-        // Cover's inherited. With no type to choose, Cage draws no row (ruling 6, #1644 -7973764542): its body is the Pile
-        // types table where that was read and holds none (BodyTables), and its page says why in a Warning where it was not
-        // read (TypesWarning).
+        // Cover's inherited. With no type to choose, Cage draws no row (ruling 6, #1644 -7973764542): its page shows its own
+        // empty state in place of the body where Pile types was read and holds none (CageHasNoType), and says why in a Warning
+        // where it was not read (TypesWarning).
         private Control[] MakeBody(string pageId)
         {
             var views = new List<TableView>();
-            Control made = MakeTables(BodyTables(pageId), views);
+            Control made = MakeTables(RebarXPages.Of(pageId).Tables, views);
+            if (pageId == PileTypesPage && _edits != null) made = new KeyPanel(made, Keys.Control | Keys.Enter, GoToCageFromRow);
             if (pageId != CagePage || CageTypes().Count == 0) return new[] { made, views[0].MakeLegend(views) };
             ChoiceRow row = CageRow(made);
             return new Control[] { made, views[0].MakeLegend(views, row), row };
@@ -454,19 +451,28 @@ namespace mbi.rebarx.ui
             for (int i = 0; i < tables.Count; i++)
             {
                 stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                TableView view = View(tables[i].Schema, tables[i].Caption);
-                // Sized by its own preferred height (its rows), and as wide as the page: a docked table would keep its size.
-                view.Dock = DockStyle.None;
-                view.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
-                view.AutoSize = true;
-                view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                view.Margin = Padding.Empty;
-                stack.Controls.Add(view, 0, i);
-                views.Add(view);
+                views.Add(StackView(stack, tables[i].Schema, tables[i].Caption, i));
             }
-            var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            Panel page = PageBody.MakeScroll();
             page.Controls.Add(stack);
             return page;
+        }
+
+        // One of the tables a page stacks, made and placed in its row: when the page is made, and when the table alone is made
+        // again (RemakeTable).
+        private TableView StackView(TableLayoutPanel stack, TableSchema schema, string caption, int row)
+        {
+            TableView view = View(schema, caption);
+            // Sized by its own preferred height (its rows), and as wide as the page: a docked table would keep its size.
+            view.Dock = DockStyle.None;
+            view.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+            view.AutoSize = true;
+            view.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            view.Margin = Padding.Empty;
+            view.UnderAnother = row > 0;
+            view.OneOfSeveral = true;
+            stack.Controls.Add(view, 0, row);
+            return view;
         }
 
         /// <summary>
@@ -481,29 +487,77 @@ namespace mbi.rebarx.ui
         // A page's title, as the tree shows it.
         private string TitleOf(string pageId) => Content?.Page(pageId)?.Title;
 
-        // A table's caption on its page, where the page holds several tables (Cage's zones); null where it holds only it.
-        private static string CaptionOf(string tableId)
-        {
-            foreach (IReadOnlyList<(TableSchema Schema, string Caption)> tables in PageTables.Values)
-            {
-                if (tables.Count < 2) continue;
-                foreach ((TableSchema Schema, string Caption) table in tables)
-                    if (string.Equals(table.Schema.TableId, tableId, StringComparison.Ordinal)) return table.Caption;
-            }
-            return null;
-        }
-
         /// <summary>RebarX's checks, stage 2 (#870 part 2): the core's issues as findings. Pure, so it runs off the UI thread.</summary>
         public Task<FindingSet> ValidateAsync(WorkbookSnapshot snapshot, CancellationToken cancellation)
-            => Task.FromResult(RebarXFindings.Of(snapshot, cancellation));
+            => Task.FromResult(RebarXFindings.Of(snapshot, cancellation, _typed));
+
+        // The new row the user is typing, whose blank cells are not wrong yet (#1916); read off the UI thread by the checks.
+        private volatile TypedRow _typed;
+        // The wait after a row was left, and the timer that makes it.
+        private IDisposable _leaving;
+        private IValidationScheduler _typedWait;
+
+        // Follows the row typed in a view. A row left is judged after the checks' own wait, as its last value is still on its way
+        // to Excel when the cursor goes; the next new row typed judges it at once.
+        private void FollowTypedRow(TableView view, TableSchema schema)
+        {
+            view.TypedRowChanged += (s, e) =>
+            {
+                if (view.TypedRow > 0) SetTyped(new TypedRow(schema.TableId, view.TypedRow));
+                else if (_typed?.TableId == schema.TableId) LeaveTyped();
+            };
+            view.Disposed += (s, e) =>
+            {
+                if (!_disposed && _typed?.TableId == schema.TableId) LeaveTyped();
+            };
+        }
+
+        private void LeaveTyped()
+        {
+            _leaving?.Dispose();
+            _leaving = null;
+            if (_typedWait == null) SetTyped(null);
+            else _leaving = _typedWait.After(ShellContextValidation.Debounce, () => SetTyped(null));
+        }
+
+        private void SetTyped(TypedRow typed)
+        {
+            _leaving?.Dispose();
+            _leaving = null;
+            if (_disposed || Equals(_typed, typed)) return;
+            _typed = typed;
+            _validator?.Start();
+            // The counts follow from the next turn of the message loop: the change may come inside the grid's own move.
+            if (_context?.Dispatcher == null) CountTyped();
+            else _context.Dispatcher.Post(CountTyped);
+        }
+
+        private void CountTyped()
+        {
+            if (_disposed) return;
+            foreach (TableView view in _typeViews.ToList()) Recompute(view);
+        }
+
+        // A press that needs the tables, Calculate or an export: the row being typed is judged in full, now.
+        internal void EndTypedRow()
+        {
+            foreach (TableView view in _typedViews.ToList()) view.EndTypedRow();
+            SetTyped(null);
+            _results.Refresh();      // the read the sheets were made of counts it from here
+        }
+
+        private readonly List<TableView> _typedViews = new List<TableView>();
+
 
         /// <summary>Stops following the workbook and detaches every table from the service.</summary>
         public void Dispose()
         {
             if (_disposed) return;
             _disposed = true;
+            _leaving?.Dispose();
             // Before the service: a run in progress is cancelled, and a result that comes back later is dropped.
             _issues?.Dispose();
+            _findings?.Dispose();
             _validator?.Dispose();
             _drawing.Dispose();
             _watch?.Dispose();
@@ -569,19 +623,162 @@ namespace mbi.rebarx.ui
             container.Controls.AddRange(MakeBody(pageId));
         }
 
-        // The tables a page's body holds: the page's own, save Cage with no pile type to choose, whose body is the Pile types
-        // table itself, that the user adds a type there (#1299 part b).
-        private IReadOnlyList<(TableSchema Schema, string Caption)> BodyTables(string pageId) =>
-            pageId == CagePage && CageShowsTypes() ? new[] { (RebarXTables.PileTypes, (string)null) } : PageTables[pageId];
+        // Whether Cage has no pile type to show the bars of: Pile types is read and holds none. The page then shows its own empty
+        // state (#1885), and its zone tables wait behind it.
+        private bool CageHasNoType() => _reads[RebarXTables.PileTypes].Found && CageTypes().Count == 0;
 
-        // Whether Cage's body is the Pile types table itself (#1299 part b): Pile types is read and holds no type.
-        private bool CageShowsTypes() => _reads[RebarXTables.PileTypes].Found && CageTypes().Count == 0;
+        // Cage's state in the window: its empty state, or its tables. The window reads it again as it redraws.
+        private void SetCageState(WindowPage cage)
+        {
+            if (cage != null) cage.State = CageHasNoType() ? PageState.Empty : PageState.Content;
+        }
+
+        // Cage's empty state's one button: Pile types opens with the cursor in a new row's first cell (#1885).
+        private void AddFirstType()
+        {
+            _context.ShowPage(PileTypesPage);
+            TableView types = _views.LastOrDefault(v => v.Schema == RebarXTables.PileTypes).View;
+            if (types == null) return;
+            types.GoToNewRowLine();
+            Grid(types).Focus();
+        }
+
+        // The first type that has every value Pile types requires, while no zone table holds a row: what is typed next is its
+        // cage (#1885). Null otherwise, and where one of the tables was not read or the window only reads.
+        private string TypeForItsCage()
+        {
+            ReadResult types = ReadOf(RebarXTables.PileTypes);
+            if (_edits == null || !types.Found || RebarXPages.Of(CagePage).Tables.Any(t => !ReadOf(t.Schema).Found || ReadOf(t.Schema).Snapshot.Rows.Count > 0)) return null;
+            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
+            RowSnapshot row = types.Snapshot.Rows.FirstOrDefault(r => PileInput.MarkOf(r[type]).Length > 0
+                                                                      && RebarXTables.PileTypes.Columns.Where(c => c.Required).All(c => !r[c.Header].IsBlank));
+            return row == null ? null : PileInput.MarkOf(row[type]);
+        }
+
+        // Pile types' banner that leads on to Cage (#1885): shown while a type is ready for its first bars, closed with the first
+        // zone. Once the window's x closed it, it stays closed.
+        private void LeadToCage(WindowPage types)
+        {
+            if (types == null) return;
+            bool held = types.Banners.Any(b => b.Id == RebarXWords.CageNextId);
+            if (_leadsToCage != null && !held) _leadClosed = true;
+            string ready = _leadClosed ? null : TypeForItsCage();
+            if (ready == null)
+            {
+                if (held) types.Close(RebarXWords.CageNextId);
+            }
+            else if (!held || ready != _leadsToCage)
+            {
+                ForgetClosedNotice();
+                if (!held && _noticePage == PileTypesPage)
+                {
+                    // The undo notice, there since the type's first value, goes on to Cage: two banners in a small window would
+                    // leave no room for the row being typed.
+                    types.Close(RebarXWords.UndoNoticeId);
+                    _noticePage = CagePage;
+                    Content?.Page(CagePage)?.Show(UndoNotice());
+                }
+                types.Show(CageNext(ready));
+            }
+            _leadsToCage = ready;
+        }
+
+        private PageBanner CageNext(string type) => new PageBanner(RebarXWords.CageNextId, RebarXWords.CageNext(type), BannerKind.Info,
+            new[] { new PageAction(RebarXWords.CageNextActionId, RebarXWords.CageNextAction, null, new ButtonAction(() => OpenCage(_leadsToCage))) });
+
+        // Cage on a type, with the cursor where its first zone is typed, or in its zones where it has some.
+        private void OpenCage(string type)
+        {
+            if (type == null || !CageTypes().Contains(type, PileMarks.Comparer)) return;
+            ChooseCageType(type);
+            _context.ShowPage(CagePage);
+            TableSchema zones = RebarXPages.Of(CagePage).Tables[0].Schema;
+            TableView view = _zoneViews.FirstOrDefault(v => v.Zones == zones).View;
+            if (view == null) return;
+            ReadResult read = ReadOf(zones);
+            string column = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
+            if (!read.Found || !read.Snapshot.Rows.Any(r => IsChosenType(r[column]))) view.GoToNewRowLine();
+            // The user pressed in this window, on a page now out of it: its keys go on here, not to the control that left.
+            Grid(view).Focus();
+        }
+
+        // Ctrl+Enter on Pile types: Cage opens on the type of the cursor's row, as a press on a type's row does in concept v26
+        // (v26.html:372); on a row with no name yet, on the type the banner names (#1885). A cell being typed in is committed
+        // first, and one whose value is refused keeps the page, where the cell says why: by the cell, or by the table, as a name
+        // another row has, which would open Cage on that other row's type. From the next turn of the message loop, when the
+        // value just typed is written.
+        private void GoToCageFromRow(Control page)
+        {
+            DataGridView grid = Grid(page);
+            if (grid == null) return;
+            DataGridViewCell cell = grid.CurrentCell;
+            if (cell != null && grid.IsCurrentCellInEditMode)
+            {
+                object before = cell.Value;
+                string typed = cell.EditedFormattedValue as string ?? "";
+                bool changed = grid.IsCurrentCellDirty;
+                if (!grid.EndEdit() || (changed && cell.ErrorText.Length > 0 && Equals(cell.Value, before) && typed != (cell.FormattedValue as string ?? ""))) return;
+            }
+            string type = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type), typedIn = cell?.OwningColumn.Name;
+            var row = cell?.OwningRow?.Tag as TableEditorRow;
+            string mark = row == null ? "" : PileInput.MarkOf(row[type]);
+            _context?.Dispatcher?.Post(() =>
+            {
+                if (_disposed) return;
+                // A row with values and no name yet is no type to go on with, and another's Cage would take its bars.
+                if (mark.Length == 0 && (row == null || row.Values.Values.All(v => v.IsBlank))) OpenCage(TypeForItsCage());
+                else if (mark.Length == 0) return;
+                else if (Written(row, type) && Written(row, typedIn)) OpenCage(mark);
+            });
+        }
+
+        // Whether the workbook's Pile types holds a row's value as the window shows it.
+        private bool Written(TableEditorRow row, string header)
+        {
+            ReadResult types = ReadOf(RebarXTables.PileTypes);
+            RowSnapshot held = types.Found ? types.Snapshot.Rows.FirstOrDefault(r => r.SheetRow == row.SheetRow) : null;
+            return held != null && (RebarXTables.PileTypes.Columns.All(c => c.Header != header)
+                                    || PileInput.MarkOf(held[header]) == PileInput.MarkOf(row[header]));
+        }
+
+        private static DataGridView Grid(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                DataGridView grid = child as DataGridView ?? Grid(child);
+                if (grid != null) return grid;
+            }
+            return null;
+        }
+
+        // Holds a part of a page and takes one key while the focus is in it, before the part's own use of the key.
+        private sealed class KeyPanel : Panel
+        {
+            private readonly Keys _key;
+            private readonly Action<Control> _pressed;
+
+            internal KeyPanel(Control part, Keys key, Action<Control> pressed)
+            {
+                _key = key;
+                _pressed = pressed;
+                Dock = DockStyle.Fill;
+                Controls.Add(part);
+            }
+
+            protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+            {
+                if (keyData != _key) return base.ProcessCmdKey(ref msg, keyData);
+                _pressed(this);
+                return true;
+            }
+        }
 
         // Calculate, from the press of its item: writes the BBS sheet of the tables read, shows what the press ended in, and
         // tells the user when it went wrong. The window's thread, as the write must be (IResultSheets); the tables are those
         // of the open or of the last Recognize.
         private void Calculate()
         {
+            EndTypedRow();
             ResultSheetsWrite write;
             try
             {
@@ -724,10 +921,6 @@ namespace mbi.rebarx.ui
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
             // value typed there would be lost at the next Calculate (#1097).
             bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
-            // A found table with no row offers its Add where it can take one (rule 5).
-            PageAction add = takesData && words != null
-                ? new PageAction(RebarXWords.AddActionId(schema.TableId), words.Add, null, new ButtonAction(view.AddRow, () => view.CanAddRow))
-                : null;
             // The values the reading derives or takes from another table, in italics (#986, #1377 Q1 A): a zone's From–to; a
             // type's blank Cover, Bottom cover and Pile count.
             if (IsZoneTable(schema))
@@ -738,7 +931,7 @@ namespace mbi.rebarx.ui
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
                 // so a change of type filters it again (ShowChosenType).
                 view.ShowOnly(ZonesOf(schema));
-                _zoneViews.Add((view, schema, add));
+                _zoneViews.Add((view, schema));
                 view.Disposed += (s, e) => _zoneViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             else if (schema == RebarXTables.PileTypes)
@@ -765,12 +958,18 @@ namespace mbi.rebarx.ui
                 view.Disposed += (s, e) => _listViews.RemoveAll(kept => ReferenceEquals(kept.View, view));
             }
             // The validator's findings on the table's cells, rows and columns (#870 part 4), set before the first Bind.
-            if (_validator != null) view.Follow(_validator);
+            // A row's own faults come with them, one note to a cell (#334); Settings' record lists the read's own (#1022).
+            if (_validator != null)
+            {
+                view.LeavesRowsToFindings = schema != RebarXTables.Settings;
+                view.Follow(_findings);
+            }
             if (read.Found)
             {
                 view.Bind(read.Snapshot);
-                // A found table with no row says so in the owner's words (rule 5), and offers its Add where it can take one.
-                if (words != null) view.SetEmpty(EmptyWords(schema, words), null, add);
+                // A found table with no row says so in the owner's words (rule 5). Its Add is the one over it (Attach), as #1887
+                // asked for one button to one purpose, and its «*» row takes a first value at once.
+                if (words != null) view.SetEmpty(EmptyWords(schema, words), null, null);
             }
             else view.SetEmpty(Unread(schema, read), null, null);
             if (takesData) Attach(view, schema, words);
@@ -786,15 +985,21 @@ namespace mbi.rebarx.ui
             if (words != null)
             {
                 view.SetAdd(words.Add);
+                view.ShowRowMarks = schema.TableId == PileTables.Piles;
+                view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema));
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema),
+                (ticket, table) => KeyFaults.Refused(ticket, table));
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
                 attached.Dispose();
                 _attached.Remove(attached);
             };
+            _typedViews.Add(view);
+            view.Disposed += (s, e) => _typedViews.Remove(view);
+            FollowTypedRow(view, schema);
         }
 
         // The store's signal, on Excel's thread: the service reads the changed tables from the window's own message handling
@@ -816,10 +1021,8 @@ namespace mbi.rebarx.ui
         private void OnModelChanged(object sender, ModelChange change)
         {
             if (_disposed || _recognizing) return;
-            // Cage as it was, where Pile types is among the tables about to change (#1299 part b): whether its body was the Pile
-            // types table, and whether no type was chosen.
+            // Cage as it was, where Pile types is among the tables about to change (#1299 part b): whether no type was chosen.
             bool typesChanged = change.Tables.Contains(RebarXTables.PileTypes.TableId, StringComparer.Ordinal);
-            bool showedTypes = typesChanged && CageShowsTypes();
             bool choseNone = typesChanged && _cageType == null;
             Dictionary<TableSchema, ReadResult> reads = _reads.ToDictionary(p => p.Key, p => p.Value);
             foreach (string tableId in change.Tables)
@@ -829,16 +1032,21 @@ namespace mbi.rebarx.ui
                 TableSnapshot table;
                 reads[schema] = _edits.Current.Tables.TryGetValue(tableId, out table) ? ReadResult.Of(table) : ReadResult.Fail(WriteOutcome.Missing, null);
             }
+            // A table that went, or is there again (#1831): its page shows it so, as at the open.
+            List<TableSchema> turned = reads.Where(p => p.Value.Found != _reads[p.Key].Found).Select(p => p.Key).ToList();
             _reads = reads;
+            if (turned.Count > 0) RemakeTablesSoon(turned);
             // Pile types changed (#1299 part b): the chosen type follows by the open's rule, and the zone views now shown
-            // follow it. Where that changes what Cage's body holds (#1364 rule 5), the body is made again: types came where
-            // there were none or the last one went, Pile types came to be read or was not read any more.
+            // follow it. Where there was no type and there is one, or the last one went, Cage's body is made again (#1364 rule 5):
+            // its row of types, and what its zone tables fill in by themselves, come and go with it.
             if (typesChanged)
             {
-                if (KeepCageType()) ShowChosenType();
-                if (CageShowsTypes() != showedTypes || (_cageType == null) != choseNone) RefillCageSoon();
+                if (KeepCageType(change.Rekeyed)) ShowChosenType();
+                if ((_cageType == null) != choseNone) RefillCageSoon();
+                SetCageState(Content?.Page(CagePage));
                 WarnOfTypes();
             }
+            LeadToCage(Content?.Page(PileTypesPage));
             // Pile types' italic Cover and Pile count come from Settings and Piles: set again when either changed.
             if (change.Tables.Any(id => id == RebarXTables.Settings.TableId || id == RebarXTables.Piles.TableId))
             {
@@ -877,7 +1085,7 @@ namespace mbi.rebarx.ui
             {
                 if (!tables.Contains(RebarXTables.PileTypes.TableId)) Recompute(view);
             }
-            foreach ((TableView view, TableSchema zones, PageAction _) in _zoneViews.ToList())
+            foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 if (!tables.Contains(zones.TableId)) Recompute(view);
             }
@@ -911,12 +1119,11 @@ namespace mbi.rebarx.ui
         // The tree's counts of rows, from the reads now: a page of one table counts its rows, as Page sets them.
         private void CountRows()
         {
-            foreach (KeyValuePair<string, IReadOnlyList<(TableSchema Schema, string Caption)>> page in PageTables)
+            foreach (RebarXPage page in RebarXPages.All.Where(p => p.CountsRows))
             {
-                if (page.Value.Count != 1 || page.Key == SettingsPage) continue;
-                WindowPage shown = Content.Page(page.Key);
+                WindowPage shown = Content.Page(page.Id);
                 if (shown == null) continue;
-                ReadResult read = ReadOf(page.Value[0].Schema);
+                ReadResult read = ReadOf(page.Tables[0].Schema);
                 shown.Count = read.Found ? read.Snapshot.Rows.Count : (int?)null;
             }
         }
@@ -924,12 +1131,16 @@ namespace mbi.rebarx.ui
         // The notice once per workbook in this Excel session, the module's to keep (Q3): on the page of the table written.
         private void ShowUndoNotice(IReadOnlyList<string> tables)
         {
-            string pageId = PageTables.Where(p => p.Value.Any(t => tables.Contains(t.Schema.TableId, StringComparer.Ordinal)))
-                                      .Select(p => p.Key).FirstOrDefault();
+            string pageId = RebarXPages.All.FirstOrDefault(p => p.Tables.Any(t => tables.Contains(t.Schema.TableId, StringComparer.Ordinal)))?.Id;
             WindowPage page = pageId == null ? null : Content.Page(pageId);
             // Asked only where a page can show it, so a write the tree does not show keeps the workbook's notice.
             if (page == null || _claimUndoNotice == null || !_claimUndoNotice()) return;
             _noticePage = pageId;
+            if (pageId == PileTypesPage && page.Close(RebarXWords.CageNextId))
+            {
+                // One banner at a time: the way on to Cage comes back with the next change, when the notice goes on to Cage.
+                _leadsToCage = null;
+            }
             page.Show(UndoNotice());
         }
 
@@ -950,7 +1161,7 @@ namespace mbi.rebarx.ui
         // words Pile types' own page says it with under its headers (Unread): ruling 6 gives a table never read to the shell's
         // shared components (#1644 -7973764542), as the coordinator ruled it for Cage's row (#1299 part c, stage 4 round 9).
         // It has no action: Recognize again, in the page's ⋯ More, reads again (#992). Where Pile types holds no type, Cage's
-        // body is the table itself, whose empty state says so and adds the first (#1299 part b): no banner repeats it.
+        // own empty state says so (CageHasNoType): no banner repeats it.
         private PageBanner TypesWarning() =>
             new PageBanner(RebarXWords.TypesUnreadId, Unread(RebarXTables.PileTypes, ReadOf(RebarXTables.PileTypes)), BannerKind.Warning);
 
@@ -1004,6 +1215,8 @@ namespace mbi.rebarx.ui
             string pageId = _noticePage;
             _noticePage = null;
             if (pageId != null) Content.Page(pageId)?.Close(RebarXWords.UndoNoticeId);
+            // The way on to Cage, whose place the notice took, comes back at once.
+            if (pageId == PileTypesPage) LeadToCage(Content.Page(pageId));
             _context?.Redraw();
         }
 
@@ -1101,10 +1314,12 @@ namespace mbi.rebarx.ui
         // the chosen one among them, so an old spelling kept would throw there at each change (#1299 stage 5 round 2, must fix
         // 1); one the table no longer holds, or none, takes the table's first; with no type there is none, and the last
         // one is remembered for when there are types again. Whether it changed.
-        private bool KeepCageType()
+        private bool KeepCageType(IReadOnlyList<KeyChange> renamed = null)
         {
             IReadOnlyList<string> types = CageTypes();
             string was = _cageType ?? _lastCageType;
+            // A type renamed while it is chosen stays the one chosen: Cage went to the table's first, and the next zone with it (#1754).
+            was = renamed?.FirstOrDefault(r => r.TableId == RebarXTables.PileTypes.TableId && PileMarks.Comparer.Equals(r.OldKey, was))?.NewKey ?? was;
             string kept = (was == null ? null : types.FirstOrDefault(t => PileMarks.Comparer.Equals(t, was))) ?? types.FirstOrDefault();
             bool changed = !string.Equals(kept, _cageType, StringComparison.Ordinal);
             _cageType = kept;
@@ -1116,11 +1331,11 @@ namespace mbi.rebarx.ui
         // and the words a found one says while it shows none, which name the type (#1299 stage 5, filtered to nothing).
         private void ShowChosenType()
         {
-            foreach ((TableView view, TableSchema zones, PageAction add) in _zoneViews.ToList())
+            foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 view.ShowOnly(ZonesOf(zones));
                 RebarXWords.TableWords words = RebarXWords.Of(zones.TableId);
-                if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, add);
+                if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, null);
             }
         }
 
@@ -1192,16 +1407,92 @@ namespace mbi.rebarx.ui
             return new NewRowFill(values, position);
         }
 
+        // A zone table's numbers as a zone is deleted (#1769), where the page fills No. (ZoneFillOf): null anywhere else.
+        private Func<RowsDeleted, IReadOnlyList<RowSet>> ZoneNumbersOf(TableSchema schema) =>
+            _cageType == null || !IsZoneTable(schema) ? null : (Func<RowsDeleted, IReadOnlyList<RowSet>>)(deleted => ZoneNumbers(schema, deleted));
+
+        // A zone's No. is its place down the cage, as concept v26 numbers it (v26.html:319): the zones left of each type that lost
+        // one count from 1 again, in the order their numbers give. A type whose numbers give no order, one missing or repeated, is
+        // left as it is, as a number given there would choose one; and so is a table that holds a formula, which a number set
+        // over it would lose.
+        private static IReadOnlyList<RowSet> ZoneNumbers(TableSchema zones, RowsDeleted deleted)
+        {
+            var sets = new List<RowSet>();
+            if (deleted.Table.HasFormulas) return sets;
+            string type = RebarXTables.HeaderOf(zones.TableId, PileTables.Type);
+            string number = RebarXTables.HeaderOf(zones.TableId, RebarXTables.Zone);
+            foreach (string mark in deleted.Deleted.Select(row => PileInput.MarkOf(row[type])).Distinct(PileMarks.Comparer))
+            {
+                List<RowSnapshot> left = deleted.Left.Where(row => PileMarks.Comparer.Equals(PileInput.MarkOf(row[type]), mark)).ToList();
+                if (left.Any(row => row[number].Kind != CellKind.Number) || left.Select(row => row[number].Number).Distinct().Count() < left.Count) continue;
+                int no = 0;
+                foreach (RowSnapshot row in left.OrderBy(row => row[number].Number)) sets.Add(new RowSet(row, number, CellValue.FromNumber(++no)));
+            }
+            return sets;
+        }
+
         // The larger of a No. so far and a cell's, where the cell holds a number: only a number counts.
         private static double? Largest(double? largest, CellValue cell) =>
             cell.Kind != CellKind.Number ? largest : largest == null || cell.Number > largest ? cell.Number : largest;
 
-        private static bool IsZoneTable(TableSchema schema) => PageTables[CagePage].Any(t => t.Schema == schema);
+        private static bool IsZoneTable(TableSchema schema) => RebarXPages.Of(CagePage).Tables.Any(t => t.Schema == schema);
 
         // Cage's body is made again from the next turn of the message loop, as a read is bound into a table (#979): the change
-        // may be the window's own write from a table in that body, a type added there, whose gesture is still running. With no
+        // may be the window's own write, whose gesture is still running. With no
         // dispatcher there is nothing to post to: a Recognize makes the body again.
         private void RefillCageSoon() => _context?.Dispatcher?.Post(() => { if (!_disposed) Refill(CagePage); });
+
+        // The tables that went from the workbook, or are there again (#1831), each made again on its page as at the open: one that
+        // went takes its rows with it and says so under its headers (Unread), one that is back shows its rows and takes data.
+        // From the next turn of the message loop, as RefillCageSoon. Nothing where no page the window asked for holds one.
+        private void RemakeTablesSoon(IReadOnlyList<TableSchema> tables)
+        {
+            List<(string PageId, TableSchema Schema)> shown = tables
+                .SelectMany(schema => _bodies.Keys.Where(id => RebarXPages.Of(id).Tables.Any(t => t.Schema == schema)).Select(id => (id, schema))).ToList();
+            if (shown.Count == 0) return;
+            _context?.Dispatcher?.Post(() =>
+            {
+                if (_disposed) return;
+                foreach ((string pageId, TableSchema schema) in shown)
+                {
+                    if (RebarXPages.Of(pageId).Tables.Count == 1) Refill(pageId);
+                    else RemakeTable(pageId, schema);
+                }
+            });
+        }
+
+        // One of the tables a page stacks, made again in its place. The page's other tables stay as they are, with a value being
+        // typed in one of them. The page's legend line is made again too, as it names the kinds of the tables now shown.
+        private void RemakeTable(string pageId, TableSchema schema)
+        {
+            Panel container;
+            if (!_bodies.TryGetValue(pageId, out container) || container.IsDisposed) return;
+            TableView old = _views.FirstOrDefault(v => v.Schema == schema && container.Contains(v.View)).View;
+            var stack = old?.Parent as TableLayoutPanel;
+            if (stack == null) return;
+            int row = stack.GetRow(old), tab = old.TabIndex;
+            // The body's second control, as MakeBody puts it.
+            const int LegendPlace = 1;
+            Control legend = container.Controls[LegendPlace];
+            container.SuspendLayout();
+            stack.SuspendLayout();
+            try
+            {
+                string caption = old.Caption;
+                old.Dispose();
+                StackView(stack, schema, caption, row).TabIndex = tab;
+                legend.Dispose();
+                List<TableView> views = stack.Controls.OfType<TableView>().OrderBy(stack.GetRow).ToList();
+                Control made = views[0].MakeLegend(views, _typeRow);
+                container.Controls.Add(made);
+                container.Controls.SetChildIndex(made, LegendPlace);
+            }
+            finally
+            {
+                stack.ResumeLayout();
+                container.ResumeLayout();
+            }
+        }
 
         // ---- Cage's row of pile types (#1299 part c) ----
 
@@ -1282,7 +1573,7 @@ namespace mbi.rebarx.ui
             return _leftOut;
         }
 
-        // What the row says of a type the drawings leave out. The reason after it is the enum's name for now (#1464).
+        // What the row says of a type the drawings leave out. The reason after it is PileLeftOut.Why's (#1464).
         private const string NotDrawnWords = "Not drawn";
 
         // Why the drawings leave a type out, as the Drawing tab says it without the mark («Not drawn (Error)»); null where they
@@ -1291,7 +1582,7 @@ namespace mbi.rebarx.ui
         {
             if (type == null) return null;
             PileLeftOut left = leftOut.FirstOrDefault(l => PileMarks.Comparer.Equals(l.Mark, type));
-            return left == null ? null : NotDrawnWords + " (" + left.Reason + ")";
+            return left == null ? null : NotDrawnWords + " (" + left.Why + ")";
         }
 
         // Why the drawings draw no type, said once at the line's end: the first table Excel would not give now, in the words
@@ -1431,19 +1722,7 @@ namespace mbi.rebarx.ui
 
         private WindowContent Tree()
         {
-            var pages = new[]
-            {
-                // The pages a pile type is drawn from open with the Drawing tab (#1196).
-                Page(PileTypesPage, section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
-                Page(CagePage, "Cage", section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
-                Page(PilesPage, section: InputSection, opensWithTab: RebarXDrawingTab.TabId),
-                Page(PileCapsPage, section: InputSection),
-                // Calculate's output, under Output (#1097): the concept's name for the page, which its first version gave and v26
-                // keeps (v1.html line 146), and its role (review-v26.html line 185).
-                Page(SchedulePage, "Bar schedule", section: OutputSection),
-                // Last, under neither heading, after a line (v22).
-                Page(SettingsPage),
-            };
+            WindowPage[] pages = RebarXPages.All.Select(Page).ToArray();
             // Calculate is the tree's one item in the status line. Its words are set as the tree is made, at the open and at
             // each Recognize, and again after each of its presses.
             SetCalculateText();
@@ -1458,30 +1737,40 @@ namespace mbi.rebarx.ui
                 statusItems: new[] { _calculateItem, _issues?.Item, _drawing.Saved }.Where(i => i != null).ToArray());
         }
 
-        // A page of one table counts its rows in the tree; Cage's zones and Settings' one row are not counted. A page of one
-        // table is named as its sheet is, by the table's name in words ("PileTypes" reads "Pile types", RebarXTables.Words).
-        // A page given a section is listed under that heading in the tree; one given a tab opens with it.
-        private WindowPage Page(string id, string title = null, string section = null, string opensWithTab = null)
+        // A page of the tree (RebarXPages), with what is live in it: its presses, its banners and its count.
+        private WindowPage Page(RebarXPage of)
         {
-            IReadOnlyList<(TableSchema Schema, string Caption)> tables = PageTables[id];
+            string id = of.Id;
             // Each page makes its own Recognize again. Secondary, so the window puts it in ⋯ More (A2.5) and A2.2 stays empty.
-            var page = new WindowPage(id, title ?? RebarXTables.Words(tables[0].Schema.TableId),
+            bool cage = id == CagePage;
+            var page = new WindowPage(id, of.Title,
                 actions: new[] { new PageAction(RecognizeAgainAction, RecognizeAgainText, null, new ButtonAction(Recognize)) },
-                opensWithTab: opensWithTab, section: section,
+                opensWithTab: of.ShowsDrawing ? RebarXDrawingTab.TabId : null, section: of.Section,
                 // A page that opens with the Drawing tab exports the sheet of the type it shows (#1315).
-                export: opensWithTab == RebarXDrawingTab.TabId ? _drawing.Export : null);
+                export: of.ShowsDrawing ? _drawing.Export : null,
+                // With no pile type Cage has nothing of its own to show, and says what comes first (#1885).
+                emptyText: cage ? RebarXWords.Of(PileTables.Types).Empty : null, emptyDetail: cage ? RebarXWords.CageEmptyDetail : null,
+                emptyAction: cage && _edits != null
+                    ? new PageAction(RebarXWords.CageEmptyActionId, RebarXWords.Of(PileTables.Types).Add, null, new ButtonAction(AddFirstType)) : null);
+            if (cage) SetCageState(page);
             // The page's banners, in the order they were first shown, which PageArea draws them in, kept when a Recognize makes
             // the pages again: Cage's Warning that Pile types was not read is shown as the page is made, before the undo notice,
             // which stays on its page until Got it. A banner the page did not hold before comes after those it held.
             WindowPage before = Content?.Page(id);
             var banners = new List<PageBanner>();
             if (id == CagePage && !ReadOf(RebarXTables.PileTypes).Found && !_typesWarningClosed) banners.Add(TypesWarning());
+            if (id == PileTypesPage)
+            {
+                LeadToCage(before);
+                if (_leadsToCage != null) banners.Add(CageNext(_leadsToCage));
+            }
             if (_noticePage == id) banners.Add(UndoNotice());
             foreach (PageBanner banner in banners.OrderBy(b => PlaceOn(before, b.Id))) page.Show(banner);
+            if (id == PileTypesPage && before == null) LeadToCage(page);
             if (id == CagePage) _typesWarned = banners.Any(b => b.Id == RebarXWords.TypesUnreadId);
-            if (tables.Count == 1 && id != SettingsPage)
+            if (of.CountsRows)
             {
-                ReadResult read = ReadOf(tables[0].Schema);
+                ReadResult read = ReadOf(of.Tables[0].Schema);
                 if (read.Found) page.Count = read.Snapshot.Rows.Count;
             }
             return page;

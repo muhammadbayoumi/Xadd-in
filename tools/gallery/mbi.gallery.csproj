@@ -47,6 +47,8 @@
   <ItemGroup>
     <!-- A capture or a budget refuses the owner's desktop (#1316): the same check the WinForms test projects run. -->
     <Compile Include="..\..\tests\Shared\HiddenDesktop.cs" Link="Shared\HiddenDesktop.cs" />
+    <!-- A workbook's tables in memory, for the scenes that type, sort and refuse (#1956 task 2). -->
+    <Compile Include="..\..\tests\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -73,6 +75,8 @@
   <ItemGroup>
     <!-- The shipped window: ShellWindow, WindowView and its parts. -->
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <!-- The web window's messages. -->
+    <ProjectReference Include="..\..\platform\mbi.window.web\mbi.window.web.csproj" />
     <!-- RebarX's scene builders: the canvas's scenarios and SP-S7's budgets draw the module's own scenes (#149, C4). -->
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
   </ItemGroup>

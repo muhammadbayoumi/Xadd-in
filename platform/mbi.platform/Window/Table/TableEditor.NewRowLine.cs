@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
@@ -14,11 +16,27 @@ namespace mbi.platform.window
     /// </summary>
     public partial class TableEditor
     {
-        /// <summary>The «*» in the row header of the new-row line.</summary>
+        /// <summary>The star the new-row line begins with: in the left column where there is one (<see cref="ShowsRowMarks"/>), else in its first cell.</summary>
         internal const string NewRowMark = "*";
 
         private bool _newRowLineOn;
         private TableEditorRow _newRowLine;
+        private string _newRowText;
+
+        /// <summary>
+        /// The new-row line's grey words, such as "New pile", which run on over its blank cells as concept v26's do (the owner's
+        /// answer 2 on #1698, -7980693728). Null for the star alone.
+        /// </summary>
+        internal string NewRowText
+        {
+            get => _newRowText;
+            set
+            {
+                if (_newRowText == value) return;
+                _newRowText = value;
+                Invalidate();
+            }
+        }
 
         /// <summary>Whether the table ends in the «*» new-row line (<see cref="KeepNewRowLine"/>).</summary>
         internal bool NewRowLineOn
@@ -84,6 +102,53 @@ namespace mbi.platform.window
         {
             TableEditorRow star = NewRowLine;
             return star == null ? -1 : _rows.IndexOf(star);
+        }
+
+        private bool IsNewRowLineAt(int rowIndex)
+        {
+            TableEditorRow row = TableRowAt(rowIndex);
+            return row != null && row == NewRowLine;
+        }
+
+        // The new row's star and words: grey as an inherited value is, and as readable on the current row (#1698 -7980782972).
+        private Color NewRowColour(int rowIndex) =>
+            CurrentRowShownAt(rowIndex) ? _colours.CurrentRowInherited : _colours.LookOf(ValueKind.Inherited).Text;
+
+        /// <summary>
+        /// A cell of the new-row line: its ground, and its part of the line's words, which start in the row's first cell and run
+        /// on over the blank cells after it. The line has no ×: there is no row yet to delete. The words go, and the star stays,
+        /// while they would be cut (<see cref="NewRowWordsCut"/>); no star is drawn under the box a cell is typed in.
+        /// </summary>
+        private void PaintNewRow(DataGridViewCellPaintingEventArgs e)
+        {
+            bool delete = Columns[e.ColumnIndex].Name == DeleteColumnName;
+            e.Paint(e.ClipBounds, delete ? DataGridViewPaintParts.Background | DataGridViewPaintParts.Border : DataGridViewPaintParts.All);
+            e.Handled = true;
+            string words = RowHeadersVisible ? _newRowText : (NewRowMark + " " + _newRowText).TrimEnd();
+            if (delete || string.IsNullOrEmpty(words)) return;
+            // The prompt belongs to the whole blank row. Its first column can scroll out of sight when unpinned.
+            int left = (RowHeadersVisible ? RowHeadersWidth : 0) + Side;
+            if (NewRowWordsCut(e.RowIndex, left, words)) words = RowHeadersVisible ? string.Empty : NewRowMark;
+            if (words.Length == 0 || (IsCurrentCellInEditMode && CurrentCellAddress == new Point(e.ColumnIndex, e.RowIndex))) return;
+            bool selected = SelectionFillsAt(e.RowIndex, e.ColumnIndex);
+            var all = new Rectangle(left, e.CellBounds.Y, System.Math.Max(0, ClientSize.Width - left), e.CellBounds.Height - 1);
+            GraphicsState before = e.Graphics.Save();
+            e.Graphics.SetClip(new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width, e.CellBounds.Height - 1), CombineMode.Intersect);
+            TextRenderer.DrawText(e.Graphics, words, Font, all, selected ? e.CellStyle.SelectionForeColor : NewRowColour(e.RowIndex),
+                                  TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix
+                                  | TextFormatFlags.PreserveGraphicsClipping);
+            e.Graphics.Restore(before);
+        }
+
+        // Whether something in the line would cut its words, so that a part of them reads as a value beside it: a cell of it is
+        // typed in, or the cursor shows on a cell they run over.
+        private bool NewRowWordsCut(int rowIndex, int left, string words)
+        {
+            if (CurrentCellAddress.Y != rowIndex) return false;
+            if (IsCurrentCellInEditMode) return true;
+            if (!SelectionShown) return false;
+            int right = left + TextRenderer.MeasureText(words, Font).Width;
+            return GetColumnDisplayRectangle(CurrentCellAddress.X, false).Left < right;
         }
 
         // A «*» row: one the window added that holds no value and was never sent.

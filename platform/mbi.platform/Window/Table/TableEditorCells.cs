@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 
@@ -12,6 +13,18 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableTextCell : DataGridViewTextBoxCell
     {
+        protected override void Paint(Graphics graphics, Rectangle clipBounds, Rectangle cellBounds, int rowIndex,
+                                      DataGridViewElementStates cellState, object value, object formattedValue, string errorText,
+                                      DataGridViewCellStyle cellStyle, DataGridViewAdvancedBorderStyle advancedBorderStyle,
+                                      DataGridViewPaintParts paintParts)
+        {
+            if ((paintParts & DataGridViewPaintParts.ContentForeground) != 0 && DataGridView is TableEditor editor
+                && formattedValue is string text && rowIndex >= 0)
+                formattedValue = editor.KeyForPaint(this, text, cellStyle);
+            base.Paint(graphics, clipBounds, cellBounds, rowIndex, cellState, value, formattedValue, errorText, cellStyle,
+                       advancedBorderStyle, paintParts);
+        }
+
         /// <inheritdoc cref="TableCellWords.Shown"/>
         protected override object GetFormattedValue(object value, int rowIndex, ref DataGridViewCellStyle cellStyle,
                                                     TypeConverter valueTypeConverter, TypeConverter formattedValueTypeConverter,
@@ -22,7 +35,18 @@ namespace mbi.platform.window
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
-            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            Rectangle icon = base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            return editor == null ? icon : editor.SignBounds(icon);
+        }
+
+        /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                    DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                    bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            RingRoom.Take((DataGridView as TableEditor)?.RingRoomOf(this) ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                        singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
         }
 
         protected override AccessibleObject CreateAccessibilityInstance() => new Accessible(this);
@@ -45,6 +69,27 @@ namespace mbi.platform.window
                 get => TableCellWords.Value(Owner) ?? base.Value;
                 set { } // changes nothing: see TableCellWords.Value
             }
+        }
+    }
+
+    /// <summary>The room a selected cell's ring takes from the box a value is typed in (#1887).</summary>
+    internal static class RingRoom
+    {
+        /// <summary>
+        /// Takes <paramref name="room"/> off the cell the box is laid out in, and off the style's padding, so that the typed
+        /// value stands where the cell shows it.
+        /// </summary>
+        internal static void Take(Padding room, ref Rectangle cell, ref Rectangle clip, ref DataGridViewCellStyle style)
+        {
+            if (room == Padding.Empty) return;
+            cell = new Rectangle(cell.X + room.Left, cell.Y + room.Top, Math.Max(0, cell.Width - room.Horizontal), Math.Max(0, cell.Height - room.Vertical));
+            clip = Rectangle.Intersect(clip, cell);
+            Padding old = style.Padding;
+            style = new DataGridViewCellStyle(style)
+            {
+                Padding = new Padding(Math.Max(0, old.Left - room.Left), Math.Max(0, old.Top - room.Top),
+                                      Math.Max(0, old.Right - room.Right), Math.Max(0, old.Bottom - room.Bottom))
+            };
         }
     }
 
@@ -182,6 +227,8 @@ namespace mbi.platform.window
     /// </summary>
     internal sealed class TableChoiceCell : DataGridViewComboBoxCell
     {
+        public override Type EditType => typeof(TableChoiceBox);
+
         /// <summary>
         /// Where the editor draws the glyph, so its tooltip shows there (#147 S6): in the room the cell keeps (#147 round 8),
         /// or, on the current cell, left of Windows' drop-down arrow, where Windows lays it out (#147 S7).
@@ -189,7 +236,18 @@ namespace mbi.platform.window
         protected override Rectangle GetErrorIconBounds(Graphics graphics, DataGridViewCellStyle cellStyle, int rowIndex)
         {
             var editor = DataGridView as TableEditor;
-            return base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            Rectangle icon = base.GetErrorIconBounds(graphics, editor == null || rowIndex < 0 ? cellStyle : editor.GlyphStyle(cellStyle), rowIndex);
+            return editor == null ? icon : editor.SignBounds(icon);
+        }
+
+        /// <summary>The typing box stands inside the selection's ring (<see cref="RingRoom"/>, #1887).</summary>
+        public override void PositionEditingControl(bool setLocation, bool setSize, Rectangle cellBounds, Rectangle cellClip,
+                                                    DataGridViewCellStyle cellStyle, bool singleVerticalBorderAdded,
+                                                    bool singleHorizontalBorderAdded, bool isFirstDisplayedColumn, bool isFirstDisplayedRow)
+        {
+            RingRoom.Take((DataGridView as TableEditor)?.RingRoomOf(this) ?? Padding.Empty, ref cellBounds, ref cellClip, ref cellStyle);
+            base.PositionEditingControl(setLocation, setSize, cellBounds, cellClip, cellStyle, singleVerticalBorderAdded,
+                                        singleHorizontalBorderAdded, isFirstDisplayedColumn, isFirstDisplayedRow);
         }
 
         /// <summary>Whether the cell shows Windows' drop-down arrow on the given row: always, or on the current cell only.</summary>
@@ -328,6 +386,206 @@ namespace mbi.platform.window
                 get => TableCellWords.Value(Owner) ?? base.Value;
                 set { } // changes nothing: see TableCellWords.Value
             }
+        }
+    }
+
+    /// <summary>
+    /// The box a list cell is edited in (#1718): Windows' own for a combo box cell, made to take text as
+    /// <see cref="TableEditor"/> opens it. Windows wrote its own for a fixed list, so it tells the grid of no text typed, and
+    /// leaves the cell on the caret keys.
+    /// </summary>
+    internal sealed class TableChoiceBox : DataGridViewComboBoxEditingControl
+    {
+        private const int CB_GETCOMBOBOXINFO = 0x0164;
+
+        private readonly ExactList _list = new ExactList();
+
+        // What the list opened over, which Escape gives back.
+        private string _textAtOpen = string.Empty;
+        private bool _typedAtOpen;
+
+        /// <summary>Whether text was typed in this edit: it stands over an item the pointer only rests on.</summary>
+        internal bool Typed { get; set; }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            IntPtr list = ListWindow();
+            if (list != IntPtr.Zero) _list.AssignHandle(list);
+        }
+
+        // The box's own list window, as Windows answers CB_GETCOMBOBOXINFO. The message goes by WinForms' own managed
+        // DefWndProc, with no native call of the platform's, as PageTree's does.
+        private IntPtr ListWindow()
+        {
+            int size = Marshal.SizeOf(typeof(ComboBoxInfo));
+            IntPtr at = Marshal.AllocHGlobal(size);
+            try
+            {
+                Marshal.StructureToPtr(new ComboBoxInfo { Size = size }, at, false);
+                Message m = Message.Create(Handle, CB_GETCOMBOBOXINFO, IntPtr.Zero, at);
+                DefWndProc(ref m);
+                return m.Result == IntPtr.Zero ? IntPtr.Zero : ((ComboBoxInfo)Marshal.PtrToStructure(at, typeof(ComboBoxInfo))).List;
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(at);
+            }
+        }
+
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            _list.ReleaseHandle();
+            base.OnHandleDestroyed(e);
+        }
+
+        protected override void OnTextUpdate(EventArgs e)
+        {
+            base.OnTextUpdate(e);
+            Typed = true;
+            EditingControlValueChanged = true;
+            EditingControlDataGridView?.NotifyCurrentCellDirty(true);
+        }
+
+        /// <summary>The caret after the value where the grid does not ask for it selected (F2), as in a text cell.</summary>
+        public override void PrepareEditingControlForEdit(bool selectAll)
+        {
+            base.PrepareEditingControlForEdit(selectAll);
+            Typed = false;
+            if (!selectAll) Select(Text.Length, 0);
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            _textAtOpen = Text;
+            _typedAtOpen = Typed;
+            base.OnDropDown(e);
+            GoOnTyping();
+        }
+
+        protected override void OnDropDownClosed(EventArgs e)
+        {
+            base.OnDropDownClosed(e);
+            GoOnTyping();
+        }
+
+        // As the list opens and as it closes, Windows selects the text that is an item's, so the next digit took its place: 1, then
+        // 2, stored 2 (#1788). It does so after this event, so the caret goes back behind the typed text in the next turn.
+        private void GoOnTyping()
+        {
+            if (!Typed || !IsHandleCreated) return;
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                if (Typed && !IsDisposed && Visible) Select(Text.Length, 0);
+            }));
+        }
+
+        // The drop-down is a separate native window. Reopen it to apply new colours and dimensions
+        // without treating a highlight as a pick, or moving the point Escape returns to.
+        internal void RestyleList(Action apply)
+        {
+            if (!IsHandleCreated || !DroppedDown)
+            {
+                apply();
+                return;
+            }
+            string original = _textAtOpen, text = Text;
+            bool typedAtOpen = _typedAtOpen;
+            int index = SelectedIndex, start = SelectionStart, length = SelectionLength;
+            bool typed = Typed;
+            DroppedDown = false;
+            apply();
+            if (IsDisposed || !Visible) return;
+            if (SelectedIndex != index) SelectedIndex = index;
+            if (Text != text) Text = text;
+            Select(start, length);
+            Typed = typed;
+            DroppedDown = true;
+            _textAtOpen = original;
+            _typedAtOpen = typedAtOpen;
+        }
+
+        /// <summary>
+        /// Enter on an open list takes the item and is then the grid's own Enter: one press picks and moves down. Escape on one
+        /// closes it on the text it opened over, and a second Escape is the grid's, which gives the cell's value back.
+        /// </summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape && DroppedDown)
+            {
+                // What was typed before the list opened is typed again, whatever the arrows went over.
+                Typed = _typedAtOpen;
+                DroppedDown = false;
+                if (Text != _textAtOpen)
+                {
+                    SelectedIndex = -1;
+                    Text = _textAtOpen;
+                    Select(Text.Length, 0);
+                }
+                return true;
+            }
+            // An arrow picks from the list, so the text typed before stands over it no more: Enter takes the item the list shows,
+            // also where the pointer moved it on (#1788).
+            if (DroppedDown && (keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.PageUp || keyData == Keys.PageDown)) Typed = false;
+            if (keyData == Keys.Enter && DroppedDown)
+            {
+                // Closed this way, Windows drops the item the pointer is on, the one the list shows as chosen.
+                int shown = SelectedIndex;
+                DroppedDown = false;
+                if (!Typed && shown >= 0) SelectedIndex = shown;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <summary>The caret keys stay in the text while there is text for them to act on, by Windows' rule for a text cell.</summary>
+        public override bool EditingControlWantsInputKey(Keys keyData, bool dataGridViewWantsInputKey)
+        {
+            if (!DroppedDown)
+            {
+                switch (keyData & Keys.KeyCode)
+                {
+                    case Keys.Left:
+                        if (SelectionLength > 0 || SelectionStart > 0) return true;
+                        break;
+                    case Keys.Right:
+                        if (SelectionLength > 0 || SelectionStart < Text.Length) return true;
+                        break;
+                    case Keys.Home:
+                    case Keys.End:
+                        if (SelectionLength < Text.Length) return true;
+                        break;
+                }
+            }
+            return base.EditingControlWantsInputKey(keyData, dataGridViewWantsInputKey);
+        }
+
+        /// <summary>
+        /// The box's own list window. As the list opens or closes, and as the box is resized, Windows asks it for the first item
+        /// that starts with the text and puts that item in the text's place: 1 became 10. It is asked for the item that is the
+        /// text instead, so only an equal one is ever selected.
+        /// </summary>
+        private sealed class ExactList : NativeWindow
+        {
+            private const int LB_FINDSTRING = 0x018F;
+            private const int LB_FINDSTRINGEXACT = 0x01A2;
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == LB_FINDSTRING) m.Msg = LB_FINDSTRINGEXACT;
+                base.WndProc(ref m);
+            }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ComboBoxInfo
+        {
+            public int Size;
+            public int ItemLeft, ItemTop, ItemRight, ItemBottom;
+            public int ButtonLeft, ButtonTop, ButtonRight, ButtonBottom;
+            public int ButtonState;
+            public IntPtr Combo;
+            public IntPtr Item;
+            public IntPtr List;
         }
     }
 

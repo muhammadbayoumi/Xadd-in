@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.window.web: JSON messages between the page and its host, and the page's own embedded files.
+
+    - Base library only today. The table in tests/Modules.Tests/DependencyRuleTests.cs lists the allowed references.
+    - net48 for the add-in, net8.0 so the net8.0 tests can reference this project.
+    - C# 7.3 because the add-in's legacy project uses 7.3 and CI never builds it (risk RK16).
+    - The version comes from Directory.Build.props.
+    - Nothing in the add-in references this project yet.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.window.web</RootNamespace>
+    <AssemblyName>mbi.window.web</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefaultItemExcludes>$(DefaultItemExcludes);app\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Remove="page\**" />
+    <EmbeddedResource Include="page\**" LogicalName="page/$([System.String]::Copy('%(RecursiveDir)').Replace('\', '/'))%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Window.Web.Tests" />
+  </ItemGroup>
+
+</Project>

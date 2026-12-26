@@ -9,6 +9,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.results;
 using mbi.window.core;
 
 namespace mbi.rebarx.ui
@@ -101,8 +102,9 @@ namespace mbi.rebarx.ui
         private readonly Func<string, string> _captionOf;
         private readonly Func<EntityRef, TableGoTo> _goTo;
         private readonly Action _checkAgain;
-        private readonly Func<bool> _cageShowsTypes;
+        private readonly Func<bool> _cageHasNoType;
         private readonly EditService _edits;
+        private readonly Func<IReadOnlyList<string>> _notRead;
         private FindingsList _list;
         private bool _disposed;
 
@@ -113,11 +115,13 @@ namespace mbi.rebarx.ui
         /// <param name="captionOf">A table's caption on its page, by the table's id, or null where its page holds only it.</param>
         /// <param name="goTo">Goes to the cell an entity names, and says what came of it.</param>
         /// <param name="checkAgain">Runs RebarX's checks again, the list's Check again.</param>
-        /// <param name="cageShowsTypes">Whether Cage shows Pile types in place of its zones, as it does while Pile types holds no type.</param>
+        /// <param name="cageHasNoType">Whether Cage has no zones to go to, as while Pile types holds no type.</param>
         /// <param name="edits">The service that reads the tables, whose first read the checks wait for; null: they were read.</param>
+        /// <param name="notRead">The ids of the tables the checks ran without (#1805), asked at each count; null: none.</param>
         internal RebarXIssuesTab(IShellContext context, IFindingsView findings, Func<string, string> pageOf, Func<string, string> titleOf,
                                  Func<string, string> captionOf, Func<EntityRef, TableGoTo> goTo, Action checkAgain,
-                                 Func<bool> cageShowsTypes = null, EditService edits = null)
+                                 Func<bool> cageHasNoType = null, EditService edits = null,
+                                 Func<IReadOnlyList<string>> notRead = null)
         {
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _findings = findings ?? throw new ArgumentNullException(nameof(findings));
@@ -126,8 +130,9 @@ namespace mbi.rebarx.ui
             _captionOf = captionOf ?? throw new ArgumentNullException(nameof(captionOf));
             _goTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
             _checkAgain = checkAgain;
-            _cageShowsTypes = cageShowsTypes ?? (() => false);
+            _cageHasNoType = cageHasNoType ?? (() => false);
             _edits = edits;
+            _notRead = notRead ?? (() => new string[0]);
             if (Unread) _edits.ModelChanged += OnTablesRead;
             Tab = new SideTab(TabId, TabTitle);
             Item = new StatusItem(TabId, CheckingText, StatusTone.Neutral, opensTab: TabId);
@@ -146,7 +151,7 @@ namespace mbi.rebarx.ui
         {
             var options = new FindingsListOptions(CanGoTo, ListFailedText, ListFailedNoneText, _checkAgain, _context.Log,
                                                   _edits == null ? (Func<bool>)null : () => !Unread, ListWords,
-                                                  finding => new[] { IfItStands(finding) });
+                                                  finding => new[] { IfItStands(finding) }, NothingFoundText);
             FindingsList list = _context.CreateFindingsList(_findings, Place, options);
             if (list != null)
             {
@@ -154,6 +159,25 @@ namespace mbi.rebarx.ui
                 _list = list;
             }
             return list;
+        }
+
+        /// <summary>
+        /// Opens the tab on the first finding that leaves a pile type with no drawings, for the Drawing tab's "Not drawn" line
+        /// (#1439): an Error that stops them, or else the Warning on a size nothing takes the place of (#1839). Its
+        /// row is current, in view and focused, as Supabase's home opens its advisor on the item pressed
+        /// (AdvisorSection.tsx@86c813ec:78-81). Where the list holds none, such as before the checks answer, the tab opens as
+        /// its button opens it.
+        /// </summary>
+        internal void ShowWhatStops(string mark)
+        {
+            _context.ShowTab(TabId);
+            FindingsList list = _list;
+            if (list == null || list.IsDisposed) return;
+            foreach (Func<Finding, string, bool> which in new Func<Finding, string, bool>[]
+                     { RebarXFindings.StopsDrawingOf, RebarXFindings.IsOnASizeOf, RebarXFindings.IsOnTheCoverOf })
+            {
+                if (list.MoveTo(finding => which(finding, mark))) return;
+            }
         }
 
         /// <summary>
@@ -187,6 +211,9 @@ namespace mbi.rebarx.ui
         /// <summary>What a row says of an Error left as it is: concept v26's words (v26.html:663).</summary>
         internal const string StopsOutputsText = "Stops the outputs it feeds";
 
+        /// <summary>What a row says of an Error of bars that run into each other (#1839): the session's words, as v26 has none.</summary>
+        internal const string StopsDrawingsText = "Stops the type's drawings";
+
         /// <summary>What a row says of an Error on a value that no output is made from: the session's words, as v26 has none.</summary>
         internal const string StopsNothingText = "Stops no output";
 
@@ -198,22 +225,30 @@ namespace mbi.rebarx.ui
 
         /// <summary>
         /// What happens if a finding stands, the last line of its row: the owner's note 6 on concept v26 (v26.html:919; #1438 D8,
-        /// ruled A in -7981943020), in v26's one phrase for each kind. An Error says it stops nothing only where that is known:
-        /// a value out of its range (V-01) that names no output it stops, such as the minimum clear spacing (Issues.cs). Naming
-        /// none means nothing of the kind elsewhere: a type with no mark (V-02) and a zone of an unknown type (V-04) name none
-        /// and are left out of the schedule. An Error of the tables' own checks says nothing, so null: it never names an output
-        /// (TableFindings), and only sometimes stops one. A lap typed as text is read as blank and the schedule is made with the
-        /// lap a blank gives, where a stock length typed as text stops every bar (#1599's gate).
+        /// ruled A in -7981943020), in v26's one phrase for each kind. A Warning's says every output is still made, so one of a
+        /// rule that can leave something out, or replace a value, gives null: its own words say which (#1839). An Error of bars
+        /// that run into each other stops the type's drawings. An Error says it stops nothing only where that is known: a value
+        /// out of its range (V-01) that names no output it stops, such as Bar sizes' list. An Error of the tables' own checks says
+        /// nothing, so null: it never names an output (TableFindings), and only sometimes stops one. A lap typed as text is read
+        /// as blank and the schedule is made with the lap a blank gives (#1599's gate).
         /// </summary>
         internal static string IfItStands(Finding finding)
         {
-            if (finding.Severity == Severity.Warning) return ReportedText;
+            if (finding.Severity == Severity.Warning) return SayTheirOwn.Contains(finding.RuleId) ? null : ReportedText;
             if (finding.Severity == Severity.Info) return ForInformationText;
             if (finding.RuleId != null && TablesOwnRules.Contains(finding.RuleId)) return null;
+            if (RebarXFindings.IsCollision(finding)) return StopsDrawingsText;
             return finding.Blocks.Count == 0 && string.Equals(finding.RuleId, PileRules.ValueImpossible, StringComparison.Ordinal)
                 ? StopsNothingText
                 : StopsOutputsText;
         }
+
+        // The rules whose Warning can leave something out, or takes another value in place of the one typed.
+        private static readonly HashSet<string> SayTheirOwn = new HashSet<string>(StringComparer.Ordinal)
+        {
+            PileRules.ValueImpossible, PileRules.TypeWithoutMark, PileRules.TypeMarkRepeated, PileRules.UnknownType,
+            PileRules.ZonesDoNotCover, PileRules.NoZones, PileRules.NoRoom, PileRules.LapTooLong, PileRules.CageShorterThanDiameter,
+        };
 
         /// <summary>
         /// A row's line of where its finding is: its rule where the title does not begin with it, then its first subject's
@@ -268,9 +303,9 @@ namespace mbi.rebarx.ui
                     }
                     return (row ?? "The row") + " isn't shown in " + table + ".";
                 default:
-                    // Cage shows Pile types in place of its zones while Pile types holds no type (RebarXContent.CageShowsTypes):
+                    // Cage shows its empty state in place of its zones while Pile types holds no type (RebarXContent.CageHasNoType):
                     // a zone row has no view to go to until a type is added (#1438 round 3).
-                    if (_cageShowsTypes() && string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
+                    if (_cageHasNoType() && string.Equals(_pageOf(tableId ?? string.Empty), RebarXContent.CagePage, StringComparison.Ordinal))
                         return _titleOf(RebarXContent.CagePage) + " shows its zones once " + _titleOf(RebarXContent.PileTypesPage)
                                + " holds a type. Add one, then choose the issue again.";
                     // The page opened but holds no view of the table, for a reason nothing here knows.
@@ -322,13 +357,20 @@ namespace mbi.rebarx.ui
                     text = ChecksFailedText;
                     tone = StatusTone.Error;
                 }
+                else if (errors == 0 && warnings == 0 && _notRead() is IReadOnlyList<string> notRead && notRead.Count > 0)
+                {
+                    // Nothing was found, but the checks ran without a table, which its own page says (#1805): the words name it, with
+                    // no sign, as concept v26 gives a workbook with no RebarX tables its quiet dot (v26.html:406).
+                    text = NotChecked(notRead);
+                    tone = StatusTone.Neutral;
+                }
                 else
                 {
                     string words = Words(errors, warnings);
                     text = words.Length > 0 ? words : NoErrorsText;
                     // Nothing found is good news, as concept v26's status dot says in its good colour (v26.html:362; IS-35, FR-X20).
-                    // The owner gave every green mark a check sign (D11, #1438 -7982205608); its colour is #1683's. The window
-                    // draws it for this tone (#1683); until then Success is drawn as Neutral, words alone (StatusLine.KindOf).
+                    // The owner gave every green mark a check sign (D11, #1438 -7982205608), which the window draws for this tone in
+                    // the pack's green (#1683).
                     tone = errors > 0 ? StatusTone.Error : warnings > 0 ? StatusTone.Warning : StatusTone.Success;
                 }
             }
@@ -360,6 +402,28 @@ namespace mbi.rebarx.ui
                 words = GoToFailedText;
             }
             if (words != null) list.Say(words);
+        }
+
+        // The one table by its name, "Rings not checked", or how many there are.
+        private string NotChecked(IReadOnlyList<string> tableIds) =>
+            (tableIds.Count == 1 ? TableName(tableIds[0]) : tableIds.Count + " tables") + " not checked";
+
+        // The list's words where nothing was found but the checks ran without a table (#1823): the status item's, then where to
+        // look, as that page says why. Null where every table was read.
+        private string NothingFoundText()
+        {
+            IReadOnlyList<string> tables = _notRead();
+            if (tables == null || tables.Count == 0) return null;
+            bool pagesSayWhy = tables.All(PageSaysWhy);
+            if (tables.Count > 1) return "Not checked: " + string.Join(", ", tables.Select(TableName)) + "." + (pagesSayWhy ? " Each table's page says why." : string.Empty);
+            return NotChecked(tables) + "." + (pagesSayWhy ? " The " + _titleOf(_pageOf(tables[0])) + " page says why." : string.Empty);
+        }
+
+        // A table no page shows has none to say it, and Cage shows its empty state in place of its tables while there is no type.
+        private bool PageSaysWhy(string tableId)
+        {
+            string page = _pageOf(tableId);
+            return page != null && !(_cageHasNoType() && string.Equals(page, RebarXContent.CagePage, StringComparison.Ordinal));
         }
 
         // A table as the words name it: its caption on its page, else its page's title.

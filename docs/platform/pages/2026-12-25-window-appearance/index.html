@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MBI Window · Settings preview</title>
+<link rel="stylesheet" href="appearance.css">
+<body>
+<div class="behind"></div>
+<button class="reopen" onclick="openSheet()">Open MBI Window settings</button>
+<dialog aria-labelledby="title">
+<header><button class="phone" aria-label="Toggle sections" id="phone"></button><h1 id="title">Settings</h1><small>MBI Window · Local preview<span> · Changes reset on reload</span></small><button aria-label="Close settings" id="close"></button></header>
+<div class="workspace">
+<aside><div class="search"><input type="search" aria-label="Search settings" id="search" placeholder="Search"></div><nav aria-label="Settings sections"></nav></aside>
+<main tabindex="0" aria-label="Settings options">
+<div id="appearance">
+<section id="general"><h2>General</h2>
+<div class="row" data-key="Theme System Light Dark"><span>Theme</span><div class="segments" role="group" aria-label="Theme"></div></div>
+<div id="choices"></div></section>
+<section id="accessibility"><h2>Accessibility</h2><div id="access"></div></section>
+<section id="code"><h2>Code</h2>
+<div class="samples row" data-key="Code Light Dark color theme syntax"><div id="light"></div><div id="dark"></div></div>
+<label class="row" data-key="Code font"><span>Code font</span><input class="field" id="codeFont" placeholder="e.g. JetBrains Mono" maxlength="50" autocomplete="off" spellcheck="false"></label>
+<div id="codeSize"></div>
+</section></div>
+<div id="desktop" hidden><section><h2>Desktop app</h2><div id="startup"></div></section></div>
+<div id="other" hidden><h2></h2><p></p></div>
+<div id="empty" role="status" hidden>No matching settings</div>
+</main></div>
+<div id="themes" hidden>
+<input type="text" role="combobox" aria-autocomplete="list" aria-controls="themeList" aria-expanded="true" placeholder="Search" autocomplete="off" spellcheck="false">
+<div id="themeList" role="listbox"></div>
+<div id="noThemes" role="status" hidden>No matching themes</div>
+</div>
+</dialog>
+<script src="code-themes.js"></script>
+<script src="appearance.js"></script></body></html>

@@ -46,6 +46,20 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void A_fitted_label_ends_inside_the_view_at_the_font_it_is_drawn_in()
+        {
+            var label = Text(P1, 10, 0, "LABEL A LABEL A", LabelAlignment.MiddleLeft);
+            Scene scene = Scene("v1", Line(P1, 0, 0, 10, 0), label);
+            using (TestCanvas canvas = Canvas(scene, 96, 400, 200))
+            using (var renderer = new SceneRenderer(canvas.Palette))
+            {
+                canvas.PaintOnce();
+                float right = canvas.View.ToDevice(label.Anchor).X + renderer.Measure(label, canvas.View.DeviceLength(label.Em, label.Unit)).Width;
+                Assert.True(right <= 400, "the label ends at " + right + " of 400 pixels");
+            }
+        }
+
+        [Fact]
         public void The_fit_takes_the_labels_in()
         {
             // A label hangs off the right of the shapes: an extents-only fit would cut it.
@@ -546,6 +560,33 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void No_scene_says_the_words_the_module_gives_and_a_scene_takes_their_place()
+        {
+            const string why = "P1 has no Sheet 2: its drawings don't fit on the sheet.";
+            using (TestCanvas canvas = Canvas(null, 96, 300, 200))
+            {
+                canvas.NoSceneText = why;
+                using (Bitmap picture = canvas.PaintOnce())
+                    Assert.Contains(AllPixels(picture), c => c.ToArgb() != canvas.Palette.Background.ToArgb());
+                Assert.Equal(why, canvas.Message);
+                Assert.False(canvas.ShowsLink);
+                Assert.Null(canvas.View);
+                canvas.Key(Keys.Oemplus);   // still no scene: the keys do nothing and nothing throws
+                canvas.Wheel(new Point(10, 10), 120);
+
+                canvas.Scene = new Scene(new Point2(0, 0), new Layer[0], 1, "v1");
+                canvas.PaintOnce().Dispose();
+                Assert.Equal(DrawingCanvas.EmptyText, canvas.Message);
+
+                // Without the words a canvas with no scene is blank, as before.
+                canvas.Scene = null;
+                canvas.NoSceneText = " ";
+                canvas.PaintOnce().Dispose();
+                Assert.Null(canvas.Message);
+            }
+        }
+
+        [Fact]
         public void An_empty_scene_says_so()
         {
             using (TestCanvas canvas = Canvas(new Scene(new Point2(0, 0), new Layer[0], 1, "v1"), 96, 300, 200))
@@ -678,11 +719,11 @@ namespace Platform.Tests.Drawing
         // ---------- the least label ----------
 
         [Fact]
-        public void A_label_under_10_DIP_is_neither_drawn_nor_picked()
+        public void A_label_under_10_DIP_to_the_em_is_neither_drawn_nor_picked()
         {
             Assert.Equal(10, SceneRenderer.LeastLabelDip);
-            // 9 DIP labels: a device-sized label of 9 pixels at 96 DPI
-            Scene scene = Scene("v1", new DrawingLabel(P1, new Point2(0, 0), "SMALL", 9, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation"),
+            // A device-sized label of 9 pixels to the em at 96 DPI.
+            Scene scene = Scene("v1", new DrawingLabel(P1, new Point2(0, 0), "SMALL", 9 * DrawingLabel.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, "drawing.annotation"),
                 Line(P2, -50, -50, -49, -50));
             using (TestCanvas canvas = Canvas(scene, 96, 300, 200))
             {

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="411" viewBox="0 0 440 411" font-family="monospace">
+<title>Piles on grid coordinates: the module takes the local origin off in double, so the scene holds small numbers</title>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g data-layer="piles" data-role="drawing.concrete" data-hit-priority="1">
+<circle cx="91" cy="218" r="20" fill="#a8a398" data-role="drawing.concrete" data-entity="pile:P1"/>
+<polygon points="111,218 110.9,216.04 110.62,214.1 110.14,212.19 109.48,210.35 108.64,208.57 107.63,206.89 106.46,205.31 105.14,203.86 103.69,202.54 102.11,201.37 100.43,200.36 98.65,199.52 96.81,198.86 94.9,198.38 92.96,198.1 91,198 89.04,198.1 87.1,198.38 85.19,198.86 83.35,199.52 81.57,200.36 79.89,201.37 78.31,202.54 76.86,203.86 75.54,205.31 74.37,206.89 73.36,208.57 72.52,210.35 71.86,212.19 71.38,214.1 71.1,216.04 71,218 71.1,219.96 71.38,221.9 71.86,223.81 72.52,225.65 73.36,227.43 74.37,229.11 75.54,230.69 76.86,232.14 78.31,233.46 79.89,234.63 81.57,235.64 83.35,236.48 85.19,237.14 87.1,237.62 89.04,237.9 91,238 92.96,237.9 94.9,237.62 96.81,237.14 98.65,236.48 100.43,235.64 102.11,234.63 103.69,233.46 105.14,232.14 106.46,230.69 107.63,229.11 108.64,227.43 109.48,225.65 110.14,223.81 110.62,221.9 110.9,219.96" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.structure" data-entity="pile:P1"/>
+<text x="91" y="218" font-size="17.14" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P1"><tspan x="91" dy="0.35em">P1</tspan></text>
+<circle cx="211" cy="218" r="20" fill="#a8a398" data-role="drawing.concrete" data-entity="pile:P2"/>
+<polygon points="231,218 230.9,216.04 230.62,214.1 230.14,212.19 229.48,210.35 228.64,208.57 227.63,206.89 226.46,205.31 225.14,203.86 223.69,202.54 222.11,201.37 220.43,200.36 218.65,199.52 216.81,198.86 214.9,198.38 212.96,198.1 211,198 209.04,198.1 207.1,198.38 205.19,198.86 203.35,199.52 201.57,200.36 199.89,201.37 198.31,202.54 196.86,203.86 195.54,205.31 194.37,206.89 193.36,208.57 192.52,210.35 191.86,212.19 191.38,214.1 191.1,216.04 191,218 191.1,219.96 191.38,221.9 191.86,223.81 192.52,225.65 193.36,227.43 194.37,229.11 195.54,230.69 196.86,232.14 198.31,233.46 199.89,234.63 201.57,235.64 203.35,236.48 205.19,237.14 207.1,237.62 209.04,237.9 211,238 212.96,237.9 214.9,237.62 216.81,237.14 218.65,236.48 220.43,235.64 222.11,234.63 223.69,233.46 225.14,232.14 226.46,230.69 227.63,229.11 228.64,227.43 229.48,225.65 230.14,223.81 230.62,221.9 230.9,219.96" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.structure" data-entity="pile:P2"/>
+<text x="211" y="218" font-size="17.14" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P2"><tspan x="211" dy="0.35em">P2</tspan></text>
+<circle cx="91" cy="98" r="20" fill="#a8a398" data-role="drawing.concrete" data-entity="pile:P3"/>
+<polygon points="111,98 110.9,96.04 110.62,94.1 110.14,92.19 109.48,90.35 108.64,88.57 107.63,86.89 106.46,85.31 105.14,83.86 103.69,82.54 102.11,81.37 100.43,80.36 98.65,79.52 96.81,78.86 94.9,78.38 92.96,78.1 91,78 89.04,78.1 87.1,78.38 85.19,78.86 83.35,79.52 81.57,80.36 79.89,81.37 78.31,82.54 76.86,83.86 75.54,85.31 74.37,86.89 73.36,88.57 72.52,90.35 71.86,92.19 71.38,94.1 71.1,96.04 71,98 71.1,99.96 71.38,101.9 71.86,103.81 72.52,105.65 73.36,107.43 74.37,109.11 75.54,110.69 76.86,112.14 78.31,113.46 79.89,114.63 81.57,115.64 83.35,116.48 85.19,117.14 87.1,117.62 89.04,117.9 91,118 92.96,117.9 94.9,117.62 96.81,117.14 98.65,116.48 100.43,115.64 102.11,114.63 103.69,113.46 105.14,112.14 106.46,110.69 107.63,109.11 108.64,107.43 109.48,105.65 110.14,103.81 110.62,101.9 110.9,99.96" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.structure" data-entity="pile:P3"/>
+<text x="91" y="98" font-size="17.14" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P3"><tspan x="91" dy="0.35em">P3</tspan></text>
+<circle cx="211" cy="98" r="20" fill="#a8a398" data-role="drawing.concrete" data-entity="pile:P4"/>
+<polygon points="231,98 230.9,96.04 230.62,94.1 230.14,92.19 229.48,90.35 228.64,88.57 227.63,86.89 226.46,85.31 225.14,83.86 223.69,82.54 222.11,81.37 220.43,80.36 218.65,79.52 216.81,78.86 214.9,78.38 212.96,78.1 211,78 209.04,78.1 207.1,78.38 205.19,78.86 203.35,79.52 201.57,80.36 199.89,81.37 198.31,82.54 196.86,83.86 195.54,85.31 194.37,86.89 193.36,88.57 192.52,90.35 191.86,92.19 191.38,94.1 191.1,96.04 191,98 191.1,99.96 191.38,101.9 191.86,103.81 192.52,105.65 193.36,107.43 194.37,109.11 195.54,110.69 196.86,112.14 198.31,113.46 199.89,114.63 201.57,115.64 203.35,116.48 205.19,117.14 207.1,117.62 209.04,117.9 211,118 212.96,117.9 214.9,117.62 216.81,117.14 218.65,116.48 220.43,115.64 222.11,114.63 223.69,113.46 225.14,112.14 226.46,110.69 227.63,109.11 228.64,107.43 229.48,105.65 230.14,103.81 230.62,101.9 230.9,99.96" fill="none" stroke="#2b2b2b" stroke-width="1" stroke-linejoin="round" data-role="drawing.structure" data-entity="pile:P4"/>
+<text x="211" y="98" font-size="17.14" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation" data-entity="pile:P4"><tspan x="211" dy="0.35em">P4</tspan></text>
+</g>
+<g data-layer="axes" data-role="drawing.alignment" data-hit-priority="0">
+<polyline points="36,218 281,218" fill="none" stroke="#1f5fbf" stroke-width="1" stroke-linejoin="round" stroke-dasharray="8 3 2 3" data-role="drawing.alignment" data-entity="axis:A"/>
+<polyline points="91,273 91,28" fill="none" stroke="#1f5fbf" stroke-width="1" stroke-linejoin="round" stroke-dasharray="8 3 2 3" data-role="drawing.alignment" data-entity="axis:1"/>
+<text x="28" y="218" font-size="15.71" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="28" dy="0.35em">A</tspan></text>
+<text x="91" y="281" font-size="15.71" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="91" dy="0.8em">1</tspan></text>
+<polyline points="36,98 281,98" fill="none" stroke="#1f5fbf" stroke-width="1" stroke-linejoin="round" stroke-dasharray="8 3 2 3" data-role="drawing.alignment" data-entity="axis:B"/>
+<polyline points="211,273 211,28" fill="none" stroke="#1f5fbf" stroke-width="1" stroke-linejoin="round" stroke-dasharray="8 3 2 3" data-role="drawing.alignment" data-entity="axis:2"/>
+<text x="28" y="98" font-size="15.71" text-anchor="end" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="28" dy="0.35em">B</tspan></text>
+<text x="211" y="281" font-size="15.71" text-anchor="middle" fill="#2b2b2b" data-role="drawing.annotation"><tspan x="211" dy="0.8em">2</tspan></text>
+</g>
+<g data-layer="bounds" fill="none" stroke="#9a9a9a" stroke-width="0.75" stroke-dasharray="3 2">
+<rect x="71" y="198" width="40" height="40"/>
+<rect x="71" y="198" width="40" height="40"/>
+<rect x="33.52" y="160.52" width="114.97" height="114.97"/>
+<rect x="191" y="198" width="40" height="40"/>
+<rect x="191" y="198" width="40" height="40"/>
+<rect x="153.52" y="160.52" width="114.97" height="114.97"/>
+<rect x="71" y="78" width="40" height="40"/>
+<rect x="71" y="78" width="40" height="40"/>
+<rect x="33.52" y="40.52" width="114.97" height="114.97"/>
+<rect x="191" y="78" width="40" height="40"/>
+<rect x="191" y="78" width="40" height="40"/>
+<rect x="153.52" y="40.52" width="114.97" height="114.97"/>
+<rect x="36" y="218" width="245" height="0"/>
+<rect x="91" y="28" width="0" height="245"/>
+<rect x="36" y="98" width="245" height="0"/>
+<rect x="211" y="28" width="0" height="245"/>
+</g>
+<text x="28" y="315" font-size="12" fill="#2b2b2b">Piles on grid coordinates: the module takes the local</text>
+<text x="28" y="331" font-size="12" fill="#2b2b2b">origin off in double, so the scene holds small</text>
+<text x="28" y="347" font-size="12" fill="#2b2b2b">numbers</text>
+<text x="28" y="363" font-size="11" fill="#6b6b6b">extents [98.55, 48.675 .. 104.875, 55] m; local</text>
+<text x="28" y="379" font-size="11" fill="#6b6b6b">origin (2700000, 1234000); vertical exaggeration 1;</text>
+<text x="28" y="395" font-size="11" fill="#6b6b6b">bounds dashed</text>
+</svg>

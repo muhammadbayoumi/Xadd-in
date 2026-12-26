@@ -340,6 +340,207 @@ namespace RebarX.UI.Tests
             });
         }
 
+        // P1's three zones between P2's two, as a user leaves them in the sheet.
+        private static Store ThreeZones(params object[] numbers)
+        {
+            object[] no = numbers.Length == 3 ? numbers : new object[] { 1, 2, 3 };
+            return new Store(new Dictionary<string, object[][]>
+            {
+                [PileTables.Types] = new[] { Example.Rows()[PileTables.Types][0], Sheet.Row("P2", 900, 75, 12000, 4) },
+                [PileTables.Longitudinal] = new[]
+                {
+                    Sheet.Row("P1", no[0], 10200, 20, 25), Sheet.Row("P2", 1, 6000, 8, 20), Sheet.Row("P1", no[1], 10300, 10, 25),
+                    Sheet.Row("P1", no[2], 11500, 10, 25), Sheet.Row("P2", 3, 6000, 8, 20),
+                },
+            });
+        }
+
+        private static void DeleteZone(TableView view, int row)
+        {
+            TableEditor grid = Grid(view);
+            typeof(DataGridView).GetMethod("OnCellContentClick", BindingFlags.Instance | BindingFlags.NonPublic)
+                                .Invoke(grid, new object[] { new DataGridViewCellEventArgs(grid.DeleteColumn.Index, row) });
+        }
+
+        [Fact]
+        public void Cage_DeleteZone_NumbersTheTypesOtherZonesInOrder_InOneStep()
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                DeleteZone(view, 0);
+                Application.DoEvents();
+
+                // P2's zones, whose numbers hold a gap of their own, are not touched.
+                Assert.Equal(new[] { "P2|1|6000", "P1|1|10300", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Equal(new[] { "P1|1", "P1|2" }, Shown(view));
+                Assert.Empty(Marked(Grid(view)));
+
+                Service(rig).Undo();
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|10200", "P2|1|6000", "P1|2|10300", "P1|3|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteZone_KeepsTheNumbersOrder_WhereTheSheetsRowsAreInAnother()
+        {
+            Store store = ThreeZones(3, 1, 2);
+            With(store, rig =>
+            {
+                // The zone of 10300, No. 1, goes: 11500 stays above 10200 in the cage, as 2 was before 3.
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 1);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|2|10200", "P2|1|6000", "P1|1|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Theory]
+        [InlineData(1, PileTables.Spiral)]
+        [InlineData(2, PileTables.Rings)]
+        public void Cage_DeleteZone_NumbersTheSpiralAndTheRingsToo(int view, string table)
+        {
+            var store = new Store(new Dictionary<string, object[][]>
+            {
+                [table] = new[] { Sheet.Row("P1", 1, 5000, 12, 100), Sheet.Row("P1", 2, 6000, 12, 150), Sheet.Row("P1", 3, 7000, 12, 200) },
+            });
+            With(store, rig =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[view], 0);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|6000", "P1|2|7000" }, Stored(store, table));
+            });
+        }
+
+        [Theory]
+        [InlineData(0, 1, "P1|1|11500")]
+        [InlineData(0, 2, "P1|1|10300")]
+        [InlineData(1, 2, "P1|1|10200")]
+        public void Cage_DeleteZones_TwoAtOnce_NumbersTheOneLeft(int first, int second, string left)
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableEditor grid = Grid(rig.Open(RebarXContent.CagePage)[0]);
+                // The rows as the grid's own delete of the rows selected hands them on.
+                List<TableEditorRow> rows = new[] { first, second }.Select(i => grid.EditorRows[i]).ToList();
+                typeof(TableEditor).GetMethod("RequestDelete", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(grid, new object[] { rows });
+                Application.DoEvents();
+                Assert.Equal(new[] { left }, Stored(store, PileTables.Longitudinal).Where(zone => zone.StartsWith("P1")));
+                Assert.Empty(Marked(grid));
+
+                Service(rig).Undo();
+                Assert.Equal(new[] { "P1|1|10200", "P2|1|6000", "P1|2|10300", "P1|3|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteZone_ClosesAGapAnOlderDeleteLeft()
+        {
+            // Numbers 1, 3 and 7, as deletes before #1769 left them.
+            Store store = ThreeZones(1, 3, 7);
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                DeleteZone(view, 0);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P2|1|6000", "P1|1|10300", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteTheLastZone_SetsNothing()
+        {
+            Store store = ThreeZones();
+            Recorded(store, (rig, written) =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 2);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P1|1|10200", "P2|1|6000", "P1|2|10300", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Empty(written.Sets);
+            });
+        }
+
+        [Theory]
+        [InlineData(1, 2, 2)]
+        [InlineData(1, null, 3)]
+        public void Cage_DeleteZone_WhereTheNumbersGiveNoOrder_LeavesThem(object first, object second, object third)
+        {
+            // Numbered again, two zones of one No. would be put in an order the user never gave.
+            Store store = ThreeZones(first, second, third);
+            Recorded(store, (rig, written) =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 0);
+                Application.DoEvents();
+                Assert.Equal(4, Stored(store, PileTables.Longitudinal).Length);
+                Assert.Empty(written.Sets);
+            });
+        }
+
+        [Fact]
+        public void Cage_DeleteZone_WhereTheTableHoldsAFormula_LeavesTheNumbers()
+        {
+            Store store = ThreeZones();
+            store.Counted.Formulas.Add(PileTables.Longitudinal);
+            With(store, rig =>
+            {
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 0);
+                Application.DoEvents();
+                Assert.Equal(new[] { "P2|1|6000", "P1|2|10300", "P1|3|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
+        [Theory]
+        [InlineData(0, 1)]
+        [InlineData(1, 0)]
+        public void Cage_DeleteZones_WhileExcelIsBusy_DeletesBoth_AndTheNextDeleteClosesTheGap(int first, int second)
+        {
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                TableView view = rig.Open(RebarXContent.CagePage)[0];
+                store.Tables.FailNext(WriteOutcome.Busy);
+                DeleteZone(view, first);
+                store.Tables.FailNext(WriteOutcome.Busy);
+                DeleteZone(view, second);
+                Application.DoEvents();
+                Assert.Equal(5, Stored(store, PileTables.Longitudinal).Length);
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Application.DoEvents();
+
+                // The second goes alone, so nothing refuses it: its gap in the numbers stays until the next delete.
+                Assert.Equal(new[] { "P2|1|6000", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Assert.Equal(new[] { "P1|2" }, Shown(view));
+                Assert.Empty(Marked(Grid(view)));
+            });
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Locked)]
+        [InlineData(WriteOutcome.Failed)]
+        public void Cage_DeleteZone_ExcelDoesNotTake_LeavesTheNumbersAsTheyWere(WriteOutcome outcome)
+        {
+            // Written before the delete, the new numbers would give two zones one No., and the cage another order.
+            Store store = ThreeZones();
+            With(store, rig =>
+            {
+                string[] before = Stored(store, PileTables.Longitudinal);
+                store.Counted.DeleteFails = WriteResult.Fail(outcome, "The sheet is protected.");
+                DeleteZone(rig.Open(RebarXContent.CagePage)[0], 0);
+                Application.DoEvents();
+                Assert.Equal(before, Stored(store, PileTables.Longitudinal));
+
+                // Once Excel takes it, a delete that waited goes with its numbers.
+                if (outcome != WriteOutcome.Locked) return;
+                store.Counted.DeleteFails = null;
+                while (Service(rig).Pending.Count > 0) Service(rig).RetryPending();
+                Assert.Equal(new[] { "P2|1|6000", "P1|1|10300", "P1|2|11500", "P2|3|6000" }, Stored(store, PileTables.Longitudinal));
+                Service(rig).Undo();
+                Assert.Equal(before, Stored(store, PileTables.Longitudinal));
+            });
+        }
+
         [Fact]
         public void Cage_PasteTwoRows_NumbersBothFromPlaced()
         {
@@ -363,7 +564,7 @@ namespace RebarX.UI.Tests
                              Stored(store, PileTables.Longitudinal));
                 // A Length alone leaves Count and Bar blank, which the read reports on the two new rows: those are the only
                 // marks, so nothing of the paste, of its keys or of Excel's answer was refused.
-                Assert.Equal(new[] { "row 2", "row 2 Count", "row 2 Bar", "row 3", "row 3 Count", "row 3 Bar" }, Marked(longitudinal));
+                Assert.Equal(new[] { "row 2 Count", "row 2 Bar", "row 3 Count", "row 3 Bar" }, Marked(longitudinal));
                 Assert.Empty(longitudinal.TableProblems);
             });
         }
@@ -430,15 +631,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_NoTypes_ShowsPileTypesEmpty()
+        public void Cage_NoTypes_ShowsItsOwnEmptyState()
         {
             With(new Store(PileTables.Types), rig =>
             {
-                TableView view = Assert.Single(rig.Open(RebarXContent.CagePage));
-
-                Assert.Equal(PileTables.Types, Grid(view).Schema.TableId);
-                Assert.True(view.ShowsEmpty);
-                Assert.Equal("Add pile type", Descendants(view).OfType<Button>().Single(b => b.Name == "table.add").Text);
+                // Never Pile types' table: a page shows its own content (#1885).
+                Assert.DoesNotContain(rig.Open(RebarXContent.CagePage), v => Grid(v).Schema.TableId == PileTables.Types);
+                Assert.Equal(mbi.window.core.PageState.Empty, rig.Content.Content.Page(RebarXContent.CagePage).State);
                 Assert.Null(rig.Content.CageType);
                 // No row of pile types, and no banner repeats the table's empty state (#1299 part c, ruling 6).
                 Assert.Empty(Descendants(rig.Form).OfType<ChoiceRow>());
@@ -448,9 +647,31 @@ namespace RebarX.UI.Tests
                 TableView page = Assert.Single(rig.Open(RebarXContent.PileTypesPage));
                 Assert.True(page.ShowsEmpty);
                 Assert.Contains("No pile types yet.", Descendants(page).OfType<Label>().Select(l => l.Text));
-                Assert.Equal(2, Descendants(page).OfType<Button>().Count(b => b.Text == "Add pile type"));
+                Assert.Single(Descendants(page).OfType<Button>(), b => b.Text == "Add pile type");
                 Assert.Equal(1, Grid(page).RowCount);
                 Assert.Equal("*", Grid(page).Rows[0].HeaderCell.Value);
+            });
+        }
+
+        // #1754: the user was on P2, renamed it in the window or in Excel, and Cage showed P1's cage.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Cage_ChosenTypeRenamed_StaysChosenUnderItsNewName(bool inTheWindow)
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+                if (inTheWindow) Type(Grid(rig.Open(RebarXContent.PileTypesPage).Single()), 1, "Type", "P9");
+                else
+                {
+                    store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, "Type", CellValue.FromText("P9"));
+                    store.Changed(PileTables.Types);
+                }
+                rig.Context.RunPosted();
+                Assert.Equal("P9", rig.Content.CageType);
             });
         }
 
@@ -503,22 +724,21 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_TypeAddedThere_CageShowsTheZoneTablesAgain()
+        public void Cage_FirstTypeAdded_CageShowsItsZoneTables()
         {
-            // A type typed into the Pile types table Cage shows: the window's own write makes Cage's body again, from the next turn
-            // of the message loop, once the gesture is done.
+            // The project's first type, typed on Pile types: Cage's body is made again with the type's row and its zones, from the
+            // next turn of the message loop.
             var store = new Store(PileTables.Types);
             With(store, rig =>
             {
-                TableView types = Assert.Single(rig.Open(RebarXContent.CagePage));
+                rig.Open(RebarXContent.CagePage);
                 Panel body = rig.Form.Controls.OfType<Panel>().Single();
-                Type(Grid(types), Grid(types).RowCount - 1, TypeHeader, "P1");
-
+                TableEditor grid = Grid(Assert.Single(rig.Open(RebarXContent.PileTypesPage)));
+                Type(grid, grid.RowCount - 1, TypeHeader, "P1");
                 rig.Context.RunPosted();
                 Application.DoEvents();
-
                 Assert.Equal("P1", rig.Content.CageType);
-                Assert.True(types.IsDisposed);
+
                 TableView[] views = Descendants(body).OfType<TableView>().Where(v => !v.IsDisposed).ToArray();
                 Assert.Equal(new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings }, views.Select(v => Grid(v).Schema.TableId));
                 // The other tables hold the example's P1 zones, and Type and No. are the page's to fill now.
@@ -528,7 +748,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Cage_LastTypeGoes_CageShowsPileTypes()
+        public void Cage_LastTypeGoes_CageShowsItsEmptyState()
         {
             var store = TwoTypes();
             With(store, rig =>
@@ -543,9 +763,8 @@ namespace RebarX.UI.Tests
 
                 Assert.Null(rig.Content.CageType);
                 Assert.All(views, view => Assert.True(view.IsDisposed));
-                TableView types = Assert.Single(Descendants(body).OfType<TableView>(), v => !v.IsDisposed);
-                Assert.Equal(PileTables.Types, Grid(types).Schema.TableId);
-                Assert.True(types.ShowsEmpty);
+                Assert.DoesNotContain(Descendants(body).OfType<TableView>(), v => Grid(v).Schema.TableId == PileTables.Types);
+                Assert.Equal(mbi.window.core.PageState.Empty, rig.Content.Content.Page(RebarXContent.CagePage).State);
             });
         }
 
@@ -769,13 +988,32 @@ namespace RebarX.UI.Tests
 
         private static string Text(params CellValue[] cells) => string.Join("|", cells.Select(cell => cell.ToString()));
 
-        // Where a table shows an error mark: on a row's header ("row 2"), on one of its cells ("row 2 Count"), or on a column's
+        [Theory]
+        [InlineData(RebarXContent.PilesPage, true, "New pile")]
+        [InlineData(RebarXContent.PileTypesPage, false, "New pile type")]
+        [InlineData(RebarXContent.PileCapsPage, false, "New pile cap")]
+        [InlineData(RebarXContent.CagePage, false, "New zone")]
+        public void Piles_alone_has_a_column_at_its_left_and_each_new_row_says_what_it_adds(string page, bool left, string words)
+        {
+            // The owner's answers 1 to 3 on #1698 (-7980693728), as concept v26.
+            With(TwoTypes(), rig =>
+            {
+                foreach (TableView view in rig.Open(page))
+                {
+                    Assert.Equal(left, view.ShowRowMarks);
+                    Assert.Equal(words, view.NewRowText);
+                    TableEditor grid = Grid(view);
+                    Assert.Equal(grid.Columns.Count - 1, grid.DeleteColumn.DisplayIndex);
+                }
+            });
+        }
+
+        // Where a table shows an error mark: on a cell ("row 2 Count"), where a row's own stands on its first, or on a column's
         // header ("header Length").
         private static IEnumerable<string> Marked(TableEditor grid)
         {
             foreach (DataGridViewRow row in grid.Rows)
             {
-                if (!string.IsNullOrEmpty(row.ErrorText)) yield return "row " + row.Index;
                 foreach (DataGridViewCell cell in row.Cells)
                 {
                     if (!string.IsNullOrEmpty(cell.ErrorText)) yield return "row " + row.Index + " " + grid.Columns[cell.ColumnIndex].Name;

@@ -11,7 +11,7 @@ namespace RebarX.Core.Tests
     /// <summary>
     /// #1132's inputs held by the model (#1488): Settings' CSL tubes, spacers, over-casting, tolerances, concrete and steel
     /// text and three options; a type's CSL tube count and test pile; a pile's working platform. Each blank number takes
-    /// its owner-given default (#1132 -7888654155); a typed one out of its range is refused (V-01) and stops nothing, since
+    /// its owner-given default (#1132 -7888654155); a typed one out of its range is refused (V-01, a Warning) and stops nothing, since
     /// nothing reads them yet. The project is <see cref="Input"/>'s.
     /// </summary>
     public class ModelFieldsTests
@@ -54,10 +54,11 @@ namespace RebarX.Core.Tests
         private static Issue RefusedAlone(PileSchedule schedule, string table, int row, string column, double min, double max)
         {
             Issue issue = Expect.Single(schedule, PileRules.ValueImpossible);
-            Assert.Equal(IssueSeverity.Error, issue.Severity);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Single(issue.Cells);
             Expect.Cell(issue.Cells[0], table, row, column);
             Assert.Equal(column, issue.Data["field"]);
+            Assert.Equal(table != PileTables.Settings, issue.Data.Any(d => d.Key == "type"));     // a Settings value is no type's
             Assert.Equal(min, double.Parse(issue.Data["min"], CultureInfo.InvariantCulture));
             Assert.Equal(max, double.Parse(issue.Data["max"], CultureInfo.InvariantCulture));
             Assert.Empty(issue.Blocks);
@@ -183,9 +184,9 @@ namespace RebarX.Core.Tests
             foreach (double ok in new[] { 0.0, 16.0 })
             {
                 var input = new Input();
-                input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 2, cslTubes: ok, testPile: true);
+                input.Types[0] = new PileTypeRow(0, "P1", 1000, 75, 12000, 2, cslTubes: ok, testPile: TestPile.Yes);
                 Assert.Equal(ok, input.Types[0].CslTubes);
-                Assert.True(input.Types[0].TestPile);
+                Assert.Equal(TestPile.Yes, input.Types[0].TestPile);
                 Expect.Only(input.Build());
             }
             foreach (double refused in new[] { -1.0, 17.0, 2.5 })
@@ -197,7 +198,99 @@ namespace RebarX.Core.Tests
                 Assert.Equal("true", issue.Data["whole"]);
             }
             Assert.Null(new PileTypeRow(0, "P1", 1000, 75, 12000, 2).CslTubes);
-            Assert.False(new PileTypeRow(0, "P1", 1000, 75, 12000, 2).TestPile);
+            Assert.Equal(TestPile.No, new PileTypeRow(0, "P1", 1000, 75, 12000, 2).TestPile);
+        }
+
+        /// <summary>
+        /// A Test pile cell that is neither Yes nor No is refused on its cell, for its type, and stops nothing (#1132): the
+        /// mistyped one never becomes No.
+        /// </summary>
+        [Fact]
+        public void A_test_pile_that_is_neither_yes_nor_no_is_refused()
+        {
+            foreach (TestPile refused in new[] { (TestPile)2, (TestPile)(-1) })
+            {
+                var input = new Input();
+                input.Types[0] = new PileTypeRow(1, "P1", 1000, 75, 12000, 2, testPile: refused);     // the table's second row
+                Issue issue = RefusedAlone(input.Build(), PileTables.Types, 1, PileTables.TestPile, 0, 1);
+                Assert.Equal("P1", issue.Data["type"]);
+            }
+        }
+
+        /// <summary>The value the schedule hands on for each of the ten checked Settings columns, by the column's name.</summary>
+        private static object Handed(PileSchedule schedule, string column)
+        {
+            return typeof(CheckedInputs).GetProperty(column).GetValue(schedule.Inputs);
+        }
+
+        private static string AllHanded(PileSchedule schedule)
+        {
+            return string.Join("; ", typeof(CheckedInputs).GetProperties().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal)
+                .Select(n => n + "=" + Convert.ToString(Handed(schedule, n) ?? "refused", CultureInfo.InvariantCulture)));
+        }
+
+        [Fact]
+        public void The_schedule_hands_on_a_blank_as_its_default_and_a_typed_value_as_typed()
+        {
+            Assert.Equal("CoordinateGrid=Wgs84UtmZone38N; CslAboveCutOff=1000; CslTubeDiameter=50; OverCasting=1000; "
+                         + "PositionTolerance=75; SettingOutPiles=KeyPlanPiles; SpacerFewest=4; SpacerSpacing=2400; "
+                         + "TestPileTitle=TestPileType; VerticalityTolerance=75", AllHanded(new Input().Build()));
+
+            var typed = new PilePreferences(12000, 40, 60, 40, 100, cslTubeDiameter: 60, cslAboveCutOff: 500, spacerFewest: 6,
+                                            spacerSpacing: 3000, overCasting: 800, positionTolerance: 50, verticalityTolerance: 100,
+                                            testPileTitle: TestPileTitle.PileTypeTestPile, settingOutPiles: SettingOutPiles.Type,
+                                            barShapeReference: Shapes);
+            Assert.Equal("CoordinateGrid=Wgs84UtmZone38N; CslAboveCutOff=500; CslTubeDiameter=60; OverCasting=800; "
+                         + "PositionTolerance=50; SettingOutPiles=Type; SpacerFewest=6; SpacerSpacing=3000; "
+                         + "TestPileTitle=PileTypeTestPile; VerticalityTolerance=100", AllHanded(Build(typed)));
+        }
+
+        /// <summary>A refused value is handed on as none, neither as typed nor as its default, and the other nine stay.</summary>
+        [Theory]
+        [InlineData(PileTables.CslTubeDiameter, 201)]
+        [InlineData(PileTables.CslAboveCutOff, 3001)]
+        [InlineData(PileTables.SpacerFewest, 2.5)]
+        [InlineData(PileTables.SpacerSpacing, 499)]
+        [InlineData(PileTables.OverCasting, double.PositiveInfinity)]
+        [InlineData(PileTables.PositionTolerance, -1)]
+        [InlineData(PileTables.VerticalityTolerance, 9)]
+        [InlineData(PileTables.TestPileTitle, 2)]
+        [InlineData(PileTables.SettingOutPiles, 3)]
+        [InlineData(PileTables.CoordinateGrid, 1)]
+        public void The_schedule_hands_on_no_refused_value(string column, double refused)
+        {
+            PileSchedule schedule = Build(Refused(column, refused));
+
+            Assert.Null(Handed(schedule, column));
+            Assert.Equal(1, typeof(CheckedInputs).GetProperties().Count(p => p.GetValue(schedule.Inputs) == null));
+        }
+
+        private static PilePreferences Refused(string column, double value)
+        {
+            switch (column)
+            {
+                case PileTables.TestPileTitle:
+                    return new PilePreferences(12000, 40, 60, 40, 100, testPileTitle: (TestPileTitle)(int)value, barShapeReference: Shapes);
+                case PileTables.SettingOutPiles:
+                    return new PilePreferences(12000, 40, 60, 40, 100, settingOutPiles: (SettingOutPiles)(int)value, barShapeReference: Shapes);
+                case PileTables.CoordinateGrid:
+                    return new PilePreferences(12000, 40, 60, 40, 100, coordinateGrid: (CoordinateGrid)(int)value, barShapeReference: Shapes);
+                default:
+                    return Typed(column, value);
+            }
+        }
+
+        /// <summary>V-01's two ranges the window reads too are the core's one copy of them (#1132).</summary>
+        [Fact]
+        public void The_ranges_the_window_reads_are_the_ones_v_01_holds()
+        {
+            Assert.Equal(10000, PileTables.MaxDiameter);
+            Assert.Equal(16, PileTables.MaxCslTubes);
+            var input = new Input();
+            input.Types[0] = new PileTypeRow(0, "P1", PileTables.MaxDiameter + 1, 75, 12000, 2, cslTubes: PileTables.MaxCslTubes + 1);
+            Assert.Equal("Diameter 10000, CslTubes 16",
+                         string.Join(", ", input.Build().Issues.Where(i => i.RuleId == PileRules.ValueImpossible)
+                                                .Select(i => i.Data["field"] + " " + i.Data["max"])));
         }
 
         [Fact]

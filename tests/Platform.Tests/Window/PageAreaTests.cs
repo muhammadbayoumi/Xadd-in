@@ -25,7 +25,7 @@ namespace Platform.Tests.Window
             var recognize = new PageAction("rebarx.recognize", "Recognize this workbook", null,
                 new ButtonAction(() => { }, () => can, () => "The workbook is read-only, so the window only shows it."));
 
-            using (var button = new ActionButton(recognize))
+            using (var button = new ActionButton(recognize, WindowTheme.From(PackRegistry.ClayLight), 96))
             {
                 Assert.False(button.Enabled);
                 Assert.Equal("The workbook is read-only, so the window only shows it.", button.AccessibleDescription);
@@ -43,7 +43,7 @@ namespace Platform.Tests.Window
         [Fact]
         public void C_s_button_with_no_decided_use_says_not_available_yet()
         {
-            using (var button = new ActionButton(new PageAction("rebarx.later", "Later", null, null)))
+            using (var button = new ActionButton(new PageAction("rebarx.later", "Later", null, null), WindowTheme.From(PackRegistry.ClayLight), 96))
             {
                 Assert.False(button.Enabled);
                 Assert.Equal(WindowWords.NotDecided, button.AccessibleDescription);

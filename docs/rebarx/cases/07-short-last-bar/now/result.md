@@ -1,4 +1,4 @@
-# 07-short-last-bar: printed by RebarX at `ae2db535`
+# 07-short-last-bar: printed by RebarX at `90ceffcf + changes`
 
 **Against expected.json: matches**
 
@@ -8,7 +8,8 @@
 
 ## RebarX's findings
 
-- Info K-04: Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.. The H25 bars run 12,500 mm with 12,000 mm stock bars.
+- Info K-04: Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap. The H25 bars run 12,500 mm with 12,000 mm stock bars.
+- Info K-11: P1 is made in 2 cages, 12,000 and 2,000 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. The last one is mostly lap: one cage in place of the last two would be 12,500 mm long. If the crane lifts a longer or a shorter one, type its length there.
 
 ## Bar bending schedule
 
@@ -18,9 +19,11 @@ Lengths in mm, masses in kg.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | P1 | P1-01 | H25 | 4 | 12 | 48 | 12000 | 00 | 12000 |  |  | 2219.5 |
 | P1 | P1-02 | H25 | 4 | 12 | 48 | 2000 | 00 | 2000 |  |  | 369.9 |
-| P1 | P1-03 | H12 | 4 | 21 | 84 | 12000 | 77 | 1000 | 150 | 3.861605332 | 894.9 |
-| P1 | P1-04 | H12 | 4 | 1 | 4 | 7675 | 77 | 1000 | 150 | 2.46981841 | 27.3 |
-| P1 | P1-05 | H20 | 4 | 7 | 28 | 3850 | 75 | 925 | 960 |  | 265.9 |
+| P1 | P1-03 | H12 | 4 | 20 | 80 | 12000 | 77 | 1000 | 150 | 3.861605332 | 852.3 |
+| P1 | P1-04 | H12 | 4 | 1 | 4 | 3100 | 77 | 1000 | 150 | 0.9975813775 | 11 |
+| P1 | P1-05 | H12 | 4 | 1 | 4 | 12000 | 77 | 1000 | 150 | 3.861605332 | 42.6 |
+| P1 | P1-06 | H12 | 4 | 1 | 4 | 3600 | 77 | 1000 | 150 | 1.1584816 | 12.8 |
+| P1 | P1-07 | H20 | 4 | 7 | 28 | 3850 | 75 | 925 | 960 |  | 265.9 |
 
 ## Clauses
 
