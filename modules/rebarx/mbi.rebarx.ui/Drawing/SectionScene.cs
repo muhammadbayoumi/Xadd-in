@@ -124,7 +124,15 @@ namespace mbi.rebarx.ui.drawing
             }, 3);
             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
             var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
-            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList(), 1, version);
+            var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
+            // Under the bundle's name, the marks that make one (#2273).
+            string marks = BundleMarks(type, cut.At, cut.Longitudinal);
+            if (marks != null)
+                layers.Add(new Layer("bundle.marks", PileRoles.Annotation, new Primitive[]
+                {
+                    new Label(pile, paper.P(0, -DetailParts.RowMm), marks, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation),
+                }, 3));
+            return new Scene(drawn.LocalOrigin, layers, 1, version);
         }
 
         // Work in mm of paper. Keep the drawn circles as the authority on which spiral and ring meet the cut.
@@ -313,6 +321,20 @@ namespace mbi.rebarx.ui.drawing
             if (type.Layout.HasFixedPositions(at, held.Count))
                 held.Sort((a, b) => a[0].Place.CompareTo(b[0].Place));
             return held;
+        }
+
+        /// <summary>
+        /// The marks of one bundle of a zone at a depth, «(01) + (03)», where its bars have different marks and every bundle
+        /// there holds the same ones; else null, as across a lap (#2273).
+        /// </summary>
+        internal static string BundleMarks(PileTypeSchedule type, double at, LongitudinalZoneRow zone)
+        {
+            if (zone == null || !(zone.BarsPerBundle > 1)) return null;
+            string[] bundles = PlacesAt(type, at, type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, at)))
+                .Select(here => here.Count == zone.BarsPerBundle && here.Select(b => b.Mark).Distinct().Count() > 1
+                                ? string.Join(" + ", here.Select(b => "(" + BarLabels.Number(b.Mark) + ")").OrderBy(m => m, StringComparer.Ordinal)) : null)
+                .Distinct().ToArray();
+            return bundles.Length == 1 ? bundles[0] : null;
         }
 
         /// <summary>

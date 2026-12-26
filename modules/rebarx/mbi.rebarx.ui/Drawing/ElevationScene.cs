@@ -763,10 +763,19 @@ namespace mbi.rebarx.ui.drawing
                 if (bars.Length == 0) continue;
                 // As in #2070 cases A and C, look for a clear dot on the first drawn bar.
                 // If the column has no room there, any bar inside this zone can take the name.
+                // Where a bundle's bars have different marks, name them where they stand: from the zone's top to the first lap (#2273).
+                string name = BarLabels.Zone(zone, type.ShapeReference), marks = SectionScene.BundleMarks(type, zone.From + 1, zone);
+                double foot2 = zone.To;
+                if (marks != null)
+                {
+                    name += " \u00B7 " + marks;
+                    foot2 = type.Lines.SelectMany(l => l.Bars).SelectMany(b => new[] { b.From, b.To }).Where(at => at > zone.From + 1).DefaultIfEmpty(zone.To).Min();
+                    bars = bars.Where(b => b.First < foot2 - Slack).Select(b => (b.First, Last: Math.Min(b.Last, foot2), b.X)).ToArray();
+                }
                 var first = bars[0];
                 var places = clear.OnBar(first.First, first.Last, first.X, lap: false);
-                callouts.Add(new Callout(pile, new[] { BarLabels.Zone(zone, type.ShapeReference) }, places,
-                                         (zone.From + zone.To) / 2, bundle: bars));
+                callouts.Add(new Callout(pile, new[] { name }, places,
+                                         (zone.From + foot2) / 2, bundle: bars));
             }
             return callouts.Count == before ? column : Ordered(byPlace);
         }
