@@ -951,7 +951,10 @@ namespace mbi.rebarx.core
             if (!type.IsBlocked(BarRole.Spiral))
                 bars.AddRange(SpiralBars(type, spiralZones, inner, helices, arrangement == null ? new List<Piece>() : arrangement.Cages));
             if (!type.IsBlocked(BarRole.Ring))
+            {
                 bars.AddRange(RingBars(ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList(), rings, inner, sizes));
+                EmptyRingZones(type, ringZones, rings);
+            }
 
             var schedule = new List<ScheduleBar>();
             var made = new Dictionary<PileZoneRow, List<string>>();     // each spiral and ring zone's marks, in mark order (#1532)
@@ -3067,6 +3070,24 @@ namespace mbi.rebarx.core
                 positions[zone] = at;
             }
             return positions;
+        }
+
+        /// <summary>
+        /// Z-05 (#1594): a ring zone that places no ring, though others do. Its first ring is the zone above's and its next one is past its end, or
+        /// it ends above the level the first ring of all stands at.
+        /// </summary>
+        private void EmptyRingZones(TypeState type, List<PileZoneRow> zones, Dictionary<PileZoneRow, List<double>> rings)
+        {
+            foreach (PileZoneRow zone in zones.Where(z => rings.TryGetValue(z, out List<double> at) && at.Count == 0))
+            {
+                double first = FirstTransverse(zone);
+                bool above = first > zone.To + Tol;
+                Add(PileRules.EmptyRingZone, IssueSeverity.Warning,
+                    above ? Cells(Cell(zone.Table, zone.Row, PileTables.To))
+                          : Cells(Cell(zone.Table, zone.Row, PileTables.Spacing), Cell(zone.Table, zone.Row, PileTables.To)), null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", above ? "head" : "shared"), IssueText.Pair("from", zone.From),
+                            IssueText.Pair("to", zone.To), IssueText.Pair("first", first), IssueText.Pair("spacing", ((RingZoneRow)zone).Spacing) });
+            }
         }
 
         /// <summary>
