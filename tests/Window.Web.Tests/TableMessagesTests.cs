@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.validation;
+using mbi.platform.window;
+using mbi.samples;
+using mbi.window.pages;
+using mbi.window.web;
+using Platform.Tests.Editing;
+using Xunit;
+#if NET8_0_OR_GREATER
+using System.Text.Json;
+#endif
+
+namespace Window.Web.Tests
+{
+    /// <summary>A table as one message, and its changes as a small one (#2125).</summary>
+    public class TableMessagesTests
+    {
+        private static readonly NumberFormatInfo English = new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," };
+
+        /// <summary>No check is run here.</summary>
+        private sealed class Idle : IValidationScheduler, IDisposable
+        {
+            public IDisposable After(TimeSpan delay, Action action) => this;
+            public Task<T> Background<T>(Func<Task<T>> work) => work();
+            public void Dispose() { }
+        }
+
+        /// <summary>One page of DuctX open in a window: a session for each of its tables, one count of edits, and what each table was told.</summary>
+        private sealed class Page
+        {
+            public readonly EditNumbers Numbers = new EditNumbers();
+            public readonly List<TableSession> Sessions = new List<TableSession>();
+            public readonly List<TableMessages> Tables = new List<TableMessages>();
+            public readonly List<List<TableAnswer>> Told = new List<List<TableAnswer>>();
+
+            public Page(string id)
+            {
+                SampleProject project = DuctX.Sample(new Idle());
+                PageData body = new DuctX().CreatePages(project, project.Open).Body(id);
+                TablePart[] parts = body is TablesBody tables ? tables.Tables.ToArray() : new[] { ((RecordBody)body).Table };
+                foreach (TablePart part in parts)
+                {
+                    var session = new TableSession(project.Edits, part, Numbers, English);
+                    var told = new List<TableAnswer>();
+                    session.Answered += (sender, answer) => told.Add(answer);
+                    Sessions.Add(session);
+                    Told.Add(told);
+                    Tables.Add(new TableMessages(id, parts.Select(p => p.Schema.TableId), session));
+                }
+            }
+
+            /// <summary>The cells of the last answer, as the page gets them.</summary>
+            public string Cells(int table)
+            {
+                var message = new JsonText();
+                Tables[table].Add(message, Told[table].Last());
+                return message.ToString();
+            }
+        }
+
+        private const string Ducts = @"{""t"":""table"",""v"":1,""page"":""ducts"",""tables"":[""ducts"",""sizes""],""id"":""ducts"",""last"":0," +
+            @"""head"":{""caption"":""Ducts"",""add"":""Add duct"",""newRow"":""New duct"",""empty"":""No ducts yet."",""numbered"":false,""columns"":[" +
+            @"{""name"":""Mark"",""title"":""Mark"",""side"":""left"",""kind"":""typed""}," +
+            @"{""name"":""Size"",""title"":""Size"",""side"":""left"",""kind"":""typed"",""list"":[""A"",""B""]}," +
+            @"{""name"":""Length"",""title"":""Length (mm)"",""side"":""right"",""kind"":""typed""}," +
+            @"{""name"":""Volume"",""title"":""Volume (m³)"",""side"":""right"",""kind"":""derived"",""says"":""The size's area by the length.""}]}," +
+            @"""rows"":[{""id"":1,""texts"":[""D-01"",""A"",""4200"",""0.756""]},{""id"":2,""texts"":[""D-02"","""",""3100"",""""]}]}";
+
+        private const string Refused = @"""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text '3,1'."",""held"":""3100""}";
+
+        [Fact]
+        public void A_page_gets_its_whole_table()
+        {
+            Assert.Equal(Ducts, new Page(DuctX.DuctsPage).Tables[0].Whole());
+        }
+
+        [Fact]
+        public void A_typed_value_goes_as_its_cells_and_stands_in_the_next_whole_table()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Tables[0].Whole();
+
+            page.Sessions[0].Type(1, 1, "Length", "4200.5");
+            Assert.Equal(@"{""cells"":[{""row"":1,""at"":2,""text"":""4201"",""open"":""4200.5""}]}", page.Cells(0));
+
+            page.Sessions[0].Type(2, 2, "Length", "3,1");
+            Assert.Equal(@"{""cells"":[{""row"":2,""at"":2,""text"":""3,1""," + Refused + "]}", page.Cells(0));
+
+            string whole = page.Tables[0].Whole();
+            Assert.Contains(@"""id"":""ducts"",""last"":2,", whole);
+            Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""D-01"",""A"",""4201"",""0.756""],""more"":[{""at"":2,""open"":""4200.5""}]}," +
+                            @"{""id"":2,""texts"":[""D-02"","""",""3,1"",""""],""more"":[{""at"":2," + Refused + "]}]}", whole);
+            // The page's other table counts on from the same number.
+            Assert.Contains(@"""id"":""sizes"",""last"":2,", page.Tables[1].Whole());
+        }
+
+        [Fact]
+        public void What_another_table_changed_goes_as_rows()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Tables[0].Whole();
+
+            page.Sessions[1].Type(1, 1, "Width", "700");
+
+            Assert.Equal(@"{""t"":""rows"",""v"":1,""id"":""ducts"",""cells"":[{""row"":1,""at"":3,""text"":""0.882""}]}", page.Tables[0].Changed(Assert.Single(page.Told[0])));
+        }
+
+        [Fact]
+        public void What_the_page_fills_and_what_a_list_offers_stand_in_the_columns_alone()
+        {
+            Assert.Equal(@"{""t"":""table"",""v"":1,""page"":""fittings"",""tables"":[""fittings""],""id"":""fittings"",""last"":0," +
+                @"""head"":{""add"":""Add fitting"",""newRow"":""New fitting"",""empty"":""No fittings on this duct."",""numbered"":false,""columns"":[" +
+                @"{""name"":""Duct"",""title"":""Duct"",""side"":""left"",""kind"":""filled""}," +
+                @"{""name"":""No."",""title"":""No."",""side"":""right"",""kind"":""filled""}," +
+                @"{""name"":""Kind"",""title"":""Kind"",""side"":""left"",""kind"":""typed"",""list"":[""Bend"",""Damper"",""Tee""]}]}," +
+                @"""rows"":[{""id"":1,""texts"":[""D-01"",""1"",""Bend""]},{""id"":2,""texts"":[""D-01"",""2"",""Damper""]}]}", new Page(DuctX.FittingsPage).Tables[0].Whole());
+        }
+
+        [Fact]
+        public void A_table_that_takes_no_row_says_none_of_a_new_one()
+        {
+            string whole = new Page(DuctX.SettingsPage).Tables[0].Whole();
+
+            Assert.Contains(@"""head"":{""columns"":[", whole);
+            Assert.Contains(@"{""name"":""Air density"",""title"":""Air density (kg/m³)"",""side"":""right"",""kind"":""typed"",""says"":""The usual density.""}", whole);
+            Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""Level 3 ducts"",""1.20""],""more"":[{""at"":1,""open"":"""",""kind"":""inherited""}]}]}", whole);
+        }
+
+        // ---- A made-up table, for what DuctX has none of ----
+
+        private const string Id = "t", Name = "Name", A = "A", B = "B", C = "C", D = "D", Depth = "Depth";
+
+        private sealed class NoHash : IContentHasher
+        {
+            public string Sha256Hex(string text) => text.Length.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private sealed class Desk
+        {
+            public readonly InMemoryTableStore Store = new InMemoryTableStore(new NoHash());
+            public readonly EditService Edits;
+            public readonly TableSession Session;
+            public readonly TableMessages Messages;
+            public readonly List<TableAnswer> Told = new List<TableAnswer>();
+
+            public Desk(Func<TablePart, TablePart> more = null, params CellValue[][] rows)
+            {
+                string[] headers = { Name, A, B, C, D, Depth };
+                var schema = new TableSchema(Id, "T", new[] { Name }, headers.Select(h => new ColumnSpec(h, h == Depth ? ColumnType.Number : ColumnType.Text, h == Name, numberFormat: h == Depth ? "0.00" : null)).ToArray(), new TableSheetLayout("T"));
+                if (rows.Length == 0) rows = new[] { "R1", "R2", "R3" }.Select(n => Line(n)).ToArray();
+                Store.Add(Id, "T", 1, headers, rows);
+                Edits = new EditService(new[] { schema }, Store, new NoHash());
+                Edits.Reload();
+                var part = new TablePart(schema);
+                Session = new TableSession(Edits, more == null ? part : more(part), new EditNumbers(), English);
+                Session.Answered += (sender, answer) => Told.Add(answer);
+                Messages = new TableMessages("p", new[] { Id }, Session);
+            }
+
+            public static CellValue[] Line(string name, double? depth = null) =>
+                new[] { CellValue.FromText(name), CellValue.Empty, CellValue.Empty, CellValue.Empty, CellValue.Empty, depth.HasValue ? CellValue.FromNumber(depth.Value) : CellValue.Empty };
+
+            public string Cells()
+            {
+                var message = new JsonText();
+                Messages.Add(message, Told.Last());
+                return message.ToString();
+            }
+        }
+
+        [Fact]
+        public void An_edit_that_waits_says_so_and_then_no_more()
+        {
+            var desk = new Desk();
+            desk.Store.FailNext(WriteOutcome.Busy);
+
+            desk.Session.Type(1, 1, Depth, "-21");
+            Assert.Equal(@"{""cells"":[{""row"":1,""at"":5,""text"":""-21.00"",""open"":""-21"",""state"":""waiting""}]}", desk.Cells());
+
+            // The cell comes whole: with no state it is written, and not as it was before.
+            desk.Edits.RetryPending();
+            Assert.Equal(@"{""cells"":[{""row"":1,""at"":5,""text"":""-21.00"",""open"":""-21""}]}", desk.Cells());
+        }
+
+        [Fact]
+        public void Rows_that_come_and_go_are_told_by_their_order()
+        {
+            var desk = new Desk();
+            desk.Messages.Whole();
+            var step = new EditBatch("Both");
+            step.DeleteRow(Id, new RowRef("R2", 3));
+            step.InsertRow(Id, 0, new Dictionary<string, CellValue> { [Name] = CellValue.FromText("R0"), [Depth] = CellValue.FromNumber(1) });
+
+            desk.Edits.Submit(step);
+
+            // Every cell of the row that came is there, the blank ones too.
+            Assert.Equal(@"{""t"":""rows"",""v"":1,""id"":""t"",""order"":[4,1,3],""cells"":[{""row"":4,""at"":0,""text"":""R0""},{""row"":4,""at"":1,""text"":""""},{""row"":4,""at"":2,""text"":""""}," +
+                         @"{""row"":4,""at"":3,""text"":""""},{""row"":4,""at"":4,""text"":""""},{""row"":4,""at"":5,""text"":""1.00"",""open"":""1""}]}", desk.Messages.Changed(Assert.Single(desk.Told)));
+        }
+
+        [Fact]
+        public void An_answer_to_an_edit_is_no_change_and_a_change_needs_a_table()
+        {
+            var desk = new Desk();
+            desk.Session.Type(1, 1, Depth, "3");
+            TableAnswer answer = desk.Told.Single(), change = TableAnswerOf(desk);
+
+            // The page has no table yet, so it gets the whole one, once.
+            Assert.StartsWith(@"{""t"":""table"",", desk.Messages.Changed(change));
+            Assert.StartsWith(@"{""t"":""rows"",", desk.Messages.Changed(change));
+            Assert.Equal("answer", Assert.Throws<ArgumentException>(() => desk.Messages.Changed(answer)).ParamName);
+            Assert.Throws<ArgumentNullException>(() => desk.Messages.Changed(null));
+        }
+
+        // A change that no edit of the window made.
+        private static TableAnswer TableAnswerOf(Desk desk)
+        {
+            desk.Store.SetCell(Id, 3, Depth, CellValue.FromNumber(8));
+            desk.Edits.Reload();
+            return desk.Told.Last();
+        }
+
+        [Fact]
+        public void A_table_that_is_not_there_says_why()
+        {
+            var desk = new Desk(part => part.WithNoRows("The table is not here."));
+            desk.Store.Remove(Id);
+            desk.Edits.Reload();
+
+            string whole = desk.Messages.Whole();
+
+            Assert.Contains(@"""head"":{""none"":""The table is not here."",""columns"":[", whole);
+            Assert.EndsWith(@"""rows"":[]}", whole);
+        }
+
+        [Fact]
+        public void The_worked_out_columns_stand_after_the_ones_they_follow_and_carry_their_tip()
+        {
+            DerivedColumn Worked(string header, string after, ColumnTip tip = null, string says = null) => new DerivedColumn(header, after, rows => null, tip: tip, description: says);
+            var desk = new Desk(part => part.WithWords(new TablePartWords("Add", "New", "None.", rowMarks: true))
+                .WithDerived(new[] { Worked("Y", A), Worked("X", Name, new ColumnTip("X", "What X is.")), Worked("Z", A) }));
+
+            string whole = desk.Messages.Whole();
+
+            Assert.Contains(@"""numbered"":true,", whole);
+            Assert.Contains(@"{""name"":""Name"",""title"":""Name"",""side"":""left"",""kind"":""typed""},{""name"":""X"",""title"":""X"",""side"":""left"",""kind"":""derived"",""tip"":""What X is.""}," +
+                            @"{""name"":""A"",""title"":""A"",""side"":""left"",""kind"":""typed""},{""name"":""Y"",""title"":""Y"",""side"":""left"",""kind"":""derived""},{""name"":""Z"",", whole);
+            // A blank worked-out cell is of its column's kind, and says nothing more.
+            Assert.DoesNotContain(@"""more""", whole);
+        }
+
+        [Fact]
+        public void A_cell_says_only_what_is_not_its_column_s()
+        {
+            // A worked-out value a blank cell shows, in a column whose own words are the fallback's.
+            var desk = new Desk(part => part.WithFallbacks(new[]
+            {
+                new BlankFallback(A, row => CellValue.FromText("from B"), "B's.", kind: FallbackKind.Derived),
+                new BlankFallback(D, row => CellValue.FromNumber(4), "Four."),
+            }), Desk.Line("R1", 2));
+
+            string whole = desk.Messages.Whole();
+
+            Assert.Contains(@"{""name"":""A"",""title"":""A"",""side"":""left"",""kind"":""typed"",""says"":""B's.""}", whole);
+            Assert.Contains(@"{""name"":""D"",""title"":""D"",""side"":""left"",""kind"":""typed"",""says"":""Four.""}", whole);
+            Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""R1"",""from B"","""","""",""4"",""2.00""],""more"":[{""at"":1,""open"":"""",""kind"":""derived""}," +
+                            @"{""at"":4,""open"":"""",""side"":""right"",""kind"":""inherited""},{""at"":5,""open"":""2""}]}]}", whole);
+        }
+
+        [Fact]
+        public void A_typed_value_is_silent_where_a_blank_one_speaks_and_stands_on_its_own_side()
+        {
+            var desk = new Desk(part => part.WithFallbacks(new[] { new BlankFallback(Depth, row => CellValue.FromNumber(4), "The usual one.") }), Desk.Line("R1", 2), Desk.Line("R2"));
+            Assert.Contains(@"{""id"":1,""texts"":[""R1"","""","""","""","""",""2.00""],""more"":[{""at"":5,""open"":""2""}]}", desk.Messages.Whole());
+
+            // TRUE is no number: it is refused, and stands where such a value stands.
+            desk.Session.Type(1, 1, Depth, "TRUE");
+            Assert.Contains(@"{""row"":1,""at"":5,""text"":""TRUE"",""side"":""middle"",""state"":""refused"",", desk.Cells());
+        }
+
+        [Fact]
+        public void A_value_the_page_filled_does_not_take_the_words_of_a_blank_one()
+        {
+            var desk = new Desk(part => part.WithFallbacks(new[] { new BlankFallback(Depth, row => CellValue.FromNumber(4), "The usual one.") }).WithNewRow(read => null, Depth),
+                                Desk.Line("R1", 2), Desk.Line("R2"));
+
+            Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""R1"","""","""","""","""",""2.00""],""more"":[{""at"":5,""says"":""""}]}," +
+                            @"{""id"":2,""texts"":[""R2"","""","""","""","""",""4.00""],""more"":[{""at"":5,""kind"":""inherited""}]}]}", desk.Messages.Whole());
+        }
+
+#if NET8_0_OR_GREATER
+        [Fact]
+        public void A_name_comes_back_as_it_was_typed()
+        {
+            const string name = "R \"1\"\n</script>\u2028 شركة";
+            var desk = new Desk(null, Desk.Line(name));
+
+            using (JsonDocument whole = JsonDocument.Parse(desk.Messages.Whole()))
+                Assert.Equal(name, whole.RootElement.GetProperty("rows")[0].GetProperty("texts")[0].GetString());
+        }
+#endif
+
+        [Fact]
+        public void A_table_of_500_rows_is_no_heavier_than_what_it_says()
+        {
+            string[] headers = { "Pile", "Type", "Cap", "Easting", "Northing", "Cut-off", "Toe", "Length", "Note" };
+            var schema = new TableSchema(Id, "T", new[] { "Pile" }, headers.Select((h, i) => new ColumnSpec(h, i >= 3 && i <= 7 ? ColumnType.Number : ColumnType.Text, i == 0, numberFormat: i >= 3 && i <= 7 ? "0.00" : null)).ToArray(), new TableSheetLayout("T"));
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add(Id, "T", 1, headers, Enumerable.Range(1, 500).Select(r => headers.Select((h, i) => i == 0 ? CellValue.FromText("P-" + r.ToString("000", CultureInfo.InvariantCulture))
+                : i >= 3 && i <= 7 ? CellValue.FromNumber(100.125 + r + i) : i == 8 ? CellValue.Empty : CellValue.FromText("T" + i)).ToArray()));
+            var edits = new EditService(new[] { schema }, store, new NoHash());
+            edits.Reload();
+            var session = new TableSession(edits, new TablePart(schema), new EditNumbers(), English);
+            var messages = new TableMessages("p", new[] { Id }, session);
+            TableAnswer told = null;
+            session.Answered += (sender, answer) => told = answer;
+
+            Assert.InRange(messages.Whole().Length, 50000, 125000);
+            store.SetCell(Id, 2, "Length", CellValue.FromNumber(20.125));
+            edits.Reload();
+            Assert.InRange(messages.Changed(told).Length, 50, 200);
+        }
+    }
+}
