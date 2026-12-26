@@ -26,6 +26,13 @@ namespace Sync.Tests
             "{if(!Activations.HasActivations)return;"
             + "ModuleBridge.ShutdownAll(ModuleActivations.ShutdownReason(reasonCode));}";
 
+        // #2029: the web window of a Developer build shows RebarX's sheets, so its press is recorded as RebarX's before the
+        // bridge opens it: the audit expects the assemblies, and Excel's exit reaches the bridge, which closes the window.
+        private const string WebWindowSignature = "publicstaticstringOpenWebWindow(IntPtrexcelWindow)";
+
+        private const string WebWindowBody =
+            "{Activations.Record(ModuleCatalog.RebarX.Id);returnModuleBridge.OpenWebWindow(excelWindow);}";
+
         // #995 part 2a: the dialog family reaches the mbi window's card through the session (DialogHelper may not name a
         // bridge type, G1c): each call records that the platform is loaded for dialogs (the start-up audit expects it),
         // then hands over to the bridge with its arguments as given.
@@ -145,7 +152,8 @@ namespace Sync.Tests
             Assert.EndsWith(OpenTail, SourceTextGuard.Body(session, OpenSignature), StringComparison.Ordinal);
             Assert.Equal(ShutdownBody, SourceTextGuard.Body(session, ShutdownSignature));
             foreach (var (signature, body) in SessionCards) Assert.Equal(body, SourceTextGuard.Body(session, signature));
-            Assert.Equal(6, Count(session, "ModuleBridge."));
+            Assert.Equal(WebWindowBody, SourceTextGuard.Body(session, WebWindowSignature));
+            Assert.Equal(7, Count(session, "ModuleBridge."));
         }
 
         /// <summary>The card's entry points keep NoInlining, so mbi.platform loads only when a dialog runs, and only dispatch.</summary>
@@ -342,6 +350,7 @@ namespace Sync.Tests
             var mutants = new[]
             {
                 Mutated(session, "Activations.Record(moduleId);", ""),
+                Mutated(session, "Activations.Record(ModuleCatalog.RebarX.Id);", ""),
                 Mutated(session, "if(!Activations.HasActivations)return;", ""),
                 Mutated(session, "ModuleActivations.ShutdownReason(reasonCode)", "reasonCode"),
                 Mutated(session, "(stringreasonCode=null)", "(stringreasonCode=null,boolforce=false)"),

@@ -80,6 +80,7 @@ namespace mbiXaddin
             this.btnEmail = this.Factory.CreateRibbonButton();
             this.btnGithub = this.Factory.CreateRibbonButton();
             this.btnWebsite = this.Factory.CreateRibbonButton();
+            this.btnWebWindow = this.Factory.CreateRibbonButton();
             this.tabRepository = this.Factory.CreateRibbonTab();
             this.group8 = this.Factory.CreateRibbonGroup();
             this.mnuRepository = this.Factory.CreateRibbonMenu();
@@ -452,6 +453,7 @@ namespace mbiXaddin
             this.grpConsole.Items.Add(this.btnEmail);
             this.grpConsole.Items.Add(this.btnGithub);
             this.grpConsole.Items.Add(this.btnWebsite);
+            this.grpConsole.Items.Add(this.btnWebWindow);
             this.grpConsole.Label = "Console";
             this.grpConsole.Name = "grpConsole";
             // 
@@ -498,6 +500,12 @@ namespace mbiXaddin
             this.btnWebsite.Label = "Website";
             this.btnWebsite.Name = "btnWebsite";
             this.btnWebsite.ShowLabel = false;
+            // 
+            // btnWebWindow
+            // 
+            this.btnWebWindow.Label = "Web window";
+            this.btnWebWindow.Name = "btnWebWindow";
+            this.btnWebWindow.Click += new Microsoft.Office.Tools.Ribbon.RibbonControlEventHandler(this.btnWebWindow_Click);
             // 
             // grpFirstRunSetup
             // 
@@ -984,6 +992,7 @@ namespace mbiXaddin
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnLinkedin;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnGithub;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWebsite;
+        internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWebWindow;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnEmail;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnWhatsapp;
         internal Microsoft.Office.Tools.Ribbon.RibbonButton btnYouTube;
