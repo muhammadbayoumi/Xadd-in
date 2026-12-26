@@ -443,7 +443,8 @@ namespace mbi.platform.drawing.pdf
             {
                 Point2 at = paper.ToPaper(label.Anchor);
                 bool keepsItsSize = alone && label.Unit != SizeUnit.World;
-                if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
+                if (keepsItsSize && content is IScenePage scene) scene.StartFixedSize(at.X, at.Y, label.Short);
+                else if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
                 double unit = paper.PaperLength(1, label.Unit);   // the offset can be under 0, which PaperLength refuses
                 Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment,
                       label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role);

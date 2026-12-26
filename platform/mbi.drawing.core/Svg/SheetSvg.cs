@@ -69,7 +69,7 @@ namespace mbi.platform.drawing.svg
         // upper edge, so a paper height is written as that edge's without it, a curve's control points and a rectangle's
         // far edge too. A path is gathered as the text of a d attribute until it is painted, a stroke, a fill or a clip,
         // and is begun again after.
-        internal sealed class Page : IPaperPage
+        internal sealed class Page : IScenePage
         {
             private readonly StringBuilder text = new StringBuilder();
             private readonly StringBuilder path = new StringBuilder();
@@ -221,7 +221,14 @@ namespace mbi.platform.drawing.svg
 
             // A label or a marker that keeps its size: a group with its anchor, which the page scales about it (SceneSvg).
             public void StartFixedSize(double x, double y)
-                => text.Append("<g data-anchor=\"").Append(Number(x)).Append(' ').Append(Number(FromTop(y))).Append("\">");
+                => StartFixedSize(x, y, null);
+
+            public void StartFixedSize(double x, double y, string shortText)
+            {
+                text.Append("<g data-anchor=\"").Append(Number(x)).Append(' ').Append(Number(FromTop(y))).Append('"');
+                if (shortText != null) text.Append(" data-short=\"").Append(Escape(shortText)).Append('"');
+                text.Append('>');
+            }
 
             public void EndFixedSize() => text.Append("</g>");
 

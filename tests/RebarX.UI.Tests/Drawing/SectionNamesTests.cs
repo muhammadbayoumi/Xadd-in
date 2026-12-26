@@ -66,6 +66,97 @@ namespace RebarX.UI.Tests.Drawing
             return PileSchedule.Build(project).Types.Single();
         }
 
+        /// <summary>Only a complete bundle with different marks needs a second line.</summary>
+        [Theory]
+        [InlineData("A", 1, "(01) + (03)")]
+        [InlineData("C", 1, null)]
+        [InlineData("D", 1, "(01) + (03) + (03)")]
+        [InlineData("A", 9500, null)]
+        [InlineData("A", 22000, null)]
+        public void MarksOfOneBundle(string row, double at, string expected)
+        {
+            var type = ElevationSceneTests.BundleTrialType(row);
+            var zone = PileScenes.LongitudinalZones(type).Single(z => z.From <= at && at < z.To);
+            Assert.Equal(expected, SectionScene.BundleMarks(type, at, zone));
+        }
+
+        /// <summary>Case 16 shows the pair at B only. A cuts a lap and C cuts singles.</summary>
+        [Theory]
+        [InlineData(10)]
+        [InlineData(20)]
+        public void BundleMarksBelowTheName(double ratio)
+        {
+            var type = Case16();
+            var cuts = PileSections.CutsOf(type);
+            Assert.Equal(new[] { "A", "B", "C" }, cuts.Select(c => c.Letter));
+            foreach (var cut in cuts)
+            {
+                Assert.DoesNotContain(SectionScene.Draw(type, cut, "v").Layers, l => l.Id == "bundle.marks");
+                var scene = Print(type, cut, ratio);
+                if (cut.Letter != "B")
+                {
+                    Assert.DoesNotContain(scene.Layers, l => l.Id == "bundle.marks");
+                    continue;
+                }
+                var name = Assert.Single(scene.Layers.Single(l => l.Id == "bar.bundles").Primitives.OfType<Label>());
+                var marks = Assert.IsType<Label>(Assert.Single(scene.Layers.Single(l => l.Id == "bundle.marks").Primitives));
+                Assert.Equal("13\u00D72H32", name.Text);
+                Assert.Equal("(01) + (04)", marks.Text);
+                Assert.Equal(0, marks.Anchor.X);
+                Assert.Equal(DetailParts.RowMm, (name.Anchor.Y - marks.Anchor.Y) * 1000 / ratio, 8);
+            }
+        }
+
+        /// <summary>Where four of twelve pairs stop at a zone's end, the pairs are not all of the same marks: none is named for all.</summary>
+        [Fact]
+        public void PairsOfDifferentMarksHaveNoOneName()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 14000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 7000, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 7000, 14000, 16, 25, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 14000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 14000, 20, 2000) },
+                Array.Empty<PileRow>(), null)).Types.Single();
+            var pairs = type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= 1).GroupBy(b => b.Place)
+                            .Select(p => string.Join("+", p.Select(b => b.Mark).OrderBy(m => m, StringComparer.Ordinal))).ToArray();
+            Assert.Equal(12, pairs.Length);
+            Assert.True(pairs.Distinct().Count() > 1);
+            Assert.Null(SectionScene.BundleMarks(type, 1, PileScenes.LongitudinalZones(type).First()));
+        }
+
+        /// <summary>In a small pile the ring's line, or a bar, would run through the marks' row, so it is left out.</summary>
+        [Theory]
+        [InlineData(500, 2, true, false)]
+        [InlineData(500, 2, false, false)]
+        [InlineData(800, 2, true, true)]
+        [InlineData(700, 3, true, false)]
+        [InlineData(1000, 3, true, true)]
+        public void BundleMarksStandClearOfTheRing(int diameter, int bundle, bool ring, bool written)
+        {
+            // The bars of a bundle lap 1.3 laps apart inside the one cage, so each has a mark of its own.
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, 14000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 5 * bundle, 16, bundle) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 14000, 12, 150) },
+                ring ? new[] { new RingZoneRow(0, "P1", 0, 14000, 20, 2000) } : Array.Empty<RingZoneRow>(), Array.Empty<PileRow>(), null)).Types.Single();
+            var cut = PileSections.CutsOf(type).First(c => SectionScene.BundleMarks(type, c.At, c.Longitudinal) != null);
+            Assert.Equal(written, Print(type, cut).Layers.Any(l => l.Id == "bundle.marks"));
+        }
+
+        /// <summary>A cut below the last main bars has no zone to name.</summary>
+        [Fact]
+        public void NoBundleMarksBelowTheMainBars()
+        {
+            var type = RebarXSheet2Tests.Type(1200, 9000, new[] { new LongitudinalZoneRow(0, "P1", 0, 8000, 12, 25) },
+                                              new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) });
+            var cut = PileSections.CutsOf(type).Single(c => c.Longitudinal == null);
+            Assert.Null(SectionScene.BundleMarks(type, cut.At, cut.Longitudinal));
+            var scene = Print(type, cut);
+            Assert.Empty(Bars(scene));
+            Assert.DoesNotContain(scene.Layers, l => l.Id == "bundle.marks");
+        }
+
         /// <summary>Every cut counts the dots of each mark, including both bars where a mark laps itself.</summary>
         [Fact]
         public void MainBarCountsMatchDotsAtEveryCut()

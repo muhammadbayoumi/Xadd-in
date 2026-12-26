@@ -32,3 +32,23 @@
 .drawing .mark path { fill: none; stroke: var(--drawing-selection); stroke-width: calc(var(--own) + 2 * var(--px)); }
 .drawing .mark.halo path { stroke: var(--drawing-paper); stroke-width: calc(var(--own) + 6 * var(--px)); }
 .drawing .mark.ink .solid { fill: var(--drawing-selection); }
+
+/* The band under a chosen name that lies on a mark. It is in the halo, below every letter: the browser draws the letters one
+   by one, so a letter's own band would cut the letter before it. */
+.drawing .mark.halo [data-short] text {
+  fill: var(--drawing-paper);
+  stroke: var(--drawing-paper);
+  stroke-width: calc(4 * var(--px));
+  stroke-linejoin: round;
+}
+
+.drawing-count {
+  position: absolute;
+  bottom: 0;
+  left: 16px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--drawing-annotation);
+  background: var(--drawing-paper);
+  pointer-events: none;
+}

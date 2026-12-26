@@ -4,21 +4,25 @@ import type { ToPage } from './host';
 import { DrawingView } from './drawing/drawing-view';
 import './drawing/drawing.css';
 
-export function DrawingPane({ caption, svg, hidden }: ToPage['drawing'] & { hidden: boolean }) {
+export function DrawingPane({ caption, svg, hidden, drawn }: ToPage['drawing'] & { drawn: boolean }) {
+  const status = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<DrawingView | null>(null);
 
   useLayoutEffect(() => {
-    view.current = new DrawingView(box.current!, entity => post('picked', { entity }));
+    view.current = new DrawingView(box.current!, status.current!, entity => post('picked', { entity }));
   }, []);
 
   useLayoutEffect(() => {
     try {
-      view.current!.show(caption, svg);
+      view.current!.show(caption, svg, hidden);
     } catch (error) {
       reportError(error);
     }
-  }, [caption, svg]);
+  }, [caption, svg, hidden]);
 
-  return <div ref={box} className="drawing" hidden={hidden} />;
+  return <>
+    <div ref={box} className="drawing" hidden={!drawn} />
+    <div ref={status} className="drawing-count" role="status" hidden={!drawn} />
+  </>;
 }

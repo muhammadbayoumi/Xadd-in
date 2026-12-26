@@ -124,8 +124,12 @@ namespace mbi.window.web
         }
 
         /// <summary>Writes the complete drawing message.</summary>
-        public static string DrawingText(string caption, string svg) =>
-            Message(Drawing).Add("caption", caption).Add("svg", svg).ToString();
+        public static string DrawingText(string caption, string svg, string hidden = null)
+        {
+            JsonText message = Message(Drawing).Add("caption", caption).Add("svg", svg);
+            if (hidden != null) message.Add("hidden", hidden);
+            return message.ToString();
+        }
 
         /// <summary>Writes the complete words message.</summary>
         public static string WordsText(string text) => Message(Words).Add("text", text).ToString();

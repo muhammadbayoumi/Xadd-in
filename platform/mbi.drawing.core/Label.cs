@@ -143,6 +143,18 @@ namespace mbi.platform.drawing
         /// <summary>The text.</summary>
         public string Text { get; }
 
+        /// <summary>The shorter text a crowded view may use, or null to keep the whole label.</summary>
+        public string Short { get; private set; }
+
+        /// <summary>Returns a copy that may be shortened to the given text.</summary>
+        public Label WithShort(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("A short label needs text.", nameof(text));
+            var copy = (Label)MemberwiseClone();
+            copy.Short = text;
+            return copy;
+        }
+
         /// <summary>The height of the text's capitals, in <see cref="Unit"/>, as ISO 3098 names a text height (the owner, #1200). The font it is drawn with is <see cref="Em"/>.</summary>
         public double Size { get; }
 

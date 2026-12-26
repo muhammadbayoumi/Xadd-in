@@ -50,6 +50,23 @@ namespace mbi.platform.window
 
         private TableMarks() { }
 
+        /// <summary>One paste warning, kept by row and header across reads until another paste or an edit there.</summary>
+        internal sealed class PasteWarning
+        {
+            internal PasteWarning(TableEditorRow row, string header, TableEditorWords words)
+            {
+                Row = row;
+                Header = header;
+                Mark = new TableMark(Severity.Warning, words.PasteAsShown, words);
+            }
+
+            internal TableEditorRow Row { get; }
+            internal string Header { get; }
+            internal TableMark Mark { get; }
+
+            internal bool At(TableEditorRow row, string header) => Row == row && TableHeaders.Comparer.Equals(Header, header);
+        }
+
         /// <summary>Cell marks by row and the header as shown, including worked-out columns.</summary>
         public IReadOnlyDictionary<(TableEditorRow Row, string Header), TableMark> Cells => _cells;
 
