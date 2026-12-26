@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Host\NativeDpiApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeShellWindowApi.cs" Link="Host\NativeShellWindowApi.cs" />
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeKeyRoute.cs" Link="Host\NativeKeyRoute.cs" />
     <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
   </ItemGroup>
 

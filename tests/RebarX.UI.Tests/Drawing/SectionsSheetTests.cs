@@ -807,7 +807,7 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = RebarXSheet2Tests.Type(2650, 18000,
                 Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", i * 3000, (i + 1) * 3000, 40 - i, 25)).ToArray(),
                 new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 6000, 340), Spiral(2, 6000, 15000, 330), Spiral(3, 15000, 18000, 340) }, null,
-                Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 20, 2000)).ToArray());
+                Enumerable.Range(0, 3).Select(i => new RingZoneRow(i, "P1", i * 6000, (i + 1) * 6000, new[] { 16, 20, 25 }[i], 2000)).ToArray());
             Assert.Equal(6, PileSections.CutsOf(type).Count);
             PlatformSheet sheet = Sheet3(type);
             Near(20, RebarXSheet3.SectionRatioOf(type));
@@ -815,6 +815,22 @@ namespace RebarX.UI.Tests.Drawing
                 .GroupBy(l => l.Entity)).Where(g => g.Any(l => l.Stroke.Kind == LineKind.Dashed)).Select(g => g.Count() - 1).ToArray();
             Assert.Equal(4, halves.Length);
             Assert.All(halves, n => Assert.InRange(n, 3, 4));      // and the splice
+        }
+
+        // Many spiral zones over two bar sizes, so one ring detail with two lines (#1976): a box wider than the lines need gave the
+        // first no room for its columns, and the second line gave the other a third column until its ring stood elsewhere.
+        [Theory]
+        [InlineData(1500.0, 10)]
+        [InlineData(2000.0, 8)]
+        public void Sheet3_WithManyCuts_HasRoomForTheRingsLines(double diameter, int zones)
+        {
+            double cage = zones * 3000;
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, cage,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, cage / 2, 16, 32), new LongitudinalZoneRow(1, "P1", cage / 2, cage, 16, 25) },
+                Enumerable.Range(0, zones).Select(i => Spiral(i, i * 3000, (i + 1) * 3000, i % 2 == 0 ? 100 : 150)).ToArray());
+            PlatformSheet sheet = Sheet3(type);
+            Near(20, RebarXSheet3.SectionRatioOf(type));
+            Assert.Single(Named(sheet, "details-").SelectMany(DetailTitles), t => t.StartsWith("RING ", StringComparison.Ordinal));
         }
 
         [Fact]
