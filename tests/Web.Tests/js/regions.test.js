@@ -84,7 +84,11 @@ test('A change of width leaves the page as it was', async () => {
     equal([page.document.activeElement.id, get('#long').scrollTop, changes], ['cell', 500, 0]);
   }
   say({}, { width: 780, expanded: true, edge: null });
+  // Drawn hidden, and not only told so.
+  await new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  equal(get('.page').getBoundingClientRect().width, 0);
   say();
+  await new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
   equal(get('#long').scrollTop, 500);
 });
 
@@ -131,6 +135,22 @@ test('A press says nothing, a double one puts it back', async () => {
   equal(drags(), [['sidebar', 'restored']]);
 });
 
+test('One pointer drags at a time', async () => {
+  const { page, say, drags, edge } = await openRegions();
+  say();
+  // A pen and a mouse, as the page hears them. Edge's own commands have one pointer, so its capture is stood in for.
+  const handle = edge('sidebar');
+  handle.setPointerCapture = () => {};
+  const hears = (type, pointerId, clientX) => handle.dispatchEvent(new page.PointerEvent(type, { bubbles: true, cancelable: true, pointerId, clientX, button: 0 }));
+  hears('pointerdown', 7, 320);
+  hears('pointermove', 7, 350);
+  hears('pointerdown', 1, 320);
+  hears('pointermove', 1, 400);
+  hears('lostpointercapture', 1, 400);
+  hears('lostpointercapture', 7, 350);
+  equal(drags(), [['sidebar', 'moving', 350], ['sidebar', 'done', 350]]);
+});
+
 test('A drag leaves the focus and selects nothing', async () => {
   const { page, get, say } = await openRegions();
   say();
@@ -156,6 +176,8 @@ test('The arrow keys move an edge, and save once', async () => {
   const key = { key: 'ArrowRight', windowsVirtualKeyCode: 39 };
   await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key });
   say({}, { left: true, width: 348 });
+  // Another key that goes down and up meanwhile ends nothing.
+  await press('x');
   await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key, autoRepeat: true });
   await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
   equal(drags(), [['pane', 'moving', 348], ['pane', 'moving', 364], ['pane', 'done', 364]]);
