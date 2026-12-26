@@ -33,7 +33,8 @@ namespace mbi.rebarx.core
         /// bars change size, staggered elsewhere, by the least the schedule has (#1809, #1981);</item>
         /// <item>the stock length;</item>
         /// <item>the spiral's end turns, when the type has a spiral, and what joins the spirals of two cages (#1222);</item>
-        /// <item>the rings inside the longitudinal bars, when it has rings;</item>
+        /// <item>the lap where the spiral changes pitch or size inside a cage;</item>
+        /// <item>the rings inside the longitudinal bars and which cage owns them at a joint, when it has rings;</item>
         /// <item>the rounding step.</item>
         /// </list>
         /// Then, when there are any, the PROJECT NOTES heading and the user's lines as given.
@@ -96,8 +97,16 @@ namespace mbi.rebarx.core
 
             lines.AddRange(BundleLaps(type, reference));
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
-            if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
-            if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
+            if (Has(type, BarRole.Spiral))
+            {
+                lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
+                if (type.SpiralZones.Take(type.SpiralZones.Count - 1).Any(zone =>
+                    type.Cages.All(cage => Math.Abs(zone.To - cage.To) > BarCutting.Tolerance)))
+                    lines.Add("WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
+            }
+            if (Has(type, BarRole.Ring)) lines.Add(type.Cages.Count > 1
+                ? "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
+                : "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
             if (projectNotes.Count > 0)
