@@ -168,6 +168,28 @@ namespace Platform.Tests.Window
             });
         }
 
+        // #2097: the box opened with the text shown, so 512340.12345 was cut to 512340.123 by a character typed and taken back.
+        [Fact]
+        public void A_cell_opens_with_its_whole_number_and_a_value_typed_back_sends_nothing()
+        {
+            With(editor =>
+            {
+                editor.Bind(Read(Piles, Piles.Columns.Select(c => c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(512340.12345) : CellValue.Empty).ToArray()));
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.Equal("512340,12345", editor.EditingControl.Text);
+                editor.EditingControl.Text += "6";
+                editor.EditingControl.Text = "512340,12345";
+                Assert.True(editor.EndEdit());
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(512340.12345), editor.FindRow("A-01")["Easting"]);
+
+                editor.Type(0, "Easting", "612340,12345");
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Equal(N(612340.12345), Assert.Single(editor.Edited).After);
+            });
+        }
+
         [Fact]
         public void A_value_that_passes_stage_1_is_sent_once_with_the_value_before()
         {

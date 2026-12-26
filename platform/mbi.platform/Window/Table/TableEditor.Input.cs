@@ -175,9 +175,8 @@ namespace mbi.platform.window
             DataGridViewColumn closed = targets.FirstOrDefault(c => !IsTyped(c));
             if (closed != null)
             {
-                // A column the page fills is read-only as a derived one is, and is none of _derived: it takes the editor's words.
-                DerivedColumn derived;
-                string words = _derived.TryGetValue(closed.Name, out derived) && derived.Refusal != null ? derived.Refusal : _words.PasteOverDerived;
+                // A column the page fills is read-only as a derived one is, and is none of the derived ones: it takes the editor's words.
+                string words = _cells.DerivedOf(closed.Name)?.Refusal ?? _words.PasteOverDerived;
                 return RefusePaste(Rows[startRow].Cells[closed.Index], closed.Name, TableRowAt(startRow), 1, words);
             }
             if (targets.Count < width)
@@ -234,16 +233,7 @@ namespace mbi.platform.window
         /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>,
         /// <see cref="TypedNumber"/>): a number, TRUE or FALSE, or the text. Blank text is an empty cell.
         /// </summary>
-        public CellValue Typed(string text, ColumnSpec spec = null)
-        {
-            if (text == null || text.Trim().Length == 0) return CellValue.Empty;
-            if (spec != null && spec.Type == ColumnType.Text) return CellValue.FromText(text);
-            string trimmed = text.Trim();
-            if (TypedNumber.TryRead(trimmed, _numbers, out double number)) return CellValue.FromNumber(number);
-            if (string.Equals(trimmed, "TRUE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(true);
-            if (string.Equals(trimmed, "FALSE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(false);
-            return CellValue.FromText(text);
-        }
+        public CellValue Typed(string text, ColumnSpec spec = null) => _cells.Typed(text, spec);
 
         /// <summary>
         /// The block a text from Excel's clipboard holds: lines of tab-separated cells. A cell Excel quotes, because it
@@ -366,7 +356,8 @@ namespace mbi.platform.window
         {
             base.OnCellParsing(e);
             if (e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name == DeleteColumnName) return;
-            e.Value = Typed(e.Value as string, _schema.FindColumn(Columns[e.ColumnIndex].Name));
+            // A text equal to the one the cell opened with is the value it held, whole.
+            e.Value = _cells.Typed(e.Value as string, Columns[e.ColumnIndex].Name, _editBefore);
             e.ParsingApplied = true;
         }
 
@@ -383,9 +374,13 @@ namespace mbi.platform.window
         protected override void OnEditingControlShowing(DataGridViewEditingControlShowingEventArgs e)
         {
             base.OnEditingControlShowing(e);
-            // A blank cell with a fallback shows its italic value; the editor opens empty, so typing replaces it and Enter
-            // keeps the blank.
-            if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
+            // It opens with the whole number, where the cell shows it rounded (#2097); and empty on a blank cell that shows its
+            // fallback's italic value, so typing replaces it and Enter keeps the blank.
+            if (e.Control is TextBox && CurrentCell != null)
+            {
+                string opening = _cells.OpeningText(Columns[CurrentCell.ColumnIndex].Name, _editBefore);
+                if (e.Control.Text != opening) e.Control.Text = opening;
+            }
             e.Control.Font = Font;
             e.Control.GotFocus -= OnBoxFocusChanged;
             e.Control.GotFocus += OnBoxFocusChanged;
@@ -396,9 +391,8 @@ namespace mbi.platform.window
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
             // event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;
-            ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
-            bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
-            e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
+            string column = Columns[CurrentCell.ColumnIndex].Name;
+            e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column, _editBefore.IsBlank && _cells.HoldsNumbers(column) ? CellKind.Number : _editBefore.Kind));
         }
 
         /// <summary>
@@ -417,8 +411,7 @@ namespace mbi.platform.window
             choice.AutoCompleteMode = AutoCompleteMode.None;
             AskForNativeField(choice);
             // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
-            string header = Columns[CurrentCell.ColumnIndex].Name;
-            choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
+            choice.Text = _cells.OpeningText(Columns[CurrentCell.ColumnIndex].Name, _editBefore);
         }
 
         // After Escape the box still has focus. A wheel turn there must not pick a value that Tab will store (#1937).
@@ -462,7 +455,7 @@ namespace mbi.platform.window
             ColumnSpec spec = _schema.FindColumn(Columns[columnIndex].Name);
             TableEditorRow row = TableRowAt(rowIndex);
             if (spec == null || row == null) return null;
-            return TableReading.CheckCell(_schema, spec.Header, Typed(formattedValue as string, spec), row.Key, row.SheetRow);
+            return TableReading.CheckCell(_schema, spec.Header, _cells.Typed(formattedValue as string, spec.Header, _editBefore), row.Key, row.SheetRow);
         }
 
         /// <inheritdoc />
