@@ -49,6 +49,7 @@ namespace mbi.window.webview
             _patience = new System.Windows.Forms.Timer { Interval = Math.Max(1, patience / Turns) };
             _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", () =>
             {
+                _browser?.Ask();
                 if (++_waited >= Turns) StopWaiting();
             });
             _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
