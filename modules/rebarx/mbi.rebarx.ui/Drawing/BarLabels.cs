@@ -133,7 +133,9 @@ namespace mbi.rebarx.ui.drawing
             var depths = at.OrderBy(d => d).ToArray();
             double first = depths[1] - depths[0];
             double last = depths[depths.Length - 1] - depths[depths.Length - 2];
-            string Millimetres(double gap) => Plain(Math.Round(gap, MidpointRounding.AwayFromZero));
+            // A fractional input can leave a positive remainder that would print as LAST 0.
+            string Millimetres(double gap) => gap < 0.5 ? gap.ToString("0.######", CultureInfo.InvariantCulture)
+                                                       : Plain(Math.Round(gap, MidpointRounding.AwayFromZero));
             return (Millimetres(first), first - last > 0.5 ? Millimetres(last) : null);
         }
 

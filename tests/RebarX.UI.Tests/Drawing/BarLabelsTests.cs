@@ -19,6 +19,8 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(new double[] { 0, 2000, 3999.5 }, 2000, "2000", null)]
         [InlineData(new double[] { 0, 2000, 3999.4 }, 2000, "2000", "1999")]
         [InlineData(new double[] { 75, 100 }, 2000, "25", null)]
+        [InlineData(new double[] { 75, 75.25 }, 2000, "0.25", null)]
+        [InlineData(new double[] { 75, 2306.2, 4537.4, 6768.6, 8999.8, 9000 }, 2231.2, "2231", "0.2")]
         [InlineData(new double[] { 75 }, 1975, "1975", null)]
         [InlineData(new double[] { }, 2000, "2000", null)]
         [InlineData(new double[] { 9000, 75, 2075, 4075, 6075, 8075 }, 2000, "2000", "925")]
