@@ -770,7 +770,7 @@ namespace RebarX.UI.Tests
             // A details' box its drawing passes, which no pile is known to give since #1978.
             Scene details = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             InvalidOperationException wide = Assert.Throws<InvalidOperationException>(
-                () => RebarXSheet2.Holding(new Viewport("details-A", details, PaperTransform.AtRatio(new Bounds(0, 0, 10, 10), 10, 1, new Point2(0, 0)))));
+                () => RebarXSheet2.Holding(new mbi.platform.drawing.Viewport("details-A", details, PaperTransform.AtRatio(new Bounds(0, 0, 10, 10), 10, 1, new Point2(0, 0)))));
             Assert.Equal("P1 has no Sheet 2: the ring and spiral details of a 1,200 mm pile don't fit on the sheet.", RebarXSheets.NoSheetText("P1", "Sheet 2", type, wide));
             // A bar missing from the schedule: no cause the user can be told.
             Assert.Equal("P1 has no Sheet 2: RebarX couldn't draw it.",
