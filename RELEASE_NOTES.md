@@ -17,6 +17,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, a ring zone that ends up with no ring of its own now gets a warning that says why: the zone above has the ring at its top and the next one is past its end, or it ends before the first ring's level. The rings themselves do not change.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
 - The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.

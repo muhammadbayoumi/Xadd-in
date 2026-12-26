@@ -145,6 +145,22 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
+        public void A_ring_zone_with_no_ring_says_why()
+        {
+            string Says(PileProject project)
+            {
+                Assert.True(IssueWords.TryWord(PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.EmptyRingZone), BarShapeReference.Bs8666Of2020,
+                                               out string title, out string detail));
+                return title + " | " + detail;
+            }
+
+            Assert.Equal("P1's ring zone from 6,075 to 7,000 mm has no ring of its own. | The zone above already has a ring at 6,075 mm, and the next one, 2,000 mm"
+                         + " further, is past this zone's end. The other zones' rings are made. Correct Spacing or Length in Ring zones.", Says(RingZones(6075, 7000)));
+            Assert.Equal("P1's ring zone from 0 to 40 mm has no ring of its own. | It ends before the first ring's level, 75 mm down. The other zones' rings are made."
+                         + " Correct Length in Ring zones.", Says(RingZones(40, 7000)));
+        }
+
+        [Fact]
         public void Short_zone_reports_the_actual_count_and_keeps_the_workbook_values()
         {
             var rows = Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25), Sheet.Row("P1", 3, 11500, 20, 25));
@@ -335,6 +351,7 @@ namespace RebarX.UI.Tests
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
+            [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
                                                        Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),
@@ -392,6 +409,14 @@ namespace RebarX.UI.Tests
         private static PileProject Caged(double length, LongitudinalZoneRow[] main, SpiralZoneRow[] spiral, double diameter = 1200)
             => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75),
                                new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) }, main, spiral, new RingZoneRow[0], new PileRow[0]);
+
+        // Rings at 2,000 from the top alone, in three zones: the second from `first` to `second` (#1594).
+        private static PileProject RingZones(double first, double second)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, ringDistribution: RingDistribution.FromTop, bottomCover: 75),
+                               new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                               new[] { new RingZoneRow(0, "P1", 0, first, 20, 2000), new RingZoneRow(1, "P1", first, second, 20, 2000), new RingZoneRow(2, "P1", second, 9000, 20, 2000) },
+                               new PileRow[0]);
 
         private static PileProject Grades(string steel, string concrete)
             => new PileProject(new PilePreferences(12000, double.NaN, double.NaN, double.NaN, 100, steelGrade: steel, concreteGrade: concrete),

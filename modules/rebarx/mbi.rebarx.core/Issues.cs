@@ -197,6 +197,13 @@ namespace mbi.rebarx.core
         public const string BarsContinue = "Z-04";
 
         /// <summary>
+        /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
+        /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
+        /// zone's end, or head, the zone ends above that level. The cells are its spacing and its end, or its end alone.
+        /// </summary>
+        public const string EmptyRingZone = "Z-05";
+
+        /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
         /// </summary>
