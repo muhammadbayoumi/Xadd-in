@@ -110,12 +110,14 @@ namespace mbi.platform.editing
             {
                 // The rows the batch names are those of the tables as the window shows them, before a read that finds them moved.
                 var shown = new Dictionary<string, TableSnapshot>(_tables);
+                // A table the window wrote and could not read back is shown as it was before that write.
+                Dictionary<string, Unread> unread = _unread.ToDictionary(u => u.Key, u => u.Value);
                 ReadStale();
                 List<TableProblem> problems = ValueProblems(batch);
                 if (problems.Count > 0) return EditTicket.Refused(batch, EditRefusal.InvalidValue, problems[0].Message, false, problems);
 
                 Work work;
-                EditTicket refused = Plan(batch, StepKind.Edit, null, out work, shown);
+                EditTicket refused = Plan(batch, StepKind.Edit, null, out work, shown, unread);
                 if (refused != null) return refused;
                 return Enqueue(work);
             }
@@ -422,7 +424,8 @@ namespace mbi.platform.editing
         }
 
         /// <summary>Finds every row in <see cref="Current"/>, keeps each cell's value as the proof, and checks the keys.</summary>
-        private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work, IReadOnlyDictionary<string, TableSnapshot> shown = null)
+        private EditTicket Plan(EditBatch batch, StepKind kind, Step step, out Work work,
+                                IReadOnlyDictionary<string, TableSnapshot> shown = null, IReadOnlyDictionary<string, Unread> unread = null)
         {
             work = new Work(batch, kind) { Step = step };
             bool blank = kind != StepKind.Edit, lost = false;
@@ -466,7 +469,9 @@ namespace mbi.platform.editing
 
             RowSnapshot Planned(string tableId, TableSnapshot now, RowRef named)
             {
-                RowRef at = shown != null && shown.TryGetValue(tableId, out TableSnapshot was) && was != now ? MovedTo(was, now, named) : named;
+                RowRef at = named;
+                if (unread != null && unread.TryGetValue(tableId, out Unread written)) at = AfterUnread(shown.TryGetValue(tableId, out TableSnapshot then) ? then : null, now, named, written);
+                else if (shown != null && shown.TryGetValue(tableId, out TableSnapshot was) && was != now) at = MovedTo(was, now, named);
                 lost = at == null;
                 return lost ? null : Find(now, at, blank);
             }
@@ -725,7 +730,7 @@ namespace mbi.platform.editing
                 }
                 else if (_stale.Contains(tableId))
                 {
-                    _unread[tableId] = new Unread(changes, expected);
+                    _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount);
                 }
             }
             else if (end != null && end.Status == EditStatus.Refused)
@@ -1047,7 +1052,8 @@ namespace mbi.platform.editing
                 _tables[tableId] = read.Snapshot;
                 bool windows = _unread.TryGetValue(tableId, out unread);
                 // The window's own writes move the rows that wait as they are made (Inserted, Deleted).
-                if (!windows && origin != ChangeOrigin.Window && before != null) FollowMoves(tableId, before, read.Snapshot);
+                if (windows) FollowUnread(tableId, before, read.Snapshot, unread);
+                else if (origin != ChangeOrigin.Window && before != null) FollowMoves(tableId, before, read.Snapshot);
                 if (windows)
                 {
                     _unread.Remove(tableId);
@@ -1142,11 +1148,24 @@ namespace mbi.platform.editing
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
         {
-            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected)
+            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected, TableStep step, int rows)
             {
                 Rekeyed = rekeyed;
                 Expected = expected;
+                From = Enumerable.Range(0, rows).ToList();
+                foreach (int deleted in step.Deleted.Select(d => d.Position).OrderByDescending(d => d).Where(d => d < From.Count)) From.RemoveAt(deleted);
+                foreach (StepGroup made in step.Inserted) From.InsertRange(Math.Min(made.Position, From.Count), Enumerable.Repeat(-1, made.Keys.Count));
+                foreach (StepSet set in step.Sets) Cells[Cell(set.Row.Row.SheetRow, set.Header)] = set.After;
             }
+
+            /// <summary>For each body place after the batch's write, the place its row had before it; -1 for a row it inserted.</summary>
+            public List<int> From { get; }
+
+            /// <summary>How <see cref="Cells"/> names a cell.</summary>
+            public static (int SheetRow, string Header) Cell(int sheetRow, string header) => (sheetRow, TableHeaders.Normalize(header).ToUpperInvariant());
+
+            /// <summary>The cells the batch wrote, with what it wrote, where they stand after it.</summary>
+            public Dictionary<(int SheetRow, string Header), CellValue> Cells { get; } = new Dictionary<(int SheetRow, string Header), CellValue>();
 
             /// <summary>The re-keys the window's sets made, named once the table is read.</summary>
             public List<KeyChange> Rekeyed { get; }
