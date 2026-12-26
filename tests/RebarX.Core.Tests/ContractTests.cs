@@ -156,6 +156,7 @@ namespace RebarX.Core.Tests
                 { "CapNameRepeated", "C-02" },
                 { "UnknownCap", "C-03" },
                 { "CapThicknessesDiffer", "C-04" },
+                { "BarsPassCap", "C-05" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));

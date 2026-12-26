@@ -36,7 +36,12 @@ namespace mbi.project.file
 
             // All of it before any of it is understood. So an error of the drive reaches the caller, and any error after this is the file's
             // own; and another program waits for the file no longer than one read.
-            byte[] bytes = Bytes(file);
+            return ReadBytes(Bytes(file), format);
+        }
+
+        // The same of a file's bytes; null stands for more of them than a project has.
+        internal static ProjectFileRead ReadBytes(byte[] bytes, ProjectFileFormat format)
+        {
             if (bytes == null) return ProjectFileRead.Refused(FileOutcome.TooLarge, "The file is too large to be a project. Keep the project in a workbook of its own, without large pictures.");
 
             // Excel keeps a workbook with a password in the older format's container, so the two look the same here.
