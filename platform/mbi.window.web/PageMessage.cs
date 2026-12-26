@@ -92,5 +92,13 @@ namespace mbi.window.web
                 return number;
             throw new PageMessageException($"The page's message \"{Name}\" has no whole number in \"{field}\".");
         }
+
+        /// <summary>Returns a flag. Refuses a missing field or another kind of value.</summary>
+        public bool Flag(string field)
+        {
+            if (_fields.TryGetValue(field, out var entry) && entry.Kind == "boolean")
+                return entry.Value == "true";
+            throw new PageMessageException($"The page's message \"{Name}\" has no true or false in \"{field}\".");
+        }
     }
 }
