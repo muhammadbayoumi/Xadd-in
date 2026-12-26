@@ -94,7 +94,17 @@ namespace mbi.platform.projects
                 if (arrival != null) arrivals.Add(arrival);
                 results.Add(table.Result(rows));
             }
-            return new Joined(results, _notes, arrivals);
+            return new Joined(results, _notes.Where(IsNews).ToList(), arrivals);
+        }
+
+        // Whether a note still tells something beside the others. A row changed twice does so only where one side changed the row itself or its
+        // parts: two people who change piles of one type change no type. And its parts tell for themselves where they were taken whole.
+        private bool IsNews(JoinNote note)
+        {
+            if (note.Kind != JoinNoteKind.ChangedTwice) return true;
+            var own = new HashSet<string>(_tables.Where(t => t.Id == note.TableId || t.Part?.TargetTableId == note.TableId).Select(t => t.Id), StringComparer.Ordinal);
+            List<JoinCell> left = note.Cells.Where(c => !_notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.TableId == c.TableId && TableReading.KeyComparer.Equals(n.Key, note.Key))).ToList();
+            return left.Any(c => own.Contains(c.TableId)) && left.Any(c => c.ChangedHere) && left.Any(c => c.ChangedThere);
         }
 
         // Which row here and which there is which row of the first version.
