@@ -588,6 +588,8 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
+            // A spiral that starts lower down, in a lower cage or where the pitch or the bar changes, says where (#2237).
+            double head = stretches.Select(s => s.Bar.From).DefaultIfEmpty(0).Min();
             foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
             {
                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
@@ -596,7 +598,7 @@ namespace mbi.rebarx.ui.drawing
                 if (places.Length == 0) continue;
                 string name = BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
-                                         new[] { name }.Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
+                                         new[] { name }.Concat(stretch.From > head + Slack ? new[] { "TOP " + Level(type, stretch.From) } : new string[0]).Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
             bool hasLastGap = false;
