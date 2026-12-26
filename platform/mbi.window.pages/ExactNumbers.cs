@@ -35,6 +35,21 @@ namespace mbi.window.pages
 
         internal bool UnreadableNumber(int row, int column) => _unreadable.Contains((row, column));
 
+        // Each number once, in order.
+        private double[] _sorted;
+
+        /// <summary>
+        /// Whether a shown number is known to be whole, though the places do not match: the numbers copied that round to it are
+        /// that very number, so whichever of them it is, no decimal of it is hidden.
+        /// </summary>
+        internal bool KnownWhole(double shown, double tolerance)
+        {
+            if (_unreadable.Count > 0) return false;
+            _sorted = _sorted ?? this.Select(n => n.Value.Number).Distinct().OrderBy(n => n).ToArray();
+            int at = System.Array.BinarySearch(_sorted, shown);
+            return at >= 0 && (at == 0 || _sorted[at - 1] < shown - tolerance) && (at == _sorted.Length - 1 || _sorted[at + 1] > shown + tolerance);
+        }
+
         private ExactNumbers() : base(new List<ExactNumber>()) { }
 
         // A filtered copy can omit cells in one format only. Compare all occupied places before trusting any number.

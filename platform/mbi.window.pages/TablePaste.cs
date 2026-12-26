@@ -66,7 +66,8 @@ namespace mbi.platform.window
                         value = cells.Typed(text, schema.FindColumn(header));
                         if (value.Kind == CellKind.Number)
                         {
-                            if (mismatch || exact?.UnreadableNumber(line, source) == true) plan.UsedShownNumbers = true;
+                            if (mismatch) plan.UsedShownNumbers = plan.UsedShownNumbers || !exact.KnownWhole(value.Number, Tolerance(text.Trim(), cells.Numbers));
+                            else if (exact?.UnreadableNumber(line, source) == true) plan.UsedShownNumbers = true;
                             else if (numbers != null && numbers.TryGetValue((line, source), out CellValue full))
                             {
                                 if (RoundsTo(full.Number, value.Number, text.Trim(), cells.Numbers)) value = full;
@@ -91,19 +92,22 @@ namespace mbi.platform.window
             return plan;
         }
 
-        private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format)
+        private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format) => Math.Abs(full - shown) <= Tolerance(text, format);
+
+        // Half of the last decimal shown, and a hair; below 0 where the text's exponent cannot be read.
+        private static double Tolerance(string text, NumberFormatInfo format)
         {
             int exponent = 0;
             int e = text.IndexOfAny(new[] { 'e', 'E' });
             if (e >= 0)
             {
-                if (!int.TryParse(text.Substring(e + 1), NumberStyles.Integer, format, out exponent)) return false;
+                if (!int.TryParse(text.Substring(e + 1), NumberStyles.Integer, format, out exponent)) return -1;
                 text = text.Substring(0, e);
             }
             string point = format.NumberDecimalSeparator;
             int at = text.IndexOf(point, StringComparison.Ordinal);
             int decimals = at < 0 ? 0 : text.Length - at - point.Length;
-            return Math.Abs(full - shown) <= 0.500001 * Math.Pow(10, (double)exponent - decimals);
+            return 0.500001 * Math.Pow(10, (double)exponent - decimals);
         }
 
 

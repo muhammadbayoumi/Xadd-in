@@ -778,6 +778,37 @@ namespace Platform.Tests.Window
             });
         }
 
+        // The first row of the copy is hidden: its number is in the second form alone.
+        [Theory]
+        [InlineData("7\r\n9", new[] { "5", "7", "9" }, false)]
+        [InlineData("7,5\r\n9,0", new[] { "5", "7.5", "9" }, false)]
+        [InlineData("7\r\n9", new[] { "5", "7", "9.2" }, true)]
+        // One of two that show the same is not whole, and which of them was hidden is not known.
+        [InlineData("7\r\n9", new[] { "7.4", "7", "9" }, true)]
+        [InlineData("7\r\n9", new[] { "5", "5", "9" }, true)]
+        public void A_copy_over_a_hidden_row_warns_only_where_a_decimal_can_be_missing(string text, string[] copied, bool warns)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                string xml = "<s:Table xmlns:s='urn:schemas-microsoft-com:office:spreadsheet'>" + string.Concat(copied.Select(n => "<s:Row><s:Cell><s:Data s:Type='Number'>" + n + "</s:Data></s:Cell></s:Row>")) + "</s:Table>";
+                Assert.True(editor.PasteFromClipboard(() => text, () => xml));
+                Assert.Equal(warns ? ShownWarning : string.Empty, editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void A_pasted_value_that_Excel_refused_says_only_why()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => "<broken"));
+                editor.ShowConflict(editor.FindRow("A-01"), "Easting", N(5), "Changed in Excel.");
+                Assert.Equal("Error: Changed in Excel.", editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
         [Theory]
         [InlineData(ExactCell, 12.123456)]
         [InlineData(null, 12.12)]

@@ -692,7 +692,8 @@ namespace mbi.platform.window
             TableMark answer = header == null ? null : AnswerOf(row, header);
             _offList.TryGetValue(cell, out string offList);
             var mark = TableMarks.Cell(_words, Get(_findings, cell), Get(_moduleCells, cell), answer, offList);
-            return _pasteWarning?.At(row, header) == true ? TableMark.Joined(_words, mark, _pasteWarning.Mark) : mark;
+            // A value Excel refused was not pasted after all: its refusal stands alone.
+            return answer == null && _pasteWarning?.At(row, header) == true ? TableMark.Joined(_words, mark, _pasteWarning.Mark) : mark;
         }
 
         /// <summary>
