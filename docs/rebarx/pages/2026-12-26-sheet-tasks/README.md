@@ -9,6 +9,7 @@ Each picture shows what a build task asks for, printed from a local trial on mai
 | `small-piles.png` | Ring and spiral details of small piles (#1456, #1608, #1927) |
 | `close-laps.png` | Each lap's length beside its own bracket (#1954); its trial is `close-laps.patch` |
 | `clear-dots.png` | Each callout's dot in a clear place (#1735); its trial, with #1746's, is `clear-dots.patch` |
+| `bundles.png` | The bars of a bundle side by side, and named (#1808); its trial, with #1746's and #1735's, is `bundles.patch` |
 
 In the trial the head's and the toe's details also said LAST. That is not wanted: the extra line made the head's detail smaller, 1:50 in place of 1:20 on one tested pile.
 
