@@ -357,12 +357,64 @@ test('A contrast theme keeps to its own pairs', async () => {
   get('account').focus();
   await press('ArrowDown');
   const light = system('HighlightText'), grey = system('GrayText');
-  equal([style('settings').color, page.getComputedStyle(get('settings').querySelector('kbd')).color, style('settings').outlineColor], [light, light, light]);
+  equal([style('settings').color, page.getComputedStyle(get('settings').querySelector('kbd')).color, style('settings').outlineColor, style('settings').outlineOffset], [light, light, light, '-4px']);
   equal([style('checked').backgroundColor, style('checked').color], [clear, roles.foreground]);
   await press('End');
   equal([style('danger').color, style('danger').outlineColor], [light, light]);
   await press('Home');
-  equal([style('off').color, style('off').outlineColor, page.getComputedStyle(get('off').firstElementChild).opacity], [grey, roles.ring, '1']);
+  equal([style('off').color, style('off').outlineColor, style('off').outlineOffset, page.getComputedStyle(get('off').firstElementChild).opacity], [grey, roles.ring, '-2px', '1']);
+});
+
+test('What is off has its shortcut in its own grey', async () => {
+  for (const [look, wanted] of [['clay.light', () => roles['tertiary-foreground']], ['contrast', (system) => system('GrayText')]]) {
+    const { page, get, focus, system, putMenuOn } = await openMenus(look);
+    for (const tag of ['kbd', 'small']) get('off').append(Object.assign(page.document.createElement(tag), { textContent: '7' }));
+    putMenuOn(get('account'), get('menu'));
+    const seen = () => [...get('off').querySelectorAll('kbd, small')].map((part) => page.getComputedStyle(part).color), grey = wanted(system);
+    get('account').focus();
+    await press('ArrowDown');
+    equal([look, focus(), seen()], [look, 'settings', [grey, grey]]);
+    await press('Home');
+    equal([look, focus(), seen()], [look, 'off', [grey, grey]]);
+  }
+});
+
+test('A held key does not go on into what is behind', async () => {
+  const { page, get, focus, isOpen, openMenu } = await openMenus();
+  get('settings').setAttribute('aria-keyshortcuts', 'Backspace');
+  const heard = [], hold = { type: 'rawKeyDown', key: 'Backspace', windowsVirtualKeyCode: 8 };
+  page.document.addEventListener('keydown', (event) => heard.push(event.key));
+  get('cell').value = '12345';
+  get('cell').focus();
+  openMenu(get('menu'), get('cell'));
+  await browser('Input.dispatchKeyEvent', hold);
+  for (let at = 0; at < 3; at++) await browser('Input.dispatchKeyEvent', { ...hold, autoRepeat: true });
+  equal([isOpen('menu'), focus(), get('cell').value, heard], [false, 'cell', '12345', []]);
+  await browser('Input.dispatchKeyEvent', { ...hold, type: 'keyUp' });
+  // Pressed anew it is the box's, and held then it deletes as ever.
+  await browser('Input.dispatchKeyEvent', hold);
+  await browser('Input.dispatchKeyEvent', { ...hold, autoRepeat: true });
+  await browser('Input.dispatchKeyEvent', { ...hold, type: 'keyUp' });
+  equal(get('cell').value, '123');
+});
+
+test('The page behind hears no key of the menu', async () => {
+  const { page, get, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  const heard = [];
+  page.document.addEventListener('keydown', (event) => heard.push(event.key));
+  for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Enter', ' ', 'Ctrl+s']) await press(key);
+  equal(heard, ['s']);
+});
+
+test('A long word that is no row ends in dots', async () => {
+  const { get, style, putMenuOn } = await openMenus();
+  get('who').textContent = 'x'.repeat(80);
+  get('menu').style.setProperty('max-width', '244px');
+  putMenuOn(get('account'), get('menu'));
+  await click(get('account'));
+  equal([style('who').overflowX, style('who').textOverflow, get('who').scrollWidth > get('who').clientWidth, get('menu').scrollWidth <= get('menu').clientWidth], ['hidden', 'ellipsis', true, true]);
 });
 
 test('The corners follow the look', async () => {

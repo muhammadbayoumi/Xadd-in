@@ -6,7 +6,7 @@
    a ring.
    Sizes are the drawn frame's of 2026-12-26, measured in Claude's window, unless a line says otherwise.
    A page may set: --button-corner, --menu-shadow, --menu-danger-current, --menu-time and --menu-curve; and what a Windows
-   contrast theme needs, --menu-on-accent, --menu-off-words and --menu-off-icon-share. */
+   contrast theme needs, --menu-on-accent, --menu-on-accent-ring, --menu-off-words and --menu-off-icon-share. */
 .menu {
   position: fixed;
   inset: auto;
@@ -86,6 +86,8 @@
   color: var(--color-tertiary-foreground);
   font-size: 12px;
   line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;                   /* for one long word, such as an address; words with spaces wrap */
 }
 
 .menu hr {
@@ -117,7 +119,7 @@
 /* The fill alone is under 1.2:1 on the menu, so the keyboard's row has a ring too. */
 .menu[data-keys] button:focus {
   outline: 2px solid var(--menu-on-accent, var(--color-ring));
-  outline-offset: -2px;
+  outline-offset: var(--menu-on-accent-ring, -2px);
 }
 
 /* Off comes last: it can be reached, for its reason, and nothing lights it up. */
@@ -129,6 +131,11 @@
 
 .menu[data-keys] button[aria-disabled="true"]:focus {
   outline-color: var(--color-ring);
+  outline-offset: -2px;
+}
+
+.menu button[aria-disabled="true"] > :is(kbd, small) {
+  color: inherit;
 }
 
 .menu button[aria-disabled="true"] svg {
