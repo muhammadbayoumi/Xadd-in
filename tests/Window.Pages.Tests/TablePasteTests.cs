@@ -21,14 +21,16 @@ namespace Window.Pages.Tests
         private static CellValue T(string s) => CellValue.FromText(s);
 
         private static TablePaste Paste(string at, string text, int height = 1, int width = 1, int start = 1,
-            int count = 2, double[] exact = null, string culture = "en-US")
+            int count = 2, double[] exact = null, string culture = "en-US", bool plain = false, string xml = null, bool blankCover = false)
         {
             var cells = new TableCells(Schema, CultureInfo.GetCultureInfo(culture).NumberFormat);
             cells.Add(new DerivedColumn("Double", "Length", rows => rows.Select(r => N(0)).ToList()));
             var rows = Enumerable.Range(start, count - start + 1).Select(i => new TableEditorRow("P" + i, i,
-                new Dictionary<string, CellValue> { ["Pile"] = T("P" + i), ["Length"] = N(10 + i), ["Cover"] = N(0) })).ToList();
-            var columns = new[] { "Pile", "Length", "Double", "Cover" }.SkipWhile(h => h != at).ToList();
-            var numbers = exact?.Select((n, i) => new ExactNumber(i, 0, N(n))).ToList();
+                new Dictionary<string, CellValue> { ["Pile"] = T("P" + i), ["Length"] = N(10 + i), ["Cover"] = blankCover ? CellValue.Empty : N(0) })).ToList();
+            var columns = (plain ? new[] { "Pile", "Length", "Cover" } : new[] { "Pile", "Length", "Double", "Cover" }).SkipWhile(h => h != at).ToList();
+            if (exact != null) xml = string.Concat(exact.Select(n => "<Row>" + Number(n) + "</Row>"));
+            const string ns = "urn:schemas-microsoft-com:office:spreadsheet";
+            var numbers = ExactNumbers.Read("<Table xmlns='" + ns + "' xmlns:s='" + ns + "'>" + xml + "</Table>");
             return TablePaste.Plan(Schema, cells, columns, rows, height, width, TablePaste.ClipboardBlock(text), numbers, new TableEditorWords());
         }
 
@@ -115,5 +117,77 @@ namespace Window.Pages.Tests
         {
             Assert.NotNull(Paste("Length", text, exact: new[] { 0.5 }).Refusal);
         }
+
+        [Theory]
+        [InlineData("12.13", 12.125, "en-US", 12.125)]
+        [InlineData("12.13", 12.1249, "en-US", 12.13)]
+        [InlineData("1.234,5", 1234.5432, "de-DE", 1234.5432)]
+        [InlineData("512,340", 512340.4, "en-US", 512340.4)]
+        public void Rounding_uses_the_last_digit_shown(string text, double full, string culture, double expected)
+        {
+            Assert.Equal(N(expected), Assert.Single(Paste("Length", text, exact: new[] { full }, culture: culture).Edits).After);
+        }
+
+        [Fact]
+        public void Hidden_rows_discard_all_exact_numbers()
+        {
+            var plan = Paste("Length", "12\n12\n15", count: 3, exact: new[] { 12.1, 12.4, 11.6, 15 });
+            Assert.Equal(new[] { N(12), N(15) }, plan.Edits.Select(e => e.After)); // P2 already holds 12.
+        }
+
+        [Theory]
+        [InlineData("String", "mark")]
+        [InlineData("DateTime", "2026-01-01T00:00:00")]
+        [InlineData("Boolean", "0")]
+        [InlineData("Error", "#REF!")]
+        public void Every_filled_place_must_match(string type, string data)
+        {
+            string xml = "<Row>" + Number(12.1) + "<Cell><Data s:Type='" + type + "'>" + data + "</Data></Cell></Row>";
+            Assert.Equal(N(12), Assert.Single(Paste("Length", "12", xml: xml).Edits).After);
+            Assert.Equal(N(12), Paste("Length", "12\t", plain: true, xml: xml).Edits[0].After);
+            Assert.Equal(N(12.1), Paste("Length", "12\t5", plain: true, xml: xml).Edits[0].After);
+        }
+
+        [Fact]
+        public void Empty_strings_are_blank_and_missing_content_discards_all_numbers()
+        {
+            string xml = "<Row>" + Number(12.1) + "<Cell><Data s:Type='String'/></Cell></Row>";
+            Assert.Equal(N(12.1), Assert.Single(Paste("Length", "12\t", plain: true, xml: xml, blankCover: true).Edits).After);
+            Assert.Equal(N(12), Paste("Length", "12\t5", plain: true, xml: xml).Edits[0].After);
+        }
+
+        [Fact]
+        public void Exact_numbers_repeat_with_their_block_in_both_directions()
+        {
+            Assert.Equal(new[] { N(1.1), N(2.2), N(1.1), N(2.2) },
+                Paste("Length", "1\n2", 4, count: 4, exact: new[] { 1.1, 2.2 }).Edits.Select(e => e.After));
+            Assert.Equal(new[] { N(1.1), N(1.1) },
+                Paste("Length", "1", width: 2, plain: true, exact: new[] { 1.1 }).Edits.Select(e => e.After));
+            string xml = "<Row>" + Number(1.1) + Number(2.2) + "</Row><Row>" + Number(3.3) + Number(4.4) + "</Row>";
+            Assert.Equal(new[] { N(1.1), N(2.2), N(3.3), N(4.4) },
+                Paste("Length", "1\t2\n3\t4", plain: true, xml: xml).Edits.Select(e => e.After));
+        }
+
+        [Fact]
+        public void Short_lines_and_partial_repeats_leave_the_rest_alone()
+        {
+            Assert.Equal(new[] { T("a"), N(5) }, Paste("Pile", "a\t5", width: 3, plain: true).Edits.Select(e => e.After));
+            Assert.Equal(new[] { N(1.1), N(2.2), N(3.3) },
+                Paste("Length", "1.1\t2.2\n3.3", plain: true).Edits.Select(e => e.After));
+            Assert.Empty(Paste("Length", "11").Edits);
+        }
+
+        [Fact]
+        public void A_derived_column_precedes_overflow_and_only_new_rows_allow_blank_length()
+        {
+            Assert.Equal("Double", Paste("Length", "1\t2\t3\t4").Refusal.Header);
+            Assert.Equal("Length", Paste("Pile", "a\t\t5", plain: true).Refusal.Header);
+            var added = Assert.Single(Paste("Pile", "a\t\t5", start: 3, plain: true).Inserted);
+            Assert.True(added["Length"].IsBlank);
+        }
+
+        private static string Number(double n) =>
+            "<Cell><Data s:Type='Number'>" + n.ToString("R", CultureInfo.InvariantCulture) + "</Data></Cell>";
+
     }
 }

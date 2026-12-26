@@ -835,5 +835,117 @@ namespace Platform.Tests.Window
             Assert.Empty(editor.Edited);
             Assert.Empty(editor.DataErrors);
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Ctrl_D_never_fills_the_star_or_overwrites_its_source(bool includeLast)
+        {
+            With(editor =>
+            {
+                editor.NewRowLineOn = true;
+                editor.CurrentCell = editor.Rows[includeLast ? 2 : 3].Cells["Length"];
+                editor.Rows[3].Cells["Length"].Selected = true;
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Empty(editor.Batches);
+                Assert.Equal(N(14.25), editor.FindRow("B-01")["Length"]);
+                Assert.Equal(4, editor.Rows.Count);
+            });
+        }
+
+        [Fact]
+        public void Ctrl_D_only_copies_selected_source_columns()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                editor.Rows[2].Cells["Easting"].Selected = true;
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Empty(editor.Batches);
+                Assert.Equal(N(7), editor.FindRow("B-01")["Easting"]);
+                editor.Rows[2].Cells["Length"].Selected = true;
+                editor.Press(Keys.Control | Keys.D);
+                Assert.Equal(N(12), editor.FindRow("B-01")["Length"]);
+                Assert.Equal(N(7), editor.FindRow("B-01")["Easting"]);
+            });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Ctrl_D_reads_the_first_selected_row_even_when_deleting(bool deleting)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                editor.Press(Keys.Control | Keys.D);
+                Assert.Empty(editor.Batches);
+                if (deleting) editor.SetRowPending(editor.FindRow("A-02"), RowPending.Deleted);
+                editor.CurrentCell = editor.Rows[2].Cells["Easting"];
+                editor.Rows[1].Cells["Easting"].Selected = true;
+                editor.Press(Keys.Control | Keys.D);
+                Assert.Equal(N(1234.5), editor.FindRow("B-01")["Easting"]);
+            });
+        }
+
+        [Theory]
+        [InlineData("9", 9, 9, 0)]
+        [InlineData("9\n8", 9, 1234.5, 8)]
+        public void Apart_cells_take_one_value_or_a_block_from_the_cursor(string text, double first, double east, double length)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                editor.Rows[1].Cells["Easting"].Selected = true;
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(2, Assert.Single(editor.Batches).Edits.Count);
+                Assert.Equal(N(first), editor.FindRow("A-01")["Length"]);
+                Assert.Equal(N(east), editor.FindRow("A-02")["Easting"]);
+                Assert.Equal(text == "9" ? CellValue.Empty : N(length), editor.FindRow("A-02")["Length"]);
+            });
+        }
+
+        [Fact]
+        public void Whole_rows_start_at_the_first_shown_column()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                editor.Rows[0].Selected = editor.Rows[1].Selected = true;
+                Assert.True(editor.PasteText("A-01\tP1\t8\t9"));
+                Assert.Equal(N(8), editor.EditorRows[0]["Easting"]);
+                Assert.Equal(N(9), editor.EditorRows[1]["Length"]);
+            });
+        }
+
+        [Fact]
+        public void A_hidden_column_inside_the_selection_keeps_its_values()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Type"];
+                editor.Rows[0].Cells["Length"].Selected = true;
+                editor.Rows[0].Cells["Easting"].Selected = true;
+                editor.Columns["Easting"].Visible = false;
+                Assert.True(editor.PasteText("P2\t9"));
+                Assert.Equal(N(512340.5), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(N(9), editor.FindRow("A-01")["Length"]);
+            });
+        }
+
+        [Fact]
+        public void A_paste_uses_display_order()
+        {
+            With(editor =>
+            {
+                editor.Columns["Length"].DisplayIndex = editor.Columns["Easting"].DisplayIndex;
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                editor.Rows[0].Cells["Length"].Selected = true;
+                Assert.True(editor.PasteText("8\t9"));
+                Assert.Equal(N(8), editor.FindRow("A-01")["Length"]);
+                Assert.Equal(N(9), editor.FindRow("A-01")["Easting"]);
+            });
+        }
+
     }
 }

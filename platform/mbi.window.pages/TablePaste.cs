@@ -20,7 +20,7 @@ namespace mbi.platform.window
 
         internal static TablePaste Plan(TableSchema schema, TableCells cells, IReadOnlyList<string> columns,
             IReadOnlyList<TableEditorRow> rows, int height, int width, IReadOnlyList<string[]> block,
-            IReadOnlyList<ExactNumber> exact, TableEditorWords words, TableEditorRow fillFrom = null,
+            ExactNumbers exact, TableEditorWords words, TableEditorRow fillFrom = null,
             Func<TableEditorRow, string, bool> selected = null)
         {
             int across = fillFrom == null ? block.Max(line => line.Length) : width;
@@ -41,7 +41,8 @@ namespace mbi.platform.window
                 return Refuse(columns.Last(), first, 1, words.PastePastLastColumn.Replace("{0}", columns.Last()));
 
             var plan = new TablePaste();
-            var numbers = exact?.ToDictionary(n => (n.Row, n.Column), n => n.Value);
+            var numbers = exact != null && exact.Count > 0 && exact.Matches(block)
+                ? exact.ToDictionary(n => (n.Row, n.Column), n => n.Value) : null;
             for (int r = 0; r < height; r++)
             {
                 TableEditorRow row = r < rows.Count ? rows[r] : null;

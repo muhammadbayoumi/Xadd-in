@@ -163,7 +163,7 @@ namespace mbi.platform.window
             return Paste(TablePaste.ClipboardBlock(text), null);
         }
 
-        private bool Paste(List<string[]> block, IReadOnlyList<ExactNumber> exact)
+        private bool Paste(List<string[]> block, ExactNumbers exact)
         {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             bool fill = block == null;
@@ -179,7 +179,10 @@ namespace mbi.platform.window
             var selection = SelectedCells.Cast<DataGridViewCell>()
                 .Where(c => c.OwningColumn.Visible && c.OwningColumn.Name != DeleteColumnName).ToList();
             TableEditorRow star = NewRowLine;
-            if (star != null && selection.Any(c => TableRowAt(c.RowIndex) != star))
+            // A selection ending on the star still has a source row. Removing the star must not
+            // turn it into a request to overwrite that source with the row above.
+            bool includesStar = star != null && selection.Any(c => TableRowAt(c.RowIndex) == star);
+            if (includesStar && (fill || selection.Any(c => TableRowAt(c.RowIndex) != star)))
                 selection.RemoveAll(c => TableRowAt(c.RowIndex) == star);
             if (selection.Count == 0) return false;
 
@@ -202,10 +205,15 @@ namespace mbi.platform.window
             TableEditorRow source = null;
             if (fill)
             {
-                if (height == 1 && top == 0) return false;
+                if (height == 1 && (top == 0 || includesStar)) return false;
                 source = TableRowAt(height == 1 ? top - 1 : top);
                 if (height > 1)
                 {
+                    if (apart)
+                    {
+                        headers.RemoveAll(header => !Rows[top].Cells[header].Selected);
+                        width = headers.Count;
+                    }
                     indices.RemoveAt(0);
                     top = indices[0];
                     height--;
