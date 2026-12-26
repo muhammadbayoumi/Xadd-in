@@ -216,6 +216,15 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
             if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
+            // Bars that run past the cage end at a level of their own, under the others where it clears their texts (#2240).
+            double barEnd = type.Lines.SelectMany(l => l.Bars).Select(b => b.To).DefaultIfEmpty(0).Max();
+            if (levels.Count > 0 && type.CutOff.HasValue && barEnd > length + BarCutting.Tolerance)
+            {
+                var bottom = new LevelText("BAR BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, barEnd), -barEnd / sc);
+                if (DetailParts.LevelsTop(new[] { bottom }) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
+                    notes.AddRange(DetailParts.Levels(pile, paper, face, new[] { bottom },
+                                                      Past(type, plan, levels) + levels.Max(l => DetailParts.Width(l.Text)) - DetailParts.Width(bottom.Text)));
+            }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
             double first = cage + Math.Max(Rows(type, plan, levels), top - cage - ClearMm - TopMm);
@@ -348,11 +357,11 @@ namespace mbi.rebarx.ui.drawing
                                    : DetailParts.BarCallouts(type, paper, bars, -bars.Min(b => b.Bar.To) / plan.Ratio, -bars.Max(b => Math.Max(b.Bar.From, from)) / plan.Ratio);
             double steelEnd = length + PileBottom.SteelBelowCage(type);
             // Bars that stop over the cage's bottom say where, each level on its own (#2239).
-            IEnumerable<DetailCallout> stopped = !plan.Stops ? Named(above) : above.GroupBy(b => Math.Round(b.Bar.To)).OrderBy(g => g.Key).SelectMany(g => Named(g.ToList())
+            IEnumerable<DetailCallout> At(List<(CageBar Bar, double X)> bars) => !plan.Stops ? Named(bars) : bars.GroupBy(b => Math.Round(b.Bar.To)).OrderBy(g => g.Key).SelectMany(g => Named(g.ToList())
                 .Select(c => new DetailCallout(c.Entity, c.Words + "\nBOTTOM " + ElevationScene.Level(type, g.Key), c.X, c.Places)));
             List<DetailCallout> spiral = DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns).Callouts;
             double[] edges = spiral.SelectMany(c => c.Places).Select(p => p.High).OrderBy(y => y).ToArray();
-            return stopped.Concat(Named(ending)).Select(c => new DetailCallout(c.Entity, c.Words, c.X, Between(c.Places[0], edges))).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
+            return At(above).Concat(Named(ending)).Select(c => new DetailCallout(c.Entity, c.Words, c.X, Between(c.Places[0], edges))).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
                                .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
         }
 

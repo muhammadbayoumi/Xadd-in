@@ -627,13 +627,17 @@ namespace mbi.rebarx.ui.drawing
 
             // A mark is named once in each cage that has it, with its bars there (#2241).
             int Cage(CageBar bar) => full ? Enumerable.Range(0, type.Cages.Count).LastOrDefault(i => type.Cages[i].From <= bar.From + Slack) : 0;
+            // Bars that end past the cage, or short of its foot, say where (#2240).
+            double end = drawn.Select(b => b.Bar.To).DefaultIfEmpty(type.Row.CageLength).Max();
+            bool off = Math.Abs(end - type.Row.CageLength) > Slack;
             var named = new HashSet<(int, string)>();
             foreach (var (bar, x, first) in drawn)
             {
                 int cage = Cage(bar), count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
                 if (!named.Add((cage, bar.Mark)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
-                                         new[] { BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null) },
+                                         new[] { BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null) }
+                                             .Concat(off && Math.Abs(bar.To - end) < Slack ? new[] { "BOTTOM " + Level(type, bar.To) } : new string[0]).ToArray(),
                                          clear.OnBar(bar.From, bar.To, x, lap: false),
                                          first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
