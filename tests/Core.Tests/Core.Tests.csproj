@@ -16,9 +16,6 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <!-- Real (in-memory) SQLite for the Tier-1 CI drift test — same approach as Export.Tests. -->
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
-    <!-- RsaSignatureVerifier (U-2, #135) checks signatures with BouncyCastle, as the add-in does
-         (packages.config: BouncyCastle.Cryptography 2.6.2). SharedPackageVersionTests holds the two to one release. -->
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
   </ItemGroup>
 
   <ItemGroup>
@@ -70,13 +67,8 @@
     <Compile Include="..\..\mbiXaddin\Infrastructure\Database\LocalDbTypes.cs" Link="LocalDbTypes.cs" />
     <!-- LicenseServerTime = the pure InvariantCulture parse of license-server date/time strings, extracted
          from LicenseService (assessment finding #1). Dependency-free (System.Globalization only); tested
-         here because LicenseService itself drags BouncyCastle/_db/_security and cannot be file-linked. -->
+         here because LicenseService itself drags _db/_security and cannot be file-linked. -->
     <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseServerTime.cs" Link="LicenseServerTime.cs" />
-    <!-- RsaSignatureVerifier = the RSA signature check that the licence answer and the offline proof both go
-         through, and LicenseSignature = the licence's public key and the text its signature covers, lifted out of
-         LicenseService (U-2, #135). Deps: BouncyCastle (referenced above) and the BCL. -->
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Security\RsaSignatureVerifier.cs" Link="RsaSignatureVerifier.cs" />
-    <Compile Include="..\..\mbiXaddin\Infrastructure\Security\LicenseSignature.cs" Link="LicenseSignature.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\JsonSafeParser.cs" Link="JsonSafeParser.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Utils\TextDistance.cs" Link="TextDistance.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Models\TableMetadataContext.cs" Link="TableMetadataContext.cs" />

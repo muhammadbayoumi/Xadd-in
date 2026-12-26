@@ -144,6 +144,30 @@ namespace Platform.Tests.Window
             });
         }
 
+        // #2059: "512343,80" was stored as 51234380 and "1,5" as 15, and nothing said so.
+        [Theory]
+        [InlineData("512343,80")]
+        [InlineData("1,5")]
+        public void A_comma_in_the_wrong_place_is_refused_typed_or_pasted_and_nothing_is_sent(string text)
+        {
+            With(editor =>
+            {
+                editor.NumberFormat = CultureInfo.InvariantCulture.NumberFormat;
+                Assert.Equal(T(text), editor.Typed(text, Piles.FindColumn("Easting")));
+                Assert.Equal(N(512343.8), editor.Typed("512,343.80", Piles.FindColumn("Easting")));
+
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.False(editor.PasteText("7\r\n" + text + "\r\n"));
+                Assert.Single(editor.Refused);
+                Assert.Empty(editor.Batches);
+
+                editor.Type(1, "Easting", text);
+                editor.MoveTo(1, "Length");
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(1234.5), editor.FindRow("A-02")["Easting"]);
+            });
+        }
+
         [Fact]
         public void A_value_that_passes_stage_1_is_sent_once_with_the_value_before()
         {
