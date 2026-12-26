@@ -18,6 +18,7 @@ namespace mbi.window.web
         private readonly Action<string> send;
         private readonly Action<Action> later;
         private readonly FrameText text;
+        private readonly FramePlaces places;
         private readonly NavigationHistory history = new NavigationHistory();
         private readonly Dictionary<string, (string Project, string Page)> destinations =
             new Dictionary<string, (string, string)>();
@@ -29,11 +30,12 @@ namespace mbi.window.web
         private PageData pageBody;
         private bool pane, stalePage, staleTab, pending, disposed;
 
-        internal WindowFrame(Action<string> send, Action<Action> later)
+        internal WindowFrame(Action<string> send, Action<Action> later, FramePlaces places = null)
         {
             this.send = send ?? throw new ArgumentNullException(nameof(send));
             this.later = later ?? throw new ArgumentNullException(nameof(later));
             text = new FrameText(history, ShowCurrent);
+            this.places = places;
         }
 
         internal event Action<FrameProject, string, PageData> BodyShown;
@@ -288,7 +290,7 @@ namespace mbi.window.web
             if (readPage) pageBody = Read(page);
             var tabBody = readTab ? Read(tab) : null;
 
-            string message = text.Write(projects, current, page, tab, pageBody);
+            string message = text.Write(projects, current, page, tab, pageBody, places);
             if (message != last)
             {
                 send(message);

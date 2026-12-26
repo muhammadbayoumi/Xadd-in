@@ -9,14 +9,16 @@ namespace mbi.window.web
     /// <summary>An open project's frame data. The caller owns the project and its pages.</summary>
     internal sealed class FrameProject
     {
-        internal FrameProject(IProject project, IProductPages pages, IReadOnlyList<string> shapes)
+        internal FrameProject(IProject project, IProductPages pages, IReadOnlyList<string> shapes, Func<string> title = null)
         {
             Project = project ?? throw new ArgumentNullException(nameof(project));
             Pages = pages ?? throw new ArgumentNullException(nameof(pages));
             Mark = shapes.Select(Shape).ToArray();
+            Title = title ?? (() => Project.Name);
         }
 
         internal IProject Project { get; }
+        internal Func<string> Title { get; }
         internal IProductPages Pages { get; }
         internal IReadOnlyList<JsonText> Mark { get; }
 
