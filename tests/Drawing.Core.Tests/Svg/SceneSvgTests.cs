@@ -1,0 +1,227 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
+using Xunit;
+
+namespace Platform.Tests.Drawing.Svg
+{
+    /// <summary>
+    /// SceneSvg (#1969, 2.32): one drawing as an SVG element, from the walk that writes a sheet's PDF. It is whole and not
+    /// clipped, and each label that keeps its size on the screen is a group marked with the point it stands on. What the
+    /// walk writes for a sheet is held by SheetSvgTests and SheetPdfTests, which this task did not change.
+    /// </summary>
+    public class SceneSvgTests
+    {
+        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
+        private const string Annotation = "drawing.annotation";
+
+        private static readonly EntityRef Bar = new EntityRef("bar", "P1-02");
+        private static readonly Point2 Origin = new Point2(0, 0);
+
+        // The machine's Segoe UI, read from the fonts folder and nowhere else, as SheetSvgTests reads it.
+        private static readonly TrueTypeFont SegoeUI = new TrueTypeFont(
+            File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+
+        // The pane: higher than wide, 60 x 100 mm, at 1:50 (20 mm a metre), the scene's (0, 0) at its centre (30, 50).
+        private static readonly PaperTransform Pane = PaperTransform.AtRatio(new Bounds(0, 0, 60, 100), 50, 1, Origin);
+
+        private static Scene SceneOf(double exaggeration, params Primitive[] primitives)
+            => new Scene(Origin, new[] { new Layer("layer", "drawing.structure", primitives, 0) }, exaggeration, "model");
+
+        private static string Svg(params Primitive[] primitives) => SceneSvg.Write(SceneOf(1, primitives), Pane, SegoeUI);
+
+        private static XElement Read(params Primitive[] primitives) => XDocument.Parse(Svg(primitives)).Root;
+
+        private static Polyline Line(double toX) => new Polyline(default(EntityRef), new[] { Origin, new Point2(toX, 0) }, false,
+                                                                 new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+
+        private static Label TheLabel(string text, double size, SizeUnit unit, double angle = 0, bool halo = false)
+            => new Label(Bar, new Point2(0, 1), text, size, unit, LabelAlignment.BottomLeft, angle, Annotation, halo);
+
+        private static string At(XElement element, string name) => (string)element.Attribute(name);
+
+        private static XElement[] Of(XContainer element, string name) => element.Descendants().Where(e => e.Name.LocalName == name).ToArray();
+
+        // The one group the drawing holds, right inside its svg.
+        private static XElement TheGroup(XElement svg) => Assert.Single(svg.Elements(), e => e.Name.LocalName == "g");
+
+        // ---------- the drawing ----------
+
+        [Fact]
+        public void A_scene_with_no_layer_is_an_empty_svg_of_its_rectangle()
+        {
+            Assert.Equal(Root + "</svg>", SceneSvg.Write(new Scene(Origin, new Layer[0], 1, "model"), Pane, SegoeUI));
+        }
+
+        [Fact]
+        public void The_view_starts_at_the_rectangles_left_edge_and_its_top()
+        {
+            string svg = SceneSvg.Write(SceneOf(1, Line(1)), PaperTransform.AtRatio(new Bounds(10, 20, 70, 120), 50, 1, Origin), SegoeUI);
+
+            Assert.Contains("viewBox=\"10 0 60 100\"", svg);
+            Assert.Contains("d=\"M40 50L60 50\"", svg);
+        }
+
+        [Fact]
+        public void A_line_past_the_rectangle_is_drawn_whole()
+        {
+            string svg = Svg(Line(3));
+
+            Assert.Contains("d=\"M30 50L90 50\"", svg);
+            Assert.DoesNotContain("clipPath", svg);
+            Assert.DoesNotContain("<g", svg);
+        }
+
+        [Fact]
+        public void A_whole_circle_is_one_closed_curve()
+        {
+            XElement svg = Read(new Arc(default(EntityRef), Origin, 1, 0, 2 * Math.PI, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device)));
+
+            string path = At(Assert.Single(Of(svg, "path")), "d");
+            Assert.StartsWith("M50 50C", path);
+            Assert.EndsWith("Z", path);
+            Assert.DoesNotContain("L", path);
+        }
+
+        [Fact]
+        public void An_area_that_prints_white_is_washed_as_the_window_washes_it()
+        {
+            XElement svg = Read(new Polygon(default(EntityRef), new[] { Origin, new Point2(1, 0), new Point2(1, 1) }, null,
+                                            DrawingRoles.ConcreteArea, null, FillPattern.Solid));
+
+            XElement path = Assert.Single(Of(svg, "path"));
+            Assert.Equal("var(--drawing-concrete-area,var(--drawing-ink))", At(path, "fill"));
+            Assert.Equal("0.35", At(path, "fill-opacity"));
+        }
+
+        // ---------- the labels ----------
+
+        [Fact]
+        public void A_label_sized_on_the_screen_is_a_group_marked_with_its_point()
+        {
+            XElement group = TheGroup(Read(TheLabel("P1", 11 * Label.CapHeightPerEm, SizeUnit.Device)));
+
+            Assert.Equal("data-anchor", Assert.Single(group.Attributes()).Name.LocalName);
+            Assert.Equal("30 30", At(group, "data-anchor"));
+            XElement text = Assert.Single(group.Elements());
+            Assert.Equal("text", text.Name.LocalName);
+            Assert.Equal("30", At(text, "x"));
+            Assert.Equal("2.91", At(text, "font-size"));
+            Assert.Equal("bar:P1-02", At(text, "data-entity"));
+        }
+
+        [Fact]
+        public void A_label_sized_on_paper_is_one_group_of_its_halo_and_all_its_lines()
+        {
+            XElement group = TheGroup(Read(TheLabel("P1\n20T25", 3.5, SizeUnit.Paper, 0, true)));
+
+            Assert.Equal("30 30", At(group, "data-anchor"));
+            Assert.Equal(new[] { "path", "text", "text" }, group.Elements().Select(e => e.Name.LocalName));
+            Assert.Equal(new[] { "P1", "20T25" }, Of(group, "text").Select(e => e.Value));
+            Assert.All(Of(group, "text"), text => Assert.Equal("4.999", At(text, "font-size")));
+        }
+
+        [Fact]
+        public void A_turned_label_keeps_its_turn_inside_its_group()
+        {
+            XElement group = TheGroup(Read(TheLabel("P1", 3.5, SizeUnit.Paper, Math.PI / 6)));
+
+            Assert.Null(group.Attribute("transform"));
+            Assert.StartsWith("rotate(-30 ", At(Assert.Single(Of(group, "text")), "transform"));
+        }
+
+        [Fact]
+        public void A_label_sized_in_metres_grows_with_the_drawing_so_it_has_no_mark()
+        {
+            XElement svg = Read(TheLabel("P1", 0.2, SizeUnit.World, 0, true));
+
+            Assert.Empty(Of(svg, "g"));
+            Assert.Equal("5.713", At(Assert.Single(Of(svg, "text")), "font-size"));
+        }
+
+        [Fact]
+        public void A_dimensions_text_is_marked_and_its_lines_are_not()
+        {
+            XElement svg = Read(new Dimension(default(EntityRef), Origin, new Point2(1, 0), -0.5, "2000", 3.5, SizeUnit.Paper, null, Annotation));
+
+            XElement group = svg.Elements().First();
+            Assert.Equal("40 59.471", At(group, "data-anchor"));
+            Assert.Equal(new[] { "path", "text" }, group.Elements().Select(e => e.Name.LocalName));
+            Assert.Equal(Enumerable.Repeat("path", 5), svg.Elements().Skip(1).Select(e => e.Name.LocalName));
+        }
+
+        [Theory]
+        [InlineData(SizeUnit.Device, 5)]
+        [InlineData(SizeUnit.Paper, 5)]
+        [InlineData(SizeUnit.World, 0)]
+        public void Two_labels_and_three_dimensions_are_marked_and_a_symbols_text_is_not(SizeUnit unit, int marked)
+        {
+            XElement svg = Read(KindSamples.All(unit, Origin).ToArray());
+
+            Assert.Equal(8, Of(svg, "text").Length);
+            XElement[] groups = Of(svg, "g");
+            Assert.Equal(marked, groups.Length);
+            Assert.All(groups, group => Assert.NotNull(group.Attribute("data-anchor")));
+            Assert.All(Of(svg, "text").Where(text => (At(text, "data-entity") ?? "").EndsWith(":symbol") || (At(text, "data-entity") ?? "").EndsWith(":scale-bar")),
+                       text => Assert.Same(svg, text.Parent));
+        }
+
+        [Fact]
+        public void An_exaggeration_moves_the_mark_and_does_not_squeeze_the_text()
+        {
+            string svg = SceneSvg.Write(SceneOf(0.5, TheLabel("P1", 3.5, SizeUnit.Paper)),
+                                        PaperTransform.AtRatio(new Bounds(0, 0, 60, 100), 50, 0.5, Origin), SegoeUI);
+
+            XElement group = TheGroup(XDocument.Parse(svg).Root);
+            Assert.Equal("30 40", At(group, "data-anchor"));
+            Assert.Equal("4.999", At(Assert.Single(Of(group, "text")), "font-size"));
+        }
+
+        [Fact]
+        public void A_sheet_has_no_mark()
+        {
+            var sheet = new Sheet(SheetSize.A4, new[]
+            {
+                new Viewport("model", SceneOf(1, KindSamples.All(SizeUnit.Paper, Origin).ToArray()), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
+            });
+
+            Assert.DoesNotContain("data-anchor", SheetSvg.Write(sheet, SegoeUI, "p"));
+        }
+
+        // ---------- what it is given ----------
+
+        [Fact]
+        public void The_culture_changes_nothing()
+        {
+            Label label = TheLabel("P1", 11 * Label.CapHeightPerEm, SizeUnit.Device);
+            string expected = Svg(label);
+            CultureInfo was = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                Assert.Equal(expected, Svg(label));
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = was;
+            }
+        }
+
+        [Fact]
+        public void What_it_is_given_is_checked()
+        {
+            Scene scene = SceneOf(1, Line(1));
+
+            Assert.Equal("scene", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(null, Pane, SegoeUI)).ParamName);
+            Assert.Equal("paper", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, null, SegoeUI)).ParamName);
+            Assert.Equal("font", Assert.Throws<ArgumentNullException>(() => SceneSvg.Write(scene, Pane, null)).ParamName);
+            Assert.Equal("paper", Assert.Throws<ArgumentException>(() => SceneSvg.Write(SceneOf(0.5, Line(1)), Pane, SegoeUI)).ParamName);
+        }
+    }
+}

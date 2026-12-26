@@ -18,6 +18,7 @@
   <Project Path="tests/Export.Tests/Export.Tests.csproj" />
   <Project Path="tests/Gallery.Tests/Gallery.Tests.csproj" />
   <Project Path="tests/Icon.Tests/Icon.Tests.csproj" />
+  <Project Path="tests/Licensing.Tests/Licensing.Tests.csproj" />
   <Project Path="tests/Logging.Tests/Logging.Tests.csproj" />
   <Project Path="tests/Modules.Tests/Modules.Tests.csproj" />
   <Project Path="tests/Network.Tests/Network.Tests.csproj" />
