@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using mbi.platform.editing;
 
-namespace mbi.project.file
+namespace mbi.platform.projects
 {
     /// <summary>How reading a file ended.</summary>
     public enum FileOutcome

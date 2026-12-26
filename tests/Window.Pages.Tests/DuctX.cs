@@ -9,6 +9,7 @@ using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
@@ -64,6 +65,11 @@ namespace mbi.samples
         public string Name => "DuctX";
         public string Glyph => "wind";
         public IProduct Product => this;
+
+        public ProjectFormat Format { get; } = new ProjectFormat("DuctX", 1, new[] { Sizes, Ducts, Fittings, Settings },
+            new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { [Settings.TableId] = new[] { new Dictionary<string, CellValue>() } });
+
+        public string SectionOf(string tableId) => tableId == Fittings.TableId ? FittingsPage : tableId == Settings.TableId ? SettingsPage : DuctsPage;
 
         public IProductProject Open(IProject project, IModuleLog log) => new Opened(project);
 
@@ -389,7 +395,7 @@ namespace mbi.samples
             Edits = new EditService(tables, store, this);
             Edits.Reload();
             Open = product.Open(this, this);
-            _checks = new Validator(Edits, Open.ValidateAsync, null, scheduler, this, TimeSpan.FromMilliseconds(300));
+            _checks = new Validator(Edits, Open.ValidateAsync, product.SectionOf, scheduler, this, TimeSpan.FromMilliseconds(300));
         }
 
         /// <summary>What the product made of it.</summary>
