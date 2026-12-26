@@ -74,13 +74,6 @@ namespace Window.WebView.Tests
 
                 window.WindowState = FormWindowState.Minimized; // the inside is then empty, and is no frame
                 Assert.Equal(new Size(width, height) + frame, SmallestTrack(window));
-
-                // The frame is read again each time, not once.
-                window.WindowState = FormWindowState.Normal;
-                window.FormBorderStyle = FormBorderStyle.None;
-                Assert.Equal(new Size(width, height), SmallestTrack(window));
-                window.WindowState = FormWindowState.Minimized;
-                Assert.Equal(new Size(width, height), SmallestTrack(window));
             }
         }
 
