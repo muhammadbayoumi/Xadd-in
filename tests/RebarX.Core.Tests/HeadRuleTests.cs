@@ -158,5 +158,64 @@ namespace RebarX.Core.Tests
             Assert.Equal((17925.0 - 75) / 150 + 3, spiral[0].Turns.Value, 6);
             Assert.Equal(0, spiral[1].Turns.Value);
         }
+
+        /// <summary>Z-06 only where something moved (the review of #2156): rings from the top alone that end higher anyway, and no spiral, move nothing.</summary>
+        [Theory]
+        [InlineData(2000, false)]       // the last ring at 16,075
+        [InlineData(5975, true)]        // the last at 18,000 is gone
+        public void The_line_comes_only_where_a_ring_or_a_turn_moved(double spacing, bool moved)
+        {
+            Input input = AboveToe(0, new double[0], new double[0], new[] { 0.0, 18000, spacing }, RingDistribution.FromTop);
+            Assert.Equal(moved, input.Build().Issues.Any(i => i.RuleId == PileRules.TransverseAboveToe));
+        }
+
+        /// <summary>A spiral whose last zone is typed past the cage is made as typed whole: 0 to 17,950 and on to 18,100, with no gap at 17,925.</summary>
+        [Fact]
+        public void A_spiral_typed_past_the_cage_keeps_its_zones_together()
+        {
+            PileTypeSchedule type = Expect.Type(AboveToe(0, new double[0], new[] { 0.0, 17950, 150, 17950, 18100, 150 }, new[] { 0.0, 18000, 2000 }).Build(), "P1");
+            Assert.Equal(new[] { (75.0, 17950.0), (17950.0, 18100.0) }, type.Zones.SelectMany(z => z.SpiralStretches).Select(z => (z.From, z.To)));
+            Assert.Equal(17925, Levels(type).Last());
+        }
+
+        /// <summary>Rings from the top at 100 in a zone from 17,875: the zone above has the one there, and the next, 17,975, is below 17,925.</summary>
+        [Fact]
+        public void A_ring_zone_the_level_leaves_empty_says_so()
+        {
+            Issue empty = Expect.Single(AboveToe(0, new double[0], new[] { 0.0, 18000, 150 }, new[] { 0.0, 17875, 200, 17875, 18000, 100 }, RingDistribution.FromTop).Build(), PileRules.EmptyRingZone);
+            Assert.Equal(("toe", "17925"), (empty.Data["problem"], empty.Data["first"]));
+        }
+
+        /// <summary>Two types: the first's level does not reach the second, whose cage ends 75 above its toe.</summary>
+        [Fact]
+        public void A_types_level_does_not_reach_the_next_type()
+        {
+            Input input = AboveToe(0, new double[0], new[] { 0.0, 18000, 150 }, new[] { 0.0, 18000, 2000 });
+            input.Types.Add(new PileTypeRow(1, "P2", 1200, 75, 18000, 2, 75));
+            input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 18000, 20, 25));
+            input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 18000, 12, 150));
+            input.Rings.Add(new RingZoneRow(1, "P2", 0, 18000, 20, 2000));
+            PileSchedule schedule = input.Build();
+            Assert.Equal((17925.0, 18000.0), (Levels(Expect.Type(schedule, "P1")).Last(), Levels(Expect.Type(schedule, "P2")).Last()));
+            Assert.Equal("P1", Expect.Single(schedule, PileRules.TransverseAboveToe).Data["type"]);
+        }
+
+        /// <summary>
+        /// 11,050 with bars that project 1,000: the joint at 11,000 is below the last turn, 10,975, so there is one spiral and the sheet's notes
+        /// say nothing of a joint. At 18,000 they do.
+        /// </summary>
+        [Theory]
+        [InlineData(11050, false)]
+        [InlineData(18000, true)]
+        public void The_notes_tell_of_a_joint_only_where_the_spiral_reaches_it(double cage, bool told)
+        {
+            Input input = Zones(RingDistribution.FromTopWithBottomRing, new[] { 0.0, cage, 150 }, new[] { 0.0, cage, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, cage, 2);
+            input.WithLongitudinal(0, cage, 20, 25);
+            input.Preferences = new PilePreferences(12000, 60, 60, 40, 100, projection: 40, bottomCover: 0);
+            PileSchedule schedule = input.Build();
+            Assert.Equal(2, schedule.Types[0].Cages.Count);
+            Assert.Equal(told, SheetNotes.For(schedule.Preferences, schedule.Types[0]).Any(l => l.Contains("LAPS THE LOWER ONE")));
+        }
     }
 }

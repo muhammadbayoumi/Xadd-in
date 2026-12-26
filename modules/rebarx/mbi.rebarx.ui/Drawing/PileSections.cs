@@ -55,7 +55,9 @@ namespace mbi.rebarx.ui.drawing
         {
             return PlanCuts(type.Row.CageLength, PileScenes.LongitudinalZones(type),
                         PileScenes.SpiralZones(type).Where(zone => !Empty(type, PileTables.Spiral, zone)),
-                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps);
+                        PileScenes.RingZones(type).Where(zone => !Empty(type, PileTables.Rings, zone)), type.Laps,
+                        // The lowest section stands within the spiral that is there, which can end above the cage (#1561).
+                        type.Zones.SelectMany(z => z.SpiralStretches).Select(z => z.To).DefaultIfEmpty(type.Row.CageLength).Max());
         }
 
         /// <summary>Whether the core placed no bar in a zone whose bar type is not left out (<see cref="CageZone.Marks"/>).</summary>
@@ -90,7 +92,7 @@ namespace mbi.rebarx.ui.drawing
 
         private static IReadOnlyList<SectionCut> PlanCuts(double cageLength, IEnumerable<LongitudinalZoneRow> longitudinal,
                                                       IEnumerable<SpiralZoneRow> spiral, IEnumerable<RingZoneRow> rings,
-                                                      IReadOnlyList<CageLap> laps)
+                                                      IReadOnlyList<CageLap> laps, double lowest)
         {
             List<LongitudinalZoneRow> longRows = Copy(longitudinal, nameof(longitudinal));
             List<SpiralZoneRow> spiralRows = Copy(spiral, nameof(spiral));
@@ -104,7 +106,7 @@ namespace mbi.rebarx.ui.drawing
             for (int i = 0; i < levels.Count; i++)
             {
                 double start = levels[i];
-                double end = i + 1 < levels.Count ? levels[i + 1] : cageLength;
+                double end = i + 1 < levels.Count ? levels[i + 1] : Math.Max(start, Math.Min(cageLength, lowest));
                 double mid = (start + end) / 2.0;
 
                 LongitudinalZoneRow longZone = ZoneAt(longRows, mid);

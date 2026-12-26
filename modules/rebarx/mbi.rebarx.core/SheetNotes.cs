@@ -93,7 +93,7 @@ namespace mbi.rebarx.core
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
 
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
-            if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, type.Cages.Count > 1));
+            if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, JointReached(type)));
             if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
@@ -134,6 +134,10 @@ namespace mbi.rebarx.core
             return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
+
+        /// <summary>Whether the spiral goes on past a joint: the last can fall below the lowest turn (#1561).</summary>
+        private static bool JointReached(PileTypeSchedule type) =>
+            type.Cages.Take(Math.Max(0, type.Cages.Count - 1)).Any(cage => type.Zones.SelectMany(z => z.SpiralStretches).Any(s => s.To > cage.To + BarCutting.Tolerance));
 
         /// <summary>
         /// The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>), and,

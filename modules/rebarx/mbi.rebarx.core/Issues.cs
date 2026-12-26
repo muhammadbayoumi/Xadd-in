@@ -199,7 +199,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
         /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
-        /// zone's end, head, the zone ends above that level, or toe, it starts below the last ring's level (#1561). The cells are its spacing and its end, or its end alone.
+        /// zone's end, head, the zone ends above that level, or toe, its rings would stand lower than 75 above the toe, first then giving that level (#1561). The cells are its spacing and its end, or its end alone.
         /// </summary>
         public const string EmptyRingZone = "Z-05";
 
