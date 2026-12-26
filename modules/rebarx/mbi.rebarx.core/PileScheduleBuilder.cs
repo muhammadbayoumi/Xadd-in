@@ -3110,8 +3110,8 @@ namespace mbi.rebarx.core
         /// <summary>A turn of a spiral zone as it is made: its outside diameter, its pitch and its length along the bar, mm (#1556).</summary>
         private (double Outside, double Pitch, double Length) Turn(PileZoneRow zone, double inner)
         {
-            // The pitch is checked only to be more than the bar, so one within a step of it would round down onto the bar,
-            // or to nothing: it stays as given there.
+            // The pitch is checked to be more than the bar, and 1 mm at least, so one within a step of the bar would round down
+            // onto it, or to nothing: it stays as given there.
             double ds = zone.Bar, given = ((SpiralZoneRow)zone).Pitch, pitch = DimensionDown(given);
             if (pitch <= ds) pitch = given;
             double outside = DimensionUp(inner + 2 * ds);
