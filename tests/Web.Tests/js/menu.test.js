@@ -107,6 +107,48 @@ test('Arrows go round, and a letter finds its row', async () => {
   equal(seen, ['off', 'danger', 'off', 'danger', 'settings', 'send', 'settings', 'settings', 'checked', 'danger', 'danger']);
 });
 
+test('A row can have a key of its own', async () => {
+  const { get, focus, isOpen, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  const keys = { settings: 'A', checked: 'B', danger: 'Backspace', off: 'P' }, presses = [];
+  for (const [id, key] of Object.entries(keys)) get(id).setAttribute('aria-keyshortcuts', key);
+  get('unchecked').setAttribute('aria-keyshortcuts', 'Ctrl+H');
+  get('menu').addEventListener('click', (event) => presses.push(event.target.id));
+  for (const [key, id] of [['a', 'settings'], ['B', 'checked'], ['Backspace', 'danger']]) {
+    await click(get('account'));
+    await press(key);
+    equal([key, presses.pop(), presses.length, isOpen('menu'), focus()], [key, id, 0, false, 'account']);
+    await press(key);
+    equal([key, presses.length], [key, 0]);
+  }
+  await click(get('account'));
+  // A letter that is no row's key, though Settings and Send feedback begin with it; a shortcut of the page; a key with Ctrl or Alt.
+  for (const key of ['s', 'h', 'Ctrl+b', 'Alt+b']) await press(key);
+  equal([presses, isOpen('menu'), focus()], [[], true, 'menu']);
+  await press('p');
+  equal([presses, isOpen('menu'), focus()], [[], true, 'off']);
+  // The A key of a keyboard set to Arabic.
+  await browser('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ش', text: 'ش', code: 'KeyA', windowsVirtualKeyCode: 65 });
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ش', code: 'KeyA', windowsVirtualKeyCode: 65 });
+  equal([presses, isOpen('menu')], [['settings'], false]);
+});
+
+test('A value stands where a shortcut does', async () => {
+  const { page, get, putMenuOn } = await openMenus();
+  putMenuOn(get('account'), get('menu'));
+  const value = page.document.createElement('small');
+  value.textContent = '7';
+  get('send').append(value);
+  get('account').focus();
+  await press('ArrowDown');
+  const key = get('settings').querySelector('kbd'), look = (part) => { const seen = page.getComputedStyle(part); return [seen.fontSize, seen.lineHeight, seen.paddingLeft, Math.round(part.getBoundingClientRect().right)]; };
+  equal(look(value), look(key));
+  equal(page.getComputedStyle(value).color, roles['tertiary-foreground']);
+  await press('End');
+  await press('ArrowUp');
+  equal(page.getComputedStyle(value).color, roles['muted-foreground']);
+});
+
 test('Escape and Tab close it, and go no further', async () => {
   const { page, get, focus, isOpen, putMenuOn } = await openMenus();
   putMenuOn(get('account'), get('menu'));

@@ -22,6 +22,20 @@ const isOff = (row) => row.getAttribute('aria-disabled') === 'true';
 const wordsOf = (row) => (row.querySelector('span')?.textContent ?? '').trim().toLocaleLowerCase();
 
 /**
+ * A row's own key: one letter, a digit or Backspace alone in aria-keyshortcuts, in lower case. Ctrl+S is a shortcut of the
+ * page and not a row's key.
+ * @param {Element} row
+ */
+const keyOf = (row) => /^(\S|Backspace)$/i.exec(row.getAttribute('aria-keyshortcuts') ?? '')?.[1].toLowerCase();
+
+/**
+ * What a key press says as a row's key. A keyboard set to Arabic or Greek types its own letters, so there the key's place on the
+ * keyboard is read, as Windows does for its menus' letters.
+ * @param {KeyboardEvent} event
+ */
+const pressedKey = ({ key, code }) => (/^[^\x00-\x7f]$/.test(key) ? /^(?:Key|Digit)(\w)$/.exec(code)?.[1] ?? key : key).toLowerCase();
+
+/**
  * Opens the menu at an element or a point, and gives what closes it.
  * @param {HTMLElement} menu
  * @param {Element | Point} at
@@ -57,20 +71,26 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   /** @param {KeyboardEvent} event */
   const onKey = (event) => {
     const rows = rowsOf(menu), now = rows.findIndex((each) => each === page.activeElement), { key } = event;
+    const held = event.ctrlKey || event.altKey || event.metaKey, hasKeys = rows.some(keyOf);
+    const own = held || !hasKeys ? undefined : rows.find((each) => keyOf(each) === pressedKey(event));
     if (key === 'Enter' || key === ' ') {
       // Held on from the press that opened the menu, it would press the first row.
       if (event.repeat) event.preventDefault();
       return;
     }
-    if (key === 'Escape' || key === 'Tab') close();
+    if (own) {
+      go(own);
+      if (!event.repeat) own.click();
+    } else if (key === 'Escape' || key === 'Tab') close();
     else if (key === 'ArrowDown') go(rows[(now + 1) % rows.length]);
     else if (key === 'ArrowUp') go(rows[now > 0 ? now - 1 : rows.length - 1]);
     else if (key === 'Home') go(rows[0]);
     else if (key === 'End') go(rows[rows.length - 1]);
-    else if (key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    else if (key.length === 1 && !held) {
+      // Where rows have keys of their own, a letter means nothing else.
       const letter = key.toLocaleLowerCase();
       const found = [...rows.slice(now + 1), ...rows.slice(0, now + 1)].find((each) => wordsOf(each).startsWith(letter));
-      if (found) go(found);
+      if (found && !hasKeys) go(found);
     } else return;
     // What the menu took is nobody else's: not the sidebar's or a card's behind it, and not the browser's own Escape.
     event.preventDefault();
