@@ -748,29 +748,36 @@ namespace RebarX.UI.Tests
 
             // Each longitudinal mark, spiral stretch, ring zone and lap is called out once, in the order of the depths they
             // stand at, each with its dot on the layer of what it names:
-            // - 04, 05 would stand at its stretch's middle, 1.5375 m, too near cut A's level, 1.5 m. It stands at the front half
-            //   ending nearest it that is a line's pitch from the level or more, 1.75 m: three flat half turns of 25 mm, then 50 mm each (#1892), on the helix's right edge, 519 mm out.
-            // - 03, the second pattern, stands 0.3 of the way down its bar (s2e:192), at 3.6 m, 250.25 mm out (AddBars).
-            // - 01 stands at its bar's middle, 6 m. 08 stands at the ring nearest its zone's middle, 9 m,
-            //   at 8.075 m.
-            // - 06, 07 stands nearest its stretch's middle, 10.5 m: at the first of two front halves ending 37.5 mm from it,
-            //   10.4625 m.
-            // - The lap stands at its middle, 11.5 m, on its box's right edge, 513 mm out. Its length is counted in its lower
+            // Each dot stands clear of the rest (#1987): a bar's and the lap's where a turn is at the cage's left, a line's pitch,
+            // 188.1 mm, from every ring; a spiral's where a front half crosses the axis; a ring's 1 mm of paper, 37 mm, from every
+            // turn at the right.
+            // - 04, 05 would stand at its stretch's middle, 1.5375 m, too near cut A's level, 1.5 m. It stands on the front half
+            //   nearest it that is a line's pitch from the level or more, 1.7 to 1.75 m: at its middle, 1.725 m, on the axis.
+            // - 03, the second pattern, would stand 0.3 of the way down its bar (s2e:192), at 3.6 m, 250.25 mm out (AddBars). The
+            //   turn at the left nearest that is at 3.6375 m.
+            // - 01 would stand at its bar's middle, 6 m. A ring is at 6.075 m, and the turn at 5.8875 m is 187.5 mm from it, so it
+            //   stands at the one before, 5.7375 m.
+            // - 08 would stand at its zone's middle, 9 m. The ring at 8.075 m is 12.5 mm from a turn at the right, so it stands on
+            //   the one at 10.075 m.
+            // - 06, 07 would stand at its stretch's middle, 10.5 m, between front halves with their middles at 10.425 and
+            //   10.575 m: at the second, as the first is under two lines' pitch from 08.
+            // - The lap would stand at its middle, 11.5 m: at 11.4375 m, on its box's right edge, 513 mm out. Its length is counted in its lower
             //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
             //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
-            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands a line's pitch above it.
+            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands at the turn at the left nearest it that
+            //   is a line's pitch away, 14.2875 m.
             // - The cover stands 750 mm over the cage's foot, on the pile's face (#1412).
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
             {
-                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", 0.519, -1.75),
-                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.6),
-                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -6.0),
-                ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000, / LAST 1925", 0.48, -8.075),
-                ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150 / +1.5 TURNS AT TOE", 0.519, -10.4625),
-                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
-                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 1.45 * 3.5 * down)),
+                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", 0.0, -1.725),
+                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.6375),
+                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -5.7375),
+                ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000, / LAST 1925", 0.48, -10.075),
+                ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150 / +1.5 TURNS AT TOE", 0.0, -10.575),
+                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.4375),
+                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -14.2875),
                 ("type:P1", "concrete", "COVER 75", 0.6, -17.25),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
@@ -814,6 +821,45 @@ namespace RebarX.UI.Tests
         private static string Kind(string words) => words.StartsWith("LAP", StringComparison.Ordinal) ? "lap" : words.Contains(" H25") ? "bar" : words.Contains(" H12 @") ? "spiral"
             : words.Contains(" H20 @") ? "ring" : words.StartsWith("COVER", StringComparison.Ordinal) ? "cover" : "bottom";
 
+        // Each bar's and lap's dot is a line's pitch from every ring and touches no turn at the cage's right, where any place on it is so;
+        // and each spiral's is on a front half of a spiral, on the axis.
+        private static void AssertDotsClear(PileTypeSchedule type)
+        {
+            double exaggeration = RebarXSheet2.ElevationExaggeration(type), down = RebarXSheet2.ElevationRatioOf(type) / exaggeration;    // mm
+            SpiralHalf[] halves = PileScenes.SpiralStretches(type).SelectMany(s => SpiralWinding.Of(type, s.Bar, 1 / exaggeration)).ToArray();
+            double[] right = halves.Select(h => h.Front ? h.To : h.From).ToArray(), left = halves.Select(h => h.Front ? h.From : h.To).ToArray();
+            double Off(double at, double[] marks) => marks.Length == 0 ? double.MaxValue : marks.Min(m => Math.Abs(m - at));
+            bool Clear(double at) => Off(at, type.Rings.Select(r => r.At).ToArray()) >= 1.45 * 3.5 * down - 1e-6 && Off(at, right) >= 0.5 * down - 1e-6;
+            double top = (type.Cap == null ? 0 : type.Cap.Embedment) + 1.45 * 3.5 * down;
+            int seen = 0;
+            foreach ((Marker dot, Polyline _, Label[] lines) in Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, RebarXSheet2.ElevationRatioOf(type))))
+            {
+                double at = -1000 * dot.Point.Y;
+                string words = lines[0].Text;
+                (double From, double To)[] on = words.StartsWith("LAP", StringComparison.Ordinal) ? MainBarsScene.Laps(type).Where(l => l.From <= at && at <= l.To).Select(l => (l.From, l.To)).ToArray()
+                    : type.Lines.SelectMany(l => l.Bars).Where(b => "bar:" + b.Mark == dot.Entity.ToString()).Select(b => (b.From, b.To)).ToArray();
+                if (on.Length > 0)
+                {
+                    seen++;
+                    Assert.True(Clear(at) || !on.Any(s => left.Any(l => l >= Math.Max(s.From, top) && l <= s.To && Clear(l))), words + " at " + at);
+                }
+                else if (type.Bars.Any(b => b.Role == BarRole.Spiral && "bar:" + b.Mark == dot.Entity.ToString()))
+                {
+                    seen++;
+                    Assert.Equal(0, dot.Point.X, 9);
+                    Assert.Contains(halves, h => h.Front && Math.Abs((h.From + h.To) / 2 - at) < 1e-6);
+                }
+            }
+            Assert.True(seen >= 2);
+        }
+
+        [Fact]
+        public void On_paper_the_dots_stand_clear_on_piles_of_several_zones_and_cages()
+        {
+            foreach (PileTypeSchedule type in new[] { TwoPatterns(), TwoRingZones(), TwoRingZones(projection: 40, embedment: 75, capThickness: 1500), StockLap(), SizeChange(), ThirtyMetres(), Capped() })
+                AssertDotsClear(type);
+        }
+
         [Theory]
         [InlineData(9000, 150, 2000, "bar 3827.7, spiral 4615.2, ring 4075")]
         [InlineData(18000, 150, 2000, "bar 5040, spiral 5527.5, ring 8075, lap 10290, bar 13710, spiral 14497.5")]
@@ -824,6 +870,7 @@ namespace RebarX.UI.Tests
         public void On_paper_each_dot_stands_clear_of_the_rings_the_spiral_and_the_laps(double cage, double pitch, double rings, string depths)
         {
             // The owner on #1735: «A نقطة في مكان فاضي», and a spiral's dot at the middle of its turn. The depths are #1987's trial.
+            AssertDotsClear(Dotted(cage, pitch, rings));
             var dots = Dots(Dotted(cage, pitch, rings)).Where(d => d.Kind != "cover" && d.Kind != "bottom").ToArray();
             string got = string.Join(", ", dots.Select(d => FormattableString.Invariant($"{d.Kind} {d.Dot:0.0}") + (Math.Abs(d.Dot - d.Text) > 0.5 ? FormattableString.Invariant($" > {d.Text:0.0}") : "")));
             var expected = depths.Split(new[] { ", " }, StringSplitOptions.None).Select(e => e.Split(' ')).ToArray();
@@ -915,17 +962,18 @@ namespace RebarX.UI.Tests
 
             // The first zone's rings stand above the column's top, a line's pitch under the cage's top, so no leader to them can
             // run level. Its text stands at the nearest depth that keeps the rest: a line's pitch under cut A, which stands
-            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 0.8 mm into the callouts' band, and then
-            // runs level (s2e:421).
+            // at 0.05 m. Its leader slopes to 0.8 mm into the callouts' band, and then runs level (s2e:421). It starts at the ring
+            // at 0.075 m: the spiral's first turn is at the right at 0.1 m, on the other ring (#1987).
             Assert.Equal(50, Cuts(type)[0].At, 9);
-            AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
+            AssertSloped(callouts[0], "P1-08", 0.075, -(0.05 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
 
             // The ten bars that stop end where their zone ends, at 11 m, as RebarX draws them by default since #1500 (Bars past
-            // zone change None). So 03's callout follows the bar's new end: it stands 0.3 of the way down the bar, at 3.3 m.
+            // zone change None). So 03's callout follows the bar's new end: it would stand 0.3 of the way down the bar, at
+            // 3.3 m, and stands at the turn at the left nearest that and a line's pitch from the ring at 3.1 m, 3.3375 m (#1987).
             (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "(03) \u00B7 10 H25");
             Assert.Equal(0.25025, stopping.Dot.Point.X, 9);
-            Assert.Equal(-3.3, stopping.Dot.Point.Y, 9);
-            Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
+            Assert.Equal(-3.3375, stopping.Dot.Point.Y, 9);
+            Assert.Equal(-3.3375, stopping.Lines[0].Anchor.Y, 9);
 
             // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands a line's pitch under the soffit,
             // lower than cut A alone would put it. The lap's TOP is a level from the same cut-off, −2.5:
@@ -935,7 +983,7 @@ namespace RebarX.UI.Tests
             exaggeration = RebarXSheet2.ElevationExaggeration(capped);
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
-            AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
+            AssertSloped(callouts[0], "P1-08", 0.075, -(0.075 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
             Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40d)", "TOP \u221212.500" }));
             AssertCalloutsClear(callouts, capped, 0.075, down);
         }
@@ -1055,8 +1103,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void On_paper_each_line_of_a_callout_keeps_clear_of_the_cuts_not_only_its_first()
         {
-            // The 11.75 m midpoint is inside the lap. The cut moves to 12.20 m, leaving room for both lines
-            // of the callout at the lap's middle without any shift.
+            // The lap's middle, 11.5 m, is not where a turn is at the cage's left: 11.55 m is (#1987). The cut at 12.20 m leaves
+            // both lines of the callout room there.
             PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 12500, 12, 150),
                                                           new SpiralZoneRow(2, "P1", 12500, 18000, 12, 100) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
@@ -1065,7 +1113,7 @@ namespace RebarX.UI.Tests
             Assert.Contains(Cuts(type), cut => cut.At == 12200);
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             (Marker Dot, Polyline Leader, Label[] Lines) lap = Assert.Single(callouts, c => c.Lines[0].Text.StartsWith("LAP ", StringComparison.Ordinal));
-            Assert.Equal(-11.5, lap.Lines[0].Anchor.Y, 9);
+            Assert.Equal(-11.55, lap.Lines[0].Anchor.Y, 9);
             Assert.Equal(lap.Dot.Point.Y, lap.Lines[0].Anchor.Y, 9);
             AssertCalloutsClear(callouts, type, 0, down);
         }

@@ -527,24 +527,25 @@ namespace mbi.rebarx.ui.drawing
         /// On paper, the elevation's callouts, rev 7's (s2:564-621) in the one label form (decision 4; <see cref="BarLabels"/>):
         /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring zone's
         /// «(09) · 10 H20 @2000», and each lap's «LAP 1500 mm (60d)» over «TOP −12.000». Each has a dot on what it names and a
-        /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it:
+        /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it, among the places where the
+        /// dot touches what it names alone (<see cref="ClearDots"/>, #1987):
         /// <list type="bullet">
         /// <item>a longitudinal mark's dot is on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
-        /// and tracks, anywhere along that bar. It would stand at the bar's middle in the outermost pattern and 0.3 of the
+        /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle in the outermost pattern and 0.3 of the
         /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines that hold the mark,
         /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
         /// <item>a spiral stretch names its zone's marks in its cage (<see cref="PileScenes.SpiralStretches"/>), and its
-        /// dot is on the helix's right edge, where a drawn front half ends (<see cref="Winding"/>), nearest the stretch's
-        /// middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
+        /// dot is where a drawn front half crosses the pile's axis (<see cref="Winding"/>), clear of the rings, nearest the
+        /// stretch's middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
         /// <item>a ring zone names the marks of the rings the core placed in it (<see cref="CageZone.Marks"/>, #1532), so a
-        /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the zone's spacing.
-        /// Its dot is on one of those rings' right end, nearest the zone's middle. Every ring zone that holds a ring has one,
+        /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the gaps they are drawn at.
+        /// Its dot is on the right end of one of those rings, off the spiral's turns there, nearest the zone's middle. Every ring zone that holds a ring has one,
         /// so sheet 2 gives every such zone's bar and spacing, a #1406 fallback sheet's included (the coordinator's ruling
         /// on #1328, -7958417386). A zone whose rings all stand in the zones beside it, as «From top» can leave one, has
         /// none (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
         /// overlap, a lap where the bar size changes included (#1583), and a line that stops at a zone change and is added again
-        /// lower down; each lap once. Its dot is on the right edge of its box, anywhere along the lap, nearest its middle. Its words
+        /// lower down; each lap once. Its dot is on the right edge of its box, clear as a bar's is, nearest its middle. Its words
         /// are the bars beside the pile's (<see cref="BarLap.Words"/>), and its TOP is where it starts, as <see cref="Level"/>
         /// writes it.</item>
         /// </list>
