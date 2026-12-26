@@ -39,15 +39,21 @@ test('Each kind has its size, plate and words', async () => {
 });
 
 test('The corner follows the look', async () => {
-  const wanted = { 'clay.light': '8px', 'clay.dark': '8px', 'supabase.light': '6px', 'supabase.dark': '6px' };
-  for (const [look, corner] of Object.entries(wanted)) equal([look, (await openButtons(look)).style('page').borderTopLeftRadius], [look, corner]);
+  const clay = ['8px', '8px', '7px', '7px'], mint = ['6px', '6px', '5px', '5px'];
+  for (const [look, corners] of Object.entries({ 'clay.light': clay, 'clay.dark': clay, 'supabase.light': mint, 'supabase.dark': mint })) {
+    const { page, get, style } = await openButtons(look);
+    equal([look, style('page').borderTopLeftRadius, page.getComputedStyle(get('split')).borderTopLeftRadius, style('first').borderTopLeftRadius,
+      style('second').borderTopRightRadius], [look, ...corners]);
+  }
 });
 
 test('The pointer lights each kind', async () => {
   const { style, over } = await openButtons();
   await over('page');
   equal([style('page').backgroundImage, style('page').backgroundColor], [`linear-gradient(${roles.accent}, ${roles.accent})`, roles.card]);
-  for (const id of ['icon', 'quiet', 'add', 'plain']) {
+  await over('quiet');
+  equal([style('quiet').backgroundImage, style('quiet').backgroundColor], [`linear-gradient(${roles.accent}, ${roles.accent})`, roles.muted]);
+  for (const id of ['icon', 'add', 'plain']) {
     await over(id);
     equal([id, style(id).backgroundColor, style(id).color], [id, roles.accent, id === 'add' ? roles['muted-foreground'] : roles.foreground]);
   }
@@ -86,7 +92,7 @@ test('The main button has its colours in each look', async () => {
 });
 
 test('A button that is off stays plain in every kind', async () => {
-  const { get, style, over } = await openButtons();
+  const { page, get, style, over } = await openButtons();
   const plates = { page: roles.card, icon: clear, main: roles.card, quiet: roles.muted, add: clear, plain: clear };
   for (const [id, plate] of Object.entries(plates)) {
     get(id).setAttribute('aria-disabled', 'true');
@@ -94,6 +100,9 @@ test('A button that is off stays plain in every kind', async () => {
     await over(id);
     equal([id, style(id).backgroundColor, style(id).backgroundImage, style(id).color], [id, plate, 'none', roles['tertiary-foreground']]);
   }
+  const edge = roles['border-control-hover'];
+  equal(['page', 'main', 'quiet', 'add'].map((id) => style(id).borderTopColor), [edge, edge, clear, clear]);
+  equal(page.getComputedStyle(get('icon').firstElementChild).opacity, '0.5');
   equal([style('main', '::before').content, style('main', '::after').content], ['none', 'none']);
 });
 
@@ -102,7 +111,9 @@ test('A button that is off keeps the focus, not a press', async () => {
   const { stopPressesWhenOff } = await page.eval("import('/source/controls/button.js')");
   const back = stopPressesWhenOff(page.document);
   let presses = [];
-  for (const id of ['off', 'page']) get(id).addEventListener('click', () => presses.push(id));
+  for (const id of ['off', 'page', 'icon']) get(id).addEventListener('click', () => presses.push(id));
+  get('icon').setAttribute('aria-disabled', 'true');
+  await click(get('icon'));                  // lands on the picture inside
   await click(get('off'));
   get('off').focus();
   await press('Enter');
@@ -170,6 +181,50 @@ test('A contrast theme gives every button an edge', async () => {
     get(id).setAttribute('aria-disabled', 'true');
     equal([id, edge(id), style(id).color], [id, page.system('GrayText'), page.system('GrayText')]);
   }
+  // The split's box and the line between its halves are what is on until both halves are off.
+  const split = () => [page.getComputedStyle(get('split')).borderTopColor, style('second').borderLeftColor];
+  get('first').setAttribute('aria-disabled', 'true');
+  equal(split(), [roles.border, roles.border]);
+  get('second').setAttribute('aria-disabled', 'true');
+  equal(split(), [page.system('GrayText'), page.system('GrayText')]);
+});
+
+test('A contrast theme shows the ring on a filled button', async () => {
+  const { page, get, style } = await openButtons('contrast');
+  get('icon').setAttribute('aria-pressed', 'true');
+  get('second').setAttribute('aria-expanded', 'true');
+  const ring = (id) => [page.document.activeElement.id, style(id).outlineColor, style(id).outlineOffset];
+  get('page').focus();
+  await press('Tab');
+  equal(ring('icon'), ['icon', page.system('HighlightText'), '-4px']);
+  get('plain').focus();
+  await press('Tab');
+  equal(ring('first'), ['first', roles.ring, '-2px']);
+  await press('Tab');
+  equal(ring('second'), ['second', page.system('HighlightText'), '-4px']);
+  // Off, it has no fill, so its ring is the plain one.
+  get('page').focus();
+  get('icon').setAttribute('aria-disabled', 'true');
+  await press('Tab');
+  equal(ring('icon'), ['icon', roles.ring, '-2px']);
+});
+
+test('A contrast theme draws an icon as it draws words', async () => {
+  const { page, get, style } = await openButtons('contrast');
+  get('icon').setAttribute('aria-pressed', 'true');
+  equal([style('icon').backgroundColor, style('icon').color], [roles.tertiary, page.system('HighlightText')]);
+  get('icon').setAttribute('aria-disabled', 'true');
+  equal([style('icon').color, page.getComputedStyle(get('icon').firstElementChild).opacity], [page.system('GrayText'), '1']);
+});
+
+test('An icon keeps its width in a full row', async () => {
+  const { page, get } = await openButtons();
+  const row = page.document.createElement('div');
+  row.style.cssText = 'display: flex; width: 120px; white-space: nowrap;';
+  row.append(get('icon'), 'A title that is much longer than its row has room for');
+  page.document.body.append(row);
+  get('icon').style.margin = '0';
+  equal(get('icon').offsetWidth, 28);
 });
 
 test('A contrast theme keeps to Windows own pairs', async () => {

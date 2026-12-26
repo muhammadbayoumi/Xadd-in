@@ -38,6 +38,7 @@
    edge is what shows a button. */
 :root[data-theme="contrast"] {
   --button-on-accent: HighlightText;
+  --button-on-accent-ring: -4px;             /* at -2 it melts into the ground around the fill */
   --button-off-words: GrayText;
   --button-off-icon-share: 1;
   --button-off-edge: GrayText;

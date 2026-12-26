@@ -71,6 +71,10 @@ namespace mbi.Tests.Web
             Assert.Equal(@"[{""tag"":""rect"",""fields"":{""x"":""2"",""y"":""3"",""width"":""20"",""height"":""5"",""rx"":""1""}}," +
                          @"{""tag"":""path"",""fields"":{""d"":""M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8""}},{""tag"":""path"",""fields"":{""d"":""M10 12h4""}}]",
                          shapes["archive"].ToJsonString());
+            Assert.Equal(@"[{""tag"":""path"",""fields"":{""d"":""M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4""}},{""tag"":""polyline"",""fields"":{""points"":""17 8 12 3 7 8""}}," +
+                         @"{""tag"":""line"",""fields"":{""x1"":""12"",""y1"":""3"",""x2"":""12"",""y2"":""15""}}]",
+                         shapes["upload"].ToJsonString());
+            Assert.Contains(@"{""tag"":""circle"",""fields"":{""cx"":""12"",""cy"":""12"",""r"":""10""}}", shapes["info"].ToJsonString());
         }
 
         [Fact]
@@ -89,7 +93,8 @@ namespace mbi.Tests.Web
             Assert.Equal("false", lines[0]);
             string[] icons = lines[1].Split("<svg", StringSplitOptions.RemoveEmptyEntries);
             Assert.Equal(3, icons.Length);
-            Assert.EndsWith("aria-hidden=\"true\"><path d=\"m15 18-6-6 6-6\"></path></svg>", icons[0]);
+            Assert.Equal(" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" " +
+                         "aria-hidden=\"true\"><path d=\"m15 18-6-6 6-6\"></path></svg>", icons[0]);
             Assert.EndsWith("aria-hidden=\"true\"></svg>", icons[1]);
             Assert.EndsWith("aria-hidden=\"true\"></svg>", icons[2]);
         }
