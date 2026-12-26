@@ -285,6 +285,8 @@ namespace mbi.platform.editing
                     }
                     if (!now.IsBlank) return false;
                 }
+                IEnumerable<(int, CellValue)> left = RowCells.NamelessOf(values as RowCells, table.Headers).OrderBy(c => c.Column);
+                if (!RowCells.NamelessOf(ValuesOf(table, row), table.Headers).OrderBy(c => c.Column).SequenceEqual(left)) return false;
             }
             foreach (KeyValuePair<string, CellValue> value in values)
             {
@@ -938,7 +940,10 @@ namespace mbi.platform.editing
         private RowSnapshot Blank(TableSnapshot table, int sheetRow) =>
             new RowSnapshot(string.Empty, sheetRow, new CellValue[0], new Dictionary<string, int>(), _schemaOf[table.TableId]);
 
-        /// <summary>A row's values under every header of its table, a user's own columns included; a blank row has none.</summary>
+        /// <summary>
+        /// A whole row: its values under every header of its table, a user's own columns included, and the cells no header leads
+        /// to (<see cref="RowCells"/>, #2010); a blank row has none.
+        /// </summary>
         private static IReadOnlyDictionary<string, CellValue> ValuesOf(TableSnapshot table, RowSnapshot row)
         {
             var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
@@ -957,7 +962,23 @@ namespace mbi.platform.editing
                 }
                 values.Add(name, value);
             }
-            return new ReadOnlyDictionary<string, CellValue>(values);
+            return new RowCells(values, Nameless(table, row));
+        }
+
+        /// <summary>The filled cells of a row no header leads to: under a blank header, or one an earlier column already has.</summary>
+        private static List<NamelessCell> Nameless(TableSnapshot table, RowSnapshot row)
+        {
+            var found = new List<NamelessCell>();
+            var seen = new Dictionary<string, int>(TableHeaders.Comparer);
+            for (int column = 0; column < table.Headers.Count; column++)
+            {
+                string name = TableHeaders.Normalize(table.Headers[column]);
+                int nth;
+                seen.TryGetValue(name, out nth);
+                seen[name] = nth + 1;
+                if ((name.Length == 0 || nth > 0) && !row.At(column).IsBlank) found.Add(new NamelessCell(name, nth, row.At(column)));
+            }
+            return found;
         }
 
         /// <summary>Before an edit, an undo or a retry: reads the tables a signal marked, then those a read could not reach.</summary>
