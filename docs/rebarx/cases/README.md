@@ -48,6 +48,17 @@ This prints every case with the RebarX in this checkout, into `now/`. Name a cas
 
 `run.py` reads the workbook and takes it through RebarX's own reading, calculation and export. It does not go through Excel or the window.
 
+## Check PDF, DWG and DXF text (#1928)
+
+Run `python -X utf8 docs/rebarx/cases/check_cad.py` with the .NET SDK and openpyxl.
+Add `--out <new-folder>` to keep the files. The check leaves each case's `now/` folder alone.
+
+The check reopens the exports from each workbook and from case 01 at diameters 600 to 2,500 mm in 50 mm steps.
+It compares every PDF text line with both CAD files, including native dimension text and repeated labels.
+It reports known sheet refusals separately and fails on a new refusal or a text difference.
+It also runs 600, 650 and 700 mm with H12 rings to cover the diameters where the original example cannot print.
+It does not compare fonts or positions.
+
 ## Add a case
 
 1. Copy the nearest case's folder, give it the next number, and change its workbook in Excel.

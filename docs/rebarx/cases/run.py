@@ -18,7 +18,6 @@ import subprocess
 import sys
 import tempfile
 
-import pymupdf
 from openpyxl import load_workbook
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -111,6 +110,8 @@ def result_md(name, facts, wrong, checks, commit):
 
 
 def run(exe, name, freeze, commit):
+    import pymupdf
+
     folder = os.path.join(HERE, name)
     books = [f for f in os.listdir(folder) if f.endswith(".xlsx") and not f.startswith("~$")]
     if len(books) != 1:

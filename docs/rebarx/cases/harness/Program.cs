@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using ACadSharp.IO;
+using RebarX.UI.Tests.Drawing;
 using mbi.cad;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -37,7 +39,20 @@ internal static class Program
     {
         if (args.Length == 2 && args[0] == "schema") { Write(args[1], RebarXTables.All.Select(Schema).ToList()); return 0; }
         if (args.Length == 3 && args[0] == "run") { Run(args[1], args[2]); return 0; }
-        Console.Error.WriteLine("Cases schema <out.json> | Cases run <tables.json> <out folder>");
+        if (args.Length == 3 && args[0] == "check-cad")
+        {
+            Run(args[1], args[2]);
+            // Read back the three actual files, outside the handler for sheets that could not be drawn.
+            foreach (string pdf in Directory.GetFiles(args[2], "*.pdf"))
+            {
+                Write(Path.ChangeExtension(pdf, "text.json"), O(
+                    "pdf", CadSheetText.FromPdf(File.ReadAllBytes(pdf)),
+                    "dwg", CadSheetText.FromCad(DwgReader.Read(Path.ChangeExtension(pdf, "dwg"), null)),
+                    "dxf", CadSheetText.FromCad(DxfReader.Read(Path.ChangeExtension(pdf, "dxf"), null))));
+            }
+            return 0;
+        }
+        Console.Error.WriteLine("Cases schema <out.json> | Cases run|check-cad <tables.json> <out folder>");
         return 2;
     }
 
