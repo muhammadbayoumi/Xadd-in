@@ -26,7 +26,7 @@ namespace mbi.window.webview
         /// <summary>
         /// An engine that keeps its data under <paramref name="dataRoot"/>: a folder on this computer for this kind of program
         /// alone. Each program takes a folder of its own in it, since two that share one can fail to open. The user's work is
-        /// never kept there.
+        /// not saved there, but the dump of a crashed page can hold what the page showed.
         /// </summary>
         public WebEngine(string dataRoot)
         {
@@ -37,8 +37,12 @@ namespace mbi.window.webview
         internal Task<CoreWebView2Environment> EnvironmentAsync()
         {
             if (_folder == null) _folder = BrowserFolder.Take(_dataRoot);
-            return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path, new CoreWebView2EnvironmentOptions(NoNetwork)));
+            return _environment ?? (_environment = CoreWebView2Environment.CreateAsync(null, _folder.Path, Options()));
         }
+
+        // Its own crash reporting means that Windows sends no dump to Microsoft: a crashed page's dump holds words of the drawing.
+        private static CoreWebView2EnvironmentOptions Options() =>
+            new CoreWebView2EnvironmentOptions(NoNetwork) { IsCustomCrashReportingEnabled = true };
 
         /// <summary>
         /// The environment failed or its browser ended, so the next page gets a new one, in the same folder. Nothing where the
@@ -53,8 +57,8 @@ namespace mbi.window.webview
 
         /// <summary>
         /// As <see cref="Forget"/>, and the next page gets another folder too. Windows holds the folder of a browser that was
-        /// ended for a while, up to a minute on a busy computer, and refuses every start in it meanwhile. Nothing of the
-        /// user's work is in it.
+        /// ended for a while, up to a minute on a busy computer, and refuses every start in it meanwhile. No work of the
+        /// user is lost with it.
         /// </summary>
         /// <param name="environment">What <see cref="EnvironmentAsync"/> gave.</param>
         internal void Abandon(Task<CoreWebView2Environment> environment)
