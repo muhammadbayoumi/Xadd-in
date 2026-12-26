@@ -871,7 +871,7 @@ namespace RebarX.UI.Tests
         [Theory]
         [InlineData("A", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H32", 472, 8790)]
-        [InlineData("C", "13\u00D72H25", 411.5, 22644)]
+        [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
         [InlineData("D", "12\u00D73H32", 622, 6372)]
         [InlineData("E", "12\u00D72H32", 472, 5027.7)]
         public void Bundle_name_points_to_its_own_zone(string row, string name, double x, double at)
@@ -1064,6 +1064,28 @@ namespace RebarX.UI.Tests
                     Assert.True(Math.Abs((of[i].Length > 2 ? double.Parse(of[i][3], System.Globalization.CultureInfo.InvariantCulture) : dot) - at[i].Text) <= 0.5, got);
                     if (kind == "spiral") Assert.Equal(0, at[i].X, 6);
                 }
+            }
+        }
+
+        [Fact]
+        public void On_paper_a_bundles_name_points_at_a_bar_of_its_own_size()
+        {
+            // docs/rebarx/cases/21: the H32 bars run one lap down into the zone of H25, and «13×2H25» had its dot on one of them.
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: 12000),
+                new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
+                new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
+                new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
+                new[] { new RingZoneRow(0, "TP1", 0, 24900, 20, 2000) },
+                new[] { new PileRow(0, "P1", "TP1", 0, 0, -2, -27, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
+            {
+                Point2 dot = Assert.Single(Callouts(paper), c => c.Lines[0].Text == BarLabels.Zone(zone, type.ShapeReference)).Dot.Point;
+                Polyline[] under = paper.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>()
+                                        .Where(p => OnOutline(p, dot)).ToArray();
+                Assert.NotEmpty(under);
+                Assert.All(under, bar => Assert.Equal(zone.Bar, type.Bars.First(b => "bar:" + b.Mark == bar.Entity.ToString()).Bar));
             }
         }
 
