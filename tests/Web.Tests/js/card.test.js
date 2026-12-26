@@ -100,10 +100,16 @@ test('The caller can close it, and only one asks', async () => {
 });
 
 test('A card that left the page hears nothing more', async () => {
-  const { get, ask, asks, answers } = await openCards();
+  const { page, get, ask, asks, answers } = await openCards();
   ask(get('other'), () => answers.push('other'));
   get('other').remove();
   asks();
+  // Nor does it take the open card's place: no other opens over that one.
+  const third = Object.assign(page.document.createElement('dialog'), { className: 'card' });
+  page.document.body.append(third);
+  await press('Tab');
+  await press('Shift+Tab');
+  equal([ask(third, () => {}), third.open], [null, false]);
   await press('Enter');
   equal([answers, get('card').open], [[['cancel', true, 'opener', false]], false]);
   // The same with no second card: the Enter is the page's.
