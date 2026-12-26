@@ -225,6 +225,79 @@
   left: 4px;
 }
 
+/* The cursor and the selection. The shade is the current row's, and on a page with several tables only of the one with the keys.
+   No other word than foreground holds 4.5:1 on them, so a fault's words and warning's sign take it there. */
+.table-grid {
+  outline: none;
+  user-select: none;
+  cursor: default;
+}
+
+.table-new b {
+  font-weight: inherit;
+}
+
+.table-new[data-over] b {
+  visibility: hidden;
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td:not(.table-left) {
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td:not(.table-left):is([data-kind="inherited"], .table-new > *) {
+  color: var(--color-muted-foreground);
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td[data-at="0"] {
+  box-shadow: inset 3px 0 var(--color-brand-link);
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current][data-fault] > td:not([data-kind]),
+.table-grid tr > td[data-picked]:not([data-cursor]) {
+  color: var(--color-foreground);
+}
+
+:root[data-theme="supabase.light"] .table-grid tr[data-current] [data-sign="warning"],
+.table-grid td[data-picked]:not([data-cursor]) svg {
+  color: var(--color-foreground);
+}
+
+.table-grid td[data-picked]:not([data-cursor]) {
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
+}
+
+.table-grid tr[data-current] > td[data-picked]:not([data-cursor]) {
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary)), linear-gradient(var(--color-tertiary), var(--color-tertiary));
+}
+
+/* A ring lies over all of the cell, and takes no room in it. The current cell's shows while the table has the keys. */
+.table-grid:focus td[data-cursor] {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.table-grid td[data-sides] {
+  border-image: none;
+  --t: 0; --r: 0; --b: 0; --l: 0;
+  box-shadow: inset 0 calc(var(--t) * 2px) var(--color-ring), inset calc(var(--r) * -2px) 0 var(--color-ring), inset 0 calc(var(--b) * -2px) var(--color-ring), inset calc(var(--l) * 2px) 0 var(--color-ring);
+}
+
+.table-grid td[data-sides*="t"] { --t: 1; }
+.table-grid td[data-sides*="r"] { --r: 1; }
+.table-grid td[data-sides*="b"] { --b: 1; }
+.table-grid td[data-sides*="l"] { --l: 1; }
+
+.table-words {
+  flex: none;
+  box-sizing: border-box;
+  max-height: calc(6 * 20px);                /* six lines, then it scrolls */
+  margin-top: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* A Windows contrast theme, as today's window draws it: lines on every side, no corner, a frame for what waits and no edge. */
 :root[data-theme="contrast"] .table {
   --table-corner: 0;
@@ -249,4 +322,21 @@
 
 :root[data-theme="contrast"] .table-grid svg {
   color: var(--color-foreground);
+}
+
+/* There Windows promises no other colour on Highlight: no shade, no edge, and no ring round the range. */
+:root[data-theme="contrast"] .table .table-grid tr[data-current][data-current] > td:not([data-picked]),
+:root[data-theme="contrast"] .table .table-grid tr[data-current][data-current] > td[data-cursor] {
+  background-image: none;
+  box-shadow: none;
+}
+
+:root[data-theme="contrast"] .table .table-grid tr > td[data-picked][data-picked]:not([data-cursor]) {
+  background: var(--color-tertiary);
+  color: HighlightText;
+  box-shadow: none;
+}
+
+:root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg {
+  color: HighlightText;
 }
