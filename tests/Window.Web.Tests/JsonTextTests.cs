@@ -57,13 +57,13 @@ namespace Window.Web.Tests
         }
 
         [Fact]
-        public void Half_of_a_surrogate_pair_is_escaped()
+        public void Half_of_a_surrogate_pair_becomes_the_replacement_character()
         {
             string high = ((char)0xd83d).ToString();
             string low = ((char)0xde00).ToString();
-            Assert.Equal("{\"n\":\"\\ud83dx\"}", new JsonText().Add("n", high + "x").ToString());
-            Assert.Equal("{\"n\":\"\\ud83d\"}", new JsonText().Add("n", high).ToString());
-            Assert.Equal("{\"n\":\"\\ude00\\ud83d\"}", new JsonText().Add("n", low + high).ToString());
+            Assert.Equal("{\"n\":\"\ufffdx\"}", new JsonText().Add("n", high + "x").ToString());
+            Assert.Equal("{\"n\":\"\ufffd\"}", new JsonText().Add("n", high).ToString());
+            Assert.Equal("{\"n\":\"\ufffd\ufffd\"}", new JsonText().Add("n", low + high).ToString());
         }
 
         [Fact]
