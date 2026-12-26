@@ -258,16 +258,22 @@ namespace Window.Pages.Tests
         public void A_value_that_was_taken_over_was_never_the_project_s()
         {
             var desk = new Desk();
-            desk.Shy.Unread = true;
-            // The table is written, and cannot be read back: what is typed in it now waits.
+            desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
             desk.Type(1, 2, Length, "5");
-            Assert.StartsWith("2 Waiting", Assert.Single(desk.Type(2, 1, Length, "12")));
-            Assert.StartsWith("2 Written", desk.Type(3, 1, Length, "13")[0]);
+            desk.Type(2, 1, Length, "12");
+            // The first of the queue is written now, and the table cannot be read back after it.
+            desk.Shy.AfterWrite = () => desk.Shy.Unread = true;
+
+            string[] told = desk.Type(3, 1, Length, "13");
+
+            Assert.Contains(told, t => t.StartsWith("2 Written"));
+            Assert.StartsWith("3 Waiting", told.Last());
+
+            Assert.Equal("2.Length=5.0<5>", desk.Cell(2, Length));
+
             desk.Shy.Unread = false;
             desk.Store.ThrowNext = true;
-
             string last = desk.During(() => Assert.Throws<InvalidOperationException>(() => desk.Edits.RetryPending())).Last();
-
             Assert.Contains("1.Length=13 Refused [The change could not be saved.] beside 11", last);
         }
 
