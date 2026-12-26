@@ -34,10 +34,11 @@ namespace Window.Core.Tests
             Assert.Equal(index < 0 ? null : expected[index].ToString(), history.Current);
             for (int i = index; i > 0; i--) Assert.True(history.Back());
             Assert.False(history.Back());
-            foreach (char id in expected)
+            for (int i = 0; i < expected.Length; i++)
             {
-                Assert.Equal(id.ToString(), history.Current);
-                if (history.CanGoForward) Assert.True(history.Forward());
+                Assert.Equal(expected[i].ToString(), history.Current);
+                // As many steps as pages: one page twice would be a step that shows nothing new.
+                Assert.Equal(i < expected.Length - 1, history.Forward());
             }
             Assert.False(history.CanGoForward);
         }

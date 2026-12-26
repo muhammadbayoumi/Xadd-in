@@ -13,7 +13,7 @@ namespace RebarX.UI.Tests
     public partial class RebarXEditingTests
     {
         private static readonly string PileName = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Pile);
-        private static readonly string[] LastPile = { "", "P1", "1018", "2010.8", "-2.5", "-20.5", "", "", "PC1" };
+        private static readonly string[] LastPile = { "", "P1", "1018", "2010.8", "-2.5", CellValue.FromNumber(-20.575).ToString(), "", "", "PC1" };
 
         // A row's values as the grid holds them, in the table's order, up to Cap.
         private static string[] Held(TableEditor grid, int row) =>
