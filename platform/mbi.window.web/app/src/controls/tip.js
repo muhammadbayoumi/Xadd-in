@@ -7,9 +7,6 @@ const WAIT = 250;
 
 let ids = 0;
 
-/** @param {EventTarget | null} target @returns {HTMLElement | null} */
-const controlOf = (target) => (target instanceof Element ? target.closest('button, [data-tip]') : null);
-
 /** @param {Element} control */
 const isRow = (control) => (control.getAttribute('role') ?? '').startsWith('menuitem');
 
@@ -29,7 +26,8 @@ function textsOf(control) {
   const cut = cutWords(control);
   // A row of a menu shows its words and its shortcut already.
   if (isRow(control)) return cut || reason ? { name: cut, key: '', reason } : null;
-  const { tip, key = '' } = control.dataset, words = control.textContent?.trim() ?? '';
+  // What is seen of it: the title inside an icon's picture is no word of the button.
+  const { tip, key = '' } = control.dataset, words = control.innerText.trim();
   const own = tip ?? (words === '' ? control.getAttribute('aria-label') ?? '' : cut);
   const name = own || (key || reason ? words : '');
   return name || reason ? { name, key, reason } : null;
@@ -44,6 +42,12 @@ function textsOf(control) {
 export function showTips(root) {
   const page = root instanceof Document ? root : root.ownerDocument, ending = new AbortController();
   const heard = { signal: ending.signal, capture: true };
+  // Everything is heard on the whole page, so that the pointer that leaves root and an Escape outside it are heard too.
+  /** @param {EventTarget | null} target @returns {HTMLElement | null} */
+  const controlOf = (target) => {
+    const control = target instanceof Element ? target.closest('button, [data-tip]') : null;
+    return control instanceof HTMLElement && root.contains(control) ? control : null;
+  };
   /** @type {{ control: HTMLElement, box: HTMLElement, hide: () => void } | null} */
   let shown = null;
   /** The control under the pointer, and below it the one the keyboard is on. @type {HTMLElement | null} */
@@ -52,6 +56,8 @@ export function showTips(root) {
   let focused = null;
   /** Put away by a press or by Escape, until the pointer or the focus comes to it again. @type {HTMLElement | null} */
   let away = null;
+  /** Whether the pointer moved last, or the focus. */
+  let pointerLast = true;
   let timer = 0;
 
   /** @param {HTMLElement} control */
@@ -102,7 +108,7 @@ export function showTips(root) {
     place(box, control, isRow(control) ? { gap: 6, line: 'centre', beside: control.closest('[role="menu"]') ?? undefined } : { gap: 6, line: 'centre' });
     const stopWatching = watchToClose(box, control, () => putAway(control));
     changes.observe(control, { subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ['aria-label', 'aria-disabled', 'aria-description', 'aria-expanded', 'data-tip', 'data-key'] });
+      attributeFilter: ['aria-label', 'aria-disabled', 'aria-description', 'aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'data-tip', 'data-key'] });
     shown = { control, box, hide };
   };
 
@@ -113,10 +119,10 @@ export function showTips(root) {
     shown?.hide();
   };
 
-  // The pointer goes before the focus: it is what moved last wherever both are on something.
+  // Where the pointer rests on one control and the keyboard is on another, what moved last has the tooltip, if it has one.
   const rest = () => {
     clearTimeout(timer);
-    const wanted = [pointed, focused].find((each) => each !== null && each !== away) ?? null;
+    const wanted = (pointerLast ? [pointed, focused] : [focused, pointed]).find((each) => each !== null && each !== away && textsOf(each) !== null) ?? null;
     if (wanted === (shown?.control ?? null)) return;
     timer = setTimeout(() => {
       shown?.hide();
@@ -124,34 +130,42 @@ export function showTips(root) {
     }, WAIT);
   };
 
-  root.addEventListener('pointerover', (event) => {
+  page.addEventListener('pointerover', (event) => {
     // On the tooltip itself it still rests on the control.
     const next = shown && event.target instanceof Node && shown.box.contains(event.target) ? shown.control : controlOf(event.target);
     if (next === pointed) return;
     pointed = next;
+    pointerLast = true;
     if (next === away) away = null;
     rest();
   }, heard);
-  root.addEventListener('pointerout', (event) => {
+  page.addEventListener('pointerout', (event) => {
     // Out of the window.
     if (!(event instanceof PointerEvent) || event.relatedTarget !== null) return;
     pointed = null;
     rest();
   }, heard);
-  root.addEventListener('focusin', (event) => {
+  page.addEventListener('focusin', (event) => {
     // The browser knows whether the keyboard brought it, also from outside the page. A press's focus opens none.
     focused = event.target instanceof Element && event.target.matches(':focus-visible') ? controlOf(event.target) : null;
+    if (focused) pointerLast = false;
     if (focused === away) away = null;
     rest();
   }, heard);
-  root.addEventListener('focusout', () => {
+  page.addEventListener('focusout', () => {
     focused = null;
     rest();
   }, heard);
   // A press by the pointer or by a key.
-  for (const press of ['pointerdown', 'click']) root.addEventListener(press, (event) => putAway(controlOf(event.target)), heard);
-  root.addEventListener('keydown', (event) => {
-    if (!(event instanceof KeyboardEvent) || event.key !== 'Escape' || shown === null) return;
+  for (const press of ['pointerdown', 'click']) page.addEventListener(press, (event) => putAway(controlOf(event.target)), heard);
+  // What takes an open tooltip away also stops one that is on its way.
+  const stop = () => clearTimeout(timer);
+  page.addEventListener('scroll', stop, heard);
+  for (const change of ['resize', 'blur']) page.defaultView?.addEventListener(change, stop, { signal: ending.signal });
+  page.addEventListener('keydown', (event) => {
+    // The press of a button that is off never becomes a click.
+    if (event.key === 'Enter' || event.key === ' ') putAway(controlOf(event.target));
+    if (event.key !== 'Escape' || shown === null) return;
     const { control } = shown;
     putAway(control);
     // Of the control with the focus, this Escape was for the tooltip alone, and the next one is for what is behind it. The

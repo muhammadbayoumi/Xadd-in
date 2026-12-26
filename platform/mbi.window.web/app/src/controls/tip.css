@@ -11,7 +11,8 @@
   padding: 4px 10px;
   border: 0;
   border-radius: 6px;
-  overflow: visible;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;                          /* for a text taller than the window; no name is */
   overflow-wrap: anywhere;
   background: var(--tip-ground);
   color: var(--tip-words);

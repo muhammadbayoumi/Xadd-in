@@ -67,7 +67,7 @@ test('The pointer can go onto it', async () => {
 });
 
 test('It says what its control has, and ties the rest', async () => {
-  const { get, says, over, comes, away, goes, described } = await openTips();
+  const { get, tip, says, over, comes, away, goes, described } = await openTips();
   get('title').setAttribute('aria-describedby', 'cell');
   const wanted = { back: [['Back'], []], pane: [['Side pane', 'Ctrl+B'], ['Ctrl+B']], off: [['Export', 'Nothing is calculated yet.'], ['Nothing is calculated yet.']],
     title: [['Tower A / Piles'], ['']] };
@@ -75,6 +75,8 @@ test('It says what its control has, and ties the rest', async () => {
     await over(id);
     await comes();
     equal([id, says(), described(id)], [id, texts, ties]);
+    // The reason stands on a line of its own.
+    if (id === 'off') equal(tip().children[1].getBoundingClientRect().top >= tip().children[0].getBoundingClientRect().bottom, true);
     await away();
     await goes();
     equal([id, get(id).getAttribute('aria-describedby')], [id, id === 'title' ? 'cell' : null]);
@@ -107,6 +109,14 @@ test('Words that are cut are shown whole', async () => {
   equal(tip(), null);
 });
 
+test('The title of a picture is no word', async () => {
+  const { get, says, over, comes } = await openTips();
+  get('back').innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><title>Arrow</title></svg>';
+  await over('back');
+  await comes();
+  equal(says(), ['Back']);
+});
+
 test('A name is text, never markup', async () => {
   const { page, get, tip, says, over, comes } = await openTips();
   get('back').setAttribute('aria-label', '<img src=x onerror="window.ran = 1">');
@@ -133,6 +143,96 @@ test('Escape puts it away, and is used once', async () => {
   equal([tip(), page.document.activeElement.id, heard.at(-1)], [null, 'cell', ['Escape', 'cell', false]]);
   await wait(400);
   equal(tip(), null);
+});
+
+test('Escape leaves what it stands in open', async () => {
+  const { page, get, tip, comes } = await openTips();
+  const card = page.document.createElement('div');
+  card.popover = 'auto';
+  card.append(get('pane'));
+  page.document.body.append(card);
+  card.showPopover();
+  await press('Tab');
+  get('pane').focus();
+  await comes();
+  await press('Escape');
+  equal([tip(), card.matches(':popover-open')], [null, true]);
+  await press('Escape');
+  equal(card.matches(':popover-open'), false);
+});
+
+test('What moved last has it', async () => {
+  const { page, get, says, over, comes } = await openTips();
+  await over('words');                       // a button that shows its words has none, and holds none back
+  await press('Tab');
+  equal(page.document.activeElement.id, 'back');
+  await comes();
+  equal(says(), ['Back']);
+  // The pointer goes on to a control with none: the keyboard's stays.
+  await over('title');
+  await until(() => says()?.[0] === 'Tower A / Piles');
+  await over('words');
+  await until(() => says()?.[0] === 'Back');
+  await over('off');
+  await until(() => says()?.[0] === 'Export');
+  await press('Tab');
+  await until(() => says()?.[0] === 'Side pane');
+  equal(page.document.activeElement.id, 'pane');
+});
+
+test('A part of the page can have them alone', async () => {
+  const { page, get, tip, says, over, away, comes, goes, takeBack } = await openTips();
+  takeBack();
+  const part = page.document.createElement('div');
+  part.append(get('back'));
+  page.document.body.append(part);
+  const { showTips } = await page.eval("import('/source/controls/tip.js')");
+  showTips(part);
+  await over('pane');
+  await wait(400);
+  equal(tip(), null);
+  await over('back');
+  await comes();
+  get('cell').focus();
+  await press('Escape');
+  equal(tip(), null);
+  await away();
+  await over('back');
+  await comes();
+  equal(says(), ['Back']);
+  await over('words');
+  await goes();
+});
+
+test('A press by a key puts it away too', async () => {
+  const { page, get, tip, comes } = await openTips();
+  for (const key of ['Enter', ' ']) {
+    get('cell').focus();
+    await press('Shift+Tab');
+    await press('Shift+Tab');
+    equal(page.document.activeElement.id, 'off');
+    await comes();
+    await press(key);
+    equal([key, tip()], [key, null]);
+  }
+});
+
+test('One on its way is stopped by a new size', async () => {
+  const { page, tip, over } = await openTips();
+  await over('back');
+  await wait(100);
+  page.dispatchEvent(new page.Event('resize'));
+  await wait(400);
+  equal(tip(), null);
+});
+
+test('A text taller than the window stays inside it', async () => {
+  const { get, tip, over, comes } = await openTips();
+  get('title').dataset.tip = Array.from({ length: 60 }, (_, at) => `Line ${at + 1}`).join('\n');
+  await over('title');
+  await comes();
+  const at = tip().getBoundingClientRect();
+  equal([at.top >= 8, at.bottom <= 592, tip().scrollHeight > tip().clientHeight], [true, true, true]);
 });
 
 test('Over a menu it goes first, then the menu', async () => {
@@ -184,6 +284,8 @@ test('It goes with what it says', async () => {
   };
   await gone('off', () => get('off').removeAttribute('aria-disabled'));
   await gone('pane', () => get('pane').setAttribute('aria-label', 'Other'));
+  get('pane').setAttribute('aria-pressed', 'false');
+  await gone('pane', () => get('pane').setAttribute('aria-pressed', 'true'));
   await gone('back', () => get('back').remove());
   await gone('pane', () => page.dispatchEvent(new page.Event('resize')));
   await gone('pane', () => page.dispatchEvent(new page.Event('blur')));
