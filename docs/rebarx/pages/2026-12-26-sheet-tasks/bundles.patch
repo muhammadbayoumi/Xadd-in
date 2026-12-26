@@ -1,0 +1,298 @@
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/BarLabels.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/BarLabels.cs
+index 4adf3fcd..64b9b1ea 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/BarLabels.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/BarLabels.cs
+@@ -123,6 +123,17 @@ namespace mbi.rebarx.ui.drawing
+                    + BarShapes.SteelLetter(reference) + Plain(zone.Bar);
+         }
+ 
++        /// <summary>proto</summary>
++        internal static string Rings(PileTypeSchedule type, RingZoneRow zone, IReadOnlyList<string> marks, int count)
++        {
++            double[] at = type.Rings.Where(r => marks.Contains(r.Mark)).Select(r => r.At).OrderBy(x => x).ToArray();
++            string head = Of(marks, count, zone.Bar, type.ShapeReference, null, null) + " @";
++            if (at.Length < 2) return head + Plain(zone.Spacing);
++            string W(double g) => Math.Round(g, System.MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
++            double first = at[1] - at[0], last = at[at.Length - 1] - at[at.Length - 2];
++            return head + W(first) + (last < first - 0.5 ? ",\nLAST " + W(last) : "");
++        }
++
+         private static string Plain(double value) => value.ToString(CultureInfo.InvariantCulture);
+ 
+         /// <summary>
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/DetailParts.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/DetailParts.cs
+index f9fc8a7e..aa2e2520 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/DetailParts.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/DetailParts.cs
+@@ -181,7 +181,7 @@ namespace mbi.rebarx.ui.drawing
+                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
+                 int count = type.Bars.Where(b => marks.Contains(b.Mark)).Sum(b => b.PerPile);
+                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, rings[0].Mark),
+-                                               BarLabels.Of(marks, count, zone.Bar, type.ShapeReference, zone.Spacing, null),
++                                               BarLabels.Rings(type, zone, marks, count).Split(new[] { ",\nLAST" }, StringSplitOptions.None)[0],
+                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
+             }
+             return (lines, callouts);
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
+index f43ea6ad..f1198bd8 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
+@@ -268,23 +268,56 @@ namespace mbi.rebarx.ui.drawing
+         private static void AddBars(Dictionary<string, List<Primitive>> bars, PileTypeSchedule type, IReadOnlyDictionary<double, string> rolesBySize,
+                                     double inside)
+         {
+-            List<IReadOnlyList<CageBar>> patterns = Patterns(type.Lines);
+-            for (int p = 0; p < patterns.Count; p++)
+-            {
+-                IReadOnlyList<CageBar> pattern = patterns[p];
+-                int[] tracks = Tracks(pattern);
++            foreach (IGrouping<int, (CageBar Bar, double X, int Unit, bool Lead)> unit in BarsAt(type, inside).GroupBy(b => b.Unit))
+                 foreach (int side in Sides)
+-                {
+-                    for (int j = 0; j < pattern.Count; j++)
++                    foreach ((CageBar bar, double at, int _, bool _) in unit)
+                     {
+-                        CageBar bar = pattern[j];
+                         string role = rolesBySize[bar.Bar];
+-                        double x = side * BarX(inside, bar, p, patterns.Count, tracks[j]);      // mm
+-                        bars[role].Add(Line(new EntityRef(PileEntities.Bar, bar.Mark), x, bar.From, x, bar.To,
++                        bars[role].Add(Line(new EntityRef(PileEntities.Bar, bar.Mark), side * at, bar.From, side * at, bar.To,
+                                             new StrokeStyle(role, LineKind.Solid, BarWidth, SizeUnit.Device)));
+                     }
+-                }
++        }
++
++        private static List<(CageBar Bar, double X, int Unit, bool Lead)> BarsAt(PileTypeSchedule type, double inside)
++        {
++            List<IReadOnlyList<CageLine>> units = Units(type);
++            var made = new List<(CageBar, double, int, bool)>();
++            for (int u = 0; u < units.Count; u++)
++            {
++                bool bundle = units[u].Count > 1;
++                CageBar[] all = units[u].SelectMany(l => l.Bars).ToArray();
++                if (bundle) all = all.OrderBy(b => b.From).ToArray();
++                int[] tracks = Tracks(all);
++                double largest = all.Max(b => b.Bar);
++                for (int j = 0; j < all.Length; j++)
++                    made.Add((all[j], (inside - all[j].Bar) / 2 * (1 - (double)u / units.Count) - tracks[j] * (bundle ? largest : TrackStep * all[j].Bar), u, u == 0 && units[u][0].Bars.Contains(all[j])));
+             }
++            return made;
++        }
++
++        private static List<IReadOnlyList<CageLine>> Units(PileTypeSchedule type)
++        {
++            LongitudinalZoneRow[] bundled = PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1).ToArray();
++            bool Together(CageLine a, CageLine b) => a.Bars.Any(x => b.Bars.Any(y => x.Place == y.Place
++                && bundled.Any(z => Math.Min(Math.Min(x.To, y.To), z.To) - Math.Max(Math.Max(x.From, y.From), z.From) > Slack)));
++            var units = new List<List<CageLine>>();
++            foreach (CageLine line in type.Lines)
++            {
++                List<List<CageLine>> joined = units.Where(u => u.Any(l => Together(l, line))).ToList();
++                if (joined.Count == 0) { units.Add(new List<CageLine> { line }); continue; }
++                joined[0].Add(line);
++                foreach (List<CageLine> more in joined.Skip(1)) { joined[0].AddRange(more); units.Remove(more); }
++            }
++            bool Alike(IReadOnlyList<CageLine> a, IReadOnlyList<CageLine> b)
++            {
++                if (a.Count != b.Count) return false;
++                List<CageLine> left = b.ToList();
++                foreach (CageLine l in a) { int k = left.FindIndex(o => RunAlike(l.Bars, o.Bars)); if (k < 0) return false; left.RemoveAt(k); }
++                return true;
++            }
++            var ways = new List<IReadOnlyList<CageLine>>();
++            foreach (List<CageLine> unit in units) if (!ways.Any(w => Alike(w, unit))) ways.Add(unit);
++            return ways.OrderByDescending(w => w.SelectMany(l => l.Bars).Max(b => b.To) - w.SelectMany(l => l.Bars).Min(b => b.From)).ToList();
+         }
+ 
+         /// <summary>
+@@ -567,22 +600,21 @@ namespace mbi.rebarx.ui.drawing
+             double inside = type.SpiralInsideDiameter.Value;                                    // mm
+             var callouts = new List<Callout>();
+ 
+-            List<IReadOnlyList<CageBar>> patterns = Patterns(type.Lines);
++            List<(CageBar Bar, double X, int Unit, bool Lead)> drawn = BarsAt(type, inside);
+             var named = new HashSet<string>(StringComparer.Ordinal);
+-            for (int p = 0; p < patterns.Count; p++)
++            foreach ((CageBar bar, double x, int unit, bool lead) in drawn)
+             {
+-                int[] tracks = Tracks(patterns[p]);
+-                for (int j = 0; j < patterns[p].Count; j++)
+-                {
+-                    CageBar bar = patterns[p][j];
+-                    ScheduleBar scheduled = type.Bars.FirstOrDefault(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark);
+-                    if (scheduled == null || !named.Add(bar.Mark)) continue;
+-                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
+-                                             new[] { BarLabels.Of(new[] { bar.Mark }, MainBarsScene.Lines(type.Lines, bar.Mark), bar.Bar, type.ShapeReference, null, null) },
+-                                             new[] { (bar.From, bar.To, BarX(inside, bar, p, patterns.Count, tracks[j])) },
+-                                             p == 0 ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
+-                }
++                ScheduleBar scheduled = type.Bars.FirstOrDefault(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark);
++                if (scheduled == null || !named.Add(bar.Mark)) continue;
++                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
++                                         new[] { BarLabels.Of(new[] { bar.Mark }, MainBarsScene.Lines(type.Lines, bar.Mark), bar.Bar, type.ShapeReference, null, null) },
++                                         new[] { (bar.From, bar.To, x) },
++                                         lead ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
+             }
++            foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type).Where(z => z.BarsPerBundle > 1))
++                callouts.Add(new Callout(new EntityRef(PileEntities.Type, type.Mark), new[] { BarLabels.Zone(zone, type.ShapeReference) },
++                                         drawn.Where(d => d.Bar.From < zone.To && d.Bar.To > zone.From).Select(d => (Math.Max(d.Bar.From, zone.From), Math.Min(d.Bar.To, zone.To), d.X)).ToArray(),
++                                         (zone.From + zone.To) / 2, free: true));
+ 
+             foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
+             {
+@@ -605,7 +637,7 @@ namespace mbi.rebarx.ui.drawing
+                 int count = type.Bars.Where(bar => marks.Contains(bar.Mark)).Sum(bar => bar.PerPile);
+                 CageRing[] rings = type.Rings.Where(ring => marks.Contains(ring.Mark)).ToArray();
+                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
+-                                         new[] { BarLabels.Of(marks, count, zone.Bar, type.ShapeReference, zone.Spacing, null) },
++                                         BarLabels.Rings(type, zone, marks, count).Split('\n'),
+                                          rings.Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray(), (zone.From + zone.To) / 2));
+             }
+ 
+@@ -622,6 +654,8 @@ namespace mbi.rebarx.ui.drawing
+                                          new[] { (lap.From, lap.To, inside / 2) }, (lap.From + lap.To) / 2));
+             }
+ 
++            ClearDots(type, callouts, stretches, across, down);
++
+             // What is left below a cage that is not broken there, at its own middle, or higher where its last line would else hang under
+             // the toe, into the toe detail's name (#1411); the callouts over it keep a line's pitch from it.
+             double foot = type.Row.CageLength;
+@@ -644,8 +678,10 @@ namespace mbi.rebarx.ui.drawing
+             // Only where the column would run into what stands under the toe, the diameter, the toe detail's leader or the elevation's name, do its
+             // callouts leave one another room over the foot: that can slope a leader that would run level (the review of #1874).
+             double bottomLimit = toe + (nameDown ? OverDiameterMm : OverLeaderMm) * down;
+-            List<Primitive> Column(bool tight)
+-                => Placed(callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
++            List<Primitive> Column(bool tight) => new[] { false, true }.Select(byDot => One(tight, byDot)).OrderBy(Sloped).First();
++            int Sloped(List<Primitive> made) => made.OfType<Polyline>().Count(line => line.Points.Count == 3);
++            List<Primitive> One(bool tight, bool byDot)
++                => Placed(byDot ? callouts.Select(c => new Callout(c.Entity, c.Lines, c.Places, c.Preferred, c.Inner, c.Places.Select(q => q.First).OrderBy(at => Math.Abs(at - c.Preferred)).First(), c.Free) { Wide = c.Wide }).ToList() : callouts, type.Row.Diameter / 2, cuts, type.Cap != null ? Soffit(type.Cap) : 0, type.Row.CageLength, foot,
+                           bottomLimit, across, down, tight);
+             List<Primitive> column = Column(false);
+             if (column.OfType<Label>().Any(line => -line.Anchor.Y * 1000 > bottomLimit + Slack))
+@@ -655,6 +691,50 @@ namespace mbi.rebarx.ui.drawing
+                 ? Callouts(type, stretches, cuts, toe, reach, across, down, nameDown, false) : column;
+         }
+ 
++        private static void ClearDots(PileTypeSchedule type, List<Callout> callouts, IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, double across, double down)
++        {
++            var halves = stretches.SelectMany(s => Winding(type, s.Bar, across / down).Select(h => (s.Bar.Mark, Half: h))).ToList();
++            double[] rights = halves.Select(h => h.Half.Front ? h.Half.To : h.Half.From).Distinct().ToArray(), lefts = halves.Select(h => h.Half.Front ? h.Half.From : h.Half.To).Distinct().ToArray();
++            double[] rings = type.Rings.Select(q => q.At).ToArray();
++            double Far(IEnumerable<double> from, double at) => from.Select(x => Math.Abs(x - at) / down).DefaultIfEmpty(1000).Min();
++            double top = (type.Cap != null ? Soffit(type.Cap) : 0) + ClearMm * down;
++            var bands = MainBarsScene.Laps(type).Select(l => (l.From, l.To)).ToList();
++            for (int i = 0; i < callouts.Count; i++)
++            {
++                Callout c = callouts[i]; bool lap = c.Entity.Kind == PileEntities.Type; ScheduleBar bar = lap ? null : type.Bars.First(b => b.Mark == c.Entity.Key);
++                List<(double First, double Last, double X)> places;
++                if (lap || bar.Role == BarRole.Longitudinal)
++                {
++                    (double First, double Last, double X) p = c.Places[0];
++                    bool Out(double at) => lap && c.Lines[0].StartsWith("LAP") || bands.All(s => at < s.From - down || at > s.To + down);
++                    double[] tier = lefts.Where(at => at >= Math.Max(p.First, top) && at <= p.Last && Far(rights, at) >= 0.5 && Far(rings, at) >= ClearMm - Slack).ToArray();
++                    if (tier.Length == 0)
++                    {
++                        var steps = new List<double>(); for (double at = Math.Max(p.First, top); at <= p.Last; at += 0.1 * down) steps.Add(at);
++                        tier = steps.Where(at => Far(rings, at) >= ClearMm && Far(rights, at) >= ClearMm).ToArray();
++                        if (tier.Length == 0 && steps.Count > 0) { double best = steps.Max(at => Math.Min(Far(rings, at), Far(rights, at))); tier = steps.Where(at => Math.Min(Far(rings, at), Far(rights, at)) >= best - 0.02).ToArray(); }
++                    }
++                    if (tier.Any(Out)) tier = tier.Where(Out).ToArray();
++                    if (tier.Length == 0) continue;
++                    places = tier.Select(at => (at, at, p.X)).ToList();
++                }
++                else if (bar.Role == BarRole.Spiral)
++                {
++                    var fronts = halves.Where(h => h.Mark == bar.Mark && h.Half.Front).Select(h => h.Half).ToList(); if (fronts.Any(h => h.AtPitch)) fronts = fronts.Where(h => h.AtPitch).ToList();
++                    double[] at = fronts.Select(h => (h.From + h.To) / 2).ToArray(); double[] ok = at.Where(x => Far(rings, x) >= ClearMm - Slack).ToArray();
++                    if (ok.Length == 0) { double best = at.Max(x => Far(rings, x)); ok = at.Where(x => Far(rings, x) >= best - 0.02).ToArray(); }
++                    places = ok.Select(x => (x, x, 0.0)).ToList();
++                }
++                else
++                {
++                    var ok = c.Places.Where(q => Far(rights, q.First) >= 1).ToList();
++                    if (ok.Count == 0) { double best = c.Places.Max(q => Far(rights, q.First)); ok = c.Places.Where(q => Far(rights, q.First) >= best - 0.02).ToList(); }
++                    places = ok;
++                }
++                callouts[i] = new Callout(c.Entity, c.Lines, places.ToArray(), c.Preferred, c.Inner, null, c.Free) { Wide = c.Places };
++            }
++        }
++
+         /// <summary>
+         /// The callouts' primitives, the callouts placed in one column right of the pile in the order of the depths they would
+         /// stand at. Each stands where its leader runs level, at the place for its dot nearest the depth it would stand at, as
+@@ -688,7 +768,7 @@ namespace mbi.rebarx.ui.drawing
+             var taken = new List<(double From, double To)>();
+             // The cover, the one callout with a line in from its dot, goes last: it may stand at any depth of the pile's face,
+             // so it takes the free place nearest its own and moves no other callout.
+-            List<Callout> column = callouts.OrderBy(c => c.Inner.HasValue).ThenBy(c => c.Preferred).ToList();
++            List<Callout> column = callouts.OrderBy(c => c.Free).ThenBy(c => c.Inner.HasValue).ThenBy(c => c.Order).ThenBy(c => c.Preferred).ToList();
+             // Where a callout's first line would bring one of its lines to a cut's very distance, and whether all are clear there.
+             double[] Edges(int lines) => cuts.SelectMany(cut => Enumerable.Range(0, lines)
+                                              .SelectMany(i => new[] { cut - i * pitch - clear, cut - i * pitch + clear })).ToArray();
+@@ -698,7 +778,7 @@ namespace mbi.rebarx.ui.drawing
+             // The bottom cover can start below the cage. A cut letter may force it up, so reserve
+             // its actual lines before fitting the callouts above it.
+             double under = bottomLimit;
+-            foreach (Callout callout in Enumerable.Reverse(column).Where(c => tight && !c.Inner.HasValue))
++            foreach (Callout callout in Enumerable.Reverse(column).Where(c => tight && !c.Free))
+             {
+                 int lines = callout.Lines.Length;
+                 double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
+@@ -726,15 +806,18 @@ namespace mbi.rebarx.ui.drawing
+                 }
+ 
+                 double textAt, dotAt, dotX;
+-                double[] free = !callout.Inner.HasValue ? new double[0]
+-                    : new[] { preferred, above + clear, foot }.Concat(edges).Concat(taken.SelectMany(t => new[] { t.From - pitch, t.To + pitch }))
++                double[] FreeIn((double First, double Last, double X)[] ps) => !callout.Free ? new double[0]
++                    : new[] { preferred, above + clear, foot }.Concat(edges).Concat(taken.SelectMany(t => new[] { t.From - pitch, t.To + pitch })).Concat(ps.Select(q => q.First))
++                          .Where(at => ps.Any(q => at >= q.First - Slack && at <= q.Last + Slack))
+                           .Where(at => at >= above + clear - Slack && at <= foot + Slack && Clear(at)
+                                        && taken.All(t => at <= t.From - pitch + Slack || at >= t.To + pitch - Slack))
+                           .OrderBy(at => Math.Abs(at - preferred)).ToArray();
++                var ps0 = callout.Places; double[] free = FreeIn(ps0);
++                if (free.Length == 0 && callout.Wide != null) { ps0 = callout.Wide; free = FreeIn(ps0); }
+                 if (free.Length > 0)
+                 {
+                     textAt = dotAt = free[0];
+-                    dotX = callout.Places[0].X;
++                    dotX = ps0.First(q => textAt >= q.First - Slack && textAt <= q.Last + Slack).X;
+                 }
+                 else if (level.HasValue)
+                 {
+@@ -772,7 +855,7 @@ namespace mbi.rebarx.ui.drawing
+                 if (callout.Inner.HasValue)
+                     primitives.Add(new Polyline(callout.Entity, new[] { Place(callout.Inner.Value, dotAt), Place(dotX, dotAt) }, false, leader));
+                 taken.Add((Math.Min(textAt, dotAt), Math.Max(textAt + span, dotAt)));
+-                low = textAt + span + pitch;
++                low = Math.Max(low, textAt + span + pitch);
+             }
+ 
+             return primitives;
+@@ -785,8 +868,10 @@ namespace mbi.rebarx.ui.drawing
+         /// </summary>
+         private sealed class Callout
+         {
+-            internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred, double? inner = null)
++            internal Callout(EntityRef entity, string[] lines, (double First, double Last, double X)[] places, double preferred, double? inner = null, double? order = null, bool free = false)
+             {
++                Order = order ?? preferred;
++                Free = free || inner.HasValue;
+                 Entity = entity;
+                 Lines = lines;
+                 Places = places;
+@@ -803,6 +888,12 @@ namespace mbi.rebarx.ui.drawing
+             internal double Preferred { get; }
+ 
+             internal double? Inner { get; }
++
++            internal double Order { get; }
++
++            internal bool Free { get; }
++
++            internal (double First, double Last, double X)[] Wide { get; set; }
+         }
+ 
+         /// <summary>

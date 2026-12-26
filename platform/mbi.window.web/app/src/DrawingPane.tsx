@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { post } from './host';
 import type { ToPage } from './host';
 import { DrawingView } from './drawing/drawing-view';
 import './drawing/drawing.css';
@@ -8,7 +9,7 @@ export function DrawingPane({ caption, svg, hidden }: ToPage['drawing'] & { hidd
   const view = useRef<DrawingView | null>(null);
 
   useLayoutEffect(() => {
-    view.current = new DrawingView(box.current!);
+    view.current = new DrawingView(box.current!, entity => post('picked', { entity }));
   }, []);
 
   useLayoutEffect(() => {
