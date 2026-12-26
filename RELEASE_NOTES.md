@@ -16,6 +16,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 ## Unreleased
 
+- In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
 - RebarX draws the pile head and toe at the same scale on sheet 2, so you can compare their dimensions directly.

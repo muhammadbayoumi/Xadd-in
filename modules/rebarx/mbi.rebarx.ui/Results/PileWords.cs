@@ -57,6 +57,10 @@ namespace mbi.rebarx.ui.results
                             + Of(data.Count("piles"), "pile") + " of that type.";
                     detail = "The bar schedule counts the ones in Piles. Correct Pile count in Pile types or leave it blank, or correct Type in Piles.";
                     return true;
+                case PileRules.CountedAsTyped:
+                    title = data.Text("type") + " is counted from its typed Pile count, " + Whole(data.Count("count")) + ".";
+                    detail = "No pile in Piles is of type " + data.Text("type") + ".";
+                    return true;
                 case PileRules.PileLengthsDiffer:
                     title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length", Names(project, issue, 2)) + ".";
                     detail = "They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";

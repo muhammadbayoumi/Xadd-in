@@ -1797,6 +1797,8 @@ def schedule(case, suggest=True, rise=None):
             issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
         if counted and typed is not None and int(typed) != counted:
             issues.append(issue("P-06", "Warning", type=mark, count=int(typed), piles=counted))
+        if not counted and piles > 0 and case["piles"]:       # the piles are all of other types, or of none (#1962)
+            issues.append(issue("P-08", "Info", type=mark, count=piles))
         lengths_found = kinds(lengths.get(key(mark), []))     # P-07, from the shortest
         if len(lengths_found) > 1:
             issues.append(issue("P-07", "Warning", **kinds_data(mark, "lengths", "length", lengths_found)))
@@ -2267,6 +2269,17 @@ def cases():
                           dict(mark="L-2", type="L1", x=1003.6, y=2000.0, cutOff=-2.0, toe=-14.0),
                           dict(mark="L-3", type="L1", x=1007.2, y=2000.0, cutOff=-3.0, toe=-15.0),
                           dict(mark="L-4", type="L1", x=1010.8, y=2000.0, cutOff=-15.0, toe=-3.0)]))
+    yield dict(
+        id="counted-as-typed",
+        note="P-08 (#1962): Piles holds two T1 piles and none of T2 or T3, so T2 is counted from its typed 4 and says so; T3's "
+             "typed 0 gives P-03 alone.",
+        input=dict(preferences=preferences(),
+                   types=[dict(mark=m, diameter=900.0, cover=75.0, cageLength=11000.0, piles=n) for m, n in (("T1", 2), ("T2", 4), ("T3", 0))],
+                   longitudinal=[{"type": m, "from": 0.0, "to": 11000.0, "count": 12, "bar": 20.0} for m in ("T1", "T2", "T3")],
+                   spiral=[{"type": m, "from": 0.0, "to": 11000.0, "bar": 10.0, "pitch": 150.0} for m in ("T1", "T2", "T3")],
+                   ring=[{"type": m, "from": 0.0, "to": 11000.0, "bar": 16.0, "spacing": 2500.0} for m in ("T1", "T2", "T3")],
+                   piles=[dict(mark="T-1", type="T1", x=1000.0, y=2000.0, cutOff=-2.0, toe=-15.0),
+                          dict(mark="T-2", type="T1", x=1003.6, y=2000.0, cutOff=-2.0, toe=-15.0)]))
     yield dict(
         id="rising-count",
         note="A count that rises, then falls (#231 issuecomment-7517020486, (3)): 10T25 to 4 m, 20T25 to 9 m, 12T25 to "
