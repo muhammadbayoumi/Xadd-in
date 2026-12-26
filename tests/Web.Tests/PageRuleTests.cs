@@ -29,8 +29,8 @@ namespace mbi.Tests.Web
         [InlineData("a.ts", "x = '#1A2b3C';", "a colour value")]
         [InlineData("a.css", "p { color: #11223344; }", "a colour value")]
         [InlineData("a.css", "p { color: rgb(0 0 0); }", "a colour function")]
-        [InlineData("a.css", "p { border: 1px solid White; }", "a colour name")]
-        [InlineData("a.tsx", "<path fill=\"red\"/>", "a colour name")]
+        [InlineData("a.css", "p { border: 1px solid white; }", "a colour name")]
+        [InlineData("a.tsx", "<path fill=\"grey\"/>", "a colour name")]
         [InlineData("a.css", "@media (prefers-color-scheme: dark) { }", "the computer's own light or dark")]
         [InlineData("a.ts", "// see https://example.invalid", "an address")]
         [InlineData("a.ts", "x = 'http://www.w3.org/2000/svg';", "an address")]
@@ -78,8 +78,9 @@ namespace mbi.Tests.Web
             Assert.Equal(new[] { "http://www.w3.org/", "https://react.dev/errors/" }, addresses);
         }
 
+        // .NET writes Gray only, and CSS takes grey as well.
         private static readonly string Colours = string.Join("|", Enum.GetValues<KnownColor>()
-            .Where(name => name != KnownColor.Transparent && !Color.FromKnownColor(name).IsSystemColor));
+            .Where(name => name != KnownColor.Transparent && !Color.FromKnownColor(name).IsSystemColor)).Replace("Gray", "Gr[ae]y");
 
         private const RegexOptions IgnoreCase = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
