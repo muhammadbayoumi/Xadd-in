@@ -31,14 +31,19 @@ namespace Window.Pages.Tests
         [InlineData("1,234,", null)]
         [InlineData("1.234,5", null)]
         [InlineData("1.234,567", null)]
+        [InlineData("1,234.567,8", null)]
         [InlineData("-1,234.5", -1234.5)]
         [InlineData("+1,234", 1234.0)]
         [InlineData("-,123", null)]
         [InlineData("1,234-", null)]
         [InlineData("(1,234)", null)]
+        [InlineData("1234-", null)]
+        [InlineData("(1234)", null)]
         [InlineData(" 1,234 ", 1234.0)]
         [InlineData("1.5e3", 1500.0)]
         [InlineData("1,234e2", 123400.0)]
+        [InlineData("1,234E2", 123400.0)]
+        [InlineData("1,234e1,0", null)]
         [InlineData("1.5e1,000", null)]
         [InlineData("1 234", null)]
         [InlineData("12500", 12500.0)]
@@ -81,6 +86,7 @@ namespace Window.Pages.Tests
         {
             // Indian: three, then twos. A last size of 0 leaves the rest in one group.
             Reads(1234567, "12,34,567", Format(",", ".", 3, 2));
+            Reads(12345678, "1,23,45,678", Format(",", ".", 3, 2));
             Reads(null, "1,234,567", Format(",", ".", 3, 2));
             Reads(1234567, "1234,567", Format(",", ".", 3, 0));
             Reads(null, "1,234,567", Format(",", ".", 3, 0));
