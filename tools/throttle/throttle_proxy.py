@@ -79,23 +79,22 @@ def pac(port):
 
 async def pipe(reader, writer, direction, host):
     total = 0
+    download = direction == 'down'
     try:
         while True:
-            data = await reader.read(8192 if direction == 'down' else 65536)
+            data = await reader.read(8192 if download else 65536)
             if not data:
                 break
-            if direction == 'down':
-                # Throttle in small slices so the bucket shapes the stream evenly.
-                for i in range(0, len(data), SLICE_SIZE):
-                    piece = data[i:i + SLICE_SIZE]
+            step = SLICE_SIZE if download else len(data)
+            for i in range(0, len(data), step):
+                piece = data[i:i + step]
+                if download:
                     await BUCKET.take(len(piece))
-                    writer.write(piece)
-                    await writer.drain()
-            else:
-                writer.write(data)
+                writer.write(piece)
                 await writer.drain()
-            total += len(data)
-            STATS[direction] += len(data)
+                # A later slice of this read may stall or fail.
+                total += len(piece)
+                STATS[direction] += len(piece)
     except (ConnectionError, asyncio.IncompleteReadError, OSError):
         pass
     finally:
