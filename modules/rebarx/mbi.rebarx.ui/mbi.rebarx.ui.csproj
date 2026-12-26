@@ -38,7 +38,7 @@
     <InternalsVisibleTo Include="RebarX.UI.Tests" />
     <InternalsVisibleTo Include="mbi.gallery" />
     <!-- The web window from Excel shows the sheets, in a Developer build only (#2029). -->
-    <InternalsVisibleTo Include="mbiXaddin" />
+    <InternalsVisibleTo Include="mbiXaddin" Condition=" '$(Configuration)' == 'Debug' " />
   </ItemGroup>
 
   <ItemGroup>

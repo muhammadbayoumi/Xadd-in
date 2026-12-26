@@ -134,6 +134,10 @@ namespace mbiXaddin
                 // was permanent: a disabled dynamic menu never raises ItemsLoading, so nothing in that
                 // group could ever come back within the session.
                 this.grpConsole.Visible = LogMode.Current == RuntimeMode.Developer;
+#if !DEBUG
+                // Its window is in no release build, also where diagnostic logging shows the group in one (#2029).
+                this.btnWebWindow.Visible = false;
+#endif
 
                 // ── System readiness check ──
                 if (!AddinServices.IsInitialized)
