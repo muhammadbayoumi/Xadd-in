@@ -3,7 +3,7 @@ import os,sys
 from PIL import Image, ImageChops
 src='shots/all'; out='shots/final'; os.makedirs(out,exist_ok=True)
 GREY=(222,222,222)
-base={'13-close-one':'05-unsaved','14-close-two':'12-three','15-other-content':'05-unsaved'}
+base={'13-close-one':'05-unsaved','14-close-two':'12-three'}
 def box(i):
     d=ImageChops.difference(i,Image.new('RGB',i.size,GREY)); return d.getbbox()
 for f in sorted(os.listdir(src)):

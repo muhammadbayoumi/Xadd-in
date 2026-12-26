@@ -30,7 +30,7 @@ def excel():
     letters = "ABCDEF"
     head = "<tr><th></th>" + "".join(f"<th>{c}</th>" for c in letters) + "</tr>"
     blank = "<td></td>" * 6
-    rows = [f'<tr><th>1</th><td colspan="6"><b>RebarX Pile types</b></td></tr>', f"<tr><th>2</th>{blank}</tr>", f"<tr><th>3</th>{blank}</tr>"]
+    rows = [f'<tr><th>1</th><td colspan="6"><b>RebarX Pile types</b></td></tr>', '<tr><th>2</th><td colspan="6">One row for each pile type. Its Type starts every bar mark, such as P1-04.</td></tr>', f"<tr><th>3</th>{blank}</tr>"]
     rows.append('<tr class="h"><th>4</th>' + "".join(f"<td>{c}</td>" for c in COLUMNS) + "</tr>")
     for i, r in enumerate(ROWS):
         rows.append(f"<tr><th>{5 + i}</th>" + "".join(f'<td class="{"n" if isinstance(v, int) else ""}">{v}</td>' for v in r) + "</tr>")
@@ -46,14 +46,14 @@ STEPS = "".join([
          ("01-start", "أول ما تفتح RebarX"), ("02-start-open", "اختيارات Open لما يكون في Excel مصنفين مفتوحين")),
     step("تكتب المشروع كله وتحفظه من النافذة",
          "<p>الإدخال والحساب والرسم والطباعة كلهم في النافذة. <b dir=ltr>Save</b> فوق بيحفظ ملف Excel واحد للمشروع. أول مرة بس بيسألك عن الاسم والمكان.</p>"
-         "<p>الحفظ بيحسب الأول، فجدول الحديد اللي في الملف دايماً مظبوط على آخر أرقام. وتحت على اليمين مكتوب لو فيه تغييرات لسه ماتحفظتش.</p>",
+         "<p>الحفظ بيحسب الأول، فجدول الحديد اللي في الملف بيبقى على آخر أرقام. لو الحساب مانفعش، بيتكتب السبب مكانه. وتحت على اليمين مكتوب لو فيه تغييرات لسه ماتحفظتش.</p>",
          ("05-unsaved", "مشروع فيه تغييرات لسه ماتحفظتش"), ("06-saved", "بعد الحفظ")),
 ])
 
 EXCEL = ("<section><div class='say'><h2>بيانات كتير؟ تكمّل في Excel</h2>"
          "<p>زرار <b dir=ltr>Open in Excel</b> بيفتح ملف المشروع في Excel وفيه كل جداول RebarX، ونافذة RebarX بتتصغّر.</p>"
          "<p>لو المشروع لسه من غير ملف، بيسألك الأول عن اسمه ومكانه.</p></div>"
-         f"<div class='figs one'><figure>{excel()}<figcaption>رسم توضيحي لجدول الخوازيق في Excel، بأسماء الأعمدة الحقيقية</figcaption></figure></div></section>")
+         f"<div class='figs one'><figure>{excel()}<figcaption>رسم توضيحي لجدول أنواع الخوازيق في Excel، بأسماء الأعمدة الحقيقية</figcaption></figure></div></section>")
 
 AFTER = "".join([
     step("ترجع، فالنافذة تقرا اللي كتبته",
@@ -95,7 +95,7 @@ ORDERS = "".join(f"<li><b>{a}</b><span>{b}</span></li>" for a, b in ORDER)
 
 PAGE = """<!DOCTYPE html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>ملف مشروع RebarX</title>
-<meta name="claude:search" content="A drawn proposal in Arabic for how a RebarX project starts, is saved as one Excel file, is opened again, and moves between the RebarX window and Excel. It shows the window's screens in order, what happens when something goes wrong, the choice left to make and the build order.">
+<meta name="claude:search" content="A drawn proposal in Arabic for how a RebarX project starts, is saved as one Excel file, is opened again, and moves between the RebarX window and Excel. It shows the window's screens in order, what happens when something goes wrong, the choices the owner made and the build order.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
 <style>
@@ -142,7 +142,7 @@ footer{padding-block:26px 40px;color:var(--soft);font-size:15px}a{color:inherit}
 <section><div class="say"><h2>في أصغر مقاس للنافذة</h2><p>الزراير اللي مالهاش مكان بتدخل قايمة ⋯، واسم المشروع بيتكتب تحت.</p></div><div class="grid three">@SMALL@</div></section></div>
 <div class="band"><div class="in"><h2>اللي اخترته</h2><div class="pick">
 <div><h3>الحفظ على طول من غير سؤال</h3><p>ملف المشروع لبيانات RebarX بس. أي حاجة تانية تضيفها فيه مش هتفضل لما النافذة تكتب الملف. ده مكتوب في أول صفحة وفي الملف نفسه، ومن غير ما RebarX يفتّش في الملف.</p></div>
-<div><h3>شغلك يرجع لوحده</h3><p>لو قفلت Excel وفيه مشروع ماتحفظش، يقفل من غير سؤال، والمشروع يرجعلك زي ما سبته أول ما تفتح RebarX تاني.</p></div>
+<div><h3>شغلك يرجع لوحده</h3><p>لو قفلت Excel وفيه مشروع ماتحفظش، RebarX مش هيسألك، والمشروع يرجعلك أول ما تفتح RebarX تاني. لو بعتّ الملف لحد قبل كده، هيبقى ناقصه آخر تعديلات.</p></div>
 <div><h3>شكل الشاشات</h3><p>موافق عليها زي ما هي مرسومة هنا.</p></div>
 <div><h3>البنا يستنى نتيجة التجربة</h3><p>مفيش خطوة تبدأ قبل ما تجربة نافذة الويب تخلص وتختار نوع النافذة.</p></div>
 <div><h3>كل منتج ليه ملفه</h3><p>المشروع الجديد دايماً بيعمل ملف Excel جديد، حتى لو الملف المفتوح فاضي. RebarX و StationX مابيشتركوش في ملف، ومفيش منتج بيدوّر على جداول التاني.</p></div></div></div></div>
