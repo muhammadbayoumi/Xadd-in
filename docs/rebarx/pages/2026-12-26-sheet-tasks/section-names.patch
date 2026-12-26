@@ -1,0 +1,117 @@
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs
+index 4ae6c69a..225222d7 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs
+@@ -123,7 +123,80 @@ namespace mbi.rebarx.ui.drawing
+                 Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
+             }, 3);
+             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
+-            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, title }).ToList(), 1, version);
++            return new Scene(drawn.LocalOrigin, drawn.Layers.Concat(new[] { dimensions, new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, ratio), 3), title }).ToList(), 1, version);
++        }
++
++        private static List<Primitive> Callouts(PileTypeSchedule type, SectionCut cut, double ratio)
++        {
++            double r = type.Row.Diameter / 2 / ratio, right = SectionUnits.RightOfAxis(type, ratio);
++            var paper = new DetailParts.Paper(ratio);
++            var held = PlacesAt(type, cut.At, type.Lines.SelectMany(line => line.Bars).Where(bar => Holds(bar.From, bar.To, cut.At)));
++            var dots = new List<(CageBar Bar, double X, double Y, double R, double Turn, bool Touches)>();
++            for (int k = 0; k < held.Count; k++)
++                foreach ((CageBar bar, double radius, double angle) in Around(type, held[k], type.Layout.AngleAt(cut.At, k, held.Count)))
++                    dots.Add((bar, radius * Math.Cos(angle) / ratio, radius * Math.Sin(angle) / ratio, bar.Bar / 2 / ratio, angle, held[k].Count > 1));
++            var wanted = new List<(string Mark, string Words, List<(double X, double Y)> At)>();
++            foreach (IGrouping<string, (CageBar Bar, double X, double Y, double R, double Turn, bool Touches)> mark in dots.GroupBy(d => d.Bar.Mark))
++            {
++                int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == mark.Key && Holds(b.From, b.To, cut.At)));
++                wanted.Add((mark.Key, BarLabels.Of(new[] { mark.Key }, count, mark.First().Bar.Bar, type.ShapeReference, null, null),
++                    mark.Select(d => d.Touches ? (d.X + d.R * Math.Cos(d.Turn), d.Y + d.R * Math.Sin(d.Turn)) : (d.X, d.Y)).ToList()));
++            }
++            List<(double X, double Y)> Between(double radius)
++            {
++                double Norm(double a) { while (a < 0) a += FullTurn; while (a >= FullTurn) a -= FullTurn; return a; }
++                var turns = dots.Select(d => (At: Norm(d.Turn), d.R, Far: Math.Sqrt(d.X * d.X + d.Y * d.Y))).OrderBy(d => d.At).ToList();
++                var mid = new List<(double, double)>(); var any = new List<(double, double)>();
++                for (int i = 0; i < turns.Count; i++)
++                {
++                    var a = turns[i]; var b = turns[(i + 1) % turns.Count]; double gap = Norm(b.At - a.At); if (turns.Count == 1) gap = FullTurn;
++                    double m = a.At + gap / 2; var p = (radius / ratio * Math.Cos(m), radius / ratio * Math.Sin(m)); any.Add(p);
++                    if (gap * a.Far >= a.R + b.R + 1) mid.Add(p);
++                }
++                return mid.Count > 0 ? mid : any;
++            }
++            List<ScheduleBar> spirals = cut.Spiral == null ? new List<ScheduleBar>() : PileSections.SpiralBars(type, cut.Spiral).ToList(); ScheduleBar spiral = spirals.FirstOrDefault(b => cut.At <= b.To) ?? spirals.FirstOrDefault();
++            if (spiral != null) wanted.Add((spiral.Mark, BarLabels.Of(new[] { spiral.Mark }, null, spiral.Bar, type.ShapeReference, spiral.B.Value, null), Between(PileScenes.SpiralRadius(type, spiral))));
++            ScheduleBar ring = InnermostRing(type, cut);
++            if (ring != null) wanted.Add((ring.Mark, BarLabels.Of(new[] { ring.Mark }, null, ring.Bar, type.ShapeReference, null, null), Between(type.Rings.First(x => x.Mark == ring.Mark).Diameter / 2)));
++
++            const double Pitch = 1.45 * RebarXSheet2.TextMm;
++            var made = new List<Primitive>();
++            var leader = new StrokeStyle(PileRoles.Annotation, LineKind.Solid, 0.25, SizeUnit.Paper);
++            double Start(string words) => right - DetailParts.Width(words);
++            bool FitsAt(string words, double y) { double near = Math.Max(0, Math.Abs(y) - RebarXSheet2.TextMm); return near >= r || Math.Sqrt(r * r - near * near) + 1 <= Start(words) - 0.8; }
++            bool ClearOf(string mark, (double X, double Y) p) => dots.All(d => d.Bar.Mark == mark && Math.Abs(d.X - p.X) < d.R * 1.5 && Math.Abs(d.Y - p.Y) < d.R * 1.5 || d.X < p.X || Math.Abs(d.Y - p.Y) > d.R + 0.6);
++            // Rule 0: fits, clear, a pitch apart. Then the leader may cross a bar; then only the pitch; then anything.
++            var options = wanted.Select(w => (w.At.Any(p => p.X > -1e-6) ? w.At.Where(p => p.X > -1e-6) : w.At).OrderByDescending(p => Math.Round(p.X, 6)).ThenByDescending(p => p.Y).ToList()).ToList();
++            (double X, double Y)[] best = null;
++            for (int level = 0; best == null; level++)
++            {
++                List<List<(double X, double Y)>> may = wanted.Select((w, k) => options[k].Where(p => level >= 2 || FitsAt(w.Words, p.Y)).Where(p => level >= 1 || ClearOf(w.Mark, p)).ToList()).ToList();
++                double pitch = level < 3 ? Pitch : Pitch / 2; if (level > 4) pitch = 0;
++                int[] order = Enumerable.Range(0, wanted.Count).OrderBy(k => may[k].Count).ToArray(); var pick = new (double X, double Y)[wanted.Count];
++                int tries = 0;
++                bool Place(int n)
++                {
++                    if (++tries > 20000) return false;
++                    if (n == order.Length) return true;
++                    foreach (var p in may[order[n]])
++                    {
++                        if (Enumerable.Range(0, n).Any(m => Math.Abs(pick[order[m]].Y - p.Y) < pitch - 1e-9)) continue;
++                        pick[order[n]] = p; if (Place(n + 1)) return true;
++                    }
++                    return false;
++                }
++                if (Place(0)) { best = pick; if (level > 0) Console.Error.WriteLine("RELAX " + level + " " + type.Mark + " " + cut.Letter + " D" + type.Row.Diameter + " callouts " + wanted.Count); }
++            }
++            for (int k = 0; k < wanted.Count; k++)
++            {
++                var one = wanted[k]; var at = best[k]; double start = Start(one.Words);
++                var entity = new EntityRef(PileEntities.Bar, one.Mark);
++                made.Add(new Marker(entity, paper.P(at.X, at.Y), MarkerKind.Dot, 1.2, SizeUnit.Paper, PileRoles.Annotation));
++                made.Add(new Polyline(entity, new[] { paper.P(at.X, at.Y), paper.P(start - 0.8, at.Y) }, false, leader));
++                made.Add(new Label(entity, paper.P(start, at.Y), one.Words, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleLeft, 0, PileRoles.Annotation, true));
++            }
++            return made;
+         }
+ 
+         /// <summary>
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
+index bbc35b71..2396863e 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
+@@ -45,7 +45,7 @@ namespace mbi.rebarx.ui.drawing
+ 
+         // The widest call-out's room: the builder measures its text (s3:128-129); SectionScene draws no call-out yet, so the
+         // room kept is P1's, 167.04 - 141 = 26.04 mm.
+-        private const double CallOutRoom = 26.04;
++        private const double CallOutRoom = 26.04, MostRoom = 41.25;
+ 
+         /// <summary>
+         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
+@@ -70,7 +70,7 @@ namespace mbi.rebarx.ui.drawing
+         private const double DetailsRoom = Edge;
+ 
+         /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
+-        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + CallOutRoom;
++        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + Math.Max(CallOutRoom, Math.Min(MostRoom, 167.04 - (2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead)));
+ 
+         /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
+         internal static double Height(PileTypeSchedule type, double ratio)
+@@ -125,6 +125,8 @@ namespace mbi.rebarx.ui.drawing
+         private static double Left(PileTypeSchedule type)
+             => type.Cover > 0 ? Math.Max(LeastLeft, CoverOut + DetailParts.Width(DetailParts.Length(type.Cover)) - Edge) : LeastLeft;
+ 
++        internal static double RightOfAxis(PileTypeSchedule type, double ratio) => Width(type, ratio) - 2 * Edge - Left(type) - Radius(type, ratio);
++
+         // The pile's radius at the scale, mm of paper (s3:127).
+         private static double Radius(PileTypeSchedule type, double ratio) => type.Row.Diameter / 2 / ratio;
+     }
