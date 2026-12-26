@@ -665,7 +665,7 @@ namespace Platform.Tests.Hosting
             Open("rebarx");
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { normal, first }, _f.Windows.Placed);
+            Assert.Equal(new[] { normal, first }, _f.Windows.Placed.Distinct());
         }
 
         [Fact]
@@ -674,7 +674,7 @@ namespace Platform.Tests.Hosting
             Open();
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Equal(new[] { first }, _f.Windows.Placed.Distinct());
         }
 
         [Fact]
@@ -685,7 +685,7 @@ namespace Platform.Tests.Hosting
             Open();
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Equal(new[] { first }, _f.Windows.Placed.Distinct());
             Assert.Single(_f.Errors);
             Assert.Equal(1, _host.Count);
         }

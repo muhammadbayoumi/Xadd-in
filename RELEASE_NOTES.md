@@ -18,6 +18,7 @@ asks for a release. A release fails when its top heading is not its version. The
 
 - In RebarX, a cell no longer keeps saying "Waiting for Excel" when you typed over a paste that was still waiting.
 - RebarX's notice after your first change no longer promises Ctrl+Z, which doesn't work in the window yet.
+- The window now opens at the size you left it on a second screen that uses another scaling. Before, it could open there at the wrong size, and change again each time you closed and opened it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
