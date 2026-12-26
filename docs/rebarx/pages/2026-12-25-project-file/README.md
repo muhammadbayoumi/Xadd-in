@@ -1,6 +1,6 @@
 # RebarX's project file: start, save, open, and the way to Excel and back
 
-A design, 2026-12-25, approved by the owner on 2026-12-26 (section 9). Nothing here is built. The build waits for the web-window test of PR #1955 and the owner's choice of window.
+A design, 2026-12-25, approved by the owner on 2026-12-26 (section 9). Nothing here is built. The web-window test of PR #1955 is done ([result](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536)). The build waits for the owner's choice of window.
 
 - **The drawn page for the owner:** [index.html](index.html), in Arabic, with pictures of RebarX's shipped window.
 - **The mock-up:** branch [`mock/project-file`](https://github.com/muhammadbayoumi/Xadd-in/tree/mock/project-file), which never merges.
@@ -170,6 +170,8 @@ All three files must be on one volume (the same page), which is why they share t
 ### 4.5 Minimizing Excel
 
 Only the Excel window that the press came from is minimized. Since Excel 2013 each workbook has its own window ([Microsoft](https://learn.microsoft.com/en-us/office/vba/excel/concepts/programming-for-the-single-document-interface-in-excel)). Measured: `Window.WindowState = xlMinimized` minimizes that workbook only, and a second one stays as it was. Another workbook may hold the coordinates the user is copying from.
+
+The web-window test minimized every window of that Excel instead. This design keeps to one, for the reason above.
 
 The window puts back only what it minimized, in the state it was in: at **Open in Excel**, and when the window closes. Excel is never made invisible, so a crash cannot leave an Excel that nobody can see. 
 
@@ -490,7 +492,7 @@ Asked one at a time: 1 to 4 with the drawn page, 5 by the coordinator, and 6 fro
 
 ## 10. The build, in order
 
-Each task is one PR, except 11, which is three. Nothing starts before the web-window test has its result and the owner has picked the window (section 9), and #328 gives the place in the order. Every part that is not finished merges hidden.
+Each task is one PR, except 11, which is three. The web-window test has [its result](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536): the flow works in a web window. Nothing starts before the owner has picked the window (section 9), and #328 gives the place in the order. Every part that is not finished merges hidden.
 
 **Part A: the project and its file.** No screen, so it holds whichever window is chosen. Nothing the user sees changes.
 
@@ -505,7 +507,7 @@ Each task is one PR, except 11, which is three. Nothing starts before the web-wi
 
 **Part B: RebarX without Excel.** It draws the window the owner picks. At its end the user starts, types, calculates, prints, saves and opens a project in the window.
 
-9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. `ShellHost` is not touched.
+9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. If the owner picks a web window, it takes over the six points that [the test](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085859536) says a real build must carry over, and starts with two monitors of different scaling, which the test could not try. `ShellHost` is not touched.
 10. **The host's places**, as data in `mbi.window.pages` and drawn by the window: #1193's join with the project's key, the start page with its notice, New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, the work that comes back, and the banners of the join with their buttons (4.1, pictures 10, 21 and 23), since a save can join from task 12 on.
 11. **RebarX in three layers, in three PRs.** Today's window keeps working after each. Check for each: every test passes, and what moved builds on net8.0.
     - **The drawings' geometry** to `mbi.drawing.core`: 42 of the 51 files in `Drawing/`. RebarX's results need it: its findings and bar schedule ask `PileScenes` which types are drawn.
