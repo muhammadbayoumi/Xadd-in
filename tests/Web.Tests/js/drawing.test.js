@@ -68,6 +68,19 @@ test('Dragging pans, also outside the page', async () => {
   sees(page, 2, -278, -48);
   await mouse('mouseMoved', 500, 300);
   sees(page, 2, -278, -48);
+  // A sideways wheel or swipe zooms nothing, so it does not centre the drawing again.
+  await wheel(page, 1, 416, 316, { deltaX: 100, deltaY: 0 });
+  sees(page, 2, -278, -48);
+  const down = await shown();
+  await drag([[400, 300], [400, 340]]);
+  sees(down, 2, -8, -78);
+  const slow = await shown();
+  await drag([[400, 300], [410, 300], [412, 300]]);
+  sees(slow, 2, -14, -58);
+  const close = await shown();
+  await wheel(close, 1, 416, 316);
+  await drag([[400, 300], [448, 300]]);
+  sees(close, 2.4, 200 - 416 / 2.4 - 20, 100 - 316 / 2.4);
 });
 
 test('A press that moves less than 4 px does not pan', async () => {
@@ -97,6 +110,12 @@ test('A drag ends when its button is up', async () => {
   }
   await mouse('mouseMoved', 470, 300, held);
   await mouse('mouseReleased', 470, 300, { button: 'left', clickCount: 2 });
+  sees(page, 2, -13, -58);
+  // A finger's press can end so, with no button let go.
+  await mouse('mousePressed', 470, 300, { ...held, clickCount: 1 });
+  page.dispatchEvent(new page.PointerEvent('pointercancel'));
+  await mouse('mouseMoved', 520, 300, held);
+  await mouse('mouseReleased', 520, 300, { button: 'left', clickCount: 1 });
   sees(page, 2, -13, -58);
 });
 
@@ -167,7 +186,7 @@ test('The same caption keeps the place, another fits', async () => {
   say(page, 'P1', SHEET.replace('0.5', '1'));
   zoomed(page, 2.4);
   equal(box(page).querySelector('path').getAttribute('stroke-width'), '1');
-  say(page, 'P2', SHEET);
+  say(page, 'P2', SHEET.replace('0.5', '1'));
   sees(page, 2, -8, -58);
   equal([box(page).children.length, box(page).getAttribute('aria-label')], [1, 'P2']);
 });
@@ -197,7 +216,7 @@ test('What is not a drawing is refused, the next shows', async () => {
   for (const [svg, reason] of [
     ['<p>No</p>', invalid], ['<svg viewBox="0 0 1 1"/>', invalid],
     ['<svg xmlns="http://www.w3.org/2000/svg"><g></svg>', invalid],
-    [insert('<script>parent.ran = 1</script>'), 'A drawing may not hold <script>.'],
+    [insert('<g><script>parent.ran = 1</script></g>'), 'A drawing may not hold <script>.'],
     [insert('<image href="none.png" onerror="parent.ran = 1"/>'), 'A drawing may not hold <image>.'],
     [insert('<path onclick="parent.ran = 1"/>'), 'A drawing may not hold onclick.'],
     [insert('<path ONCLICK="parent.ran = 1"/>'), 'A drawing may not hold ONCLICK.'],

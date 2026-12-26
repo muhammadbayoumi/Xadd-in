@@ -43,6 +43,8 @@ export class DrawingView {
     this.box.setAttribute('aria-label', caption);
     this.svg = null;
     this.svg = read(text);
+    // The box names the drawing. Without this, every zoom also updates each shape for a screen reader that never gets it.
+    this.svg.setAttribute('aria-hidden', 'true');
     // Copy the paper before the live viewBox starts changing.
     this.paper = DOMRect.fromRect(this.svg.viewBox.baseVal);
     this.box.append(this.svg);
@@ -69,6 +71,7 @@ export class DrawingView {
 
   // dx and dy are pixels from the centre to the point that stays still.
   private zoom(factor: number, dx = 0, dy = 0): void {
+    if (factor === 1) return; // A sideways wheel: a drawing dragged at the fit keeps its place.
     const fit = this.fit();
     const old = this.place ?? fit;
     const scale = Math.min(maximum, old.scale * factor);
@@ -125,7 +128,8 @@ export class DrawingView {
     let x = event.clientX, y = event.clientY;
     let moving = false;
     window.addEventListener('pointermove', move => {
-      if (!(move.buttons & 1)) return drag.abort();
+      // The button is up, or words have taken the drawing's place.
+      if (!(move.buttons & 1) || !this.box.clientWidth) return drag.abort();
       const dx = x - move.clientX, dy = y - move.clientY;
       if (!moving && Math.hypot(dx, dy) < dragDistance) return;
       moving = true;
@@ -134,5 +138,6 @@ export class DrawingView {
       y = move.clientY;
     }, { signal });
     window.addEventListener('pointerup', () => drag.abort(), { signal });
+    window.addEventListener('pointercancel', () => drag.abort(), { signal }); // How a finger's or a pen's press can end.
   }
 }
