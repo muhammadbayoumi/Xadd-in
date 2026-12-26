@@ -602,13 +602,16 @@ namespace mbi.rebarx.ui.drawing
             bool hasLastGap = false;
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var (marks, rings, firstGap, lastGap) = DetailParts.RingZone(type, zone);
-                if (rings.Length == 0) continue;
-                hasLastGap |= lastGap != null;
-                string label = BarLabels.Of(marks, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
-                                         lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
-                                         clear.OnRings(rings), (zone.From + zone.To) / 2));
+                // Each size of ring on its own rings, so that the sheet says which goes where (#2236).
+                var runs = DetailParts.RingRuns(type, zone);
+                foreach (var (mark, rings, firstGap, lastGap) in runs)
+                {
+                    hasLastGap |= lastGap != null;
+                    string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark),
+                                             lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
+                                             clear.OnRings(rings), runs.Count == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2));
+                }
             }
 
             // Each lap of the main bars (MainBarsScene.Laps), once for where it runs and its size: two runs can lap at one place.

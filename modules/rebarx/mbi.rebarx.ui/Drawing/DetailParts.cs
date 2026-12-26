@@ -174,6 +174,24 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// A ring zone's rings by mark, from the top down: each run of rings next to each other with one mark, its gaps counted from
+        /// the ring over it in the zone (#2236). A zone whose rings are all one size is one run.
+        /// </summary>
+        internal static IReadOnlyList<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(PileTypeSchedule type, RingZoneRow zone)
+        {
+            CageRing[] rings = RingZone(type, zone).Rings.OrderBy(r => r.At).ToArray();
+            var runs = new List<(string, CageRing[], string, string)>();
+            for (int i = 0, next; i < rings.Length; i = next)
+            {
+                next = i + 1;
+                while (next < rings.Length && rings[next].Mark == rings[i].Mark) next++;
+                var gaps = BarLabels.RingGaps(rings.Skip(Math.Max(0, i - 1)).Take(next - Math.Max(0, i - 1)).Select(r => r.At).ToArray(), zone.Spacing);
+                runs.Add((rings[i].Mark, rings.Skip(i).Take(next - i).ToArray(), gaps.First, gaps.Last));
+            }
+            return runs;
+        }
+
+        /// <summary>
         /// The rings the core stands between two depths, mm, each a line across at its bar's width at the scale, and the
         /// callout of each ring zone that has one there.
         /// </summary>
@@ -189,9 +207,16 @@ namespace mbi.rebarx.ui.drawing
                 foreach (CageRing ring in rings)
                     lines.Add(new Polyline(new EntityRef(PileEntities.Bar, ring.Mark), new[] { paper.M(-ring.Diameter / 2, -ring.At), paper.M(ring.Diameter / 2, -ring.At) },
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
-                callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, rings[0].Mark),
-                                               BarLabels.Of(placed.Marks, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + placed.First,
-                                               rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
+                foreach (var run in RingRuns(type, zone))
+                {
+                    CageRing[] seen = run.Rings.Where(r => r.At >= from && r.At <= to).ToArray();
+                    if (seen.Length == 0) continue;
+                    // The last gap is written where the run's last ring is drawn (#2244).
+                    string last = run.Last != null && seen.Contains(run.Rings[run.Rings.Length - 1]) ? ", LAST " + run.Last : "";
+                    callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, run.Mark),
+                                                   BarLabels.Of(new[] { run.Mark }, run.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + run.First + last,
+                                                   seen[0].Diameter / 2 / paper.Ratio, new[] { (-seen[0].At / paper.Ratio, -seen[0].At / paper.Ratio) }));
+                }
             }
             return (lines, callouts);
         }
