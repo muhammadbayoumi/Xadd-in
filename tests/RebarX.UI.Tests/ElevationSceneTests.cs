@@ -2008,10 +2008,10 @@ namespace RebarX.UI.Tests
         /// given, under the ring distribution given.
         /// </summary>
         private static PileTypeSchedule TwelveHundred(SpiralZoneRow[] spiral, RingZoneRow[] rings,
-                                                      RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing)
+                                                      RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing, LongitudinalZoneRow[] runs = null)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
-                               new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
+                               runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                spiral, rings, toe: -20.5, ringDistribution: ringDistribution));
         }
 
