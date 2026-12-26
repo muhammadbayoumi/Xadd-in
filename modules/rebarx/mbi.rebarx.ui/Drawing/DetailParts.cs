@@ -172,7 +172,7 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// Consecutive rings of one mark, counting the gap from the preceding ring in this zone. A lone first ring has none
+        /// For a crowded elevation, consecutive rings of one mark across cages, counting the gap from the preceding ring in this zone. A lone first ring has none
         /// there and takes the gap to the next one: spread evenly, the rings stand closer than the spacing typed.
         /// </summary>
         internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(PileTypeSchedule type, RingZoneRow zone)
@@ -195,15 +195,37 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
+        /// Consecutive rings of one mark in one cage. The first cage reaching a ring owns it, including in a joint.
+        /// Only gaps between rings of this run count, so a lone ring has no spacing.
+        /// </summary>
+        internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> CageRuns(PileTypeSchedule type, RingZoneRow zone)
+        {
+            var rings = RingZone(type, zone).Rings.OrderBy(r => r.At).ToArray();
+            int start = 0;
+            while (start < rings.Length)
+            {
+                // Where all main bars stop short, rings below them have no matching cage.
+                var cage = type.Cages.FirstOrDefault(c => c.To + BarCutting.Tolerance >= rings[start].At);
+                int end = start + 1;
+                while (end < rings.Length && rings[end].Mark == rings[start].Mark &&
+                       (cage == null || rings[end].At <= cage.To + BarCutting.Tolerance)) end++;
+                var run = rings.Skip(start).Take(end - start).ToArray();
+                var gaps = BarLabels.RingGaps(run.Select(r => r.At).ToArray(), zone.Spacing);
+                yield return (run[0].Mark, run, run.Length == 1 ? null : gaps.First, gaps.Last);
+                start = end;
+            }
+        }
+
+        /// <summary>
         /// The rings the core stands between two depths, mm, each a line across at its bar's width at the scale, and the
-        /// callout of each run that has one there.
+        /// full count and first gap of each cage run with a ring in view.
         /// </summary>
         internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
             foreach (RingZoneRow zone in type.RingZones)
-            foreach (var placed in RingRuns(type, zone))
+            foreach (var placed in CageRuns(type, zone))
             {
                 List<CageRing> rings = placed.Rings.Where(r => r.At >= from && r.At <= to).ToList();
                 if (rings.Count == 0) continue;
@@ -211,7 +233,7 @@ namespace mbi.rebarx.ui.drawing
                     lines.Add(new Polyline(new EntityRef(PileEntities.Bar, ring.Mark), new[] { paper.M(-ring.Diameter / 2, -ring.At), paper.M(ring.Diameter / 2, -ring.At) },
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark),
-                                               BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + placed.First,
+                                               BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + (placed.First == null ? "" : " @" + placed.First),
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }
             return (lines, callouts);

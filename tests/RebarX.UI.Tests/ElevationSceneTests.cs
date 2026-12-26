@@ -1161,14 +1161,17 @@ namespace RebarX.UI.Tests
 
         // Only the cover may move for bundle names. The second (01) starts at 8900 and runs 12000.
         // In A and D it wants 8900 + 0.3 x 12000 = 12500, in C its middle at 14900.
-        // The nearest left turns are 10300 + 15 or 31 pitches of 150. In D the ring at 12075
-        // has a LAST line, so the next dot needs 12075 + 2 x (5.075 x 25525 / 524) = 12569.4
-        // or more. Take the next turn, 10300 + 16 x 150 = 12700. A's fourth lap line
-        // leaves the next dot at least 20350 + 4 x 255.929 down, just past 21360, so take 21510.
+        // A and D split at 10300 and 20900. At the first middle (5075), 4075 is too close to a turn.
+        // In A the ring at 6075 leaves the spiral its first clear midpoint at 5227.5 + 8 x 150.
+        // The turn at 16075 rules that ring out. A's middle spiral precedes the ring, leaving 18075.
+        // D's cuts at 6000 and 18000 favour ordering by nearest dot, putting 14075 before the spiral.
+        // D can now use 10300 + 15 pitches for the bar. A's fourth lap line leaves the next dot at
+        // least 20350 + 4 x 255.929 down, past 21360. The last ring clear of a turn is 24075 in A
+        // and 22075 in D. In D its TOP leaves the next spiral at least 22075 + 2 x 247.21 down.
         [Theory]
-        [InlineData("A", new double[] { 1740, 4440, 5227.5, 6075, 9540, 12550, 14950, 15587.5, 20350, 21510, 23197.5, 24950 })]
+        [InlineData("A", new double[] { 1740, 4440, 6075, 6427.5, 9540, 12550, 14950, 15587.5, 18075, 20350, 21510, 23197.5, 24075, 24950 })]
         [InlineData("C", new double[] { 4440, 5227.5, 6075, 9540, 14950, 15587.5, 20350, 21210, 21660, 23160, 23497.5, 24075, 24950 })]
-        [InlineData("D", new double[] { 1722, 4422, 5209.5, 9672, 10450, 12075, 12700, 15587.5, 20350, 21228, 22465.5, 24050 })]
+        [InlineData("D", new double[] { 1722, 4422, 5209.5, 6075, 9672, 10450, 12550, 14075, 15587.5, 20350, 21228, 22075, 22615.5, 24050 })]
         [InlineData("E", new double[] { 3677.69, 4075, 4615.19, 9050 })]
         public void Bundle_names_leave_the_other_callouts_in_place(string row, double[] expected)
         {
@@ -1179,6 +1182,8 @@ namespace RebarX.UI.Tests
             // LAST and the bottom cover follow one pitch apart, ending at 24487.5 + 2 x 255.929 = 24999.36.
             // Both dots stay on their original features.
             double[] text = (double[])expected.Clone();
+            // D's dot is only 75 from the cut. Its words fit above it, two pitches after 5209.5.
+            if (row == "D") text[3] = 5209.5 + 2 * 5.075 * 25525 / 524;
             if (row == "C")
             {
                 text[11] = 24487.5;
@@ -1242,7 +1247,7 @@ namespace RebarX.UI.Tests
                 .Select(c => (Kind(c.Lines[0].Text), -1000 * c.Dot.Point.Y, -1000 * c.Lines[0].Anchor.Y, 1000 * c.Dot.Point.X)).ToArray();
 
         private static string Kind(string words) => words.StartsWith("LAP", StringComparison.Ordinal) ? "lap" : words.Contains(" H25") ? "bar" : words.Contains(" H12 @") ? "spiral"
-            : words.Contains(" H20 @") ? "ring" : words.StartsWith("COVER", StringComparison.Ordinal) ? "cover" : "bottom";
+            : words.Contains(" H20") ? "ring" : words.StartsWith("COVER", StringComparison.Ordinal) ? "cover" : "bottom";
 
         // Each bar's and lap's dot is a line's pitch from every ring and touches no turn at the cage's right, where any place on it is so;
         // and each spiral's is on a front half of a spiral, on the axis.
@@ -1311,11 +1316,18 @@ namespace RebarX.UI.Tests
 
         [Theory]
         [InlineData(9000, 150, 2000, "bar 3827.7, spiral 4615.2, ring 4075")]
-        [InlineData(18000, 150, 2000, "bar 5040, spiral 5527.5, ring 8075, lap 10290, bar 13710, spiral 14497.5")]
-        // Three spiral lines at 126.15 mm pitch fit at 11148, one turn up. The bar's dot stays at 11110.5,
-        // but its text now follows the lap's three lines at 10289.5 + 3 x 126.15 = 10667.9.
-        [InlineData(11500, 150, 2000, "bar 5039.5, spiral 5377, ring 6075, lap 10289.5, bar 11110.5 > 10667.9, spiral 11148")]
-        [InlineData(18000, 50, 2000, "bar 4987.5, spiral 5550, ring 8075, lap 10287.5, bar 13762.5, spiral 14475")]
+        // Split at 11000. Around 5075 the 150 pitch passes 10 from 4075 and 60 from 6075.
+        // Around 15037.5 it passes 10 from 14075 and 40 from 16075. At pitch 50 the regular
+        // rings tie at 12.5 clearance. The bars and spirals already occupy the rows above each
+        // run's middle. The upper ring follows the bar, the lower follows the spiral and its TOP.
+        // After 6075 the first clear front midpoint is 5527.5 + 5 x 150 or 5550 + 15 x 50.
+        [InlineData(18000, 150, 2000, "bar 5040, ring 6075, spiral 6277.5, lap 10290, bar 13710, spiral 14497.5, ring 16075")]
+        // Reserve two lines above bottom cover at 11550. At 126.15 per line the ring starts at
+        // 11297.7 and the three spiral lines must start by 10919.3. The lower stretch starts
+        // at 11000, so its leader slopes to the first full front midpoint, 11148. The bar text
+        // follows the lap's three lines at 10289.5 + 3 x 126.15 = 10667.9.
+        [InlineData(11500, 150, 2000, "bar 5039.5, ring 6075, spiral 6277, lap 10289.5, bar 11110.5 > 10667.9, spiral 11148 > 10919.3, ring 11500 > 11297.7")]
+        [InlineData(18000, 50, 2000, "bar 4987.5, ring 6075, spiral 6300, lap 10287.5, bar 13762.5, spiral 14475, ring 16075")]
         [InlineData(9000, 150, 150, "bar 4164, spiral 4615.2, ring 4275")]
         [InlineData(9000, 150, 0, "bar 3977.7, spiral 4615.2")]
         public void On_paper_each_dot_stands_clear_of_the_rings_the_spiral_and_the_laps(double cage, double pitch, double rings, string depths)
@@ -1421,14 +1433,14 @@ namespace RebarX.UI.Tests
             // The coordinator's ruling on #1328 (-7958417386): b3 lists every ring zone on every sheet. Here the H16 rings stand
             // 2 m apart in the top 100 mm and 3 m apart below. The core gives each zone its own mark: the first zone's two rings
             // stand at 0.075 and 0.1 m, and the second zone's six from 3.1 m down. Each zone is called out with its own count and
-            // spacing. The pitch changes 3 m below -2.5, at -5.500.
+            // spacing. The next run starts at -2.5 - 3.1 = -5.600. The spiral pitch changes 3 m below -2.5, at -5.500.
             PileTypeSchedule type = TwoRingZones();
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
             double down = ratio / exaggeration / 1000;
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             Assert.Equal(new[]
             {
-                "(08) \u00B7 2 H16 @25", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000, / LAST 2825",
+                "(08) \u00B7 2 H16 @25", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000, / LAST 2825 / TOP \u22125.600",
                 "(06, 07) \u00B7 H12 @150 / TOP \u22125.500 / +1.5 TURNS AT TOE", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25", "COVER 75",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
@@ -1473,15 +1485,15 @@ namespace RebarX.UI.Tests
             //   depths, and is the second's.
             // - Rings 1.975 m apart to 6 m, 2 m apart to 7 m, then 2.5 m apart: the first zone places four, 75 mm to 6 m; the
             //   second none, since the ring at 6 m is the first's and its next would stand at 8 m; the third five, at 7, 9.5,
-            //   12, 14.5 and 17 m. The second has no callout.
-            Assert.Equal(new[] { "(08) \u00B7 1 H16 @2000", "(09) \u00B7 6 H16 @3000" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
+            //   12, 14.5 and 17 m. The second has no callout. The lower runs start 0.1 and 7 m below -2.5 respectively.
+            Assert.Equal(new[] { "(08) \u00B7 1 H16", "(09) \u00B7 6 H16 @3000 / TOP \u22122.600" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
 
             PileTypeSchedule three = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                                    new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 1975), new RingZoneRow(1, "P1", 6000, 7000, 16, 2000),
                                                            new RingZoneRow(2, "P1", 7000, 18000, 16, 2500) }, RingDistribution.FromTop);
             Assert.Empty(DetailParts.RingRuns(three, three.RingZones[1]));
             Assert.Empty(three.Zones.Single(zone => zone.Table == PileTables.Rings && zone.Row == 1).Marks);
-            Assert.Equal(new[] { "(08) \u00B7 4 H16 @1975", "(09) \u00B7 5 H16 @2500" }, RingCallouts(three));
+            Assert.Equal(new[] { "(08) \u00B7 4 H16 @1975", "(09) \u00B7 5 H16 @2500 / TOP \u22129.500" }, RingCallouts(three));
         }
 
         [Fact]
@@ -1554,12 +1566,32 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { lap + " / 10 OF 20 BARS / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
 
+        /// <summary>Cases 02, 04 and 07. Each dot lands on the right end of a ring in its own part of the zone.</summary>
+        [Theory]
+        [InlineData(18000, 6, "(07) \u00B7 6 H20 @2000", "(07) \u00B7 4 H20 @2000, / LAST 1925 / TOP \u221214.075")]
+        [InlineData(9000, 4, "(05) \u00B7 4 H20 @2000", "(06) \u00B7 2 H20 @925 / TOP \u221210.075")]
+        [InlineData(11500, 6, "(07) \u00B7 6 H20 @2000", "(07) \u00B7 1 H20 / TOP \u221213.500")]
+        public void Each_ring_run_names_its_own_gaps_and_start(int length, int upper, string first, string second)
+        {
+            var type = length == 9000 ? Drawing.RingRunsTests.Pile(length, 25, 20) : Drawing.RingRunsTests.Pile(length, 25);
+            var calls = Callouts(BundlePaper(type)).Where(c => type.Rings.Any(r => r.Mark == c.Dot.Entity.Key)).ToArray();
+            Assert.Equal(new[] { first, second }, calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
+            for (int i = 0; i < calls.Length; i++)
+            {
+                var dot = calls[i].Dot;
+                Assert.Contains(i == 0 ? type.Rings.Take(upper) : type.Rings.Skip(upper),
+                    r => r.Mark == dot.Entity.Key && Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6
+                        && Math.Abs(r.Diameter / 2 - dot.Point.X * 1000) < 1e-6);
+            }
+        }
+
         /// <summary>Each ring run has its own count and spacing.</summary>
         [Fact]
         public void On_paper_a_ring_zone_across_a_change_of_bar_size_names_and_counts_each_run()
         {
-            Assert.Equal(new[] { "(07) \u00B7 3 H16 @2500", "(08) \u00B7 3 H16 @2500, / LAST 1925" }, RingCallouts(SizeChange()));
-            Assert.Equal(new[] { "(09) \u00B7 5 H16 @2500", "(10) \u00B7 1 H16 @2500", "(11) \u00B7 3 H16 @2500, / LAST 425" }, RingCallouts(FourBars()));
+            // Below -2.5 the new marks start at 75 + 3, 5 and 6 pitches of 2500. Mark 10 stands alone.
+            Assert.Equal(new[] { "(07) \u00B7 3 H16 @2500", "(08) \u00B7 3 H16 @2500, / LAST 1925 / TOP \u221210.075" }, RingCallouts(SizeChange()));
+            Assert.Equal(new[] { "(09) \u00B7 5 H16 @2500", "(10) \u00B7 1 H16 / TOP \u221215.075", "(11) \u00B7 3 H16 @2500, / LAST 425 / TOP \u221217.575" }, RingCallouts(FourBars()));
         }
 
         /// <summary>Each mark points to its own ring even near the head.</summary>
@@ -2080,10 +2112,11 @@ namespace RebarX.UI.Tests
             return PaperCallouts(type).Where(text => text.StartsWith("LAP ", StringComparison.Ordinal)).ToArray();
         }
 
-        /// <summary>The texts of a type's H16 ring callouts on paper, in drawing order.</summary>
+        /// <summary>The texts of a type's ring callouts on paper, in drawing order.</summary>
         private static string[] RingCallouts(PileTypeSchedule type)
         {
-            return PaperCallouts(type).Where(text => text.Contains(" H16 @")).ToArray();
+            return Callouts(BundlePaper(type)).Where(c => type.Rings.Any(r => r.Mark == c.Dot.Entity.Key))
+                .Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).ToArray();
         }
 
         /// <summary>The paper's callouts in drawing order, each a dot, its leader and its lines (ElevationScene.Placed).</summary>
