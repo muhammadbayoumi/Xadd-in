@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.window.core;
@@ -35,6 +37,15 @@ namespace Platform.Tests.Hosting
         }
 
         private string FilePath => Path.Combine(_root, Module, ShellSettingsFile.FileName);
+
+        // The web window's own file, under no module.
+        private string SharedPath => Path.Combine(_root, ShellSettingsFile.FileName);
+
+        private void WriteShared(string text)
+        {
+            Directory.CreateDirectory(_root);
+            File.WriteAllText(SharedPath, text);
+        }
 
         private void WriteRaw(string text)
         {
@@ -302,35 +313,26 @@ namespace Platform.Tests.Hosting
             Assert.All(_log.Warnings, w => Assert.DoesNotContain(_root, w, StringComparison.OrdinalIgnoreCase));
         }
 
-        // The window's settings (W-S6 part 5b, #961): the windowSettings entry beside placements.
+        // The window's settings (W-S6 part 5b, #961): the windowSettings entry of the shared file, which is
+        // the web window's and no module's (#1969, 2.11).
 
         [Fact]
         public void A_settings_write_then_a_read_gives_the_same_settings()
         {
-            _store.WriteWindowSettings(Module, Apart);
+            _store.ChangeWindowSettings(_ => Apart);
 
-            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+            Assert.Equal(Apart, _store.ReadWindowSettings());
             Assert.Empty(_log.Warnings);
-        }
-
-        [Fact]
-        public void Each_module_keeps_its_own_settings()
-        {
-            _store.WriteWindowSettings(Module, Apart);
-            _store.WriteWindowSettings("stationx", WindowSettings.Install);
-
-            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
-            Assert.Equal(WindowSettings.Install, _store.ReadWindowSettings("stationx"));
         }
 
         [Fact]
         public void Without_a_file_or_an_entry_the_settings_read_null_without_a_warning()
         {
-            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Null(_store.ReadWindowSettings());
 
-            _store.WritePlacement(Module, Record(LayoutA));
+            _store.WriteWindowPlacement(Record(LayoutA));
 
-            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Null(_store.ReadWindowSettings());
             Assert.Empty(_log.Warnings);
         }
 
@@ -341,9 +343,9 @@ namespace Platform.Tests.Hosting
         [InlineData("")]
         public void Damaged_json_reads_null_settings_with_one_warning(string text)
         {
-            WriteRaw(text);
+            WriteShared(text);
 
-            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Null(_store.ReadWindowSettings());
             Assert.Single(_log.Warnings);
         }
 
@@ -354,9 +356,9 @@ namespace Platform.Tests.Hosting
         [InlineData("null")]
         public void An_entry_that_is_not_an_object_reads_null(string entry)
         {
-            WriteRaw("{ \"windowSettings\": " + entry + " }");
+            WriteShared("{ \"windowSettings\": " + entry + " }");
 
-            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Null(_store.ReadWindowSettings());
         }
 
         // A case names the value under test and gives the JSON the entry holds for it, or null where the entry lacks
@@ -401,9 +403,9 @@ namespace Platform.Tests.Hosting
             };
             entry.Remove(name);
             if (json != null) entry[name] = JToken.Parse(json);
-            WriteRaw(new JObject { ["windowSettings"] = entry }.ToString());
+            WriteShared(new JObject { ["windowSettings"] = entry }.ToString());
 
-            WindowSettings read = _store.ReadWindowSettings(Module);
+            WindowSettings read = _store.ReadWindowSettings();
 
             Assert.NotNull(read);
             Assert.Equal(name == "look" ? WindowSettings.Install.Look : Apart.Look, read.Look);
@@ -419,74 +421,125 @@ namespace Platform.Tests.Hosting
         [Fact]
         public void A_settings_write_keeps_the_placements_and_other_names()
         {
-            _store.WritePlacement(Module, Record(LayoutA, x: 6));
-            var file = JObject.Parse(File.ReadAllText(FilePath));
+            _store.WriteWindowPlacement(Record(LayoutA, x: 6));
+            var file = JObject.Parse(File.ReadAllText(SharedPath));
             file["keep"] = 1;
-            WriteRaw(file.ToString());
+            WriteShared(file.ToString());
 
-            _store.WriteWindowSettings(Module, Apart);
+            _store.ChangeWindowSettings(_ => Apart);
 
-            Assert.Equal(6, _store.ReadPlacement(Module, LayoutA).Normal.X);
-            Assert.Equal(1, (int)JObject.Parse(File.ReadAllText(FilePath))["keep"]);
+            Assert.Equal(6, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
+            Assert.Equal(1, (int)JObject.Parse(File.ReadAllText(SharedPath))["keep"]);
         }
 
         [Fact]
         public void A_placement_write_keeps_the_settings()
         {
-            _store.WriteWindowSettings(Module, Apart);
+            _store.ChangeWindowSettings(_ => Apart);
 
-            _store.WritePlacement(Module, Record(LayoutA));
+            _store.WriteWindowPlacement(Record(LayoutA));
 
-            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+            Assert.Equal(Apart, _store.ReadWindowSettings());
         }
 
         [Fact]
         public void A_damaged_file_is_replaced_by_a_settings_write()
         {
-            WriteRaw("{ not json");
+            WriteShared("{ not json");
 
-            _store.WriteWindowSettings(Module, Apart);
+            _store.ChangeWindowSettings(_ => Apart);
 
-            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
-            Assert.NotNull(JObject.Parse(File.ReadAllText(FilePath)));
+            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.NotNull(JObject.Parse(File.ReadAllText(SharedPath)));
         }
 
         [Fact]
         public void A_file_that_cannot_be_read_is_never_replaced_by_a_settings_write()
         {
-            _store.WritePlacement(Module, Record(LayoutA, x: 1));
+            _store.WriteWindowPlacement(Record(LayoutA, x: 1));
             _log.Warnings.Clear();
 
-            using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Delete))
+            using (new FileStream(SharedPath, FileMode.Open, FileAccess.Read, FileShare.Delete))
             {
-                _store.WriteWindowSettings(Module, Apart);
+                _store.ChangeWindowSettings(_ => Apart);
             }
 
             Assert.Single(_log.Warnings);
-            Assert.Equal(1, _store.ReadPlacement(Module, LayoutA).Normal.X);
-            Assert.Null(_store.ReadWindowSettings(Module));
+            Assert.Equal(1, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
+            Assert.Null(_store.ReadWindowSettings());
         }
 
         [Fact]
         public void A_settings_write_to_a_locked_file_warns_throws_nothing_and_leaves_no_temp()
         {
-            _store.WriteWindowSettings(Module, Apart);
+            _store.ChangeWindowSettings(_ => Apart);
             _log.Warnings.Clear();
 
-            using (new FileStream(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            using (new FileStream(SharedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                _store.WriteWindowSettings(Module, WindowSettings.Install);
+                _store.ChangeWindowSettings(_ => WindowSettings.Install);
             }
 
             Assert.NotEmpty(_log.Warnings);
-            Assert.Equal(new[] { ShellSettingsFile.FileName }, ListNames());
-            Assert.Equal(Apart, _store.ReadWindowSettings(Module));
+            Assert.Equal(new[] { ShellSettingsFile.FileName }, ListShared());
+            Assert.Equal(Apart, _store.ReadWindowSettings());
         }
 
         [Fact]
-        public void A_null_settings_is_refused()
+        public void A_null_change_is_refused()
         {
-            Assert.Throws<ArgumentNullException>(() => _store.WriteWindowSettings(Module, null));
+            Assert.Throws<ArgumentNullException>(() => _store.ChangeWindowSettings(null));
+        }
+
+        [Fact]
+        public void The_settings_are_written_by_their_names()
+        {
+            _store.ChangeWindowSettings(_ => Apart);
+
+            var entry = (JObject)JObject.Parse(File.ReadAllText(SharedPath))["windowSettings"];
+            Assert.Equal(WindowLook.Mint.ToString(), (string)entry["look"]);
+            Assert.Equal(WindowThemeChoice.Dark.ToString(), (string)entry["theme"]);
+            Assert.Equal(BannerTime.CloseByItself.ToString(), (string)entry["banners"]);
+            Assert.False((bool)entry["sidebarAtStart"]);
+            Assert.True((bool)entry["sidePaneAtStart"]);
+            Assert.Equal(SidebarCollapse.Icons.ToString(), (string)entry["collapse"]);
+        }
+
+        // The shared place: one for the web window, whatever product is open in it.
+
+        [Fact]
+        public void The_shared_place_is_the_old_modules_until_the_window_has_one_of_its_own()
+        {
+            _store.WritePlacement("web", Record(LayoutA, x: 1));
+
+            Assert.Equal(1, _store.ReadWindowPlacement(LayoutA, "web").Normal.X);
+            Assert.False(File.Exists(SharedPath));
+
+            _store.WriteWindowPlacement(Record(LayoutA, x: 2));
+
+            Assert.Equal(2, _store.ReadWindowPlacement(LayoutA, "web").Normal.X);
+            Assert.Equal(1, _store.ReadPlacement("web", LayoutA).Normal.X);
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void A_layout_the_shared_file_lacks_comes_from_the_old_module()
+        {
+            _store.WriteWindowPlacement(Record(LayoutB, x: 2));
+            _store.WritePlacement("web", Record(LayoutA, x: 1));
+
+            Assert.Equal(1, _store.ReadWindowPlacement(LayoutA, "web").Normal.X);
+            Assert.Null(_store.ReadWindowPlacement(null, "web"));
+        }
+
+        [Fact]
+        public void A_damaged_shared_file_gives_the_old_modules_place_with_one_warning()
+        {
+            _store.WritePlacement("web", Record(LayoutA, x: 1));
+            WriteShared("{");
+
+            Assert.Equal(1, _store.ReadWindowPlacement(LayoutA, "web").Normal.X);
+            Assert.Contains("what it kept is not used", Assert.Single(_log.Warnings));
         }
 
         [Theory]
@@ -497,25 +550,248 @@ namespace Platform.Tests.Hosting
         [InlineData("a\\b")]
         [InlineData("a/b")]
         [InlineData("a:b")]
-        public void A_module_id_that_is_not_one_folder_name_is_refused_by_the_settings_too(string moduleId)
+        public void A_wrong_old_module_is_refused_even_when_the_shared_file_answers(string moduleId)
         {
-            Assert.Throws<ArgumentException>(() => _store.ReadWindowSettings(moduleId));
-            Assert.Throws<ArgumentException>(() => _store.WriteWindowSettings(moduleId, Apart));
+            _store.WriteWindowPlacement(Record(LayoutA));
+
+            Assert.Throws<ArgumentException>(() => _store.ReadWindowPlacement(LayoutA, moduleId));
         }
 
         [Fact]
-        public void The_settings_are_written_by_their_names()
+        public void A_shared_place_that_cannot_be_restored_is_not_written()
         {
-            _store.WriteWindowSettings(Module, Apart);
+            Assert.Throws<ArgumentNullException>(() => _store.WriteWindowPlacement(null));
+            _store.WriteWindowPlacement(Record(LayoutA, w: 0));
 
-            var entry = (JObject)JObject.Parse(File.ReadAllText(FilePath))["windowSettings"];
-            Assert.Equal(WindowLook.Mint.ToString(), (string)entry["look"]);
-            Assert.Equal(WindowThemeChoice.Dark.ToString(), (string)entry["theme"]);
-            Assert.Equal(BannerTime.CloseByItself.ToString(), (string)entry["banners"]);
-            Assert.False((bool)entry["sidebarAtStart"]);
-            Assert.True((bool)entry["sidePaneAtStart"]);
-            Assert.Equal(SidebarCollapse.Icons.ToString(), (string)entry["collapse"]);
+            Assert.Single(_log.Warnings);
+            Assert.False(File.Exists(SharedPath));
         }
+
+        // A change: what the file holds now, with one thing changed.
+
+        [Fact]
+        public void A_window_that_opened_earlier_changes_its_one_value_and_puts_no_old_one_back()
+        {
+            var other = new ShellSettingsFile(_root, _log);
+            _store.ReadWindowSettings();
+
+            other.ChangeWindowSettings(s => s.WithLook(WindowLook.Mint));
+            _store.ChangeWindowSettings(s => s.WithTheme(WindowThemeChoice.Dark));
+
+            WindowSettings read = _store.ReadWindowSettings();
+            Assert.Equal(WindowLook.Mint, read.Look);
+            Assert.Equal(WindowThemeChoice.Dark, read.Theme);
+        }
+
+        [Fact]
+        public void A_change_to_what_the_file_holds_writes_nothing()
+        {
+            WriteShared("{\"windowSettings\":{\"look\":\"Mint\"},   \"parts\":{\"paneOnLeft\":true}}");
+            string before = File.ReadAllText(SharedPath);
+
+            _store.ChangeWindowSettings(s => s.WithLook(WindowLook.Mint));
+            _store.ChangeParts(p => new KeptParts(null, null, true));
+
+            Assert.Equal(before, File.ReadAllText(SharedPath));
+        }
+
+        [Fact]
+        public void Where_the_file_has_no_entry_every_answer_is_written()
+        {
+            _store.ChangeWindowSettings(s => s);
+            _store.ChangeParts(p => p);
+
+            Assert.Equal(WindowSettings.Install, _store.ReadWindowSettings());
+            Assert.Equal(KeptParts.Install, _store.ReadParts());
+        }
+
+        [Fact]
+        public void A_change_that_gives_null_or_throws_writes_nothing_and_leaves_the_file_free()
+        {
+            Assert.Throws<InvalidOperationException>(() => _store.ChangeWindowSettings(_ => null));
+            Assert.Throws<InvalidOperationException>(() => _store.ChangeParts(_ => null));
+            Assert.Throws<FormatException>(() => _store.ChangeWindowSettings(_ => throw new FormatException()));
+            Assert.Throws<ArgumentNullException>(() => _store.ChangeParts(null));
+            Assert.Empty(ListShared());
+
+            // A turn still held would leave this one unwritten, with a warning.
+            _store.ChangeWindowSettings(_ => Apart);
+
+            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void The_place_the_settings_and_the_parts_stand_side_by_side()
+        {
+            WriteShared("{ \"keep\": 1 }");
+
+            _store.WriteWindowPlacement(Record(LayoutA, x: 6));
+            _store.ChangeWindowSettings(_ => Apart);
+            _store.ChangeParts(_ => new KeptParts(300, 500, true));
+            _store.WriteWindowPlacement(Record(LayoutB, x: 7));
+
+            Assert.Equal(6, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
+            Assert.Equal(7, _store.ReadWindowPlacement(LayoutB, Module).Normal.X);
+            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Equal(new KeptParts(300, 500, true), _store.ReadParts());
+            Assert.Equal(1, (int)JObject.Parse(File.ReadAllText(SharedPath))["keep"]);
+        }
+
+        // Two programs at once: a write holds its turn from its read to its swap.
+
+        [Fact]
+        public void A_change_inside_another_change_is_not_written_and_is_logged_once()
+        {
+            var other = new ShellSettingsFile(_root, _log);
+
+            _store.ChangeWindowSettings(s =>
+            {
+                other.ChangeWindowSettings(o => o.WithTheme(WindowThemeChoice.Dark));
+                return s.WithLook(WindowLook.Mint);
+            });
+
+            Assert.Single(_log.Warnings);
+            WindowSettings read = _store.ReadWindowSettings();
+            Assert.Equal(WindowLook.Mint, read.Look);
+            Assert.Equal(WindowSettings.Install.Theme, read.Theme);
+        }
+
+        [Fact]
+        public void A_write_waits_for_a_turn_that_is_given_back_soon()
+        {
+            Directory.CreateDirectory(_root);
+            FileStream held = HoldTurn();
+            var free = new Thread(() => { Thread.Sleep(50); held.Dispose(); });
+            free.Start();
+
+            _store.ChangeWindowSettings(_ => Apart);
+
+            free.Join();
+            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void A_turn_left_by_a_power_cut_stops_nobody()
+        {
+            Directory.CreateDirectory(_root);
+            File.WriteAllText(TurnPath, "");
+
+            _store.ChangeWindowSettings(_ => Apart);
+
+            Assert.Equal(Apart, _store.ReadWindowSettings());
+            Assert.Empty(_log.Warnings);
+            Assert.Equal(new[] { ShellSettingsFile.FileName }, ListShared());
+        }
+
+        [Fact]
+        public void A_write_with_no_turn_warns_once_and_changes_nothing()
+        {
+            Directory.CreateDirectory(_root);
+            bool called = false;
+
+            using (HoldTurn())
+            {
+                _store.ChangeWindowSettings(s => { called = true; return Apart; });
+                Assert.Single(_log.Warnings);
+            }
+
+            Assert.False(called);
+            Assert.Empty(ListShared());
+        }
+
+        [Fact]
+        public void A_read_with_no_turn_reads_all_the_same()
+        {
+            _store.WriteWindowPlacement(Record(LayoutA, x: 5));
+
+            using (HoldTurn())
+            {
+                Assert.Equal(5, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
+            }
+
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void A_read_shares_the_file_with_a_program_that_is_swapping_it()
+        {
+            _store.WriteWindowPlacement(Record(LayoutA, x: 5));
+
+            // A swap opens the file to remove it, which a reader that does not share that would stop, or be stopped by.
+            using (new FileStream(SharedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose))
+            {
+                Assert.Equal(5, _store.ReadWindowPlacement(LayoutA, Module).Normal.X);
+            }
+
+            Assert.Empty(_log.Warnings);
+        }
+
+        [Fact]
+        public void A_read_where_the_folder_is_not_there_makes_none()
+        {
+            Assert.Null(_store.ReadWindowPlacement(LayoutA, Module));
+            Assert.Null(_store.ReadWindowSettings());
+            Assert.Null(_store.ReadParts());
+
+            Assert.False(Directory.Exists(_root));
+            Assert.Empty(_log.Warnings);
+        }
+
+        // The dragged widths and the pane's side.
+
+        [Fact]
+        public void The_parts_are_written_by_their_names_and_come_back()
+        {
+            _store.ChangeParts(_ => new KeptParts(300, 500, true));
+
+            Assert.Equal(new KeptParts(300, 500, true), _store.ReadParts());
+            var entry = (JObject)JObject.Parse(File.ReadAllText(SharedPath))["parts"];
+            Assert.Equal(300, (int)entry["sidebarWidth"]);
+            Assert.Equal(500, (int)entry["sidePaneWidth"]);
+            Assert.True((bool)entry["paneOnLeft"]);
+        }
+
+        [Fact]
+        public void An_edge_never_dragged_is_not_written()
+        {
+            _store.ChangeParts(_ => KeptParts.Install);
+
+            var entry = (JObject)JObject.Parse(File.ReadAllText(SharedPath))["parts"];
+            Assert.Equal("paneOnLeft", Assert.Single(entry.Properties()).Name);
+        }
+
+        [Theory]
+        [InlineData("\"300\"")]
+        [InlineData("300.5")]
+        [InlineData("0")]
+        [InlineData("-1")]
+        [InlineData("9999999999")]
+        [InlineData("null")]
+        public void A_width_that_is_not_one_reads_as_never_dragged_and_the_others_are_kept(string width)
+        {
+            WriteShared("{ \"parts\": { \"sidebarWidth\": " + width + ", \"sidePaneWidth\": 500, \"paneOnLeft\": true } }");
+
+            Assert.Equal(new KeptParts(null, 500, true), _store.ReadParts());
+        }
+
+        [Fact]
+        public void A_side_that_is_not_one_reads_as_the_right()
+        {
+            WriteShared("{ \"parts\": { \"sidebarWidth\": 300, \"paneOnLeft\": \"true\" } }");
+
+            Assert.Equal(new KeptParts(300, null, false), _store.ReadParts());
+        }
+
+        private string TurnPath => SharedPath + ".lock";
+
+        // Another program's turn at the shared file.
+        private FileStream HoldTurn() =>
+            new FileStream(TurnPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+
+        private string[] ListShared() =>
+            Directory.Exists(_root) ? Directory.GetFiles(_root).Select(Path.GetFileName).ToArray() : new string[0];
 
         private string[] ListNames()
         {
