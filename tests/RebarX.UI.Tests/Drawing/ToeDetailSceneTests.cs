@@ -56,8 +56,8 @@ namespace RebarX.UI.Tests.Drawing
             Dimension side = All(view).OfType<Dimension>().Single(d => d.Text == "75");
             Assert.Equal(-0.6, side.From.X, 9);
             Assert.Equal(-0.525, side.To.X, 9);
-            // The pitch on the turns next to the last: they start 75 mm down, and 75 + 58 x 150 = 8,775.
-            Assert.Equal(new[] { -8.625, -8.775 }, Ends(view, "150"));
+            // The pitch on the turn next to the last at it, over the flat turns' 3 x 24 mm (#1892): 9,000 - 72 - 2 x 150 = 8,628.
+            Assert.Equal(new[] { -8.628, -8.778 }, Ends(view, "150").Select(y => Math.Round(y, 6)));
             Assert.Equal(new[] { -9, -9.1 }, Ends(view, "100"));
             // Each level's mark points at its own depth.
             Assert.Equal(new[] { -9.1, -9 }, view.Scene.Layers.Single(l => l.Id == "toe.texts").Primitives.OfType<Polygon>().Select(m => Math.Round(m.Outer[0].Y, 6)).OrderBy(y => y));

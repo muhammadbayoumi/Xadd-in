@@ -24,19 +24,17 @@ namespace mbi.rebarx.ui.drawing
 
         // A spiral outside the cage must reach its entered end even when it finishes part way
         // through a half turn. Return that last arc in model mm for the elevation and toe detail.
-        internal static Point2[] LastPart(double radius, double from, double to, double pitch, double cage)
+        internal static Point2[] LastPart(double radius, double start, double to, double pitch, double cage, bool front)
         {
             if (to <= cage + BarCutting.Tolerance) return Array.Empty<Point2>();
             double half = pitch / 2;
-            int full = (int)Math.Floor((to - from + BarCutting.Tolerance) / half);
-            double start = from + full * half;
             if (to <= start + BarCutting.Tolerance) return Array.Empty<Point2>();
             int steps = Math.Max(2, (int)Math.Ceiling(StepsPerHalf * (to - start) / half));
             var points = new Point2[steps + 1];
             for (int i = 0; i <= steps; i++)
             {
                 double at = start + (to - start) * i / steps;
-                points[i] = new Point2(-radius * Math.Cos(Math.PI * (full % 2 + (at - start) / half)), -at);
+                points[i] = new Point2(-radius * Math.Cos(Math.PI * ((front ? 0 : 1) + (at - start) / half)), -at);
             }
             return points;
         }

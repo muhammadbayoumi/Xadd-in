@@ -557,8 +557,8 @@ namespace RebarX.UI.Tests
         [InlineData(200, 1, "the References table")]
         [InlineData(1, 200, "Project notes in Settings")]
         [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
-        // 32 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
-        [InlineData(32, 37, "the References table or Project notes in Settings")]
+        // 31 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
+        [InlineData(31, 37, "the References table or Project notes in Settings")]
         [InlineData(100, 100, "the References table and Project notes in Settings")]
         public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
         {
@@ -899,7 +899,7 @@ namespace RebarX.UI.Tests
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
                 Assert.Equal("RebarX drew sheet 2 of pile type P4 without its spiral and ring details. The spiral and ring details do "
-                             + "not fit the middle column (622.34 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
+                             + "not fit the middle column (618.04 of 574 mm); sheet 2 is drawn without them.", Assert.Single(context.Warnings));
             }
         }
 
@@ -997,6 +997,35 @@ namespace RebarX.UI.Tests
                 }).ToArray()),
             });
             return reader;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_WithASmallerHeadDetail_PrintsTheSheetAndNamesTheScalesAndCell(bool cad)
+        {
+            Reader reader = Reader.Example();
+            reader.Add(new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 3000, 75, 9000, 1)),
+                Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 24, 25), Sheet.Row("P1", 2, 4500, 18, 25)),
+                Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 100)),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("Q1", "P1", 1000, 2000, -2.5, -11.5)),
+            });
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, reader))
+            {
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 2." + (cad ? "dwg" : "pdf"))));
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            Assert.Contains(Squeezed("Pile type P1"), text);
+            Assert.Contains(Squeezed("Warning"), text);
+            Assert.Contains(Squeezed("head detail at 1:50"), text);
+            Assert.Contains(Squeezed("no room at the elevation's 1:34.1"), text);
+            Assert.Contains(Squeezed("Pile types · P1 · Diameter"), text);
         }
 
         [Theory]

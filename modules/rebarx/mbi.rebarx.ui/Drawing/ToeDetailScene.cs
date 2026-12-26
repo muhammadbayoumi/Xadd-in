@@ -49,6 +49,9 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>Whether CAGE BOTTOM has its level on a second line, as the elevation writes it where its room is short.</summary>
             internal bool TwoLines;
 
+            /// <summary>Whether the spiral's callout says its extra turns, on a line more.</summary>
+            internal bool Turns;
+
             /// <summary>How far right of the pile's face words may reach, mm of paper: longer ones take two lines, as the shaft's range then does.</summary>
             internal double Room = double.PositiveInfinity;
         }
@@ -58,8 +61,13 @@ namespace mbi.rebarx.ui.drawing
         /// last where none does.
         /// </summary>
         internal static Plan PlanOf(PileTypeSchedule type, double widthMm, double heightMm)
-            => Ratios.SelectMany(r => Plans(type, r, heightMm, widthMm)).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6)
-               ?? At(type, Ratios[Ratios.Length - 1], heightMm, true, double.PositiveInfinity, true);
+        {
+            Plan bare = Ratios.SelectMany(r => Plans(type, r, heightMm, widthMm)).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6)
+                        ?? At(type, Ratios[Ratios.Length - 1], heightMm, true, double.PositiveInfinity, true);
+            // The spiral's extra turns are named where the slot holds their line as the detail is planned without it (#1892).
+            Plan named = At(type, bare.Ratio, heightMm, bare.TwoLines, double.IsInfinity(bare.Room) ? double.PositiveInfinity : widthMm, false, true);
+            return named != null && Width(type, named) <= widthMm + 1e-6 ? named : bare;
+        }
 
         // The ways to draw it at one scale, best first: every words on one line, the cage's level on two, and all that is too long for the width.
         private static IEnumerable<Plan> Plans(PileTypeSchedule type, double ratio, double heightMm, double widthMm)
@@ -112,9 +120,9 @@ namespace mbi.rebarx.ui.drawing
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
-        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false, bool turns = false)
         {
-            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
+            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Turns = turns, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
             plan.Cage = type.Row.CageLength / 2;
             plan.Left = LeftOf(type, plan, !double.IsInfinity(widthMm));
             plan.Room = widthMm - plan.Left - type.Row.Diameter / ratio;
@@ -319,7 +327,7 @@ namespace mbi.rebarx.ui.drawing
                 => bars.Count == 0 ? Enumerable.Empty<DetailCallout>()
                                    : DetailParts.BarCallouts(type, paper, bars, -bars.Min(b => b.Bar.To) / plan.Ratio, -bars.Max(b => Math.Max(b.Bar.From, from)) / plan.Ratio);
             double steelEnd = length + PileBottom.SteelBelowCage(type);
-            return Named(above).Concat(Named(ending)).Concat(DetailParts.Spiral(type, paper, from, steelEnd).Callouts).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
+            return Named(above).Concat(Named(ending)).Concat(DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns).Callouts).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
                                .Select(c => CalloutReach(c.Words) <= plan.Room ? c : new DetailCallout(c.Entity, InTwo(c.Words, " \u00B7 "), c.X, c.Places)).ToList();
         }
 
@@ -337,18 +345,20 @@ namespace mbi.rebarx.ui.drawing
             return LineMm + WordsMm + DetailParts.Width(words) + PileBottom.CapitalsMm <= plan.Room ? words : InTwo(words, " ");
         }
 
-        // The spiral's pitch, on two turns next to each other left of the axis, the second and third from the bottom where the cage has
+        // The spiral's pitch, on two turns next to each other left of the axis, the second from the last at the pitch where the cage has
         // them (s2:441-443), or null.
         private static (double High, double Low, string Words)? Pitch(PileTypeSchedule type, Plan plan)
         {
             ScheduleBar bar = type.Bars.Where(b => b.Role == BarRole.Spiral && b.B.HasValue).OrderBy(b => b.To).LastOrDefault();
             if (bar == null || !(bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
-            double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage);
-            int last = (int)Math.Floor((bar.To - bar.From + BarCutting.Tolerance) / pitch), first = (int)Math.Ceiling((from - bar.From - BarCutting.Tolerance) / pitch);
-            int low = Math.Max(first + 1, last - 1);
-            if (low > last) return null;
-            double at = bar.From + low * pitch;
-            return (-(at - pitch) / plan.Ratio, -at / plan.Ratio, DetailParts.Length(pitch));
+            double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
+            IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, bar);
+            // Whole turns at the pitch, over the flat ones at the cage's end.
+            double[] turns = halves.Zip(halves.Skip(1), (f, b) => (Front: f, Back: b)).Where(t => t.Front.Front && t.Front.AtPitch && t.Back.AtPitch && t.Front.From >= from)
+                                   .Select(t => t.Front.From).ToArray();
+            if (turns.Length == 0) return null;
+            double at = turns[Math.Max(0, turns.Length - 2)];
+            return (-at / plan.Ratio, -(at + pitch) / plan.Ratio, DetailParts.Length(pitch));
         }
 
         // The words of the shaft under the cage where it is drawn whole: its length, or its shortest to its longest, on two lines in a

@@ -97,7 +97,9 @@ namespace mbi.rebarx.ui.results
         /// <param name="read">What the core made of the tables.</param>
         /// <param name="leftOut">The types not drawn.</param>
         /// <param name="noSheets">Why each drawn type that has no sheet has none, by its mark (<see cref="PileMarks.Comparer"/>); null for none.</param>
-        internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null)
+        /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
+        internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
+                                           IReadOnlyDictionary<string, string> scaleWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
             if (leftOut == null) throw new ArgumentNullException(nameof(leftOut));
@@ -131,9 +133,19 @@ namespace mbi.rebarx.ui.results
                 listed.Add(type.Mark);
             }
             foreach (PileTypeSchedule type in read.Schedule.Types)
-                if (!listed.Contains(type.Mark) && ofType[type.Mark].Count > 0)
+            {
+                if (listed.Contains(type.Mark)) continue;
+                if (scaleWarnings != null && scaleWarnings.TryGetValue(type.Mark, out string warning))
+                {
+                    InputCell cell = read.Input.Find(new SourceRef(PileTables.Types, type.Row.Row, PileTables.Diameter));
+                    EntityRef[] subjects = cell == null ? Array.Empty<EntityRef>() : new[] { TableEntities.Cell(cell.TableId, cell.Key, cell.Header) };
+                    ofType[type.Mark].Add(new Finding("Sheet 2 scale", Severity.Warning, warning,
+                                                      cell == null ? "See Diameter in Pile types." : null, null, subjects, null, null));
+                }
+                if (ofType[type.Mark].Count > 0)
                     types.Add(new TypeWarnings(type.Mark, true, RebarXSheet3.Needed(type) ? "Sheets 2 and " + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture) : "Sheet 2",
                                                Ordered(ofType[type.Mark])));
+            }
             if (ofProject.Count > 0) types.Add(new TypeWarnings(null, true, null, Ordered(ofProject)));
             return new ProjectWarnings(types.AsReadOnly());
         }

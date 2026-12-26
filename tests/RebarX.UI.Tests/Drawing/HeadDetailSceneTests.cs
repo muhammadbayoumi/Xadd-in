@@ -97,21 +97,21 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(500.0)]
-        [InlineData(550.0)]
+        [InlineData(200.0)]
+        [InlineData(220.0)]
         public void Pile_cap_is_written_on_one_line_where_the_cap_is_too_thin_for_two(double cap)
         {
             Viewport detail = Detail(Other(800, 9000, cap, 75, 40));
             Assert.InRange(cap / detail.Transform.Ratio, 10, 11.4);      // mm of paper: two lines of the words take 11.4
-            Assert.Contains(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP");
+            AssertWordsOverTheCap(detail, cap, 75);
         }
 
         [Theory]
         [InlineData(600.0, 600.0, 20.0)]
         [InlineData(1200.0, 1500.0, 20.0)]
         [InlineData(1200.0, null, 20.0)]
-        [InlineData(1200.0, 3000.0, 50.0)]      // the cap alone is 150 mm of the slot's 114.25 at 1:20
-        [InlineData(2000.0, 1500.0, 50.0)]      // the pile and the least of its cap are 130 mm, the levels beside them past the slot
+        [InlineData(1200.0, 3000.0, 20.0)]      // the cap alone is 150 mm tall: the slot takes free room (#1893)
+        [InlineData(2000.0, 1500.0, 20.0)]      // the pile, the least of its cap and the levels take a wider slot
         public void The_detail_and_its_words_stand_inside_the_slot_and_apart(double diameter, double? cap, double ratio)
         {
             Viewport detail = Detail(Pile(diameter, cap));
@@ -121,11 +121,11 @@ namespace RebarX.UI.Tests.Drawing
 
         [Theory]
         // Each of these printed a sheet 2 before it had this detail, and has to print one with it (#1794's review).
-        [InlineData(1000.0, 12000.0, 1900.0, 300.0, 25.0, 0.0, 0.0, 50.0)]      // the callouts under a deep soffit pass the slot at 1:20
-        [InlineData(1200.0, 12000.0, 1500.0, 300.0, 40.0, 0.0, 0.0, 50.0)]      // 1600 mm of projection over the same soffit
-        [InlineData(2000.0, 18000.0, 4550.0, 100.0, 25.0, 0.0, 0.0, 100.0)]     // the same at 1:50
-        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 50.0)]  // four callouts, beside a first run of 300 mm
-        [InlineData(1500.0, 12000.0, null, 0.0, 50.0, 0.0, 0.0, 50.0)]          // on the elevation, the name over 2000 mm of projection
+        [InlineData(1000.0, 12000.0, 1900.0, 300.0, 25.0, 0.0, 0.0, 20.0)]      // the callouts under a deep soffit pass the slot's first size
+        [InlineData(1200.0, 12000.0, 1500.0, 300.0, 40.0, 0.0, 0.0, 20.0)]      // 1600 mm of projection over the same soffit
+        [InlineData(2000.0, 18000.0, 4550.0, 100.0, 25.0, 0.0, 0.0, 20.0)]      // the thickest cap, 227 mm tall
+        [InlineData(1200.0, 12000.0, 1500.0, 100.0, 25.0, 200.0, 300.0, 25.0)]  // four callouts, beside a first run of 300 mm
+        [InlineData(1500.0, 12000.0, null, 0.0, 50.0, 0.0, 0.0, 20.0)]          // on the elevation, the name over 2000 mm of projection
         public void A_sheet_that_printed_without_the_detail_prints_with_it(double diameter, double cage, double? cap, double embedment, double bar,
                                                                            double spiral, double first, double ratio)
         {
@@ -161,11 +161,15 @@ namespace RebarX.UI.Tests.Drawing
             AssertNamedInside(elevation);
             Viewport detail = sheet.Find(RebarXSheet2.HeadDetailSlot);
             AssertStandsInside(detail);
-            // At 1:50 a 300 mm cap is 6 mm tall, too thin for its two words one under the other: they stand over it.
-            if (cap.HasValue && detail.Transform.Ratio > 20)
+        }
+
+        // PILE CAP stands over a cap too thin for its two words one under the other.
+        private static void AssertWordsOverTheCap(Viewport detail, double cap, double embedment)
+        {
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             {
                 Label words = Assert.Single(Drawn<Label>(detail, "head.texts"), l => l.Text == "PILE CAP");
-                Near((cap.Value - embedment + 3.5 * detail.Transform.Ratio) / 1000, words.Anchor.Y);
+                Near((cap - embedment + 3.5 * detail.Transform.Ratio) / 1000, words.Anchor.Y);
                 // Between the outermost bar and the cap's break line, which runs 3 mm over the cap.
                 Bounds box = RebarXSheet2Tests.OnPaper(detail, words, font);
                 double At(double x) => detail.Transform.ToPaper(new Point2(x, 0)).X;
@@ -262,8 +266,8 @@ namespace RebarX.UI.Tests.Drawing
         private static void AssertStandsInside(Viewport detail)
         {
             Near(1, detail.Scene.VerticalExaggeration);
-            Near(177.88, detail.Paper.Width);
-            Near(114.25, detail.Paper.Height);
+            // Its first size, or more of the sheet's free room (#1893).
+            Assert.True(detail.Paper.Width >= 177.88 - 1e-6 && detail.Paper.Height >= 114.25 - 1e-6, detail.Paper.ToString());
 
             Bounds slot = detail.Paper.Inflate(1e-6, 1e-6);
             foreach (Primitive primitive in detail.Scene.Layers.SelectMany(l => l.Primitives).Where(p => !(p is Label)))
@@ -279,6 +283,114 @@ namespace RebarX.UI.Tests.Drawing
                                  && Math.Min(words[i].Box.MaxY, words[j].Box.MaxY) - Math.Max(words[i].Box.MinY, words[j].Box.MinY) > 0.35,
                                  words[i].Text + " meets " + words[j].Text);
             Assert.Contains("DETAIL: PILE HEAD   1:" + detail.Transform.Ratio.ToString("0"), Texts(detail));
+        }
+
+        // Every head detail that prints is no smaller than its elevation (#1893, the owner: «scale pile head details لا ينبغى ان يكون اقل من scale elevation»).
+        public static IEnumerable<object[]> Sizes()
+            => from diameter in new[] { 600.0, 1000, 1500, 2000 } from cap in new double?[] { null, 600, 1500, 2500, 4000 } select new object[] { diameter, cap };
+
+        [Theory]
+        [MemberData(nameof(Sizes))]
+        public void The_detail_is_no_smaller_than_the_elevation(double diameter, double? cap)
+        {
+            PileTypeSchedule type = Pile(diameter, cap);
+            Viewport detail = Detail(type);
+            Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-6, "1:" + detail.Transform.Ratio + " beside 1:" + RebarXSheet2.ElevationRatioOf(type));
+            AssertStandsInside(detail);
+        }
+
+        [Fact]
+        public void A_detail_smaller_than_the_elevation_says_why()
+        {
+            PileTypeSchedule ordinary = Pile(), wide = Wide();
+            Assert.Null(RebarXSheet2.ScaleWarning(ordinary, Sheet(ordinary)));
+            // A 3 m pile with two runs of main bars leaves the detail no room across at its elevation's scale.
+            Assert.Contains("head detail at 1:50", RebarXSheet2.ScaleWarning(wide, Sheet(wide)));
+            Assert.True(Detail(wide).Transform.Ratio > RebarXSheet2.ElevationRatioOf(wide));
+        }
+
+        [Theory]
+        [InlineData(2617)]
+        [InlineData(2618)]
+        [InlineData(2650)]
+        public void Wrapping_the_toe_words_gives_the_head_room_without_reducing_the_toe_scale(int diameter)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25), new LongitudinalZoneRow(1, "P1", 9000, 18000, 18, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, 2500);
+            PlatformSheet sheet = Sheet(type);
+            Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            AssertStandsInside(head);
+            Assert.True(head.Transform.Ratio <= 25 + 1e-6, "Head at 1:" + head.Transform.Ratio);
+            Assert.Equal(20, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Null(RebarXSheet2.ScaleWarning(type, sheet));
+        }
+
+        [Theory]
+        [InlineData(19400, true)]
+        [InlineData(19408, true)]
+        [InlineData(19409, false)]
+        public void A_small_difference_in_scale_stays_visible_in_the_warning(int cage, bool smaller)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 24, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) }, 2500);
+            PlatformSheet sheet = Sheet(type);
+            Assert.Equal(50, sheet.Find(RebarXSheet2.HeadDetailSlot).Transform.Ratio, 6);
+            string warning = RebarXSheet2.ScaleWarning(type, sheet);
+            if (!smaller) Assert.Null(warning);
+            else
+            {
+                Assert.Contains("head detail at 1:50", warning);
+                Assert.Contains("elevation's 1:49.", warning);
+            }
+        }
+
+        // #1893: two lines of toe callouts on a wide pile can require one scale step more.
+        [Fact]
+        public void The_scale_warning_also_names_a_smaller_toe()
+        {
+            var runs = Enumerable.Range(0, 5).Select(i =>
+                new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i % 2 == 0 ? 25 : 20)).ToArray();
+            PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
+            PlatformSheet sheet = Sheet(type);
+            Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
+            Assert.Contains("head detail at 1:50 and the toe detail at 1:30", RebarXSheet2.ScaleWarning(type, sheet));
+        }
+
+        private static PileTypeSchedule Wide()
+            => RebarXSheet2Tests.Type(3000, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25), new LongitudinalZoneRow(1, "P1", 9000, 18000, 18, 25) },
+                                      new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, null);
+
+        [Fact]
+        public void A_cap_the_sheet_has_no_room_for_is_drawn_with_a_break_line_and_its_true_sizes()
+        {
+            // Three sections leave the column 46 mm of free room, too little for a 4 m cap: its plain part, over the bars, is broken.
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1000, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
+                Enumerable.Range(0, 3).Select(i => new SpiralZoneRow(i, "P1", 6000 * i, 6000 * (i + 1), 12, 100 + 50 * (i % 2))).ToArray(), 4000);
+            Viewport detail = Detail(type);
+            AssertStandsInside(detail);
+            Assert.True(detail.Transform.Ratio <= RebarXSheet2.ElevationRatioOf(type) + 1e-6);
+            Assert.Contains(Drawn<Dimension>(detail, "head.texts"), d => d.Text == "4000");
+            Bounds? top = HeadDetailScene.CapTopText(type, detail.Paper);
+            Assert.True(top.HasValue);
+            Assert.True(top.Value.MinX >= RebarXSheet2.Size.Width / 2 + 1.5 || top.Value.MaxX <= RebarXSheet2.Size.Width / 2
+                        || top.Value.MaxY <= RebarXSheet2.Inside.MaxY - SheetFrame.CentringMarkReachMm);
+
+            // The cap's concrete in two pieces, 3 mm of paper apart, both over the bars and under PILE CAP.
+            double Mm(double metres) => metres * 1000 / detail.Transform.Ratio;
+            Bounds[] cap = Drawn<Polygon>(detail, "head.concrete").Select(p => p.Bounds).Where(b => b.Width > 1.01).OrderBy(b => b.MinY).ToArray();
+            Assert.Equal(2, cap.Length);
+            // Both edges of the gap need their zigzag, even if the concrete fill is already split.
+            foreach (double edge in new[] { cap[0].MaxY, cap[1].MinY })
+                Assert.Contains(Drawn<Polyline>(detail, "head.concrete"), line =>
+                    line.Points.Count == 6 && Math.Abs(line.Points[0].Y - edge) < 1e-9
+                    && line.Bounds.MinY < edge && line.Bounds.MaxY > edge && line.Bounds.Width > cap[0].Width);
+            Near(3, Mm(cap[1].MinY - cap[0].MaxY));
+            double bars = Drawn<Polyline>(detail, "head.bar").Max(l => l.Bounds.MaxY);
+            Assert.True(Mm(cap[0].MaxY - bars) >= 3 - 1e-6, "The break stands clear of the bars.");
+            Assert.True(Mm(Drawn<Label>(detail, "head.texts").Single(l => l.Text == "PILE CAP").Anchor.Y - cap[1].MinY) > 1.75, "The break stands clear of the cap's words.");
+            Assert.True(cap[1].MaxY < 4 - 0.075, "The cap is drawn shorter than it is.");
+            Assert.Equal(cap[1].MaxY, Drawn<Dimension>(detail, "head.texts").Single(d => d.Text == "4000").From.Y, 9);
         }
 
         [Fact]
@@ -375,14 +487,16 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(bars, b => Near(1.25, b.Stroke.Width));
             Assert.Equal(SectionBars(Sheet(type)), bars.Select(b => Math.Round(b.Points[0].X, 6)).OrderBy(x => x));
 
-            // The spiral's front solid and its back dashed at 0.7 of it, a 100 mm pitch from 75 mm under the cut-off down (#1561).
+            // The spiral's front solid and its back dashed at 0.7 of it: from 75 mm under the cut-off down (#1561) its one and a half flat
+            // turns, 48 mm apart where an H12 is (#1892), then the turns at a 100 mm pitch.
             Polyline[] spiral = Drawn<Polyline>(detail, "head.spiral").ToArray();
             Polyline[] front = spiral.Where(h => h.Stroke.Kind == LineKind.Solid).ToArray(), back = spiral.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
-            Assert.Equal(4, front.Length);                  // the pile is drawn 453 mm down, the fourth front half ends at 425
+            Assert.Equal(5, front.Length);                  // the pile is drawn 453 mm down
             Assert.All(front, h => Near(0.6, h.Stroke.Width));
             Assert.All(back, h => Near(0.42, h.Stroke.Width));
             Near(-0.075, front.Max(h => h.Bounds.MaxY));
-            for (int k = 1; k < front.Length; k++) Near(-0.1, front[k].Bounds.MaxY - front[k - 1].Bounds.MaxY);
+            Near(-0.048, front[1].Bounds.MaxY - front[0].Bounds.MaxY);
+            for (int k = 3; k < front.Length; k++) Near(-0.1, front[k].Bounds.MaxY - front[k - 1].Bounds.MaxY);
 
             // The first ring, at the schedule's own depth and diameter.
             Polyline ring = Assert.Single(Drawn<Polyline>(detail, "head.ring"));
