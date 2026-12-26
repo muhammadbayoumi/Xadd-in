@@ -99,7 +99,7 @@ namespace Drawing.Core.Tests
             Assert.Contains("<LangVersion>7.3</LangVersion>", csproj);
             Assert.Contains("<Version>$(addinVersion)</Version>", csproj);
             Assert.DoesNotContain("PackageReference", csproj);
-            Assert.Equal(1, Regex.Matches(csproj, "<ProjectReference ").Count);
+            Assert.Single(Regex.Matches(csproj, "<ProjectReference ").Cast<Match>());
             Assert.Contains(@"..\mbi.project.core\mbi.project.core.csproj", csproj);
         }
 
