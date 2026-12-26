@@ -1278,15 +1278,14 @@ namespace RebarX.Core.Tests
 
         public static IEnumerable<object[]> RingZonesWithNoRingToPlace()
         {
-            // name, the longitudinal zones (from, to, count, bar), the T16 ring zones (from, to, spacing), the one issue
-            // (null: none), the rings per pile. No zone here has a ring of its own to place: that is an issue or nothing,
-            // never an exception (#245 item 27).
+            // name, the longitudinal zones (from, to, count, bar), the T16 ring zones (from, to, spacing), the one issue, the
+            // rings per pile. No zone here has a ring of its own to place: that is an issue, never an exception (#245 item 27, #1594).
             var sizes = new[] { 0.0, 6000, 16, 25, 6000, 12000, 16, 20 };
             var oneSize = new[] { 0.0, 12000, 16, 20 };
             yield return new object[] { "a spacing refused where the size changes", sizes, new[] { 0.0, 12000, double.NaN },
                                         PileRules.ValueImpossible, 0 };
             yield return new object[] { "a zone whose one ring is the zone above's", sizes,
-                                        new[] { 0.0, 6000, 1975, 6000, 7000, 2000, 7000, 12000, 2500 }, null, 7 };
+                                        new[] { 0.0, 6000, 1975, 6000, 7000, 2000, 7000, 12000, 2500 }, PileRules.EmptyRingZone, 7 };
             yield return new object[] { "rings past the cage bottom where the size changes", sizes, new[] { 0.0, 12500, 2500 },
                                         PileRules.ZonesDoNotCover, 5 };     // cut at 12 m: 75, 2575, 5075, 7575, 10075
             yield return new object[] { "a spacing refused below a zone that places its rings", oneSize,
@@ -1295,7 +1294,7 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [MemberData(nameof(RingZonesWithNoRingToPlace))]
-        public void A_ring_zone_with_no_ring_of_its_own_to_place_is_an_issue_or_nothing(string name, double[] longitudinal,
+        public void A_ring_zone_with_no_ring_of_its_own_to_place_is_an_issue(string name, double[] longitudinal,
             double[] rings, string rule, int perPile)
         {
             // Rings from the top alone: the one spread where a zone can have no ring of its own; the others give each zone
@@ -1307,10 +1306,40 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            string[] raised = rule == null ? new string[0] : new[] { rule };
-            Assert.True(raised.SequenceEqual(schedule.Issues.Select(i => i.RuleId)), name + ": " + Expect.Describe(schedule));
+            Assert.True(new[] { rule }.SequenceEqual(schedule.Issues.Select(i => i.RuleId)), name + ": " + Expect.Describe(schedule));
             Assert.True(perPile == Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).Sum(b => b.PerPile),
                         name + ": " + Expect.Describe(schedule));
+        }
+
+        /// <summary>
+        /// Z-05 (#1594), with its cells and what it says of the zone. Every spread can leave out a zone that ends above the first
+        /// ring's level, 75; only From top one whose ring the zone above has. A zone that ends at 75 has its ring.
+        /// </summary>
+        [Theory]
+        [InlineData(RingDistribution.FromTop, 6075, 7000, "shared", 6075)]
+        [InlineData(RingDistribution.FromTop, 6075, 8075, null, 0)]         // its next ring is at its end
+        [InlineData(RingDistribution.FromTop, 6000, 7000, null, 0)]         // the zone above has its last at 4,075: this one's is at 6,000
+        [InlineData(RingDistribution.FromTopWithBottomRing, 6075, 7000, null, 0)]
+        [InlineData(RingDistribution.EvenWithBothEnds, 6075, 7000, null, 0)]
+        [InlineData(RingDistribution.FromTop, 40, 7000, "head", 75)]
+        [InlineData(RingDistribution.FromTopWithBottomRing, 40, 7000, "head", 75)]
+        [InlineData(RingDistribution.EvenWithBothEnds, 40, 7000, "head", 75)]
+        [InlineData(RingDistribution.FromTopWithBottomRing, 75, 7000, null, 0)]
+        public void A_ring_zone_left_with_no_ring_is_told(RingDistribution distribution, double first, double second, string problem, double level)
+        {
+            var input = new Input { Preferences = Input.With(rings: distribution) };
+            input.Rings.Clear();
+            double[] ends = { 0, first, second, 12000 };
+            for (int i = 0; i < 3; i++) input.Rings.Add(new RingZoneRow(i, "P1", ends[i], ends[i + 1], 16, 2000));
+
+            PileSchedule schedule = input.Build();
+
+            Assert.Equal(problem == null ? 0 : 1, schedule.Issues.Count);
+            if (problem == null) return;
+            Issue issue = Expect.Single(schedule, PileRules.EmptyRingZone);
+            Assert.Equal((IssueSeverity.Warning, problem, level), (issue.Severity, issue.Data["problem"], Number(issue, "first")));
+            Assert.Empty(issue.Blocks);
+            Assert.Equal(problem == "head" ? new[] { (0, "To") } : new[] { (1, "Spacing"), (1, "To") }, issue.Cells.Select(c => (c.Row, c.Column)));
         }
 
         [Fact]
@@ -2954,7 +2983,8 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            // Where the zone above takes the ring at the boundary, this one has none of its own (Z-05).
+            Assert.Equal(perPile.Length == 1 ? new[] { PileRules.EmptyRingZone } : new string[0], schedule.Issues.Select(x => x.RuleId));
             Assert.Equal(perPile, Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Ring).Select(r => r.PerPile));
         }
 

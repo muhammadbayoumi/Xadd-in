@@ -436,7 +436,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.EmptyRingZone);     // the middle zone's (#1594)
             Assert.Equal(new[] { "P1-05" }, Zone(schedule, PileTables.Rings, 0).Marks);
             Assert.Empty(Zone(schedule, PileTables.Rings, 1).Marks);
             Assert.Equal(new[] { "P1-06", "P1-07" }, Zone(schedule, PileTables.Rings, 2).Marks);

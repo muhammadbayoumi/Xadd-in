@@ -2029,6 +2029,14 @@ def schedule(case, suggest=True, rise=None):
             issues += [issue("K-16", "Warning", type=mark, at=at, joint=joint) for at, joint in crossing]
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
+            last = None
+            for z in zones["ring"]:         # Z-05 (#1594): a zone whose one ring is the zone above's, or that ends above the first
+                at = ring_positions(z, s["ringDistribution"])
+                own = [x for x in at if last is None or abs(x - last) >= TOL]
+                last = at[-1] if at else last
+                if not own:
+                    issues.append(issue("Z-05", "Warning", type=mark, problem="shared" if at else "head", first=max(z["from"], FIRST_TRANSVERSE),
+                                        spacing=z["spacing"], **{"from": z["from"], "to": z["to"]}))
             bars += ring_bars(zones["ring"], Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s["ringDistribution"], step, dim, ring_extra)
 
@@ -2050,6 +2058,22 @@ def schedule(case, suggest=True, rise=None):
             issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint, [c[1] for c in cages[:-1]])
             issues += cage_findings(cages, s, mark)
             issues += level_bundles(level_joints(cages, chains, stock, main), mark)
+            # C-05 (#1747): a typed projection past the thinnest cap's room, its top cover kept, 50 mm over an H16 and 40 to it.
+            if s.get("projection") is not None and caps_found:
+                thin, unit = caps_found[0][0], "mm" if s.get("projectionUnit") == "Millimetres" else "d"
+                found = []
+                for d in sorted({r[2] for line in chains for r in line if r[0] < -TOL}):
+                    above = max(-r[0] for line in chains for r in line if r[2] == d)
+                    room = thin - embedment - (50.0 if d > 16 else 40.0)
+                    if above > room + TOL:
+                        found.append((max(0, math.floor((room + TOL) / (d if unit == "d" else 1))), -d, above, room))
+                if found:
+                    most, d, above, room = min(found)
+                    least = above + thin - room
+                    stand = under.get(key(mark), [])
+                    issues.append(issue("C-05", "Warning", type=mark, bar=-d, projection=s["projection"], unit=unit, above=above,
+                                        thickness=thin, embedment=embedment, cover=thin - embedment - room, room=room, most=most, least=least,
+                                        piles=sum(1 for v in stand if v < least - TOL), under=len(stand), thickest=max(stand)))
             if s.get("projection") is None and chains:
                 first = min((r for line in chains for r in line), key=lambda r: r[0])
                 room = caps_found[0][0] - embedment if caps_found else math.inf
@@ -2249,6 +2273,25 @@ def cases():
                    caps=[dict(cap="PC1", thickness=1500.0), dict(cap="  ", thickness=-1.0), dict(cap="PC2", thickness=1800.0),
                          dict(cap=" pc1", thickness=2000.0), dict(cap="PC3", thickness=0.0), dict(cap="PC4", thickness=1200.0),
                          dict(cap="PC1 ", thickness=2100.0), dict(cap="PC5", thickness=1800.0000005)]))
+    def past(name, note, bars, thick, piles=("PC1", "PC1"), projection=40.0, unit=None, embedment=75.0, size=None):
+        """A 10 m cage of 12 `bars` under the caps `thick`, its piles' caps named in `piles`; `size` changes the bars at 500."""
+        zones = [(0.0, 10000.0, bars)] if size is None else [(0.0, 500.0, bars), (500.0, 10000.0, size)]
+        s = preferences(embedment=embedment, projection=projection)
+        return dict(id="caps-past-" + name, note="C-05 (#1747): " + note, input=dict(
+            preferences=dict(s, projectionUnit=unit) if unit else s,
+            types=[dict(mark="Q1", diameter=1000.0, cover=75.0, cageLength=10000.0, piles=None)],
+            longitudinal=[{"type": "Q1", "from": a, "to": b, "count": 12, "bar": d} for a, b, d in zones],
+            spiral=[{"type": "Q1", "from": 0.0, "to": 10000.0, "bar": 10.0, "pitch": 150.0}], ring=[],
+            piles=[dict(g, cap=c) for g, c in zip(grid("Q", "Q1", len(piles)), piles)],
+            caps=[dict(cap="PC%d" % (i + 1), thickness=t) for i, t in enumerate(thick)]))
+
+    yield past("thin", "case 14's cap of 600: 1,000 above, 475 of room, 19 diameters at the most, 1,125 thick at the least.", 25.0, (600.0,))
+    yield past("fits", "1,125 takes them: nothing said.", 25.0, (1125.0,))
+    yield past("h16", "An H16 keeps 40 of cover: 755 takes it and 754 does not.", 16.0, (754.0,))
+    yield past("no-room", "A cap of 100 has 25 less than none.", 25.0, (100.0,))
+    yield past("two-caps", "One pile of three under the thin cap: C-04, and C-05 with that pile alone.", 25.0, (1500.0, 900.0), ("PC1", "PC2", "PC1"))
+    yield past("mm", "800 mm typed under a cap of 900: 775 fits.", 25.0, (900.0,), projection=800.0, unit="Millimetres")
+    yield past("two-sizes", "H16 to 500 and H32 that laps up to the cut-off: the H32 allows less.", 16.0, (700.0,), size=32.0)
     yield dict(
         id="caps-embedment-refused",
         note="An embedment of 1200 mm is refused (V-01, 0 to 1000 the session's own range): it stops no bar, and is "
@@ -3282,6 +3325,9 @@ def cage_cases():
              paired(18000.0, (0.0, 18000.0, 24, 2), lifted=9000.0, stock=4000.0, laps=(30.0, 48.0, 48.0))),
             ("under-stock-order", "500 typed, H16, H20 and H32 to 1,300, 1,500 and 12,000: the H32 laps up past the top of the cage before it, "
              "so the two are one.", zoned(12000.0, (0.0, 1300.0, 12, 16.0), (1300.0, 1500.0, 12, 20.0), (1500.0, 12000.0, 12, 32.0), lifted=500.0)),
+            ("ring-zone-empty", "Rings from the top alone at 2,000, in zones to 6,075, 7,000 and 9,000: the second one's ring is the first "
+             "one's, so it has none, Z-05 (#1594).", dict(warned_pile(rings="FromTop"), ring=[
+                 {"type": "P1", "from": a, "to": b, "bar": 20.0, "spacing": 2000.0} for a, b in ((0.0, 6075.0), (6075.0, 7000.0), (7000.0, 9000.0))])),
             ("lap-rise", "18 m, H25 to 10,400 and H20 below: K-04's raised lap moves the joint, and it gives the cages then.",
              zoned(18000.0, (0.0, 10400.0, 12, 25.0), (10400.0, 18000.0, 12, 20.0))),
             ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),

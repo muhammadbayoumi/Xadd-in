@@ -6332,6 +6332,1625 @@
    }
   },
   {
+   "id": "caps-past-thin",
+   "note": "C-05 (#1747): case 14's cap of 600: 1,000 above, 475 of room, 19 diameters at the most, 1,125 thick at the least.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 40.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 600.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 2,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 600.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 626.9108026848393,
+      "kgTotal": 1253.8216053696785,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 11000,
+        "perPile": 12,
+        "A": 11000.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 42.38695713085605,
+        "kgTotal": 1017.2869711405451
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-02",
+        "piles": 2,
+        "total": 30,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 221.9535209761189
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 2,
+        "total": 2,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 14.581113253014477
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "C-05",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "bar": 25.0,
+       "projection": 40.0,
+       "unit": "d",
+       "above": 1000.0,
+       "thickness": 600.0,
+       "embedment": 75.0,
+       "cover": 50.0,
+       "room": 475.0,
+       "most": 19,
+       "least": 1125.0,
+       "piles": 2,
+       "under": 2,
+       "thickest": 600.0
+      }
+     }
+    ],
+    "kgTotal": 1253.8216053696785
+   }
+  },
+  {
+   "id": "caps-past-fits",
+   "note": "C-05 (#1747): 1,125 takes them: nothing said.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 40.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 1125.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 2,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 1125.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 626.9108026848393,
+      "kgTotal": 1253.8216053696785,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 11000,
+        "perPile": 12,
+        "A": 11000.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 42.38695713085605,
+        "kgTotal": 1017.2869711405451
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-02",
+        "piles": 2,
+        "total": 30,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 221.9535209761189
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 2,
+        "total": 2,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 14.581113253014477
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": []
+     }
+    ],
+    "issues": [],
+    "kgTotal": 1253.8216053696785
+   }
+  },
+  {
+   "id": "caps-past-h16",
+   "note": "C-05 (#1747): An H16 keeps 40 of cover: 755 takes it and 754 does not.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 40.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 16.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 754.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 2,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 754.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 319.9786769776635,
+      "kgTotal": 639.957353955327,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 16.0,
+        "length": 10650,
+        "perPile": 12,
+        "A": 10650.0,
+        "B": null,
+        "C": null,
+        "from": -640.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 16.809279988591403,
+        "kgTotal": 403.4227197261937
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-02",
+        "piles": 2,
+        "total": 30,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 221.9535209761189
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 2,
+        "total": 2,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 14.581113253014477
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "C-05",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "bar": 16.0,
+       "projection": 40.0,
+       "unit": "d",
+       "above": 640.0,
+       "thickness": 754.0,
+       "embedment": 75.0,
+       "cover": 40.0,
+       "room": 639.0,
+       "most": 39,
+       "least": 755.0,
+       "piles": 2,
+       "under": 2,
+       "thickest": 754.0
+      }
+     }
+    ],
+    "kgTotal": 639.957353955327
+   }
+  },
+  {
+   "id": "caps-past-no-room",
+   "note": "C-05 (#1747): A cap of 100 has 25 less than none.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 40.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 100.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 2,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 100.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 626.9108026848393,
+      "kgTotal": 1253.8216053696785,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 11000,
+        "perPile": 12,
+        "A": 11000.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 42.38695713085605,
+        "kgTotal": 1017.2869711405451
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-02",
+        "piles": 2,
+        "total": 30,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 221.9535209761189
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 2,
+        "total": 2,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 14.581113253014477
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "C-05",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "bar": 25.0,
+       "projection": 40.0,
+       "unit": "d",
+       "above": 1000.0,
+       "thickness": 100.0,
+       "embedment": 75.0,
+       "cover": 50.0,
+       "room": -25.0,
+       "most": 0,
+       "least": 1125.0,
+       "piles": 2,
+       "under": 2,
+       "thickest": 100.0
+      }
+     }
+    ],
+    "kgTotal": 1253.8216053696785
+   }
+  },
+  {
+   "id": "caps-past-two-caps",
+   "note": "C-05 (#1747): One pile of three under the thin cap: C-04, and C-05 with that pile alone.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 40.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC2"
+     },
+     {
+      "mark": "Q3",
+      "type": "Q1",
+      "x": 1007.2,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 1500.0
+     },
+     {
+      "cap": "PC2",
+      "thickness": 900.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 3,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 1500.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 626.9108026848393,
+      "kgTotal": 1880.7324080545177,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 11000,
+        "perPile": 12,
+        "A": 11000.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 3,
+        "total": 36,
+        "kgEach": 42.38695713085605,
+        "kgTotal": 1525.9304567108177
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-02",
+        "piles": 3,
+        "total": 45,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 332.93028146417834
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 3,
+        "total": 3,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 21.871669879521715
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "C-04",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "thicknesses": 2,
+       "thickness1": 900.0,
+       "piles1": 1,
+       "thickness2": 1500.0,
+       "piles2": 2
+      }
+     },
+     {
+      "rule": "C-05",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "bar": 25.0,
+       "projection": 40.0,
+       "unit": "d",
+       "above": 1000.0,
+       "thickness": 900.0,
+       "embedment": 75.0,
+       "cover": 50.0,
+       "room": 775.0,
+       "most": 31,
+       "least": 1125.0,
+       "piles": 1,
+       "under": 3,
+       "thickest": 1500.0
+      }
+     }
+    ],
+    "kgTotal": 1880.7324080545177
+   }
+  },
+  {
+   "id": "caps-past-mm",
+   "note": "C-05 (#1747): 800 mm typed under a cap of 900: 775 fits.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 800.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap",
+     "projectionUnit": "Millimetres"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 900.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 2,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 900.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 617.6627393108344,
+      "kgTotal": 1235.3254786216687,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 10800,
+        "perPile": 12,
+        "A": 10800.0,
+        "B": null,
+        "C": null,
+        "from": -800.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 41.6162851830223,
+        "kgTotal": 998.7908443925352
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-02",
+        "piles": 2,
+        "total": 30,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 221.9535209761189
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 2,
+        "total": 2,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 14.581113253014477
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "C-05",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "bar": 25.0,
+       "projection": 800.0,
+       "unit": "mm",
+       "above": 800.0,
+       "thickness": 900.0,
+       "embedment": 75.0,
+       "cover": 50.0,
+       "room": 775.0,
+       "most": 775,
+       "least": 925.0,
+       "piles": 2,
+       "under": 2,
+       "thickest": 900.0
+      }
+     }
+    ],
+    "kgTotal": 1235.3254786216687
+   }
+  },
+  {
+   "id": "caps-past-two-sizes",
+   "note": "C-05 (#1747): H16 to 500 and H32 that laps up to the cut-off: the H32 allows less.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 40.0,
+     "embedment": 75.0,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "Q1",
+      "diameter": 1000.0,
+      "cover": 75.0,
+      "cageLength": 10000.0,
+      "piles": null
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 500.0,
+      "count": 12,
+      "bar": 16.0
+     },
+     {
+      "type": "Q1",
+      "from": 500.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 32.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "Q1",
+      "from": 0.0,
+      "to": 10000.0,
+      "bar": 10.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": [
+     {
+      "mark": "Q1",
+      "type": "Q1",
+      "x": 1000.0,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     },
+     {
+      "mark": "Q2",
+      "type": "Q1",
+      "x": 1003.6,
+      "y": 2000.0,
+      "cutOff": -2.5,
+      "toe": -20.5,
+      "cap": "PC1"
+     }
+    ],
+    "caps": [
+     {
+      "cap": "PC1",
+      "thickness": 700.0
+     }
+    ]
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "Q1",
+      "piles": 2,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 830.0,
+      "cutOff": -2.5,
+      "cap": {
+       "thickness": 700.0,
+       "embedment": 75.0
+      },
+      "kgPerPile": 996.1378832793121,
+      "kgTotal": 1992.2757665586241,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 32.0,
+        "length": 11300,
+        "perPile": 12,
+        "A": 11300.0,
+        "B": null,
+        "C": null,
+        "from": -1280.0,
+        "to": 10000.0,
+        "mark": "Q1-01",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 71.34079394219074,
+        "kgTotal": 1712.1790546125778
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 16.0,
+        "length": 1150,
+        "perPile": 12,
+        "A": 1150.0,
+        "B": null,
+        "C": null,
+        "from": -640.0,
+        "to": 500.0,
+        "mark": "Q1-02",
+        "piles": 2,
+        "total": 24,
+        "kgEach": 1.8150865715380387,
+        "kgTotal": 43.562077716912924
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 12000,
+        "perPile": 15,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.539955919375535,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-03",
+        "piles": 2,
+        "total": 30,
+        "kgEach": 7.398450699203964,
+        "kgTotal": 221.9535209761189
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 10.0,
+        "length": 11825,
+        "perPile": 1,
+        "A": 850.0,
+        "B": 150.0,
+        "C": 4.4737482288846415,
+        "from": 75.0,
+        "to": 10000.0,
+        "mark": "Q1-04",
+        "piles": 2,
+        "total": 2,
+        "kgEach": 7.290556626507239,
+        "kgTotal": 14.581113253014477
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 10000.0,
+        "top": [
+         1.5,
+         75.0,
+         90.0
+        ],
+        "toe": [
+         1.5,
+         9985.0,
+         10000.0
+        ],
+        "lap": 600.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10000.0,
+          "top": [
+           1.5,
+           75.0,
+           90.0
+          ],
+          "toe": [
+           1.5,
+           9985.0,
+           10000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": -20.5,
+       "most": -20.5
+      },
+      "belowCage": {
+       "least": 8000.0,
+       "most": 8000.0
+      },
+      "bottomCover": 0.0,
+      "laps": [
+       {
+        "from": -640.0,
+        "to": 500.0,
+        "bar": null,
+        "lines": 12
+       }
+      ]
+     }
+    ],
+    "issues": [
+     {
+      "rule": "C-05",
+      "severity": "Warning",
+      "data": {
+       "type": "Q1",
+       "bar": 32.0,
+       "projection": 40.0,
+       "unit": "d",
+       "above": 1280.0,
+       "thickness": 700.0,
+       "embedment": 75.0,
+       "cover": 50.0,
+       "room": 575.0,
+       "most": 17,
+       "least": 1405.0,
+       "piles": 2,
+       "under": 2,
+       "thickest": 700.0
+      }
+     }
+    ],
+    "kgTotal": 1992.2757665586241
+   }
+  },
+  {
    "id": "caps-embedment-refused",
    "note": "An embedment of 1200 mm is refused (V-01, 0 to 1000 the session's own range): it stops no bar, and is read as blank, none (#1839).",
    "input": {
@@ -15175,7 +16794,20 @@
       "laps": []
      }
     ],
-    "issues": [],
+    "issues": [
+     {
+      "rule": "Z-05",
+      "severity": "Warning",
+      "data": {
+       "type": "H1",
+       "problem": "head",
+       "first": 75.0,
+       "spacing": 1000.0,
+       "from": 0.0,
+       "to": 40.0
+      }
+     }
+    ],
     "kgTotal": 3874.3750383798197
    }
   },
@@ -76773,6 +78405,254 @@
      }
     ],
     "kgTotal": 1534.406615061872
+   }
+  },
+  {
+   "id": "cages-ring-zone-empty",
+   "note": "#1222: Rings from the top alone at 2,000, in zones to 6,075, 7,000 and 9,000: the second one's ring is the first one's, so it has none, Z-05 (#1594).",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 48.0,
+     "lapRing": 48.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTop",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2020",
+     "projection": 40.0,
+     "embedment": null,
+     "bottomCover": 75.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 100.0,
+      "cageLength": 9000.0,
+      "piles": 1
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 9000.0,
+      "count": 12,
+      "bar": 25.0
+     }
+    ],
+    "spiral": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 9000.0,
+      "bar": 12.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 6075.0,
+      "bar": 20.0,
+      "spacing": 2000.0
+     },
+     {
+      "type": "P1",
+      "from": 6075.0,
+      "to": 7000.0,
+      "bar": 20.0,
+      "spacing": 2000.0
+     },
+     {
+      "type": "P1",
+      "from": 7000.0,
+      "to": 9000.0,
+      "bar": 20.0,
+      "spacing": 2000.0
+     }
+    ],
+    "piles": []
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 1,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 976.0,
+      "cutOff": null,
+      "cap": null,
+      "kgPerPile": 699.9970144544839,
+      "kgTotal": 699.9970144544839,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 25.0,
+        "length": 10000,
+        "perPile": 12,
+        "A": 10000.0,
+        "B": null,
+        "C": null,
+        "from": -1000.0,
+        "to": 9000.0,
+        "mark": "P1-01",
+        "piles": 1,
+        "total": 12,
+        "kgEach": 38.533597391687316,
+        "kgTotal": 462.40316870024776
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 16,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.861605332121488,
+        "from": 75.0,
+        "to": 9000.0,
+        "mark": "P1-02",
+        "piles": 1,
+        "total": 16,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 170.46030410965932
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 11450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.6846150877325865,
+        "from": 75.0,
+        "to": 9000.0,
+        "mark": "P1-03",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 10.165471260706244,
+        "kgTotal": 10.165471260706244
+       },
+       {
+        "role": "ring",
+        "shape": "ring",
+        "code": "75",
+        "bar": 20.0,
+        "length": 3850,
+        "perPile": 4,
+        "A": 925.0,
+        "B": 960.0,
+        "C": null,
+        "from": 0.0,
+        "to": 6075.0,
+        "mark": "P1-04",
+        "piles": 1,
+        "total": 4,
+        "kgEach": 9.494678397311754,
+        "kgTotal": 37.978713589247015
+       },
+       {
+        "role": "ring",
+        "shape": "ring",
+        "code": "75",
+        "bar": 20.0,
+        "length": 3850,
+        "perPile": 2,
+        "A": 925.0,
+        "B": 960.0,
+        "C": null,
+        "from": 7000.0,
+        "to": 9000.0,
+        "mark": "P1-05",
+        "piles": 1,
+        "total": 2,
+        "kgEach": 9.494678397311754,
+        "kgTotal": 18.989356794623507
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 9000.0,
+        "top": [
+         1.5,
+         75.0,
+         93.0
+        ],
+        "toe": [
+         1.5,
+         8982.0,
+         9000.0
+        ],
+        "lap": 576.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 9000.0,
+          "top": [
+           1.5,
+           75.0,
+           93.0
+          ],
+          "toe": [
+           1.5,
+           8982.0,
+           9000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 75.0,
+      "laps": []
+     }
+    ],
+    "issues": [
+     {
+      "rule": "Z-05",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "shared",
+       "first": 6075.0,
+       "spacing": 2000.0,
+       "from": 6075.0,
+       "to": 7000.0
+      }
+     }
+    ],
+    "kgTotal": 699.9970144544839
    }
   },
   {

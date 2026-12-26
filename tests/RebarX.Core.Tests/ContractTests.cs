@@ -124,6 +124,7 @@ namespace RebarX.Core.Tests
                 { "NoZones", "Z-02" },
                 { "BundleChange", "Z-03" },
                 { "BarsContinue", "Z-04" },
+                { "EmptyRingZone", "Z-05" },
                 { "NoRoom", "F-01" },
                 { "LapTooLong", "K-01" },
                 { "RingLongerThanStock", "K-02" },
@@ -163,6 +164,7 @@ namespace RebarX.Core.Tests
                 { "CapNameRepeated", "C-02" },
                 { "UnknownCap", "C-03" },
                 { "CapThicknessesDiffer", "C-04" },
+                { "BarsPassCap", "C-05" },
             };
 
             Assert.Equal(Show(pinned), Show(Constants(typeof(PileRules))));
