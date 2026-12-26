@@ -1,0 +1,299 @@
+import { test, equal, until, open, click, mouse, press, type, setClipboard, clipboardText } from './run.js';
+
+// The two forms over the list, on a page of their own. Every colour is made up, so a colour that is seen here came from the role
+// it is named for.
+const roles = { popover: 'rgb(1, 1, 1)', accent: 'rgb(2, 2, 2)', border: 'rgb(3, 3, 3)', foreground: 'rgb(4, 4, 4)', ring: 'rgb(5, 5, 5)', muted: 'rgb(6, 6, 6)',
+  card: 'rgb(7, 7, 7)', 'border-control-hover': 'rgb(8, 8, 8)', 'tertiary-foreground': 'rgb(9, 9, 9)', 'border-destructive': 'rgb(10, 10, 10)',
+  'destructive-600': 'rgb(11, 11, 11)', input: 'rgb(12, 12, 12)', field: 'rgb(13, 13, 13)' };
+const clear = 'rgba(0, 0, 0, 0)';
+const three = ['Bored', 'Auger', 'Barrette'];
+const numbered = (count) => Array.from({ length: count }, (_, index) => `P${index + 1}`);
+
+async function openForms({ texts = three, value = '', look = 'clay.light' } = {}) {
+  const page = await open('/tests/dropdown.html', 800, 600);
+  const root = page.document.documentElement;
+  root.dataset.theme = look;
+  for (const [role, colour] of Object.entries(roles)) root.style.setProperty('--color-' + role, colour);
+  await mouse('mouseMoved', 790, 590);
+  const { putDropDownOn, putListOnBox } = await page.eval("import('/source/controls/dropdown.js')");
+  const get = (id) => page.document.getElementById(id);
+  const button = get('button'), popup = get('list'), chosen = [], state = { texts, value };
+  button.firstElementChild.textContent = value;
+  const words = { search: 'Search', none: 'No matches', left: (count) => `${count} left` };
+  // As a page does: it keeps the value, and writes it on the button when it hears of a choice.
+  const takeOff = putDropDownOn(button, popup, { read: () => state, words, choose: (text) => {
+    chosen.push(text);
+    state.value = text;
+    button.firstElementChild.textContent = text;
+  } });
+  button.focus();
+  const isOpen = () => popup.matches(':popover-open');
+  const rows = () => [...popup.querySelectorAll('[role="option"]')].filter((each) => !each.hidden);
+  const current = () => popup.querySelector('[data-current]')?.textContent ?? null;
+  const focus = () => page.document.activeElement;
+  const search = () => popup.querySelector('input'), note = () => popup.querySelector('[role="status"]');
+  const seen = (element) => element.getClientRects().length > 0;
+  const style = (element) => page.getComputedStyle(element);
+  return { page, get, button, popup, chosen, state, takeOff, isOpen, rows, current, focus, search, note, seen, style, putListOnBox };
+}
+
+test('Six keys open the button on its value', async () => {
+  const { button, isOpen, current, focus, chosen } = await openForms({ value: 'Auger' });
+  for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp', 'Alt+ArrowDown', 'F4']) {
+    await press(key);
+    equal([key, isOpen(), current(), focus() === button], [key, true, 'Auger', true]);
+    await press('Escape');
+    equal([key, isOpen(), chosen], [key, false, []]);
+  }
+  equal(button.getAttribute('aria-expanded'), 'false');
+});
+
+test('Keys move in the open list, and take a row', async () => {
+  const { button, isOpen, current, focus, chosen } = await openForms({ value: 'Bored' });
+  await press('Enter');
+  const seen = [];
+  for (const key of ['ArrowUp', 'ArrowDown', 'End', 'ArrowDown', 'Home']) {
+    await press(key);
+    seen.push(current());
+  }
+  equal(seen, ['Bored', 'Auger', 'Barrette', 'Barrette', 'Bored']);
+  await press('Escape');
+  for (const [key, text] of [['Enter', 'Auger'], [' ', 'Barrette'], ['F4', 'Bored'], ['Alt+ArrowUp', 'Auger']]) {
+    await press('F4');
+    await press('Home');
+    for (let down = three.indexOf(text); down > 0; down--) await press('ArrowDown');
+    await press(key);
+    equal([key, isOpen(), chosen.at(-1), focus() === button], [key, false, text, true]);
+  }
+});
+
+test('Tab takes the row and goes on, or only goes on', async () => {
+  const { isOpen, focus, chosen } = await openForms({ value: 'Bored' });
+  await press('Tab');
+  equal([focus().id, chosen], ['other', []]);
+  await press('Shift+Tab');
+  await press('F4');
+  await press('ArrowDown');
+  await press('Tab');
+  equal([isOpen(), focus().id, chosen], [false, 'other', ['Auger']]);
+});
+
+test('A held key presses nothing a second time', async () => {
+  const { isOpen, chosen } = await openForms({ value: 'Bored' });
+  await press('Enter', { times: 4 });
+  equal([isOpen(), chosen], [true, []]);
+  await press('ArrowDown');
+  await press('Enter', { times: 4 });
+  equal([isOpen(), chosen], [false, ['Auger']]);
+});
+
+test('Letters go to a row of a short list', async () => {
+  const { page, isOpen, current } = await openForms({ texts: ['Auger', 'Bored', 'Barrette', 'Bucket'] });
+  const later = () => new Promise((resolve) => page.setTimeout(resolve, 600));
+  await press('b');
+  equal([isOpen(), current()], [true, 'Bored']);
+  await press('b');
+  equal(current(), 'Barrette');
+  await later();
+  await press('b');
+  equal(current(), 'Bucket');
+  await press('b');
+  equal(current(), 'Bored');
+  await later();
+  // Together they are one beginning, and not two letters. Both keys come from the page's own clock, as fast as a user types.
+  for (const key of ['b', 'u']) page.document.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  equal(current(), 'Bucket');
+  await later();
+  await press('z');
+  equal(current(), 'Bucket');
+});
+
+test('Escape goes no further than the list', async () => {
+  const { page, isOpen, state } = await openForms({ value: 'Bored' });
+  const heard = [];
+  page.document.body.addEventListener('keydown', ({ key }) => heard.push(key));
+  await press('F4');
+  await press('End');
+  await press('Escape');
+  equal([isOpen(), state.value, heard.includes('Escape')], [false, 'Bored', false]);
+  await press('Escape');
+  equal(heard.includes('Escape'), true);
+});
+
+test('A press opens, takes a row and closes', async () => {
+  const { button, isOpen, focus, chosen, rows, current, get } = await openForms({ value: 'Auger' });
+  await click(button);
+  equal([isOpen(), current(), focus() === button], [true, 'Auger', true]);
+  await click(button);
+  equal([isOpen(), chosen], [false, []]);
+  await click(button);
+  await click(rows()[2]);
+  equal([isOpen(), chosen, focus() === button], [false, ['Barrette'], true]);
+  await click(button);
+  await click(get('other'));
+  equal([isOpen(), focus().id, chosen.length], [false, 'other', 1]);
+});
+
+test('A value off the list is shown, on no row', async () => {
+  const { button, current, chosen, isOpen } = await openForms({ texts: ['P1', 'P2'], value: 'P9' });
+  await press('Enter');
+  equal([button.textContent, current()], ['P9', null]);
+  await press('Enter');
+  equal([isOpen(), chosen], [true, []]);
+  await press('ArrowDown');
+  equal(current(), 'P1');
+});
+
+test('A long list is searched', async () => {
+  const { button, popup, isOpen, rows, current, focus, chosen, search, note, seen } = await openForms({ texts: numbered(9).concat('Q2'), value: 'P5' });
+  await press('Enter');
+  equal([focus() === search(), current(), rows().length, search().getAttribute('aria-activedescendant') === rows()[4].id], [true, 'P5', 10, true]);
+  const before = popup.getBoundingClientRect();
+  await type('2');
+  equal([rows().map((each) => each.textContent), current(), note().textContent], [['P2', 'Q2'], 'P2', '2 left']);
+  await press('ArrowDown');
+  await press('ArrowDown');
+  equal(current(), 'Q2');
+  const after = popup.getBoundingClientRect();
+  equal([after.width, after.top, seen(search())], [before.width, before.top, true]);
+  await press('Enter');
+  equal([isOpen(), chosen, focus() === button, button.textContent], [false, ['Q2'], true, 'Q2']);
+  await press('F4');
+  equal([rows().length, search().value, current()], [10, '', 'Q2']);
+});
+
+test('A search with no match says so', async () => {
+  const { isOpen, rows, current, chosen, note, state, search, button, focus } = await openForms({ texts: numbered(9), value: 'P5' });
+  await press('z');
+  await press('z');
+  equal([isOpen(), search().value, rows().length, current(), note().textContent, note().offsetHeight], [true, 'zz', 0, null, 'No matches', 28]);
+  await press('ArrowDown');
+  await press('Enter');
+  equal([isOpen(), chosen], [true, []]);
+  await press('Backspace');
+  await press('Backspace');
+  equal([rows().length, current()], [9, 'P5']);
+  await press('Escape');
+  equal([isOpen(), state.value, focus() === button], [false, 'P5', true]);
+  await press('Enter');
+  equal(rows().length, 9);
+});
+
+test('The search keeps the keys of a text', async () => {
+  const { isOpen, search, current } = await openForms({ texts: ['A b', 'A c', ...numbered(9)] });
+  await press('a');
+  await press(' ');
+  await press('B');
+  equal([isOpen(), search().value, current()], [true, 'a B', 'A b']);
+  await press('Home');
+  equal([search().selectionStart, current()], [0, 'A b']);
+  await press('End');
+  equal(search().selectionStart, 3);
+});
+
+test('Eight rows have no search, nine have one', async () => {
+  for (const [count, there] of [[8, false], [9, true]]) {
+    const { search, seen, focus, button } = await openForms({ texts: numbered(count) });
+    await press('F4');
+    equal([count, seen(search()), focus() === button], [count, there, !there]);
+  }
+});
+
+test('A press in the search keeps the list', async () => {
+  const { page, button, popup, isOpen, search, focus, rows, chosen, get } = await openForms({ texts: numbered(30), value: 'P1' });
+  await press('P');
+  await click(search());
+  equal([isOpen(), focus() === search()], [true, true]);
+  const at = popup.getBoundingClientRect();
+  await mouse('mousePressed', at.left + 2, at.bottom - 40, { button: 'left', clickCount: 1 });
+  await mouse('mouseReleased', at.left + 2, at.bottom - 40, { button: 'left', clickCount: 1 });
+  equal([isOpen(), focus() === search()], [true, true]);
+  await click(rows()[1]);
+  equal([isOpen(), chosen, focus() === button], [false, ['P2'], true]);
+  await press('F4');
+  await click(get('other'));
+  equal([isOpen(), page.document.activeElement.id], [false, 'other']);
+});
+
+test('The search opens upwards and stays there', async () => {
+  const { button, popup, focus } = await openForms({ texts: numbered(40) });
+  button.parentElement.style.top = '560px';
+  button.focus();
+  await press('F4');
+  const gap = () => button.getBoundingClientRect().top - popup.getBoundingClientRect().bottom;
+  equal([popup.dataset.side, gap()], ['over', 0]);
+  await type('39');
+  equal([popup.dataset.side, gap(), focus().value], ['over', 0, '39']);
+});
+
+test('What is off or to be read does not open', async () => {
+  const { button, isOpen, search, seen, focus } = await openForms();
+  for (const name of ['aria-disabled', 'aria-readonly']) {
+    button.setAttribute(name, 'true');
+    for (const key of ['Enter', ' ', 'ArrowDown', 'F4', 'b']) await press(key);
+    await click(button);
+    equal([name, isOpen(), seen(search()), focus() === button], [name, false, false, true]);
+    button.removeAttribute(name);
+  }
+  await press('F4');
+  equal(isOpen(), true);
+});
+
+test('A screen reader is told of both', async () => {
+  const { button, popup, search, takeOff } = await openForms({ texts: numbered(9) });
+  const rows = popup.querySelector('[role="listbox"]');
+  const told = (element) => ['role', 'aria-haspopup', 'aria-expanded', 'aria-controls', 'aria-labelledby', 'aria-label'].map((name) => element.getAttribute(name));
+  equal(told(button), ['combobox', 'listbox', 'false', rows.id, 'name', null]);
+  equal(told(search()), ['combobox', 'listbox', 'true', rows.id, 'name', null]);
+  takeOff();
+  equal([told(button), popup.children.length], [[null, null, null, null, 'name', null], 0]);
+});
+
+test('Each look of the button has its plate', async () => {
+  const { button, style } = await openForms({ value: 'A value that is much longer than the room the button has' });
+  const seen = (kind) => {
+    if (kind) button.dataset.kind = kind;
+    return [button.offsetHeight, style(button).backgroundColor, style(button).borderTopWidth, style(button).borderTopColor];
+  };
+  equal(seen(), [30, roles.card, '1px', roles['border-control-hover']]);
+  equal(seen('quiet'), [30, roles.muted, '1px', clear]);
+  equal(seen('plain').slice(0, 3), [28, clear, '0px']);
+  const [words, chevron] = button.children;
+  equal([style(words).textOverflow, words.scrollWidth > words.clientWidth, style(words).textAlign], ['ellipsis', true, 'start']);
+  equal(chevron.getBoundingClientRect().width, 16);
+  delete button.dataset.kind;
+  button.setAttribute('aria-readonly', 'true');
+  equal(seen(), [30, clear, '1px', roles.border]);
+  button.setAttribute('aria-invalid', 'true');
+  equal(seen()[3], roles['border-destructive']);
+});
+
+test('The box takes any text, and its chevron opens', async () => {
+  const { get, putListOnBox, page } = await openForms();
+  const box = get('box'), popup = get('box-list'), picked = [];
+  const list = putListOnBox(box, get('chevron'), popup, { read: () => numbered(100), pick: (text) => picked.push(text) });
+  const isOpen = () => popup.matches(':popover-open');
+  box.focus();
+  await type('P9');
+  equal([box.value, isOpen()], ['P9', false]);
+  await click(get('chevron'));
+  equal([isOpen(), box.value, page.document.activeElement.id, popup.querySelector('[data-current]').textContent, popup.querySelector('input')], [true, 'P9', 'box', 'P9', null]);
+  list.move(1);
+  equal([box.value, box.getAttribute('aria-activedescendant') === popup.querySelector('[data-current]').id], ['P9', true]);
+  await click(popup.querySelector('[data-current]'));
+  equal([picked, box.value, isOpen()], [['P10'], 'P9', false]);
+  await click(get('chevron'));
+  await click(get('chevron'));
+  equal(isOpen(), false);
+  equal([get('chevron').offsetWidth, get('chevron').getBoundingClientRect().right, box.getAttribute('role')], [28, box.parentElement.getBoundingClientRect().right - 1, 'combobox']);
+  // Its text is its own: it is selected and copied while the list is open.
+  await click(get('chevron'));
+  await setClipboard({ 'text/plain': 'old' });
+  await press('Ctrl+a');
+  await press('Ctrl+c');
+  equal([await clipboardText(), isOpen()], ['P9', true]);
+  box.readOnly = true;
+  list.close();
+  await click(get('chevron'));
+  equal(isOpen(), false);
+});

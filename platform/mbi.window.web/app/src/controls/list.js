@@ -1,5 +1,5 @@
-// The list of choices of an input box or a button. The focus stays with that owner, and the list takes no key: who has the
-// owner's keys tells the list where to go.
+// The list of choices of an input box or a button. The focus stays with that owner, or with a search box in the list's own popup,
+// and the list takes no key: who has the keys tells the list where to go.
 import { place, watchToClose } from './place.js';
 
 let ids = 0;
@@ -16,10 +16,14 @@ let ids = 0;
 export function putListOn(owner, popup, { pick, at = owner, closed }) {
   const page = popup.ownerDocument, taken = new AbortController(), { signal } = taken;
   const rows = page.createElement('div');
-  let current = -1;
+  let current = -1, wide = 0;
+  /** What has the focus while the list is open, and so names the current row. */
+  let keeper = owner;
   /** @type {(() => void) | null} */
   let stopWatching = null;
 
+  /** @param {Element} each */
+  const isShown = (each) => !(/** @type {HTMLElement} */ (each).hidden);
   /** @param {number} index */
   const row = (index) => /** @type {HTMLElement | undefined} */ (rows.children[index]);
   const isOpen = () => stopWatching !== null;
@@ -41,9 +45,9 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
     const next = row(current);
     if (next) {
       next.setAttribute('data-current', '');
-      owner.setAttribute('aria-activedescendant', next.id);
+      keeper.setAttribute('aria-activedescendant', next.id);
       if (byKeys) next.scrollIntoView({ block: 'nearest' });
-    } else owner.removeAttribute('aria-activedescendant');
+    } else keeper.removeAttribute('aria-activedescendant');
     fade();
   };
 
@@ -52,9 +56,17 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
     stopWatching();
     stopWatching = null;
     to(-1);
+    keeper = owner;
+    // First the focus, then the box: a box that hides with the focus inside would leave it nowhere.
+    if (popup.contains(page.activeElement)) owner.focus({ preventScroll: true });
     if (popup.isConnected) popup.hidePopover();
     owner.setAttribute('aria-expanded', 'false');
     closed?.();
+  };
+
+  /** @param {FocusEvent} event */
+  const left = ({ relatedTarget }) => {
+    if (!(relatedTarget instanceof Node && (popup.contains(relatedTarget) || owner.contains(relatedTarget)))) close();
   };
 
   /** @param {Event} event */
@@ -69,9 +81,10 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
   popup.popover = 'manual';
   owner.setAttribute('aria-expanded', 'false');
   owner.setAttribute('aria-controls', rows.id);
-  owner.addEventListener('blur', close, { signal });
-  // The scrollbar too: a press there must not take the focus from the owner.
-  popup.addEventListener('mousedown', (event) => event.preventDefault(), { signal });
+  owner.addEventListener('blur', left, { signal });
+  popup.addEventListener('focusout', left, { signal });
+  // The scrollbar too: a press there must not take the focus from who has it. In the search box a press puts the caret.
+  popup.addEventListener('mousedown', (event) => { if (event.target !== keeper) event.preventDefault(); }, { signal });
   rows.addEventListener('scroll', fade, { signal });
   rows.addEventListener('click', (event) => {
     const index = indexOf(event);
@@ -100,22 +113,43 @@ export function putListOn(owner, popup, { pick, at = owner, closed }) {
         return each;
       }));
     },
-    /** Opens the list on a row, or on none, and says whether it did: an empty list does not open. @param {number} index */
-    open(index) {
+    /**
+     * Opens the list on a row, or on none, and says whether it did: an empty list does not open.
+     * @param {number} index
+     * @param {HTMLElement} [search] an element of the popup that takes the focus while the list is open
+     */
+    open(index, search) {
       if (rows.children.length === 0) return false;
       if (!isOpen()) {
         popup.showPopover();
         place(popup, at, { gap: 0, atLeast: () => at.getBoundingClientRect().width });
+        wide = popup.offsetWidth;
         stopWatching = watchToClose(popup, at, close);
         owner.setAttribute('aria-expanded', 'true');
+        if (search) {
+          keeper = search;
+          search.focus();
+        }
       }
       to(index);
       return true;
     },
     /** Goes some rows down, or up when by is negative, and stops at the ends. @param {number} by */
     move(by) {
-      const count = rows.children.length, from = current < 0 && by < 0 ? count : current;
-      to(Math.max(0, Math.min(count - 1, from + by)));
+      const shown = [...rows.children].flatMap((each, index) => (isShown(each) ? index : []));
+      const from = current < 0 && by < 0 ? shown.length : shown.indexOf(current);
+      to(shown[Math.max(0, Math.min(shown.length - 1, from + by))] ?? -1);
+    },
+    /**
+     * Leaves only the rows whose text the test takes, the first of them current, and gives their count. An open list keeps its
+     * width and its side.
+     * @param {(text: string) => boolean} test
+     */
+    only(test) {
+      for (const each of rows.children) /** @type {HTMLElement} */ (each).hidden = !test(each.textContent ?? '');
+      if (isOpen()) place(popup, at, { gap: 0, side: popup.dataset.side === 'over' ? 'over' : 'under', width: wide });
+      to([...rows.children].findIndex(isShown));
+      return [...rows.children].filter(isShown).length;
     },
     /** Goes to a row, to the last one when there are fewer, or to none. @param {number} index */
     to: (index) => to(index),

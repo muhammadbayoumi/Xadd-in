@@ -39,7 +39,8 @@
   scrollbar-color: var(--color-border-control-hover) transparent;
 }
 
-.list-rows > * {
+/* Not for a hidden row: the list hides what a search leaves out. */
+.list-rows > :not([hidden]) {
   box-sizing: border-box;
   display: flex;
   align-items: center;
