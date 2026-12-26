@@ -1,0 +1,120 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { FocusEvent } from 'react';
+import { flushSync } from 'react-dom';
+import { Icon } from '../Icon';
+import { place } from '../place';
+import { WithMenu } from './MenuRows';
+import type { FrameButton, FrameToPage, Widths } from './messages';
+import { pressButton } from './press';
+
+interface Shown {
+  frame: FrameToPage['frame'] | null;
+  widths: Widths | null;
+}
+
+// A button of the row. With an icon alone its words are its name.
+function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kind?: string; pressed?: boolean; hidden?: boolean }) {
+  return <button className="button" data-kind={kind} aria-label={kind === 'icon' ? button.label : undefined} aria-pressed={pressed} hidden={hidden}
+    aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined} data-key={button.key ?? undefined} onClick={() => pressButton(button)}>
+    {kind === 'icon' ? <Icon name={button.glyph ?? ''} /> : button.label}
+  </button>;
+}
+
+function Row({ frame, widths }: Shown) {
+  const top = useRef<HTMLElement>(null), row = useRef<HTMLDivElement>(null);
+  // What gives way when the row has no room, in this order: the project's buttons from the first, the export, the main action.
+  // Which of them stand in the page's menu now, by the number of each.
+  const [folded, setFolded] = useState<number[]>([]);
+  // What has the focus in the row. The browser tells nobody when an element with the focus is hidden or taken away.
+  const held = useRef<{ element: Element; menu: Element | null } | null>(null);
+
+  const open = frame?.open ?? null, page = frame?.page ?? null;
+  const project = frame?.projects.find(({ id }) => id === open?.project);
+  const title = project?.elements.flatMap(({ pages }) => pages).find(({ id }) => id === open?.page)?.title;
+  const own = (project?.menu ?? []).flatMap(({ buttons }) => buttons).filter(({ from }) => from > 0);
+  const giving: (FrameButton & { from?: number })[] = [...own, ...(page?.export ? [page.export] : []), ...(page?.main ? [page.main] : [])];
+  const away = (button: FrameButton) => folded.includes(button.press);
+  const inRow = (button: FrameButton) => own.some(({ press }) => press === button.press) && !away(button);
+
+  // Measured on the elements themselves, from nothing folded, and put back as React has it: only the last answer is drawn.
+  // A row that is given up and taken back would lose its focus and shut its menu.
+  const fit = useRef(() => {});
+  fit.current = () => {
+    const box = row.current;
+    if (box === null) return;
+    const parts = [...box.querySelectorAll<HTMLElement>('[data-gives]')], more = box.querySelector<HTMLElement>('.top-more')!;
+    const kept = [...parts, more].map((part) => part.hidden), others = groupsOf([]).length > 0;
+    const out = giving.map(({ from }) => from !== undefined && window.innerWidth < from);
+    const draw = () => {
+      parts.forEach((part, at) => { part.hidden = out[at]; });
+      more.hidden = !others && !out.includes(true);
+    };
+    for (draw(); box.scrollWidth > box.clientWidth && out.includes(false); draw()) out[out.indexOf(false)] = true;
+    [...parts, more].forEach((part, at) => { part.hidden = kept[at]; });
+    const now = giving.filter((_, at) => out[at]).map(({ press }) => press);
+    if (now.join() !== folded.join()) setFolded(now);
+  };
+
+  // The page's menu: what the row has no room for, the rest of the project's first group, the page's own, then the project's others.
+  function groupsOf(out: number[]) {
+    const gone = ({ press }: FrameButton) => out.includes(press);
+    const [first, ...rest] = (project?.menu ?? []).map(({ buttons }) => ({ buttons: buttons.filter((button) => button.from === 0 || gone(button)) }));
+    return [{ buttons: [
+      ...(page?.main && gone(page.main) ? [page.main] : []),
+      ...(page?.export && gone(page.export) ? [page.export, ...page.export.others] : []),
+      ...(first?.buttons ?? []), ...(page?.more ?? []),
+    ] }, ...rest].filter(({ buttons }) => buttons.length > 0);
+  }
+
+  // Before the browser paints, at each draw and each new size.
+  useLayoutEffect(() => {
+    fit.current();
+    const lost = held.current;
+    if (lost === null || lost.menu?.isConnected || (lost.element.isConnected && lost.element.closest('[hidden]') === null)) return;
+    held.current = null;
+    const more = row.current?.querySelector<HTMLElement>('.top-more:not([hidden]) > button');
+    (more ?? top.current?.querySelector<HTMLElement>('button'))?.focus();
+  });
+  const there = frame !== null;
+  useLayoutEffect(() => {
+    if (!there) return;
+    const sizes = new ResizeObserver(() => flushSync(() => fit.current()));
+    sizes.observe(top.current!);
+    sizes.observe(row.current!);
+    return () => sizes.disconnect();
+  }, [there]);
+
+  if (frame === null) return null;
+  const focused = ({ target }: FocusEvent) => { held.current = { element: target, menu: target.closest('.menu') }; };
+  const left = ({ target }: FocusEvent) => { if (target.isConnected && target !== document.activeElement) held.current = null; };
+  const groups = groupsOf(folded);
+  return <header className="top" ref={top} onFocus={focused} onBlur={left}>
+    <div className="top-side" data-beside={(widths?.sidebar.width && !widths.sidebar.over) || undefined}>
+      <RowButton button={frame.sidebar} kind="icon" />
+      <RowButton button={frame.back} kind="icon" />
+      <RowButton button={frame.forward} kind="icon" />
+    </div>
+    <div className="top-page">
+      <div className="top-row" ref={row}>
+        {project && title !== undefined && <h1 className="top-title" data-tip={`${project.title} / ${title}`}>
+          <bdi className="cut top-project">{project.title}</bdi><span className="top-between"> / </span><span className="cut" dir="auto">{title}</span>
+        </h1>}
+        <span className="top-more" hidden={groups.length === 0}>
+          <WithMenu name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
+        </span>
+        <span className="top-drag" />
+        {own.map((button) => <span key={button.press} data-gives="" hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
+        {page?.main && <span className="top-main" data-gives="" hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
+        {page?.export && <span data-gives="" hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
+          : <span className="button-split">
+            <RowButton button={page.export} kind="plain" />
+            <WithMenu name="Export options" label="Export options" groups={[{ buttons: page.export.others }]} className="button" kind="plain"
+              placing={() => ({ line: 'end' })}><Icon name="chevron-down" /></WithMenu>
+          </span>}</span>}
+        {frame.sidePane && <RowButton button={frame.sidePane} kind="icon" pressed={(widths?.pane.width ?? 0) > 0} />}
+      </div>
+    </div>
+  </header>;
+}
+
+export const [TopRow, showTop] = place<Shown>({ frame: null, widths: null }, Row);
