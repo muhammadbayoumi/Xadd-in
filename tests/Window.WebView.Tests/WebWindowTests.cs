@@ -31,6 +31,7 @@ namespace Window.WebView.Tests
                 Assert.Equal(FormStartPosition.Manual, window.StartPosition);
                 Assert.Equal(AutoScaleMode.None, window.AutoScaleMode);
                 Assert.Equal(FormBorderStyle.Sizable, window.FormBorderStyle);
+                Assert.True(window.ControlBox && window.MinimizeBox && window.MaximizeBox);
 
                 window.Open();
                 Assert.True(window.Visible);
@@ -72,6 +73,11 @@ namespace Window.WebView.Tests
 
                 Assert.True(panel.IsHandleCreated);
                 Assert.Empty(windows.Outside);
+
+                // A form cannot stand inside another control: the block is left all the same.
+                using (var form = new Form())
+                    Assert.Throws<ArgumentException>(() => window.SetContent(form));
+                Assert.Equal(DpiAwareness.SystemAware, windows.Thread);
                 Assert.Empty(log.Warnings);
             }
         }
@@ -113,6 +119,7 @@ namespace Window.WebView.Tests
 
                 window.SetContent(second);
                 Assert.Same(second, Assert.Single(window.Controls.Cast<Control>()));
+                Assert.Equal(DockStyle.Fill, second.Dock);
                 Assert.False(first.IsDisposed);
 
                 window.SetContent(second);
@@ -140,6 +147,20 @@ namespace Window.WebView.Tests
             Application.DoEvents();
             Assert.Equal(1, runs);
             Assert.Throws<ArgumentNullException>(() => window.Post(null));
+
+            bool there = false;
+            int ran = 0;
+            var poster = new Thread(() => window.Post(() =>
+            {
+                there = window.IsUiThread;
+                ran++;
+            }));
+            poster.Start();
+            poster.Join();
+            Assert.Equal(0, ran);
+            Application.DoEvents();
+            Assert.Equal(1, ran);
+            Assert.True(there);
 
             window.Close();
             Assert.True(window.IsDisposed);
