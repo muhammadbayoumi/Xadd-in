@@ -24,11 +24,11 @@ namespace mbi.window.webview
             _window = window;
             _log = log;
             _make = make;
-            _window.Disposed += (s, e) =>
+            _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
             {
                 _ready = false;
                 _browser?.Dispose();
-            };
+            });
         }
 
         /// <summary>
@@ -43,6 +43,7 @@ namespace mbi.window.webview
         {
             if (_opened) throw new InvalidOperationException("The page is opened once.");
             _opened = true;
+            if (_window.IsDisposed) return; // Closed before its page was opened: nobody would end the browser.
             ModuleGuard.Fire(_log, "Opening the page", StartAsync);
         }
 

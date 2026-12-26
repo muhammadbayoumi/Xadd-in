@@ -13,7 +13,19 @@ using Xunit;
 
 namespace Window.WebView.Tests
 {
+    /// <summary>
+    /// Tests whose window must stay the active one. xunit runs test classes at the same time, and one that shows its own window
+    /// on the same desktop takes the activation, as it did on CI in Platform.Tests (ActiveWindowTests). xunit runs this
+    /// collection by itself, after the others.
+    /// </summary>
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public class ActiveWindowTests
+    {
+        public const string Name = "Needs the active window";
+    }
+
     /// <summary>The page in the web window, with a browser of the tests' own.</summary>
+    [Collection(ActiveWindowTests.Name)]
     public class WebPageTests : IDisposable
     {
         private const string Ready = "{\"t\":\"ready\",\"v\":1,\"protocol\":1}";
@@ -179,6 +191,24 @@ namespace Window.WebView.Tests
             Assert.Equal(new[] { "open", "dispose" }, _made[0].Did);
         }
 
+        [Fact]
+        public void A_window_that_is_closed_already_gets_no_browser()
+        {
+            _window.Close();
+            _page.Open();
+            Assert.Empty(_made);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void A_browser_that_fails_to_end_is_logged()
+        {
+            _page.Open();
+            _refusal = new InvalidOperationException("Oh.");
+            _window.Close();
+            Assert.Equal(new[] { "Closing the page failed. Oh." }, _log.Errors);
+        }
+
         [DllImport("user32.dll")]
         private static extern IntPtr SetActiveWindow(IntPtr window);
 
@@ -214,6 +244,7 @@ namespace Window.WebView.Tests
 
             public void Dispose()
             {
+                if (_test._refusal != null) throw _test._refusal;
                 Did.Add("dispose");
                 Control.Dispose();
             }
