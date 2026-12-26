@@ -205,7 +205,7 @@ namespace mbi.rebarx.ui.drawing
             if (spiral.Count > 0) layers.Add(new Layer("toe.spiral", PileRoles.Spiral, spiral, 1));
             if (rings.Count > 0) layers.Add(new Layer("toe.ring", PileRoles.Ring, rings, 1));
             (List<(CageBar Bar, double X)> ending, List<(CageBar Bar, double X)> above) = Bars(type, plan);
-            foreach (IGrouping<double, (CageBar Bar, double X)> size in ending.Concat(above).GroupBy(b => b.Bar.Bar))
+            foreach (IGrouping<double, (CageBar Bar, double X)> size in ending.Concat(above).Where(b => !double.IsInfinity(b.X)).GroupBy(b => b.Bar.Bar))
             {
                 string role = PileRoles.Bar(type, size.Key);
                 layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3))).Select(b => b.First()).Select(b =>
@@ -336,8 +336,14 @@ namespace mbi.rebarx.ui.drawing
             // were inserted, just as in the transverse section at the top of this detail.
             var ordered = type.Layout.HasFixedPositions(length, n)
                 ? places.OrderBy(p => p[0].Place) : SpreadStops(places, Ends);
+            // Across a lap the bars at the back stand beside those at the front, and would look like a lapped pair under it (#2277).
+            bool near = type.Laps.Any(lap => lap.To > from);
             List<(CageBar Bar, double X)> bars = ordered
-                .SelectMany((here, at) => SectionScene.Around(type, here, type.Layout.AngleAt(length, at, n))).Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
+                .SelectMany((here, at) =>
+                {
+                    double place = type.Layout.AngleAt(length, at, n);
+                    return SectionScene.Around(type, here, place).Select(b => (b.Bar, near && Math.Sin(place) > 1e-9 ? double.NegativeInfinity : b.Radius * Math.Cos(b.Angle)));
+                }).ToList();
             return (bars.Where(b => Ends(b.Bar)).ToList(), bars.Where(b => !Ends(b.Bar)).ToList());
         }
 
@@ -358,7 +364,12 @@ namespace mbi.rebarx.ui.drawing
             var paper = new DetailParts.Paper(plan.Ratio);
             double length = type.Row.CageLength, from = length - plan.Cage;
             (List<(CageBar Bar, double X)> ending, List<(CageBar Bar, double X)> above) = Bars(type, plan);
-            IEnumerable<DetailCallout> Named(List<(CageBar Bar, double X)> bars)
+            // At the cage's side the two bars of a lap stand on one line: a dot there would name neither, so it takes the next line in.
+            var every = ending.Concat(above).ToList();
+            List<(CageBar Bar, double X)> Apart(List<(CageBar Bar, double X)> bars) => bars.Select(b =>
+                (b.Bar, every.Any(o => o.Bar.Mark != b.Bar.Mark && Math.Abs(o.X - b.X) < 1) && b.Bar.To < type.Row.CageLength - BarCutting.Tolerance ? double.NegativeInfinity : b.X)).ToList();
+            IEnumerable<DetailCallout> Named(List<(CageBar Bar, double X)> all) => NamedAt(Apart(all).All(b => double.IsInfinity(b.X)) ? all : Apart(all));
+            IEnumerable<DetailCallout> NamedAt(List<(CageBar Bar, double X)> bars)
                 => bars.Count == 0 ? Enumerable.Empty<DetailCallout>()
                                    : DetailParts.BarCallouts(type, paper, bars, -bars.Min(b => b.Bar.To) / plan.Ratio, -bars.Max(b => Math.Max(b.Bar.From, from)) / plan.Ratio);
             double steelEnd = length + PileBottom.SteelBelowCage(type);
