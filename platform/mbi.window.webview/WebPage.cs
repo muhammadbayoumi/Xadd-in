@@ -49,13 +49,28 @@ namespace mbi.window.webview
             _patience = new System.Windows.Forms.Timer { Interval = Math.Max(1, patience / Turns) };
             _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", () =>
             {
+                _browser?.Ask();
                 if (++_waited >= Turns) StopWaiting();
             });
+            // As the window closes, before its controls are taken apart: a browser that does not answer has to be ended before its
+            // control goes, or that holds the thread. Disposed is for a window that is disposed without being closed.
+            _window.FormClosed += (s, e) => ModuleGuard.Run(_log, "Closing the page", Drop);
             _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
             {
                 _patience.Dispose();
                 Drop();
             });
+        }
+
+        /// <summary>
+        /// The page of <paramref name="window"/>, in the browser of <paramref name="engine"/>. Ask
+        /// <see cref="WebRuntime.Problem()"/> first; listen to <see cref="Received"/>, then call <see cref="Open"/>.
+        /// </summary>
+        public WebPage(WebWindow window, WebEngine engine, IModuleLog log)
+            // A second between two starts gives a browser that is still ending time to let its folder go. Thirty seconds for the
+            // page to say that it is ready is our own number.
+            : this(window, log, () => new WebViewBrowser(window, engine, log), () => Task.Delay(1000), 30000)
+        {
         }
 
         /// <summary>
@@ -202,7 +217,19 @@ namespace mbi.window.webview
         private void BringBack(PageRepair repair)
         {
             _ready = false;
-            _log.Warning("A process of the page's browser ended: " + repair + ".");
+            try
+            {
+                Repair(repair);
+            }
+            finally
+            {
+                // Last: a log that throws must not keep the page from coming back.
+                _log.Warning("A process of the page's browser ended: " + repair + ".");
+            }
+        }
+
+        private void Repair(PageRepair repair)
+        {
             if (_starts >= Most)
             {
                 Drop();
