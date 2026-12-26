@@ -80,6 +80,22 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void Every_pair_of_marks_on_one_cell_keeps_its_order()
+        {
+            TableMark read = new TableMark(Severity.Error, "Read.", Words), finding = new TableMark(Severity.Warning, "Found.", Words),
+                refusal = new TableMark(Severity.Error, "Refused.", Words);
+            Assert.Equal("Error: Read.\nFound.", TableMarks.Cell(Words, read, finding, offList: "Off.").Text);
+            Assert.Same(read, TableMarks.Cell(Words, read, null, offList: "Off."));
+            Assert.Same(refusal, TableMarks.Cell(Words, read, null, refusal));
+            Assert.Same(refusal, TableMarks.Cell(Words, null, null, refusal, "Off."));
+
+            // On the first cell, the row's words stand first, also where the cell's own are graver.
+            TableMark glyph = TableMarks.Glyph(Words, read, finding, true, true);
+            Assert.Equal("Row warning: Found.\nError: Read.", glyph.Text);
+            Assert.Equal(Severity.Error, glyph.Severity);
+        }
+
+        [Fact]
         public void The_first_cell_of_a_keyed_table_says_the_row_first_unless_typing_failed()
         {
             var marks = Findings(Find(Severity.Error, "No toe.", Whole),
