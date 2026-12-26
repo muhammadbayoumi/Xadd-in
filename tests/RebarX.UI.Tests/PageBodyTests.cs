@@ -552,7 +552,7 @@ namespace RebarX.UI.Tests
                 // Detailing and fabrication, ACI 315R-18 Part B: the supplier's stock length, then how the detailer cuts and places.
                 Assert.Equal(new[]
                 {
-                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.SpiralAtCageJoint), H(PileTables.BarPastSizeChange),
+                    H(PileTables.StockLength), H(PileTables.MaxLiftedCageLength), H(PileTables.FullStockBars), H(PileTables.SpiralAtCageJoint), H(PileTables.BarPastSizeChange),
                     H(PileTables.AddedBarsStart), H(PileTables.RingDistribution),
                     H(PileTables.SpacerFewest), H(PileTables.SpacerSpacing),
                 }, Column(sections[1]));
@@ -649,6 +649,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
                     { H(PileTables.StockLength), "The supplier" },
                     { H(PileTables.MaxLiftedCageLength), "The crane; blank = the stock length" },
+                    { H(PileTables.FullStockBars), "The detailer" },
                     // #1132's: who decides, and what a blank takes.
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },
@@ -724,6 +725,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.RingDistribution), "From top with bottom ring" },
                     { H(PileTables.SpiralEndTurns), "One and a half" },
                     { H(PileTables.SpiralAtCageJoint), "Lap" },
+                    { H(PileTables.FullStockBars), "From top" },
                     { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },
