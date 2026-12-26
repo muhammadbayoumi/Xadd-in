@@ -15,7 +15,7 @@
 - **Main bars:** one of a pair is 12,000 and 10,050, the other 10,050 and 12,000, and both end in 9,350: **24 of 12,000, 24 of 10,050 and 24 of 9,350** a pile.
 - **Spiral:** a turn is 3,107.5 and a lap 576. Upper cage, 75 to 19,550: 129.83 + 1.5 turns and the lap = 408,697: **35 of 12,000 and one of 8,875**. Lower, to 27,400: 52.33 + 1.5 turns = 167,288: **14 of 12,000 and one of 7,375**.
 - **Rings:** 75 to 26,075 at 2 m, and 27,400: **15** of 3,850.
-- **Mass:** 14330.8 kg for the four piles.
+- **Mass:** 14,331.1 kg for the four piles.
 
 Before #2083 was fixed, RebarX read the single bars at 21,500 and left the joint there.
 

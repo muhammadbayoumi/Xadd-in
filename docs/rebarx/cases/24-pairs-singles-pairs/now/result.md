@@ -1,10 +1,6 @@
-# 24-pairs-singles-pairs: printed by RebarX at `5dcab0cd`
+# 24-pairs-singles-pairs: printed by RebarX at `d654ed87`
 
-**Against expected.json: 3 differences**
-
-- P1-02 Mass: expected 1858.8, got 1858.9
-- P1-03 Mass: expected 1858.8, got 1858.9
-- P1-05 Mass: expected 3458.7, got 3458.8
+**Against expected.json: matches**
 
 ## Sheets
 
