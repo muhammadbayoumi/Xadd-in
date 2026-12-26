@@ -80,18 +80,23 @@ namespace mbi.project.file
         // How long a save waits for a program that holds the file for a moment, such as a virus scanner: 1.5 s in all, this design's own number.
         private static readonly int[] Waits = { 50, 100, 200, 400, 750 };
 
+        internal delegate byte[] Writer(ProjectFileFormat format, ProjectFileContent content, out string resultsReason);
+
         private readonly ProjectFileFormat _format;
         private readonly IProjectDisk _disk;
+        private readonly Writer _write;
 
         /// <summary>Opens and saves a product's files.</summary>
         /// <param name="format">What the product says of its file.</param>
         /// <exception cref="ArgumentNullException"><paramref name="format"/> is null.</exception>
         public ProjectFileStore(ProjectFileFormat format) : this(format, WindowsDisk.Instance) { }
 
-        internal ProjectFileStore(ProjectFileFormat format, IProjectDisk disk)
+        // A test gives a disk that fails, or a writer that writes something else.
+        internal ProjectFileStore(ProjectFileFormat format, IProjectDisk disk, Writer write = null)
         {
             _format = format ?? throw new ArgumentNullException(nameof(format));
             _disk = disk;
+            _write = write ?? ProjectFileWriter.Write;
         }
 
         /// <summary>Opens a project's file. Another program may have it open: what it saved last is read.</summary>
@@ -125,7 +130,7 @@ namespace mbi.project.file
             if (refusal != null) return Not(FileProblem.Content, refusal);
 
             string resultsReason;
-            byte[] bytes = ProjectFileWriter.Write(_format, content, out resultsReason);
+            byte[] bytes = _write(_format, content, out resultsReason);
             ProjectFileRead written = ProjectFileReader.ReadBytes(bytes, _format);
             if (!Holds(written, content))
                 return Not(FileProblem.Other, "The project was not saved: what " + _format.Product + " wrote did not read back as the project. The file that was there is as it was. Please report this.");

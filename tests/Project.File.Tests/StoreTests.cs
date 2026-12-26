@@ -276,6 +276,30 @@ namespace Project.File.Tests
             Assert.Equal("P2", MarkIn(disk.Files.Single().Value));
         }
 
+        // The new file is read back before the old one goes: a value lost on the way is found while the old file still stands.
+        [Fact]
+        public void A_file_that_does_not_read_back_as_the_project_takes_no_ones_place()
+        {
+            var wrong = new Func<ProjectFileContent, ProjectFileContent>[]
+            {
+                c => Content("other"), c => Content("new", 10.5), c => Content("new", questions: "q"), c => new ProjectFileContent(c.Tables, null, null, true),
+                c => new ProjectFileContent(new[] { new TableContent("piles", "Mbi_Piles", 4, new[] { "Mark", "Length", "Note" }, new CellValue[0][]), c.Tables[1] }),
+                c => new ProjectFileContent(new[] { new TableContent("piles", "Mbi_Piles", 4, new[] { "Mark", "Length", "Other" }, c.Tables[0].Rows), c.Tables[1] }),
+            };
+            foreach (Func<ProjectFileContent, ProjectFileContent> change in wrong)
+            {
+                var (disk, _, version) = Opened();
+                var store = new ProjectFileStore(Book.Format(), disk, (ProjectFileFormat format, ProjectFileContent content, out string reason) => { reason = null; return ProjectFileWriter.Write(format, change(content)); });
+
+                ProjectFileSaved saved = store.Save(Path1, Content("new"), version);
+
+                Assert.Equal(FileProblem.Other, saved.Problem);
+                Assert.Contains("did not read back", saved.Reason);
+                Assert.Empty(disk.Calls);
+                Assert.Equal("old", MarkIn(disk.Files.Single().Value));
+            }
+        }
+
         // ---- what fails
 
         public static IEnumerable<object[]> Failures() => new[]
