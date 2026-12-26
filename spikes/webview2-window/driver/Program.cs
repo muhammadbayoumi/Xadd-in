@@ -42,6 +42,7 @@ internal static partial class Program
 
     private static void Run(string[] args)
     {
+        if (!new[] { "start", "args", "timing", "file", "end" }.Contains(_check)) Desk.Last().BringWindow();
         switch (_check)
         {
             case "start": { Desk d = Desk.Start(Desk.OtherBook("Other.xlsx")); Record("Excel started", true, "pid " + d.Pid); break; }

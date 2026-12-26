@@ -51,6 +51,9 @@ namespace MbiWebWindowTest
             CreateView();
         }
 
+        /// <summary>What the host does when another window takes the front from this one.</summary>
+        internal static Action LeftFront = () => { };
+
         internal bool PageReady { get; private set; }
         internal bool PageFocused { get; private set; }
         internal Dictionary<string, object> Rects { get; private set; } = new Dictionary<string, object>();
@@ -164,7 +167,7 @@ namespace MbiWebWindowTest
         }
 
         protected override void OnActivated(EventArgs e) { base.OnActivated(e); TestLog.Write("window-activated"); _view?.Focus(); }
-        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); TestLog.Write("window-deactivated"); }
+        protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); TestLog.Write("window-deactivated"); if (!_closed && IsHandleCreated) BeginInvoke(LeftFront); }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {

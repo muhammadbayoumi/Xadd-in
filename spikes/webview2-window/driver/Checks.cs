@@ -89,15 +89,16 @@ internal static partial class Program
         Record("after bringing Excel back by hand, in front", null, (d.WindowInFront() ? "the window" : d.ExcelInFront() ? "Excel" : "another program") + "; window still visible: " + Desk.IsWindowVisible(page));
         Desk.ShowWindow(excel, 9); Desk.ShowWindow(page, 9);
         Desk.MoveWindow(excel, 0, 0, 930, 1000, true); Desk.MoveWindow(page, 935, 100, 980, 800, true);
+        d.UseLayout(Desk.English); d.BringExcel(); d.BringWindow(); d.UseLayout(Desk.English); // both above every other program, side by side
         Thread.Sleep(700);
         dynamic sheet = d.Ask(() => d.App.ActiveWorkbook.ActiveSheet);
         int toExcel = 0, toPage = 0; var notes = new List<string>();
         for (int i = 0; i < 10; i++)
         {
             dynamic cell = d.Ask(() => sheet.Range["B" + (6 + i)]);
-            int x = d.Ask(() => (int)d.App.ActiveWindow.PointsToScreenPixelsX(0)), y = d.Ask(() => (int)d.App.ActiveWindow.PointsToScreenPixelsY(0));
-            double scale = 1.25 * d.Ask(() => (double)d.App.ActiveWindow.Zoom) / 100 * 96 / 72;
-            double cx = x + d.Ask(() => (double)cell.Left + (double)cell.Width / 2) * scale, cy = y + d.Ask(() => (double)cell.Top + (double)cell.Height / 2) * scale;
+            double cx = d.Ask(() => (double)d.App.ActiveWindow.ActivePane.PointsToScreenPixelsX((int)((double)cell.Left + (double)cell.Width / 2)));
+            double cy = d.Ask(() => (double)d.App.ActiveWindow.ActivePane.PointsToScreenPixelsY((int)((double)cell.Top + (double)cell.Height / 2)));
+            if (i == 0) Record("where B6 is", null, cx + "," + cy);
             d.Mark(); d.Click(cx, cy);
             string owner = Desk.KeyboardOwner();
             d.Key((ushort)('1' + i % 9)); d.Key(Enter); Thread.Sleep(150);
@@ -106,10 +107,10 @@ internal static partial class Program
             if (got == (1 + i % 9).ToString()) toExcel++; else notes.Add("click " + (i + 1) + " in Excel: B" + (6 + i) + "=«" + got + "», at " + at + ", keyboard " + owner + ", page keys " + leaked);
 
             string value = "w" + i;
-            d.ClickPage("r" + (i % 10) + "c7");
+            d.ClickPage("r" + (i % 10) + "c0");
             owner = Desk.KeyboardOwner();
             d.Type(value, Desk.English); d.Key(Enter); Thread.Sleep(150);
-            if (d.Cell(i % 10, 7) == value) toPage++; else notes.Add("click " + (i + 1) + " in the window: «" + d.Cell(i % 10, 7) + "», keyboard " + owner);
+            if (d.Cell(i % 10, 0) == value) toPage++; else notes.Add("click " + (i + 1) + " in the window: «" + d.Cell(i % 10, 0) + "», keyboard " + owner);
         }
         Record("clicks into Excel whose next key reached Excel", null, toExcel + " of 10");
         Record("clicks into the window whose next key reached the window", null, toPage + " of 10");

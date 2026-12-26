@@ -203,7 +203,7 @@ internal sealed class Desk
     internal void Click(double x, double y, bool twice = false)
     {
         GetWindowThreadProcessId(GetAncestor(WindowFromPoint(new Point((int)x, (int)y)), 2), out int pid);
-        if (pid != Pid) throw new InvalidOperationException("Stopped before a click: that place belongs to another program (" + Process.GetProcessById(pid).ProcessName + ").");
+        if (pid != Pid) throw new InvalidOperationException("Stopped before a click at " + (int)x + "," + (int)y + ": that place belongs to another program (" + Process.GetProcessById(pid).ProcessName + ").");
         SetCursorPos((int)x, (int)y);
         Thread.Sleep(40);
         for (int i = 0; i < (twice ? 2 : 1); i++)
@@ -240,8 +240,18 @@ internal sealed class Desk
     /// <summary>Only for setting a check up, never inside one: puts Excel in front from outside.</summary>
     internal void BringExcel()
     {
-        IntPtr top = Tops("XLMAIN").First(IsWindowVisible);
-        for (int i = 0; i < 20 && !ExcelInFront(); i++)
+        Raise(Tops("XLMAIN").First(IsWindowVisible), () => ExcelInFront());
+    }
+    /// <summary>Setup too: the test's window in front, when something outside the test covered it.</summary>
+    internal void BringWindow()
+    {
+        Thread.Sleep(700);
+        IntPtr w = Window();
+        if (w != IntPtr.Zero && IsWindowVisible(w) && !WindowInFront()) { Console.WriteLine("SETUP: put the test window back in front"); Raise(w, () => WindowInFront()); Thread.Sleep(300); }
+    }
+    private static void Raise(IntPtr top, Func<bool> done)
+    {
+        for (int i = 0; i < 20 && !done(); i++)
         {
             int mine = GetCurrentThreadId(), front = GetWindowThreadProcessId(GetForegroundWindow(), out _);
             AttachThreadInput(mine, front, true);
@@ -250,7 +260,7 @@ internal sealed class Desk
             AttachThreadInput(mine, front, false);
             Thread.Sleep(150);
         }
-        if (!ExcelInFront()) throw new InvalidOperationException("Could not put Excel in front.");
+        if (!done()) throw new InvalidOperationException("Could not put the test in front.");
     }
 
     /// <summary>Presses the button and waits until the table can take a key.</summary>

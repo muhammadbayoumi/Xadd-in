@@ -1,4 +1,5 @@
 /* Oxygen's colours come from tokens.css. The sizes are this test's own. */
+:root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font: 13px/1.4 "Segoe UI", sans-serif; user-select: none; }
