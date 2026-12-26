@@ -44,7 +44,7 @@ namespace mbi.platform.designsystem
         /// Windows' own colours, so the browser follows the user's theme by itself. The page keeps one rule on them: whatever it
         /// draws on <c>--color-accent</c> or on <c>--color-tertiary</c>, words, icons, signs and a ring alike, must be
         /// <c>HighlightText</c>, because Windows promises that only that pair can be seen. <c>CanvasText</c> there is under 2:1
-        /// in all four of the contrast themes Windows ships.
+        /// in all four of Windows 11's contrast themes.
         /// </summary>
         public static IReadOnlyDictionary<string, string> Contrast()
         {
@@ -119,8 +119,8 @@ namespace mbi.platform.designsystem
         private static readonly IReadOnlyDictionary<string, string> ContrastRoles = new Dictionary<string, string>
         {
             // Plates, as the Contrast() methods of WindowTheme, PageColours and ChoiceRowColours draw them. Muted is one as the
-            // track of a choice row. PageColours' loading bars, which are muted in a pack, are GrayText there: a page has to
-            // say that itself, as these bars hold no words and have no edge.
+            // track of a choice row. Two things are drawn there in another colour, and a page has to say so itself: the loading
+            // bars, muted in a pack, are GrayText, and the chosen choice, card in a pack, is Highlight with HighlightText.
             [nameof(ThemeColors.Background)] = "Canvas",
             [nameof(ThemeColors.Card)] = "Canvas",
             [nameof(ThemeColors.Popover)] = "Canvas",
@@ -142,7 +142,7 @@ namespace mbi.platform.designsystem
             [nameof(ThemeColors.WarningForeground)] = "Canvas",
             [nameof(ThemeColors.DestructiveForeground)] = "Canvas",
             [nameof(ThemeColors.InfoForeground)] = "Canvas",
-            // Words, signs and edges.
+            // Words and signs.
             [nameof(ThemeColors.Foreground)] = "CanvasText",
             [nameof(ThemeColors.MutedForeground)] = "CanvasText",
             // Not GrayText: Windows keeps that colour for what is disabled (FindingsList.LinesInk).
