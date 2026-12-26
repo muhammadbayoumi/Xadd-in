@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
+    <Compile Include="..\Window.Pages.Tests\DuctX.cs" Link="DuctX.cs" />
   </ItemGroup>
 
   <ItemGroup>
