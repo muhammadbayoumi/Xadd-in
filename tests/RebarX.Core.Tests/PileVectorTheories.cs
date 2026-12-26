@@ -290,6 +290,8 @@ namespace RebarX.Core.Tests
                 { "caps-past-thin", 87 },
                 { "caps-past-two-caps", 88 },
                 { "caps-past-two-sizes", 103 },
+                { "cages-from-bottom-stop-at-size-change", 184 },
+                { "cages-from-bottom-one-end", 193 },
                 { "warned-thin-spiral", 103 },
                 { "return-AtZoneTop-500-1", 120 },
                 { "return-AtZoneTop-500-2", 160 },

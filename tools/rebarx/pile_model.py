@@ -857,7 +857,7 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
             last = b - at <= stock + TOL
             foot = b if last else at + stock
             short = 0.0 if last else closing(laps, foot, d, lap)
-            if cages and (at < cages[-1][0] or foot <= cages[-1][1] + TOL or foot - short - cages[-1][0] <= limit + TOL):
+            if cages and (at < cages[-1][0] or CUT["bottom"] and at <= cages[-1][0] + TOL or foot <= cages[-1][1] + TOL or foot - short - cages[-1][0] <= limit + TOL):
                 cages[-1] = [min(at, cages[-1][0]), max(foot, cages[-1][1])]
                 while len(cages) > 1 and cages[-1][0] < cages[-2][0]:
                     cages[-2:] = [[cages[-1][0], cages[-1][1]]]
@@ -1139,7 +1139,8 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
                 if not rank or d in level:
                     continue
                 if CUT["bottom"]:       # from the foot: the part's own at a joint, else its bundle's first bar's beside it
-                    beside = [r[1] for r in walked[place] if r[1] >= b - TOL]
+                    # The first bar's run in the zone this one ends in, not one lapped past it (the code review of #2078).
+                    beside = [run[1] for run, span in zip(walked[place], spans[place]) if span[1] <= spans[i][k][2] <= span[2]]
                     anchor = -(b if b < whole[k][1] - TOL else min(beside, default=b))
                 else:
                     anchor = a if a > whole[k][0] + TOL else next(r[0] for r in spans[place] if r[1] <= spans[i][k][1] <= r[2])
@@ -3429,6 +3430,12 @@ def cage_cases():
              blank_head(warned_pile(cage=18000.0, full="FromBottom"))),
             ("from-bottom-rise-of-three", "One cage of H25 to 20,900 and H20 to 32,000: the H25 run, 23,400, takes three bars, and its lap raised by the 900 past "
              "two of them, 22,500, saves one.", zoned(32000.0, (0.0, 20900.0, 12, 25.0), (20900.0, 32000.0, 12, 20.0), lifted=200000.0, full="FromBottom")),
+            ("from-bottom-stop-at-size-change", "Pairs of H20 that stop, run on one lap, where the first bars change to H32: the second bars count "
+             "from the H20's foot beside them, so no K-14.", paired(22000.0, (0.0, 15000.0, 16, 2, 20.0), (15000.0, 22000.0, 8, 1, 32.0),
+                                                                   lifted=200000.0, stopping="OneLap", full="FromBottom")),
+            ("from-bottom-one-end", "8,000 typed, H32 to 7,500 and H25 below, the smaller running on: two cages that would end at 7,500 are one, and "
+             "the spiral has two stretches.", zoned(18000.0, (0.0, 7500.0, 12, 32.0), (7500.0, 18000.0, 12, 25.0), lifted=8000.0, past_size="Smaller",
+                                                    full="FromBottom")),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
                  dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),

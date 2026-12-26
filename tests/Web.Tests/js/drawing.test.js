@@ -161,7 +161,8 @@ test('Other keys are left to the page', async () => {
   page.addEventListener('keydown', (event) => stopped.push(event.defaultPrevented));
   for (const key of ['Home', 'ArrowRight', 'Ctrl++', 'Alt+Home', 'Alt+-']) await press(key);
   for (const type of ['rawKeyDown', 'keyUp']) await browser('Input.dispatchKeyEvent', { type, key: '-', modifiers: 4 });
-  equal(stopped, [true, false, false, false, false, false]);
+  // Home alone is the drawing's. Ctrl and Alt go down as keys of their own, so they are here too.
+  equal(stopped, [true, false, false, false, false, false, false, false, false]);
   sees(page, 2, -8, -58);
 });
 

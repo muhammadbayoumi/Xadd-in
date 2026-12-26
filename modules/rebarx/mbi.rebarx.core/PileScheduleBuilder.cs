@@ -2103,7 +2103,7 @@ namespace mbi.rebarx.core
 
         /// <summary>
         /// Cut from the bottom, a bundle's later bar counts its stagger from the foot of its first bar's run beside it, as the cut
-        /// has it: the first of that line's runs to end where this one does or lower. From the top it is that run's top, which the
+        /// has it: that line's run in the zone this one ends in. From the top it is that run's top, which the
         /// walk knows (<see cref="StartRun"/>).
         /// </summary>
         private static void AnchorAtFeet(List<Line> lines)
@@ -2113,8 +2113,9 @@ namespace mbi.rebarx.core
                 for (int r = 0; r < line.Runs.Count; r++)
                 {
                     if (line.Ranks[r] == 0) continue;
-                    double foot = line.Runs[r].To;
-                    line.Anchors[r] = -at[line.Places[r]].Runs.Select(run => run.To).Where(to => to >= foot - Tol).DefaultIfEmpty(foot).Min();
+                    Line one = at[line.Places[r]];
+                    int beside = one.Zones.FindIndex(zone => zone.From >= line.Zones[r].From - Tol);
+                    line.Anchors[r] = 0 - (beside < 0 ? line : one).Runs[beside < 0 ? r : beside].To;
                 }
         }
 
@@ -2171,7 +2172,8 @@ namespace mbi.rebarx.core
                     double foot = last ? run.To : at + stock;
                     double higher = last ? 0 : Closing(zones, laps, foot, run);
                     int c = cages.Count - 1;
-                    if (c >= 0 && (at < cages[c].From || foot <= cages[c].To + Tol || foot - higher - cages[c].From <= limit + Tol))
+                    // Two that start at one level are one: turned over, they end at one level, and the spiral has no stretch between them.
+                    if (c >= 0 && (at < cages[c].From || _turned && at <= cages[c].From + Tol || foot <= cages[c].To + Tol || foot - higher - cages[c].From <= limit + Tol))
                     {
                         cages[c] = new Piece(Math.Min(cages[c].From, at), Math.Max(cages[c].To, foot), cages[c].Bar);
                         for (; c > 0 && cages[c].From < cages[c - 1].From; c--) cages.RemoveAt(c - 1);

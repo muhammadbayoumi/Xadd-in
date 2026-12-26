@@ -122,19 +122,25 @@ namespace Modules.Tests.Host
         }
 
         [Fact]
-        public async Task Background_RunsOffTheCallingThread_AndReturnsTheResult()
+        public void Background_RunsOffTheCallingThread_AndReturnsTheResult()
         {
-            int caller = Thread.CurrentThread.ManagedThreadId;
-            int worker = caller;
-
-            Task<int> task = new ValidationScheduler(_ => { }).Background(() =>
+            // Called on a thread of its own, which waits here until the work has ended. A pool thread that awaited the work
+            // would go back to the pool, which may then run the work on it, and the ids would be equal by chance (#1728).
+            OnSta(() =>
             {
-                worker = Thread.CurrentThread.ManagedThreadId;
-                return Task.FromResult(42);
-            });
+                int caller = Thread.CurrentThread.ManagedThreadId;
+                int worker = caller;
 
-            Assert.Equal(42, await Ended(task));
-            Assert.NotEqual(caller, worker);
+                Task<int> task = new ValidationScheduler(_ => { }).Background(() =>
+                {
+                    worker = Thread.CurrentThread.ManagedThreadId;
+                    return Task.FromResult(42);
+                });
+
+                PumpUntil(() => task.IsCompleted);
+                Assert.Equal(42, task.Result);
+                Assert.NotEqual(caller, worker);
+            });
         }
 
         [Fact]

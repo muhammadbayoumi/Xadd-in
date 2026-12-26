@@ -710,5 +710,38 @@ namespace RebarX.Core.Tests
             Issue half = Of(input.Build(), PileRules.LastBarHalfLap).Single(i => i.Data[CuttingKeys.Bar] == "25");
             Assert.Equal(("900", "2"), (half.Data[CuttingKeys.Rise], half.Data[CuttingKeys.RaisedBars]));
         }
+
+        /// <summary>
+        /// Pairs of H20 to 15,000 that run on one lap past it, where the first bars change to H32 (the code review of #2078): the second bars'
+        /// laps are staggered from the H20 beside them, not from the H32 below, so none is too close: 800 + 15,000 + 1,200 is 11,625 + 6,575 less a lap.
+        /// </summary>
+        [Fact]
+        public void From_the_bottom_a_stopped_bar_is_staggered_from_the_bar_beside_it()
+        {
+            Input input = Pile(22000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: Input.AnyCage,
+                                                    barsPastZoneChange: BarsPastZoneChange.OneLap, fullStockBars: FullStockBars.FromBottom);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 15000, 16, 20, 2), new LongitudinalZoneRow(1, "P1", 15000, 22000, 8, 32) };
+            PileSchedule schedule = input.Build();
+            Assert.Empty(Of(schedule, PileRules.BundleStaggerShort));
+            Assert.Equal(new[] { 6575, 11625 }, Expect.Bars(schedule.Types[0], BarRole.Longitudinal).Where(b => b.Bar == 20 && b.Length != 12000)
+                                                     .Select(b => b.Length).Where(l => l == 6575 || l == 11625).OrderBy(l => l));
+        }
+
+        /// <summary>
+        /// 8,000 typed, H32 to 7,500 and H25 below that run up past it (the user review of #2078): from the bottom two cages would end
+        /// at 7,500. They are one, so every cage ends lower than the one above it and no spiral bar has a stretch of nothing.
+        /// </summary>
+        [Fact]
+        public void Two_cages_that_end_at_one_level_are_one()
+        {
+            Input input = Pile(18000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, barPastSizeChange: BarPastSizeChange.Smaller, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 8000, fullStockBars: FullStockBars.FromBottom);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 7500, 12, 32), new LongitudinalZoneRow(1, "P1", 7500, 18000, 12, 25) };
+            PileTypeSchedule type = input.Build().Types[0];
+            for (int i = 1; i < type.Cages.Count; i++) Assert.True(type.Cages[i].To > type.Cages[i - 1].To + 1, i + ": " + type.Cages[i].To);
+            Assert.All(Expect.Bars(type, BarRole.Spiral), b => Assert.True(b.To > b.From, b.Mark + ": " + b.From + " to " + b.To));
+        }
     }
 }
