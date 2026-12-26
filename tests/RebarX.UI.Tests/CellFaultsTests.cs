@@ -68,7 +68,7 @@ namespace RebarX.UI.Tests
             new object[] { PileTables.Embedment, "; none is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.MaxLiftedCageLength, "; the stock length is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.MaxAggregateSize, "; none is used.", "It is what a blank cell takes. " },
-            new object[] { PileTables.Cover, "; a pile type with none of its own takes 75 mm.", "It is what a blank cell takes. " },
+            new object[] { PileTables.Cover, "; it is not used.", "No pile type takes it now; one with no Cover of its own would be left out. " },
             new object[] { PileTables.BottomCover, "; a pile type with none of its own takes 75 mm.", "It is what a blank cell takes. " },
             new object[] { PileTables.BarsPastZoneChangeLength, "; it is not used.", "Bars past zone change is not Typed length. " },
         };
@@ -98,6 +98,30 @@ namespace RebarX.UI.Tests
                 Assert.NotEmpty(bars(blank));
                 Assert.Equal(bars(blank), bars(bbs.Schedule));
             }
+        }
+
+        // An error in Bar projection is read as 0, and not as a blank, which takes the development length.
+        [Fact]
+        public void A_projection_that_holds_an_error_does_not_pass_for_a_blank()
+        {
+            Func<object, WorkbookSnapshot> with = typed => FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, PileTables.Projection, typed));
+            Finding one = Assert.Single(Shown(with(Sheet.Error(2042))), f => f.Title.StartsWith("Bar projection", StringComparison.Ordinal) && CellFaults.IsOnAValue(f));
+            Assert.Equal(("Bar projection holds the error #N/A; no projection (0 mm) is used.",
+                          "Only an empty cell takes the development length. Correct it in Settings."), (one.Title, one.Detail));
+
+            Func<object, double> top = typed => PileSchedule.Build(PileInput.Read(with(typed)).Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From);
+            Assert.Equal(0, top(Sheet.Error(2042)));
+            Assert.True(top(null) < 0);
+        }
+
+        // What the line on a Cover says: with a Cover of its own a type is drawn, and with none it is left out.
+        [Fact]
+        public void A_type_with_no_cover_is_left_out_where_Settings_has_no_number()
+        {
+            Func<object, PileTypeSchedule> type = own => PileSchedule.Build(PileInput.Read(FindingWordsTests.Workbook(
+                FindingWordsTests.Put(PileTables.Settings, 0, PileTables.Cover, "abc"), FindingWordsTests.Put(PileTables.Types, 0, PileTables.Cover, own))).Project).Types.Single();
+            Assert.NotEmpty(type(75).Bars);
+            Assert.Empty(type(null).Bars);
         }
 
         // The laps follow the project's grades, as a blank cell's do, and a bar projection keeps the words of its own column.

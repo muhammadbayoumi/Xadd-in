@@ -428,14 +428,21 @@ namespace mbi.rebarx.ui.results
                     break;
                 // Not the code's (RebarXSettings.LapSource), so its number is given.
                 case PileTables.LapRing: effect = Lap(BarRole.Ring, PilePreferences.LargeBarFrom) + " is used"; break;
+                // An error alone: text has the column's own warning. It is read as 0, and not as a blank.
                 case PileTables.Projection:
+                    effect = "no projection (0 mm) is used";
+                    why = "Only an empty cell takes the development length.";
+                    break;
                 case PileTables.Embedment:
                 case PileTables.MaxAggregateSize:
                 case PileTables.MaxLiftedCageLength: effect = NoneOf(field) + " is used"; break;
+                // Nothing takes its place. Where a type takes it, the core tells of it.
                 case PileTables.Cover:
+                    effect = "it is not used";
+                    why = "No pile type takes it now; one with no " + RebarXTables.HeaderOf(PileTables.Settings, field) + " of its own would be left out.";
+                    break;
                 case PileTables.BottomCover:
-                    effect = "a pile type with none of its own takes "
-                             + With(field == PileTables.Cover ? PilePreferences.DefaultCover : PilePreferences.DefaultBottomCover, RebarXTables.Millimetres);
+                    effect = "a pile type with none of its own takes " + With(PilePreferences.DefaultBottomCover, RebarXTables.Millimetres);
                     break;
                 // Read only with Typed length, where the core tells of it.
                 case PileTables.BarsPastZoneChangeLength:
