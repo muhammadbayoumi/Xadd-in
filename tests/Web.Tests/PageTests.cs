@@ -221,6 +221,24 @@ namespace mbi.Tests.Web
             Assert.Equal("Edge has ended.", error.Message);
         }
 
+        [Fact]
+        public async Task A_send_that_the_end_of_Edge_cuts_says_so()
+        {
+            var browser = new Browser();
+            await browser.InitializeAsync();
+            // Long enough that Edge goes in the middle of one: the socket then cancels it. Windows can take over 20 seconds to end
+            // Edge on a busy computer.
+            var sent = new JsonObject { ["nothing"] = new string('x', 20000000) };
+            Task<JsonObject>[] sends = Enumerable.Range(0, 5).Select(_ => browser.Command("Browser.getVersion", sent.DeepClone().AsObject(), limit: TimeSpan.FromMinutes(2))).ToArray();
+            browser.Process.Kill();
+
+            // Edge can still have answered the first ones.
+            Exception[] errors = await Task.WhenAll(sends.Select(send => Record.ExceptionAsync(() => send)));
+            Assert.NotNull(errors.Last());
+            Assert.All(errors.Where(error => error != null), error => Assert.Equal("InvalidOperationException: Edge has ended.", error.GetType().Name + ": " + error.Message));
+            await browser.DisposeAsync();
+        }
+
         // Edge and its parts, as it names them itself. A part that has just gone is left out.
         private static async Task<Process[]> PartsOf(Browser browser)
         {

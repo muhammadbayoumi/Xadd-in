@@ -370,7 +370,7 @@ namespace mbi.Tests.Web
             {
                 await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, CancellationToken.None);
             }
-            catch (Exception e) when (e is WebSocketException || e is InvalidOperationException || e is ObjectDisposedException)
+            catch (Exception e) when (e is WebSocketException || e is InvalidOperationException || e is OperationCanceledException)
             {
                 End();
                 throw new InvalidOperationException(Ended, e);
