@@ -11,8 +11,8 @@ using Xunit;
 namespace mbi.Tests.Web
 {
     /// <summary>
-    /// The window's page and its build: the sources pass their type check, the committed page is what they build, and the tool
-    /// that runs Node and npm says what went wrong when something does.
+    /// The window's page and its build: the sources pass their type check, the committed page is what they build wherever it ships,
+    /// and the tool that runs Node and npm says what went wrong when something does.
     /// </summary>
     public class PageBuildTests
     {
@@ -29,27 +29,65 @@ namespace mbi.Tests.Web
             await PageBuild.Node("node_modules/typescript/bin/tsc");
         }
 
-        [Fact]
-        public async Task The_committed_page_is_what_its_sources_build()
+        // What is wrong with a committed page beside the one its sources build, or null.
+        private static string Older(string committed, string built)
         {
-            string built = Path.Combine(Path.GetTempPath(), "mbi-window-page-" + Guid.NewGuid().ToString("N"));
-            // Made here: a build that fails makes no folder, and deleting one that is not there would hide the build's own words.
-            Directory.CreateDirectory(built);
+            string[] names = { "index.html", "main.css", "main.js" };
+            Assert.Equal(names, Held(committed));
+            Assert.Equal(names, Held(built));
+            string[] other = names.Where(name => !SameBytes(Path.Combine(committed, name), Path.Combine(built, name))).ToArray();
+            return other.Length == 0 ? null : "platform/mbi.window.web/page is not what its sources build: " + string.Join(", ", other) +
+                   ". Run 'npm run build' in platform/mbi.window.web/app and commit the page in a pull request of its own.";
+        }
+
+        // Where the committed page has to be the one its sources build: on a release's branch, and wherever it is asked for, as
+        // tools/after-merge.ps1 does. GitHub gives GITHUB_HEAD_REF to a pull request's run.
+        private static bool HasToMatch(string asked, string branch) =>
+            asked == "1" || (branch ?? "").StartsWith("claude/release-", StringComparison.Ordinal);
+
+        [Fact]
+        public async Task The_committed_page_is_what_its_sources_build_where_it_ships()
+        {
+            // The page is built in batches, so that two tasks on it do not meet in its two built files (issue 1969). Anywhere but
+            // where it ships, an older one is told and is no failure.
+            string older = Older(Browser.CommittedPage, await PageBuild.PageAsync());
+            if (older == null)
+                return;
+            Assert.False(HasToMatch(Environment.GetEnvironmentVariable("MBI_PAGE_MUST_MATCH"), Environment.GetEnvironmentVariable("GITHUB_HEAD_REF")), older);
+            string summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
+            if (!string.IsNullOrEmpty(summary))
+                File.AppendAllText(summary, "Warning, no failure: " + older + "\n");
+        }
+
+        [Theory]
+        [InlineData("1", null, true)]
+        [InlineData(null, "claude/release-1.0.2.0", true)]
+        [InlineData(null, "claude/a-page-task", false)]
+        [InlineData(null, "task/claude/release-1", false)]
+        [InlineData("", "", false)]
+        [InlineData(null, null, false)]
+        public void The_committed_page_has_to_match_on_a_release_and_where_it_is_asked(string asked, string branch, bool expected)
+        {
+            Assert.Equal(expected, HasToMatch(asked, branch));
+        }
+
+        [Fact]
+        public async Task A_committed_page_older_than_its_sources_is_named()
+        {
+            string built = await PageBuild.PageAsync(), copy = Directory.CreateTempSubdirectory("mbi-window-page-").FullName;
             try
             {
-                await PageBuild.Node("build.mjs", built);
+                foreach (string file in Directory.GetFiles(built))
+                    File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+                Assert.Null(Older(copy, built));
 
-                string[] names = { "index.html", "main.css", "main.js" };
-                Assert.Equal(names, Held(Browser.PageFolder));
-                Assert.Equal(names, Held(built));
-                foreach (string name in names)
-                    Assert.True(SameBytes(Path.Combine(Browser.PageFolder, name), Path.Combine(built, name)),
-                                "platform/mbi.window.web/page/" + name + " is not what the sources build. Run 'npm run build' in " +
-                                "platform/mbi.window.web/app and commit the page.");
+                File.AppendAllText(Path.Combine(copy, "main.css"), " ");
+
+                Assert.StartsWith("platform/mbi.window.web/page is not what its sources build: main.css. Run ", Older(copy, built));
             }
             finally
             {
-                Directory.Delete(built, true);
+                Directory.Delete(copy, true);
             }
         }
 

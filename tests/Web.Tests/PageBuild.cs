@@ -20,7 +20,18 @@ namespace mbi.Tests.Web
         /// <summary>The folder of the page's sources and of its settings, in the repository.</summary>
         public static readonly string AppFolder = Path.Combine(Repository(), "platform", "mbi.window.web", "app");
 
+        /// <summary>The folder the page is built into for the tests, beside the tests' own program.</summary>
+        public static readonly string BuiltPage = Path.Combine(AppContext.BaseDirectory, "page");
+
         private static readonly Lazy<Task> installed = new Lazy<Task>(InstallAsync);
+        private static readonly Lazy<Task> built = new Lazy<Task>(BuildAsync);
+
+        /// <summary>Builds the page from its sources, once for a test run, and gives its folder, <see cref="BuiltPage"/>.</summary>
+        public static async Task<string> PageAsync()
+        {
+            await built.Value;
+            return BuiltPage;
+        }
 
         /// <summary>
         /// Runs node.exe in <see cref="AppFolder"/> with <paramref name="arguments"/>, once the packages are installed, and
@@ -90,6 +101,15 @@ namespace mbi.Tests.Web
                     throw new InvalidOperationException($"'{asked}' failed.\n{printed}");
                 return printed;
             }
+        }
+
+        // Into an empty folder, so that no file of the run before is taken for one of this build.
+        private static async Task BuildAsync()
+        {
+            if (Directory.Exists(BuiltPage))
+                Directory.Delete(BuiltPage, true);
+            Directory.CreateDirectory(BuiltPage);
+            await Node("build.mjs", BuiltPage);
         }
 
         // Installs the packages from the lock file, and writes the lock file's text beside them: while that text is the same,

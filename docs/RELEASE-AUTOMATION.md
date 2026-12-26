@@ -466,6 +466,11 @@ Done by the release session when the owner asks:
    | `Directory.Build.props` | `<addinVersion>` |
    | `mbiXaddin/Properties/AssemblyInfo.cs` | `AssemblyVersion` **and** `AssemblyFileVersion` |
 
+   Then build the web window's page: `npm ci --ignore-scripts` and `npm run build` in `platform/mbi.window.web/app`,
+   and commit `platform/mbi.window.web/page` if it changed. It is built in batches
+   ([#1969](https://github.com/muhammadbayoumi/Xadd-in/issues/1969)), and on a branch named
+   `claude/release-…` an older one fails `Web.Tests`.
+
 3. **The notes:** in `RELEASE_NOTES.md`, rename `## Unreleased` to `## <version>`. If there is no
    `## Unreleased`, write `## <version>` with one line that says so: "Nothing you use changes in this
    update." **This text is shown to end users word for word.** No file paths, no commit hashes, no internal

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace mbi.Tests.Web
@@ -70,9 +71,9 @@ namespace mbi.Tests.Web
         }
 
         [Fact]
-        public void The_built_page_names_no_address_but_React_s_own()
+        public async Task The_built_page_names_no_address_but_React_s_own()
         {
-            var addresses = Directory.EnumerateFiles(Browser.PageFolder)
+            var addresses = Directory.EnumerateFiles(await PageBuild.PageAsync())
                 .SelectMany(path => Regex.Matches(File.ReadAllText(path), """https?://[^/'"`\s]*/(errors/)?""", RegexOptions.IgnoreCase))
                 .Select(match => match.Value).Distinct().OrderBy(value => value, StringComparer.Ordinal);
             Assert.Equal(new[] { "http://www.w3.org/", "https://react.dev/errors/" }, addresses);

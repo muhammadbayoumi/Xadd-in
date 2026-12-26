@@ -669,6 +669,18 @@ try {
     $lr = (Get-GitValue $R @('rev-list','--left-right','--count','HEAD...@{u}'))
     if ($lr -notmatch '^0\s+0$') { Die ('HEAD and the upstream differ: ' + $lr + '  (ahead / behind)') 'main should carry no local commits and be level with origin/main.' }
     Ok 'HEAD is level with the upstream (0 0)'
+    # The web window's page ships as built files, and those are built in batches (#1969). An add-in that carries the window
+    # must not carry a page older than its sources, so the test that compares them is asked to fail here.
+    if (Select-String -LiteralPath $Csproj -Pattern 'mbi\.window\.web' -Quiet) {
+        $env:MBI_PAGE_MUST_MATCH = '1'
+        try { $said = @(& dotnet test (Join-Path $R 'tests\Web.Tests') --filter 'FullyQualifiedName~The_committed_page_is_what_its_sources_build_where_it_ships' --nologo -v q) }
+        finally { Remove-Item Env:\MBI_PAGE_MUST_MATCH -ErrorAction SilentlyContinue }
+        $code = $LASTEXITCODE
+        $said | ForEach-Object { Info $_ }
+        # A filter that finds no test ends with 0 too, so the one pass is read and not only the code.
+        if ($code -ne 0 -or -not ($said -match 'Passed:\s+1,')) { Die 'the web window''s built page is older than its sources, or could not be compared.' 'The test above says which. Merge the pull request that builds the page (npm run build in platform\mbi.window.web\app), then run this again.' }
+        Ok 'the web window''s page is what its sources build'
+    }
 
     Step 'Fingerprint the tree, so a writer during the build cannot hide'
     $fpBefore = (@((Get-GitValue $R @('rev-parse','HEAD')), (Invoke-Git $R @('status','--porcelain')).Out, (Invoke-Git $R @('diff')).Out) -join "`n")
