@@ -67,6 +67,41 @@ namespace RebarX.UI.Tests
             });
         }
 
+        // Found by ChatGPT's review of #2152: clearing one copied value sent the rest as a pile with no name.
+        [Fact]
+        public void A_copied_value_cleared_before_anything_is_typed_sends_nothing()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                string toe = RebarXTables.HeaderOf(PileTables.Piles, PileTables.Toe);
+                Type(grid, rows, toe, "");
+                Assert.True(grid.EditorRows[rows][toe].IsBlank);
+                Assert.Equal(0, store.Tables.Calls);
+
+                Type(grid, rows, PileName, "P99");
+                Assert.Equal(1, store.Tables.Calls);
+                Assert.Equal(Pile("P99").Select((v, i) => i == 5 ? "" : v), Stored(store, rows));
+            });
+        }
+
+        [Fact]
+        public void Add_copies_a_pile_that_still_waits_for_Excel()
+        {
+            var store = new Store();
+            OnPiles(store, (piles, grid, rows) =>
+            {
+                PressAdd(piles, "Add pile");
+                store.Tables.FailNext(WriteOutcome.Busy);
+                Type(grid, rows, RebarXTables.HeaderOf(PileTables.Piles, PileTables.CutOff), "-3");
+                Assert.True(grid.EditorRows[rows].IsNew);
+
+                PressAdd(piles, "Add pile");
+                Assert.Equal(Pile("", "-3"), Held(grid, rows + 1));
+            });
+        }
+
         [Fact]
         public void Two_adds_give_two_copies()
         {
