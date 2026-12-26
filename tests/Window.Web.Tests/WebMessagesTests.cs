@@ -11,8 +11,16 @@ namespace Window.Web.Tests
         public void The_protocol_and_the_names_of_each_way_are_the_ones_the_page_holds()
         {
             Assert.Equal(1, WebMessages.Protocol);
-            Assert.Equal(new[] { "ready", "failed", "picked" }, WebMessages.ToWindow);
-            Assert.Equal(new[] { "theme", "drawing", "words" }, WebMessages.ToPage);
+            Assert.Equal(new[]
+            {
+                "ready", "failed", "picked",
+                "press", "open", "drag", "setting", "select", "draft", "typed", "delete", "paste", "clear", "undo", "redo", "choose"
+            }, WebMessages.ToWindow);
+            Assert.Equal(new[]
+            {
+                "theme", "drawing", "words",
+                "frame", "widths", "settings", "table", "rows", "answer", "go", "pane", "marked"
+            }, WebMessages.ToPage);
         }
 
         [Fact]

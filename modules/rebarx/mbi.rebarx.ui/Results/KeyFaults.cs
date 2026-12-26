@@ -50,7 +50,7 @@ namespace mbi.rebarx.ui.results
                     || !input.Tables.TryGetValue(tableId, out table)) continue;
                 EntityRef row = TableEntities.Row(tableId, key);
                 IReadOnlyList<Finding> all;
-                if (!ownOf.TryGetValue(tableId, out all)) ownOf.Add(tableId, all = TableFindings.Of(table, RebarXContent.SectionOf(tableId)));
+                if (!ownOf.TryGetValue(tableId, out all)) ownOf.Add(tableId, all = TableFindings.Of(table, RebarXPages.SectionOf(tableId)));
                 Finding own = all.FirstOrDefault(f => f.RuleId == rule && f.Subjects.Contains(row));
                 if (own == null) continue;
                 string title = Title(findings[i].Issue, Rows(table, rule, key)) ?? core.Title;

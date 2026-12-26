@@ -117,7 +117,8 @@ namespace mbi.platform.drawing.pdf
         /// Draws one scene on <paramref name="page"/> by the walk that draws a sheet's viewport (<see cref="Draw"/>), for a
         /// pane that is panned and zoomed. It differs from a viewport in three things only: the scene is drawn whole, not
         /// clipped to the transform's rectangle; an area whose role prints white is washed too, since a screen's palette has
-        /// a colour for it; and a label sized on the screen or on paper is marked (<see cref="IPaperPage.StartFixedLabel"/>).
+        /// a colour for it; and a label sized on the screen or on paper, and a marker sized on the screen, are marked
+        /// (<see cref="IPaperPage.StartFixedSize"/>).
         /// </summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">Where the scene falls, in millimetres; it draws y as many times x as the scene.</param>
@@ -366,10 +367,20 @@ namespace mbi.platform.drawing.pdf
             private static IEnumerable<Primitive> TextFirst(IReadOnlyList<Primitive> parts)
                 => parts.Where(part => part is Label).Concat(parts.Where(part => !(part is Label)));
 
-            // A marker on paper: a dot filled round, a ring stroked round, a cross two strokes.
+            // A marker, and for a scene on its own the mark of one sized on the screen, which keeps its size at every zoom
+            // (Marker's own promise): so two that lie over each other part as the user zooms in.
             private void Mark(Marker marker, PaperTransform paper)
             {
                 Point2 at = paper.ToPaper(marker.Point);
+                bool keepsItsSize = alone && marker.Unit == SizeUnit.Device;
+                if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
+                Mark(marker, at, paper);
+                if (keepsItsSize) content.EndFixedSize();
+            }
+
+            // A marker on paper: a dot filled round, a ring stroked round, a cross two strokes.
+            private void Mark(Marker marker, Point2 at, PaperTransform paper)
+            {
                 double r = paper.PaperLength(marker.Size, marker.Unit) / 2;
                 switch (marker.Kind)
                 {
@@ -407,7 +418,7 @@ namespace mbi.platform.drawing.pdf
                     Ink(role);
                     Trace(SymbolLayout.NorthArrowHead.Select(p => new Point2(x + p.Across * s, y + p.Up * s)).ToArray(), true);
                     content.Fill();
-                    Words("N", new Point2(x, y + SymbolLayout.NorthArrowHead[0].Up * s), s * SymbolLayout.NorthEm, 0, LabelAlignment.BottomCentre, false, role);
+                    Words("N", new Point2(x, y + SymbolLayout.NorthArrowHead[0].Up * s), s * SymbolLayout.NorthEm, 0, LabelAlignment.BottomCentre, 0, 0, false, role);
                     return;
                 }
 
@@ -420,7 +431,7 @@ namespace mbi.platform.drawing.pdf
                 Trace(new[] { new Point2(x + s, y - tick), new Point2(x + s, y + tick) }, false);
                 content.Stroke();
                 string metres = SymbolLayout.ScaleBarText(paper.View, s);
-                Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, false, role);
+                Words(metres, new Point2(x + s / 2, y + s * SymbolLayout.ScaleBarTextLift), s * SymbolLayout.ScaleBarEm, 0, LabelAlignment.BottomCentre, 0, 0, false, role);
             }
 
             // A label at its anchor on paper, its em in millimetres (Label.Em) and its direction steepened by the exaggeration.
@@ -429,15 +440,19 @@ namespace mbi.platform.drawing.pdf
             {
                 Point2 at = paper.ToPaper(label.Anchor);
                 bool keepsItsSize = alone && label.Unit != SizeUnit.World;
-                if (keepsItsSize) content.StartFixedLabel(at.X, at.Y);
-                Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment, label.Halo, label.Role);
-                if (keepsItsSize) content.EndFixedLabel();
+                if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
+                double unit = paper.PaperLength(1, label.Unit);   // the offset can be under 0, which PaperLength refuses
+                Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment,
+                      label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role);
+                if (keepsItsSize) content.EndFixedSize();
             }
 
-            // Text in a box whose `alignment` point sits on `at`, turned `angle` radians: each line the font's ascent plus
-            // descent tall, as wide as its glyphs' advances, aligned in the box as the screen aligns it. A halo is the
-            // box grown by Label.HaloDip on every side, filled in the paper's colour under the text.
-            private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, bool halo, string role)
+            // Text in a box whose `alignment` point sits on `at`, moved `offsetAcross` and `offsetUp` millimetres as the text
+            // reads, turned `angle` radians: each line the font's ascent plus descent tall, as wide as its glyphs' advances,
+            // aligned in the box as the screen aligns it. A halo is the box grown by Label.HaloDip on every side, filled in
+            // the paper's colour under the text.
+            private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, double offsetAcross, double offsetUp,
+                               bool halo, string role)
             {
                 // A carriage return alone breaks the line too: ShowText refuses one inside a line. Each line is written in
                 // display order, its Arabic letters shaped, as ShowText lays its glyphs left to right (#1265).
@@ -453,8 +468,9 @@ namespace mbi.platform.drawing.pdf
                 double up = font.Ascent * em / font.UnitsPerEm, pitch = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
                 double[] widths = lines.Select(line => Advance(line) * em / 1000).ToArray();
                 double boxWidth = widths.Max(), boxHeight = pitch * lines.Length;
-                (double across, double down) = Label.BoxOffset(alignment);
-                double left = across * boxWidth, top = -down * boxHeight, cos = Math.Cos(angle), sin = Math.Sin(angle);
+                double across = Label.BoxOffset(alignment).Across;
+                (double left, double down) = Label.BoxCorner(alignment, boxWidth, boxHeight, offsetAcross, offsetUp);
+                double top = -down, cos = Math.Cos(angle), sin = Math.Sin(angle);
                 Point2 Local(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
 
                 if (halo)

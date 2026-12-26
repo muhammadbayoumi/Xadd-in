@@ -98,7 +98,31 @@ namespace mbi.platform.drawing
         /// <exception cref="ArgumentOutOfRangeException">A coordinate of the anchor passes <see cref="Scene.MostCoordinate"/>, the size is out of range, the angle is not finite or passes <see cref="Scene.MostAngle"/>, or an enum value is undefined.</exception>
         public Label(EntityRef entity, Point2 anchor, string text, double size, SizeUnit unit, LabelAlignment alignment,
                      double angle, string role, bool halo)
-            : base(entity, WorldBounds(Require.Point(anchor, nameof(anchor)), Require.Text(text, nameof(text)), Require.Size(size, nameof(size)), Require.Defined(unit, nameof(unit))))
+            : this(entity, anchor, text, size, unit, alignment, angle, role, halo, 0, 0)
+        {
+        }
+
+        /// <summary>
+        /// Creates a label that stands off its anchor by a distance in its own unit, along its own direction: a name beside a
+        /// pile's mark keeps its distance on the screen at every zoom, as its size does (#1969, 2.34a).
+        /// </summary>
+        /// <param name="entity">What the label stands for; empty for drawing only.</param>
+        /// <param name="anchor">The point the label is placed at.</param>
+        /// <param name="text">The text; one line, or several separated by line feeds.</param>
+        /// <param name="size">The height of the text's capitals, over 0 and at most <see cref="Scene.MostSize"/>, in <paramref name="unit"/>, as ISO 3098 names a text height.</param>
+        /// <param name="unit">The unit of <paramref name="size"/> and of the offset.</param>
+        /// <param name="alignment">Which point of the label's box sits on the anchor, before it is moved by the offset.</param>
+        /// <param name="angle">The direction the text runs in, in radians, counter-clockwise from the x axis.</param>
+        /// <param name="role">The colour role.</param>
+        /// <param name="halo">Whether the text is drawn over a band of the background colour, <see cref="HaloDip"/> wide.</param>
+        /// <param name="offsetAcross">How far the box stands from there along the text, to the right as it reads: at most <see cref="Scene.MostSize"/> either way.</param>
+        /// <param name="offsetUp">How far it stands upwards as the text reads: at most <see cref="Scene.MostSize"/> either way.</param>
+        /// <exception cref="ArgumentException">The text or the role is null, empty or white space.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">A coordinate of the anchor passes <see cref="Scene.MostCoordinate"/>, the size or an offset is out of range, the angle is not finite or passes <see cref="Scene.MostAngle"/>, or an enum value is undefined.</exception>
+        public Label(EntityRef entity, Point2 anchor, string text, double size, SizeUnit unit, LabelAlignment alignment,
+                     double angle, string role, bool halo, double offsetAcross, double offsetUp)
+            : base(entity, WorldBounds(Require.Point(anchor, nameof(anchor)), Require.Text(text, nameof(text)), Require.Size(size, nameof(size)), Require.Defined(unit, nameof(unit)),
+                                       Offset(offsetAcross, nameof(offsetAcross)), Offset(offsetUp, nameof(offsetUp))))
         {
             Anchor = anchor;
             Text = text;
@@ -108,7 +132,9 @@ namespace mbi.platform.drawing
             Angle = Require.Angle(angle, nameof(angle));
             Role = Require.Text(role, nameof(role));
             Halo = halo;
-            reach = Reach(text, size);
+            OffsetAcross = offsetAcross;
+            OffsetUp = offsetUp;
+            reach = Reach(text, size) + Far(offsetAcross, offsetUp);
         }
 
         /// <summary>The point the label is placed at.</summary>
@@ -150,6 +176,30 @@ namespace mbi.platform.drawing
         /// <summary>Whether the text is drawn over a band of the background colour <see cref="HaloDip"/> wide on every side.</summary>
         public bool Halo { get; }
 
+        /// <summary>How far the label's box stands from its anchor along the text, to the right as it reads, in <see cref="Unit"/>.</summary>
+        public double OffsetAcross { get; }
+
+        /// <summary>How far the label's box stands from its anchor upwards as the text reads, in <see cref="Unit"/>.</summary>
+        public double OffsetUp { get; }
+
+        /// <summary>
+        /// Where the top left corner of the label's box sits from its anchor, along the text and down across it, in the units
+        /// the box is given in: the alignment's share of the box, moved by the offset. Everything that draws a label, picks
+        /// it or measures it asks here, so none can stand it elsewhere.
+        /// </summary>
+        /// <param name="width">The box's width.</param>
+        /// <param name="height">The box's height.</param>
+        /// <param name="unit">How long one of the label's <see cref="Unit"/> is there: pixels, or millimetres of paper.</param>
+        public (double Across, double Down) BoxCorner(double width, double height, double unit)
+            => BoxCorner(Alignment, width, height, OffsetAcross * unit, OffsetUp * unit);
+
+        /// <summary><see cref="BoxCorner(double, double, double)"/> of any text, its offset in the units of the box.</summary>
+        internal static (double Across, double Down) BoxCorner(LabelAlignment alignment, double width, double height, double offsetAcross, double offsetUp)
+        {
+            (double across, double down) = BoxOffset(alignment);
+            return (across * width + offsetAcross, down * height - offsetUp);
+        }
+
         /// <summary>
         /// How far a label's halo reaches past its glyphs on every side, in device-independent pixels: the additions page the
         /// owner approved draws it as a stroke 4 px wide (#141 issuecomment-7566356623;
@@ -161,7 +211,7 @@ namespace mbi.platform.drawing
         internal override double DeviceReach(ViewTransform view) => view.PixelsOf(reach, Unit) + (Halo ? view.PixelsOf(HaloDip, SizeUnit.Device) : 0);
 
         /// <summary>
-        /// How far from its anchor a label may reach, in its own unit, measured without a font: the diagonal of a box
+        /// How far from its anchor a label may reach, in its own unit, measured without a font and with no offset: the diagonal of a box
         /// <see cref="EmsPerCharacter"/> ems wide per character of its longest line, and <see cref="EmsPerLine"/> ems tall
         /// per line. The anchor is a point of that box. The allowance holds for Latin letters, digits and the usual
         /// signs: alone, each measures at most 1.36 em wide in Segoe UI, Arial and Tahoma, with the padding of GDI+'s
@@ -191,10 +241,21 @@ namespace mbi.platform.drawing
         /// </summary>
         internal const double EmsPerLine = 1.5;
 
-        private static Bounds WorldBounds(Point2 anchor, string text, double size, SizeUnit unit)
+        private static Bounds WorldBounds(Point2 anchor, string text, double size, SizeUnit unit, double offsetAcross, double offsetUp)
         {
-            double reach = unit == SizeUnit.World ? Reach(text, size) : 0;
+            double reach = unit == SizeUnit.World ? Reach(text, size) + Far(offsetAcross, offsetUp) : 0;
             return Bounds.Of(anchor).Inflate(reach, reach);
+        }
+
+        // An offset's length: a turn or an exaggeration can point it any way.
+        private static double Far(double across, double up) => Math.Sqrt(across * across + up * up);
+
+        // An offset, either way: Require.Length takes none under 0.
+        private static double Offset(double value, string name)
+        {
+            if (Math.Abs(Require.Finite(value, name)) > Scene.MostSize)
+                throw new ArgumentOutOfRangeException(name, value, "The offset is at most " + Scene.MostSize + " either way.");
+            return value;
         }
     }
 }

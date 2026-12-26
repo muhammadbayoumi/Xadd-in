@@ -60,7 +60,7 @@ namespace mbi.rebarx.ui.results
             var others = new HashSet<(string, string, string)>(table.Problems.Where(p => p.SheetRow != typed.SheetRow && IsBlank(p)).Select(PlaceOf));
             List<TableProblem> own = table.Problems.Where(p => p.SheetRow == typed.SheetRow && IsBlank(p) && !others.Contains(PlaceOf(p))).ToList();
             var blanks = new Dictionary<string, Finding>(StringComparer.Ordinal);
-            foreach (Finding finding in TableFindings.Of(table, RebarXContent.SectionOf(typed.TableId)))
+            foreach (Finding finding in TableFindings.Of(table, RebarXPages.SectionOf(typed.TableId)))
                 if (own.Any(p => p.RuleId == finding.RuleId && p.Key != null && finding.Subjects.Contains(TableEntities.Cell(typed.TableId, p.Key, p.Header))))
                     blanks[finding.Key] = finding;
 

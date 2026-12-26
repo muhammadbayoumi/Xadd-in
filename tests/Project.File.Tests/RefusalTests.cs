@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using mbi.platform.editing;
+using mbi.platform.projects;
 using mbi.project.file;
 using Xunit;
 
@@ -183,10 +184,10 @@ namespace Project.File.Tests
         public void A_format_needs_a_product_a_version_and_its_tables()
         {
             TableSchema[] tables = Book.Format().Tables.ToArray();
-            Assert.Throws<ArgumentException>(() => new ProjectFileFormat(" ", 1, tables));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new ProjectFileFormat("DuctX", 0, tables));
-            Assert.Throws<ArgumentException>(() => new ProjectFileFormat("DuctX", 1, new TableSchema[0]));
-            Assert.Throws<ArgumentException>(() => new ProjectFileFormat("DuctX", 1, new[] { tables[0], tables[0] }));
+            Assert.Throws<ArgumentException>(() => new ProjectFormat(" ", 1, tables));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new ProjectFormat("DuctX", 0, tables));
+            Assert.Throws<ArgumentException>(() => new ProjectFormat("DuctX", 1, new TableSchema[0]));
+            Assert.Throws<ArgumentException>(() => new ProjectFormat("DuctX", 1, new[] { tables[0], tables[0] }));
         }
     }
 }

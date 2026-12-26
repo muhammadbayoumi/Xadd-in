@@ -125,6 +125,9 @@ namespace mbi.rebarx.core
         /// <summary>Column: the spiral where two cages meet (<see cref="mbi.rebarx.core.SpiralAtCageJoint"/>, #1222).</summary>
         public const string SpiralAtCageJoint = "SpiralAtCageJoint";
 
+        /// <summary>Column: the end of the pile its full stock bars start from (<see cref="mbi.rebarx.core.FullStockBars"/>, #1222).</summary>
+        public const string FullStockBars = "FullStockBars";
+
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
 
@@ -509,6 +512,19 @@ namespace mbi.rebarx.core
     }
 
     /// <summary>
+    /// The end of the pile the main bars' full stock bars start from (#1222, the owner's «العلوى default والاخر اختيار»). Each
+    /// run takes its shorter bar at the other end, so the cages' joints move with the choice; no bar is cut short to suit a cage.
+    /// </summary>
+    public enum FullStockBars
+    {
+        /// <summary>The top bar is a full one, and the lowest takes the remainder: the default.</summary>
+        FromTop = 0,
+
+        /// <summary>The lowest bar is a full one, and the top bar takes the remainder.</summary>
+        FromBottom = 1,
+    }
+
+    /// <summary>
     /// What joins the spirals of two cages where they meet (#1222, the owner's answers, issuecomment-7890875539 and
     /// -7891110755). In each the upper cage's spiral reaches the foot of its main bars, and the lower cage's starts there.
     /// </summary>
@@ -775,6 +791,7 @@ namespace mbi.rebarx.core
         /// </param>
         /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
+        /// <param name="fullStockBars">The end the full stock bars start from (#1222); a value outside the enum is refused.</param>
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
         /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
@@ -803,7 +820,8 @@ namespace mbi.rebarx.core
                                double maxLiftedCageLength = double.NaN,
                                SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
                                ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
-                               bool showLapSections = DefaultShowLapSections)
+                               bool showLapSections = DefaultShowLapSections,
+                               FullStockBars fullStockBars = FullStockBars.FromTop)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -846,6 +864,7 @@ namespace mbi.rebarx.core
             BundleLapStagger = bundleLapStagger;
             MaxLiftedCageLength = maxLiftedCageLength;
             SpiralAtCageJoint = spiralAtCageJoint;
+            FullStockBars = fullStockBars;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -1166,6 +1185,9 @@ namespace mbi.rebarx.core
         /// <summary>What joins the spirals of two cages where they meet (#1222); a value outside the enum is refused.</summary>
         public SpiralAtCageJoint SpiralAtCageJoint { get; internal set; }
 
+        /// <summary>The end of the pile the main bars' full stock bars start from (#1222).</summary>
+        public FullStockBars FullStockBars { get; internal set; }
+
         /// <summary>Whether the upper of two cages' spirals laps the lower one's.</summary>
         internal bool SpiralLapsAtJoint => SpiralAtCageJoint != SpiralAtCageJoint.ClosingTurns;
 
@@ -1451,7 +1473,7 @@ namespace mbi.rebarx.core
         /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one
         /// alone places no pile, and a cell that holds no number reaches the core as NaN.
         /// </summary>
-        internal bool HasCoordinates
+        public bool HasCoordinates
         {
             get
             {

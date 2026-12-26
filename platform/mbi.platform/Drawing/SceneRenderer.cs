@@ -463,8 +463,8 @@ namespace mbi.platform.drawing
             if (!LabelDrawn(em, view.Dpi)) return;
 
             SizeF box = Measure(label, em);
-            (double across, double down) = Label.BoxOffset(label.Alignment);
-            float dx = (float)(across * box.Width), dy = (float)(down * box.Height);
+            (double across, double down) = label.BoxCorner(box.Width, box.Height, view.DeviceLength(1, label.Unit));
+            float dx = (float)across, dy = (float)down;
 
             PointF anchor = view.ToDevice(label.Anchor);
             GraphicsState state = g.Save();

@@ -34,7 +34,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = new Input().Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Null(Expect.Type(schedule, "P1").Cap);
         }
 
@@ -43,7 +43,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = Capped("PC1", " pc1 ", 75, new PileCapRow(0, "PC1", 1500)).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeCap cap = Expect.Type(schedule, "P1").Cap;
             Assert.NotNull(cap);
             Assert.Equal(1500.0, cap.Thickness);
@@ -57,7 +57,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = Capped(cap, cap, 75, new PileCapRow(0, "PC1", 1500)).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             PileTypeSchedule type = Expect.Type(schedule, "P1");
             Assert.Equal(cap == null, type.Cap == null);
             Assert.Equal(-2.5, type.CutOff);
@@ -111,7 +111,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = Capped("PC1", "PC1", double.NaN, new PileCapRow(0, "PC1", 1500)).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(0.0, Expect.Type(schedule, "P1").Cap.Embedment);
         }
 
@@ -180,7 +180,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = Capped("PC1", "PC1", 1000, new PileCapRow(0, "PC1", 10000)).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(10000.0, Expect.Type(schedule, "P1").Cap.Thickness);
             Assert.Equal(1000.0, Expect.Type(schedule, "P1").Cap.Embedment);
         }
@@ -258,7 +258,7 @@ namespace RebarX.Core.Tests
         {
             PileSchedule schedule = Capped(null, "  ", 75, new PileCapRow(0, "PC1", 1500)).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Null(Expect.Type(schedule, "P1").Cap);
         }
 
@@ -268,7 +268,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = Capped("PC1", "PC2", 75, new PileCapRow(0, "PC1", 1500),
                                            new PileCapRow(1, "PC2", 1500.0000000001)).Build();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(1500.0, Expect.Type(schedule, "P1").Cap.Thickness);
         }
 

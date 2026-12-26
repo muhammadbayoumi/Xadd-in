@@ -1,33 +1,60 @@
 using System;
+using System.Drawing;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 using mbi.platform.modules;
 using mbi.window.web;
 
 namespace mbi.window.webview
 {
     /// <summary>
-    /// The page in a <see cref="WebWindow"/>: it opens the page and passes messages both ways. Everything runs on the window's
-    /// thread, and the browser ends with the window.
+    /// The page in a <see cref="WebWindow"/>: it opens the page, passes messages both ways, and brings the page back when it
+    /// or its browser ends. Everything runs on the window's thread, and the browser ends with the window.
     /// </summary>
     public sealed class WebPage
     {
+        // How often one window starts its page before it gives up. It is our own number. It is never counted from one again, so a
+        // page that ends each time it has opened cannot start for ever.
+        private const int Most = 5;
+
+        // The wait for the page is this many turns of the timer, not one long one. Excel's thread can be busy for longer than the
+        // whole wait, and Windows gives a blocked thread one turn for it, so that time does not count against the page.
+        private const int Turns = 30;
+
         private readonly WebWindow _window;
         private readonly IModuleLog _log;
         private readonly Func<IPageBrowser> _make;
+        private readonly Func<Task> _rest;
+        private readonly System.Windows.Forms.Timer _patience;
         private IPageBrowser _browser;
-        private bool _opened;
+        private int _starts;
+        private int _waited;
         private bool _ready;
 
-        internal WebPage(WebWindow window, IModuleLog log, Func<IPageBrowser> make)
+        /// <summary>The page of <paramref name="window"/>, not opened yet.</summary>
+        /// <param name="window">The window the page stands in.</param>
+        /// <param name="log">Takes what goes wrong.</param>
+        /// <param name="make">Makes a browser.</param>
+        /// <param name="rest">What is waited for between two starts.</param>
+        /// <param name="patience">How many milliseconds the page has to say that it is ready.</param>
+        internal WebPage(WebWindow window, IModuleLog log, Func<IPageBrowser> make, Func<Task> rest, int patience)
         {
             _window = window;
             _log = log;
             _make = make;
+            _rest = rest;
+            // A timer, not a Task: the test runner waits for every async void a test began, and ModuleGuard.Fire is one.
+            _patience = new System.Windows.Forms.Timer { Interval = Math.Max(1, patience / Turns) };
+            _patience.Tick += (s, e) => ModuleGuard.Run(_log, "Waiting for the page", () =>
+            {
+                if (++_waited >= Turns) StopWaiting();
+            });
             _window.Disposed += (s, e) => ModuleGuard.Run(_log, "Closing the page", () =>
             {
-                _ready = false;
-                _browser?.Dispose();
+                _patience.Dispose();
+                Drop();
             });
         }
 
@@ -41,8 +68,7 @@ namespace mbi.window.webview
         /// <exception cref="InvalidOperationException">The page was opened before.</exception>
         public void Open()
         {
-            if (_opened) throw new InvalidOperationException("The page is opened once.");
-            _opened = true;
+            if (_starts > 0) throw new InvalidOperationException("The page is opened once.");
             if (_window.IsDisposed) return; // Closed before its page was opened: nobody would end the browser.
             ModuleGuard.Fire(_log, "Opening the page", StartAsync);
         }
@@ -63,18 +89,66 @@ namespace mbi.window.webview
 
         private async Task StartAsync()
         {
-            Task opened;
-            // Never an await in the block: it belongs to the thread, and must be left before the method gives control back.
-            using (_window.Block())
+            while (true)
             {
-                _browser = _make();
-                _browser.Sent += (source, json) =>
-                    _window.Post(() => ModuleGuard.Run(_log, "Reading the page's message", () => Read(source, json)));
-                _window.SetContent(_browser.Control);
-                opened = _browser.OpenAsync();
-            }
+                StayOnThisThread();
+                _starts++;
+                IPageBrowser browser = null;
+                try
+                {
+                    Task opened;
+                    // Never an await in the block: it belongs to the thread, and must be left before the method gives control back.
+                    using (_window.Block())
+                    {
+                        browser = _make();
+                        _browser = browser;
+                        browser.Sent += (source, json) => Post(browser, "Reading the page's message", () => Read(source, json));
+                        browser.Ended += repair => Post(browser, "Bringing the page back", () => BringBack(repair));
+                        _window.SetContent(browser.Control);
+                        // From here, as a browser can hang while it starts; and from the beginning once it has opened.
+                        Wait();
+                        opened = browser.OpenAsync();
+                    }
 
-            await opened;
+                    await opened;
+                    if (ReferenceEquals(browser, _browser) && !_ready) Wait();
+                    return;
+                }
+                catch (Exception problem)
+                {
+                    // The window was closed, or the browser was replaced, while it opened. WebView2 ends an opening inside the
+                    // window's own closing, before Disposed.
+                    if (_window.Disposing || !ReferenceEquals(browser, _browser)) return;
+                    _log.Error("The page did not open, start " + _starts + " of " + Most + ".", problem);
+                    Drop();
+                    if (_starts >= Most)
+                    {
+                        GiveUp("its browser did not start (" + problem.Message + ").");
+                        return;
+                    }
+                }
+
+                StayOnThisThread();
+                await _rest();
+                if (_window.IsDisposed) return;
+            }
+        }
+
+        // Excel's message loop leaves no context on its thread, and what follows an await would then run on another one, where
+        // the window must not be touched.
+        private static void StayOnThisThread()
+        {
+            if (!(SynchronizationContext.Current is WindowsFormsSynchronizationContext))
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        }
+
+        // Out of the browser's own call, and only while this browser is the one held.
+        private void Post(IPageBrowser browser, string operation, Action action)
+        {
+            _window.Post(() =>
+            {
+                if (ReferenceEquals(browser, _browser)) ModuleGuard.Run(_log, operation, action);
+            });
         }
 
         private void Read(string source, string json)
@@ -110,12 +184,77 @@ namespace mbi.window.webview
             if (message.Name == WebMessages.Ready)
             {
                 _ready = true;
+                _patience.Stop();
                 // The first key the user types reaches the page. Only when the window has the keyboard: the page would take it
                 // from Excel otherwise.
                 if (_window.ContainsFocus) _browser.Control.Focus();
             }
+            else if (!_ready)
+            {
+                // Said by the page before its end: nothing of it is taken for the page that comes after.
+                _log.Info("The page sent \"" + message.Name + "\" before it was ready.");
+                return;
+            }
 
             Received?.Invoke(message);
+        }
+
+        private void BringBack(PageRepair repair)
+        {
+            _ready = false;
+            _log.Warning("A process of the page's browser ended: " + repair + ".");
+            if (_starts >= Most)
+            {
+                Drop();
+                GiveUp("it was started " + Most + " times and did not stay open.");
+                return;
+            }
+
+            if (repair == PageRepair.NewBrowser)
+            {
+                Drop();
+                ModuleGuard.Fire(_log, "Opening the page", StartAsync);
+                return;
+            }
+
+            _starts++;
+            // The wait first: where the reload throws, it still gives the page up with words.
+            Wait();
+            _browser.Reload();
+        }
+
+        // The wait for ready, from its beginning.
+        private void Wait()
+        {
+            _waited = 0;
+            _patience.Stop();
+            _patience.Start();
+        }
+
+        // A page that fails while it loads never says that it is ready, and its window would stay white with no word.
+        private void StopWaiting()
+        {
+            _log.Warning("The page did not say that it is ready.");
+            Drop();
+            GiveUp("it did not start within 30 seconds.");
+        }
+
+        private void Drop()
+        {
+            IPageBrowser old = _browser;
+            _browser = null;
+            _ready = false;
+            _patience.Stop();
+            old?.Dispose();
+        }
+
+        private void GiveUp(string reason)
+        {
+            _window.SetContent(new Label
+            {
+                TextAlign = ContentAlignment.MiddleCenter,
+                Text = "The page cannot be shown: " + reason + "\nClose this window and open it again.",
+            });
         }
     }
 }

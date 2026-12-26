@@ -1,4 +1,4 @@
-# 06-two-ring-zones: printed by RebarX at `5566d11d`
+# 06-two-ring-zones: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: matches**
 

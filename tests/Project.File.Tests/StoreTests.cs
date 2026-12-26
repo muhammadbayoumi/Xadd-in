@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.projects;
 using mbi.project.file;
 using Xunit;
 
@@ -331,7 +332,7 @@ namespace Project.File.Tests
             foreach (Func<ProjectFileContent, ProjectFileContent> change in wrong)
             {
                 var (disk, _, version) = Opened();
-                var store = new ProjectFileStore(Book.Format(), disk, (ProjectFileFormat format, ProjectFileContent content, out string reason) => { reason = null; return ProjectFileWriter.Write(format, change(content)); });
+                var store = new ProjectFileStore(Book.Format(), disk, (ProjectFormat format, ProjectFileContent content, out string reason) => { reason = null; return ProjectFileWriter.Write(format, change(content)); });
 
                 ProjectFileSaved saved = Save(store, Path1, Content("new"), version);
 

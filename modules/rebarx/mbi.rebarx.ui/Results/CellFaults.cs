@@ -60,6 +60,44 @@ namespace mbi.rebarx.ui.results
             return told;
         }
 
+        /// <summary>
+        /// The Settings cells that may be blank and hold no number, each with what RebarX does without it (#1661). They are read
+        /// as blank, which the core has nothing to say of, so the table's own words would leave out the value used. One the core
+        /// does speak of is in <paramref name="told"/> (<see cref="Told"/>); a column with a warning of its own keeps it.
+        /// </summary>
+        internal static IReadOnlyDictionary<TableProblem, (string Title, string Detail)> Unread(PileInput input, IEnumerable<TableProblem> told)
+        {
+            var words = new Dictionary<TableProblem, (string Title, string Detail)>();
+            if (!input.Tables.TryGetValue(PileTables.Settings, out TableSnapshot settings) || settings.Rows.Count == 0) return words;
+            var said = new HashSet<TableProblem>(told);
+            foreach (TableProblem problem in settings.Problems)
+            {
+                // Only the first row is read.
+                if (problem.SheetRow != settings.Rows[0].SheetRow || problem.Header == null || PileInput.IsWarning(problem) || said.Contains(problem)
+                    || problem.Kind != TableProblemKind.WrongType && problem.Kind != TableProblemKind.ErrorValue) continue;
+                string field = RebarXTables.CoreColumns(PileTables.Settings).FirstOrDefault(
+                    column => !RebarXTables.IsLeftOut(PileTables.Settings, column) && RebarXTables.HeaderOf(PileTables.Settings, column) == problem.Header);
+                if (field != null && FindingWords.OfUnread(problem, field, input.Project.Preferences, out string title, out string detail))
+                    words[problem] = (title, detail);
+            }
+            return words;
+        }
+
+        /// <summary>Those cells (<see cref="Unread"/>) as findings, each in the place of the table's own of its rule and cell.</summary>
+        internal static IEnumerable<Finding> UnreadFindings(PileInput input, IEnumerable<Issue> issues)
+        {
+            IReadOnlyDictionary<TableProblem, (string Title, string Detail)> unread = Unread(input, Told(input, issues).Values);
+            if (unread.Count == 0) yield break;
+            var table = new Problems(input.Tables[PileTables.Settings]);
+            foreach (KeyValuePair<TableProblem, (string Title, string Detail)> cell in unread)
+            {
+                Finding own = table.FindingOf(cell.Key);
+                if (own != null)
+                    yield return new Finding(own.RuleId, own.Severity, cell.Value.Title, cell.Value.Detail + (own.Detail == null ? "" : " " + own.Detail),
+                                             own.SectionId, own.Subjects, own.Fixes, null);
+            }
+        }
+
         // The table's own problem on the one cell a V-01 is on, or a V-04 of a Type left blank; null for none, and for any other
         // issue. A zone's Type is part of its key, so the table calls a blank one a missing key.
         private static TableProblem ProblemOf(Issue issue, PileInput input, Dictionary<string, Problems> tables, out Problems table)
@@ -98,7 +136,7 @@ namespace mbi.rebarx.ui.results
                 if (_findings == null)
                 {
                     _findings = new Dictionary<(string, EntityRef), Finding>();
-                    foreach (Finding own in TableFindings.Of(_table, RebarXContent.SectionOf(_table.TableId)))
+                    foreach (Finding own in TableFindings.Of(_table, RebarXPages.SectionOf(_table.TableId)))
                         if (IsOnACell(own.RuleId) && own.Subjects.Count > 0) _findings[(own.RuleId, own.Subjects[0])] = own;
                 }
                 if (problem.Key == null) return null;

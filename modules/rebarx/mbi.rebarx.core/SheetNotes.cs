@@ -29,6 +29,8 @@ namespace mbi.rebarx.core
         /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
         /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
         /// <c>48d, MIN. 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
+        /// <item>where main bars stand in bundles, how one bundle's laps stand: level at a joint between two cages and where the
+        /// bars change size, staggered elsewhere, by the least the schedule has (#1809, #1981);</item>
         /// <item>the stock length;</item>
         /// <item>the spiral's end turns, when the type has a spiral, and what joins the spirals of two cages (#1222);</item>
         /// <item>the rings inside the longitudinal bars, when it has rings;</item>
@@ -92,6 +94,7 @@ namespace mbi.rebarx.core
             }
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
 
+            lines.AddRange(BundleLaps(type, reference));
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
             if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, type.Cages.Count > 1));
             if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
@@ -133,6 +136,74 @@ namespace mbi.rebarx.core
             string relation = length > inBars * bar ? "d, MIN. " : "d = ";
             return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
                    + BarShapes.TypeAndSize(bar, reference) + ")";
+        }
+
+        // In the 141 mm notes column four H40-to-H20 measurements take 137 mm at 2.2 mm capitals.
+        // Five shorter measurements can still reach 150 mm. Count the leading continuation space too.
+        private const int StaggerLineLength = 90;
+
+        /// <summary>
+        /// How the laps of one bundle's bars stand (#1981), read from the schedule's own laps: level at a joint between two
+        /// cages, where the owner keeps them in one place (#1222), and where the bars change size, and staggered elsewhere
+        /// (#1494), by the smallest distance the schedule has between the tops of two of them, for each bar size, rounded down
+        /// so that it is never more than was drawn. The bars of a bundle share a <see cref="CageBar.Place"/>. No lines where
+        /// no two bars of a bundle lap, and no word of a stagger where two of its laps are level inside a cage.
+        /// </summary>
+        private static IEnumerable<string> BundleLaps(PileTypeSchedule type, BarShapeReference reference)
+        {
+            double[] joints = type.Cages.Take(type.Cages.Count - 1).Select(cage => cage.To).ToArray();
+            var laps = type.Lines.SelectMany((line, index) => line.Laps.Select(lap => new
+            {
+                Lap = lap,
+                Line = index,
+                lap.Above.Place,
+                Joint = Array.FindIndex(joints, joint => Math.Abs(joint - lap.To) <= BarCutting.Tolerance),
+            })).ToList();
+            var inside = laps.Where(l => l.Joint < 0).ToList();
+
+            bool atJoint = laps.Where(l => l.Joint >= 0).GroupBy(l => (l.Place, l.Joint))
+                               .Any(level => level.Select(l => l.Line).Distinct().Count() > 1);
+            bool atSize = inside.Where(l => l.Lap.Above.Bar != l.Lap.Below.Bar).GroupBy(l => (l.Place, Math.Round(l.Lap.From)))
+                                .Any(level => level.Select(l => l.Line).Distinct().Count() > 1);
+
+            var staggers = new List<(double Bar, double Least)>();
+            foreach (var size in inside.Where(l => l.Lap.Above.Bar == l.Lap.Below.Bar).GroupBy(l => l.Lap.Above.Bar))
+            {
+                double[] apart = size.GroupBy(l => l.Place)
+                                     .SelectMany(place => place.SelectMany(one => place.Where(other => other.Line > one.Line)
+                                                                                        .Select(other => Math.Abs(other.Lap.From - one.Lap.From))))
+                                     .ToArray();
+                if (apart.Length > 0) staggers.Add((size.Key, apart.Min()));
+            }
+            bool staggered = staggers.Count > 0 && staggers.All(s => s.Least > BarCutting.Tolerance);
+
+            const string bundle = "THE LAPS OF ONE BUNDLE'S BARS ARE ";
+            var lines = new List<string>();
+            if (atJoint) lines.Add(bundle + "LEVEL AT A JOINT BETWEEN TWO CAGES");
+            if (atSize) lines.Add((atJoint ? " AND " : bundle + "LEVEL ") + "WHERE THE BARS CHANGE SIZE");
+            if (staggered)
+            {
+                List<string> words = staggers.Select(s => " " + Number(BarCutting.RoundDown(s.Least, 1), "#,0") + " mm (" + BarShapes.TypeAndSize(s.Bar, reference) + "),").ToList();
+                words[words.Count - 1] = words[words.Count - 1].TrimEnd(',');
+                if (lines.Count > 0)
+                {
+                    lines[lines.Count - 1] += ",";
+                    words.Add(atSize ? " ELSEWHERE" : " INSIDE A CAGE");
+                }
+
+                // Many bar sizes go on under it, as the notes block does not wrap a line.
+                string by = (lines.Count == 0 ? bundle : " AND ") + "STAGGERED BY AT LEAST";
+                foreach (string word in words)
+                    if (by.Length + word.Length <= StaggerLineLength) by += word;
+                    else
+                    {
+                        lines.Add(by);
+                        by = word;
+                    }
+                lines.Add(by);
+            }
+            if (lines.Count > 0) lines[lines.Count - 1] += ".";
+            return lines;
         }
 
         /// <summary>

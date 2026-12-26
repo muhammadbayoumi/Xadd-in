@@ -1,0 +1,59 @@
+/* A button with role=switch. The knob moves to the other end, including in a contrast theme. */
+.switch {
+  display: inline-grid;
+  grid-template-columns: max-content auto;
+  align-items: center;
+  gap: var(--button-corner);
+  padding: calc(var(--button-corner) / 2);
+  background: none;
+  border: none;
+  border-radius: var(--button-corner);
+  color: var(--color-foreground);
+  font: inherit;
+  --inset: calc(var(--button-corner) / 3);
+}
+
+.switch::before, .switch::after {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: calc(infinity * var(--button-corner));
+}
+
+.switch::before {
+  height: 1lh;
+  aspect-ratio: 2;
+  box-sizing: border-box;
+  background: var(--color-muted);
+  border: thin solid var(--color-border-control-hover);
+}
+
+.switch::after {
+  justify-self: start;
+  height: calc(1lh - 2 * var(--inset));
+  aspect-ratio: 1;
+  margin-inline: var(--inset);
+  background: var(--color-muted-foreground, currentColor);
+}
+
+.switch[aria-checked="true"]::before { background: var(--button-main); }
+.switch[aria-checked="true"]::after {
+  justify-self: end;
+  background: var(--button-main-words);
+}
+
+.switch:not([aria-disabled="true"]):hover::before { background: var(--color-accent); border-color: currentColor; }
+.switch:not([aria-disabled="true"]):hover::after { background: var(--button-on-accent, currentColor); }
+.switch:not([aria-disabled="true"]):active::before { background: var(--color-tertiary); }
+.switch:not([aria-disabled="true"]):active::after { background: var(--button-on-accent, currentColor); }
+:root:not([data-theme="contrast"]) .switch[aria-checked="true"]:not([aria-disabled="true"]):hover::before {
+  background: var(--button-main-hover, var(--button-main));
+}
+:root:not([data-theme="contrast"]) .switch[aria-checked="true"]:not([aria-disabled="true"]):hover::after {
+  background: var(--button-main-words);
+}
+.switch:not([aria-disabled="true"]):active::after { margin-inline: calc(var(--inset) * 2); }
+:root[data-theme="contrast"] .switch:not([aria-disabled="true"]):active::before { border: medium double currentColor; }
+.switch:focus-visible { outline: solid var(--inset) var(--color-ring); }
+.switch[aria-disabled="true"] { color: var(--button-off-words, var(--color-tertiary-foreground)); }
+.switch[aria-disabled="true"]::before { background: var(--color-muted); border-color: currentColor; }
+.switch[aria-disabled="true"]::after { background: currentColor; }

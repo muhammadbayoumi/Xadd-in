@@ -98,8 +98,8 @@ namespace mbi.platform.drawing
                 double em = view.DeviceLength(label.Em, label.Unit);
                 if (!LabelSizes.Drawn(em, view.Dpi)) continue;
                 SizeF box = measure(label, em);
-                (double across, double down) = Label.BoxOffset(label.Alignment);
-                float dx = (float)(across * box.Width), dy = (float)(down * box.Height);
+                (double across, double down) = label.BoxCorner(box.Width, box.Height, view.PixelsOf(1, label.Unit));
+                float dx = (float)across, dy = (float)down;
                 PointF p = view.ToDevice(label.Anchor);
                 double turn = view.ToDeviceAngle(label.Angle);
                 float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);

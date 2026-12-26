@@ -168,6 +168,420 @@ namespace Platform.Tests.Editing
 
         private static Rig Three() => new Rig(Row(1, "a", 10), Row(2, "b", 20), Row(3, "c", 30));
 
+        // ---- Rows with no name, and rows that share one (#1001) ----
+        // Such a row is known by its place alone. While an edit of it waits for Excel, a row the user inserts, deletes or sorts in
+        // the sheet puts another row there, which the edit was written into, and answered as saved.
+
+        private static readonly CellValue None = CellValue.Empty;
+
+        private static CellValue[] Of(CellValue no, string name, CellValue length) => new[] { no, T(name), length };
+
+        // Three rows with the key given, each with its own name and with the same length, so that the length proves nothing.
+        private static Rig Alike(CellValue key) => new Rig(Row(9, "z", 90), Of(key, "a", None), Of(key, "b", None), Of(key, "c", None));
+
+        private static string Lengths(Rig rig) => string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"] + ":" + r["Length"]));
+
+        private static RowRef Named(Rig rig, string name) => rig.At(rig.Table.Rows.Single(r => r["Name"] == T(name)).SheetRow);
+
+        private static void InsertAbove(Rig rig, CellValue key) => rig.Store.InsertRows(Items(), 1, new[]
+        {
+            (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue>(TableHeaders.Comparer) { ["No"] = key, ["Name"] = T("new"), ["Length"] = None },
+        });
+
+        public static IEnumerable<object[]> Keys() => new[] { new object[] { false }, new object[] { true } };
+
+        [Theory]
+        [MemberData(nameof(Keys))]
+        public void A_set_that_waits_goes_with_its_row_when_the_sheets_rows_move(bool repeated)
+        {
+            CellValue key = repeated ? N(5) : None;
+            foreach (string move in new[] { "inserted", "deleted", "sorted" })
+            {
+                Rig rig = Alike(key);
+                rig.Store.FailNext(WriteOutcome.Busy);
+                Assert.Equal(EditStatus.Waiting, rig.Service.Submit(new EditBatch("Length").Set("items", Named(rig, "b"), "Length", N(25))).Status);
+                if (move == "inserted") InsertAbove(rig, key);
+                else if (move == "deleted") rig.Store.DeleteRows(Items(), new[] { Named(rig, "a") });
+                else rig.Store.MoveRow("items", Named(rig, "b").SheetRow, Named(rig, "c").SheetRow);
+                rig.Service.Reload();
+
+                Assert.Equal(0, rig.Service.RetryPending());
+
+                Assert.Equal(EditStatus.Written, Assert.Single(rig.Ended).Status);
+                string[] left = Lengths(rig).Split(' ');
+                Assert.Contains("b:25", left);
+                Assert.Equal(1, left.Count(l => l.EndsWith(":25", StringComparison.Ordinal)));
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Keys))]
+        public void A_delete_that_waits_deletes_its_own_row_when_the_sheets_rows_move(bool repeated)
+        {
+            CellValue key = repeated ? N(5) : None;
+            Rig rig = Alike(key);
+            rig.Script.DeletesBusy = 1;
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(new EditBatch("Delete").DeleteRow("items", Named(rig, "b"))).Status);
+            InsertAbove(rig, key);
+            rig.Service.Reload();
+
+            Assert.Equal(0, rig.Service.RetryPending());
+
+            Assert.Equal(new[] { "z", "new", "a", "c" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Name"].Text));
+        }
+
+        [Theory]
+        [MemberData(nameof(Keys))]
+        public void An_edit_sent_on_the_rows_as_they_were_goes_to_the_row_the_user_saw(bool repeated)
+        {
+            // The sheet changed and its signal is not read yet: the edit's own read finds the rows moved.
+            CellValue key = repeated ? N(5) : None;
+            Rig rig = Alike(key);
+            RowRef seen = Named(rig, "b");
+            InsertAbove(rig, key);
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Length").Set("items", seen, "Length", N(25))).Status);
+
+            Assert.Contains("b:25", Lengths(rig).Split(' '));
+        }
+
+        [Theory]
+        [MemberData(nameof(Keys))]
+        public void Rows_moved_with_no_signal_are_found_before_a_write_or_a_delete(bool repeated)
+        {
+            CellValue key = repeated ? N(5) : None;
+            Rig set = Alike(key), delete = Alike(key);
+            RowRef b = Named(set, "b");
+            InsertAbove(set, key);
+            InsertAbove(delete, key);
+
+            Assert.Equal(EditStatus.Written, set.Service.Submit(new EditBatch("Length").Set("items", b, "Length", N(25))).Status);
+            Assert.Equal(EditStatus.Written, delete.Service.Submit(new EditBatch("Delete").DeleteRow("items", b)).Status);
+
+            Assert.Equal("z:90 new: a: b:25 c:", Lengths(set));
+            Assert.Equal("z:90 new: a: c:", Lengths(delete));
+        }
+
+        [Fact]
+        public void A_waiting_edit_whose_row_is_gone_or_changed_as_rows_moved_is_refused_and_writes_nothing()
+        {
+            foreach (bool deleted in new[] { true, false })
+            {
+                Rig rig = Alike(None);
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.Service.Submit(new EditBatch("Length").Set("items", Named(rig, "b"), "Length", N(25)));
+                if (deleted) rig.Store.DeleteRows(Items(), new[] { Named(rig, "b") });
+                else
+                {
+                    rig.Store.SetCell("items", Named(rig, "b").SheetRow, "Name", T("changed"));
+                    InsertAbove(rig, None);
+                }
+                string before = Lengths(rig);
+                rig.Service.Reload();
+
+                rig.Service.RetryPending();
+
+                EditTicket ended = Assert.Single(rig.Ended);
+                Assert.Equal((EditStatus.Refused, EditRefusal.Conflict), (ended.Status, ended.Refusal));
+                Assert.Equal(before, Lengths(rig));
+            }
+        }
+
+        [Fact]
+        public void A_waiting_edit_of_a_row_changed_in_Excel_is_refused_with_its_reason()
+        {
+            // The sheet cannot tell a cell changed in the row from another row typed in its place.
+            Rig rig = Alike(None);
+            rig.Store.FailNext(WriteOutcome.Busy);
+            int sheetRow = Named(rig, "b").SheetRow;
+            rig.Service.Submit(new EditBatch("Length").Set("items", Named(rig, "b"), "Length", N(25)));
+            rig.Store.SetCell("items", sheetRow, "Name", T("changed"));
+            string before = Lengths(rig);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+
+            Assert.Equal(before, Lengths(rig));
+            Assert.Equal("Row " + sheetRow + " moved or changed in the sheet, so this edit did not reach it. Look at the table and try again.", Assert.Single(rig.Ended).Detail);
+            // The next try, on the rows as they are now, is written.
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(sheetRow), "Length", N(25))).Status);
+        }
+
+        [Theory]
+        [InlineData("replaced", false)]
+        [InlineData("replaced", true)]
+        [InlineData("moved and changed", false)]
+        [InlineData("moved and changed", true)]
+        public void A_row_that_cannot_be_told_takes_no_edit_and_neither_does_the_one_in_its_place(string move, bool delete)
+        {
+            Rig rig = Alike(None);
+            RowRef b = Named(rig, "b");
+            if (delete) rig.Script.DeletesBusy = 1; else rig.Store.FailNext(WriteOutcome.Busy);
+            var batch = delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25));
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(batch).Status);
+            if (move == "replaced") { rig.Store.DeleteRows(Items(), new[] { b }); InsertAbove(rig, None); rig.Store.MoveRow("items", 5, 7); }
+            else { rig.Store.SetCell("items", b.SheetRow, "Name", T("b2")); rig.Store.MoveRow("items", b.SheetRow, Named(rig, "c").SheetRow); }
+            string before = Lengths(rig);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+            string after = Lengths(rig);
+            Assert.True(before == after || after.Contains("b2:25") || (delete && after == before.Replace(" b2:", "")), before + " => " + after + " " + rig.Ended.Last().Status);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_row_with_no_name_is_followed_behind_another_edit_that_waits(bool signal)
+        {
+            Rig rig = Alike(None);
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("z").Set("items", Named(rig, "z"), "Length", N(91)));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("b").Set("items", Named(rig, "b"), "Length", N(25)));
+            Assert.Equal(2, rig.Service.Pending.Count);
+            InsertAbove(rig, None);
+            if (signal) rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.RetryPending();
+            Assert.Equal("z:91 new: a: b:25 c:", Lengths(rig));
+        }
+
+        // The read before the write is refused.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_edit_waits_while_the_read_before_its_write_is_refused(bool delete)
+        {
+            Rig rig = Alike(None);
+            RowRef b = Named(rig, "b");
+            InsertAbove(rig, None);
+            rig.Script.ReadsRefused = 1;
+            EditTicket t = rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25)));
+            string first = t.Status + " " + Lengths(rig);
+            rig.Service.RetryPending();
+            Assert.Equal("Waiting z:90 new: a: b: c: | " + (delete ? "z:90 new: a: c:" : "z:90 new: a: b:25 c:"), first + " | " + Lengths(rig));
+        }
+
+        // The window's own write is not read back; the user inserts a row before the next read.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Rows_moved_while_the_windows_own_write_is_unread_take_no_waiting_edit(bool delete)
+        {
+            Rig rig = Alike(None);
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("z").Set("items", Named(rig, "z"), "Length", N(91)));
+            rig.Script.ReadsRefusedAfterWrite = 2;
+            RowRef b = Named(rig, "b");
+            EditTicket t = rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25)));
+            Assert.Equal(EditStatus.Waiting, t.Status);
+            Assert.Equal("z:91 a: b: c:", Lengths(rig));
+            InsertAbove(rig, None);
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.RetryPending();
+            string after = Lengths(rig);
+            Assert.True(after == "z:91 new: a: b: c:" || after == (delete ? "z:91 new: a: c:" : "z:91 new: a: b:25 c:"), after + " " + rig.Ended.Last().Status);
+        }
+
+        // A delete sent on the rows as they were, with a signal not read yet.
+        [Theory]
+        [MemberData(nameof(Keys))]
+        public void A_delete_sent_on_the_rows_as_they_were_deletes_the_row_the_user_saw(bool repeated)
+        {
+            CellValue key = repeated ? N(5) : None;
+            Rig rig = Alike(key);
+            RowRef b = Named(rig, "b");
+            InsertAbove(rig, key);
+            rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.Submit(new EditBatch("D").DeleteRow("items", b));
+            Assert.Equal("z:90 new: a: c:", Lengths(rig));
+        }
+
+        // Of two rows with one name, the edited one is deleted in the sheet; the other is the only one left.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void The_other_of_two_rows_with_one_name_takes_no_edit_of_the_one_deleted(bool delete)
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(N(5), "b", None), Of(N(5), "c", None));
+            RowRef b = Named(rig, "b");
+            if (delete) rig.Script.DeletesBusy = 1; else rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25)));
+            rig.Store.DeleteRows(Items(), new[] { b });
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+            Assert.Equal("z:90 c:", Lengths(rig));
+            Assert.Equal(EditStatus.Refused, rig.Ended.Last().Status);
+        }
+
+        // An undo of a set on a row whose name another row has, once the rows moved.
+        [Fact]
+        public void An_undo_never_falls_back_to_another_row_with_the_same_name()
+        {
+            var rig = new Rig(Row(5, "c", 25), Row(1, "a", 10), Row(5, "b", 20));
+            rig.Service.Submit(new EditBatch("L").Set("items", Named(rig, "b"), "Length", N(25)));
+            rig.Store.MoveRow("items", 6, 5);
+            rig.Service.Reload();
+            rig.Service.Undo();
+            Assert.Equal("c:25 b:25 a:10", Lengths(rig));
+        }
+
+        // Two rows with no name that differ in the last column alone, sorted.
+        [Fact]
+        public void Rows_that_differ_in_the_last_column_alone_are_told_apart()
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(None, "a", N(10)), Of(None, "a", N(20)));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("N").Set("items", rig.At(6), "Name", T("b")));
+            rig.Store.MoveRow("items", 6, 5);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+            Assert.Equal("z:90 b:20 a:10", Lengths(rig));
+        }
+
+        // A row that differs from the edited one in its name alone, sorted.
+        [Fact]
+        public void Rows_that_differ_in_the_name_alone_are_told_apart()
+        {
+            var rig = new Rig(Of(N(7), "b", None), Of(N(5), "b", None), Of(N(5), "c", None));
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("L").Set("items", rig.At(5), "Length", N(25)));
+            rig.Store.MoveRow("items", 5, 4);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+            Assert.Equal("5=25 7= 5=", string.Join(" ", rig.Store.Read(Items()).Snapshot.Rows.Select(r => r.Key + "=" + r["Length"])));
+        }
+
+        // Zones numbered again: every name is unique before and after, but it names another row (#2085's review).
+        [Theory]
+        [InlineData(false, true)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        public void Rows_numbered_again_take_no_edit_that_was_meant_for_another(bool delete, bool signal)
+        {
+            var rig = new Rig(Of(N(1), "a", None), Of(N(2), "b", None), Of(N(3), "c", None));
+            RowRef b = Named(rig, "b");
+            if (delete) rig.Script.DeletesBusy = 1; else rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25)));
+            rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue>(TableHeaders.Comparer) { ["No"] = None, ["Name"] = T("new"), ["Length"] = None } });
+            for (int n = 1; n <= 4; n++) rig.Store.SetCell("items", HeaderRow + n, "No", N(n));
+            if (signal) rig.Service.Reload();
+
+            Assert.Equal(0, rig.Service.RetryPending());
+
+            Assert.Equal("new: a: b: c:", Lengths(rig));
+            EditTicket ended = Assert.Single(rig.Ended);
+            Assert.Equal((EditStatus.Refused, EditRefusal.Conflict), (ended.Status, ended.Refusal));
+            Assert.Contains("moved or changed in the sheet", ended.Detail);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_named_row_changed_in_another_cell_still_takes_its_edit(bool twin)
+        {
+            // With twin, another row holds the same but its name, before as after: it is no row that moved.
+            var rig = new Rig(Of(N(1), "a", None), Of(N(2), "b", None), Of(N(3), twin ? "b" : "c", None));
+            int two = HeaderRow + 2;
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("L").Set("items", rig.At(two), "Length", N(25)));
+            rig.Store.SetCell("items", two, "Name", T("changed"));
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+
+            Assert.Equal("a: changed:25 " + (twin ? "b:" : "c:"), Lengths(rig));
+        }
+
+        // Of two rows with one name the window deletes one, and that write is not read back: the name is the other's own now.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_name_that_became_unique_by_a_write_not_read_back_takes_no_edit_of_the_row_deleted(bool delete)
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(N(5), "b", None), Of(N(5), "c", None));
+            RowRef b = Named(rig, "b"), c = Named(rig, "c");
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("D").DeleteRow("items", b)).Status);
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25))).Status);
+            Assert.Equal("z:90 c:", Lengths(rig));
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", new RowRef(c.Key, c.SheetRow - 1), "Length", N(7))).Status);
+            Assert.Equal("z:90 c:7", Lengths(rig));
+        }
+
+        [Fact]
+        public void The_first_of_two_rows_with_one_name_takes_no_edit_of_the_second_deleted_by_a_write_not_read_back()
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(N(5), "b", None), Of(N(5), "c", None));
+            RowRef c = Named(rig, "c");
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            rig.Service.Submit(new EditBatch("D").DeleteRow("items", c));
+
+            Assert.Equal(EditStatus.Refused, rig.Service.Submit(new EditBatch("L").Set("items", c, "Length", N(25))).Status);
+            Assert.Equal("z:90 b:", Lengths(rig));
+        }
+
+        // The window gives a row's name to another that holds the same, and that write is not read back.
+        [Fact]
+        public void An_edit_of_a_row_whose_name_the_write_gave_away_goes_with_the_row()
+        {
+            var rig = new Rig(Of(N(5), "a", None), Of(N(3), "a", None));
+            int first = HeaderRow + 1;
+            RowRef a = rig.At(first);
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("N").Set("items", a, "No", N(7)).Set("items", rig.At(first + 1), "No", N(5))).Status);
+
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", a, "Length", N(25))).Status);
+
+            Assert.Equal(new[] { "7:25", "5:" }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["No"] + ":" + r["Length"]));
+        }
+
+        // The window's own write was not read back, and nobody touched the sheet: the next edit of the row it named is written.
+        [Fact]
+        public void An_edit_after_a_write_that_was_not_read_back_is_written_where_nothing_moved()
+        {
+            Rig rig = Alike(None);
+            RowRef b = Named(rig, "b");
+            rig.Script.ReadsRefusedAfterWrite = 1;
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("N").Set("items", b, "Name", T("b2"))).Status);
+
+            Assert.Equal(EditStatus.Written, rig.Service.Submit(new EditBatch("L").Set("items", b, "Length", N(25))).Status);
+
+            Assert.Equal("z:90 a: b2:25 c:", Lengths(rig));
+        }
+
+        [Fact]
+        public void Of_two_rows_that_hold_the_same_the_one_edited_is_followed()
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(None, "a", None), Of(None, "a", None));
+            int second = rig.Table.Rows.Last().SheetRow;
+            rig.Store.FailNext(WriteOutcome.Busy);
+            rig.Service.Submit(new EditBatch("Length").Set("items", rig.At(second), "Length", N(25)));
+            InsertAbove(rig, None);
+            rig.Service.Reload();
+            rig.Service.RetryPending();
+
+            Assert.Equal(new[] { N(90), None, None, N(25) }, rig.Store.Read(Items()).Snapshot.Rows.Select(r => r["Length"]));
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        public void A_waiting_edit_of_a_row_whose_name_another_row_took_meanwhile_follows_its_own_contents(bool signal, bool delete)
+        {
+            var rig = new Rig(Row(9, "z", 90), Of(N(5), "b", None), Of(N(6), "c", None));
+            RowRef b = Named(rig, "b");
+            if (delete) rig.Script.DeletesBusy = 1; else rig.Store.FailNext(WriteOutcome.Busy);
+            Assert.Equal(EditStatus.Waiting, rig.Service.Submit(delete ? new EditBatch("D").DeleteRow("items", b) : new EditBatch("L").Set("items", b, "Length", N(25))).Status);
+            InsertAbove(rig, N(5));
+            if (signal) rig.Service.MarkChanged(ChangeOrigin.Manual, "items");
+            rig.Service.RetryPending();
+            string after = Lengths(rig);
+            Assert.Equal(delete ? "z:90 new: c:" : "z:90 new: b:25 c:", after);
+        }
+
         [Fact]
         public void A_set_is_written_at_once_and_shown()
         {
@@ -833,7 +1247,7 @@ namespace Platform.Tests.Editing
         }
 
         [Fact]
-        public void A_moved_row_without_a_unique_key_is_a_conflict_never_another_rows_write()
+        public void A_moved_row_without_a_unique_key_takes_its_own_edit_never_another_row()
         {
             Rig keyless = new Rig(Row(1, "a", 10), Keyless("b", 20), Keyless("c", 30));
             RowRef b = keyless.At(5);
@@ -845,8 +1259,10 @@ namespace Platform.Tests.Editing
             EditTicket one = keyless.Service.Submit(new EditBatch("x").Set("items", b, "Length", N(25)));
             EditTicket two = repeated.Service.Submit(new EditBatch("x").Set("items", b2, "Length", N(25)));
 
-            Assert.Equal(EditRefusal.Conflict, one.Refusal);
-            Assert.Equal(EditRefusal.Conflict, two.Refusal);
+            // Refused before #1001; found by its contents since.
+            Assert.Equal((EditStatus.Written, EditStatus.Written), (one.Status, two.Status));
+            Assert.Equal(N(25), Stored(keyless, "b", "Length"));
+            Assert.Equal(N(25), Stored(repeated, "b", "Length"));
             Assert.Equal(N(30), Stored(keyless, "c", "Length"));
             Assert.Equal(N(10), Stored(repeated, "a", "Length"));
             Assert.Equal(N(20), Stored(repeated, "c", "Length"));
