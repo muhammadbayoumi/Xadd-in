@@ -615,6 +615,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        /// <param name="ringCages">Whether each cage's rings are named apart, with the level of the first. Given up first of all.</param>
         /// <param name="byCage">Whether to name marks per cage and count partial laps. Give up both first if short of room.</param>
         /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
@@ -622,7 +623,7 @@ namespace mbi.rebarx.ui.drawing
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
                                                 double toe, double reach, double across, double down, bool nameDown,
-                                                bool byCage = true, bool insideTops = true, bool turns = true)
+                                                bool byCage = true, bool insideTops = true, bool turns = true, bool ringCages = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -663,16 +664,19 @@ namespace mbi.rebarx.ui.drawing
             }
 
             bool hasLastGap = false;
+            double highest = type.Rings.Select(r => r.At).DefaultIfEmpty(0).Min();
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var runs = DetailParts.RingRuns(type, zone).ToArray();
+                var runs = (ringCages ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).ToArray();
                 foreach (var (mark, rings, firstGap, lastGap) in runs)
                 {
                     hasLastGap |= lastGap != null;
-                    string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
+                    string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + (firstGap == null ? "" : " @" + firstGap);
+                    var words = lastGap == null ? new List<string> { label } : new List<string> { label + ",", "LAST " + lastGap };
+                    if (ringCages && rings[0].At > highest + Slack) words.Add("TOP " + Level(type, rings[0].At));
                     double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
                     callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark),
-                                             lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
+                                             words.ToArray(),
                                              clear.OnRings(rings), middle));
                 }
             }
@@ -749,10 +753,13 @@ namespace mbi.rebarx.ui.drawing
                 dense = true;
                 column = Column();
             }
+            bool Over(List<Primitive> placed) => placed.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0);
+            List<Primitive> WholeRings() => Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, ringCages: false);
+            if (ringCages && Over(column)) return WholeRings();
             // Give up per-cage names and lap counts, then starts inside a cage, then the turns (also on the spiral detail). Keep every joint's TOP.
             if (turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0))
                 return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown,
-                                byCage: false, insideTops: byCage, turns: insideTops);
+                                byCage: false, insideTops: byCage, turns: insideTops, ringCages: false);
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;
@@ -777,7 +784,9 @@ namespace mbi.rebarx.ui.drawing
                 var places = clear.OnBar(first.First, first.Last, first.X, lap: false);
                 callouts.Add(new Callout(pile, new[] { name }, places, (zone.From + end) / 2, bundle: bars));
             }
-            return callouts.Count == before ? column : Ordered(byPlace);
+            if (callouts.Count == before) return column;
+            List<Primitive> all = Ordered(byPlace);
+            return ringCages && Over(all) ? WholeRings() : all;
         }
 
         /// <summary>

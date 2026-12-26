@@ -178,6 +178,24 @@ namespace mbi.rebarx.ui.drawing
         internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(PileTypeSchedule type, RingZoneRow zone)
             => RingRuns(RingZone(type, zone).Rings, zone.Spacing);
 
+        /// <summary>
+        /// A zone's rings by cage and mark, each run with the gaps between its own rings alone: null for a lone ring (#2275, #2276).
+        /// A ring that stands in a joint is the upper cage's (#1222).
+        /// </summary>
+        internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> CageRuns(PileTypeSchedule type, RingZoneRow zone)
+        {
+            int Cage(CageRing ring) => type.Cages.TakeWhile(cage => cage.To < ring.At - BarCutting.Tolerance).Count();
+            var rings = RingZone(type, zone).Rings.OrderBy(r => r.At).ToArray();
+            for (int start = 0, end; start < rings.Length; start = end)
+            {
+                end = start + 1;
+                while (end < rings.Length && rings[end].Mark == rings[start].Mark && Cage(rings[end]) == Cage(rings[start])) end++;
+                CageRing[] run = rings.Skip(start).Take(end - start).ToArray();
+                var gaps = BarLabels.RingGaps(run.Select(r => r.At).ToArray(), zone.Spacing);
+                yield return (run[0].Mark, run, run.Length > 1 ? gaps.First : null, gaps.Last);
+            }
+        }
+
         /// <summary>Split one zone by depth, keeping separate runs even when a mark returns.</summary>
         internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(IEnumerable<CageRing> placed, double spacing)
         {
@@ -203,7 +221,7 @@ namespace mbi.rebarx.ui.drawing
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
             foreach (RingZoneRow zone in type.RingZones)
-            foreach (var placed in RingRuns(type, zone))
+            foreach (var placed in CageRuns(type, zone))
             {
                 List<CageRing> rings = placed.Rings.Where(r => r.At >= from && r.At <= to).ToList();
                 if (rings.Count == 0) continue;
@@ -211,7 +229,7 @@ namespace mbi.rebarx.ui.drawing
                     lines.Add(new Polyline(new EntityRef(PileEntities.Bar, ring.Mark), new[] { paper.M(-ring.Diameter / 2, -ring.At), paper.M(ring.Diameter / 2, -ring.At) },
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark),
-                                               BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + placed.First,
+                                               BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null) + (placed.First == null ? "" : " @" + placed.First),
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
             }
             return (lines, callouts);
