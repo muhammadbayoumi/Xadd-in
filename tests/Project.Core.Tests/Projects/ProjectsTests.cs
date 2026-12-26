@@ -202,6 +202,9 @@ namespace Platform.Tests.ProjectList
             _rig.Files.Throws = null;
             _rig.Files.Refusal = null;
             Assert.Equal(FileProblem.None, Projects.SaveAsync(project).Result.Problem);
+
+            // The name it did not get is free again.
+            Assert.NotSame(project, _rig.Opened(Rig.Ramp));
             Assert.Equal(1, ((MadeUpFiles.Version)_rig.Files.Saves.Last().Version).Number);
         }
 

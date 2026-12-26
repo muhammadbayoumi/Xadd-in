@@ -66,13 +66,16 @@ namespace mbi.platform.projects
 
         private sealed class Names
         {
-            private readonly List<Gone> _gone = new List<Gone>();
-            private TableSnapshot _rows;
+            // The rows that went, each under the name it had last; of one name, the last to go is last.
+            private readonly Dictionary<string, List<Gone>> _gone = new Dictionary<string, List<Gone>>(TableReading.KeyComparer);
+            private Dictionary<string, RowSnapshot> _rows;
+            private IReadOnlyList<string> _headers;
 
-            internal Names(TableSnapshot rows)
+            internal Names(TableSnapshot table)
             {
-                _rows = rows;
-                foreach (string name in Rows(rows).Keys) Then.Add(name, name);
+                _rows = Rows(table);
+                _headers = table.Headers;
+                foreach (string name in _rows.Keys) Then.Add(name, name);
             }
 
             /// <summary>Today's name of each row the version had, and its name there.</summary>
@@ -81,25 +84,31 @@ namespace mbi.platform.projects
             internal void Lose(string name)
             {
                 string then;
+                RowSnapshot row;
                 if (!Then.TryGetValue(name, out then)) return;
                 Then.Remove(name);
-                RowSnapshot row;
-                if (Rows(_rows).TryGetValue(name, out row)) _gone.Add(new Gone(name, then, row, _rows));
+                if (!_rows.TryGetValue(name, out row)) return;
+                List<Gone> same;
+                if (!_gone.TryGetValue(name, out same)) _gone.Add(name, same = new List<Gone>());
+                same.Add(new Gone(then, row, _headers));
             }
 
-            /// <summary>The table as it stands after a change: rows went, and rows came.</summary>
-            internal void Meet(TableSnapshot rows)
+            /// <summary>The table as it stands after a change: rows went, and rows came. Null where it is gone itself.</summary>
+            internal void Meet(TableSnapshot table)
             {
-                Dictionary<string, RowSnapshot> here = Rows(rows);
+                Dictionary<string, RowSnapshot> here = Rows(table);
+                IReadOnlyList<string> headers = table == null ? new string[0] : table.Headers;
                 foreach (string name in Then.Keys.Where(n => !here.ContainsKey(n)).ToList()) Lose(name);
                 foreach (KeyValuePair<string, RowSnapshot> row in here.Where(r => !Then.ContainsKey(r.Key)))
                 {
-                    int at = _gone.FindLastIndex(g => g.Is(row.Key, row.Value, rows));
+                    List<Gone> same;
+                    int at = _gone.TryGetValue(row.Key, out same) ? same.FindLastIndex(g => g.Is(row.Value, headers)) : -1;
                     if (at < 0) continue;
-                    Then.Add(row.Key, _gone[at].Then);
-                    _gone.RemoveAt(at);
+                    Then.Add(row.Key, same[at].Then);
+                    same.RemoveAt(at);
                 }
-                _rows = rows;
+                _rows = here;
+                _headers = headers;
             }
 
             // The rows that have a name of their own. A blank or a repeated one names no row.
@@ -111,23 +120,20 @@ namespace mbi.platform.projects
         // A row of the version that is not there now, as it was last.
         private sealed class Gone
         {
-            private readonly string _name;
             private readonly RowSnapshot _row;
             private readonly IReadOnlyList<string> _headers;
 
-            internal Gone(string name, string then, RowSnapshot row, TableSnapshot table)
+            internal Gone(string then, RowSnapshot row, IReadOnlyList<string> headers)
             {
-                _name = name;
                 Then = then;
                 _row = row;
-                _headers = table.Headers;
+                _headers = headers;
             }
 
             internal string Then { get; }
 
-            internal bool Is(string name, RowSnapshot row, TableSnapshot table) =>
-                TableReading.KeyComparer.Equals(name, _name) && table.Headers.SequenceEqual(_headers, StringComparer.Ordinal) &&
-                Enumerable.Range(0, _headers.Count).All(c => row.At(c).Equals(_row.At(c)));
+            internal bool Is(RowSnapshot row, IReadOnlyList<string> headers) =>
+                headers.SequenceEqual(_headers, StringComparer.Ordinal) && Enumerable.Range(0, _headers.Count).All(c => row.At(c).Equals(_row.At(c)));
         }
     }
 }
