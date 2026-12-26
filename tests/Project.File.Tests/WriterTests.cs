@@ -63,6 +63,14 @@ namespace Project.File.Tests
 
         private static XElement Cell(XElement sheet, string at) => sheet.Descendants(Main + "c").SingleOrDefault(c => (string)c.Attribute("r") == at);
 
+        // A cell's number format: "@" for text, null for none of its own.
+        private static string FormatOf(byte[] file, XElement sheet, string at)
+        {
+            XElement styles = Part(file, "xl/styles.xml");
+            string id = (string)styles.Element(Main + "cellXfs").Elements().ElementAt((int?)Cell(sheet, at)?.Attribute("s") ?? 0).Attribute("numFmtId");
+            return id == "49" ? "@" : (string)styles.Descendants(Main + "numFmt").SingleOrDefault(f => (string)f.Attribute("numFmtId") == id)?.Attribute("formatCode");
+        }
+
         private static string Said(XElement sheet, string at) => Cell(sheet, at)?.Value;
 
         // ---- what is read back
@@ -146,12 +154,7 @@ namespace Project.File.Tests
             Assert.Equal("Two_x000A_lines", (string)table.Descendants(Main + "tableColumn").Last().Attribute("name"));
 
             // The product's format stands on its column's whole body, a blank cell too, and on no other.
-            string FormatOf(string at)
-            {
-                XElement style = styles.Element(Main + "cellXfs").Elements().ElementAt((int?)Cell(sheet, at)?.Attribute("s") ?? 0);
-                return (string)styles.Descendants(Main + "numFmt").SingleOrDefault(f => (string)f.Attribute("numFmtId") == (string)style.Attribute("numFmtId"))?.Attribute("formatCode");
-            }
-            Assert.Equal(new[] { null, "0.000", "0.000", null, null }, new[] { "B4", "B5", "B6", "C5", "D5" }.Select(FormatOf));
+            Assert.Equal(new[] { null, "0.000", "0.000", null, null }, new[] { "B4", "B5", "B6", "C5", "D5" }.Select(at => FormatOf(file, sheet, at)));
             Assert.Equal("1", (string)styles.Element(Main + "cellXfs").Elements().ElementAt((int)Cell(sheet, "D4").Attribute("s")).Element(Main + "alignment").Attribute("wrapText"));
 
             XElement list = sheet.Descendants(Main + "dataValidation").Single();
@@ -283,6 +286,10 @@ namespace Project.File.Tests
             Assert.Equal(("custom", "2531.4"), ((string)columns[1].Attribute("totalsRowFunction"), columns[1].Element(Main + "totalsRowFormula").Value));
             Assert.Equal(("2531.4", "2531.4"), (Cell(sheet, "B" + last).Element(Main + "f").Value, Cell(sheet, "B" + last).Element(Main + "v").Value));
             Assert.Null(Part(file, "xl/tables/table4.xml").Attribute("totalsRowCount"));
+
+            // The stamp, the headers and the text column are text, so that a mark such as 007 typed there later stays one; a number has its own format.
+            Assert.Equal(new[] { "@", "@", "@", "@", "#,##0.0", "#,##0.0", null },
+                         new[] { "C3", "B" + top, "A" + (top + 1), "A" + last, "B" + (top + 1), "B" + last, "C" + (top + 1) }.Select(at => FormatOf(file, sheet, at)));
 
             Assert.Equal(("landscape", "0"), ((string)sheet.Element(Main + "pageSetup").Attribute("orientation"), (string)sheet.Element(Main + "pageSetup").Attribute("fitToHeight")));
             Assert.Equal("1", (string)sheet.Element(Main + "sheetPr").Element(Main + "pageSetUpPr").Attribute("fitToPage"));
