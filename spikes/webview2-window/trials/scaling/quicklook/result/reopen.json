@@ -1,0 +1,101 @@
+{
+ "end": "finished",
+ "screens": [
+  {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "dpi": 120
+  },
+  {
+   "x": 1920,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "dpi": 96
+  }
+ ],
+ "results": [
+  {
+   "step": "closes",
+   "ok": true,
+   "detail": "on 100 %"
+  },
+  {
+   "step": "opened again on 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "opens where it was closed",
+   "ok": true,
+   "detail": "(2220, 75, 3320, 775), then (2220, 75, 3320, 775)"
+  },
+  {
+   "step": "closes maximized",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "opened again maximized on 100 %",
+   "ok": true,
+   "detail": "100 %: page 1920x1009 at 1, window 1920x1009, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "opens maximized on the same screen",
+   "ok": true,
+   "detail": "(1912, -8, 3848, 1040)"
+  },
+  {
+   "step": "100 % opened maximized: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "100 % opened maximized: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "100 % opened maximized: wheel",
+   "ok": true,
+   "detail": "zoom 6.11 to 11.13, the point moved 0.4 px"
+  },
+  {
+   "step": "100 % opened maximized: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "100 % opened maximized: list",
+   "ok": true,
+   "detail": "opened at (1986, 741, 2054, 986) for 2020,1005, 68x245 at 100 %"
+  },
+  {
+   "step": "100 % opened maximized: choosing from the list",
+   "ok": true,
+   "detail": "H16 to H20"
+  },
+  {
+   "step": "100 % opened maximized: small menu",
+   "ok": true,
+   "detail": "opened at (3551, 181, 3854, 581) for 3697,185, 303x400 at 100 %"
+  },
+  {
+   "step": "and out of maximized",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "with the size it had",
+   "ok": true,
+   "detail": "(1100, 700)"
+  },
+  {
+   "step": "closes at the end",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

@@ -1,0 +1,531 @@
+{
+ "end": "BROKE: RuntimeError: {'exceptionId': 1, 'text': 'Uncaught', 'lineNumber': 0, 'columnNumber': 0, 'scriptId': '5', 'exception': {'type': 'object', 'subtype': 'error', 'className': 'ReferenceError', 'description': 'ReferenceError: $ is not defined\\n    at <anonymous>:1:1', 'objectId': '-5911817825576371132.1.2'}}",
+ "screens": [
+  {
+   "x": 0,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "dpi": 120
+  },
+  {
+   "x": 1920,
+   "y": 0,
+   "w": 1920,
+   "h": 1080,
+   "dpi": 96
+  }
+ ],
+ "results": [
+  {
+   "step": "opens on 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "125 %: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "125 %: wheel",
+   "ok": true,
+   "detail": "zoom 2.76 to 5.04, the point moved 0.2 px"
+  },
+  {
+   "step": "125 %: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "125 %: list",
+   "ok": true,
+   "detail": "opened at (364, 575, 447, 884) for 405,906, 66x247 at 100 %"
+  },
+  {
+   "step": "125 %: choosing from the list",
+   "ok": true,
+   "detail": "H16 to H20"
+  },
+  {
+   "step": "125 %: small menu",
+   "ok": true,
+   "detail": "opened at (1444, 308, 1823, 808) for 1461,312, 303x400 at 100 %"
+  },
+  {
+   "step": "half on each screen",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "dragged to 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "on 100 %: the drawing keeps its place, the table its words",
+   "ok": true,
+   "detail": "[11.5, -22.25, 3.25, 'TP7']"
+  },
+  {
+   "step": "100 %: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "100 %: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "100 %: wheel",
+   "ok": true,
+   "detail": "zoom 2.75 to 5.01, the point moved 0.4 px"
+  },
+  {
+   "step": "100 %: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "100 %: list",
+   "ok": true,
+   "detail": "opened at (2294, 760, 2362, 1005) for 2328,740, 68x245 at 100 %"
+  },
+  {
+   "step": "100 %: choosing from the list",
+   "ok": true,
+   "detail": "H20 to H25"
+  },
+  {
+   "step": "100 %: small menu",
+   "ok": true,
+   "detail": "opened at (3155, 264, 3458, 664) for 3169,268, 303x400 at 100 %"
+  },
+  {
+   "step": "dragged back to 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "the size is the same after the way there and back",
+   "ok": true,
+   "detail": "(1375, 875), then (1375, 875)"
+  },
+  {
+   "step": "125 % again: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "125 % again: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "125 % again: wheel",
+   "ok": true,
+   "detail": "zoom 2.76 to 5.04, the point moved 0.2 px"
+  },
+  {
+   "step": "125 % again: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "125 % again: list",
+   "ok": true,
+   "detail": "opened at (246, 574, 329, 883) for 288,905, 66x247 at 100 %"
+  },
+  {
+   "step": "125 % again: choosing from the list",
+   "ok": true,
+   "detail": "H25 to H32"
+  },
+  {
+   "step": "125 % again: small menu",
+   "ok": true,
+   "detail": "opened at (1326, 306, 1705, 806) for 1344,311, 303x400 at 100 %"
+  },
+  {
+   "step": "quick drag 1 to 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 1 to 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 2 to 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 2 to 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 3 to 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 3 to 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 4 to 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 4 to 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 5 to 100 %",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "quick drag 5 to 125 %",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "the size is the same after five quick rounds",
+   "ok": true,
+   "detail": "(1375, 875), then (1375, 875)"
+  },
+  {
+   "step": "Win+Shift+Right 1",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "Win+Shift+Left 1",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "Win+Shift+Right 2",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "Win+Shift+Left 2",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "Win+Shift+Right 3",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "Win+Shift+Left 3",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "the size is the same after three rounds by keys",
+   "ok": true,
+   "detail": "(1375, 875), there (1100, 700), then (1375, 875)"
+  },
+  {
+   "step": "125 %: minimized and restored",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: same size after minimize",
+   "ok": true,
+   "detail": "(1375, 875)"
+  },
+  {
+   "step": "125 %: maximized",
+   "ok": true,
+   "detail": "125 %: page 1536x794 at 1.25, window 1920x991, edges [3, 3, 3, 2], painted after 0.4 s"
+  },
+  {
+   "step": "125 % maximized: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "125 % maximized: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "125 % maximized: wheel",
+   "ok": true,
+   "detail": "zoom 4.57 to 8.32, the point moved 0.2 px"
+  },
+  {
+   "step": "125 % maximized: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "125 % maximized: list",
+   "ok": true,
+   "detail": "opened at (83, 656, 166, 965) for 124,988, 66x247 at 100 %"
+  },
+  {
+   "step": "125 % maximized: choosing from the list",
+   "ok": true,
+   "detail": "H32 to H40"
+  },
+  {
+   "step": "125 % maximized: small menu",
+   "ok": true,
+   "detail": "opened at (1559, 226, 1938, 726) for 1742,231, 303x400 at 100 %"
+  },
+  {
+   "step": "125 %: maximized, minimized, brought back",
+   "ok": true,
+   "detail": "125 %: page 1536x794 at 1.25, window 1920x991, edges [3, 3, 3, 2], painted after 0.4 s"
+  },
+  {
+   "step": "125 %: still maximized",
+   "ok": true,
+   "detail": "(1938, 1038)"
+  },
+  {
+   "step": "125 %: maximized, sent to the other screen by keys",
+   "ok": true,
+   "detail": "100 %: page 1920x1009 at 1, window 1920x1009, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: maximized, brought back by keys",
+   "ok": true,
+   "detail": "125 %: page 1536x794 at 1.25, window 1920x991, edges [3, 3, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: out of maximized",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: same size after maximize",
+   "ok": true,
+   "detail": "(1375, 875), then (1375, 875)"
+  },
+  {
+   "step": "125 %: made smaller by its corner",
+   "ok": true,
+   "detail": "125 %: page 926x583 at 1.25, window 1157x728, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: the corner follows the pointer",
+   "ok": true,
+   "detail": "(200, 100)"
+  },
+  {
+   "step": "125 %: made larger again",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: minimized and restored",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: same size after minimize",
+   "ok": true,
+   "detail": "(1100, 700)"
+  },
+  {
+   "step": "100 %: maximized",
+   "ok": true,
+   "detail": "100 %: page 1920x1009 at 1, window 1920x1009, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 % maximized: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "100 % maximized: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "100 % maximized: wheel",
+   "ok": true,
+   "detail": "zoom 6.11 to 11.13, the point moved 0.4 px"
+  },
+  {
+   "step": "100 % maximized: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "100 % maximized: list",
+   "ok": true,
+   "detail": "opened at (1986, 741, 2054, 986) for 2020,1005, 68x245 at 100 %"
+  },
+  {
+   "step": "100 % maximized: choosing from the list",
+   "ok": true,
+   "detail": "H40 to H50"
+  },
+  {
+   "step": "100 % maximized: small menu",
+   "ok": true,
+   "detail": "opened at (3551, 181, 3854, 581) for 3697,185, 303x400 at 100 %"
+  },
+  {
+   "step": "100 %: maximized, minimized, brought back",
+   "ok": true,
+   "detail": "100 %: page 1920x1009 at 1, window 1920x1009, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: still maximized",
+   "ok": true,
+   "detail": "(1936, 1048)"
+  },
+  {
+   "step": "100 %: maximized, sent to the other screen by keys",
+   "ok": true,
+   "detail": "125 %: page 1536x794 at 1.25, window 1920x991, edges [3, 3, 3, 2], painted after 0.4 s"
+  },
+  {
+   "step": "100 %: maximized, brought back by keys",
+   "ok": true,
+   "detail": "100 %: page 1920x1009 at 1, window 1920x1009, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: out of maximized",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: same size after maximize",
+   "ok": true,
+   "detail": "(1100, 700), then (1100, 700)"
+  },
+  {
+   "step": "100 %: made smaller by its corner",
+   "ok": true,
+   "detail": "100 %: page 884x561 at 1, window 884x561, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: the corner follows the pointer",
+   "ok": true,
+   "detail": "(200, 100)"
+  },
+  {
+   "step": "100 %: made larger again",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 %: the browser process ended and came back",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "100 % after the browser came back: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "100 % after the browser came back: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "100 % after the browser came back: wheel",
+   "ok": true,
+   "detail": "zoom 2.75 to 5.01, the point moved 0.4 px"
+  },
+  {
+   "step": "100 % after the browser came back: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "100 % after the browser came back: list",
+   "ok": true,
+   "detail": "opened at (2294, 760, 2362, 1005) for 2328,740, 68x245 at 100 %"
+  },
+  {
+   "step": "100 % after the browser came back: choosing from the list",
+   "ok": true,
+   "detail": "H16 to H20"
+  },
+  {
+   "step": "100 % after the browser came back: small menu",
+   "ok": true,
+   "detail": "opened at (3155, 264, 3458, 664) for 3169,268, 303x400 at 100 %"
+  },
+  {
+   "step": "100 %: and dragged across after that",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 %: the browser process ended and came back",
+   "ok": true,
+   "detail": "125 %: page 1086x663 at 1.25, window 1357x828, edges [3, 2, 3, 2], painted after 0.1 s"
+  },
+  {
+   "step": "125 % after the browser came back: typing in three cells, Enter goes down",
+   "ok": true,
+   "detail": "click against pointer: 0.0 px at most"
+  },
+  {
+   "step": "125 % after the browser came back: clicks on the drawing",
+   "ok": true,
+   "detail": "4 of 4 marked the right word, 0.0 px at most"
+  },
+  {
+   "step": "125 % after the browser came back: wheel",
+   "ok": true,
+   "detail": "zoom 2.76 to 5.04, the point moved 0.2 px"
+  },
+  {
+   "step": "125 % after the browser came back: moving the drawing",
+   "ok": true,
+   "detail": "moved 90,50 for a drag of 90,50"
+  },
+  {
+   "step": "125 % after the browser came back: list",
+   "ok": true,
+   "detail": "opened at (246, 574, 329, 883) for 288,905, 66x247 at 100 %"
+  },
+  {
+   "step": "125 % after the browser came back: choosing from the list",
+   "ok": true,
+   "detail": "H16 to H20"
+  },
+  {
+   "step": "125 % after the browser came back: small menu",
+   "ok": true,
+   "detail": "opened at (1326, 306, 1705, 806) for 1344,311, 303x400 at 100 %"
+  },
+  {
+   "step": "125 %: and dragged across after that",
+   "ok": true,
+   "detail": "100 %: page 1084x661 at 1, window 1084x661, edges [3, 3, 3, 3], painted after 0.1 s"
+  },
+  {
+   "step": "closes",
+   "ok": true,
+   "detail": "on 100 %"
+  }
+ ]
+}

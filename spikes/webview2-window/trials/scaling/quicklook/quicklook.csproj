@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A throwaway test program. Not part of any product, not in any solution. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>TwoScreens</AssemblyName>
+    <RootNamespace>TwoScreens</RootNamespace>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- No app.config: an add-in in Excel has none, and without one WinForms does nothing on WM_DPICHANGED. -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <!-- Everything lands in bin\, with no build paths written into the program. -->
+    <OutputPath>bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3537.50" />
+    <Reference Include="System.Web.Extensions" />
+    <Content Include="page\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
