@@ -14,7 +14,7 @@ namespace Platform.Tests.Drawing.Pdf
         // A name in Arabic, a character the font lacks, a pair and half a pair, as in a name that was cut.
         [Theory]
         [InlineData("A-01 \u00B7 P1")]
-        [InlineData("\u062E\u0627\u0632\u0648\u0642 1")]
+        [InlineData("\u0628\u0644\u0627 1")]
         [InlineData("\u4E2D 1")]
         [InlineData("P \uD83D\uDE00")]
         public void A_line_is_as_wide_as_the_svg_writes_it(string text)
