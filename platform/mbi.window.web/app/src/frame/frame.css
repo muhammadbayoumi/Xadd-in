@@ -13,7 +13,7 @@
   grid-template: "side pane page" minmax(0, 1fr) / auto auto minmax(0, 1fr);
 }
 
-/* After the two above: an expanded pane has the page's room on either side. */
+/* After the one above: an expanded pane has the page's room on either side. */
 .frame[data-expanded] {
   grid-template: "side pane" minmax(0, 1fr) / auto minmax(0, 1fr);
 }
@@ -54,6 +54,7 @@
 
 .frame[data-expanded] .pane {
   width: auto;
+  border: 0;                                 /* no page beside it, and the sidebar has a line of its own */
 }
 
 .frame[data-expanded] .page {
