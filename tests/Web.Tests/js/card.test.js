@@ -1,4 +1,4 @@
-import { test, equal, open, click, mouse, press, browser } from './run.js';
+import { test, equal, until, open, click, mouse, press, browser } from './run.js';
 
 // The card alone, on a page of its own. Every colour is made up, so a colour that is seen here came from the role it is named for.
 const roles = { card: 'rgb(1, 1, 1)', background: 'rgb(2, 2, 2)', border: 'rgb(3, 3, 3)', foreground: 'rgb(4, 4, 4)', accent: 'rgb(5, 5, 5)', ring: 'rgb(6, 6, 6)',
@@ -185,10 +185,26 @@ test('A long message scrolls, and keeps its buttons', async () => {
   await press('Shift+Tab');
   equal(focus(), 'message');
   await press('End');
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  equal(get('message').scrollTop > 0, true);
+  await until(() => get('message').scrollTop > 0);
   await press('Enter');
   equal([answers, get('message').hasAttribute('tabindex')], [[['cancel', true, 'opener', false]], false]);
+});
+
+test('A long title scrolls inside the card', async () => {
+  const { get, asks } = await openCards('clay.light', 360, 300);
+  get('title').textContent = 'Delete ' + 'a long path '.repeat(30);
+  asks();
+  const [, top] = place(get('title')), [, cardTop, , bottom] = place(get('card'));
+  equal([top >= cardTop, get('title').scrollHeight > get('title').clientHeight, place(get('action'))[3] < bottom], [true, true, true]);
+});
+
+test('A card put back into the page can ask again', async () => {
+  const { page, get, asks } = await openCards();
+  asks();
+  const card = get('card');
+  card.remove();
+  page.document.body.append(card);
+  equal([typeof asks(), card.matches(':modal')], ['function', true]);
 });
 
 test('Words are text, and take their own direction', async () => {

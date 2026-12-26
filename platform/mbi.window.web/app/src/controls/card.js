@@ -14,7 +14,7 @@ let asking = null;
  * @returns {(() => void) | null} closes it without an answer; null when another card is open, and then nothing has happened
  */
 export function ask(card, answered) {
-  if (asking?.card.isConnected && asking.card.open) return null;
+  if (asking?.card.matches(':modal')) return null;
   // One that left the page while it was open got no answer, and must hear nothing more.
   asking?.leave();
   const page = card.ownerDocument, opener = page.activeElement, ending = new AbortController(), heard = { signal: ending.signal, capture: true };
@@ -52,7 +52,7 @@ export function ask(card, answered) {
 
   /** @param {KeyboardEvent} event */
   const onKey = (event) => {
-    if (!card.isConnected || !card.open) return leave();
+    if (!card.matches(':modal')) return leave();
     const now = page.activeElement, onAnswer = answers().some((each) => each === now);
     if (event.key === 'Enter' || event.key === ' ') {
       // Held on from the press that opened the card, it would answer it.
@@ -71,6 +71,8 @@ export function ask(card, answered) {
   };
 
   asking = { card, leave };
+  // Taken out of the page while it was open and put back, it says that it is open and is not.
+  if (card.open) card.close();
   card.showModal();
   measure();
   if (message) changes.observe(message, { childList: true, characterData: true, subtree: true });
