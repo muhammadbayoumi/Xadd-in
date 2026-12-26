@@ -254,7 +254,13 @@ namespace mbi.rebarx.ui.drawing
             }
 
             string shaft = Shaft(type, !double.IsInfinity(plan.Room));
-            if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
+            // A cage on the toe, or near it, ends its spiral and its last ring over its own bottom. Then how far they stand over
+            // the toe is given in place of the shaft's length, which the two levels give (#2274).
+            double last = type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => b.To).Concat(type.Rings.Select(r => r.At)).DefaultIfEmpty(length).Max();
+            bool alike = type.BelowCage == null || type.BelowCage.Most - type.BelowCage.Least <= BarCutting.Tolerance;
+            if (alike && !PileBottom.Broken(type) && last < length - BarCutting.Tolerance && last > from)
+                Down(-last / sc, toe, DetailParts.Length(length + Math.Max(0, PileBottom.Left(type)) - last));
+            else if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
             if (PileBottom.Broken(type)) Down(cage, toe, Unreinforced(type, plan), 1);
             (double High, double Low, string Words)? pitch = Pitch(type, plan);
             // Not beside the side cover's words, under the break: a short cage's few turns can leave it no other place, and its callout gives it.
