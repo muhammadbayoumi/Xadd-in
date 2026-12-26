@@ -2501,7 +2501,7 @@ namespace mbi.rebarx.core
                 }
                 Piece run = RunAsCut(p);
                 var others = laid.Where(x => x.Line != p.Line).Select(x => x.lap).ToList();
-                bool Clears(double first) => UncutLap(run, first) == 0 && Inside(run, first).All(x => others.All(y => Clear(x, y)));
+                bool Clears(double first) => Inside(run, first).All(x => others.All(y => Clear(x, y)));
                 if (plain && Clears(double.NaN)) yield return double.NaN;
                 if (Clears(grid)) yield return grid;
                 foreach (double first in LongestFirst(run, others))

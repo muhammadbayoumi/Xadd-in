@@ -743,5 +743,53 @@ namespace RebarX.Core.Tests
             for (int i = 1; i < type.Cages.Count; i++) Assert.True(type.Cages[i].To > type.Cages[i - 1].To + 1, i + ": " + type.Cages[i].To);
             Assert.All(Expect.Bars(type, BarRole.Spiral), b => Assert.True(b.To > b.From, b.Mark + ": " + b.From + " to " + b.To));
         }
+
+        /// <summary>
+        /// #2083: pairs, 2,900 of single bars and pairs again. The second bars would come back within a lap, so they run on (Z-04) and it is pairs
+        /// all the way. From the bottom two bars reach up to 4,900, and the stagger, 1,950, raises the joint to 6,850: 10,050 and 12,000 to a line, in
+        /// either order, under bars of 9,350. Read from the zones as typed, the joint stayed at 4,900 with a bar of 3,450, nearly all lap.
+        /// </summary>
+        [Fact]
+        public void A_joint_is_raised_for_the_bundles_that_run_on_through_single_bars()
+        {
+            Input input = Pile(27400);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 24000, fullStockBars: FullStockBars.FromBottom);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 14500, 16, 25, 2), new LongitudinalZoneRow(1, "P1", 14500, 17400, 8, 25),
+                                                                 new LongitudinalZoneRow(2, "P1", 17400, 27400, 16, 25, 2) };
+            PileTypeSchedule type = input.Build().Types[0];
+            Assert.Equal(new[] { (-1000.0, 8350.0), (6850.0, 27400.0) }, type.Cages.Select(k => (k.From, k.To)));
+            string[] lines = type.Lines.Select(l => string.Join(" ", l.Bars.Select(b => b.From + ".." + b.To))).Distinct().OrderBy(l => l, StringComparer.Ordinal).ToArray();
+            Assert.Equal(new[] { "-1000..8350 6850..16900 15400..27400", "-1000..8350 6850..18850 17350..27400" }, lines);
+        }
+
+        /// <summary>
+        /// #2190: 2,500 stock bars, blank laps: an H16's lap beside threes is under them, but an H40's from the first zone, 2,880, is not, and a line
+        /// parted at a joint met it. The cut ran for ever. Now K-01 names that lap and the main bars are left out. Bars of 3,000 take it.
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop)]
+        [InlineData(FullStockBars.FromBottom)]
+        public void A_line_parted_at_a_joint_never_cuts_for_ever(FullStockBars full)
+        {
+            Input Of(double stock) => new Input
+            {
+                Preferences = new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 6000,
+                                                  barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 4400, fullStockBars: full),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1500, 75, 24000, 1) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 2500, 12, 40), new LongitudinalZoneRow(1, "P1", 2500, 6800, 8, 16),
+                                                               new LongitudinalZoneRow(2, "P1", 6800, 24000, 24, 16, 3) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, Rings = new List<RingZoneRow>(), Piles = new List<PileRow>(),
+            };
+            PileSchedule Built(Input i) => PileSchedule.Build(new PileProject(i.Preferences, i.Types, i.Longitudinal, i.Spiral, i.Rings, i.Piles, i.Caps));
+            PileSchedule schedule = null;
+            var thread = new System.Threading.Thread(() => schedule = Built(Of(2500))) { IsBackground = true };
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "still cutting after 20 s");
+            Assert.True(schedule.Types[0].IsBlocked(BarRole.Longitudinal));
+            Issue lap = schedule.Issues.Single(i => i.RuleId == PileRules.LapTooLong && i.Data["role"] == "longitudinal");
+            Assert.Equal(("2880", "2500"), (lap.Data["lap"], lap.Data["stock"]));
+            Assert.False(Built(Of(3000)).Types[0].IsBlocked(BarRole.Longitudinal));
+        }
     }
 }

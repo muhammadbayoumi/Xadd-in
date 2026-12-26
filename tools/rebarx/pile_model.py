@@ -300,8 +300,7 @@ def bundle_firsts(bars, stock, lap_of, stagger, step, plain=True, joints=()):
         others = [y for other, ys in laid if other != line for y in ys]
 
         def clears(length):
-            return uncut_lap(a, b, stock, lap, length) == 0 and \
-                all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
+            return all(abs(x - y) >= (apart(own, other) if x < y else apart(other, own)) - TOL
                        for x, own in tops(a, b, lap, length) for y, other in others)
 
         if plain and clears(None):
@@ -3613,6 +3612,15 @@ def cage_cases():
             ("from-bottom-stop-run-on-to-bottom", "Pairs of H20 that stop at 21,000 and run on to the bottom, 21,500, beside first bars that change to H32: "
              "staggered from the H20's foot.", paired(21500.0, (0.0, 21000.0, 16, 2, 20.0), (21000.0, 21500.0, 8, 1, 32.0),
                                                       lifted=200000.0, stopping="OneLap", full="FromBottom")),
+            # Bundles that run on through a short zone of single bars (Z-04): the joint is raised for the bars that are there (#2083).
+            ("joint-through-singles", "Pairs, 2,900 of single bars, pairs, from the bottom: two cages, the joint raised by the stagger.",
+             paired(27400.0, (0.0, 14500.0, 16, 2), (14500.0, 17400.0, 8, 1), (17400.0, 27400.0, 16, 2), lifted=24000.0, added="OneLapAbove", full="FromBottom")),
+            ("joint-through-singles-threes", "Threes, 2,400 of single bars, threes, H32, stopped bars one lap past: from the top the joint is at 15,808.",
+             paired(23500.0, (0.0, 9700.0, 24, 3, 32.0), (9700.0, 12100.0, 8, 1, 32.0), (12100.0, 23500.0, 24, 3, 32.0), lifted=24000.0, stopping="OneLap")),
+            # Blank laps beside threes that are longer than the stock bar, met only once a run is parted at a joint (#2190).
+            ("uncut-after-a-joint", "Stock 2,500: the H16 bars never meet a lap over it until a joint parts their line. K-01, and no main bars.",
+             paired(24000.0, (0.0, 2500.0, 12, 1, 40.0), (2500.0, 6800.0, 8, 1, 16.0), (6800.0, 24000.0, 24, 3, 16.0), lifted=6000.0, stock=2500.0,
+                    laps=(None, None, None), stopping="TypedLength", stopping_length=4400.0)),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
                  dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),
