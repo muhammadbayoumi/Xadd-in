@@ -1,4 +1,5 @@
-// Puts a box that stands in the browser's top layer beside an element or at a point, inside the window.
+// Puts a box that stands in the browser's top layer beside an element or at a point, inside the window, and says when it has to
+// close. What the keys do and where the focus goes are the caller's.
 
 /** What is kept free between the box and the window's edges. Xadd-in issue 2103, rule 2. */
 const EDGE = 8;
@@ -43,4 +44,31 @@ export function place(box, at, placing = {}) {
   box.style.left = `${Math.max(EDGE, Math.min(left, clientWidth - EDGE - wide))}px`;
   box.style.top = `${taken === 'under' ? from.bottom + gap : from.top - gap - seen}px`;
   box.dataset.side = taken;
+}
+
+/**
+ * Calls leave when an open box has to close: a press outside it and what it stands at, a scroll outside it, a new size of the
+ * window, the window losing the keyboard, or either of the two leaving the page. The caller closes the box, and calls the
+ * function this gives, which stops the watching.
+ * @param {HTMLElement} box
+ * @param {Element | Point} at
+ * @param {(event?: Event) => void} leave the press, for a caller that wants to stop what the browser does with it
+ * @returns {() => void}
+ */
+export function watchToClose(box, at, leave) {
+  const page = box.ownerDocument, view = page.defaultView, ending = new AbortController(), { signal } = ending;
+  /** @param {Event} event @param {boolean} [alsoAt] */
+  const inside = ({ target }, alsoAt = false) => target instanceof Node && (box.contains(target) || (alsoAt && at instanceof Element && at.contains(target)));
+  page.addEventListener('mousedown', (event) => { if (!inside(event, true)) leave(event); }, { signal, capture: true });
+  page.addEventListener('scroll', (event) => { if (!inside(event)) leave(); }, { signal, capture: true });
+  view?.addEventListener('blur', () => leave(), { signal });
+  view?.addEventListener('resize', () => leave(), { signal });
+  const changes = new MutationObserver(() => {
+    if (!box.isConnected || (at instanceof Element && !at.isConnected)) leave();
+  });
+  changes.observe(page, { childList: true, subtree: true });
+  return () => {
+    ending.abort();
+    changes.disconnect();
+  };
 }

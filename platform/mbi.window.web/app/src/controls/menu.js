@@ -1,6 +1,6 @@
 // Opens a menu, moves in it by keys and pointer, and closes it. The caller writes the rows and hears their presses; a row that
 // is off is stopped by button.js. The keys are those of the menu button pattern of the W3C's ARIA practices.
-import { place } from './place.js';
+import { place, watchToClose } from './place.js';
 
 /**
  * @typedef {import('./place.js').Placing} Placing
@@ -31,7 +31,7 @@ const wordsOf = (row) => (row.querySelector('span')?.textContent ?? '').trim().t
  */
 export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   closeOpen?.();
-  const page = menu.ownerDocument, view = page.defaultView;
+  const page = menu.ownerDocument;
   const back = button ?? page.activeElement;
   const ending = new AbortController(), { signal } = ending;
 
@@ -46,6 +46,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
     if (signal.aborted) return;
     ending.abort();
     changes.disconnect();
+    stopWatching();
     closeOpen = null;
     // First the focus, then the box: a box that hides with the focus inside would leave it nowhere.
     if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
@@ -86,20 +87,6 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
     if (moved && over instanceof HTMLElement && over !== page.activeElement) go(over, false);
   };
 
-  /** @param {MouseEvent} event */
-  const onPress = (event) => {
-    const { target } = event;
-    if (!(target instanceof Element) || menu.contains(target)) return;
-    if (button?.contains(target)) {
-      // The click that follows closes the menu. Until then the focus stays in it.
-      event.preventDefault();
-      return;
-    }
-    // A press on nothing would take the focus from the button again.
-    if (target.closest(focusable) === null) event.preventDefault();
-    close();
-  };
-
   /** @param {Event} event */
   const onClick = (event) => {
     const pressed = event.target instanceof Element ? event.target.closest('[role^="menuitem"]') : null;
@@ -108,8 +95,8 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   };
 
   const changes = new MutationObserver(() => {
-    if (!menu.isConnected || (at instanceof Element && !at.isConnected)) close();
-    else if (!menu.contains(page.activeElement)) go(undefined, false);
+    // The current row left the page. The next key would go to the page behind.
+    if (!signal.aborted && !menu.contains(page.activeElement)) go(undefined, false);
   });
 
   menu.popover = 'manual';
@@ -120,13 +107,15 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   menu.addEventListener('keydown', onKey, { signal });
   menu.addEventListener('pointermove', onMove, { signal });
   menu.addEventListener('click', onClick, { signal, capture: true });
-  page.addEventListener('mousedown', onPress, { signal, capture: true });
-  page.addEventListener('scroll', (event) => {
-    if (!(event.target instanceof Node && menu.contains(event.target))) close();
-  }, { signal, capture: true });
-  view?.addEventListener('blur', close, { signal });
-  view?.addEventListener('resize', close, { signal });
-  changes.observe(page, { childList: true, subtree: true });
+  // A press on the menu's own button closes it with the click that follows. Until then the focus stays in the menu.
+  button?.addEventListener('mousedown', (event) => event.preventDefault(), { signal });
+  // Before the observer below, so that a menu whose button has gone is closed and not given the focus.
+  const stopWatching = watchToClose(menu, at, (event) => {
+    // A press on nothing would take the focus from the button again.
+    if (event?.target instanceof Element && event.target.closest(focusable) === null) event.preventDefault();
+    close();
+  });
+  changes.observe(menu, { childList: true, subtree: true });
 
   const rows = rowsOf(menu), on = rows.filter((each) => !isOff(each)), from = on.length > 0 ? on : rows;
   if (row) go(from.at(row === 'first' ? 0 : -1));

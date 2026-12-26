@@ -1,6 +1,6 @@
 import { test, equal, until, open, click, mouse, press, browser } from './run.js';
 
-// The menu and the list alone, on a page of their own. Every colour is made up, so a colour that is seen here came from the
+// The menu alone, and the placing it shares with other boxes, on a page of their own. Every colour is made up, so a colour that is seen here came from the
 // role it is named for.
 const roles = { popover: 'rgb(1, 1, 1)', accent: 'rgb(2, 2, 2)', border: 'rgb(3, 3, 3)', foreground: 'rgb(4, 4, 4)', ring: 'rgb(5, 5, 5)',
   'muted-foreground': 'rgb(6, 6, 6)', 'tertiary-foreground': 'rgb(7, 7, 7)', 'destructive-600': 'rgb(8, 8, 8)' };
@@ -14,8 +14,8 @@ async function openMenus(look = 'clay.light', width = 800, height = 600) {
   for (const [role, colour] of Object.entries(roles)) root.style.setProperty('--color-' + role, colour);
   for (const [name, colour] of Object.entries(sent)) root.style.setProperty(name, colour);
   await mouse('mouseMoved', 790, 590);
-  const modules = await page.eval("Promise.all(['button', 'menu', 'list'].map((name) => import(`/source/controls/${name}.js`)))");
-  const [{ stopPressesWhenOff }, { putMenuOn, openMenu }, { putListOn }] = modules;
+  const modules = await page.eval("Promise.all(['button', 'menu', 'place'].map((name) => import(`/source/controls/${name}.js`)))");
+  const [{ stopPressesWhenOff }, { putMenuOn, openMenu }, { place: putAt, watchToClose }] = modules;
   stopPressesWhenOff(page.document);
   const get = (id) => page.document.getElementById(id);
   const style = (id) => page.getComputedStyle(get(id));
@@ -49,7 +49,7 @@ async function openMenus(look = 'clay.light', width = 800, height = 600) {
       get(id).append(row);
     }
   };
-  return { page, get, style, place, isOpen, focus, over, system, fill, putMenuOn, openMenu, putListOn };
+  return { page, get, style, place, isOpen, focus, over, system, fill, putMenuOn, openMenu, putAt, watchToClose };
 }
 
 // Where a row's words and its icon start, from the menu's own edge.
@@ -144,7 +144,10 @@ test('A press outside closes it', async () => {
   await click(get('cell'));
   equal([isOpen('menu'), focus()], [false, 'cell']);
   await click(get('account'));
-  await click(get('account'));
+  // While its own button is held down the menu stays, with the focus.
+  await mouse('mousePressed', 110, 30, { button: 'left', buttons: 1, clickCount: 1 });
+  equal([isOpen('menu'), focus()], [true, 'menu']);
+  await mouse('mouseReleased', 110, 30, { button: 'left', clickCount: 1 });
   equal([isOpen('menu'), focus()], [false, 'account']);
   await click(get('account'));
   await click(get('other'));
@@ -327,40 +330,29 @@ test('The corners follow the look', async () => {
   }
 });
 
-test('A list leaves the focus in its box', async () => {
-  const { get, place, focus, isOpen, fill, over, putListOn } = await openMenus();
-  fill('list', 12, 'option');
-  const heard = [];
-  const list = putListOn(get('cell'), get('list'), { pick: (row) => heard.push(row.id) });
-  get('cell').focus();
-  equal([get('cell').getAttribute('aria-expanded'), list.open(get('list-1'))], ['false', true]);
-  const named = () => get('cell').getAttribute('aria-activedescendant');
-  equal([place('list').top - place('cell').bottom, get('list').offsetWidth >= 260, focus(), named()], [0, true, 'cell', 'list-1']);
-  equal([get('cell').getAttribute('aria-expanded'), get('cell').getAttribute('aria-controls'), Math.round(get('list').clientHeight / 28)], ['true', 'list', 8]);
-  list.move(9);
-  equal([named(), list.current().id, place('list-10').bottom <= place('list').bottom], ['list-10', 'list-10', true]);
-  list.move(20);
-  equal(named(), 'list-12');
-  list.move(-40);
-  equal(named(), 'list-1');
-  await over('list-3');
-  equal(named(), 'list-3');
-  await click(get('list-4'));
-  equal([heard, focus(), isOpen('list')], [['list-4'], 'cell', true]);
-  list.close();
-  equal([isOpen('list'), get('cell').getAttribute('aria-expanded'), named()], [false, 'false', null]);
+test('A box can stand close to its cell, as wide', async () => {
+  const { get, place, putAt } = await openMenus();
+  get('plain').popover = 'manual';
+  get('plain').showPopover();
+  putAt(get('plain'), get('cell'), { gap: 0, atLeast: 320 });
+  equal([place('plain').top - place('cell').bottom, get('plain').offsetWidth, get('plain').dataset.side], [0, 320, 'under']);
+  putAt(get('plain'), get('cell'), { gap: 0, side: 'over' });
+  equal([place('cell').top - place('plain').bottom, get('plain').dataset.side], [0, 'over']);
 });
 
-test('A list closes without its box, and is never empty', async () => {
-  const { get, isOpen, fill, putListOn } = await openMenus();
-  const list = putListOn(get('cell'), get('list'), { pick: () => {} });
-  get('cell').focus();
-  equal([list.open(null), isOpen('list')], [false, false]);
-  fill('list', 3, 'option');
-  list.open(null);
-  equal([isOpen('list'), list.current()], [true, null]);
-  list.move(1);
-  equal(list.current().id, 'list-1');
-  get('account').focus();
-  equal(isOpen('list'), false);
+test('A box hears once why it has to close', async () => {
+  const { page, get, watchToClose } = await openMenus();
+  const heard = [];
+  const stop = watchToClose(get('plain'), get('cell'), (event) => heard.push(event ? event.type : 'other'));
+  await click(get('cell'));                  // what the box stands at is no outside
+  equal(heard, []);
+  await click(get('other'));
+  equal(heard, ['mousedown']);
+  page.dispatchEvent(new page.Event('resize'));
+  equal(heard, ['mousedown', 'other']);
+  stop();
+  await click(get('other'));
+  get('cell').remove();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  equal(heard, ['mousedown', 'other']);
 });

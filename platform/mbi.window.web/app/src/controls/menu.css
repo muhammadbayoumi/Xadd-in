@@ -1,9 +1,9 @@
-/* A menu, and the list of an input box, which is the same box and rows. The caller writes them:
+/* A menu. The caller writes it:
    <div class="menu" role="menu">, and in it a <button role="menuitem"> for a row, with an SVG or none, its words in a <span> and
    its shortcut in a <kbd>; menuitemradio or menuitemcheckbox with aria-checked, whose SVG is the check; data-kind="danger" for a
-   row that destroys; <hr>; and <div class="menu-words"> for words that are no row. A list is role="listbox" with role="option".
-   menu.js and list.js open it. The current row has the focus in a menu, and aria-selected in a list. data-keys says that the
-   keyboard moved last, which is when the current row has a ring.
+   row that destroys; <hr>; and <div class="menu-words"> for words that are no row.
+   menu.js opens it. The current row has the focus, and data-keys says that the keyboard moved last, which is when that row has
+   a ring.
    Sizes are the drawn frame's of 2026-12-26, measured in Claude's window, unless a line says otherwise.
    A page may set: --button-corner, --menu-shadow, --menu-danger-current, --menu-time and --menu-curve; and what a Windows
    contrast theme needs, --menu-on-accent, --menu-off-words and --menu-off-icon-share. */
@@ -31,10 +31,6 @@
 /* Not on the page before it is opened, also before its script has run. */
 .menu:not(:popover-open) {
   display: none;
-}
-
-.menu[role="listbox"] {
-  max-height: 236px;                         /* 8 rows, as Windows' own lists, the padding and the edge */
 }
 
 .menu button {
@@ -104,34 +100,34 @@
 }
 
 /* The current row */
-.menu button:is(:focus, [aria-selected="true"]) {
+.menu button:focus {
   outline: none;
   background: var(--color-accent);
   color: var(--menu-on-accent, var(--color-foreground));
 }
 
-.menu button:is(:focus, [aria-selected="true"]) kbd {
+.menu button:focus kbd {
   color: var(--menu-on-accent, var(--color-muted-foreground)); /* the grey at rest falls under 4.5:1 on this fill */
 }
 
-.menu [data-kind="danger"]:is(:focus, [aria-selected="true"]) {
+.menu [data-kind="danger"]:focus {
   color: var(--menu-on-accent, var(--menu-danger-current, var(--color-destructive-600)));
 }
 
 /* The fill alone is under 1.2:1 on the menu, so the keyboard's row has a ring too. */
-.menu[data-keys] button:is(:focus, [aria-selected="true"]) {
+.menu[data-keys] button:focus {
   outline: 2px solid var(--menu-on-accent, var(--color-ring));
   outline-offset: -2px;
 }
 
 /* Off comes last: it can be reached, for its reason, and nothing lights it up. */
 .menu button[aria-disabled="true"],
-.menu button[aria-disabled="true"]:is(:focus, [aria-selected="true"]) {
+.menu button[aria-disabled="true"]:focus {
   background: none;
   color: var(--menu-off-words, var(--color-tertiary-foreground));
 }
 
-.menu[data-keys] button[aria-disabled="true"]:is(:focus, [aria-selected="true"]) {
+.menu[data-keys] button[aria-disabled="true"]:focus {
   outline-color: var(--color-ring);
 }
 

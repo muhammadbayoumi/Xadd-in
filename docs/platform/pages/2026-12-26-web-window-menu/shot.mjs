@@ -31,7 +31,7 @@ const page = (look) => {
   const window = `--window-shadow:rgb(0 0 0 / .16);--window-stop-hover:${look === 'clay.dark' ? '#ef8c88' : 'var(--color-destructive-600)'}`;
   const all = (who) => Object.keys(menus).map((each) => menu(who, each)).join('');
   return `<!doctype html><html data-theme="${look.replace('mint', 'supabase')}" style="${PACKS[look]};${window};color-scheme:${mode}"><meta charset="utf-8">
-<style>@scope (#drawn) { ${read(join(frame, 'frame.css'))} }</style><style>@scope (#built) { ${built} } ${source('looks.css')}</style>
+<style>@scope (#drawn) { ${read(join(frame, 'frame.css'))} }</style><style>@scope (#built) { ${built} } ${source('looks.css')} ${source('looks/menu.css')}</style>
 <style>html,body{margin:0;background:var(--color-background);color:var(--color-foreground);font:14px/20px "Segoe UI"} .win{display:block!important;border:0!important;background:none!important}
 .menu{position:static!important;animation:none!important;width:max-content!important;min-width:200px!important} td{vertical-align:top;padding:6px 8px} b{margin-left:10px}</style>
 <b>${look} · drawn</b><div id="drawn"><div class="win" data-look="${name}" data-mode="${mode}"><table><tr>${all('drawn')}</tr></table></div></div><b>built</b><div id="built"><table><tr>${all('built')}</tr></table></div>`;
