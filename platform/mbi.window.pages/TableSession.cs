@@ -24,6 +24,7 @@ namespace mbi.window.pages
             public readonly List<int> Numbers = new List<int>();
             public Line Line;
             public string Header, Text;
+            public EditBatch Batch;
             public CellValue Value;
         }
 
@@ -72,8 +73,8 @@ namespace mbi.window.pages
         private int[] _toldOrder = new int[0];
         // While an edit is being sent, what a read brings goes into the edit's answer.
         private bool _sending;
-        // Whether one of the changes the service is telling now was in this table.
-        private bool _touched;
+        // Whether one of the changes the service is telling now was in this table, and whether the window's own write was.
+        private bool _touched, _wrote;
 
         /// <summary>Opens a table as the service holds it now.</summary>
         /// <param name="edits">The project's edits.</param>
@@ -167,6 +168,7 @@ namespace mbi.window.pages
             // From here on no read takes the value (#1441): the cell has an edit that has not ended.
             cell.Open.Add(edit);
             var step = new TableStep("Edit " + column);
+            edit.Batch = step.Batch;
             _sent.Add(step, edit);
             _sending = true;
             try
@@ -292,11 +294,15 @@ namespace mbi.window.pages
             // The service holds the tables as they are after the last of its changes. So the rows are followed through all of them
             // before the table is taken: a name in it may be explained only by the last one.
             Rekey(change.Rekeyed);
-            _touched |= change.Tables.Contains(Part.Schema.TableId);
+            if (change.Tables.Contains(Part.Schema.TableId))
+            {
+                _touched = true;
+                _wrote |= change.Origin == ChangeOrigin.Window;
+            }
             if (!change.IsLast) return;
             // Only when this table was read: it can wait to be read back, and is shown as it was before the write until then.
             if (_touched) Read();
-            _touched = false;
+            _touched = _wrote = false;
             if (_sending) return;
             List<ShownCell> cells = Changes(out int[] order);
             if (cells.Count > 0 || order != null) Answered?.Invoke(this, TableAnswer.ToChange(cells, order));
@@ -340,7 +346,7 @@ namespace mbi.window.pages
                 return;
             }
             Dictionary<TableEditorRow, Line> held = _lines.ToDictionary(line => line.Row);
-            TableEditorRow[] same = TableRows.Match(Part.Schema, table, _bodyRows, held.Keys.ToList(), (row, header) => held[row].Typed.TryGetValue(header, out Typing cell) && cell.Open.Count > 0);
+            TableEditorRow[] same = TableRows.Match(Part.Schema, table, _bodyRows, held.Keys.ToList(), (row, header) => Waits(held[row], header));
             var lines = new List<Line>(table.Rows.Count);
             for (int i = 0; i < table.Rows.Count; i++)
             {
@@ -364,6 +370,13 @@ namespace mbi.window.pages
             _lines = lines;
             _bodyRows = table.BodyRowCount;
         }
+
+        /// <summary>
+        /// Whether the sheet does not hold a typed value yet, for telling rows apart by what they hold. An edit has not ended while
+        /// the service tells of its write, though the sheet holds its value by then.
+        /// </summary>
+        private bool Waits(Line line, string header) =>
+            line.Typed.TryGetValue(header, out Typing cell) && cell.Open.Count > 0 && (!_wrote || cell.Open.Any(edit => _edits.Pending.Any(pending => pending.Batch == edit.Batch)));
 
         // As today's table places them: two that follow one column stand in the order the product gave them.
         private static IReadOnlyList<string> HeadersOf(TablePart part) =>

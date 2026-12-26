@@ -471,6 +471,142 @@ namespace Window.Pages.Tests
                          (string.Join(",", desk.Session.Rows), desk.Cell(1, Pile), desk.Cell(1, Length), desk.Cell(2, Pile), desk.Cell(2, Length)));
         }
 
+        private static CellValue[] Line(string pile, double length) => new[] { pile == null ? CellValue.Empty : T(pile), N(length), CellValue.Empty };
+
+        private static string Table(Desk desk) => string.Join(" ", desk.Session.Rows.Select(row => row + ":" + string.Join("/", desk.Session.CellsOf(row).Where(c => c.Header != Double).Select(c => c.Text + (c.State == CellState.Refused ? "!" : "")))));
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("P1")]
+        public void A_value_typed_does_not_move_a_row_that_has_no_name_of_its_own(string name)
+        {
+            // Rows with no name, or one name for all, are told apart by what they hold, and typing changes just that.
+            var alike = new Desk(null, Line(name, 11), Line(name, 12), Line(name, 13));
+            alike.Type(1, 1, Cover, "5o");
+            alike.Type(2, 2, Length, "11");
+            Assert.Equal("1:" + name + "/11.0/5o! 2:" + name + "/11.0/75 3:" + name + "/13.0/75", Table(alike));
+
+            var swapped = new Desk(null, Line(name, 11), Line(name, 12));
+            swapped.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            swapped.Type(1, 1, Length, "12");
+            swapped.Type(2, 2, Length, "11");
+            swapped.Edits.RetryPending();
+            Assert.Equal("1:" + name + "/12.0/75 2:" + name + "/11.0/75", Table(swapped));
+            // The next value goes to the row it was typed in.
+            swapped.Type(3, 1, Cover, "40");
+            Assert.Equal((N(12), N(40)), (swapped.Held(Length), swapped.Held(Cover)));
+        }
+
+        [Fact]
+        public void A_row_with_no_name_is_followed_while_its_value_waits()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "50");
+            desk.Store.Inner.MoveRow(Piles, 2, 3);
+
+            desk.Edits.Reload();
+            Assert.Equal("2:/12.0/75 1:/50.0/75", Table(desk));
+
+            desk.Edits.RetryPending();
+            Assert.Equal((N(12), N(50)), (desk.Held(Length), desk.Held(Length, 1)));
+        }
+
+        [Fact]
+        public void A_row_with_no_name_takes_one_and_stays()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Type(1, 2, Length, "abc");
+
+            desk.Type(2, 2, Pile, "P7");
+
+            Assert.Equal("1:/11.0/75 2:P7/abc!/75", Table(desk));
+        }
+
+        [Fact]
+        public void A_row_with_no_name_is_written_where_it_went()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            var above = new EditBatch("Add row");
+            above.InsertRow(Piles, 0, new Dictionary<string, CellValue> { [Pile] = T("P0"), [Length] = N(7) });
+            desk.Edits.Submit(above);
+
+            Assert.Equal(new[] { "1 Written: 2.Length=60.0<60>; 2.Double=120" }, desk.Type(1, 2, Length, "60"));
+
+            Assert.Equal("3:P0/7.0/75 1:/11.0/75 2:/60.0/75", Table(desk));
+            Assert.Equal(N(60), desk.Held(Length, 2));
+        }
+
+        [Fact]
+        public void A_refused_text_does_not_go_to_another_row_that_has_no_name()
+        {
+            var desk = new Desk(null, Line(null, 11), Line(null, 12));
+            desk.Type(1, 1, Length, "abc");
+            // By hand the row changed, and another one came above it: nothing says which one it was.
+            desk.Store.Inner.SetCell(Piles, 2, Length, N(30));
+            var above = new EditBatch("Add row");
+            above.InsertRow(Piles, 0, new Dictionary<string, CellValue> { [Pile] = T("P0"), [Length] = N(7) });
+            desk.Edits.Submit(above);
+
+            Assert.DoesNotContain("12.0/75!", Table(desk));
+            Assert.DoesNotContain("abc!", string.Join(" ", desk.Session.CellsOf(2).Select(c => c.Text + (c.State == CellState.Refused ? "!" : ""))));
+            Assert.Equal("P0", desk.Session.CellsOf(desk.Session.Rows[0]).First().Text);
+            Assert.All(desk.Session.CellsOf(desk.Session.Rows[0]), cell => Assert.Equal(CellState.Written, cell.State));
+        }
+
+        [Fact]
+        public void One_of_three_that_share_a_name_is_renamed()
+        {
+            var desk = new Desk(null, Line("P1", 11), Line("P1", 12), Line("P1", 13));
+
+            Assert.Equal(new[] { "1 Written: 2.Pile=P9" }, desk.Type(1, 2, Pile, "P9"));
+
+            Assert.Equal("1:P1/11.0/75 2:P9/12.0/75 3:P1/13.0/75", Table(desk));
+        }
+
+        [Fact]
+        public void The_waiting_value_typed_back_owns_the_cell()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            desk.Type(1, 1, Length, "12");
+            desk.Type(2, 1, Length, "abc");
+            Assert.Equal(new[] { "3 Waiting: 1.Length=12.0<12> Waiting" }, desk.Type(3, 1, Length, "12"));
+            desk.Store.Inner.SetCell(Piles, 2, Length, N(99));
+
+            while (desk.Edits.Pending.Count > 0) desk.Edits.RetryPending();
+
+            Assert.StartsWith("1.Length=12 Refused [", desk.Cell(1, Length));
+        }
+
+        [Fact]
+        public void A_value_is_shown_as_written_though_a_hand_change_came_first_and_no_read_after()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.SetCell(Piles, 3, Length, N(99));
+            desk.Edits.MarkChanged(ChangeOrigin.Manual, Piles);
+            desk.Shy.AfterWrite = () => desk.Shy.Unread = true;
+
+            string told = Assert.Single(desk.Type(1, 1, Length, "20"));
+
+            Assert.StartsWith("1 Written: 1.Length=20.0<20>", told);
+            Assert.Equal("1.Length=20.0<20>", desk.Cell(1, Length));
+        }
+
+        [Fact]
+        public void A_closed_table_is_not_answered()
+        {
+            var desk = new Desk();
+            desk.Store.Inner.FailNext(WriteOutcome.Busy);
+            desk.Type(1, 1, Length, "12");
+
+            desk.Session.Dispose();
+
+            Assert.Empty(desk.During(() => desk.Edits.RetryPending()));
+            // It is written all the same.
+            Assert.Equal(N(12), desk.Held(Length));
+        }
+
         [Fact]
         public void The_newest_spelling_is_the_one_that_is_kept()
         {
