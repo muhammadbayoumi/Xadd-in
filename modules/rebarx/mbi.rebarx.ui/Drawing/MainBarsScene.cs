@@ -288,7 +288,7 @@ namespace mbi.rebarx.ui.drawing
                     Space(columns, down, mark, BesideWordsMm);
                 }
             }
-            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, double.NaN, AfterLapMm);
+            if (columns.Count > 0 && columns[columns.Count - 1].X + LapEdgeMm > RebarXSheet2.WidestMainBarsMm) Space(columns, down, mark, AfterLapMm);
             return columns;
         }
 
@@ -429,17 +429,19 @@ namespace mbi.rebarx.ui.drawing
                 // The width estimate counts spaces as digits. At an open end that excess
                 // can leave an entire short piece beyond the printed letters.
                 else if (piece.Top) low = Math.Max(low, high += open ? 0.8 * half : half);
-                else if (piece.Foot)
+                // A shorter run can end above the cage foot. Keep its last label inside
+                // the column too, on the side already clear of the preceding bar.
+                else if (piece.Foot || (open && j == pieces.Count - 1 && j > 0))
                 {
                     double extent = open ? 0.8 * half : half;
-                    if (open && size == SmallMm) extent -= FootTitleMm - TitleLineMm - 1;
+                    if (piece.Foot && open && size == SmallMm) extent -= FootTitleMm - TitleLineMm - 1;
                     high = Math.Min(high, low -= extent);
                 }
                 double wanted = Math.Min(Math.Max(middle, high), low);
 
                 // There, or the nearest place just over or under what is in the way. DetailParts.Width gives these words about a quarter
                 // too much, so beside an open bar they may pass its end by a quarter of it, and in print they still end with the bar.
-                double slack = open && !piece.Top && !piece.Foot ? half / 2 : 0;
+                double slack = open && !piece.Top && !piece.Foot && j < pieces.Count - 1 ? half / 2 : 0;
                 var taken = placed.Where(p => p.Piece.Left == piece.Left).Select(p => (p.At, Room: room + DetailParts.Width(p.Piece.Words) * size / TextMm / 2)).ToList();
                 if (!double.IsNaN(mark)) taken.Add((-mark, room));
                 bool Free(double y) => y >= high - slack && y <= low + slack && taken.All(t => Math.Abs(y - t.At) >= t.Room - 1e-9);

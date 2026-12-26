@@ -307,6 +307,44 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(words, label => Assert.Contains(" \u00B7 10 H25 \u00B7 ", label.Text));
         }
 
+        /// <summary>Case 16 with staggered laps. Mark 05 ends above the cage foot in its own column.</summary>
+        [Theory]
+        [InlineData(24900)]
+        [InlineData(46100)] // Same short piece at a smaller drawing scale.
+        public void BundledBars_ShortLastLabelClearsBarsAndStaysInItsColumn(int cage)
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125,
+                    embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "TP1", 1000, 100, cage, 1) },
+                new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2),
+                        new LongitudinalZoneRow(1, "TP1", 20900, cage, 13, 32) },
+                new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, cage, 12, 150) },
+                new[] { new RingZoneRow(0, "TP1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "P1", "TP1", 0, 0, -2, -2.1 - cage / 1000.0, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
+            var bars = RebarXSheet2Tests.SheetOf(type).Find(RebarXSheet2.MainBarsSlot);
+            var pieces = Pieces(bars.Scene);
+            var last = Piece(pieces, "TP1-05");
+            Near(1.4, last.Points[0].Y - Piece(pieces, "TP1-04").Points[1].Y);
+            var labels = bars.Scene.Layers.Last().Primitives.OfType<Label>().ToArray();
+            var shortLabel = Assert.Single(labels, l => l.Text == "(05) \u00B7 13 H32 \u00B7 L = 3,225");
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            var lines = pieces.Select(p => Bounds.Of(p.Points.Select(pt => bars.Transform.ToPaper(pt)))
+                .Inflate(p.Stroke.Width / 2, p.Stroke.Width / 2)).ToArray();
+            foreach (var label in labels.Where(l => l.Alignment != LabelAlignment.BottomLeft))
+            {
+                Bounds box = RebarXSheet2Tests.OnPaper(bars, label, font);
+                Assert.True(bars.Paper.Contains(box), label.Text);
+                var others = labels.Where(l => l != label).Select(l => RebarXSheet2Tests.OnPaper(bars, l, font));
+                Assert.All(lines.Concat(others), b => Assert.True(box.MaxX < b.MinX || b.MaxX < box.MinX ||
+                    box.MaxY < b.MinY || b.MaxY < box.MinY, label.Text));
+            }
+            double foot = bars.Transform.ToPaper(last.Points[1]).Y;
+            double clearance = RebarXSheet2Tests.OnPaper(bars, shortLabel, font).MinY - foot;
+            Assert.True(clearance >= 0, $"Mark 05 clearance at the column foot: {clearance:F2} mm");
+        }
+
         private static PileTypeSchedule CloseLaps(bool wide = false)
         {
             int[] ends = { 3500, 8500, 10000, 11000, 15000 };
