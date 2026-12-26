@@ -41,7 +41,7 @@ namespace Modules.Tests
         // The table at header row 4 under the given headers.
         private static ReadResult ReadWith(object[] headers, params object[][] body)
         {
-            var raw = new RawTable(Caps.DefaultName, 4, 3, Block(headers), body.Length, body.Length == 0 ? null : Block(body),
+            var raw = new RawTable(Caps.DefaultName, 4, headers.Length, Block(headers), body.Length, body.Length == 0 ? null : Block(body),
                                    body.Length == 0 ? null : (object)false);
             return TableReadMap.From(new ExcelTableRead(ExcelTableReadStatus.Read, raw, "RebarX Pile caps"), Caps, new TextHasher());
         }
@@ -289,6 +289,31 @@ namespace Modules.Tests
 
             Assert.Equal("'" + text, Assert.Single(written.Cells).Value2);
             Assert.Equal("'" + text, Assert.Single(Assert.Single(inserted.Inserts).Cells).Value2);
+        }
+
+        // #2010: a deleted row coming back, in a table with a user's own column, a second column of one name and one with none.
+        [Fact]
+        public void Insert_of_a_deleted_row_writes_every_column_and_text_as_the_text_it_was()
+        {
+            ReadResult read = ReadWith(new object[] { "Notes", Thickness, Cap, "notes ", "" }, new object[] { null, 900.0, "C2", null, null });
+            var row = new RowCells(
+                new Dictionary<string, CellValue> { ["Notes"] = CellValue.FromText("1-01"), [Thickness] = CellValue.FromNumber(1200.0), [Cap] = CellValue.FromText("C1") },
+                new[] { new NamelessCell(3, "notes ", CellValue.FromText("007")), new NamelessCell(4, "", CellValue.FromNumber(5.0)) });
+
+            TableWritePlan plan = TableWriteMap.Insert(read, Caps, 0, new[] { row });
+
+            Assert.Equal(new object[] { "'1-01", 1200.0, "'C1", "'007", 5.0 }, Assert.Single(plan.Inserts).Cells.OrderBy(c => c.Column).Select(c => c.Value2));
+        }
+
+        [Fact]
+        public void Insert_of_a_deleted_row_drops_a_nameless_cell_whose_column_is_another_now()
+        {
+            ReadResult read = ReadWith(new object[] { "Notes", Thickness, Cap, "Grout" });
+            var row = new RowCells(new Dictionary<string, CellValue> { [Cap] = CellValue.FromText("C1") }, new[] { new NamelessCell(3, "notes ", CellValue.FromText("x")) });
+
+            TableWritePlan plan = TableWriteMap.Insert(read, Caps, 0, new[] { row });
+
+            Assert.Equal(3, Assert.Single(Assert.Single(plan.Inserts).Cells).Column);
         }
 
         // Every text column, not only those whose sheet keeps what is typed (ColumnSpec.KeepsTyped).

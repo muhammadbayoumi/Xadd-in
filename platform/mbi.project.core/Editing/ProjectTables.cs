@@ -136,6 +136,7 @@ namespace mbi.platform.editing
                     int column = table.ColumnOf(value.Key);
                     if (column >= 0) cells[column] = value.Value;
                 }
+                foreach (NamelessCell cell in RowCells.NamelessOf(values, table.Headers)) cells[cell.Column] = cell.Value;
                 added.Add(cells);
             }
 

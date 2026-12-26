@@ -204,8 +204,11 @@ namespace mbiXaddin.PlatformBridge
                     int column = ColumnOf(table, value.Key);
                     if (column < 0 || kept.ContainsKey(table.Headers[column])) continue;
                     kept.Add(table.Headers[column], value.Value);
-                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, ToValue2(value.Value, schema.FindColumn(value.Key))));
+                    if (!value.Value.IsBlank) cells.Add(new TableCellWrite(1, column + 1, Inserted(value.Value, schema.FindColumn(value.Key))));
                 }
+
+                foreach (NamelessCell cell in RowCells.NamelessOf(values, table.Headers))
+                    cells.Add(new TableCellWrite(1, cell.Column + 1, Inserted(cell.Value, null)));
 
                 int at = position + i;
                 int sheetRow = table.HeaderRow + 1 + at;
@@ -214,6 +217,11 @@ namespace mbiXaddin.PlatformBridge
             }
             return TableWritePlan.ForInserts(inserts, inserted);
         }
+
+        // A column the schema does not have is the user's own. Only a deleted row coming back fills it, so its text is written as
+        // the text it was: Excel would read a 1-01 as a date (#2010).
+        private static object Inserted(CellValue value, ColumnSpec spec) =>
+            spec == null && value.Kind == CellKind.Text && !value.IsBlank ? "'" + value.Text : ToValue2(value, spec);
 
         /// <summary>Plans a delete of rows, all or none, the lowest first.</summary>
         internal static TableWritePlan Delete(ReadResult read, TableSchema schema, IReadOnlyList<RowRef> rows)
