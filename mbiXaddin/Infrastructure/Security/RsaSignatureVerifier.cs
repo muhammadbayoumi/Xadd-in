@@ -60,7 +60,7 @@ namespace mbiXaddin.Infrastructure.Security
             }
         }
 
-        // The first PEM block of a text: its label, then its Base64 body.
+        // A whole PEM block: its label, then its Base64 body.
         private static readonly Regex PemBlock = new Regex(
             "-----BEGIN (?<label>[^-]+)-----(?<body>[^-]*)-----END \\k<label>-----", RegexOptions.CultureInvariant);
 
@@ -69,6 +69,7 @@ namespace mbiXaddin.Infrastructure.Security
 
         private const byte Integer = 0x02;
         private const byte BitString = 0x03;
+        private const byte Null = 0x05;
         private const byte Sequence = 0x30;
 
         /// <summary>
@@ -85,7 +86,8 @@ namespace mbiXaddin.Infrastructure.Security
         internal static RSAParameters ParsePemPublicKey(string pem)
         {
             Match block = PemBlock.Match(pem);
-            if (!block.Success)
+            // The first block must be the whole one: a broken block before it is a damaged text, not other text.
+            if (!block.Success || block.Index != pem.IndexOf("-----BEGIN ", StringComparison.Ordinal))
                 throw new CryptographicException(
                     "Failed to parse PEM: content is empty or malformed. " +
                     "Expected format: -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----");
@@ -117,7 +119,10 @@ namespace mbiXaddin.Infrastructure.Security
                     if (at + i >= algorithmEnd || der[at + i] != RsaEncryption[i])
                         throw new CryptographicException("The public key is not an RSA key.");
 
-                at = algorithmEnd;
+                // An RSA key's algorithm has no parameters: NULL (RFC 3279, 2.3.1), or nothing, as some writers leave it.
+                at += RsaEncryption.Length;
+                if (at != algorithmEnd) RefuseBytesAfter(Enter(der, ref at, algorithmEnd, Null), algorithmEnd);
+                RefuseBytesAfter(at, algorithmEnd);
                 int keyEnd = Enter(der, ref at, end, BitString);
                 RefuseBytesAfter(keyEnd, end);
                 // The first byte counts the unused bits of the last one, and a key has none.
@@ -166,8 +171,12 @@ namespace mbiXaddin.Infrastructure.Security
             // Empty, or negative: a set top bit with no zero byte before it.
             if (at == valueEnd || der[at] >= 0x80) throw Malformed();
 
-            while (at < valueEnd && der[at] == 0) at++;
-            if (at == valueEnd) throw Malformed();
+            // One zero stands before a number whose top bit is set, and nowhere else.
+            if (der[at] == 0)
+            {
+                at++;
+                if (at == valueEnd || der[at] < 0x80) throw Malformed();
+            }
 
             var value = new byte[valueEnd - at];
             Buffer.BlockCopy(der, at, value, 0, value.Length);

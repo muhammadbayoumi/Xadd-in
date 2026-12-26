@@ -64,14 +64,14 @@ namespace Licensing.Tests
                 }
             }
 
-            private static AsymmetricCipherKeyPair Generate()
+            public static AsymmetricCipherKeyPair Generate(int bits = 2048, int exponent = 65537)
             {
                 var generator = new RsaKeyPairGenerator();
-                generator.Init(new KeyGenerationParameters(new SecureRandom(), 2048));
+                generator.Init(new RsaKeyGenerationParameters(BigInteger.ValueOf(exponent), new SecureRandom(), bits, 100));
                 return generator.GenerateKeyPair();
             }
 
-            private static string Pem(Action<Org.BouncyCastle.OpenSsl.PemWriter> write)
+            public static string Pem(Action<Org.BouncyCastle.OpenSsl.PemWriter> write)
             {
                 using (var text = new StringWriter())
                 {
@@ -296,6 +296,32 @@ namespace Licensing.Tests
         public void A_key_in_the_older_rsa_public_key_format_verifies_too()
             => Assert.True(RsaSignatureVerifier.Verify(_keys.Pkcs1PublicPem, Payload, SignUtf8(Payload)).IsValid);
 
+        [Theory]
+        [InlineData(1024, 65537)]
+        [InlineData(3072, 3)]
+        public void A_key_of_another_size_or_exponent_is_read_whole(int bits, int exponent)
+        {
+            // 1,024 and 3,072 bits write their lengths in other forms than 2,048 does.
+            AsymmetricCipherKeyPair pair = Keys.Generate(bits, exponent);
+            string pem = Keys.Pem(w => w.WriteObject(pair.Public));
+            string signature = Sign(pair.Private, Encoding.UTF8.GetBytes(Payload));
+
+            Assert.True(RsaSignatureVerifier.Verify(pem, Payload, signature).IsValid);
+            Assert.False(RsaSignatureVerifier.Verify(pem, Payload + "x", signature).IsValid);
+        }
+
+        [Fact]
+        public void The_first_block_is_the_key_and_it_must_be_whole()
+        {
+            string key = _keys.PublicPem, other = Keys.Pem(w => w.WriteObject(_keys.Other.Public)), signature = SignUtf8(Payload);
+            string cut = key.Substring(0, key.IndexOf("-----END", StringComparison.Ordinal));
+
+            Assert.True(RsaSignatureVerifier.Verify(key + other, Payload, signature).IsValid);
+            Assert.False(RsaSignatureVerifier.Verify(other + key, Payload, signature).IsValid);
+            foreach (string broken in new[] { cut, cut + key, key.Replace("END PUBLIC", "END RSA PUBLIC") })
+                Assert.StartsWith("Cryptographic error: Failed to parse PEM", RsaSignatureVerifier.Verify(broken, Payload, signature).FailureReason);
+        }
+
         [Fact]
         public void The_keys_lines_may_end_in_either_way_and_other_text_may_stand_around_it()
         {
@@ -357,7 +383,8 @@ namespace Licensing.Tests
         [Fact]
         public void The_wrapping_around_a_key_is_read_exactly()
         {
-            byte[] algorithm = Der(0x30, new byte[] { 0x06, 9, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 1, 1, 1 }, new byte[] { 0x05, 0 });
+            byte[] name = { 0x06, 9, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 1, 1, 1 };
+            byte[] algorithm = Der(0x30, name, new byte[] { 0x05, 0 });
             byte[] none = { 0 }, one = { 1 }, pkcs1 = Pkcs1Der();
 
             // The shape built here is the real one, so each change below is the only fault in its key.
@@ -366,6 +393,19 @@ namespace Licensing.Tests
             AssertMalformed(Der(0x30, algorithm, Der(0x03, none, pkcs1, none)), "a byte after the key, inside its bits");
             AssertMalformed(Der(0x30, algorithm, Der(0x03, one, pkcs1)), "bits that are not whole bytes");
             AssertMalformed(Der(0x30, algorithm, Der(0x03)), "no bits at all");
+            AssertMalformed(Der(0x30, algorithm, Der(0x04, none, pkcs1)), "bytes in place of the bits");
+
+            // The algorithm: RSA by its whole name, with NULL after it or nothing.
+            byte[] bits = Der(0x03, none, pkcs1), pss = (byte[])name.Clone();
+            pss[10] = 0x0A;
+            Assert.True(RsaSignatureVerifier.Verify(PublicPemOf(Convert.ToBase64String(Der(0x30, Der(0x30, name), bits))), Payload, SignUtf8(Payload)).IsValid);
+            AssertMalformed(Der(0x30, Der(0x30, pss, new byte[] { 0x05, 0 }), bits), "a key for another padding only");
+            AssertMalformed(Der(0x30, Der(0x30, name.Take(10).ToArray()), bits), "a name cut short");
+            AssertMalformed(Der(0x30, Der(0x30, name.Take(10).ToArray())), "a key that ends inside its algorithm's name");
+            AssertMalformed(Der(0x30, Der(0x31, name, new byte[] { 0x05, 0 }), bits), "a set in place of the algorithm's sequence");
+            AssertMalformed(Der(0x30, Der(0x30, name, new byte[] { 0xFF, 0xFF, 0xFF }), bits), "parameters that are no value");
+            AssertMalformed(Der(0x30, Der(0x30, name, new byte[] { 0x05, 1, 0 }), bits), "a NULL that holds a byte");
+            AssertMalformed(Der(0x30, Der(0x30, name, new byte[] { 0x05, 0, 0x05, 0 }), bits), "two parameters");
         }
 
         [Theory]
@@ -373,7 +413,10 @@ namespace Licensing.Tests
         [InlineData("3080020105020103", "a length left open")]
         [InlineData("308400000006020105020103", "a length of four bytes")]
         [InlineData("3006020185020103", "a negative modulus")]
+        [InlineData("3006020180020103", "a modulus negative by its top bit alone")]
         [InlineData("3006020100020103", "a modulus of zero")]
+        [InlineData("300702020005020103", "a zero before a modulus that needs none")]
+        [InlineData("30080203000080020103", "two zeros before a modulus that needs one")]
         [InlineData("30050200020103", "an empty modulus")]
         [InlineData("30050201050200", "an empty exponent at the very end")]
         [InlineData("3006020105020503", "an exponent longer than what is left")]
