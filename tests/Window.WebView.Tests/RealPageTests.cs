@@ -223,6 +223,28 @@ namespace Window.WebView.Tests
                 Assert.Empty(_log.Errors);
             });
 
+            // Closed by the user after the page was shown: the browser hangs then, and the closing has to know it.
+            _log.Warnings.Clear();
+            Run(() =>
+            {
+                using (WebWindow window = Waiting(out int[] ready))
+                {
+                    Until(() => ready[0] == 1);
+                    using (Process browser = Process.GetProcessById((int)window.Controls.OfType<WebView2>().Single().CoreWebView2.BrowserProcessId))
+                    {
+                        Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                        long held = Held(() => false, 3000);
+                        var clock = Stopwatch.StartNew();
+                        window.Close();
+                        Assert.InRange(Math.Max(held, clock.ElapsedMilliseconds), 0, 1000);
+                        Assert.Single(_log.Warnings, ended);
+                        Until(() => browser.HasExited);
+                    }
+                }
+
+                Assert.Empty(_log.Errors);
+            });
+
             // A page that is never ready in a browser that answers: the browser is left alone, and another window goes on in it.
             _log.Warnings.Clear();
             Run(() =>
