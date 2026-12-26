@@ -489,9 +489,19 @@ Done by the release session when the owner asks:
    `--match-head-commit <head>`, then tag the merge commit:
 
    ```bash
-   git tag -a v<version> -m "<version>" <merge commit>
+   git tag -a v<version> -m "<version>" <merge commit>   # only after the check below
    git push origin v<version>
    ```
+
+   **Before the tag, compare the web window's page on that very commit.** `release.yml` does not, and a page task that merged
+   after the branch's last CI run would ship with an older page and no word. In a checkout of `<merge commit>`, in
+   PowerShell:
+
+   ```powershell
+   $env:MBI_PAGE_MUST_MATCH = '1'; dotnet test tests/Web.Tests --filter FullyQualifiedName~committed_page; Remove-Item Env:\MBI_PAGE_MUST_MATCH
+   ```
+
+   It has to say `Passed:     9`. If it fails, build the page as in step 2 in a pull request, and tag that merge instead.
 
 7. **Check what clients receive** (see [§11](#always-check-what-clients-actually-receive)), not the Summary
    step ([#333](https://github.com/muhammadbayoumi/Xadd-in/issues/333)). Then run the after-merge steps on

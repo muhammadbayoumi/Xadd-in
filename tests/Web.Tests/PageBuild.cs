@@ -20,8 +20,11 @@ namespace mbi.Tests.Web
         /// <summary>The folder of the page's sources and of its settings, in the repository.</summary>
         public static readonly string AppFolder = Path.Combine(Repository(), "platform", "mbi.window.web", "app");
 
-        /// <summary>The folder the page is built into for the tests, beside the tests' own program.</summary>
-        public static readonly string BuiltPage = Path.Combine(AppContext.BaseDirectory, "page");
+        // Beside the tests' own program.
+        private static readonly string Pages = Path.Combine(AppContext.BaseDirectory, "pages");
+
+        /// <summary>The folder the page is built into for the tests. It is this run's own, so that two runs do not take it from each other.</summary>
+        public static readonly string BuiltPage = Path.Combine(Pages, Guid.NewGuid().ToString("N"));
 
         private static readonly Lazy<Task> installed = new Lazy<Task>(InstallAsync);
         private static readonly Lazy<Task> built = new Lazy<Task>(BuildAsync);
@@ -103,18 +106,46 @@ namespace mbi.Tests.Web
             }
         }
 
-        // Into an empty folder, so that no file of the run before is taken for one of this build.
+        // The folders of runs that ended a day ago and more go first. None of a run that still goes is that old.
         private static async Task BuildAsync()
         {
-            if (Directory.Exists(BuiltPage))
-                Directory.Delete(BuiltPage, true);
+            foreach (DirectoryInfo old in Directory.CreateDirectory(Pages).GetDirectories().Where(one => one.CreationTimeUtc < DateTime.UtcNow.AddDays(-1)))
+            {
+                try
+                {
+                    old.Delete(true);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                }
+            }
             Directory.CreateDirectory(BuiltPage);
             await Node("build.mjs", BuiltPage);
         }
 
         // Installs the packages from the lock file, and writes the lock file's text beside them: while that text is the same,
-        // nothing is installed again.
+        // nothing is installed again. One run at a time installs, since two of one checkout would empty the same folder under each
+        // other: the file that says so is open while it lasts, and Windows lets it go when the run ends in any way.
         private static async Task InstallAsync()
+        {
+            string turn = Path.Combine(Path.GetTempPath(), "mbi-window-page-install");
+            for (var watch = Stopwatch.StartNew(); ; await Task.Delay(200))
+            {
+                try
+                {
+                    using (new FileStream(turn, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        await InstallNowAsync();
+                        return;
+                    }
+                }
+                catch (IOException e) when (e.HResult == unchecked((int)0x80070020) && watch.Elapsed < Limit)
+                {
+                }
+            }
+        }
+
+        private static async Task InstallNowAsync()
         {
             string locked = File.ReadAllText(Path.Combine(AppFolder, "package-lock.json"));
             string mark = Path.Combine(AppFolder, "node_modules", ".installed-lock.json");

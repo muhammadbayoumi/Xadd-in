@@ -773,6 +773,26 @@ try {
     }
     else { Ok 'the DLL changed' }
 
+    # The page of the web window is in a DLL of its own, and the proofs beside this one say nothing about it: a merge
+    # that brings only a new page moves no byte of the add-in's DLL. So the page is read out of it and held against the
+    # files of this tree, whoever built it.
+    if (Select-String -LiteralPath $Csproj -Pattern 'mbi\.window\.web' -Quiet) {
+        $webDll = Join-Path (Split-Path -Parent $Dll) 'mbi.window.web.dll'
+        if (-not (Test-Path $webDll)) { Die ('no DLL at ' + $webDll) 'The add-in carries the web window and its DLL is not beside it. Build again.' }
+        $web = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($webDll))
+        foreach ($file in @(Get-ChildItem (Join-Path $R 'platform\mbi.window.web\page') -File)) {
+            $stream = $web.GetManifestResourceStream('page/' + $file.Name)
+            $same = $false
+            if ($stream) {
+                $held = New-Object IO.MemoryStream
+                $stream.CopyTo($held)
+                $same = [Convert]::ToBase64String($held.ToArray()) -ceq [Convert]::ToBase64String([IO.File]::ReadAllBytes($file.FullName))
+            }
+            if (-not $same) { Die ('the built web window holds another ' + $file.Name + ' than this tree.') 'Its DLL was not built from the pulled tree. Build now, in Visual Studio if you use -SkipBuild, then run this script again.' }
+        }
+        Ok 'the built web window holds the page of this tree'
+    }
+
     # The second proof: against THIS run's own start (#483). The one above holds the DLL against
     # the kept baseline, from before the run that stopped. It cannot tell a DLL rebuilt after
     # that run from one built for what THIS run pulled. Measured before this proof existed: X.cs

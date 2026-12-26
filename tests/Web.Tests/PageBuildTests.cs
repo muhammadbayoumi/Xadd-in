@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace mbi.Tests.Web
 {
@@ -16,6 +17,13 @@ namespace mbi.Tests.Web
     /// </summary>
     public class PageBuildTests
     {
+        private readonly ITestOutputHelper _output;
+
+        public PageBuildTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         // Every file a folder holds, subfolders included, by its path under it, sorted.
         private static string[] Held(string folder) => Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
                                                                  .Select(file => file.Substring(folder.Length + 1).Replace(Path.DirectorySeparatorChar, '/'))
@@ -41,9 +49,10 @@ namespace mbi.Tests.Web
         }
 
         // Where the committed page has to be the one its sources build: on a release's branch, and wherever it is asked for, as
-        // tools/after-merge.ps1 does. GitHub gives GITHUB_HEAD_REF to a pull request's run.
-        private static bool HasToMatch(string asked, string branch) =>
-            asked == "1" || (branch ?? "").StartsWith("claude/release-", StringComparison.Ordinal);
+        // tools/after-merge.ps1 does. GitHub names a pull request's branch in GITHUB_HEAD_REF alone, and leaves that empty in a run
+        // started by hand, whose branch is GITHUB_REF_NAME.
+        private static bool HasToMatch(string asked, string pulled, string run) =>
+            asked == "1" || (string.IsNullOrEmpty(pulled) ? run ?? "" : pulled).StartsWith("claude/release-", StringComparison.Ordinal);
 
         [Fact]
         public async Task The_committed_page_is_what_its_sources_build_where_it_ships()
@@ -53,22 +62,25 @@ namespace mbi.Tests.Web
             string older = Older(Browser.CommittedPage, await PageBuild.PageAsync());
             if (older == null)
                 return;
-            Assert.False(HasToMatch(Environment.GetEnvironmentVariable("MBI_PAGE_MUST_MATCH"), Environment.GetEnvironmentVariable("GITHUB_HEAD_REF")), older);
+            Assert.False(HasToMatch(Environment.GetEnvironmentVariable("MBI_PAGE_MUST_MATCH"), Environment.GetEnvironmentVariable("GITHUB_HEAD_REF"),
+                                    Environment.GetEnvironmentVariable("GITHUB_REF_NAME")), older);
+            _output.WriteLine("Warning, no failure: " + older);
             string summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
             if (!string.IsNullOrEmpty(summary))
                 File.AppendAllText(summary, "Warning, no failure: " + older + "\n");
         }
 
         [Theory]
-        [InlineData("1", null, true)]
-        [InlineData(null, "claude/release-1.0.2.0", true)]
-        [InlineData(null, "claude/a-page-task", false)]
-        [InlineData(null, "task/claude/release-1", false)]
-        [InlineData("", "", false)]
-        [InlineData(null, null, false)]
-        public void The_committed_page_has_to_match_on_a_release_and_where_it_is_asked(string asked, string branch, bool expected)
+        [InlineData("1", null, null, true)]
+        [InlineData(null, "claude/release-1.0.2.0", "7/merge", true)]
+        [InlineData("", "", "claude/release-1.0.2.0", true)]
+        [InlineData(null, "claude/a-page-task", "8/merge", false)]
+        [InlineData(null, "task/claude/release-1", "9/merge", false)]
+        [InlineData("", "", "main", false)]
+        [InlineData(null, null, null, false)]
+        public void The_committed_page_has_to_match_on_a_release_and_where_it_is_asked(string asked, string pulled, string run, bool expected)
         {
-            Assert.Equal(expected, HasToMatch(asked, branch));
+            Assert.Equal(expected, HasToMatch(asked, pulled, run));
         }
 
         [Fact]
