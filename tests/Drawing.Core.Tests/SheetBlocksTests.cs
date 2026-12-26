@@ -375,6 +375,39 @@ namespace Platform.Tests.Drawing
             }
         }
 
+        /// <summary>A name that has to shrink stays 3 mm clear of the block's sides, and inside its height.</summary>
+        [Theory]
+        [InlineData(1.2)]
+        [InlineData(1.4)]
+        [InlineData(2)]
+        public void Project_Shrinks_InsideItsBlock(double times)
+        {
+            var box = new Bounds(681, 100, 831, 122);
+            var font = SegoeUi();
+            double Width(string s) => s.Sum(c => font.Advance(font.GlyphOf(c))) / (double)font.UnitsPerEm;
+            string[] words = (NameFitTests.Long + " " + NameFitTests.Long).Split(' ');
+            string name = string.Join(" ", words.Take((int)(words.Length / 2 * times)));
+            var drawn = SheetBlockContent.Project(box, name, null, null, Width).Cast<Label>().ToArray();
+            Assert.Equal(name, string.Join(" ", drawn.Select(l => l.Text)));
+            Assert.All(drawn, label =>
+            {
+                Assert.True(label.Em < 4.2);
+                var ink = Ink(label, font);
+                Assert.True(ink.Left >= 684 && ink.Right <= 828 && ink.CapTop <= 118 && ink.BoxFoot >= 100, label.Text);
+            });
+        }
+
+        /// <summary>With a name in Arabic, or a third line, the English name keeps its one line and place.</summary>
+        [Theory]
+        [InlineData("\u0645\u0634\u0631\u0648\u0639", null)]
+        [InlineData(null, "Phase 2")]
+        public void Project_WithOtherLines_PrintsAsBefore(string arabic, string line)
+        {
+            var box = new Bounds(681, 100, 831, 122);
+            Assert.Equivalent(SheetBlockContent.Project(box, NameFitTests.Long, arabic, line),
+                              SheetBlockContent.Project(box, NameFitTests.Long, arabic, line, s => s.Length * .5), strict: true);
+        }
+
         [Fact]
         public void Project_CentresItsLines()
         {
