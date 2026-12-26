@@ -71,8 +71,10 @@ There is **one window for all open projects**, by the [owner's decision of 2026-
 - [x] Machine checked
 - [x] The owner agreed on 2026-12-25 («موافق»): at most 3 hours, starting after the weekly limit renews at 23:00 UTC. About one hour of it types on their PC, unlocked and with nobody using it. The test add-in's registration and trust entry are temporary. If an Excel is open at the start, the typing part waits for their answer
 - [x] Test add-in, page and driver written, and the add-in builds. **No check has run yet, and Excel has not been started**
-- [x] 2026-12-26, first attempt, started 02:07. The PC slept during the first build and woke at 07:42, with the owner using it. The 3 hours were over, so the test stopped there. The build had registered the add-in at 07:43; `unregister.ps1` removed it minutes later, and the add-ins, trust entries, disabled list and certificates were the same as before the build
+- [x] 2026-12-26, first attempt, started 02:07. The registering build was sent to the owner's terminal at about 02:18 and did not run until 07:43. What held it is not known; it ran when the owner was back, which would fit a prompt waiting for an answer. Meanwhile the PC went to sleep at 03:18, idle, and woke at 07:42. The 3 hours were over and the owner was using the PC, so the test stopped there. The build registered the add-in at 07:43; `unregister.ps1` removed it minutes later, and the add-ins, trust entries, disabled list and certificates were the same as before the build
 - [ ] The owner's word on a new time
+
+Next time, run the registering build while the owner is still at the PC, and only then ask for the hour of typing.
 
 To continue: `build.ps1` (registers) and `unregister.ps1` (removes and compares) run in the owner's own terminal, not in this session's shell. Then `driver start`, `driver open`, `driver typing`. The driver's other checks are still to be written.
 
