@@ -153,7 +153,7 @@ namespace mbi.platform.window
 
         private void OnEditsCommitted(object sender, EditsCommittedEventArgs e)
         {
-            var batch = new EditBatch(e.Inserted.Count == 0 && e.Edits.All(x => x.After.IsBlank) ? "Clear" : "Paste");
+            var batch = new EditBatch(e.Name);
             var gesture = new Gesture();
             foreach (CellEditedEventArgs edit in e.Edits) Add(batch, gesture, edit);
             foreach (TableEditorRow row in e.Inserted) Insert(batch, gesture, row);
