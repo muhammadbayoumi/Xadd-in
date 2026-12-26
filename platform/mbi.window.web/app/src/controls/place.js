@@ -8,11 +8,13 @@ const EDGE = 8;
  * @typedef {{ x: number, y: number }} Point
  * @typedef {object} Placing
  * @property {'under' | 'over'} [side] the side it prefers; under when not given
- * @property {'start' | 'end'} [line] the edges that line up; start when not given
+ * @property {'start' | 'centre' | 'end'} [line] the edges that line up, or the middles; start when not given
  * @property {number} [gap] between the two; 4 from an element (the drawn frame, 2026-12-26) and 0 from a point
  * @property {number} [inset] how far in from the edge that lines up
  * @property {number | (() => number)} [width] the box's width; its own when not given
  * @property {number | (() => number)} [atLeast] the least width of the box
+ * @property {Element} [beside] what the box stands beside when there is room, such as the menu round a row: after it, else
+ *   before it, level with the element it is placed at
  */
 
 /**
@@ -23,9 +25,11 @@ const EDGE = 8;
  * @param {Placing} [placing]
  */
 export function place(box, at, placing = {}) {
-  const { side = 'under', line = 'start', gap = at instanceof Element ? 4 : 0, inset = 0, width, atLeast } = placing;
+  const { side = 'under', line = 'start', gap = at instanceof Element ? 4 : 0, inset = 0, width, atLeast, beside } = placing;
   const from = at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 0, 0);
   const { clientWidth, clientHeight } = box.ownerDocument.documentElement;
+  // Sliding in moves a box but keeps its size, so the exact width can be read. offsetWidth rounds it.
+  const wideNow = () => box.getBoundingClientRect().width;
   const px = (/** @type {number | (() => number) | undefined} */ value) =>
     value === undefined ? '' : `${typeof value === 'function' ? value() : value}px`;
   box.style.width = px(width);
@@ -33,14 +37,25 @@ export function place(box, at, placing = {}) {
   box.style.maxHeight = '';
   // Not getBoundingClientRect: while the box slides in, that gives a place that is some pixels off.
   const high = box.offsetHeight;
+  if (beside) {
+    const round = beside.getBoundingClientRect(), after = round.right + gap, before = round.left - gap - wideNow();
+    const level = Math.min(from.top + (from.height - high) / 2, clientHeight - EDGE - high);
+    const goesAfter = after + wideNow() <= clientWidth - EDGE;
+    if (goesAfter || before >= EDGE) {
+      box.style.left = `${goesAfter ? after : before}px`;
+      box.style.top = `${Math.max(EDGE, level)}px`;
+      box.dataset.side = goesAfter ? 'after' : 'before';
+      return;
+    }
+  }
   const room = { under: clientHeight - EDGE - from.bottom - gap, over: from.top - gap - EDGE };
   const other = side === 'under' ? 'over' : 'under';
   const taken = high <= room[side] ? side : high <= room[other] || room[other] > room[side] ? other : side;
   const seen = Math.min(high, Math.max(0, room[taken]));
   if (seen < high) box.style.maxHeight = `${seen}px`;
   // Read after the height, since a box that scrolls can be wider.
-  const wide = box.offsetWidth;
-  const left = line === 'start' ? from.left + inset : from.right - inset - wide;
+  const wide = wideNow();
+  const left = line === 'start' ? from.left + inset : line === 'end' ? from.right - inset - wide : from.left + (from.width - wide) / 2;
   box.style.left = `${Math.max(EDGE, Math.min(left, clientWidth - EDGE - wide))}px`;
   box.style.top = `${taken === 'under' ? from.bottom + gap : from.top - gap - seen}px`;
   box.dataset.side = taken;
