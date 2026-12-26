@@ -45,7 +45,7 @@ namespace RebarX.Core.Tests
             ScheduleBar[] t12 = Expect.Bars(r1, BarRole.Spiral).Where(b => b.Bar == 12).ToArray();
             ScheduleBar ring = Expect.Bars(r1, BarRole.Ring).Single();
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.Equal(1568, r1.SpiralInsideDiameter);
             Assert.NotEmpty(t12);
             Assert.All(t12, b => Assert.Equal(1595, b.A));      // 1592 up: the spiral still goes round the bars
@@ -125,7 +125,7 @@ namespace RebarX.Core.Tests
             ScheduleBar ring = Expect.Bars(r1, BarRole.Ring).Single();
             CageZone zone = r1.Zones.Single(z => z.Table == PileTables.Spiral && z.From == 2000);
 
-            Assert.Empty(schedule.Issues);
+            Expect.Only(schedule);
             Assert.All(t12, b => Assert.Equal(1592, b.A));
             Assert.All(t12, b => Assert.Equal(152, b.B));
             Assert.Equal(1518, ring.A);
