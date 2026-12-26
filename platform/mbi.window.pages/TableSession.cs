@@ -154,8 +154,8 @@ namespace mbi.window.pages
         /// <summary>What is wrong in the table and stands on no shown row and no column: a hidden row's problem has its key.</summary>
         public IReadOnlyList<TableProblem> Problems => _toldAbove;
 
-        /// <summary>The cell the user is typing in, as <see cref="Draft"/> told it last; null for none, or where its row is not shown.</summary>
-        public OpenCell Open => _open != null && _told.ContainsKey(_open.Row) ? _open : null;
+        /// <summary>The cell the user is typing in, as <see cref="Draft"/> told it last; null for none, or where the table shows no such cell to type in.</summary>
+        public OpenCell Open => _open != null && _told.ContainsKey(_open.Row) && Headers.Contains(_open.Header) && !_cells.WorkedOut(_open.Header) ? _open : null;
 
         /// <summary>The highest edit number the window's tables received, answered or not.</summary>
         public int HighestEdit => _numbers.Highest;
@@ -289,7 +289,12 @@ namespace mbi.window.pages
                 CloseDraft(line, header);
                 line.Typed.TryGetValue(header, out Typing cell);
                 bool blank = line.Row[header].IsBlank && !(cell?.Open.Count > 0);
-                if (blank && cell?.Reason == null) continue;
+                if (blank && cell?.Reason == null)
+                {
+                    // Nothing to do here, and still the cell is this edit's: an older one refused late puts nothing back.
+                    if (cell != null) cell.Newest = number;
+                    continue;
+                }
                 cell = TypingOf(line, header);
                 edit.Took.Add(new Was { Cell = cell, Number = number, Newest = cell.Newest, Refused = cell.Refused, Reason = cell.Reason, Waited = cell.Open.LastOrDefault() });
                 cell.Newest = number;
@@ -378,7 +383,7 @@ namespace mbi.window.pages
                 if (unread && ticket?.OutcomeOf(step.Cells[i].Part) == PartOutcome.Written) cell.Project = part.Value;
                 part.Line.Row.Set(part.Header, cell.Value);
             }
-            if (words != null) Refuse(edit, words, ticket);
+            if (words != null) Refuse(edit, words, NamedBy(ticket, step, edit));
             foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, CellsOf(edit));
         }
 
@@ -386,11 +391,9 @@ namespace mbi.window.pages
         /// Marks the cells of an edit that was refused, where they are still that edit's: with the text that was typed, or, where they
         /// were cleared, as they were before, with the reason on those that the refusal names, or on all where it names none.
         /// </summary>
-        private static void Refuse(Edit edit, string words, EditTicket ticket)
+        private static void Refuse(Edit edit, string words, IReadOnlyList<Piece> named)
         {
             List<Was> took = edit.Took.Where(was => was.Cell.Newest == was.Number).ToList();
-            List<Piece> named = edit.Parts.Where(part => ticket != null && ticket.Problems.Any(problem => problem.SheetRow == part.Line.Row.SheetRow
-                                                        && (problem.Header == null || TableHeaders.Comparer.Equals(problem.Header, part.Header)))).ToList();
             foreach (Piece part in edit.Parts)
             {
                 Typing cell = part.Line.Typed[part.Header];
@@ -400,20 +403,34 @@ namespace mbi.window.pages
             }
             foreach (Was was in took)
             {
-                // A text that waited, and that this clear took the place of, was written by neither: it is given back.
-                if (was.Waited?.Replaced == true && was.Waited.Text != null && was.Refused == null)
-                {
-                    was.Cell.Refused = was.Waited.Text;
-                    was.Cell.Reason = words;
-                }
-                else if (was.Reason != null)
-                {
-                    was.Cell.Refused = was.Refused;
-                    // The clear's own reason, where it stands on this cell, is the newer one.
-                    was.Cell.Reason = was.Refused != null || was.Cell.Reason == null ? was.Reason : was.Cell.Reason;
-                }
+                (string text, string reason) = Before(was, words);
+                was.Cell.Refused = text;
+                // The clear's own reason, where it stands on a cell with no text, is the newer one.
+                if (text != null || was.Cell.Reason == null) was.Cell.Reason = reason;
                 was.Cell.Newest = was.Newest;
             }
+        }
+
+        /// <summary>
+        /// The text that nobody wrote in a cell before a clear, and why: the refused one, or one that waited and that this clear, or
+        /// one before it, took the place of. No text where the project's value stood there.
+        /// </summary>
+        private static (string Text, string Reason) Before(Was was, string words)
+        {
+            if (was.Refused != null || was.Waited?.Replaced != true) return (was.Refused, was.Reason);
+            if (was.Waited.Text != null) return (was.Waited.Text, words);
+            Was earlier = was.Waited.Edit.Took.FirstOrDefault(took => took.Cell == was.Cell);
+            return earlier == null ? (null, was.Reason) : Before(earlier, words);
+        }
+
+        /// <summary>The cells that a refusal names: by the sheet row they were sent with, or by where they stand now for a step that waited.</summary>
+        private static IReadOnlyList<Piece> NamedBy(EditTicket ticket, TableStep step, Edit edit)
+        {
+            if (ticket == null) return new Piece[0];
+            List<Piece> Named(Func<int, int> sheetRow) => edit.Parts.Where((part, i) => ticket.Problems.Any(problem => problem.SheetRow == sheetRow(i)
+                && (problem.Header == null || TableHeaders.Comparer.Equals(problem.Header, part.Header)))).ToList();
+            List<Piece> sent = Named(i => step.Cells[i].Part.Row.SheetRow);
+            return sent.Count > 0 ? sent : Named(i => edit.Parts[i].Line.Row.SheetRow);
         }
 
         private static IReadOnlyList<(Line, string)> CellsOf(Edit edit) => edit.Parts.Select(part => (part.Line, part.Header)).ToList();
@@ -519,9 +536,11 @@ namespace mbi.window.pages
                 return ShownCell.Of(_cells, line.Id, header, line.Row, values != null && at < values.Count ? values[at] : CellValue.Empty, CellState.Written, mark);
             CellValue value = line.Row[header];
             line.Typed.TryGetValue(header, out Typing cell);
-            if (cell?.Refused != null) return ShownCell.Refused(_cells, line.Id, header, cell.Refused, cell.Reason, value, mark);
-            CellState state = cell == null ? CellState.Written : cell.Reason != null ? CellState.Refused : cell.Open.Count > 0 ? CellState.Waiting : CellState.Written;
-            return ShownCell.Of(_cells, line.Id, header, line.Row, value, state, mark, cell?.Reason);
+            // A new part can fill a column itself: no text of the user's can stand there then, as they could not take it back.
+            bool typed = !_cells.WorkedOut(header);
+            if (typed && cell?.Refused != null) return ShownCell.Refused(_cells, line.Id, header, cell.Refused, cell.Reason, value, mark);
+            CellState state = cell == null ? CellState.Written : typed && cell.Reason != null ? CellState.Refused : cell.Open.Count > 0 ? CellState.Waiting : CellState.Written;
+            return ShownCell.Of(_cells, line.Id, header, line.Row, value, state, mark, typed ? cell?.Reason : null);
         }
 
         // ---- What the project holds ----
