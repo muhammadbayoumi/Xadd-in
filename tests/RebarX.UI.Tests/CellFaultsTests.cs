@@ -58,6 +58,67 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(lines, l => l.Contains("'" + header + "' ") || l.Contains(header + " is blank or not a number"));
         }
 
+        // A Settings cell that may be blank and holds no number is read as blank (#1661): the core has nothing to say of a blank,
+        // so the line is the table's cause and what a blank cell takes. The example gives no grades: laps of 48d, and 60d from 20 mm.
+        public static IEnumerable<object[]> Unread() => new[]
+        {
+            new object[] { PileTables.LapLongitudinal, "; the code's lap is used.", "A blank cell takes 48d to 19 mm, 60d from 20 mm. " },
+            new object[] { PileTables.LapSpiral, "; the code's lap is used.", "A blank cell takes 48d to 19 mm, 60d from 20 mm. " },
+            new object[] { PileTables.LapRing, "; 48d is used.", "It is what a blank cell takes. " },
+            new object[] { PileTables.Embedment, "; none is used.", "It is what a blank cell takes. " },
+            new object[] { PileTables.MaxLiftedCageLength, "; the stock length is used.", "It is what a blank cell takes. " },
+            new object[] { PileTables.MaxAggregateSize, "; none is used.", "It is what a blank cell takes. " },
+            new object[] { PileTables.Cover, "; a pile type with none of its own takes 75 mm.", "It is what a blank cell takes. " },
+            new object[] { PileTables.BottomCover, "; a pile type with none of its own takes 75 mm.", "It is what a blank cell takes. " },
+            new object[] { PileTables.BarsPastZoneChangeLength, "; it is not used.", "Bars past zone change is not Typed length. " },
+        };
+
+        [Theory]
+        [MemberData(nameof(Unread))]
+        public void A_Settings_cell_read_as_blank_says_what_is_used(string column, string effect, string why)
+        {
+            string header = RebarXTables.HeaderOf(PileTables.Settings, column);
+            foreach ((object typed, string cause) in new (object, string)[] { ("40d", " needs a number, not the text '40d'"), (Sheet.Error(2042), " holds the error #N/A") })
+            {
+                WorkbookSnapshot workbook = FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, column, typed));
+                string title = header + cause + effect, detail = why + "Correct it in Settings.";
+
+                Finding one = Assert.Single(Shown(workbook), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", header)) && CellFaults.IsOnAValue(f));
+                Assert.Equal((Severity.Error, title, detail), (one.Severity, one.Title, one.Detail));
+                Assert.Equal(RebarXContent.SectionOf(PileTables.Settings), one.SectionId);
+                Assert.Empty(one.Blocks);
+
+                BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(workbook));
+                Assert.EndsWith(": " + title + " " + detail.TrimEnd('.'), Assert.Single(BbsSummary.Lines(bbs), l => l.Contains(header + cause)));
+                Assert.DoesNotContain(BbsSummary.Lines(bbs), l => l.Contains("'" + header + "' "));
+
+                // As said: the bars are those of a blank cell.
+                PileSchedule blank = PileSchedule.Build(PileInput.Read(FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, column, null))).Project);
+                Func<PileSchedule, IEnumerable<string>> bars = s => s.Types.SelectMany(t => t.Bars).Select(b => b.Mark + " " + b.Bar + " " + b.Length + " " + b.Total);
+                Assert.NotEmpty(bars(blank));
+                Assert.Equal(bars(blank), bars(bbs.Schedule));
+            }
+        }
+
+        // The laps follow the project's grades, as a blank cell's do, and a bar projection keeps the words of its own column.
+        [Fact]
+        public void The_laps_named_are_the_project_s_own_and_a_projection_keeps_its_own_warning()
+        {
+            var grades = new LapGrades("B500B", null);
+            string small = grades.LapInBars(BarRole.Longitudinal, 19).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            Assert.NotEqual("48", small);
+            object[] row = Example.SettingsRow();
+            List<string> columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            Array.Resize(ref row, columns.Count);
+            row[columns.IndexOf(PileTables.LapLongitudinal)] = "x";
+            row[columns.IndexOf(PileTables.SteelGrade)] = "B500B";
+            row[columns.IndexOf(PileTables.Projection)] = "40d";
+            List<Finding> shown = Shown(FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Settings, new[] { row })));
+
+            Assert.StartsWith("A blank cell takes " + small + "d", Assert.Single(shown, f => f.Title.StartsWith("Longitudinal lap needs", StringComparison.Ordinal)).Detail);
+            Assert.Equal(Severity.Warning, Assert.Single(shown, f => f.Title.Contains("gives no projection (0 mm)")).Severity);
+        }
+
         // A blank Type, which the core tells as V-04 and a zone's table as a missing key.
         [Theory]
         [InlineData(PileTables.Piles, "pile", "Piles")]
