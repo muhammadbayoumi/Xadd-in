@@ -1,0 +1,7 @@
+/* The tooltip's colours. No pack has them: the window sends them with the theme, for a Windows contrast theme too. */
+:root {
+  --tip-ground: var(--window-tip);
+  --tip-words: var(--window-tip-words);
+  --tip-quiet: var(--window-tip-quiet);
+  --tip-edge: var(--window-tip-edge);
+}
