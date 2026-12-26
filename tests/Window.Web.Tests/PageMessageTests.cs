@@ -26,6 +26,17 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_flag_is_true_or_false_and_nothing_else()
+        {
+            var press = PageMessage.Read("""{"t":"press","v":1,"a":true,"b":false,"c":1,"d":"true","e":null}""");
+            Assert.True(press.Flag("a"));
+            Assert.False(press.Flag("b"));
+            foreach (string field in new[] { "c", "d", "e", "f" })
+                Assert.Equal($"The page's message \"press\" has no true or false in \"{field}\".",
+                    Assert.Throws<PageMessageException>(() => press.Flag(field)).Message);
+        }
+
+        [Fact]
         public void A_name_and_fields_this_window_does_not_know_are_read()
         {
             var message = PageMessage.Read("""{"t":"later","v":1,"a b":"x","c d":null,"e":true,"f":1.5,"T":2}""");

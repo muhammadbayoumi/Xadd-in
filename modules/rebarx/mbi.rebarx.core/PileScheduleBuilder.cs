@@ -9,7 +9,7 @@ namespace mbi.rebarx.core
     /// Builds the bar schedule of RebarX v0.1 for piles (#231): reads the tables, raises the issues, and cuts the bars
     /// of every bar type no Error stopped. The independent model tools/rebarx/pile_model.py states the same rules.
     /// </summary>
-    internal sealed class PileScheduleBuilder
+    internal sealed partial class PileScheduleBuilder
     {
         // Ranges that catch typing mistakes and keep every count inside an int.
         internal const double MinStock = 1000, MaxStock = 30000;
@@ -132,6 +132,7 @@ namespace mbi.rebarx.core
             var schedules = new List<PileTypeSchedule>();
             foreach (TypeState type in types)
                 schedules.Add(Schedule(type));
+            if (_suggest) types.ForEach(CheckDetailing);
             return new PileSchedule(_preferences, schedules, piles, _issues, keyPlanOk ? _preferences.KeyPlanPiles : (KeyPlanPiles?)null,
                                     inputs);
         }

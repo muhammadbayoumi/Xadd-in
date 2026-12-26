@@ -327,12 +327,7 @@ namespace RebarX.UI.Tests.Drawing
             // The room under the last words is a line's step less 2 mm, 3.2 mm of paper, however many turns stand over them.
             Label[] labels = scene.Layers.Single(l => l.Id == "details.texts").Primitives.OfType<Label>().ToArray();
             double last = labels.Min(l => l.Anchor.Y);
-            if (diameter == 600)
-            {
-                Label turns = labels.Single(l => l.Text == "+1.5 TURNS");
-                Assert.Equal(last, labels.Single(l => l.Text == "AT TOP AND TOE").Anchor.Y);
-                Assert.Equal(0.052, turns.Anchor.Y - last, 6);
-            }
+            Assert.Equal(last, labels.Single(l => l.Text == "+1.5 TURNS AT TOP AND TOE").Anchor.Y);
             Assert.Equal(DetailsScene.Height(type, items, 10), -last / 0.01 + 3.2, 6);
         }
 

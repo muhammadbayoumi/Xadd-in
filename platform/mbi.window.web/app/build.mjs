@@ -1,5 +1,8 @@
 // Builds the window's page into three files: its script and its style sheet from the sources, and the document beside
 // them. The three files are committed, so nothing that shows the page, and no build of the add-in, needs this build.
+// main.js and main.css are never merged by hand. Whoever brings main in settles the sources alone, runs
+// npm ci --ignore-scripts when the lock file changed, runs npm run build, and commits what it wrote over the conflict. This holds
+// also when Git merges the two files without a conflict. The test The_committed_page_is_what_its_sources_build fails otherwise.
 import { build } from 'esbuild';
 import { copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

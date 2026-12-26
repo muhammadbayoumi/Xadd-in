@@ -3,9 +3,12 @@ const step = 1.2; // Magnification per notch or key press.
 const panStep = 48; // Pixels moved by Ctrl and an arrow.
 const maximum = 20; // Most pixels per millimetre.
 const dragDistance = 4; // Pixels from the press before a drag starts.
+const reach = 4; // Pixels from a shape's ink that still pick it.
 const notch = 120; // wheelDeltaY of one notch, independent of the lines per notch.
 
 type Place = { scale: number; x: number; y: number };
+type Shape = SVGPathElement | SVGTextElement;
+const shapes = (svg: SVGSVGElement) => svg.querySelectorAll<Shape>('path[data-entity], text[data-entity]');
 
 // Check the whole drawing while it is still in a detached XML document.
 function read(text: string): SVGSVGElement {
@@ -23,12 +26,90 @@ function read(text: string): SVGSVGElement {
   return svg;
 }
 
+// Measure in the shape's own coordinates, including when the text is turned.
+function distance(shape: Shape, point: DOMPoint, px: number, width: number, filled: boolean): number {
+  const local = point.matrixTransform(shape.getScreenCTM()!.inverse());
+  if (shape instanceof SVGTextElement) {
+    const box = shape.getBBox();
+    const dx = Math.max(box.x - local.x, 0, local.x - box.x - box.width);
+    const dy = Math.max(box.y - local.y, 0, local.y - box.y - box.height);
+    return Math.ceil(Math.hypot(dx, dy) / px);
+  }
+  if (filled && shape.isPointInFill(local)) return 0;
+  // A fill with no line of its own is as near as its edge. Count the gaps in a dashed line. Restore the original before
+  // the next paint.
+  try {
+    shape.style.strokeDasharray = 'none';
+    for (let by = 0; by <= reach; by++) {
+      shape.style.strokeWidth = `${width + 2 * by * px}px`;
+      if (shape.isPointInStroke(local)) return by;
+    }
+    return Infinity;
+  } finally {
+    shape.removeAttribute('style');
+  }
+}
+
+function entityAt(svg: SVGSVGElement, point: DOMPoint): string {
+  const px = 1 / svg.getScreenCTM()!.a;
+  let nearest = Infinity, entity = '';
+  for (const shape of shapes(svg)) {
+    const style = getComputedStyle(shape);
+    const width = style.stroke === 'none' ? 0 : parseFloat(style.strokeWidth);
+    const filled = style.fill !== 'none';
+    if (!width && !filled) continue;
+    const rect = shape.getBoundingClientRect();
+    const extra = reach + width / (2 * px);
+    if (point.x < rect.left - extra || point.x > rect.right + extra ||
+        point.y < rect.top - extra || point.y > rect.bottom + extra) continue;
+    const by = distance(shape, point, px, width, filled);
+    if (by > reach) continue;
+    // Every line beats a wash. At equal distances the last shape is on top.
+    const rank = filled && Number(style.fillOpacity) < 1 ? by + reach + 1 : by;
+    if (rank <= nearest) {
+      nearest = rank;
+      entity = shape.dataset.entity!;
+    }
+  }
+  return entity;
+}
+
+function mark(svg: SVGSVGElement, selected: Shape[], layer: 'halo' | 'ink'): SVGElement {
+  const group = document.createElementNS(svg.namespaceURI, 'g') as SVGGElement;
+  group.setAttribute('class', 'mark ' + layer);
+  // Share the copies of the enclosing groups, including their clipping paths.
+  const groups = new Map<Element, Element>([[svg, group]]);
+  function copyGroup(original: Element): Element {
+    const existing = groups.get(original);
+    if (existing) return existing;
+    const copy = original.cloneNode(false) as Element;
+    copyGroup(original.parentElement!).append(copy);
+    groups.set(original, copy);
+    return copy;
+  }
+  for (const shape of selected) {
+    if (shape.getAttribute('fill') === 'var(--drawing-paper)') continue;
+    if (layer === 'halo' && shape instanceof SVGTextElement) continue;
+    const copy = shape.cloneNode(true) as Shape;
+    copy.removeAttribute('data-entity');
+    const style = getComputedStyle(shape);
+    copy.style.setProperty('--own', style.stroke === 'none' ? '0px' : style.strokeWidth);
+    if (style.fill !== 'none' && Number(style.fillOpacity) === 1) copy.classList.add('solid');
+    copyGroup(shape.parentElement!).append(copy);
+  }
+  svg.append(group);
+  return group;
+}
+
 export class DrawingView {
   private svg: SVGSVGElement | null = null;
   private paper = new DOMRect();
   private place: Place | null = null; // Millimetres at the centre, or null for fit.
 
-  constructor(private readonly box: HTMLElement) {
+  private picked = '';
+  private marks: SVGElement[] = [];
+
+  constructor(private readonly box: HTMLElement, private readonly onPick: (entity: string) => void) {
     box.tabIndex = 0;
     box.setAttribute('role', 'img');
     box.addEventListener('keydown', event => this.key(event));
@@ -38,17 +119,40 @@ export class DrawingView {
   }
 
   show(caption: string, text: string): void {
-    if (!this.svg || this.box.getAttribute('aria-label') !== caption) this.place = null;
+    const same = this.svg && this.box.getAttribute('aria-label') === caption;
+    if (!same) this.place = null;
     this.box.replaceChildren();
     this.box.setAttribute('aria-label', caption);
     this.svg = null;
-    this.svg = read(text);
+    try {
+      this.svg = read(text);
+    } finally {
+      if (!this.svg) this.pick('');
+    }
     // The box names the drawing. Without this, every zoom also updates each shape for a screen reader that never gets it.
     this.svg.setAttribute('aria-hidden', 'true');
     // Copy the paper before the live viewBox starts changing.
     this.paper = DOMRect.fromRect(this.svg.viewBox.baseVal);
     this.box.append(this.svg);
+    this.pick(same ? this.picked : '', true);
+  }
+
+  private pick(entity: string, redraw = false): void {
+    if (!redraw && this.picked === entity) return;
+    for (const group of this.marks) group.remove();
+    this.marks = [];
+    const svg = this.svg;
+    const selected = svg && entity ? [...shapes(svg)].filter(s => s.dataset.entity === entity) : [];
+    if (svg && selected.length) {
+      this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
+    } else {
+      entity = '';
+    }
     this.draw();
+    if (this.picked !== entity) {
+      this.picked = entity;
+      this.onPick(entity);
+    }
   }
 
   private fit(): Place {
@@ -67,6 +171,7 @@ export class DrawingView {
     const width = this.box.clientWidth / scale;
     const height = this.box.clientHeight / scale;
     this.svg.setAttribute('viewBox', `${x - width / 2} ${y - height / 2} ${width} ${height}`);
+    for (const group of this.marks) group.style.setProperty('--px', `${1 / scale}px`);
   }
 
   // dx and dy are pixels from the centre to the point that stays still.
@@ -115,6 +220,7 @@ export class DrawingView {
         case '=': this.zoom(step); break;
         case '-': this.zoom(1 / step); break;
         case 'Home': this.place = null; this.draw(); break;
+        case 'Escape': this.pick(''); break;
         default: return;
       }
     }
@@ -137,7 +243,12 @@ export class DrawingView {
       x = move.clientX;
       y = move.clientY;
     }, { signal });
-    window.addEventListener('pointerup', () => drag.abort(), { signal });
+    window.addEventListener('pointerup', up => {
+      drag.abort();
+      if (!moving && this.svg && this.box.clientWidth) {
+        this.pick(entityAt(this.svg, new DOMPoint(up.clientX, up.clientY)));
+      }
+    }, { signal });
     window.addEventListener('pointercancel', () => drag.abort(), { signal }); // How a finger's or a pen's press can end.
   }
 }

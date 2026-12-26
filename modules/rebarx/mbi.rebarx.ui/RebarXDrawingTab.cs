@@ -738,7 +738,8 @@ namespace mbi.rebarx.ui
             // Of the read the sheets were made of, so before the dialog.
             RebarXSheets project = Current(ReadsShown());
             if (project == null) return;
-            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, project.NoSheets(), project.ScaleWarnings);
+            ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, project.NoSheets(),
+                                                           project.ScaleWarnings, project.DetailsLeftOut);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;

@@ -1,9 +1,6 @@
-# 20-zones-too-long: printed by RebarX at `5566d11d`
+# 20-zones-too-long: printed by RebarX at `5905c431 + changes`
 
-**Against expected.json: 2 differences**
-
-- P1-02 Length: expected 5000, got 4000
-- P1-02 Mass: expected 591.9, got 473.5
+**Against expected.json: matches**
 
 ## Sheets
 
@@ -11,7 +8,7 @@
 
 ## RebarX's findings
 
-- Warning Z-01: P1's longitudinal zones add up to 10,000 mm, but its cage is 9,000 mm long. What is past the cage is left out, as the bars end where it does. Correct Cage length in Pile types, or Length in Longitudinal zones.
+- Warning Z-01: P1's longitudinal zones add up to 10,000 mm, but its cage is 9,000 mm long. RebarX kept the zone lengths as entered, ending 1,000 mm past the cage bottom. The bars extend 900 mm past the toe of the shortest pile. Either length could be wrong. Check Cage length in Pile types and Length in Longitudinal zones.
 
 ## Bar bending schedule
 
@@ -20,7 +17,7 @@ Lengths in mm, masses in kg.
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | P1 | P1-01 | H25 | 4 | 12 | 48 | 7500 | 00 | 7500 |  |  | 1387.2 |
-| P1 | P1-02 | H20 | 4 | 12 | 48 | 4000 | 00 | 4000 |  |  | 473.5 |
+| P1 | P1-02 | H20 | 4 | 12 | 48 | 5000 | 00 | 5000 |  |  | 591.9 |
 | P1 | P1-03 | H12 | 4 | 16 | 64 | 12000 | 77 | 1000 | 150 | 3.861605332 | 681.8 |
 | P1 | P1-04 | H12 | 4 | 1 | 4 | 11450 | 77 | 1000 | 150 | 3.684615088 | 40.7 |
 | P1 | P1-05 | H20 | 4 | 4 | 16 | 3850 | 75 | 925 | 960 |  | 151.9 |
@@ -40,9 +37,9 @@ Lengths in mm, masses in kg.
 | P1 | bar spacing at most 400 mm (0-5 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 249 mm c/c | meets |
 | P1 | clear distance between bars at least 100 mm (0-5 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 221 mm | meets |
 | P1 | clear distance at least the larger of 5 x aggregate and 127 mm (0-5 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 221 mm | meets |
-| P1 | bar spacing at most 400 mm (5-9 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 250 mm c/c | meets |
-| P1 | clear distance between bars at least 100 mm (5-9 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 227 mm | meets |
-| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (5-9 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 227 mm | meets |
+| P1 | bar spacing at most 400 mm (5-10 m) | EN 1536:2010+A1:2015, 7.5.2.5 | RC | 400 mm c/c | 250 mm c/c | meets |
+| P1 | clear distance between bars at least 100 mm (5-10 m) | EN 1536:2010+A1:2015, 7.5.2.6 | RQ | 100 mm | 227 mm | meets |
+| P1 | clear distance at least the larger of 5 x aggregate and 127 mm (5-10 m) | AASHTO LRFD 10th ed. (2024), 5.12.9.5.2 (cited by GEC 10 6.3) | RQ | 127 mm | 227 mm | meets |
 | P1 | spiral at least 6 mm and a quarter of the largest bar (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.1, Table 4 | RC | 6.25 mm | 12 mm | meets |
 | P1 | spiral bar at least 10 mm (0-9 m) | ACI 318M-25, 13.4.4.1.1(e), 25.7.3.2 | RQ | 10 mm | 12 mm | meets |
 | P1 | clear gap between spiral turns at least the bars' clear distance of 7.5.2 (0-9 m) | EN 1536:2010+A1:2015, 7.5.3.2 | RQ | 100 mm | 138 mm | meets |

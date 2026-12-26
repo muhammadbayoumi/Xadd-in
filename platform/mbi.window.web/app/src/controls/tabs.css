@@ -1,0 +1,24 @@
+/* A tab is a plain button. Its underline stays through focus, hover and press. */
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--button-corner) / 2);
+}
+
+.tabs > .button[role="tab"][aria-selected="true"] {
+  text-decoration: underline;
+  text-underline-offset: calc(var(--button-corner) / 2);
+  text-decoration-thickness: calc(var(--button-corner) / 3);
+  background: var(--color-control-raised);
+  border: thin solid var(--color-border);
+}
+
+.tabs > .button[role="tab"]:not([aria-disabled="true"]):hover {
+  background: var(--color-accent);
+  color: var(--button-on-accent, var(--color-foreground));
+}
+.tabs > .button[role="tab"]:not([aria-disabled="true"]):active {
+  background: var(--color-tertiary);
+  color: var(--button-on-accent, var(--color-foreground));
+}
+.tabs > .button[role="tab"][aria-disabled="true"] { color: var(--button-off-words, var(--color-tertiary-foreground)); }

@@ -1,0 +1,18 @@
+/* The count is part of the label. Its button supplies pointer, press and keyboard focus. */
+.count-badge:not([hidden]) {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1lh;
+  box-sizing: border-box;
+  padding-inline: var(--button-corner);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted-foreground);
+  background: var(--color-muted);
+  border: thin solid var(--button-quiet-edge, transparent);
+  border-radius: calc(infinity * var(--button-corner));
+}
+
+.button:not([aria-disabled="true"]):hover .count-badge { color: inherit; background: none; border-color: currentColor; }
+.button:not([aria-disabled="true"]):active .count-badge { color: var(--button-on-accent, var(--color-foreground)); background: var(--color-tertiary); }
+.button[aria-disabled="true"] .count-badge { color: inherit; border-color: var(--button-off-edge, transparent); }

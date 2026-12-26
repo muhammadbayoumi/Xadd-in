@@ -282,5 +282,28 @@ namespace mbi.platform.editing
 
         /// <summary>Its rows, in order, each with one value for each header.</summary>
         public IReadOnlyList<IReadOnlyList<CellValue>> Rows { get; }
+
+        /// <summary>
+        /// Whether the two hold the same: the same headers, and the same value in each cell, row by row. Rows that are blank at the end
+        /// are no data. Its name and the row it starts on are not asked.
+        /// </summary>
+        /// <param name="other">The other table.</param>
+        /// <param name="alike">Two values that differ and are the same all the same, or null for none.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
+        public bool HoldsWhat(TableContent other, Func<CellValue, CellValue, bool> alike = null)
+        {
+            if (other == null) throw new ArgumentNullException(nameof(other));
+            if (ReferenceEquals(this, other)) return true;
+            if (!Headers.SequenceEqual(other.Headers, StringComparer.Ordinal)) return false;
+            for (int r = 0; r < Math.Max(Rows.Count, other.Rows.Count); r++)
+            {
+                for (int c = 0; c < Headers.Count; c++)
+                {
+                    CellValue mine = r < Rows.Count ? Rows[r][c] : CellValue.Empty, theirs = r < other.Rows.Count ? other.Rows[r][c] : CellValue.Empty;
+                    if (!mine.Equals(theirs) && (alike == null || !alike(mine, theirs))) return false;
+                }
+            }
+            return true;
+        }
     }
 }

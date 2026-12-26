@@ -1,0 +1,4 @@
+# Written by run_env.ps1 -ProxyOn: this machine's own proxy settings, which -ProxyOff restores.
+restore-state.json
+# Written by excel_ui.ps1 -Shot. Crop a capture to the ribbon before posting it.
+shots/

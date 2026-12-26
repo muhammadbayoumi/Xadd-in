@@ -3,13 +3,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.projects;
 using mbi.platform.validation;
 
 namespace mbi.platform.modules
 {
     /// <summary>
-    /// A product with no window: what it is, and what it makes of an open project (#1956, section 5). The tables it starts with
-    /// and the columns that name another table's rows join it with the tasks that use them (tasks 4 and 7).
+    /// A product with no window: what it is, and what it makes of an open project (#1956, section 5). The columns that name another
+    /// table's rows join it with the task that uses them (task 7).
     /// </summary>
     public interface IProduct
     {
@@ -22,7 +23,13 @@ namespace mbi.platform.modules
         /// <summary>The name of its icon.</summary>
         string Glyph { get; }
 
-        /// <summary>Its checks and calculations for one open project.</summary>
+        /// <summary>Its tables, the rows they start with and its file's version; null for a product that keeps no projects.</summary>
+        ProjectFormat Format { get; }
+
+        /// <summary>The section a table's own findings count in, such as the page that shows it; null for none.</summary>
+        string SectionOf(string tableId);
+
+        /// <summary>Its checks and calculations for one open project. A project of a file is made on a background thread.</summary>
         IProductProject Open(IProject project, IModuleLog log);
     }
 
