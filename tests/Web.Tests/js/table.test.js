@@ -1,3 +1,4 @@
+import { say as draw } from './drawing.js';
 import { test, equal, until } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
@@ -70,7 +71,7 @@ test('Another page takes the place of the tables', async () => {
   const { page, grids } = await openTables([ducts, sizes]);
   page.say(tableOf(3));
   equal(grids().map((each) => each.getAttribute('aria-label')), ['Made up']);
-  page.say({ t: 'drawing', v: 1, caption: 'Plan', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z"/></svg>' });
+  draw(page, 'Plan', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0H10V10H0Z"/></svg>');
   equal([grids().length, page.document.querySelectorAll('.drawing svg').length], [0, 1]);
   page.say(tableOf(3));
   equal([grids().length, page.document.querySelector('.drawing').hidden], [1, true]);

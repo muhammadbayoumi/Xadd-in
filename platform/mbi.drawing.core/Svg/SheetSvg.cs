@@ -93,12 +93,14 @@ namespace mbi.platform.drawing.svg
 
             // The rectangle the drawing falls in, and the start of the ids its clips take: null for a drawing with none. `most`
             // is how far a scene on its own zooms in, in CSS pixels a user unit; null for a sheet.
-            public Page(Bounds paper, string prefix, double? most = null)
+            public Page(Bounds paper, string prefix, double? most = null, Point2? at = null)
             {
                 this.paper = paper;
                 this.prefix = prefix;
                 text.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"").Append(Number(paper.MinX)).Append(" 0 ")
-                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append(Most(most)).Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
+                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append(Most(most))
+                    .Append(at.HasValue ? "\" data-at=\"" + Number(at.Value.X) + " " + Number(at.Value.Y) : "")
+                    .Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
                     .Append(Family).Append("\">");
             }
 

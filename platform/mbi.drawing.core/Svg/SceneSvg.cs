@@ -50,6 +50,14 @@ namespace mbi.platform.drawing.svg
                                       scale, scene.VerticalExaggeration, all.Centre);
         }
 
+        /// <summary>Paper whose millimetres give the fitted scene its true size at 96 logical pixels per inch.</summary>
+        public static PaperTransform PaperOf(Scene scene, int width, int height, TextMeasure measure)
+        {
+            var size = new System.Drawing.Size(width, height);
+            var fit = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre, measure);
+            return PaperOf(scene, fit.Scale * PaperTransform.MillimetresPerInch / 96);
+        }
+
         /// <summary>A scene as one SVG element, with no line breaks. The same scene, transform and font give the same text.</summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">
@@ -66,7 +74,9 @@ namespace mbi.platform.drawing.svg
             if (paper == null) throw new ArgumentNullException(nameof(paper));
             if (font == null) throw new ArgumentNullException(nameof(font));
             Require.SameExaggeration(scene, paper.View, nameof(paper));
-            var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale);
+            var visible = paper.VisibleWorld(0);
+            var at = new Point2(visible.MinX, -visible.MaxY * paper.VerticalExaggeration);
+            var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale, at);
             SheetPdf.DrawScene(scene, paper, font, FontSubset.Of(font, SheetPdf.TextOfScene(scene, paper)), page);
             return page.Finish();
         }

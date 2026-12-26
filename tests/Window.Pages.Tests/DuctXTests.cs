@@ -72,7 +72,7 @@ namespace Window.Pages.Tests
         {
             Assert.Equal(14, ((ResultsBody)_pages.Body(DuctX.LossesPage)).Table.Rows.Single()["Loss"].Number);
 
-            double Longest() => ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Scene.Layers.Single().Primitives.Max(p => p.Bounds.MaxX);
+            double Longest() => ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Parts.Single().Scene.Layers.Single().Primitives.Max(p => p.Bounds.MaxX);
             Assert.Equal(4.2, Longest());
 
             Set(DuctX.Ducts, "D-01", "Length", CellValue.FromNumber(6000));
@@ -123,7 +123,7 @@ namespace Window.Pages.Tests
             Assert.Equal(new[] { DuctX.DrawingTab }, _changed);
             var after = (DrawingBody)_pages.Body(DuctX.DrawingTab);
             Assert.Equal(TableEntities.Row("ducts", "D-02"), Assert.Single(after.Marked));
-            Assert.Same(before.Shown.Scene, after.Shown.Scene);   // so the window keeps its zoom
+            Assert.Same(before.Shown.Parts.Single().Scene, after.Shown.Parts.Single().Scene);   // so the window keeps its zoom
 
             _pages.Content.Page(DuctX.DuctsPage).Selection.Select(null, SelectionSource.Page);
             Assert.Empty(((DrawingBody)_pages.Body(DuctX.DrawingTab)).Marked);
@@ -133,7 +133,7 @@ namespace Window.Pages.Tests
         public void A_press_on_a_shape_and_on_a_finding_goes_to_its_row()
         {
             var drawing = (DrawingBody)_pages.Body(DuctX.DrawingTab);
-            PagePlace shape = drawing.Picked(drawing.Shown.Scene.Layers.Single().Primitives[1].Entity);
+            PagePlace shape = drawing.Picked(drawing.Shown.Parts.Single().Scene.Layers.Single().Primitives[1].Entity);
             Assert.Equal((DuctX.DuctsPage, TableEntities.Row("ducts", "D-02")), (shape.PageOrTabId, shape.Entity));
 
             _project.Check();
