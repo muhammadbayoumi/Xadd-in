@@ -68,7 +68,7 @@ namespace mbi.gallery
                         Banner = new PageBanner("mock.many", "5 values from Excel replaced values typed here: P2, Diameter; P2, Cover; P3, Diameter and 2 more.", BannerKind.Warning,
                             new[] { ProjectMock.Do("mock.typed", "Use the typed values") }) });
                     yield return Project(n + "22-same-names" + w, theme, size, new State { Name = "Tower A (Zone 2)", Status = "Unsaved changes", Dirty = true, Others = 2,
-                        Names = new[] { "King Road interchange, ramp C, west approach", "Tower A (Zone 1)" } });
+                        Names = new[] { "Northern interchange, ramp C, west approach", "Tower A (Zone 1)" } });
                 }
             }
         }
