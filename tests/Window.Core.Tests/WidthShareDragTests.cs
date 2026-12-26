@@ -105,8 +105,10 @@ namespace Window.Core.Tests
             Assert.Equal("348 / 320 / 332", Parts(besideThePane));
 
             WidthShare besideActivity = Open(1040, "activity");
+            Assert.Equal(400, besideActivity.SidebarDragLimit);
             besideActivity.DragSidebar(900);
             Assert.Equal("400 / 320 / 320", Parts(besideActivity));
+            Assert.Equal(400, besideActivity.KeptSidebarWidth);
         }
 
         [Fact]
