@@ -38,6 +38,49 @@ namespace RebarX.Core.Tests
             Assert.Equal(830.0, p1.SpiralInsideDiameter.Value, 9);     // 1000 - 2 x 75 - 2 x 10
         }
 
+        /// <summary>A blank hides both ranges, but the pile and its bars still count.</summary>
+        [Theory]
+        [InlineData(-2.5, null, PileTables.Toe)]
+        [InlineData(null, -14.5, PileTables.CutOff)]
+        [InlineData(null, null, PileTables.CutOff, PileTables.Toe)]
+        public void Missing_levels_explain_the_omitted_toe(double? cutOff, double? toe, params string[] columns)
+        {
+            var input = new Input();
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000, cutOff, toe);
+            PileSchedule schedule = input.Build();
+            Issue issue = Expect.Single(schedule, PileRules.MissingPileLevels);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.Equal(("P1", "1", "2", cutOff.HasValue ? "0" : "1", toe.HasValue ? "0" : "1"),
+                         (issue.Data["type"], issue.Data["count"], issue.Data["piles"], issue.Data["cutOffs"], issue.Data["toes"]));
+            Assert.Equal(columns.Length, issue.Cells.Count);
+            for (int i = 0; i < columns.Length; i++)
+                Expect.Cell(issue.Cells[i], PileTables.Piles, 1, columns[i]);
+            PileTypeSchedule type = Expect.Type(schedule, "P1");
+            Assert.Null(type.Toe);
+            Assert.Null(type.BelowCage);
+            Assert.False(type.DrawingStops);
+            Expect.BuiltAs(new Input().Build(), schedule, PileRules.MissingPileLevels);
+        }
+
+        [Fact]
+        public void Missing_levels_are_told_once_for_a_type_however_many_piles_have_them()
+        {
+            var input = new Input { Piles = Enumerable.Range(0, 100).Select(i => new PileRow(i, "A" + i, "P1", 1000 + 3.6 * i, 2000, -2.5, null)).ToList() };
+            Issue issue = Expect.Single(input.Build(), PileRules.MissingPileLevels);
+            Assert.Equal(("100", "100", "0", "100", 100), (issue.Data["count"], issue.Data["piles"], issue.Data["cutOffs"], issue.Data["toes"], issue.Cells.Count));
+        }
+
+        /// <summary>Levels are optional for a whole type.</summary>
+        [Fact]
+        public void Missing_levels_are_silent_when_the_type_has_no_levels()
+        {
+            var input = new Input();
+            input.Piles[0] = new PileRow(0, "A1", "P1", 1000, 2000, null, null);
+            input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000, null, null);
+            Expect.Only(input.Build());
+        }
+
         // ---- V-01 --------------------------------------------------------------------------------------------
 
         [Fact]
@@ -2229,7 +2272,7 @@ namespace RebarX.Core.Tests
 
             PileSchedule schedule = input.Build();
 
-            Expect.Only(schedule);
+            Expect.Only(schedule, PileRules.MissingPileLevels);
             Assert.Equal(new[] { "P1", "P1" }, schedule.Piles.Select(p => p.TypeMark));
         }
 
@@ -2637,7 +2680,7 @@ namespace RebarX.Core.Tests
             var input = new Input();
             input.Piles[1] = new PileRow(1, "A2", "P1", 1003.6, 2000.0, cutOff, toe);
 
-            Expect.Only(input.Build());
+            Expect.Only(input.Build(), PileRules.MissingPileLevels);
         }
 
         [Theory]
@@ -2902,7 +2945,7 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(-2.5, -1.5, "P1", PileRules.LevelsDoNotHoldCage)]  // the toe above the cut-off: no length
-        [InlineData(-2.5, null, "P1", null)]                           // no toe: no length
+        [InlineData(-2.5, null, "P1", PileRules.MissingPileLevels)]                           // no toe: no length
         [InlineData(-2.5, -2000.0, "P1", PileRules.ValueImpossible)]   // a toe V-01 refuses: no length
         [InlineData(-2.5, -10.5, "Q9", PileRules.UnknownType)]         // a pile of no known type: no type to split; P1
                                                                        // then has one row for its two typed (P-06)
@@ -2915,8 +2958,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Assert.DoesNotContain(schedule.Issues, i => i.RuleId == PileRules.PileLengthsDiffer);
-            if (other == null) Expect.Only(schedule);
-            else if (type == "Q9") Expect.Only(schedule, other, PileRules.TypedCountDiffers);
+            if (type == "Q9") Expect.Only(schedule, other, PileRules.TypedCountDiffers);
             else Expect.Only(schedule, other);
         }
 

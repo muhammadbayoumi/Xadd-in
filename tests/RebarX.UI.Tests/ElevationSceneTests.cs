@@ -805,7 +805,157 @@ namespace RebarX.UI.Tests
                          shown.OfType<Label>().Select(l => l.Text).Where(t => t.Contains("H") && !t.Contains(" ")));
         }
 
+        // #2070, A to F. A and B differ only in where the cage is lifted.
+        private static PileTypeSchedule BundleTrialType(string row)
+        {
+            double diameter = row == "D" ? 1500 : 1200;
+            double cage = row == "E" ? 9000 : row == "D" || row == "F" ? 24000 : 24900;
+            double lift = row == "B" || row == "F" ? Example.AnyCage : double.NaN;
+            var zones = new List<LongitudinalZoneRow>();
+            void Zone(double from, double to, int count, int size, int bundle = 1)
+                => zones.Add(new LongitudinalZoneRow(zones.Count, "P1", from, to, count, size, bundle));
+            switch (row)
+            {
+                case "A":
+                case "B": Zone(0, 20900, 26, 32, 2); Zone(20900, cage, 13, 32); break;
+                case "C": Zone(0, 20900, 26, 32, 2); Zone(20900, cage, 26, 25, 2); break;
+                case "D": Zone(0, 12000, 36, 32, 3); Zone(12000, cage, 12, 32); break;
+                case "E": Zone(0, cage, 24, 32, 2); break;
+                case "F": Zone(0, 12000, 20, 32); Zone(12000, cage, 10, 32); break;
+                // One short bundled zone after A's first. Its name cannot fit there and must clear the whole column.
+                case "G": Zone(0, 20900, 26, 32, 2); Zone(20900, 21000, 26, 32, 2); Zone(21000, cage, 13, 32); break;
+                default: throw new ArgumentOutOfRangeException(nameof(row));
+            }
+            return PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, zones.ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+        }
+
+        private static Scene BundlePaper(PileTypeSchedule type)
+            => ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+
+        [Theory]
+        [InlineData("A", "03 472 -1700 10300,01 440 -1700 10300,04 408 8900 20900,01 376 8900 20900,02 472 19500 24900")]
+        [InlineData("B", "03 472 -1700 8475,01 440 -1700 10300,04 408 7075 19075,01 472 8900 20900,05 440 17675 20900,02 408 19500 24900")]
+        [InlineData("C", "01 472 -1700 10300,01 440 -1700 10300,01 408 8900 20900,01 376 8900 20900,02 472 19500 22300,02 440 19500 22300,03 411.5 20900 24900,03 379.5 20900 24900")]
+        [InlineData("D", "03 622 -1700 10300,03 590 -1700 10300,01 558 -1700 10300,04 526 8900 12000,04 494 8900 12000,01 462 8900 20900,02 622 19500 24000")]
+        [InlineData("E", "01 472 -1700 9000,01 440 -1700 9000")]
+        [InlineData("F", "01 472 -1700 10300,01 420.8 8900 20900,02 472 19500 24000,03 236 -1700 10300,04 184.8 8900 12000")]
+        public void Bundle_bars_stand_side_by_side_and_mirror_one_another(string row, string expected)
+        {
+            PileTypeSchedule type = BundleTrialType(row);
+            string[] bars = expected.Split(',');
+            foreach (Scene scene in new[] { BundlePaper(type), ElevationScene.Draw(type, "v1") })
+            {
+                var lines = scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal))
+                                 .SelectMany(l => l.Primitives.OfType<Polyline>()).ToList();
+                Assert.Equal(2 * bars.Length, lines.Count);
+                foreach (string bar in bars)
+                {
+                    string[] parts = bar.Split(' ');
+                    double x = double.Parse(parts[1], CultureInfo.InvariantCulture);
+                    double from = double.Parse(parts[2], CultureInfo.InvariantCulture), to = double.Parse(parts[3], CultureInfo.InvariantCulture);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        Polyline line = Assert.Single(lines, l => l.Entity.Key == "P1-" + parts[0] && Math.Abs(l.Points[0].X * 1000 - side * x) <= 0.01
+                                                                  && Math.Abs(l.Points[0].Y * 1000 + from) <= 0.01);
+                        Assert.InRange(Math.Abs(line.Points[1].X * 1000 - side * x), 0, 0.01);
+                        Assert.InRange(Math.Abs(line.Points[1].Y * 1000 + to), 0, 0.01);
+                    }
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData("A", "13\u00D72H32", 472, 8790)]
+        [InlineData("C", "13\u00D72H32", 472, 8790)]
+        [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
+        [InlineData("D", "12\u00D73H32", 622, 6372)]
+        [InlineData("E", "12\u00D72H32", 472, 5027.7)]
+        public void Bundle_name_points_to_its_own_zone(string row, string name, double x, double at)
+        {
+            var callout = Assert.Single(Callouts(BundlePaper(BundleTrialType(row))), c => c.Lines[0].Text == name);
+            Assert.Equal(new EntityRef("type", "P1"), callout.Dot.Entity);
+            Assert.Equal(2, callout.Leader.Points.Count);
+            Assert.InRange(Math.Abs(1000 * callout.Dot.Point.X - x), 0, 0.01);
+            Assert.InRange(Math.Abs(-1000 * callout.Dot.Point.Y - at), 0, 5);
+        }
+
+        [Theory]
+        [InlineData("A", 1)]
+        [InlineData("B", 1)]
+        [InlineData("C", 2)]
+        [InlineData("D", 1)]
+        [InlineData("E", 1)]
+        [InlineData("F", 0)]
+        [InlineData("G", 2)]
+        public void Bundle_names_leave_a_line_between_callouts(string row, int names)
+        {
+            PileTypeSchedule type = BundleTrialType(row);
+            var calls = Callouts(BundlePaper(type));
+            double mm = RebarXSheet2.ElevationRatioOf(type) / RebarXSheet2.ElevationExaggeration(type);
+            double[] depths = calls.SelectMany(c => c.Lines).Select(l => -l.Anchor.Y * 1000 / mm).OrderBy(d => d).ToArray();
+            for (int i = 1; i < depths.Length; i++)
+                Assert.True(depths[i] - depths[i - 1] >= 1.45 * 3.5 - 0.01, $"Callout lines at {depths[i - 1]} and {depths[i]} mm on paper.");
+            Assert.Equal(names, calls.Count(c => c.Lines[0].Text.Contains("\u00D7")));
+        }
+
+        // Measured with the new tracks and mark preferences, with the bundle names switched off. Only the cover may move.
+        [Theory]
+        [InlineData("A", new double[] { 1740, 4440, 5227.5, 6075, 9540, 14950, 15587.5, 20350, 21210, 23197.5, 24950 })]
+        [InlineData("C", new double[] { 4440, 5227.5, 6075, 9540, 15587.5, 20350, 21210, 21660, 23160, 23497.5, 24950 })]
+        [InlineData("D", new double[] { 1722, 4422, 5209.5, 9672, 10450, 12075, 15587.5, 20350, 21228, 22465.5, 24050 })]
+        [InlineData("E", new double[] { 3677.69, 4075, 4615.19, 9050 })]
+        public void Bundle_names_leave_the_other_callouts_in_place(string row, double[] expected)
+        {
+            var others = Callouts(BundlePaper(BundleTrialType(row))).Where(c => !c.Lines[0].Text.Contains("\u00D7")
+                && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(expected.Length, others.Length);
+            for (int i = 0; i < others.Length; i++)
+            {
+                Assert.InRange(Math.Abs(-1000 * others[i].Dot.Point.Y - expected[i]), 0, 0.01);
+                Assert.InRange(Math.Abs(-1000 * others[i].Lines[0].Anchor.Y - expected[i]), 0, 0.01);
+            }
+        }
+
+        // The single bar run, rings and cuts are the same either way. A dense column may have reserved a row for the cover.
+        [Theory]
+        [InlineData(40, 83)]
+        [InlineData(52, 64)]
+        [InlineData(54, 61)]
+        public void Bundle_name_leaves_a_dense_ring_column_in_place(int zones, int spacing)
+        {
+            int height = 9000 / zones;
+            double[] Column(int bundle)
+            {
+                var project = new PileProject(
+                    new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                    new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                    new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25, bundle) },
+                    new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                    Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
+                    new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
+                    new[] { new PileCapRow(0, "PC1", 1500) });
+                var calls = Callouts(BundlePaper(PileSchedule.Build(project).Types.Single()));
+                Assert.Equal(bundle - 1, calls.Count(c => c.Lines[0].Text.Contains("\u00D7")));
+                return calls.Where(c => !c.Lines[0].Text.Contains("\u00D7") && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal))
+                    .SelectMany(c => c.Lines).Select(l => l.Anchor.Y).ToArray();
+            }
+            Assert.Equal(Column(1), Column(2));
+        }
+
+        [Fact]
+        public void Bundle_name_is_already_on_the_screen()
+        {
+            var labels = ElevationScene.Draw(BundleTrialType("A"), "v1").Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            Assert.Equal(16, labels.Length);
+            Assert.Single(labels, l => l.Text == "13\u00D72H32");
+        }
+
         // A pile of #1987's cases: one zone of each, its cage under a 1500 mm cap.
+
         private static PileTypeSchedule Dotted(double cage, double pitch, double rings)
             => PileSchedule.Build(new PileProject(
                 new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
@@ -914,6 +1064,28 @@ namespace RebarX.UI.Tests
                     Assert.True(Math.Abs((of[i].Length > 2 ? double.Parse(of[i][3], System.Globalization.CultureInfo.InvariantCulture) : dot) - at[i].Text) <= 0.5, got);
                     if (kind == "spiral") Assert.Equal(0, at[i].X, 6);
                 }
+            }
+        }
+
+        [Fact]
+        public void On_paper_a_bundles_name_points_at_a_bar_of_its_own_size()
+        {
+            // docs/rebarx/cases/21: the H32 bars run one lap down into the zone of H25, and «13×2H25» had its dot on one of them.
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: 12000),
+                new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
+                new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
+                new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
+                new[] { new RingZoneRow(0, "TP1", 0, 24900, 20, 2000) },
+                new[] { new PileRow(0, "P1", "TP1", 0, 0, -2, -27, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
+            {
+                Point2 dot = Assert.Single(Callouts(paper), c => c.Lines[0].Text == BarLabels.Zone(zone, type.ShapeReference)).Dot.Point;
+                Polyline[] under = paper.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>()
+                                        .Where(p => OnOutline(p, dot)).ToArray();
+                Assert.NotEmpty(under);
+                Assert.All(under, bar => Assert.Equal(zone.Bar, type.Bars.First(b => "bar:" + b.Mark == bar.Entity.ToString()).Bar));
             }
         }
 

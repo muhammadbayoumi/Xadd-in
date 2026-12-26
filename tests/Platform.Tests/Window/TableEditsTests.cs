@@ -6,6 +6,7 @@ using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.window;
+using mbi.window.pages;
 using Oxygen.Tokens;
 using Platform.Tests.Editing;
 using Xunit;
@@ -975,6 +976,227 @@ namespace Platform.Tests.Window
                 Application.DoEvents();
                 Assert.Equal(N(7), StoredLength(rig));
             }, fill: EndThenTop);
+        }
+
+        // Excel's user adds a row at the table's end, and the window reads it.
+        private static void AddedInExcel(Rig rig, string pile, double length)
+        {
+            var values = new Dictionary<string, CellValue>(TableHeaders.Comparer) { ["Length"] = N(length) };
+            if (pile != null) values["Pile"] = T(pile);
+            rig.Store.InsertRows(Piles, rig.Stored.BodyRowCount, new[] { (IReadOnlyDictionary<string, CellValue>)values });
+            ReadAgain(rig);
+        }
+
+        private static void ReadAgain(Rig rig)
+        {
+            rig.Edits.MarkChanged(ChangeOrigin.Manual, Piles.TableId);
+            rig.Edits.ReadChanged();
+            Application.DoEvents();
+        }
+
+        private static string Lengths(Rig rig) => string.Join(" ", rig.Stored.Rows.Select(r => r.Key + ":" + r["Length"]));
+
+        // Pastes lengths from a row on, without names: the first added row is written, and the second waits.
+        private static TableEditorRow PasteLengths(Rig rig, int from, string lengths)
+        {
+            rig.Gate.InsertsBeforeFail = 1;
+            rig.Editor.CurrentCell = rig.Editor.Rows[from].Cells["Length"];
+            Assert.True(rig.Editor.PasteText(lengths));
+            rig.Gate.FailInserts = WriteOutcome.Busy;
+            return rig.Editor.EditorRows[from + 1];
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PastedRowWithoutAName_BesideOneAlike_KeepsItsOwnValue(bool typedBeforeItsRead)
+        {
+            With(rig =>
+            {
+                AddedInExcel(rig, null, 30);
+                TableEditorRow alike = rig.Editor.EditorRows[2], row = PasteLengths(rig, 2, "30\r\n30\r\n31\r\n");
+                if (typedBeforeItsRead) rig.Type(3, "Length", "9");
+                Application.DoEvents();
+                if (!typedBeforeItsRead) rig.Type(rig.IndexOf(row), "Length", "9");
+                PasteEnds(rig);
+                Assert.Equal(":31 A-01:12 A-02:14 :30 :9", Lengths(rig));
+                Assert.Same(alike, rig.Editor.EditorRows[3]);
+                Assert.Same(row, rig.Editor.EditorRows[4]);
+            }, fill: EndThenTop);
+        }
+
+        [Theory]
+        [InlineData("Length")]
+        [InlineData("Pile")]
+        public void PastedRowChangedInExcel_ItsKeptValueReachesNoRow(string changed)
+        {
+            With(rig =>
+            {
+                AddedInExcel(rig, null, 50);
+                TableEditorRow row = PasteLengths(rig, 2, "50\r\n30\r\n31\r\n");
+                rig.Type(3, "Length", "9");
+                Application.DoEvents();
+                rig.Store.SetCell(Piles.TableId, row.SheetRow, changed, changed == "Pile" ? T("K") : N(40));
+                PasteEnds(rig);
+                Assert.Equal(":31 A-01:12 A-02:14 :50 " + (changed == "Pile" ? "K:30" : ":40"), Lengths(rig));
+                Assert.Empty(rig.Edits.Pending);
+            }, fill: EndThenTop);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PastedRowReplacedOrRenamedInExcel_ItsKeptValueIsRefusedInWords(bool replaced)
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                rig.Store.SetCell(Piles.TableId, row.SheetRow, "Pile", T("Z"));
+                if (replaced) rig.Store.SetCell(Piles.TableId, row.SheetRow, "Length", N(60));
+                ReadAgain(rig);
+                PasteEnds(rig);
+                double held = replaced ? 60 : 30;
+                Assert.Equal("C-06:31 A-01:12 A-02:14 Z:" + held, Lengths(rig));
+                DataGridViewCell cell = rig.Editor.Rows[3].Cells["Length"];
+                Assert.Equal(N(held), cell.Value);
+                Assert.Equal("Error: This row changed in Excel before your value reached it, so the value was not saved. Look at the row and type it again.", cell.ErrorText);
+                Assert.NotEqual("Waiting for Excel", cell.ToolTipText);
+            }, fill: EndThenTop);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PastedRowDeletedInExcel_ThePasteStillEnds(bool anotherFollows)
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                rig.Store.DeleteRows(Piles, new[] { new RowRef(row.Key, row.SheetRow) });
+                ReadAgain(rig);
+                if (anotherFollows) AddedInExcel(rig, "Z", 60);
+                PasteEnds(rig);
+                Assert.Equal("C-06:31 A-01:12 A-02:14" + (anotherFollows ? " Z:60" : string.Empty), Lengths(rig));
+                Assert.DoesNotContain(row, rig.Editor.EditorRows);
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void PastedRowNamedAgainAfterItsRead_KeepsItsKeptValue()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Type(2, "Pile", "C-09");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                rig.Type(rig.IndexOf(row), "Pile", "C-10");
+                PasteEnds(rig);
+                Assert.Equal("C-06:31 A-01:12 A-02:14 C-10:9", Lengths(rig));
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void PastedRowMovedDownInExcel_KeepsItsKeptValue()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                rig.Store.InsertRows(Piles, 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue>(TableHeaders.Comparer) { ["Pile"] = T("N"), ["Length"] = N(8) } });
+                ReadAgain(rig);
+                PasteEnds(rig);
+                Assert.Contains("C-05:9", Lengths(rig).Split(' '));
+                Assert.Same(row, rig.Editor.EditorRows.Single(r => r.Key == "C-05"));
+            }, fill: EndThenTop);
+        }
+
+        // The owner's calls, in the order they come.
+        private sealed class Told : ITableStepsOwner
+        {
+            public readonly List<string> All = new List<string>();
+
+            public void CellWaits(TableEditorRow row, string header) => All.Add("cell waits");
+
+            public void CellEnded(TableEditorRow row, string header) => All.Add("cell ended");
+
+            public void CellRefused(TableEditorRow row, string header, CellValue held, string words) => All.Add("cell refused");
+
+            public void StepRefused(EditTicket ticket) => All.Add("step refused");
+
+            public void StepAnswered(EditTicket ticket, TableStep step, string words) => All.Add("step answered");
+
+            public void StepDropped(TableStep step) => All.Add("step dropped");
+        }
+
+        [Theory]
+        [InlineData("written", "cell ended, step answered")]
+        [InlineData("waits", "cell waits, step answered")]
+        [InlineData("refused", "step refused, cell refused, step answered")]
+        [InlineData("throws", "step dropped, cell ended")]
+        public void TableSteps_TellsTheStepAndItsCellsInOrder(string how, string told)
+        {
+            With(rig =>
+            {
+                var owner = new Told();
+                using (var steps = new TableSteps(rig.Edits, Piles.TableId, owner, null))
+                {
+                    var step = new TableStep("Edit");
+                    steps.Set(step, new CellEdit(rig.Editor.EditorRows[0], "Length", N(12), N(20)));
+                    if (how == "waits") rig.Store.FailNext(WriteOutcome.Busy);
+                    if (how == "refused") rig.Edits.ReadOnly = true;
+                    rig.Gate.ThrowNext = how == "throws";
+                    if (how == "throws") Assert.Throws<InvalidOperationException>(() => steps.Send(step));
+                    else steps.Send(step);
+                    Assert.Equal(told, string.Join(", ", owner.All));
+                }
+            }, attach: false);
+        }
+
+        [Fact]
+        public void RowWithoutANameStillToWrite_TakesNoRowExcelsUserTyped()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Length", "30");
+                rig.Type(2, "Pile", "K");
+                AddedInExcel(rig, null, 30);
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Application.DoEvents();
+                Application.DoEvents();
+                Assert.Equal(new[] { "", "K" }, rig.Stored.Rows.Skip(2).Select(r => r.Key));
+            });
+        }
+
+        [Fact]
+        public void KeptValueOfARowDeletedMeanwhile_ReachesNoOther()
+        {
+            With(rig =>
+            {
+                rig.Store.FailNext(WriteOutcome.Busy);
+                rig.View.AddRow();
+                rig.Type(2, "Length", "1");
+                rig.Type(2, "Length", "77");
+                AddedInExcel(rig, null, 60);
+                TableEditorRow row = rig.Editor.EditorRows.Single(r => r["Length"] == N(77));
+                Assert.Equal(0, rig.Edits.RetryPending());
+                Assert.True(rig.Editor.PrepareMenu(rig.IndexOf(row)));
+                rig.Editor.RowMenu.Items[0].PerformClick();
+                Application.DoEvents();
+                Application.DoEvents();
+                Assert.Equal(new[] { N(60) }, rig.Stored.Rows.Skip(2).Select(r => r["Length"]));
+            });
         }
 
         [Fact]

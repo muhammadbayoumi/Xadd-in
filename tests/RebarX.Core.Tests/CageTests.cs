@@ -743,5 +743,130 @@ namespace RebarX.Core.Tests
             for (int i = 1; i < type.Cages.Count; i++) Assert.True(type.Cages[i].To > type.Cages[i - 1].To + 1, i + ": " + type.Cages[i].To);
             Assert.All(Expect.Bars(type, BarRole.Spiral), b => Assert.True(b.To > b.From, b.Mark + ": " + b.From + " to " + b.To));
         }
+
+        /// <summary>
+        /// #2083: pairs, 2,900 of single bars and pairs again. The second bars would come back within a lap, so they run on (Z-04) and it is pairs
+        /// all the way. From the bottom two bars reach up to 4,900, and the stagger, 1,950, raises the joint to 6,850: 10,050 and 12,000 to a line, in
+        /// either order, under bars of 9,350. Read from the zones as typed, the joint stayed at 4,900 with a bar of 3,450, nearly all lap.
+        /// </summary>
+        [Fact]
+        public void A_joint_is_raised_for_the_bundles_that_run_on_through_single_bars()
+        {
+            Input input = Pile(27400);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 24000, fullStockBars: FullStockBars.FromBottom);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 14500, 16, 25, 2), new LongitudinalZoneRow(1, "P1", 14500, 17400, 8, 25),
+                                                                 new LongitudinalZoneRow(2, "P1", 17400, 27400, 16, 25, 2) };
+            PileTypeSchedule type = input.Build().Types[0];
+            Assert.Equal(new[] { (-1000.0, 8350.0), (6850.0, 27400.0) }, type.Cages.Select(k => (k.From, k.To)));
+            string[] lines = type.Lines.Select(l => string.Join(" ", l.Bars.Select(b => b.From + ".." + b.To))).Distinct().OrderBy(l => l, StringComparer.Ordinal).ToArray();
+            Assert.Equal(new[] { "-1000..8350 6850..16900 15400..27400", "-1000..8350 6850..18850 17350..27400" }, lines);
+        }
+
+        /// <summary>
+        /// Pairs at the first bars' lap, 9,000 to 12,000, and pairs again at the joint, from 20,100: two sets of second bars, neither with a lap in
+        /// the upper cage. So the joint is not raised, and the cage takes its two whole bars, −1,000 to 21,500 (ChatGPT's review of #2248).
+        /// </summary>
+        [Fact]
+        public void A_joint_is_not_raised_for_bundles_that_are_not_the_same_bars()
+        {
+            Input input = Pile(30000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.AtZoneTop, projection: 40, bottomCover: 75, maxLiftedCageLength: 24000);
+            double[] ends = { 0, 9000, 12000, 20100, 21000, 22000, 30000 };
+            input.Longitudinal = Enumerable.Range(0, 6).Select(i => new LongitudinalZoneRow(i, "P1", ends[i], ends[i + 1], i % 2 == 0 ? 8 : 16, 25, i % 2 == 0 ? 1 : 2)).ToList();
+            Assert.Equal(new[] { (-1000.0, 21500.0), (20000.0, 30000.0) }, input.Build().Types[0].Cages.Select(k => (k.From, k.To)));
+        }
+
+        /// <summary>
+        /// 16 bars from end to end, named single between 12,000 and 16,000: they keep their places (Z-03), so the second bars go on past the joint and it
+        /// is raised, to 19,550 from the top and 9,450 from the bottom (ChatGPT's second review of #2248).
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop, 19550, 18050)]
+        [InlineData(FullStockBars.FromBottom, 10950, 9450)]
+        public void A_joint_is_raised_for_pairs_a_zone_names_single(FullStockBars full, double foot, double top)
+        {
+            Input input = Pile(30000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.AtZoneTop, projection: 40, bottomCover: 75, maxLiftedCageLength: 24000,
+                                                    fullStockBars: full);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25, 2), new LongitudinalZoneRow(1, "P1", 12000, 16000, 16, 25),
+                                                                 new LongitudinalZoneRow(2, "P1", 16000, 30000, 16, 25, 2) };
+            PileTypeSchedule type = input.Build().Types[0];
+            Assert.Equal((foot, top), (type.Cages[0].To, type.Cages[1].From));
+        }
+
+        /// <summary>
+        /// A second bar that reaches the joint in one stock bar has no lap to stagger, and raises nothing (ChatGPT's third review of #2248). From the top it
+        /// starts at 10,500, 11,000 above the foot at 21,500; from the bottom it ends at 21,000, 11,500 below the lower cage's top at 9,500.
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop, 21500, 20000)]
+        [InlineData(FullStockBars.FromBottom, 11000, 9500)]
+        public void A_joint_is_not_raised_for_a_second_bar_that_reaches_it_whole(FullStockBars full, double foot, double top)
+        {
+            bool down = full == FullStockBars.FromTop;
+            Input input = Pile(32000);
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, addedBarsStart: AddedBarsStart.OneLapAbove, barsPastZoneChange: BarsPastZoneChange.OneLap,
+                                                    projection: 40, bottomCover: 75, maxLiftedCageLength: 24000, fullStockBars: full);
+            input.Longitudinal = down
+                ? new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 12000, 8, 25), new LongitudinalZoneRow(1, "P1", 12000, 32000, 16, 25, 2) }
+                : new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 19500, 16, 25, 2), new LongitudinalZoneRow(1, "P1", 19500, 32000, 8, 25) };
+            PileTypeSchedule type = input.Build().Types[0];
+            Assert.Equal((foot, top), (type.Cages[0].To, type.Cages[1].From));
+        }
+
+        /// <summary>
+        /// A cage is as long as its highest and lowest bars, the staggered ones too: a pair's second H25 starts at 9,130 and the first at 10,630, so the
+        /// lower cage is 15,220 and not 13,720, and K-12 says that 15,000 does not lift it.
+        /// </summary>
+        [Fact]
+        public void A_cages_length_counts_a_bundles_staggered_bar()
+        {
+            Input input = Pile(24350);
+            input.Preferences = new PilePreferences(6000, double.NaN, 48, 48, 100, BarPastSizeChange.Smaller, AddedBarsStart.AtZoneTop, projection: 40, bottomCover: 75,
+                                                    maxLiftedCageLength: 15000, bundleLapStagger: BundleLapStagger.OneLap);
+            input.Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 8050, 16, 32, 2), new LongitudinalZoneRow(1, "P1", 8050, 13350, 16, 25, 2),
+                                                                 new LongitudinalZoneRow(2, "P1", 13350, 24350, 8, 25) };
+            PileSchedule schedule = input.Build();
+            Assert.Equal((9130.0, 24350.0), (schedule.Types[0].Cages.Last().From, schedule.Types[0].Cages.Last().To));
+            Assert.Equal("15220", Expect.Single(schedule, PileRules.CageOverLimit).Data[CageKeys.Length]);
+        }
+
+        /// <summary>
+        /// #2190: 2,500 stock bars, blank laps: an H16's lap beside threes is under them, but an H40's from the first zone, 2,880, is not, and a line
+        /// parted at a joint met it. The cut ran for ever. Now K-01 names that lap and the main bars are left out. Bars of 3,000 take it.
+        /// </summary>
+        [Theory]
+        [InlineData(FullStockBars.FromTop)]
+        [InlineData(FullStockBars.FromBottom)]
+        public void A_line_parted_at_a_joint_never_cuts_for_ever(FullStockBars full)
+        {
+            Input Of(double stock) => new Input
+            {
+                Preferences = new PilePreferences(stock, double.NaN, double.NaN, double.NaN, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: 6000,
+                                                  barsPastZoneChange: BarsPastZoneChange.TypedLength, barsPastZoneChangeLength: 4400, fullStockBars: full),
+                Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1500, 75, 24000, 1) },
+                Longitudinal = new List<LongitudinalZoneRow> { new LongitudinalZoneRow(0, "P1", 0, 2500, 12, 40), new LongitudinalZoneRow(1, "P1", 2500, 6800, 8, 16),
+                                                               new LongitudinalZoneRow(2, "P1", 6800, 24000, 24, 16, 3) },
+                Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 24000, 12, 150) }, Rings = new List<RingZoneRow>(), Piles = new List<PileRow>(),
+            };
+            PileSchedule Built(Input i) => PileSchedule.Build(new PileProject(i.Preferences, i.Types, i.Longitudinal, i.Spiral, i.Rings, i.Piles, i.Caps));
+            PileSchedule schedule = null;
+            var thread = new System.Threading.Thread(() => schedule = Built(Of(2500))) { IsBackground = true };
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "still cutting after 20 s");
+            Assert.True(schedule.Types[0].IsBlocked(BarRole.Longitudinal));
+            Issue lap = schedule.Issues.Single(i => i.RuleId == PileRules.LapTooLong && i.Data["role"] == "longitudinal");
+            Assert.Equal(("2880", "2500"), (lap.Data["lap"], lap.Data["stock"]));
+            Assert.False(Built(Of(3000)).Types[0].IsBlocked(BarRole.Longitudinal));
+
+            // A second type whose bars can be cut keeps them: the first one's lap does not reach it (the tests review of #2248).
+            Input two = Of(2500);
+            two.Types.Add(new PileTypeRow(1, "P2", 1500, 75, 20000, 1));
+            two.Longitudinal.Add(new LongitudinalZoneRow(3, "P2", 0, 20000, 24, 16, 3));
+            two.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 20000, 12, 150));
+            PileSchedule both = Built(two);
+            Assert.Equal(new[] { true, false }, both.Types.Select(t => t.IsBlocked(BarRole.Longitudinal)));
+        }
     }
 }

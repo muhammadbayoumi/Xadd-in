@@ -290,18 +290,22 @@ namespace Window.WebView.Tests
         }
 
         [Fact]
-        public void The_browser_is_asked_at_each_turn_until_the_page_is_ready()
+        public void The_browser_is_asked_at_each_turn_and_a_page_that_is_ready_is_never_given_up()
         {
             Page(300).Open();
-            Pump(() => _made[0].Asked == 3);
-            Assert.Equal(3, _made[0].Asked);
+            // At least: on a slow computer one pump can run two turns, so the count need never be three.
+            Pump(() => _made[0].Asked >= 3);
+            Assert.InRange(_made[0].Asked, 3, 29);
             _made[0].Send(Ready);
             Pump();
+            // Many more turns than a page has to be ready in.
             int asked = _made[0].Asked;
-            PumpFor(900);
-            Assert.Equal(asked, _made[0].Asked);
+            Pump(() => _made[0].Asked >= asked + 40);
+            Assert.True(_made[0].Asked >= asked + 40);
+            Assert.Equal(new[] { "open" }, _made[0].Did);
+            Assert.Empty(_log.Warnings);
 
-            // To the last turn.
+            // One that is not ready: to the last turn.
             Page(50).Open();
             Pump(() => _made[1].Did.Count == 2);
             Assert.Equal(30, _made[1].Asked);

@@ -62,3 +62,4 @@ All the cases' sheets in one folder. A sheet gets a new revision only when its p
 | [21-pairs-change-size - TP1 - Sheet 3 - rev 0.pdf](<21-pairs-change-size - TP1 - Sheet 3 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [22-full-bars-from-bottom - P1 - Sheet 2 - rev 0.pdf](<22-full-bars-from-bottom - P1 - Sheet 2 - rev 0.pdf>) | `90ceffcf + changes` | As main prints it on 2026-12-26: the ring details by bar size, the notes on laps and the other fixes since the last revision |
 | [23-cage-on-the-toe - P1 - Sheet 2 - rev 0.pdf](<23-cage-on-the-toe - P1 - Sheet 2 - rev 0.pdf>) | `76cc9e0e` | First print |
+| [24-pairs-singles-pairs - P1 - Sheet 2 - rev 0.pdf](<24-pairs-singles-pairs - P1 - Sheet 2 - rev 0.pdf>) | `5dcab0cd` | First print |
