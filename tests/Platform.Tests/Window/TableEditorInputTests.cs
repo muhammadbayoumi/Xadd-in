@@ -190,6 +190,53 @@ namespace Platform.Tests.Window
             });
         }
 
+        // One pile whose cell of one column holds the value given.
+        private static TableSnapshot Holding(string column, CellValue value) =>
+            Read(Piles, Piles.Columns.Select(c => c.Header == column ? value : c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(1) : CellValue.Empty).ToArray());
+
+        // Excel's "number stored as text": typing the number, as the note asks, makes it one, and leaving the cell is let go.
+        [Theory]
+        [InlineData("12", 12)]
+        [InlineData(" 16 ", 16)]
+        [InlineData("1.200", 1200)]
+        public void A_number_held_as_text_becomes_one_by_typing_it(string held, double number)
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Easting", T(held)));
+                editor.Type(0, "Easting", held);
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Equal(N(number), Assert.Single(editor.Edited).After);
+            });
+        }
+
+        [Fact]
+        public void An_error_in_a_text_column_left_as_it_is_holds_nobody_and_stays()
+        {
+            With(editor =>
+            {
+                CellValue error = CellValue.FromError(2042);
+                editor.Bind(Holding("Pile", error));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Empty(editor.Edited);
+                Assert.Equal(error, editor.Rows[0].Cells["Pile"].Value);
+            });
+        }
+
+        [Fact]
+        public void A_cell_that_holds_only_a_space_opens_empty()
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Pile", T(" ")));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(false));
+                Assert.Equal(string.Empty, editor.EditingControl.Text);
+            });
+        }
+
         [Fact]
         public void A_value_that_passes_stage_1_is_sent_once_with_the_value_before()
         {

@@ -234,10 +234,10 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The text a cell opens with: a number in full, to the fifteen digits Excel keeps of a typed one, whatever its column
-        /// shows of it; empty for a blank one; any other value as it is shown.
+        /// shows of it; empty for a blank one, a text of spaces alone too; any other value as it is shown.
         /// </summary>
         public string OpeningText(string header, CellValue value) =>
-            value.Kind == CellKind.Number ? value.Number.ToString("G15", _numbers) : Shown(header, value);
+            value.Kind == CellKind.Number ? value.Number.ToString("G15", _numbers) : value.IsBlank ? string.Empty : Shown(header, value);
 
         /// <summary>
         /// The value a typed text stands for. In a text column it stays text, as typed (#147 item 28: a mark such as "12"
@@ -256,10 +256,12 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// The value of a text typed in a cell that held <paramref name="held"/>: that very value where the text is the one the cell
-        /// opened with, so a value typed back is no edit, also one of more than fifteen digits, or an error.
+        /// The value of a text typed in a cell that held <paramref name="held"/>: that very value where the text is the one a number or
+        /// an error opened with, so one typed back is no edit, also one of more than fifteen digits. A held text is read anew: a
+        /// number stored as text becomes the number once it is typed.
         /// </summary>
         public CellValue Typed(string text, string header, CellValue held) =>
-            string.Equals(text ?? string.Empty, OpeningText(header, held), StringComparison.Ordinal) ? held : Typed(text, _schema.FindColumn(header));
+            (held.Kind == CellKind.Number || held.Kind == CellKind.Error) && string.Equals(text, OpeningText(header, held), StringComparison.Ordinal)
+                ? held : Typed(text, _schema.FindColumn(header));
     }
 }

@@ -128,6 +128,23 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void A_text_typed_back_is_read_anew_so_a_number_held_as_text_becomes_one()
+        {
+            foreach (TableCells cells in Both())
+            {
+                Assert.Equal(new[] { N(12), N(16), N(1200) }, new[] { "12", " 16 ", "1,200" }.Select(text => cells.Typed(text, Fixed, T(text))));
+                Assert.Equal(T("sixteen"), cells.Typed("sixteen", Fixed, T("sixteen")));
+                Assert.Equal(T("12"), cells.Typed("12", Name, T("12")));
+            }
+        }
+
+        [Fact]
+        public void A_text_of_spaces_alone_opens_empty()
+        {
+            foreach (TableCells cells in Both()) Assert.Equal((string.Empty, string.Empty), (cells.OpeningText(Name, T(" ")), cells.OpeningText(Plain, T("  "))));
+        }
+
+        [Fact]
         public void A_list_offers_each_item_once_and_tells_of_a_value_off_it()
         {
             foreach (TableCells cells in Both())

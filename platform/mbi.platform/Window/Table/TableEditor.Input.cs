@@ -455,7 +455,10 @@ namespace mbi.platform.window
             ColumnSpec spec = _schema.FindColumn(Columns[columnIndex].Name);
             TableEditorRow row = TableRowAt(rowIndex);
             if (spec == null || row == null) return null;
-            return TableReading.CheckCell(_schema, spec.Header, _cells.Typed(formattedValue as string, spec.Header, _editBefore), row.Key, row.SheetRow);
+            CellValue typed = _cells.Typed(formattedValue as string, spec.Header, _editBefore);
+            // An error in a text column that nobody changed is no typed value to refuse: the user goes on, and it stays.
+            if (typed.Kind == CellKind.Error && spec.Type == ColumnType.Text) return null;
+            return TableReading.CheckCell(_schema, spec.Header, typed, row.Key, row.SheetRow);
         }
 
         /// <inheritdoc />
