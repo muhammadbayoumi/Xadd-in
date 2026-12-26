@@ -112,9 +112,11 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(900)]
         [InlineData(1200)]
         [InlineData(2000)]
-        public void Placement(int diameter)
+        [InlineData(450, 9)]        // on these two the places furthest right have a bar in their leader's way
+        [InlineData(600, 24)]
+        public void Placement(int diameter, int bars = 12)
         {
-            var type = Pile(diameter);
+            var type = Pile(diameter, bars);
             double ratio = diameter == 2000 ? 20 : 10, mm = ratio / 1000, r = diameter / ratio / 2;
             foreach (var cut in PileSections.CutsOf(type))
             {
