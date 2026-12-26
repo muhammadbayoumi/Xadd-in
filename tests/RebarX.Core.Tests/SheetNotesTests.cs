@@ -289,6 +289,19 @@ namespace RebarX.Core.Tests
                          24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 26, 25, 2 }, 53.125);
         }
 
+        [Fact]
+        public void The_bundle_laps_note_goes_on_under_itself_for_many_bar_sizes()
+        {
+            // The notes block holds about 100 characters on a line and does not wrap.
+            double[] sizes = { 40, 32, 25, 20, 16 };
+            double[] zones = sizes.SelectMany((bar, i) => new[] { i * 13000.0, (i + 1) * 13000, 20, bar, 2 }).ToArray();
+            BundleNoteIs(new[]
+            {
+                "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES", " AND WHERE THE BARS CHANGE SIZE,",
+                " AND STAGGERED BY AT LEAST 2,275 mm (H40), 1,825 mm (H32), 1,425 mm (H25), 1,150 mm (H20),", " 925 mm (H16) ELSEWHERE.",
+            }, 65000, 60000, zones, 40);
+        }
+
         private static void BundleNoteIs(string[] expected, double cage, double lift, double[] zones, double projection)
         {
             var input = new Input

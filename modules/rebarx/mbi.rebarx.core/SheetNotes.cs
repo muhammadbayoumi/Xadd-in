@@ -138,6 +138,9 @@ namespace mbi.rebarx.core
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 
+        // About as many characters as the notes block holds on a line.
+        private const int LineLength = 100;
+
         /// <summary>
         /// How the laps of one bundle's bars stand (#1981), read from the schedule's own laps: level at a joint between two
         /// cages, where the owner keeps them in one place (#1222), and where the bars change size, and staggered elsewhere
@@ -179,14 +182,24 @@ namespace mbi.rebarx.core
             if (atSize) lines.Add((atJoint ? " AND " : bundle + "LEVEL ") + "WHERE THE BARS CHANGE SIZE");
             if (staggered)
             {
-                string by = "STAGGERED BY AT LEAST " + string.Join(", ", staggers.Select(
-                    s => Number(BarCutting.RoundDown(s.Least, 1), "#,0") + " mm (" + BarShapes.TypeAndSize(s.Bar, reference) + ")"));
-                if (lines.Count == 0) lines.Add(bundle + by);
-                else
+                List<string> words = staggers.Select(s => " " + Number(BarCutting.RoundDown(s.Least, 1), "#,0") + " mm (" + BarShapes.TypeAndSize(s.Bar, reference) + "),").ToList();
+                words[words.Count - 1] = words[words.Count - 1].TrimEnd(',');
+                if (lines.Count > 0)
                 {
                     lines[lines.Count - 1] += ",";
-                    lines.Add(" AND " + by + (atSize ? " ELSEWHERE" : " INSIDE A CAGE"));
+                    words.Add(atSize ? " ELSEWHERE" : " INSIDE A CAGE");
                 }
+
+                // Many bar sizes go on under it, as the notes block does not wrap a line.
+                string by = (lines.Count == 0 ? bundle : " AND ") + "STAGGERED BY AT LEAST";
+                foreach (string word in words)
+                    if (by.Length + word.Length < LineLength) by += word;
+                    else
+                    {
+                        lines.Add(by);
+                        by = word;
+                    }
+                lines.Add(by);
             }
             if (lines.Count > 0) lines[lines.Count - 1] += ".";
             return lines;
