@@ -1,0 +1,45 @@
+/* What the two looks and a Windows contrast theme draw in a way of their own, as variables for the controls. The window's theme
+   message puts the look's name on the document: clay.light, clay.dark, mint.light, mint.dark or contrast.
+   The main button is the drawn frame's of 2026-12-26 (issue 1969): Clay's orange with near-black words, and Supabase's green. */
+:root {
+  --button-corner: 8px;                      /* Clay: Claude's window, measured 2026-12-26 */
+  --button-main: var(--color-primary);
+  --button-main-words: var(--color-brand-fill-foreground);
+  --button-main-hover-share: .9;
+}
+
+:root[data-theme="clay.light"] {
+  --button-main-pressed-share: .8;
+}
+
+:root[data-theme^="mint."] {
+  --button-corner: 6px;                      /* Mint: Supabase's */
+  --button-main-words: var(--color-foreground);
+  --button-main-hover: var(--color-brand-default);
+}
+
+:root[data-theme="mint.light"] {
+  --button-main: var(--color-brand-400);
+  --button-main-edge: var(--color-brand-500);
+  --button-main-edge-share: .75;
+  --button-main-hover-share: .8;
+  --button-main-hover-edge: var(--color-brand-600);
+}
+
+:root[data-theme="mint.dark"] {
+  --button-main: var(--color-brand-500);
+  --button-main-edge: var(--color-brand-default);
+  --button-main-edge-share: .3;
+  --button-main-hover-share: .5;
+  --button-main-hover-edge: var(--color-brand-default);
+}
+
+/* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). */
+:root[data-theme="contrast"] {
+  --button-on-accent: HighlightText;
+  --button-off-words: GrayText;
+  --button-off-icon-share: 1;
+  --button-main-edge: var(--color-border);
+  --button-main-hover-edge: var(--color-border-control-hover);
+  --button-main-hover-share: 1;
+}
