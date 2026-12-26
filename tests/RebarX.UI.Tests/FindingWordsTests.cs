@@ -121,7 +121,7 @@ namespace RebarX.UI.Tests
 
         [Fact]
         public void Zones_past_the_cage_give_both_lengths_and_the_distance_past_the_toe()
-            => Assert.Equal(new[] { Warning("P1's spiral zones add up to 19,000 mm, but its cage is 18,000 mm long.", "RebarX kept the zone lengths as entered, ending 1,000 mm past the cage bottom. The bars extend 1,000 mm past the toe of the shortest pile. Either length could be wrong. Check Cage length in Pile types and Length in Spiral zones.") },
+            => Assert.Equal(new[] { Warning("P1's spiral zones add up to 19,000 mm, but its cage is 18,000 mm long.", "RebarX kept the zone lengths as entered, ending 1,000 mm past the cage bottom. The bars extend 925 mm past the toe of the shortest pile. Either length could be wrong. Check Cage length in Pile types and Length in Spiral zones.") },
                             Of(PileRules.ZonesDoNotCover, Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)));
 
         [Fact]

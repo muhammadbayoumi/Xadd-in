@@ -502,7 +502,8 @@ namespace RebarX.UI.Tests
         {
             var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, "From top")),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 19000, 12, 25)),
-                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)));
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("P-01", "P1", 1000, 2000, -2.5, -20.5)));     // the cage on its toe
             var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == PileRules.ZonesDoNotCover).ToList();
             Assert.Equal(2, warnings.Count);
             Assert.Contains(warnings, f => f.Title.Contains("longitudinal") && f.Detail.Contains("extend 1,000 mm past the toe"));

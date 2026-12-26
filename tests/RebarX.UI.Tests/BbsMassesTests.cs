@@ -239,7 +239,7 @@ namespace RebarX.UI.Tests
         {
             // No pile names P1, and it types 2.5: 0 piles, which nobody typed.
             PileSchedule schedule = Schedule(0,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5) },
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5, 75) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new RingZoneRow[0]);

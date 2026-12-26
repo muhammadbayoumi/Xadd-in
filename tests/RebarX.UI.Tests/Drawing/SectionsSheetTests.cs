@@ -697,7 +697,7 @@ namespace RebarX.UI.Tests.Drawing
             });
             // Both ends now have a row. Each spiral points to a turn at its own pitch.
             Assert.Equal(new[] { "+1.5 TURNS AT TOP", "+1.5 TURNS AT TOE" }, lines.Where(l => l.Text.StartsWith("+", StringComparison.Ordinal)).Select(l => l.Text));
-            Assert.Equal(new[] { -0.1951, -0.2234, -0.27, -0.425, -0.75, -0.7783, -0.9799, -1.0082 },
+            Assert.Equal(new[] { -0.1951, -0.2234, -0.27, -0.425, -0.75, -1.425, -1.4533, -1.4817 },
                          lines.Where(l => l != cover).Select(l => Math.Round(l.Anchor.Y, 4)));
             Assert.All(lines.Where(l => l != cover), l => Assert.True(Math.Abs(view.Transform.ToPaper(l.Anchor).Y - at) >= 1.45 * 3.5 - 0.01, l.Text));
         }
