@@ -3199,10 +3199,10 @@ namespace mbi.rebarx.core
         private void EndsAboveToe(TypeState type, IEnumerable<PileZoneRow> spiral, IEnumerable<PileZoneRow> ringed,
                                   Dictionary<PileZoneRow, List<double>> rings, Dictionary<PileZoneRow, List<double>> ringsAsTyped)
         {
-            bool moved = spiral.Any(z => z.To > LastTransverse(z) + Tol)
-                         || ringed.Any(z => rings.TryGetValue(z, out List<double> at) && ringsAsTyped.TryGetValue(z, out List<double> typed)
+            bool turn = spiral.Any(z => z.To > LastTransverse(z) + Tol),
+                 ring = ringed.Any(z => rings.TryGetValue(z, out List<double> at) && ringsAsTyped.TryGetValue(z, out List<double> typed)
                                             && (at.Count != typed.Count || at.Zip(typed, (x, y) => Math.Abs(x - y)).Any(d => d > Tol)));
-            if (!moved) return;
+            if (!turn && !ring) return;
             double cage = type.Row.CageLength;
             double gap = _last + PilePreferences.LastTransverseAboveToe - cage;
             // The piles' toes decide where they are given, and the bottom cover only where none is: the cells are those that cure it.
@@ -3211,7 +3211,8 @@ namespace mbi.rebarx.core
                                                    : new[] { type.BottomCoverCell };
             Add(PileRules.TransverseAboveToe, IssueSeverity.Info, source.Concat(new[] { Cell(PileTables.Types, type.Row.Row, PileTables.CageLength) }), null,
                 new[] { IssueText.Pair("type", type.Mark), IssueText.Computed("gap", Math.Max(0, gap)), IssueText.Computed("last", _last),
-                        IssueText.Pair("cage", cage), IssueText.Pair("by", levels ? "levels" : "cover") });
+                        IssueText.Pair("cage", cage), IssueText.Pair("by", levels ? "levels" : "cover"),
+                        IssueText.Pair("part", turn && ring ? "both" : turn ? "spiral" : "rings") });
         }
 
         /// <summary>
@@ -3255,7 +3256,8 @@ namespace mbi.rebarx.core
             {
                 double first = FirstTransverse(zone);
                 bool above = first > zone.To + Tol;
-                bool toe = ringsAsTyped[zone].Count > 0;        // the level over the toe took them (#1561)
+                // The level over the toe took its rings, or the zone starts under it (#1561).
+                bool toe = !above && (ringsAsTyped[zone].Count > 0 || first > LastTransverse(zone) + Tol);
                 Add(PileRules.EmptyRingZone, IssueSeverity.Warning,
                     above ? Cells(Cell(zone.Table, zone.Row, PileTables.To))
                           : Cells(Cell(zone.Table, zone.Row, PileTables.Spacing), Cell(zone.Table, zone.Row, PileTables.To)), null,

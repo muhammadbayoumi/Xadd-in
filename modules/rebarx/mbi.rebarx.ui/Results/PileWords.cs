@@ -116,9 +116,11 @@ namespace mbi.rebarx.ui.results
                                                               : FindingWords.Cell(PileTables.Rings, RebarXTables.Length)) + ".";
                     return true;
                 case PileRules.TransverseAboveToe:
-                    title = data.Text("type") + "'s last ring and spiral turn stand no lower than " + data.Mm("last") + " mm, 75 mm above the pile's toe.";
-                    detail = "The cage ends " + data.Mm("gap") + " mm above the toe, and only its main bars go on to its end, at " + data.Mm("cage")
-                             + " mm. To take the spiral and the rings to it, leave 75 mm or more below the cage: correct "
+                    string part = data.Text("part");
+                    title = data.Text("type") + "'s last " + (part == "both" ? "ring and spiral turn stand" : part == "spiral" ? "spiral turn stands" : "ring stands")
+                            + " no lower than " + data.Mm("last") + " mm, 75 mm above the pile's toe.";
+                    detail = "The cage ends " + data.Mm("gap") + " mm above the toe, and its main bars go on to its end, at " + data.Mm("cage")
+                             + " mm. To take the " + (part == "both" ? "spiral and the rings" : part) + " to it, leave 75 mm or more below the cage: correct "
                              + (data.Text("by") == "levels" ? FindingWords.Cell(PileTables.Piles, PileTables.Toe) + ", or "
                                                             : RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover) + " or ")
                              + FindingWords.Cell(PileTables.Types, PileTables.CageLength) + ".";

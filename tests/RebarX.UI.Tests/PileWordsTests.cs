@@ -159,12 +159,16 @@ namespace RebarX.UI.Tests
             Issue issue = PileSchedule.Build(OnToe(50)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's last ring and spiral turn stand no lower than 8,975 mm, 75 mm above the pile's toe.", title);
-            Assert.Equal("The cage ends 50 mm above the toe, and only its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
+            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
                          + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
             // With levels the bottom cover changes nothing: the pile's toe does.
             issue = PileSchedule.Build(OnToe(75, -9.05, new RingZoneRow(0, "P1", 0, 9000, 20, 2000))).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out title, out detail));
             Assert.EndsWith("leave 75 mm or more below the cage: correct Toe in Piles, or Cage length in Pile types.", detail);
+            issue = PileSchedule.Build(OnToe(50, null)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.Equal("P1's last spiral turn stands no lower than 8,975 mm, 75 mm above the pile's toe.", title);
+            Assert.Contains(" To take the spiral to it, leave", detail);
         }
 
         /// <summary>

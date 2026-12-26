@@ -179,6 +179,50 @@ namespace RebarX.Core.Tests
             PileTypeSchedule type = Expect.Type(AboveToe(0, new double[0], new[] { 0.0, 17950, 150, 17950, 18100, 150 }, new[] { 0.0, 18000, 2000 }).Build(), "P1");
             Assert.Equal(new[] { (75.0, 17950.0), (17950.0, 18100.0) }, type.Zones.SelectMany(z => z.SpiralStretches).Select(z => (z.From, z.To)));
             Assert.Equal(17925, Levels(type).Last());
+            // Only the ring moved, and the line says so.
+            Assert.Equal("rings", Expect.Single(AboveToe(0, new double[0], new[] { 0.0, 17950, 150, 17950, 18100, 150 }, new[] { 0.0, 18000, 2000 }).Build(), PileRules.TransverseAboveToe).Data["part"]);
+        }
+
+        /// <summary>The part that moved: the spiral alone beside rings from the top that end higher, and both.</summary>
+        [Theory]
+        [InlineData(RingDistribution.FromTop, "spiral")]
+        [InlineData(RingDistribution.FromTopWithBottomRing, "both")]
+        public void The_line_names_what_moved(RingDistribution rings, string part)
+        {
+            Assert.Equal(part, Expect.Single(AboveToe(0, new double[0], new[] { 0.0, 18000, 150 }, new[] { 0.0, 18000, 2000 }, rings).Build(), PileRules.TransverseAboveToe).Data["part"]);
+        }
+
+        /// <summary>
+        /// A zone from 17,950, under the 17,925: typed, the zone above has the ring at 17,950, but that one is gone too, its last at 17,625. The
+        /// reason is the toe, not a ring that is not there (ChatGPT's second review of #2156).
+        /// </summary>
+        [Fact]
+        public void A_zone_under_the_level_names_no_ring_that_is_gone()
+        {
+            PileSchedule schedule = AboveToe(0, new double[0], new[] { 0.0, 18000, 150 }, new[] { 0.0, 17950, 325, 17950, 18000, 100 }, RingDistribution.FromTop).Build();
+            Assert.Equal(17625, Levels(Expect.Type(schedule, "P1")).Last());
+            Issue empty = Expect.Single(schedule, PileRules.EmptyRingZone);
+            Assert.Equal(("toe", "17925"), (empty.Data["problem"], empty.Data["first"]));
+        }
+
+        /// <summary>
+        /// 11,075 with bars that project 1,000: the spiral ends at 11,000, on the joint itself. It takes its 1.5 closing turns there, which the notes
+        /// give, and they tell of no other spiral.
+        /// </summary>
+        [Fact]
+        public void The_notes_give_the_closing_turns_of_a_spiral_that_ends_on_the_joint()
+        {
+            Input input = Zones(RingDistribution.FromTopWithBottomRing, new[] { 0.0, 11075, 150 }, new[] { 0.0, 11075, 2000 });
+            input.Types[0] = new PileTypeRow(0, "P1", 1200, 75, 11075, 2);
+            input.WithLongitudinal(0, 11075, 20, 25);
+            input.Preferences = new PilePreferences(12000, 60, 60, 40, 100, spiralEndTurns: SpiralEndTurns.None, projection: 40, bottomCover: 0,
+                                                    spiralAtCageJoint: SpiralAtCageJoint.LapAndClosingTurns);
+            PileSchedule schedule = input.Build();
+            PileTypeSchedule type = schedule.Types[0];
+            Assert.Equal((11000.0, 1.5), (type.Zones.SelectMany(z => z.SpiralStretches).Single().To, type.Zones.SelectMany(z => z.SpiralStretches).Single().LowerTurns.Turns));
+            string[] lines = SheetNotes.Lines(type, schedule.Preferences, new string[0]).ToArray();
+            Assert.Contains(" WHERE IT ENDS AT THE JOINT BETWEEN TWO CAGES THE SPIRAL TAKES 1.5 CLOSING TURNS.", lines);
+            Assert.DoesNotContain(lines, l => l.Contains("LAPS THE LOWER ONE") || l.Contains("EACH SPIRAL"));
         }
 
         /// <summary>Rings from the top at 100 in a zone from 17,875: the zone above has the one there, and the next, 17,975, is below 17,925.</summary>

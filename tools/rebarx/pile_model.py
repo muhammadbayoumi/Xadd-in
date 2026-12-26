@@ -2180,26 +2180,27 @@ def schedule(case, suggest=True, rise=None):
         spiral_out, crossing = [], []
         last = last_transverse(cage, shafts.get(key(mark), []), bottoms[key(mark)])
         spirals, ring_zones = within(zones["spiral"], last, cage), within(zones["ring"], last, cage)
-        moved = "spiral" not in blocked and any(z["typedTo"] > z["to"] + TOL for z in spirals)
+        turn, ring = "spiral" not in blocked and any(z["typedTo"] > z["to"] + TOL for z in spirals), False
         if "spiral" not in blocked:
             bars += spiral_bars(spirals, Di, stock, s, step, dim, [to for _, to in cages[:-1]], spiral_out, crossing)
             issues += [issue("K-16", "Warning", type=mark, at=at, joint=joint) for at, joint in crossing]
         if "ring" not in blocked:
             one = [[-math.inf, math.inf, zones["longitudinal"][0]["bar"]]]
             typed_rings, made_rings = own_rings(zones["ring"], s["ringDistribution"]), own_rings(ring_zones, s["ringDistribution"])
-            moved = moved or typed_rings != made_rings
+            ring = typed_rings != made_rings
             for z, typed, own in zip(ring_zones, typed_rings, made_rings):      # Z-05 (#1594): shared, above the first one's level, or below the last's
                 if not own:
                     top = max(z["from"], FIRST_TRANSVERSE)
-                    problem = "toe" if typed else "head" if top > z["typedTo"] + TOL else "shared"
-                    issues.append(issue("Z-05", "Warning", type=mark, problem=problem, first=last if typed else top,
+                    problem = "head" if top > z["typedTo"] + TOL else "toe" if typed or top > z["to"] + TOL else "shared"
+                    issues.append(issue("Z-05", "Warning", type=mark, problem=problem, first=last if problem == "toe" else top,
                                         spacing=z["spacing"], **{"from": z["from"], "to": z["typedTo"]}))
             bars += ring_bars(ring_zones, Di, stretches(groups) if sizes_vary else one, laps["ring"],
                               s["ringDistribution"], step, dim, ring_extra)
 
-        if moved:
+        if turn or ring:
             issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
-                                by="levels" if any(p and p[0] > p[1] for p in shafts.get(key(mark), [])) else "cover"))
+                                by="levels" if any(p and p[0] > p[1] for p in shafts.get(key(mark), [])) else "cover",
+                                part="both" if turn and ring else "spiral" if turn else "rings"))
 
         kg_pile, kg_type = 0.0, 0.0
         for i, b in enumerate(bars, 1):

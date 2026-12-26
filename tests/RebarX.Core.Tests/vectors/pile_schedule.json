@@ -745,7 +745,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -1341,7 +1342,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -2177,7 +2179,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -2763,7 +2766,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -3367,7 +3371,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -5118,7 +5123,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -5749,7 +5755,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -10167,7 +10174,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -11445,7 +11453,8 @@
        "gap": 0.0,
        "last": 9925.0,
        "cage": 10000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -11465,7 +11474,8 @@
        "gap": 0.0,
        "last": 9925.0,
        "cage": 10000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -11483,7 +11493,8 @@
        "gap": 0.0,
        "last": 7925.0,
        "cage": 8000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "spiral"
       }
      }
     ],
@@ -12301,7 +12312,8 @@
        "gap": 0.0,
        "last": 10925.0,
        "cage": 11000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -12319,7 +12331,8 @@
        "gap": 0.0,
        "last": 10925.0,
        "cage": 11000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      }
     ],
@@ -14388,7 +14401,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -15262,7 +15276,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -18837,7 +18852,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -18876,7 +18892,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -19528,7 +19545,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -19957,7 +19975,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -20377,7 +20396,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -20797,7 +20817,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -21310,7 +21331,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -24755,7 +24777,8 @@
        "gap": 0.0,
        "last": 17925.0,
        "cage": 18000.0,
-       "by": "levels"
+       "by": "levels",
+       "part": "both"
       }
      },
      {
@@ -25769,7 +25792,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -26323,7 +26347,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -26853,7 +26878,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -27309,7 +27335,8 @@
        "gap": 0.0,
        "last": 21925.0,
        "cage": 22000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -27800,7 +27827,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -28315,7 +28343,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -28833,7 +28862,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -29377,7 +29407,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -29718,7 +29749,8 @@
        "gap": 0.0,
        "last": 12325.0,
        "cage": 12400.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -30147,7 +30179,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -30787,7 +30820,8 @@
        "gap": 0.0,
        "last": 35925.0,
        "cage": 36000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -31367,7 +31401,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -31939,7 +31974,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -32500,7 +32536,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -33304,7 +33341,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -33771,7 +33809,8 @@
        "gap": 0.0,
        "last": 30925.0,
        "cage": 31000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -34285,7 +34324,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -34711,7 +34751,8 @@
        "gap": 0.0,
        "last": 43675.0,
        "cage": 43750.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -35168,7 +35209,8 @@
        "gap": 0.0,
        "last": 39425.0,
        "cage": 39500.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -35629,7 +35671,8 @@
        "gap": 0.0,
        "last": 30925.0,
        "cage": 31000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -65863,7 +65906,8 @@
        "gap": 0.0,
        "last": 29925.0,
        "cage": 30000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      },
      {
@@ -89030,7 +89074,8 @@
        "gap": 0.0,
        "last": 8925.0,
        "cage": 9000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "both"
       }
      }
     ],
@@ -89296,7 +89341,8 @@
        "gap": 0.0,
        "last": 8925.0,
        "cage": 9000.0,
-       "by": "cover"
+       "by": "cover",
+       "part": "rings"
       }
      }
     ],
