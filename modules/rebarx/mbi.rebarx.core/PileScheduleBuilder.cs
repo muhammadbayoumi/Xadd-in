@@ -951,7 +951,10 @@ namespace mbi.rebarx.core
             if (!type.IsBlocked(BarRole.Spiral))
                 bars.AddRange(SpiralBars(type, spiralZones, inner, helices, arrangement == null ? new List<Piece>() : arrangement.Cages));
             if (!type.IsBlocked(BarRole.Ring))
+            {
                 bars.AddRange(RingBars(ringZones.Where(z => !ringsLeftOut.Contains(z)).ToList(), rings, inner, sizes));
+                EmptyRingZones(type, ringZones, rings);
+            }
 
             var schedule = new List<ScheduleBar>();
             var made = new Dictionary<PileZoneRow, List<string>>();     // each spiral and ring zone's marks, in mark order (#1532)
@@ -973,6 +976,7 @@ namespace mbi.rebarx.core
                 cageLines = CageLines(arrangement, barsOf, RunsOf(bars));
                 CheckBundleStagger(type, longZones, cageLines, arrangement.Cages);
                 if (double.IsNaN(_preferences.Projection)) ProjectionNotice(type, cageLines, cap);
+                else BarsPastCap(type, cageLines, cap);
                 CuttingNotices(type, arrangement, bars, barsOf, entered, schedule.Sum(b => b.KgEach * b.PerPile));
                 CageFindings(type, arrangement.Cages);
                 LevelBundles(type, arrangement, longZones);
@@ -1783,6 +1787,38 @@ namespace mbi.rebarx.core
             if (reaches) data.Add(IssueText.Pair("available", available));
             Add(PileRules.AutomaticProjection, reaches ? IssueSeverity.Warning : IssueSeverity.Info,
                 Cells(Cell(PileTables.Settings, 0, PileTables.Projection)), null, data);
+        }
+
+        /// <summary>
+        /// C-05 (#1747): the projection typed takes the main bars past the room in the type's thinnest cap, its cover kept. Of
+        /// bars of more than one size at the cut-off, the one that allows the least is named, and of two alike the larger. The
+        /// bars stay as typed. A blank projection has its own notice, K-13.
+        /// </summary>
+        private void BarsPastCap(TypeState type, List<CageLine> lines, PileTypeCap cap)
+        {
+            if (cap == null) return;
+            double thinnest = type.Caps.Min(c => c.Value);
+            bool diameters = _preferences.ProjectionUnit == ProjectionUnit.BarDiameters;
+            var worst = lines.SelectMany(l => l.Bars).Where(b => b.From < -Tol).GroupBy(b => b.Bar)
+                .Select(size =>
+                {
+                    double above = -size.Min(b => b.From), cover = PilePreferences.CapTopCover(size.Key);
+                    double room = thinnest - cap.Embedment - cover;
+                    return (Bar: size.Key, Above: above, Cover: cover, Room: room,
+                            Most: (int)Math.Max(0, Math.Floor((room + Tol) / (diameters ? size.Key : 1))));
+                })
+                .Where(x => x.Above > x.Room + Tol).OrderBy(x => x.Most).ThenByDescending(x => x.Bar).ToList();
+            if (worst.Count == 0) return;
+            var (bar, up, kept, left, most) = worst[0];
+            double least = up + cap.Embedment + kept;
+            List<PileValue> under = type.Caps.Where(c => c.Value < least - Tol).OrderBy(c => c.Row).ToList();
+            Add(PileRules.BarsPassCap, IssueSeverity.Warning,
+                new[] { Cell(PileTables.Settings, 0, PileTables.Projection) }.Concat(under.Select(p => Cell(PileTables.Piles, p.Row, PileTables.Cap))), null,
+                new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("bar", bar), IssueText.Pair("projection", _preferences.Projection),
+                        IssueText.Pair("unit", diameters ? "d" : "mm"), IssueText.Pair("above", up), IssueText.Pair("thickness", thinnest),
+                        IssueText.Pair("embedment", cap.Embedment), IssueText.Pair("cover", kept), IssueText.Pair("room", left),
+                        IssueText.Pair("most", (long)most), IssueText.Pair("least", least), IssueText.Pair("piles", (long)under.Count),
+                        IssueText.Pair("under", (long)type.Caps.Count), IssueText.Pair("thickest", type.Caps.Max(c => c.Value)) });
         }
 
         private double AddedStart(PileZoneRow zone)
@@ -3034,6 +3070,24 @@ namespace mbi.rebarx.core
                 positions[zone] = at;
             }
             return positions;
+        }
+
+        /// <summary>
+        /// Z-05 (#1594): a ring zone that places no ring, though others do. Its first ring is the zone above's and its next one is past its end, or
+        /// it ends above the level the first ring of all stands at.
+        /// </summary>
+        private void EmptyRingZones(TypeState type, List<PileZoneRow> zones, Dictionary<PileZoneRow, List<double>> rings)
+        {
+            foreach (PileZoneRow zone in zones.Where(z => rings.TryGetValue(z, out List<double> at) && at.Count == 0))
+            {
+                double first = FirstTransverse(zone);
+                bool above = first > zone.To + Tol;
+                Add(PileRules.EmptyRingZone, IssueSeverity.Warning,
+                    above ? Cells(Cell(zone.Table, zone.Row, PileTables.To))
+                          : Cells(Cell(zone.Table, zone.Row, PileTables.Spacing), Cell(zone.Table, zone.Row, PileTables.To)), null,
+                    new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("problem", above ? "head" : "shared"), IssueText.Pair("from", zone.From),
+                            IssueText.Pair("to", zone.To), IssueText.Pair("first", first), IssueText.Pair("spacing", ((RingZoneRow)zone).Spacing) });
+            }
         }
 
         /// <summary>

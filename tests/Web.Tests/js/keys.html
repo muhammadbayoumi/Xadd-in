@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<input id="box">
+<div id="cell" tabindex="0">Cell</div>
+<script>
+  window.seen = [];
+  // What a user's keyboard and mouse give the page, in its order. held names the keys the event says are down.
+  const keep = (event) => window.seen.push({
+    type: event.type, what: event.key ?? event.data ?? '', code: event.code ?? '', number: event.keyCode ?? 0,
+    place: event.location ?? 0, repeat: event.repeat ?? false, target: event.target.id,
+    held: ['ctrl', 'shift', 'alt'].filter((name) => event[name + 'Key']).join('+'),
+  });
+  for (const type of ['keydown', 'keyup', 'input', 'click', 'contextmenu', 'compositionstart', 'compositionupdate', 'compositionend',
+    'copy', 'paste', 'focusin', 'focusout']) window.addEventListener(type, keep);
+
+  // The cell is no box. A key of one character opens one in it, and the box has the focus before the key's text comes.
+  // Focused one turn later, the box would lose that first character.
+  const cell = document.getElementById('cell');
+  cell.addEventListener('keydown', (event) => {
+    if (event.target !== cell || event.key.length !== 1 || event.ctrlKey) return;
+    const opened = document.createElement('input');
+    opened.id = 'opened';
+    cell.replaceChildren(opened);
+    opened.focus();
+  });
+</script>

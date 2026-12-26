@@ -197,6 +197,13 @@ namespace mbi.rebarx.core
         public const string BarsContinue = "Z-04";
 
         /// <summary>
+        /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
+        /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
+        /// zone's end, or head, the zone ends above that level. The cells are its spacing and its end, or its end alone.
+        /// </summary>
+        public const string EmptyRingZone = "Z-05";
+
+        /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
         /// spiral; or part = ring, a ring inside the largest longitudinal bar where it sits; room).
         /// </summary>
@@ -412,6 +419,16 @@ namespace mbi.rebarx.core
         /// the order of their rows, then those of thickness2, and so on.
         /// </summary>
         public const string CapThicknessesDiffer = "C-04";
+
+        /// <summary>
+        /// C-05, Warning: the typed Bar projection takes a type's main bars past the room in its thinnest cap, which is its
+        /// thickness less the embedment and the cap's top cover (#1747, the owner's «A تحذير»). The bars are made and drawn as typed.
+        /// Data: type; bar, the size that allows the least; projection and unit, d or mm, as typed; above, thickness, embedment,
+        /// cover and room, mm, room less than 0 where there is none; most, the largest whole projection that fits, in that unit; least, the
+        /// thinnest cap that takes the bars; piles, how many stand under a thinner one, under, under any with a thickness, and thickest, the thickest of those. The cells are Settings' projection,
+        /// then those piles' Cap.
+        /// </summary>
+        public const string BarsPassCap = "C-05";
     }
 
     /// <summary>The data keys of K-10 (<see cref="PileRules.BundleLapShort"/>), which the core writes and the window's words read.</summary>

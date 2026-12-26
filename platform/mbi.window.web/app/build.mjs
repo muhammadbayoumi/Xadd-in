@@ -3,6 +3,7 @@
 import { build } from 'esbuild';
 import { copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { icons } from './icons.mjs';
 
 const app = import.meta.dirname;
 // The folder of the committed files, or the folder given as the first argument.
@@ -19,6 +20,7 @@ await build({
   format: 'esm',
   target: 'es2022',
   logLevel: 'warning',
+  plugins: [icons],
   // Written out, though a minifying build sets it by itself: so that React's developer version is not built in if the
   // minifying is ever turned off.
   define: { 'process.env.NODE_ENV': '"production"' },

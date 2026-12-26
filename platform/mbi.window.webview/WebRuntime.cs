@@ -16,8 +16,8 @@ namespace mbi.window.webview
 
         /// <summary>
         /// Says in which folder this process finds <c>WebView2Loader.dll</c>, in its own bitness. Called before anything else of
-        /// WebView2, which refuses it afterwards; only the first call in a process counts. A program that has the loader beside
-        /// it, as a normal build puts it, needs no call.
+        /// WebView2, which refuses it afterwards; only the first call in a process counts. A program that has the loader
+        /// where the build puts it, under <c>runtimes</c> with one for each bitness, needs no call.
         /// </summary>
         public static void UseLoader(string folder)
         {
