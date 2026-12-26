@@ -86,6 +86,20 @@ namespace Platform.Tests.Drawing
             Shows("(" + Text(0xFE83) + ")", "(\u0623)");
         }
 
+        [Theory]
+        [InlineData('\u2265', '\u2264')]
+        [InlineData('\u2264', '\u2265')]
+        [InlineData('>', '<')]
+        [InlineData('<', '>')]
+        public void A_comparison_sign_in_an_Arabic_note_still_opens_towards_the_same_word(char typed, char drawn)
+        {
+            // الغطاء ≥ 75, cover at least 75: read from the right, the sign opens towards the cover, not towards 75.
+            Shows("75 " + drawn + " " + Text(0xFE80, 0xFE8E, 0xFEC4, 0xFED0, 0xFEDF, 0xFE8D),
+                  "\u0627\u0644\u063A\u0637\u0627\u0621 " + typed + " 75");
+            // In a line that reads from the left it is drawn as it was typed.
+            Shows("Cover " + typed + " 75 " + Text(0xFE83), "Cover " + typed + " 75 \u0623");
+        }
+
         [Fact]
         public void A_tatweel_and_a_zero_width_joiner_join_but_the_joiner_is_not_drawn()
         {
