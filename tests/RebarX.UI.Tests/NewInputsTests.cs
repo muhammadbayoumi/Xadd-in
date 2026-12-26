@@ -46,7 +46,7 @@ namespace RebarX.UI.Tests
                 ["Verticality tolerance"] = 100, ["Concrete grade"] = " C40/50 ", ["Slump"] = "180 mm", ["Piling method"] = "Tremie",
                 ["Pile tests"] = "CSL on every pile", ["Steel grade"] = "B500C", ["Test pile title"] = "PILE TYPE <type> (TEST PILE)",
                 ["Setting-out piles"] = "Type", ["Coordinate grid"] = "WGS 84 / UTM zone 38N",
-                ["Maximum lifted cage length"] = 9000,
+                ["Maximum lifted cage length"] = 9000, ["Spiral at a cage joint"] = "Closing turns",
             });
 
             Assert.Equal(new double[] { 60, 1100, 5, 2500, 900, 80, 100 },
@@ -56,7 +56,23 @@ namespace RebarX.UI.Tests
                          new[] { read.ConcreteGrade, read.Slump, read.ConcreteMethod, read.ConcreteTests, read.SteelGrade });
             Assert.Equal((TestPileTitle.PileTypeTestPile, SettingOutPiles.Type, CoordinateGrid.Wgs84UtmZone38N),
                          (read.TestPileTitle, read.SettingOutPiles, read.CoordinateGrid));
-            Assert.Equal(9000, read.MaxLiftedCageLength);     // #1222
+            Assert.Equal((9000, SpiralAtCageJoint.ClosingTurns), (read.MaxLiftedCageLength, read.SpiralAtCageJoint));     // #1222
+        }
+
+        [Theory]
+        [InlineData("Lap", SpiralAtCageJoint.Lap)]
+        [InlineData("Closing turns", SpiralAtCageJoint.ClosingTurns)]
+        [InlineData("Lap and closing turns", SpiralAtCageJoint.LapAndClosingTurns)]
+        public void The_joint_choice_is_independent_of_the_two_pile_ends(string choice, SpiralAtCageJoint joint)
+        {
+            foreach (var ends in new[] { ("None", SpiralEndTurns.None), ("One and a half", SpiralEndTurns.OneAndAHalf) })
+            {
+                var read = ReadSettings(new Dictionary<string, object>
+                {
+                    ["Spiral at a cage joint"] = choice, ["Spiral end turns"] = ends.Item1
+                });
+                Assert.Equal((joint, ends.Item2), (read.SpiralAtCageJoint, read.SpiralEndTurns));
+            }
         }
 
         [Fact]
@@ -177,8 +193,8 @@ namespace RebarX.UI.Tests
             Assert.Empty(Covered.Intersect(AllHeaders()));
             Assert.Equal(new[] { "Settings Concrete grade", "Settings Steel grade" },
                          AllHeaders().Where(h => h.EndsWith(" grade", StringComparison.Ordinal)));
-            // The schedule and the drawing both follow #1222's crane limit, so no switch covers it.
-            Assert.Contains("Settings Maximum lifted cage length", AllHeaders());
+            // The schedule reads both of #1222's, so no switch covers them.
+            Assert.Empty(new[] { "Settings Maximum lifted cage length", "Settings Spiral at a cage joint" }.Except(AllHeaders()));
             // The new project's row, the record's rows, and the sheets' descriptions: none names a column that is not there.
             string[] words = Covered.Select(c => c.Substring(c.IndexOf(' ') + 1)).ToArray();
             Assert.Empty(RebarXTables.StartingSettingsRow().Keys.Intersect(words));

@@ -6,6 +6,7 @@ using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
 using mbi.rebarx.ui;
+using mbi.rebarx.ui.results;
 using Xunit;
 
 namespace RebarX.UI.Tests
@@ -123,7 +124,7 @@ namespace RebarX.UI.Tests
                     read++;
                 }
             }
-            Assert.Equal(26, read);     // Includes all three choices for Added bars start.
+            Assert.Equal(29, read);     // Includes the three ways of joining cage spirals.
         }
 
         /// <summary>
@@ -196,6 +197,32 @@ namespace RebarX.UI.Tests
             Assert.Empty(schedule.Types.Single().Blocked);
             Assert.Equal(RingDistribution.FromTopWithBottomRing, schedule.Preferences.RingDistribution);
             Assert.Equal(Place(input.Find(issue.Cells.Single())), Place(settings.Problems.Single()));
+        }
+
+        [Theory]
+        [InlineData("Lapp")]
+        [InlineData(2.0)]
+        [InlineData(true)]
+        [InlineData(-2146826246)] // Excel #N/A
+        public void An_invalid_spiral_joint_warns_once_and_keeps_the_complete_lap_schedule(object typed)
+        {
+            WorkbookSnapshot book = Example.Workbook(Example.Settings(SettingsWith(PileTables.SpiralAtCageJoint, typed)));
+            PileInput input = PileInput.Read(book);
+            PileSchedule schedule = PileSchedule.Build(input.Project);
+            Assert.Equal(SpiralAtCageJoint.Lap, schedule.Preferences.SpiralAtCageJoint);
+            Assert.Empty(schedule.Types.Single().Blocked);
+
+            BbsSchedule bbs = BbsSchedule.Of(input);
+            IReadOnlyList<string> lines = BbsSummary.Lines(bbs);
+            Assert.StartsWith("Errors 0 \u00B7 Warnings 1 ", lines[0]);
+            Assert.False(bbs.IsPartial);
+            Assert.Contains("Every pile type is complete.", lines);
+            string warning = Assert.Single(lines, line => line.Contains("RebarX_Settings row 5, Spiral at a cage joint"));
+            Assert.Contains("Lap is used", warning);
+            var finding = Assert.Single(RebarXFindings.Of(book, System.Threading.CancellationToken.None).Findings,
+                                        f => f.Title.Contains("Spiral at a cage joint"));
+            Assert.Equal(Severity.Warning, finding.Severity);
+            Assert.Empty(finding.Blocks);
         }
 
         /// <summary>
@@ -1050,9 +1077,11 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ProjectionUnit),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxAggregateSize),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.ShowLapSections),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint) },
                          headers.Skip(embedment + 1));
-            Assert.Equal(29, settings.Problems.Count);
+            Assert.Equal(30, settings.Problems.Count);
+            Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxLiftedCageLength));
             Assert.True(input.Project.Preferences.ShowLapSections);
             Assert.True(double.IsNaN(input.Project.Preferences.MaxAggregateSize));

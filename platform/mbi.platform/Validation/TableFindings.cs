@@ -24,7 +24,7 @@ namespace mbi.platform.validation
     /// already has a key problem, so a tint on every one of them is right. The rows of a one-row table that holds several
     /// rows are treated the same way.</item>
     /// </list>
-    /// Missing optional columns and declared numeric fallbacks are warnings (<see cref="TableProblem.IsWarning"/>).
+    /// Missing optional columns and declared numeric or choice fallbacks are warnings (<see cref="TableProblem.IsWarning"/>).
     /// A stage-1 finding blocks no result and carries no fix: the platform cannot name a
     /// module's results, and the words on a fix are the module's (#138 -7836306178, call 3); the module's stage 2 does both.
     /// </remarks>

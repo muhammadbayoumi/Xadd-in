@@ -177,6 +177,7 @@ namespace mbi.rebarx.ui
                 Row(PileTables.StockLength, "The supplier"),
                 // The longest cage lifted, after the stock length a blank limit takes (#1222 -7992574843).
                 Row(PileTables.MaxLiftedCageLength, "The crane; blank = the stock length"),
+                Row(PileTables.SpiralAtCageJoint),
                 Row(PileTables.BarPastSizeChange, BarPastSizeChangeSource),
                 Row(PileTables.AddedBarsStart, "Default is the zone top. At lower cage start extends matching bars only."),
                 Row(PileTables.RingDistribution),
