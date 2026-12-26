@@ -113,6 +113,10 @@ namespace mbi.platform.window
         /// <summary>The names of every icon the window can draw; for the tests, which go through them all.</summary>
         internal static IEnumerable<string> Names => Shapes.Keys;
 
+        /// <summary>A copy of the icon's shapes in drawing order, or none for an absent or unknown name.</summary>
+        public static IReadOnlyList<string> ShapesOf(string name) =>
+            name != null && Shapes.TryGetValue(name, out var shapes) ? (string[])shapes.Clone() : Array.Empty<string>();
+
         /// <summary>How many elements (lines, paths, circles) an icon has; for the tests, which draw each one alone.</summary>
         internal static int ElementCount(string name) => Shapes[name].Length;
 

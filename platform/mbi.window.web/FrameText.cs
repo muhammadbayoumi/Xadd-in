@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.window;
+using mbi.window.core;
+using mbi.window.pages;
+
+namespace mbi.window.web
+{
+    /// <summary>Writes successive frames for one window and keeps the places of the last frame.</summary>
+    internal sealed class FrameText
+    {
+        private int last;
+        private Dictionary<object, int> presses = new Dictionary<object, int>();
+        private Dictionary<int, ButtonSlot> places = new Dictionary<int, ButtonSlot>();
+
+        internal ButtonSlot Place(int press) => places.TryGetValue(press, out var slot) ? slot : null;
+
+        internal string Write(IReadOnlyList<FrameProject> projects, FrameProject open, string page, string tab, PageData body)
+        {
+            var content = open?.Pages.Content;
+            var current = page == null ? null : content?.Page(page);
+            var selection = current == null ? null : new JsonText().Add("project", open.Project.Key)
+                .Add("page", current.Id).Text("tab", tab);
+            var buttons = new Buttons(this);
+            string message = WebMessages.Message(WebMessages.Frame).Object("open", selection)
+                .Add("projects", projects.Select(Project))
+                .Object("page", current == null ? null : buttons.Page(current, body))
+                .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
+                    .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
+                .Add("status", content == null ? Enumerable.Empty<JsonText>() : content.StatusItems.Select(buttons.Status))
+                .ToString();
+            presses = buttons.Presses;
+            places = buttons.Places;
+            return message;
+        }
+
+        private static JsonText Project(FrameProject project) => new JsonText()
+            .Add("id", project.Project.Key).Add("title", project.Project.Name).Add("mark", project.Mark)
+            .Add("elements", project.Pages.Content.Groups.SelectMany(group => group.Elements.Select(element =>
+                new JsonText().Add("group", group.Id).Add("id", element.Id).Add("title", element.Title)
+                    .Add("pages", element.Pages.Select(Row)))));
+
+        private static JsonText Row(WindowPage page) => new JsonText().Add("id", page.Id).Add("title", page.Title)
+            .Text("section", page.Section).Text("count", page.Count > 0 ? Counts.Number(page.Count.Value) : null);
+
+        // Build a fresh index before replacing the previous one. A missing object loses its number.
+        private sealed class Buttons
+        {
+            private readonly FrameText previous;
+            internal readonly Dictionary<object, int> Presses = new Dictionary<object, int>();
+            internal readonly Dictionary<int, ButtonSlot> Places = new Dictionary<int, ButtonSlot>();
+
+            internal Buttons(FrameText previous) => this.previous = previous;
+
+            internal JsonText Page(WindowPage page, PageData body) => new JsonText()
+                .Add("state", Word(page.State)).Object("main", Button(page.MainAction))
+                .Add("more", Actions(page.OtherActions))
+                .Object("export", Button(page.Export)?.Add("others", Actions(page.Export.Alternatives)))
+                .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
+                    .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))))
+                .Object("start", Start(page, body));
+
+            internal JsonText Status(StatusItem item) => new JsonText().Add("id", item.Id).Add("text", item.Text)
+                .Add("tone", Word(item.Tone)).Text("opensPage", item.OpensPage).Text("opensTab", item.OpensTab)
+                .Object("action", item.Place == null ? null : WriteButton(item.Place, item.Text, () => item.Place));
+
+            private JsonText Start(WindowPage page, PageData body)
+            {
+                if (page.State == PageState.Empty)
+                    return new JsonText().Text("title", page.EmptyText).Text("text", page.EmptyDetail).AddNull("notice")
+                        .Add("actions", Actions(new[] { page.EmptyAction })).Object("choice", Choice(page.EmptyChoice));
+                if (page.State == PageState.Content && body is StartBody start)
+                    return new JsonText().Add("title", start.Title).Text("text", start.Text).Text("notice", start.Notice)
+                        .Add("actions", Actions(start.Actions)).AddNull("choice");
+                return null;
+            }
+
+            private JsonText Choice(PageChoice choice)
+            {
+                if (choice == null) return null;
+                var items = Actions(choice.Items).ToList();
+                return items.Count == 0 ? null : new JsonText().Add("id", choice.Id).Add("label", choice.Label)
+                    .Text("glyph", choice.Glyph).Add("emphasis", Word(choice.Emphasis)).Add("items", items);
+            }
+
+            private IEnumerable<JsonText> Actions(IEnumerable<PageAction> actions) =>
+                actions.Where(a => a?.Action != null).Select(Button);
+
+            private JsonText Button(PageAction action) => action?.Action == null ? null :
+                WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
+
+            private JsonText WriteButton(object key, string label, Func<ButtonSlot> make)
+            {
+                if (!Presses.TryGetValue(key, out int press))
+                {
+                    if (!previous.presses.TryGetValue(key, out press)) press = checked(++previous.last);
+                    Presses.Add(key, press);
+                    Places.Add(press, previous.Place(press) ?? make());
+                }
+                ButtonSlot slot = Places[press];
+                bool on = slot.State == ButtonState.Active;
+                string why = on ? null : slot.ReasonText ?? (slot.Running?.IsRunning == true ? "Running" : "Not available yet");
+                var ask = slot.Confirm;
+                return new JsonText().Add("id", slot.Id).Add("press", press).Add("label", label).Text("glyph", slot.Glyph)
+                    .Add("emphasis", Word(slot.Emphasis)).Add("on", on).Text("why", why)
+                    .Object("confirm", ask == null ? null : new JsonText().Add("title", ask.Title)
+                        .Text("text", ask.Message).Add("label", ask.Label));
+            }
+
+            private static string Word(Enum value) => value.ToString().ToLowerInvariant();
+        }
+    }
+
+    internal static class FrameFields
+    {
+        internal static JsonText Text(this JsonText json, string name, string value) =>
+            value == null ? json.AddNull(name) : json.Add(name, value);
+
+        internal static JsonText Object(this JsonText json, string name, JsonText value) =>
+            value == null ? json.AddNull(name) : json.Add(name, value);
+    }
+}
