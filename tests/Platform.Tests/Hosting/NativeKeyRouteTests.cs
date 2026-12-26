@@ -694,7 +694,7 @@ namespace Platform.Tests.Hosting
                 var box = (ComboBox)grid.EditingControl;
                 Assert.Equal("1", box.Text);
                 // The pointer resting on an item highlights it, and leaves the box's text as it is.
-                var info = new BoxInfo { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(BoxInfo)) };
+                var info = new ComboInfo { Size = Marshal.SizeOf(typeof(ComboInfo)) };
                 Assert.True(GetComboBoxInfo(box.Handle, ref info));
                 SendMessage(info.List, 0x0186, (IntPtr)2, IntPtr.Zero); // LB_SETCURSEL
                 Press(Keys.Enter);
@@ -702,17 +702,7 @@ namespace Platform.Tests.Hosting
             }, table => table.SetList("Length", new[] { "1", "12", "20" }, v => v + " is not a bar size."));
         }
 
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        private struct BoxInfo
-        {
-            public int Size, ItemLeft, ItemTop, ItemRight, ItemBottom, ButtonLeft, ButtonTop, ButtonRight, ButtonBottom, ButtonState;
-            public IntPtr Combo, Item, List;
-        }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool GetComboBoxInfo(IntPtr box, ref BoxInfo info);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, IntPtr l);
 
         [Fact]
