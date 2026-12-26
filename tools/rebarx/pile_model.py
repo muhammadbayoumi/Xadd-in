@@ -799,7 +799,8 @@ def cages_of(zones, chain, s, stock, step=1, level=()):
 
     The bars of a bundle end level at a joint (the owner, 2026-12-23) and lap a stagger apart inside a cage. So a cage that
     holds a bundle's lap and is closed by a stock bar ends the last rank's stagger higher (closing): each bar of the bundle then has
-    its shorter stock bars in another place, and all their feet are at the joint."""
+    its shorter stock bars in another place, and all their feet are at the joint. Each cage starts a step or more below the one
+    above it (#1903)."""
     lap_of, limit, stagger = MainLaps(s, zones), lift_limit(s), BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
 
     def bundle_past(x):
@@ -827,7 +828,12 @@ def cages_of(zones, chain, s, stock, step=1, level=()):
                     cages[-2:] = [[cages[-1][0], cages[-1][1]]]
             else:
                 if laps:        # the bar above closes its cage
-                    up = closing(laps[:-1], laps[-1], d, lap)
+                    up, top = closing(laps[:-1], laps[-1], d, lap), cages[-1][0]
+                    raised = cages[-1][1] - up
+                    if up and raised - (lap(raised) if callable(lap) else lap) < top + step:
+                        # Laps too long to stagger would start the next cage where this one did, for ever (#1903): the cage
+                        # ends at the last of its bars within the limit.
+                        up = laps[-1] - [x for i, x in enumerate(laps) if i == 0 or x - top <= limit + TOL][-1]
                     if up:
                         cages[-1][1] -= up
                         at = cages[-1][1] - (lap(cages[-1][1]) if callable(lap) else lap)
@@ -3158,6 +3164,13 @@ def cage_cases():
             pile["spiral"] = [{"type": "P1", "from": a, "to": b, "bar": d, "pitch": p} for a, b, d, p in spiral]
         return pile
 
+    def long_lap(bundle, laps, above=40.0, below=20.0, **options):
+        """12 single bars to 10,000, and bundles of a smaller bar below; no rings, which 3 m stock bars are too short for."""
+        pile = dict(warned_pile(cage=30000.0, laps=laps, **options), ring=[])
+        pile["longitudinal"] = [{"type": "P1", "from": 0.0, "to": 10000.0, "count": 12, "bar": above},
+                                {"type": "P1", "from": 10000.0, "to": 30000.0, "count": 18, "bar": below, "bundle": bundle}]
+        return pile
+
     size = [(0.0, 9500.0, 12, 32.0), (9500.0, 18000.0, 12, 25.0)]
     gap = zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 18000.0, 12, 25.0))
     for name, note, pile in (
@@ -3219,6 +3232,10 @@ def cage_cases():
              "is cut shorter to level them, and the cage is 22,500.", paired(40000.0, (0.0, 21500.0, 24, 2), (21500.0, 40000.0, 12, 1), lifted=24000.0)),
             ("pairs-many-bars", "18 m of pairs from 4 m stock bars, 9,000 typed: the pairs lap inside each cage and level at each joint.",
              paired(18000.0, (0.0, 18000.0, 24, 2), lifted=9000.0, stock=4000.0, laps=(30.0, 48.0, 48.0))),
+            ("long-lap-into-pairs", "#1903: 30 m, laps of 200 bars, 12 H40 to 10,000 and pairs of H20 below, which the H40s' lap of 8,000 "
+             "runs into: too long to stagger, so no cage is raised for them, and each is one stock bar.", long_lap(2, (200.0, 48.0, 48.0))),
+            ("blank-lap-into-threes", "#1903: the same with H32 over threes of H16 from 3 m stock bars, no lap typed.",
+             long_lap(3, (None, None, None), above=32.0, below=16.0, stock=3000.0)),
             ("under-stock-order", "500 typed, H16, H20 and H32 to 1,300, 1,500 and 12,000: the H32 laps up past the top of the cage before it, "
              "so the two are one.", zoned(12000.0, (0.0, 1300.0, 12, 16.0), (1300.0, 1500.0, 12, 20.0), (1500.0, 12000.0, 12, 32.0), lifted=500.0)),
             ("lap-rise", "18 m, H25 to 10,400 and H20 below: K-04's raised lap moves the joint, and it gives the cages then.",

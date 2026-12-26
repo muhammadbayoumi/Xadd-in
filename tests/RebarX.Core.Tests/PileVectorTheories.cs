@@ -257,6 +257,8 @@ namespace RebarX.Core.Tests
                 { "cages-threes-two-bars", 357 },
                 { "cages-pairs-end-at-two-bar-joint", 240 },
                 { "cages-pairs-many-bars", 380 },
+                { "cages-long-lap-into-pairs", 301 },
+                { "cages-blank-lap-into-threes", 981 },
                 { "cages-under-stock-order", 192 },
                 { "cages-pairs-close", 203 },
                 { "counted-as-typed", 299 },

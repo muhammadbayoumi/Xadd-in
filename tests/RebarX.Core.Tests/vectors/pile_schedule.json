@@ -76108,6 +76108,1954 @@
    }
   },
   {
+   "id": "cages-long-lap-into-pairs",
+   "note": "#1222: #1903: 30 m, laps of 200 bars, 12 H40 to 10,000 and pairs of H20 below, which the H40s' lap of 8,000 runs into: too long to stagger, so no cage is raised for them, and each is one stock bar.",
+   "input": {
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 200.0,
+     "lapSpiral": 48.0,
+     "lapRing": 48.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2020",
+     "projection": 40.0,
+     "embedment": null,
+     "bottomCover": 75.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 100.0,
+      "cageLength": 30000.0,
+      "piles": 1
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 40.0
+     },
+     {
+      "type": "P1",
+      "from": 10000.0,
+      "to": 30000.0,
+      "count": 18,
+      "bar": 20.0,
+      "bundle": 2
+     }
+    ],
+    "spiral": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 30000.0,
+      "bar": 12.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": []
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 1,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 976.0,
+      "cutOff": null,
+      "cap": null,
+      "kgPerPile": 5867.444905313492,
+      "kgTotal": 5867.444905313492,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 40.0,
+        "length": 12000,
+        "perPile": 24,
+        "A": 12000.0,
+        "B": null,
+        "C": null,
+        "from": -1600.0,
+        "to": 18000.0,
+        "mark": "P1-01",
+        "piles": 1,
+        "total": 24,
+        "kgEach": 118.37521118726342,
+        "kgTotal": 2841.005068494322
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 40.0,
+        "length": 11600,
+        "perPile": 12,
+        "A": 11600.0,
+        "B": null,
+        "C": null,
+        "from": -1600.0,
+        "to": 18000.0,
+        "mark": "P1-02",
+        "piles": 1,
+        "total": 12,
+        "kgEach": 114.42937081435463,
+        "kgTotal": 1373.1524497722555
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 20.0,
+        "length": 12000,
+        "perPile": 18,
+        "A": 12000.0,
+        "B": null,
+        "C": null,
+        "from": 10000.0,
+        "to": 30000.0,
+        "mark": "P1-03",
+        "piles": 1,
+        "total": 18,
+        "kgEach": 29.593802796815854,
+        "kgTotal": 532.6884503426854
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 20.0,
+        "length": 12000,
+        "perPile": 18,
+        "A": 12000.0,
+        "B": null,
+        "C": null,
+        "from": 10000.0,
+        "to": 30000.0,
+        "mark": "P1-04",
+        "piles": 1,
+        "total": 18,
+        "kgEach": 29.593802796815854,
+        "kgTotal": 532.6884503426854
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 19,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.861605332121488,
+        "from": 75.0,
+        "to": 10400.0,
+        "mark": "P1-05",
+        "piles": 1,
+        "total": 19,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 202.42161113022044
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2100,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.6757809331212604,
+        "from": 75.0,
+        "to": 10400.0,
+        "mark": "P1-06",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.8644095761993988,
+        "kgTotal": 1.8644095761993988
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 7,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.861605332121488,
+        "from": 10400.0,
+        "to": 14400.0,
+        "mark": "P1-07",
+        "piles": 1,
+        "total": 7,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 74.57638304797595
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3500,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 1.1263015552021007,
+        "from": 10400.0,
+        "to": 14400.0,
+        "mark": "P1-08",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 3.1073492936656644,
+        "kgTotal": 3.1073492936656644
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 6,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.861605332121488,
+        "from": 14400.0,
+        "to": 18000.0,
+        "mark": "P1-09",
+        "piles": 1,
+        "total": 6,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 63.922614041122245
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 6625,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 2.131927943775405,
+        "from": 14400.0,
+        "to": 18000.0,
+        "mark": "P1-10",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 5.88176830586715,
+        "kgTotal": 5.88176830586715
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 7,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.861605332121488,
+        "from": 18000.0,
+        "to": 22000.0,
+        "mark": "P1-11",
+        "piles": 1,
+        "total": 7,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 74.57638304797595
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3500,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 1.1263015552021007,
+        "from": 18000.0,
+        "to": 22000.0,
+        "mark": "P1-12",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 3.1073492936656644,
+        "kgTotal": 3.1073492936656644
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 12000,
+        "perPile": 14,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.861605332121488,
+        "from": 22000.0,
+        "to": 30000.0,
+        "mark": "P1-13",
+        "piles": 1,
+        "total": 14,
+        "kgEach": 10.653769006853707,
+        "kgTotal": 149.1527660959519
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 10475,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 3.370859654497716,
+        "from": 22000.0,
+        "to": 30000.0,
+        "mark": "P1-14",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 9.29985252889938,
+        "kgTotal": 9.29985252889938
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 30000.0,
+        "top": [
+         1.5,
+         75.0,
+         93.0
+        ],
+        "toe": [
+         1.5,
+         29982.0,
+         30000.0
+        ],
+        "lap": 576.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 10400.0,
+          "top": [
+           1.5,
+           75.0,
+           93.0
+          ],
+          "toe": null
+         },
+         {
+          "from": 10400.0,
+          "to": 14400.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 14400.0,
+          "to": 18000.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 18000.0,
+          "to": 22000.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 22000.0,
+          "to": 30000.0,
+          "top": null,
+          "toe": [
+           1.5,
+           29982.0,
+           30000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 75.0,
+      "laps": [
+       {
+        "from": 2400.0,
+        "to": 10400.0,
+        "bar": 40.0,
+        "lines": 12
+       },
+       {
+        "from": 6400.0,
+        "to": 14400.0,
+        "bar": 40.0,
+        "lines": 12
+       },
+       {
+        "from": 10000.0,
+        "to": 18000.0,
+        "bar": 40.0,
+        "lines": 12
+       },
+       {
+        "from": 18000.0,
+        "to": 22000.0,
+        "bar": 20.0,
+        "lines": 18
+       }
+      ]
+     }
+    ],
+    "issues": [
+     {
+      "rule": "Z-03",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "size",
+       "above": 12,
+       "aboveBundle": 1,
+       "below": 18,
+       "belowBundle": 2,
+       "from": 10000.0
+      }
+     },
+     {
+      "rule": "K-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "role": "longitudinal",
+       "lap": 8000.0,
+       "stock": 12000.0
+      }
+     },
+     {
+      "rule": "S-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "count": 12,
+       "clear": 84.72398622302063,
+       "minimum": 100.0,
+       "lap": "pairs",
+       "from": 2400.0,
+       "to": 22000.0,
+       "level": 2
+      }
+     },
+     {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "mark": "P1-02",
+       "length": 11600,
+       "lap": 8000.0,
+       "excess": 3600.0,
+       "bar": 40.0,
+       "run": 19600.0,
+       "stock": 12000.0
+      }
+     },
+     {
+      "rule": "K-05",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "mark": "P1-02",
+       "lapped": "P1-01",
+       "beside": "P1-01",
+       "from": 6400.0,
+       "to": 10400.0
+      }
+     },
+     {
+      "rule": "K-06",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "first": "P1-03",
+       "last": "P1-04",
+       "bar": 20.0,
+       "run": 20000.0,
+       "stock": 12000.0,
+       "laps": 1,
+       "from1": 18000.0,
+       "to1": 22000.0
+      }
+     },
+     {
+      "rule": "K-11",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "limit": 12000.0,
+       "cages": 5,
+       "from1": -1600.0,
+       "to1": 10400.0,
+       "from2": 2400.0,
+       "to2": 14400.0,
+       "from3": 6400.0,
+       "to3": 18000.0,
+       "from4": 10000.0,
+       "to4": 22000.0,
+       "from5": 18000.0,
+       "to5": 30000.0
+      }
+     },
+     {
+      "rule": "K-15",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "bundle": 2,
+       "joints": 1,
+       "from1": 18000.0,
+       "to1": 22000.0
+      }
+     }
+    ],
+    "kgTotal": 5867.444905313492
+   }
+  },
+  {
+   "id": "cages-blank-lap-into-threes",
+   "note": "#1222: #1903: the same with H32 over threes of H16 from 3 m stock bars, no lap typed.",
+   "input": {
+    "preferences": {
+     "stockLength": 3000.0,
+     "lapLongitudinal": null,
+     "lapSpiral": null,
+     "lapRing": null,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2020",
+     "projection": 40.0,
+     "embedment": null,
+     "bottomCover": 75.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [
+     {
+      "mark": "P1",
+      "diameter": 1200.0,
+      "cover": 100.0,
+      "cageLength": 30000.0,
+      "piles": 1
+     }
+    ],
+    "longitudinal": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 10000.0,
+      "count": 12,
+      "bar": 32.0
+     },
+     {
+      "type": "P1",
+      "from": 10000.0,
+      "to": 30000.0,
+      "count": 18,
+      "bar": 16.0,
+      "bundle": 3
+     }
+    ],
+    "spiral": [
+     {
+      "type": "P1",
+      "from": 0.0,
+      "to": 30000.0,
+      "bar": 12.0,
+      "pitch": 150.0
+     }
+    ],
+    "ring": [],
+    "piles": []
+   },
+   "expect": {
+    "types": [
+     {
+      "type": "P1",
+      "piles": 1,
+      "computed": {
+       "longitudinal": true,
+       "spiral": true,
+       "ring": true
+      },
+      "spiralInsideDiameter": 976.0,
+      "cutOff": null,
+      "cap": null,
+      "kgPerPile": 4217.435031926323,
+      "kgTotal": 4217.435031926323,
+      "bars": [
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 32.0,
+        "length": 3000,
+        "perPile": 132,
+        "A": 3000.0,
+        "B": null,
+        "C": null,
+        "from": -1280.0,
+        "to": 12304.0,
+        "mark": "P1-01",
+        "piles": 1,
+        "total": 132,
+        "kgEach": 18.940033789962143,
+        "kgTotal": 2500.084460275003
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 32.0,
+        "length": 2875,
+        "perPile": 12,
+        "A": 2875.0,
+        "B": null,
+        "C": null,
+        "from": -1280.0,
+        "to": 12304.0,
+        "mark": "P1-02",
+        "piles": 1,
+        "total": 12,
+        "kgEach": 18.150865715380387,
+        "kgTotal": 217.81038858456463
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 16.0,
+        "length": 3000,
+        "perPile": 162,
+        "A": 3000.0,
+        "B": null,
+        "C": null,
+        "from": 10000.0,
+        "to": 30000.0,
+        "mark": "P1-03",
+        "piles": 1,
+        "total": 162,
+        "kgEach": 4.735008447490536,
+        "kgTotal": 767.0713684934668
+       },
+       {
+        "role": "longitudinal",
+        "shape": "straight",
+        "code": "00",
+        "bar": 16.0,
+        "length": 1300,
+        "perPile": 18,
+        "A": 1300.0,
+        "B": null,
+        "C": null,
+        "from": 10000.0,
+        "to": 30000.0,
+        "mark": "P1-04",
+        "piles": 1,
+        "total": 18,
+        "kgEach": 2.051836993912566,
+        "kgTotal": 36.933065890426185
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 15,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 75.0,
+        "to": 1720.0,
+        "mark": "P1-05",
+        "piles": 1,
+        "total": 15,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 39.9516337757014
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2975,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.9573563219217857,
+        "from": 75.0,
+        "to": 1720.0,
+        "mark": "P1-06",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.641246899615815,
+        "kgTotal": 2.641246899615815
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 1720.0,
+        "to": 2800.0,
+        "mark": "P1-07",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 1720.0,
+        "to": 2800.0,
+        "mark": "P1-08",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 2800.0,
+        "to": 3880.0,
+        "mark": "P1-09",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 2800.0,
+        "to": 3880.0,
+        "mark": "P1-10",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 3880.0,
+        "to": 4960.0,
+        "mark": "P1-11",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 3880.0,
+        "to": 4960.0,
+        "mark": "P1-12",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 4960.0,
+        "to": 6040.0,
+        "mark": "P1-13",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 4960.0,
+        "to": 6040.0,
+        "mark": "P1-14",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 6040.0,
+        "to": 7120.0,
+        "mark": "P1-15",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 6040.0,
+        "to": 7120.0,
+        "mark": "P1-16",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 7120.0,
+        "to": 8200.0,
+        "mark": "P1-17",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 7120.0,
+        "to": 8200.0,
+        "mark": "P1-18",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 8200.0,
+        "to": 9280.0,
+        "mark": "P1-19",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 8200.0,
+        "to": 9280.0,
+        "mark": "P1-20",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 9,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 9280.0,
+        "to": 10360.0,
+        "mark": "P1-21",
+        "piles": 1,
+        "total": 9,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 23.97098026542084
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 1150,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.37007051099497595,
+        "from": 9280.0,
+        "to": 10360.0,
+        "mark": "P1-22",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 1.0209861964901468,
+        "kgTotal": 1.0209861964901468
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 5,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 10360.0,
+        "to": 11056.0,
+        "mark": "P1-23",
+        "piles": 1,
+        "total": 5,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 13.317211258567134
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2875,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.9251762774874399,
+        "from": 10360.0,
+        "to": 11056.0,
+        "mark": "P1-24",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.5524654912253673,
+        "kgTotal": 2.5524654912253673
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 5,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 11056.0,
+        "to": 11752.0,
+        "mark": "P1-25",
+        "piles": 1,
+        "total": 5,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 13.317211258567134
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2875,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.9251762774874399,
+        "from": 11056.0,
+        "to": 11752.0,
+        "mark": "P1-26",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.5524654912253673,
+        "kgTotal": 2.5524654912253673
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 4,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 11752.0,
+        "to": 12304.0,
+        "mark": "P1-27",
+        "piles": 1,
+        "total": 4,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 10.653769006853707
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2325,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7481860330985384,
+        "from": 11752.0,
+        "to": 12304.0,
+        "mark": "P1-28",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.064167745077906,
+        "kgTotal": 2.064167745077906
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 5,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 12304.0,
+        "to": 13000.0,
+        "mark": "P1-29",
+        "piles": 1,
+        "total": 5,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 13.317211258567134
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2875,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.9251762774874399,
+        "from": 12304.0,
+        "to": 13000.0,
+        "mark": "P1-30",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.5524654912253673,
+        "kgTotal": 2.5524654912253673
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 13000.0,
+        "to": 15078.4,
+        "mark": "P1-31",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 13000.0,
+        "to": 15078.4,
+        "mark": "P1-32",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 15078.4,
+        "to": 17156.8,
+        "mark": "P1-33",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 15078.4,
+        "to": 17156.8,
+        "mark": "P1-34",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 17156.8,
+        "to": 19235.199999999997,
+        "mark": "P1-35",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 17156.8,
+        "to": 19235.199999999997,
+        "mark": "P1-36",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 19235.199999999997,
+        "to": 21313.6,
+        "mark": "P1-37",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 19235.199999999997,
+        "to": 21313.6,
+        "mark": "P1-38",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 21313.6,
+        "to": 23392.0,
+        "mark": "P1-39",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 21313.6,
+        "to": 23392.0,
+        "mark": "P1-40",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 23392.0,
+        "to": 25470.4,
+        "mark": "P1-41",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 23392.0,
+        "to": 25470.4,
+        "mark": "P1-42",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 25470.4,
+        "to": 27548.800000000003,
+        "mark": "P1-43",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 25470.4,
+        "to": 27548.800000000003,
+        "mark": "P1-44",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 17,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 27548.800000000003,
+        "to": 29627.200000000004,
+        "mark": "P1-45",
+        "piles": 1,
+        "total": 17,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 45.27851827912826
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2450,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.7884110886414705,
+        "from": 27548.800000000003,
+        "to": 29627.200000000004,
+        "mark": "P1-46",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.1751445055659655,
+        "kgTotal": 2.1751445055659655
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 3000,
+        "perPile": 4,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.965401333030372,
+        "from": 29627.200000000004,
+        "to": 30000.0,
+        "mark": "P1-47",
+        "piles": 1,
+        "total": 4,
+        "kgEach": 2.663442251713427,
+        "kgTotal": 10.653769006853707
+       },
+       {
+        "role": "spiral",
+        "shape": "helix",
+        "code": "77",
+        "bar": 12.0,
+        "length": 2700,
+        "perPile": 1,
+        "A": 1000.0,
+        "B": 150.0,
+        "C": 0.8688611997273349,
+        "from": 29627.200000000004,
+        "to": 30000.0,
+        "mark": "P1-48",
+        "piles": 1,
+        "total": 1,
+        "kgEach": 2.3970980265420843,
+        "kgTotal": 2.3970980265420843
+       }
+      ],
+      "spirals": [
+       {
+        "from": 75.0,
+        "to": 30000.0,
+        "top": [
+         1.5,
+         75.0,
+         93.0
+        ],
+        "toe": [
+         1.5,
+         29982.0,
+         30000.0
+        ],
+        "lap": 576.0,
+        "stretches": [
+         {
+          "from": 75.0,
+          "to": 1720.0,
+          "top": [
+           1.5,
+           75.0,
+           93.0
+          ],
+          "toe": null
+         },
+         {
+          "from": 1720.0,
+          "to": 2800.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 2800.0,
+          "to": 3880.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 3880.0,
+          "to": 4960.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 4960.0,
+          "to": 6040.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 6040.0,
+          "to": 7120.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 7120.0,
+          "to": 8200.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 8200.0,
+          "to": 9280.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 9280.0,
+          "to": 10360.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 10360.0,
+          "to": 11056.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 11056.0,
+          "to": 11752.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 11752.0,
+          "to": 12304.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 12304.0,
+          "to": 13000.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 13000.0,
+          "to": 15078.4,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 15078.4,
+          "to": 17156.8,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 17156.8,
+          "to": 19235.199999999997,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 19235.199999999997,
+          "to": 21313.6,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 21313.6,
+          "to": 23392.0,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 23392.0,
+          "to": 25470.4,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 25470.4,
+          "to": 27548.800000000003,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 27548.800000000003,
+          "to": 29627.200000000004,
+          "top": null,
+          "toe": null
+         },
+         {
+          "from": 29627.200000000004,
+          "to": 30000.0,
+          "top": null,
+          "toe": [
+           1.5,
+           29982.0,
+           30000.0
+          ]
+         }
+        ]
+       }
+      ],
+      "toe": {
+       "least": null,
+       "most": null
+      },
+      "belowCage": {
+       "least": null,
+       "most": null
+      },
+      "bottomCover": 75.0,
+      "laps": [
+       {
+        "from": -200.0,
+        "to": 1720.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 880.0,
+        "to": 2800.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 1960.0,
+        "to": 3880.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 3040.0,
+        "to": 4960.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 4120.0,
+        "to": 6040.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 5200.0,
+        "to": 7120.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 6280.0,
+        "to": 8200.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 7360.0,
+        "to": 9280.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 8056.0,
+        "to": 10360.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 8752.0,
+        "to": 11056.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 9448.0,
+        "to": 11752.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 10000.0,
+        "to": 12304.0,
+        "bar": 32.0,
+        "lines": 12
+       },
+       {
+        "from": 12078.4,
+        "to": 13000.0,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 14156.8,
+        "to": 15078.4,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 16235.2,
+        "to": 17156.8,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 18313.6,
+        "to": 19235.2,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 20392.0,
+        "to": 21313.6,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 22470.4,
+        "to": 23392.0,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 24548.8,
+        "to": 25470.4,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 26627.2,
+        "to": 27548.8,
+        "bar": 16.0,
+        "lines": 18
+       },
+       {
+        "from": 28705.6,
+        "to": 29627.2,
+        "bar": 16.0,
+        "lines": 18
+       }
+      ]
+     }
+    ],
+    "issues": [
+     {
+      "rule": "Z-03",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "problem": "size",
+       "above": 12,
+       "aboveBundle": 1,
+       "below": 18,
+       "belowBundle": 3,
+       "from": 10000.0
+      }
+     },
+     {
+      "rule": "K-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "role": "longitudinal",
+       "lap": 1920.0,
+       "stock": 3000.0
+      }
+     },
+     {
+      "rule": "S-01",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "count": 12,
+       "clear": 90.76942773063186,
+       "minimum": 100.0,
+       "lap": "pairs",
+       "from": -200.0,
+       "to": 13000.0,
+       "level": 3
+      }
+     },
+     {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "mark": "P1-02",
+       "length": 2875,
+       "lap": 2304.0,
+       "excess": 571.0,
+       "bar": 32.0,
+       "run": 13584.0,
+       "stock": 3000.0
+      }
+     },
+     {
+      "rule": "K-05",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "mark": "P1-02",
+       "lapped": "P1-01",
+       "beside": "P1-01",
+       "from": 9448.0,
+       "to": 10360.0
+      }
+     },
+     {
+      "rule": "K-04",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "mark": "P1-04",
+       "length": 1300,
+       "lap": 921.5999999999999,
+       "excess": 378.4000000000001,
+       "bar": 16.0,
+       "run": 20000.0,
+       "stock": 3000.0
+      }
+     },
+     {
+      "rule": "K-11",
+      "severity": "Info",
+      "data": {
+       "type": "P1",
+       "limit": 3000.0,
+       "cages": 22,
+       "whole": 3372.7999999999956,
+       "from1": -1280.0,
+       "to1": 1720.0,
+       "from2": -200.0,
+       "to2": 2800.0,
+       "from3": 880.0,
+       "to3": 3880.0,
+       "from4": 1960.0,
+       "to4": 4960.0,
+       "from5": 3040.0,
+       "to5": 6040.0,
+       "from6": 4120.0,
+       "to6": 7120.0,
+       "from7": 5200.0,
+       "to7": 8200.0,
+       "from8": 6280.0,
+       "to8": 9280.0,
+       "from9": 7360.0,
+       "to9": 10360.0,
+       "from10": 8056.0,
+       "to10": 11056.0,
+       "from11": 8752.0,
+       "to11": 11752.0,
+       "from12": 9448.0,
+       "to12": 12304.0,
+       "from13": 10000.0,
+       "to13": 13000.0,
+       "from14": 12078.4,
+       "to14": 15078.4,
+       "from15": 14156.8,
+       "to15": 17156.8,
+       "from16": 16235.199999999999,
+       "to16": 19235.199999999997,
+       "from17": 18313.6,
+       "to17": 21313.6,
+       "from18": 20392.0,
+       "to18": 23392.0,
+       "from19": 22470.4,
+       "to19": 25470.4,
+       "from20": 24548.800000000003,
+       "to20": 27548.800000000003,
+       "from21": 26627.200000000004,
+       "to21": 29627.200000000004,
+       "from22": 28705.600000000006,
+       "to22": 30000.0
+      }
+     },
+     {
+      "rule": "K-15",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "bundle": 3,
+       "joints": 9,
+       "from1": 12078.4,
+       "to1": 13000.0,
+       "from2": 14156.8,
+       "to2": 15078.4,
+       "from3": 16235.199999999999,
+       "to3": 17156.8,
+       "from4": 18313.6,
+       "to4": 19235.199999999997,
+       "from5": 20392.0,
+       "to5": 21313.6,
+       "from6": 22470.4,
+       "to6": 23392.0,
+       "from7": 24548.800000000003,
+       "to7": 25470.4,
+       "from8": 26627.200000000004,
+       "to8": 27548.800000000003,
+       "from9": 28705.600000000006,
+       "to9": 29627.200000000004
+      }
+     }
+    ],
+    "kgTotal": 4217.435031926323
+   }
+  },
+  {
    "id": "cages-under-stock-order",
    "note": "#1222: 500 typed, H16, H20 and H32 to 1,300, 1,500 and 12,000: the H32 laps up past the top of the cage before it, so the two are one.",
    "input": {
