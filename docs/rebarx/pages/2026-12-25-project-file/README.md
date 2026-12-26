@@ -27,6 +27,7 @@ Words used below: a **host** is the program the window runs in (Excel, Civil 3D,
 4. One reader and one writer of our own, with no added library.
 5. One independent window, with its own taskbar button, lists the projects. Excel's window is minimized, never hidden. Work that is not saved comes back the next time the window opens.
 6. A product receives its project when it is opened. No service takes "the active workbook".
+7. Each product has its own workbook. A new project always makes a new one, even when the open workbook is empty (4.10).
 
 ## 3. What main does today (d2809925)
 
@@ -91,9 +92,8 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 | An older version | From version 2 on, the reader turns it into the current one in memory, and the next save writes the current one. The owner is the only user until launch, so there is nothing to convert now. |
 | A table is missing | It starts empty, or in its starting row for Settings, and a banner names it. |
 | A column is missing or a value cannot be read | It is reported as main reports it today, and the drawing goes on (#1839). |
-| No table of any product in this host | It is not opened. The Projects page says so. |
-| Tables of two products in this host | One project with both products' pages under it, so saving one never drops the other's tables. |
-| Tables of a product this host does not run, StationX included until its turn | It opens. **What a save does with them is open** (section 9, question 5). They are our own product's data, not something the user added. |
+| No table of a product in this host | It is not opened. The Projects page says so. |
+| RebarX's tables beside another product's, from before 4.10 | It opens as RebarX's project. The other tables are not looked for. They stay when Excel saves the file, and are lost when the window writes it, as the notice below says. New files cannot reach this state. |
 | A column of RebarX's own tables that this build does not know | It is kept as it is and written back. Release builds leave 16 input columns out (`RebarXTables.IsLeftOut`), so a file from a Developer build must not lose them. |
 
 **The reader takes files that Excel or other programs wrote.** It reads shared and inline text, Strict and Transitional names, both date systems and a table with only its blank first row. A formula inside a RebarX table is read by its last value, and the next save from the window writes that value. A formula with no saved value is reported, never read as blank. The reader refuses DTDs and limits each part's size, since a file can come from outside. The writer writes text that starts with `=` as text.
@@ -104,7 +104,6 @@ What a hand-over brings in is treated as `EditService` treats a change made by h
 
 - the start page: "Each project is saved as one .xlsx file. Anything else you add to that file is not kept."
 - the file, in the description row under each sheet's title: "RebarX keeps only this table when it saves."
-
 
 ### 4.3 Saving, and a file Excel holds
 
@@ -196,6 +195,25 @@ modules/rebarx      core             the calculations. Unchanged.
 **If the window becomes a web page**, `mbi.platform`'s window is replaced, and so are the parts of `mbi.rebarx.ui` that make its controls (`RebarXContent`, `RebarXDrawingTab` and `RebarXIssuesTab`, 3,526 lines, hold most of them today; 41 of that assembly's 49 files name no window part). `mbi.project.core`, `mbi.rebarx.project`, the calculations and the file stay. That is why nothing that draws is built before the test.
 
 The assembly's name is an engineering name and can change.
+
+### 4.10 Each product has its own workbook
+
+The owner's rule, 2026-12-26 ([-8085020872](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8085020872), simplified in [-8085045215](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8085045215)). RebarX and StationX never share a file.
+
+| Moment | What RebarX does |
+|---|---|
+| **New** | The project starts in the window. Its first save makes a new workbook, under the name and place the user gives. |
+| **Open in Excel**, for a project with no file | It asks for the name and place first, then makes that new workbook with RebarX's tables and opens it. |
+| The open workbook is empty, or holds no RebarX tables | Nothing is written to it. No step adds RebarX's tables to a workbook that is not a RebarX project. |
+| **Open**, or the workbooks open in Excel | An existing file is used only when it holds RebarX's tables and the user opens it, from the menu or by pressing RebarX in it (4.5). |
+| **Save** | It goes to the project's own file. |
+| **Save as…** onto a file that exists | Windows asks before replacing it. RebarX looks at nothing in it. |
+
+**No code looks for another product's tables, and there is no message about them.** So a file from before this rule that holds both gets no protection, which the owner accepted with it.
+
+On main today RebarX's "Create tables" still writes into the open workbook. It leaves with task 12, so nothing is built for it before then. StationX's half is [#1961](https://github.com/muhammadbayoumi/Xadd-in/issues/1961).
+
+A project belongs to one product. When a second product takes this window, New has to ask which one; that is drawn at that product's turn.
 
 ## 5. The contract between the window and a product
 
@@ -398,7 +416,7 @@ Run on 2026-12-25 with the files in [study/](study).
 
 ## 9. The owner's answers, 2026-12-26
 
-Asked one at a time, with the drawn page. The words are on #1956.
+Asked one at a time, 1 to 4 with the drawn page and 5 by the coordinator. The words are on #1956.
 
 | Question | Answer |
 |---|---|
@@ -406,8 +424,7 @@ Asked one at a time, with the drawn page. The words are on #1956.
 | 2. Closing Excel while a project is unsaved | No question. The work comes back the next time (4.4). |
 | 3. The screens, with the new uses and places marked **D** in section 7 | Approved ([-8084922794](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084922794)). |
 | 4. When the build starts | After the web-window test's result ([-8084942630](https://github.com/muhammadbayoumi/Xadd-in/issues/1956#issuecomment-8084942630)). |
-
-**Open: question 5.** A save that writes the file itself keeps RebarX's tables only, so it would erase StationX's tables in the same file. The answer to question 1 is about what a user adds, so it may not cover another of our products. The reader already meets every table by its name, so telling StationX's apart needs no search for additions. The coordinator is putting it to the owner. It is settled before task 5.
+| 5. Two of our products in one file | Never. Each has its own workbook, a new project always makes a new one, and nothing looks for the other's tables (4.10). |
 
 ## 10. The build, in order
 
@@ -419,8 +436,8 @@ Each task is one PR. Nothing starts before the web-window test has its result (t
 2. **The store in memory**: `InMemoryTableStore` becomes the project's, with its change signal and the unknown columns it keeps. The test double that plays the user and a refusing Excel stays in the tests.
 3. **The reader**, with the files in 4.2. Check: the 21 cases, and one small file for each odd form.
 4. **The writer**, with the format version and the result sheets. Check: read, write, read on the 21 cases on both frameworks, and Excel opens them.
-5. **Saving** (after question 5 of section 9): 4.3, with each failure and its reason and the file changed meanwhile. It starts by measuring a network drive and OneDrive.
-6. **The project and the list of projects**: names, states, the same file twice. #1193's join with the project's key goes here.
+5. **Saving**: 4.3, with each failure and its reason and the file changed meanwhile. It starts by measuring a network drive and OneDrive.
+6. **The project and the list of projects**: names, states, the same file twice, one product to a project. #1193's join with the project's key goes here.
 7. **The join**: 4.1's table, as a pure function. Check: one test for each cell of that table, three for the zones, a workbook closed unsaved, a row deleted and a value put back in Excel, saved and closed there, and a value read from Excel, then changed back in the window.
 8. **The recovery copy**: 4.4, with no question and no screen.
 
@@ -429,7 +446,7 @@ Each task is one PR. Nothing starts before the web-window test has its result (t
 9. **The independent window**: no owner, its taskbar button, one per host, T2's `window.json`, its keys. It opens only from the gallery and a Developer button, with a made-up test product in it. It starts by measuring the button inside Excel. `ShellHost` is not touched.
 10. **The host's places**: New, Projects, Save, Open…, Save as…, the project's name, the status item, the closing question, and the work that comes back.
 11. **RebarX's half with no UI moves** to `mbi.rebarx.project`: the files of `mbi.rebarx.ui` that name no window part and no workbook, unchanged. Check: every test passes, and it builds on net8.0.
-12. **RebarX takes a project, and its button opens the new window.** What draws stays in `ui`. RebarX's old path goes in the same change (`RebarXCreate`, the recognize page, its workbook services), with the guard test. There is one switch and no bridge between the two windows. This is the largest task.
+12. **RebarX takes a project, and its button opens the new window.** What draws stays in `ui`. RebarX's old path goes in the same change (`RebarXCreate`, which writes tables into the open workbook, the recognize page, its workbook services), with the guard test. There is one switch and no bridge between the two windows. This is the largest task.
 
 Until task 14, a workbook open in Excel is opened by its last save, and has to be closed there before the window can save it. The owner is the only user until launch, so nobody else meets this.
 
