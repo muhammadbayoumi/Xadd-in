@@ -523,6 +523,9 @@ namespace mbi.rebarx.core
         /// <summary>K-11: the length, mm, of the last two cages as one, where the last is half lap or more.</summary>
         public const string Whole = "whole";
 
+        /// <summary>K-11, beside <see cref="Whole"/>: "first" where the half-lap cage is the first, the full stock bars starting from the bottom; else none.</summary>
+        public const string Short = "short";
+
         /// <summary>K-12: the cage's length, mm.</summary>
         public const string Length = "length";
 

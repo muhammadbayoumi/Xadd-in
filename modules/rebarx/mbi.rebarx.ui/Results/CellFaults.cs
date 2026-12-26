@@ -98,7 +98,7 @@ namespace mbi.rebarx.ui.results
                 if (_findings == null)
                 {
                     _findings = new Dictionary<(string, EntityRef), Finding>();
-                    foreach (Finding own in TableFindings.Of(_table, RebarXContent.SectionOf(_table.TableId)))
+                    foreach (Finding own in TableFindings.Of(_table, RebarXPages.SectionOf(_table.TableId)))
                         if (IsOnACell(own.RuleId) && own.Subjects.Count > 0) _findings[(own.RuleId, own.Subjects[0])] = own;
                 }
                 if (problem.Key == null) return null;
