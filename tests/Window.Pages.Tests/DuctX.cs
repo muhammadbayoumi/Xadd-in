@@ -176,7 +176,8 @@ namespace mbi.samples
             private void Tell()
             {
                 IReadOnlyList<string> marks = Marks();
-                if (_duct == null || !marks.Contains(_duct, StringComparer.OrdinalIgnoreCase)) _duct = marks.FirstOrDefault();
+                // As its row writes it now: a rename may change the letter case alone.
+                _duct = marks.FirstOrDefault(m => string.Equals(m, _duct, StringComparison.OrdinalIgnoreCase)) ?? marks.FirstOrDefault();
                 _ducts.Count = marks.Count;
                 _fittings.State = marks.Count == 0 ? PageState.Empty : PageState.Content;
                 _state.Text = _calculated ? "Pressure loss calculated" : "Calculate · inputs changed";
@@ -363,7 +364,7 @@ namespace mbi.samples
                 _plan = null;
                 _sheet = null;
                 BodyChanged?.Invoke(DrawingTab);
-                BodyChanged?.Invoke(LossesPage);
+                if (HasLosses) BodyChanged?.Invoke(LossesPage);
             }
 
             public void Dispose()
