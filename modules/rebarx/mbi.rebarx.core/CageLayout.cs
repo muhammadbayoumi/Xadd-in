@@ -165,29 +165,19 @@ namespace mbi.rebarx.core
             return diameter * Math.Sin(Math.Max(0, angle)) - bar;
         }
 
-        // Match the section's side-by-side lap pieces, each place's as sizes and how many of each stand together. Only
-        // adjacent places compete for clearance. Contact within one place is intentional.
-        internal static double MinimumGap(double[] turns, double inner, List<(double Bar, int Count)>[] bars)
+        // Match the section's side-by-side lap pieces. Only adjacent places compete for
+        // clearance. Contact within one place is intentional.
+        internal static double MinimumGap(double[] turns, double inner, List<double>[] bars)
         {
             int[] order = turns == null ? null : Enumerable.Range(0, turns.Length).OrderBy(i => turns[i]).ToArray();
-            var radii = bars.Select(group => (inner - group.Max(size => size.Bar)) / 2).ToArray();
+            var radii = bars.Select(group => (inner - group.Max()) / 2).ToArray();
             var half = new double[bars.Length];
             for (int i = 0; i < bars.Length; i++)
             {
-                for (int j = 0; j < bars[i].Count; j++)
+                for (int j = 1; j < bars[i].Count; j++)
                 {
-                    (double bar, int count) = bars[i][j];
-                    if (j > 0 && !Beside(bars[i][j - 1].Bar, bar, 1) || !Beside(bar, bar, count - 1)) return 0;
-                }
-
-                // Bars that already go once round the circle leave no room, however many more there are (#1903).
-                bool Beside(double first, double second, int times)
-                {
-                    if (times == 0) return true;
-                    if (radii[i] <= 0 || first + second > 4 * radii[i]) return false;
-                    double angle = ContactAngle(radii[i], first, second) / 2;
-                    for (int n = 0; n < times && half[i] < 2 * Math.PI; n++) half[i] += angle;
-                    return true;
+                    if (radii[i] <= 0 || bars[i][j - 1] + bars[i][j] > 4 * radii[i]) return 0;
+                    half[i] += ContactAngle(radii[i], bars[i][j - 1], bars[i][j]) / 2;
                 }
             }
             double minimum = double.PositiveInfinity;
@@ -197,7 +187,7 @@ namespace mbi.rebarx.core
                 int a = order == null ? k : order[k], b = order == null ? next : order[next];
                 double step = turns == null ? 1.0 / bars.Length : turns[b] - turns[a] + (next == 0 ? 1 : 0);
                 double delta = 2 * Math.PI * step - half[a] - half[b];
-                double clearance = (bars[a].Last().Bar + bars[b][0].Bar) / 2;
+                double clearance = (bars[a].Last() + bars[b][0]) / 2;
                 double distance = delta <= 0 ? 0 : Math.Sqrt(Math.Pow(radii[a] - radii[b], 2)
                     + 4 * radii[a] * radii[b] * Math.Pow(Math.Sin(delta / 2), 2));
                 minimum = Math.Min(minimum, distance - clearance);

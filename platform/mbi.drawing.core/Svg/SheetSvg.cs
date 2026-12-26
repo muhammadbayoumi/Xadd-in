@@ -52,7 +52,7 @@ namespace mbi.platform.drawing.svg
             if (idPrefix == null) throw new ArgumentNullException(nameof(idPrefix));
             if (!IdStart.IsMatch(idPrefix))
                 throw new ArgumentException("The prefix is a letter, then letters, digits and hyphens.", nameof(idPrefix));
-            var page = new Page(sheet.Size, idPrefix);
+            var page = new Page(sheet.Size.Paper, idPrefix);
             SheetPdf.Draw(sheet, font, FontSubset.Of(font, SheetPdf.TextOf(sheet)), page);
             return page.Finish();
         }
@@ -64,15 +64,16 @@ namespace mbi.platform.drawing.svg
         /// <param name="role">A colour role, as a shape's stroke or fill names it; null for the paper.</param>
         public static string VariableOf(string role) => role == null ? "--drawing-paper" : "--" + role.Replace('.', '-');
 
-        // The sheet's page: what the walk gives it, in paper millimetres from the lower left corner, written as SVG as it
-        // comes, into one builder. One user unit is a millimetre and y runs down, so a paper height is written as the
-        // sheet's without it, a curve's control points and a rectangle's far edge too. A path is gathered as the text of
-        // a d attribute until it is painted, a stroke, a fill or a clip, and is begun again after.
-        private sealed class Page : IPaperPage
+        // The page of a sheet, or of a scene on its own (SceneSvg): what the walk gives it, in paper millimetres with y up,
+        // written as SVG as it comes, into one builder. One user unit is a millimetre and y runs down from the rectangle's
+        // upper edge, so a paper height is written as that edge's without it, a curve's control points and a rectangle's
+        // far edge too. A path is gathered as the text of a d attribute until it is painted, a stroke, a fill or a clip,
+        // and is begun again after.
+        internal sealed class Page : IPaperPage
         {
             private readonly StringBuilder text = new StringBuilder();
             private readonly StringBuilder path = new StringBuilder();
-            private readonly SheetSize paper;
+            private readonly Bounds paper;
             private readonly string prefix;
 
             // The graphics state the walk sets, with what a save keeps: the colour roles, the line's width, dash and ends,
@@ -89,12 +90,13 @@ namespace mbi.platform.drawing.svg
             private readonly Stack<(string StrokeRole, string FillRole, double Width, string Dashes, bool Butt, double Opacity, int Groups)> saved
                 = new Stack<(string, string, double, string, bool, double, int)>();
 
-            public Page(SheetSize paper, string prefix)
+            // The rectangle the drawing falls in, and the start of the ids its clips take: null for a drawing with none.
+            public Page(Bounds paper, string prefix)
             {
                 this.paper = paper;
                 this.prefix = prefix;
-                text.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ").Append(Number(paper.Width)).Append(' ')
-                    .Append(Number(paper.Height)).Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
+                text.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"").Append(Number(paper.MinX)).Append(" 0 ")
+                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
                     .Append(Family).Append("\">");
             }
 
@@ -215,8 +217,14 @@ namespace mbi.platform.drawing.svg
 
             public void FillRole(string role) => fillRole = role;
 
-            // A paper height, from the lower edge, as the SVG writes it: from the upper edge.
-            private double FromTop(double y) => paper.Height - y;
+            // A label or a marker that keeps its size: a group with its anchor, which the page scales about it (SceneSvg).
+            public void StartFixedSize(double x, double y)
+                => text.Append("<g data-anchor=\"").Append(Number(x)).Append(' ').Append(Number(FromTop(y))).Append("\">");
+
+            public void EndFixedSize() => text.Append("</g>");
+
+            // A paper height as the SVG writes it: from the rectangle's upper edge.
+            private double FromTop(double y) => paper.MaxY - y;
 
             // A painted path's element, started: what it stands for where it is something. A clip's path has none, as it
             // does not start here.

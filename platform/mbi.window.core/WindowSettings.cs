@@ -8,7 +8,8 @@ namespace mbi.window.core
     /// the sidebar is on and the side pane open when the window starts. The model does not change: each <c>With...</c>
     /// method returns a new one with one value changed, and two settings are equal when all six values are.
     /// <see cref="Install"/> holds the values the window has at install, and <see cref="Reset"/> gives them back.
-    /// Nothing saves the settings yet, and nothing reads them: a later task draws the sheet and keeps them per user.
+    /// The host's store keeps one set for the web window, whatever product is open in it (#1969, 2.11). Nothing reads it yet:
+    /// a later task draws the sheet.
     /// </summary>
     public sealed class WindowSettings : IEquatable<WindowSettings>
     {

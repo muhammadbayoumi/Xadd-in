@@ -152,6 +152,20 @@ Measured with Excel 16.0 (build 20625), a file it has open:
 | `File.Replace` when refused | The original and the new copy are both intact |
 | `File.Replace` after Excel closes the file | Works, and the old file stays under the backup name |
 
+The same answers hold on a local disk, on a network path and in a OneDrive folder (`save-check.cs`, 2026-12-26: this PC's own share, on .NET Framework and .NET 8; OneDrive on .NET Framework, with the owner's leave). In every failure the original is intact and the new copy still stands beside it:
+
+| When the new file takes the old one's place | Result |
+|---|---|
+| Nobody holds the file, or whoever does shares deleting too | Works. The file keeps its creation time, and the old one is under the backup name. |
+| Another program holds it and shares reading, or reading and writing, or nothing | Refused, `0x80070020`. A virus scanner or a preview does this for a moment, so a save tries again for a short while before it says so. |
+| The file is read-only | Refused, `0x80070005` |
+| The file is gone, or its folder is | `0x80070002`, `0x80070003` |
+| The path is over 260 letters | On .NET Framework `0x80070003`, as if the folder were gone, so the save asks the path's length first. On .NET 8 it works. |
+| 40 saves, one after another | None failed. Half took up to 0.11 s on the disk and 0.35 s on the network path (0.2 s on .NET 8), the longest 1 s. |
+| 20 saves in OneDrive, 1.5 s apart, while it syncs | None failed. Half took up to 0.07 s, the longest 0.35 s. |
+
+**Not measured:** a file that OneDrive keeps online only (it did not let go of the local copy within 40 s), a share on another computer, and a drive that goes away during a save.
+
 So **Save** writes a temporary file in the same folder, then puts it in place with `File.Replace`, **always with a backup name**. Without one, Windows can fail half-way and leave no original ([error 1176](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)). After a failure:
 
 1. The window checks that the original is there and whole. If it is missing, the backup is put back.
@@ -578,4 +592,5 @@ The same reviewer checked the fixes and found 3 must-fix and 6 should-fix points
 - `shots/`: the pictures, `<light or dark>-<number>-<state>[-small].png`.
 - `study/capture.ps1` and `study/compose.py`: how the pictures are made. A hidden desktop draws the dim behind a card as opaque black, so `compose.py` puts the 40 % dim back over the picture of the same window.
 - `study/XlsxRead.cs`, `XlsxWrite.cs`, `Program.cs`, `proto.csproj.txt`: the trial reader and writer. `check.py` compares with openpyxl. `noui.py` compiles the layers of section 5 apart on net8.0, and runs `order.cs`, the check of task 1's order with no dispatcher. `property.py` builds and runs `property.cs`, which checks that an open question lives through our writer and Excel's save. `lock.ps1`, `lock2.ps1` and `replace.ps1` measure Excel's lock and `File.Replace`, with and without a backup name.
+- `study/save-check.cs`: how Windows answers when a file takes another's place (task 5). It removes nothing it makes.
 - `study/excel-check.cs`, `excel-check.csproj.txt`: what Excel makes of the files the built writer writes (task 4). CI has no Excel, so it is run by hand.

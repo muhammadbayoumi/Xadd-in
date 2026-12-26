@@ -269,6 +269,10 @@ namespace Platform.Tests.Drawing.Pdf
             public void RoundCaps() { }
 
             public void FillAlpha(double alpha) { }
+
+            public void StartFixedSize(double x, double y) { }
+
+            public void EndFixedSize() { }
         }
     }
 }

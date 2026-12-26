@@ -51,6 +51,12 @@ namespace mbi.Tests.Web
             { "broken.js", "It awaits nothing", "Error: got 1, expected 2" },
             { "broken.js", "It throws half a sign", "Error: Half " },
             { "broken.js", "It is not there", "broken.js has no test named 'It is not there'." },
+            { "broken.js", "It does not await until", "An await is missing." },
+            { "broken.js", "It does not await a key", "An await is missing." },
+            { "broken.js", "It does not await a text", "An await is missing." },
+            { "broken.js", "It does not await a held key", "An await is missing." },
+            { "broken.js", "It does not await a hold that waits", "An await is missing." },
+            { "broken.js", "It awaits until too late", "An await is missing." },
             { "nothing.js", "Any", "nothing.js" },
         };
 
@@ -76,6 +82,8 @@ namespace mbi.Tests.Web
         public async Task A_page_test_that_fails_fails_here_with_a_picture(string file, string name, string says)
         {
             string picture = Path.Combine(Browser.PictureFolder, file + " " + name + ".png");
+            // The folder is not there on a fresh copy, and File.Delete refuses a path whose folder is missing.
+            Directory.CreateDirectory(Browser.PictureFolder);
             File.Delete(picture);
 
             FailException failure = await Assert.ThrowsAsync<FailException>(() => _browser.Run(file, name));

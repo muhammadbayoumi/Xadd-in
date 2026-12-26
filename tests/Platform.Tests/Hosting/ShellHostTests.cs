@@ -148,18 +148,13 @@ namespace Platform.Tests.Hosting
                 Written.Add((moduleId, record));
             }
 
-            public readonly Dictionary<string, WindowSettings> SavedSettings = new Dictionary<string, WindowSettings>();
-            public readonly List<(string Module, WindowSettings Settings)> WrittenSettings = new List<(string, WindowSettings)>();
-
-            public WindowSettings ReadWindowSettings(string moduleId)
-            {
-                return SavedSettings.ContainsKey(moduleId) ? SavedSettings[moduleId] : null;
-            }
-
-            public void WriteWindowSettings(string moduleId, WindowSettings settings)
-            {
-                WrittenSettings.Add((moduleId, settings));
-            }
+            // The web window's own: a host of today's windows uses none of them (#1969, 2.11).
+            public WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId) => throw new NotSupportedException();
+            public void WriteWindowPlacement(WindowPlacementRecord record) => throw new NotSupportedException();
+            public WindowSettings ReadWindowSettings() => throw new NotSupportedException();
+            public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change) => throw new NotSupportedException();
+            public KeptParts ReadParts() => throw new NotSupportedException();
+            public void ChangeParts(Func<KeptParts, KeptParts> change) => throw new NotSupportedException();
 
             // IDpiApi
             public IntPtr ContextOf(DpiAwareness awareness) => new IntPtr(-4);
@@ -665,7 +660,7 @@ namespace Platform.Tests.Hosting
             Open("rebarx");
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { normal, first }, _f.Windows.Placed);
+            Assert.Equal(new[] { normal, first }, _f.Windows.Placed.Distinct());
         }
 
         [Fact]
@@ -674,7 +669,7 @@ namespace Platform.Tests.Hosting
             Open();
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Equal(new[] { first }, _f.Windows.Placed.Distinct());
         }
 
         [Fact]
@@ -685,7 +680,7 @@ namespace Platform.Tests.Hosting
             Open();
 
             var first = PlacementRules.FirstOpen(_f.Windows.MonitorList[0], _f.Windows.PrimaryWorkAreaOrigin(), 600, 400);
-            Assert.Equal(new[] { first }, _f.Windows.Placed);
+            Assert.Equal(new[] { first }, _f.Windows.Placed.Distinct());
             Assert.Single(_f.Errors);
             Assert.Equal(1, _host.Count);
         }

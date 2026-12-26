@@ -6,7 +6,8 @@ namespace mbi.platform.drawing.pdf
     /// The page a sheet's walk draws on (<see cref="SheetPdf.Draw"/>), in paper millimetres from the page's lower left corner,
     /// x right and y up, as <see cref="PdfContent"/> is. Every page is given the same paths, strokes, fills and lines of text.
     /// A page that has colours is given too what the shapes stand for (<see cref="Entity"/>) and the colour role of what is
-    /// stroked and filled (<see cref="StrokeRole"/>, <see cref="FillRole"/>), and each line of text as it was typed.
+    /// stroked and filled (<see cref="StrokeRole"/>, <see cref="FillRole"/>), and each line of text as it was typed. A
+    /// scene drawn on its own (<see cref="SheetPdf.DrawScene"/>) also marks each label and marker that keeps its size on the screen.
     /// </summary>
     public interface IPaperPage
     {
@@ -102,5 +103,16 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>Sets the colour role of what is filled and written from now on; a null role is the paper's own colour, a halo's.</summary>
         void FillRole(string role);
+
+        /// <summary>
+        /// Starts what keeps its size on the screen while the drawing is zoomed, a label with its halo and all its lines or a
+        /// marker, with its anchor at (<paramref name="x"/>, <paramref name="y"/>), until <see cref="EndFixedSize"/>. The two
+        /// come in pairs, never one inside another, for a scene drawn on its own and never for a sheet. They change no
+        /// graphics state.
+        /// </summary>
+        void StartFixedSize(double x, double y);
+
+        /// <summary>Ends what <see cref="StartFixedSize"/> started.</summary>
+        void EndFixedSize();
     }
 }

@@ -54,7 +54,7 @@ repair lifts its decision into a pure class first**, and tests that. Done during
 | `AssetManifestPolicy` | when a manifest from disk may be installed | `UI.Tests` |
 | `ConnectivityStatus` | *(moved to its own file so it could be linked)* | `UI.Tests` |
 | `PurgeRules` | which registry entries the updater's purge deletes before a fresh install (U-1, #134); `UpdatePurgeWiringGuardTests` holds `UpdateService` to it | `Update.Tests`, `Sync.Tests` |
-| `RsaSignatureVerifier`, `LicenseSignature` | whether an RSA signature over a text verifies against a PEM public key, and the licence's key and the text its signature covers (U-2, #135); `LicenseSignatureWiringGuardTests` holds `LicenseService` to them | `Core.Tests`, `Sync.Tests` |
+| `RsaSignatureVerifier`, `LicenseSignature` | whether an RSA signature over a text verifies against a PEM public key, and the licence's key and the text its signature covers (U-2, #135); `LicenseSignatureWiringGuardTests` holds `LicenseService` to them. `Licensing.Tests` runs on .NET Framework, 64-bit and 32-bit, as Excel does, and BouncyCastle makes its keys and signatures (#2012) | `Licensing.Tests`, `Sync.Tests` |
 | `ModuleCatalog`, `ModuleStatus`, `ModuleAccessPolicy`, `StartupAudit` | what the host knows about each module without loading it, held consistent (G18) and with one owner per control (G4's pure half); a module's status in the state; who may press a module's button, where the switch never grants and Free never locks (G2, G3); which `mbi.` assemblies were loaded before any press asked for them (G1a's pure half). M1 part (b), design 2.2.1, 2.4.1, 2.4.2, 2.5.6 and 2.7 | `Core.Tests` |
 | `ModuleButtonView` | what a module's group and button show, first match wins (G14, design 2.5.5, row 5 as #274 amends it), and that the switch never grants there either (G2); `PressBlocked`, the press's block, from the latch or the raw update flag (M1 b4, #636) | `UI.Tests` |
 | `OptionalTabRule` | how a tab is shown or hidden: whether to leave it first, its new `Visible`, and whether to activate it after (G5's eight-row truth table, design 2.5.2); `SetTabShown` is its only caller | `UI.Tests` |
@@ -157,11 +157,13 @@ not.
 
 ## 5. Tests that open windows run on a hidden desktop
 
-Gallery.Tests, Platform.Tests and RebarX.UI.Tests open WinForms windows. On the interactive desktop, the one the
+Gallery.Tests, Platform.Tests, RebarX.UI.Tests and Window.WebView.Tests open WinForms windows. On the interactive desktop, the one the
 owner sees, every test of those projects fails at once with the reason, and none runs (#879, #1316;
 `tests/Shared/HiddenDesktopFramework.cs`). The gallery's `--capture` and `--budget` exit 3 there. Run them on a
 desktop of their own with `powershell -NoProfile -ExecutionPolicy Bypass -File docs/platform/pages/2026-12-18-window-audit/hidden-run.ps1
 -Exe <full path of dotnet.exe> -Arguments "test tests/Platform.Tests ..."`, from the repository root: the program starts in
 `-WorkingDirectory` (the caller's folder by default), and the script exits with its code (99 on a timeout, 1 if it never
-started; #1330). The tests' output does not reach the console: add `--logger trx` to read it. A GitHub-hosted CI runner is let through. A new test project that
+started; #1330). A timeout, or the end of the script itself, ends every process the run started and no other (#1672); the
+script's own test, `test_hidden_run.py` beside it, runs in CI when that folder changes. The tests' output does not reach
+the console: add `--logger trx` to read it. A GitHub-hosted CI runner is let through. A new test project that
 references WinForms declares the same framework in its csproj, or Gallery.Tests' `HiddenDesktopGuardTests` fails.
