@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using mbi.window.core;
 using mbi.window.pages;
 
@@ -15,7 +17,11 @@ namespace mbi.window.web
     {
         private readonly Action<string> send;
         private readonly Action<Action> later;
-        private readonly FrameText text = new FrameText();
+        private readonly FrameText text;
+        private readonly NavigationHistory history = new NavigationHistory();
+        private readonly Dictionary<string, (string Project, string Page)> destinations =
+            new Dictionary<string, (string, string)>();
+        private bool busy;
         private readonly List<FrameProject> projects = new List<FrameProject>();
         private readonly Dictionary<FrameProject, Action> detach = new Dictionary<FrameProject, Action>();
         private FrameProject current;
@@ -27,6 +33,7 @@ namespace mbi.window.web
         {
             this.send = send ?? throw new ArgumentNullException(nameof(send));
             this.later = later ?? throw new ArgumentNullException(nameof(later));
+            text = new FrameText(history, ShowCurrent);
         }
 
         internal event Action<FrameProject, string, PageData> BodyShown;
@@ -139,6 +146,89 @@ namespace mbi.window.web
             });
         }
 
+        internal FrameAnswer Receive(PageMessage message)
+        {
+            switch (message.Name)
+            {
+                case WebMessages.Press:
+                    return Press(message.Number("button"), message.Flag("confirmed"));
+                case WebMessages.Open:
+                    string project = message.Text("project");
+                    string target = message.Text("page");
+                    string side = message.Text("tab");
+                    if (disposed || busy) return FrameAnswer.Dropped;
+                    if (pending) Refresh();
+                    bool opened = side.Length == 0 ? target.Length != 0 && Open(project, target)
+                        : target.Length == 0 && current?.Project.Key == project && ShowTab(side);
+                    return opened ? FrameAnswer.Done : FrameAnswer.Dropped;
+                default:
+                    return FrameAnswer.NotMine;
+            }
+        }
+
+        private FrameAnswer Press(int number, bool confirmed)
+        {
+            if (disposed || busy)
+            {
+                Changed();
+                return FrameAnswer.Dropped;
+            }
+
+            busy = true;
+            bool background = false;
+            try
+            {
+                if (pending) Refresh();
+                var slot = text.Place(number);
+                if (disposed || slot == null) return FrameAnswer.Dropped;
+                bool ran = slot.Confirm == null ? slot.Press() : confirmed && slot.PressConfirmed(slot.Action);
+                if (!ran) return FrameAnswer.Dropped;
+                if (slot.Running != null)
+                {
+                    slot.Running.Task.ContinueWith(Completed, TaskScheduler.Default);
+                    background = true;
+                }
+                return FrameAnswer.Done;
+            }
+            finally
+            {
+                busy = background;
+                Changed();
+            }
+        }
+
+        private void Completed(Task work)
+        {
+            var failure = work.Exception?.InnerException;
+            later(() =>
+            {
+                busy = false;
+                Changed();
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            });
+        }
+
+        private void ShowCurrent()
+        {
+            var destination = destinations[history.Current];
+            Open(destination.Project, destination.Page);
+        }
+
+        private void Visit()
+        {
+            // The length prefix separates the ids even when either contains a separator.
+            string Key(string project, string id) => FormattableString.Invariant($"{project.Length}:{project}{id}");
+            destinations.Clear();
+            foreach (var project in projects)
+            {
+                string key = project.Project.Key;
+                foreach (var item in project.Pages.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages))
+                    destinations.Add(Key(key, item.Id), (key, item.Id));
+            }
+            history.Keep(destinations.ContainsKey);
+            if (page != null) history.Visit(Key(current.Project.Key, page));
+        }
+
         internal void Ready()
         {
             last = null;
@@ -176,10 +266,12 @@ namespace mbi.window.web
 
         private void Refresh()
         {
+            if (!pending) return;
             pending = false;
             if (disposed) return;
 
             var shown = Resolve();
+            Visit();
             bool content = shown?.State == PageState.Content;
             bool readPage = content && (stalePage || pageBody == null);
             bool readTab = tab != null && staleTab;

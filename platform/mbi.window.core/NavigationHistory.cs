@@ -80,6 +80,25 @@ namespace mbi.window.core
             return true;
         }
 
+        /// <summary>Removes missing pages and equal neighbours. Returns whether the current page changed.</summary>
+        public bool Keep(Func<string, bool> isThere)
+        {
+            if (isThere == null) throw new ArgumentNullException(nameof(isThere));
+            string before = Current;
+            int count = 0, current = -1;
+            for (int i = 0; i < _pages.Count; i++)
+            {
+                string page = _pages[i];
+                if (!isThere(page)) continue;
+                if (count == 0 || !Same(_pages[count - 1], page))
+                    _pages[count++] = page;
+                if (i <= _current) current = count - 1;
+            }
+            _pages.RemoveRange(count, _pages.Count - count);
+            _current = count == 0 ? -1 : Math.Max(0, current);
+            return !Same(before, Current);
+        }
+
         private static bool Same(string a, string b)
         {
             return string.Equals(a, b, StringComparison.Ordinal);

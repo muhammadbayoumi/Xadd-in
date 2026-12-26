@@ -11,6 +11,18 @@ namespace mbi.window.web
     internal sealed class FrameText
     {
         private int last;
+        private readonly ButtonSlot back, forward;
+
+        internal FrameText() : this(new NavigationHistory(), () => { }) { }
+
+        internal FrameText(NavigationHistory history, Action show)
+        {
+            back = new ButtonSlot(ButtonScope.Fixed, NavigationButtons.BackId, "chevron-left",
+                new ButtonAction(() => { history.Back(); show(); }, () => history.CanGoBack, () => "No page before this one"));
+            forward = new ButtonSlot(ButtonScope.Fixed, NavigationButtons.ForwardId, "chevron-right",
+                new ButtonAction(() => { history.Forward(); show(); }, () => history.CanGoForward, () => "No page after this one"));
+        }
+
         private Dictionary<object, int> presses = new Dictionary<object, int>();
         private Dictionary<int, ButtonSlot> places = new Dictionary<int, ButtonSlot>();
 
@@ -29,6 +41,8 @@ namespace mbi.window.web
                 .Add("tabs", content == null ? Enumerable.Empty<JsonText>() : content.Tabs.Where(t => t.IsActive)
                     .Select(t => new JsonText().Add("id", t.Id).Add("title", t.Title)))
                 .Add("status", content == null ? Enumerable.Empty<JsonText>() : content.StatusItems.Select(buttons.Status))
+                .Add("back", buttons.WriteButton(back, "Back", () => back))
+                .Add("forward", buttons.WriteButton(forward, "Forward", () => forward))
                 .ToString();
             presses = buttons.Presses;
             places = buttons.Places;
@@ -90,7 +104,7 @@ namespace mbi.window.web
             private JsonText Button(PageAction action) => action?.Action == null ? null :
                 WriteButton(action, action.Label, () => new ButtonSlot(ButtonScope.Fixed, action.Id, action.Glyph, action.Action));
 
-            private JsonText WriteButton(object key, string label, Func<ButtonSlot> make)
+            internal JsonText WriteButton(object key, string label, Func<ButtonSlot> make)
             {
                 if (!Presses.TryGetValue(key, out int press))
                 {
