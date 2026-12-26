@@ -188,7 +188,7 @@ def stock_pieces(a, b, stock, lap, first=None):
     pile turned over, each level x at -x, and turned back; `first` is then the lowest bar's length."""
     if not CUT["bottom"]:
         return top_cut(a, b, stock, lap, first)
-    return [(-y, -x) for x, y in reversed(top_cut(-b, -a, stock, getattr(lap, "turned", lap), first))]
+    return [(0.0 - y, 0.0 - x) for x, y in reversed(top_cut(-b, -a, stock, getattr(lap, "turned", lap), first))]
 
 
 def as_cut(a, b, stock, lap, first=None):
@@ -205,6 +205,9 @@ class TurnedLaps:
     def on(self, bar, start, end):
         lap = self.laps.on(bar, -end, -start)
         return getattr(lap, "turned", lap)
+
+    def ending(self, bar, end):
+        return self.laps.starting(bar, 0.0 - end)
 
 
 def top_cut(a, b, stock, lap, first=None):
@@ -880,6 +883,9 @@ def full_length(cages, chains, s, zones, stock):
     its own longer lap, and the crane lifts that length. A bar is in the cage its foot is in."""
     lap_of = MainLaps(s, zones)
     bars = [p for chain in chains for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
+    if CUT["bottom"]:       # turned over: the upper cage's bars end at two levels where their laps differ
+        tops = [top for top, _ in cages] + [math.inf]
+        return [(top, max((b for a, b in bars if top - TOL <= a < below - TOL), default=foot)) for (top, foot), below in zip(cages, tops[1:])]
     feet = [float("-inf")] + [foot for _, foot in cages]
     return [(min((a for a, b in bars if above + TOL < b <= foot + TOL), default=top), foot) for above, (top, foot) in zip(feet, cages)]
 
@@ -896,7 +902,7 @@ def split_at_joints(chain, ends, cages, lap_of, stock, bundled=False):
         for (_, foot), (top, _) in zip(cages, cages[1:]):
             if not (a < min(top, foot - lap_of.ending(d, foot)) - TOL and b > foot + TOL):
                 continue
-            cut = stock_pieces(a, b, stock, lap_of.on(d, a, b), first)
+            cut = top_cut(a, b, stock, lap_of.on(d, a, b), first)
             inner = any(all(abs(to - x) > TOL for x in feet) for _, to in cut[:-1])
             if any(abs(to - foot) <= TOL for _, to in cut) and not (bundled and inner):
                 continue
@@ -908,12 +914,33 @@ def split_at_joints(chain, ends, cages, lap_of, stock, bundled=False):
     return line, line_ends
 
 
-def head_layout(zones, s, rise=None):
+def split_from_bottom(line, ends, cages, lap_of, stock, bundled):
+    """split_at_joints of the line turned over, and turned back: the lower cage's bars start at one level at a joint, its top, and
+    the upper bars end one lap below it. `cages` are the cut's, turned over."""
+    out, out_ends = [], []
+    for (a, b, d, place, first), end in zip(line, ends):
+        parts, _ = split_at_joints([(0.0 - b, 0.0 - a, d, place, first)], [end], cages, TurnedLaps(lap_of), stock, bundled)
+        parts = [(0.0 - y, 0.0 - x, d, place, first) for x, y, d, place, first in reversed(parts)]
+        out += parts
+        out_ends += [(end[0], "joint")] * (len(parts) - 1) + [end]
+    return out, out_ends
+
+
+def laps_at_head(chains, stock, lap_of):
+    """Whether two bars of one line lap across the cut-off."""
+    for chain in chains:
+        bars = [p for a, b, d, _, first in chain for p in stock_pieces(a, b, stock, lap_of.on(d, a, b), first)]
+        if any(below[0] <= TOL < above[1] for above, below in zip(bars, bars[1:])):
+            return True
+    return False
+
+
+def head_layout(zones, s, rise=None, lapped=False):
     """All positions occupied at cut-off, including bars reaching it from a lower zone."""
     if not zones or s.get("projection") is not None:
         return zones
     laps = MainLaps(s, zones)
-    present, overlap = [zones[0]], False
+    present, overlap = [zones[0]], lapped       # `lapped`: a stock lap crosses the cut-off (#1222)
     for i, (above, z) in enumerate(zip(zones, zones[1:])):
         added = z["count"] > above["count"] and z["from"] <= (laps.zone(z) if s.get("addedBarsStart") == "OneLapAbove" else 0) + TOL
         resized = False
@@ -1075,7 +1102,8 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
         if CUT["bottom"]:
             over = [dict(z, **{"from": -z["to"], "to": -z["from"]}) for z in reversed(zones)]
             line = [(-b, -a, d) for a, b, d, *_ in reversed(chains[0])]
-            cages = [(-b, -a) for a, b in reversed(cages_of(over, line, s, stock, step, level, TurnedLaps(lap_of)))]
+            turned = cages_of(over, line, s, stock, step, level, TurnedLaps(lap_of))
+            cages = [(0.0 - b, 0.0 - a) for a, b in reversed(turned)]
         else:
             cages = cages_of(zones, chains[0], s, stock, step, level)
         feet, tops = [foot for _, foot in cages[:-1]], [-top for top, _ in cages[1:]]
@@ -1100,7 +1128,10 @@ def runs(zones, s, stock=None, step=1, with_ends=False, rise=None, level=(), unc
         for i, line in enumerate(chains):
             whole = line
             if feet:
-                line, ends[i] = split_at_joints(line, ends[i], cages, lap_of, stock, bundled)
+                if CUT["bottom"]:
+                    line, ends[i] = split_from_bottom(line, ends[i], turned, lap_of, stock, bundled)
+                else:
+                    line, ends[i] = split_at_joints(line, ends[i], cages, lap_of, stock, bundled)
             for j, (a, b, d, place, _) in enumerate(line):
                 # The run of the zones this one was walked in: a part of it starts at the joint's lap, its bundle's first bar too.
                 k = max(k for k in range(len(whole)) if whole[k][0] <= a + TOL and whole[k][1] >= b - TOL and whole[k][2] == d)
@@ -1417,7 +1448,7 @@ def cutting_notices(groups, chains, bars, stock, lap_of, step, mark, suggest=Non
                 line.append((top, bottom, cut_as["mark"], j, is_last))
                 if previous:
                     lo, hi = max(previous[0], top), min(previous[1], bottom if k else b)
-                    if hi > lo + TOL and all(abs(hi - foot) > TOL for foot in feet):
+                    if hi > lo + TOL and all(abs((lo if CUT["bottom"] else hi) - level) > TOL for level in feet):
                         by_place.setdefault(place, []).append((lo, hi - lo, index, cut_as["mark"]))
                 previous = (a if k == len(cut) - 1 else top, bottom)
         for k, (top, _, m, j, is_last) in enumerate(line):
@@ -1500,6 +1531,19 @@ def cage_findings(cages, s, mark):
 def level_joints(cages, chains, stock, lap_of):
     """Each cage joint where two or more bars of one place go on past it, and so lap level (#1222): (how many, the lap's top, its foot)."""
     joints = []
+    if CUT["bottom"]:       # the lower cage's bars start level; the upper ones that lap them end below
+        for top, _ in cages[1:]:
+            places = {}
+            for chain in chains:
+                cut = [(a, b, place) for start, end, d, place, first in chain for a, b in stock_pieces(start, end, stock, lap_of.on(d, start, end), first)]
+                lower = [x for x in cut if abs(x[0] - top) <= TOL]
+                on = [x[1] for x in cut if x[0] < top - TOL and x[1] > top + TOL]
+                if lower and on:
+                    places.setdefault(lower[0][2], []).append(max(on))
+            level = [feet for feet in places.values() if len(feet) > 1]
+            if level:
+                joints.append((max(map(len, level)), top, max(map(max, level))))
+        return joints
     for _, foot in cages[:-1]:
         places = {}
         for chain in chains:
@@ -1580,6 +1624,10 @@ def lap_rise(case, t, zones, chains, ends, blocked, kg_pile, run, level):
         return {}
 
     # The rise moves one lap alone, so each bar line keeps its runs, in the same order.
+    if CUT["bottom"] and s.get("projection") is None:       # raised, the lap can leave the cut-off, or reach it (#1222)
+        zones = head_layout(zones, s, (k, rise))
+        if laps_at_head(runs(zones, s, stock, step, with_ends=True, rise=(k, rise), level=level)[1] or [], stock, lap_of):
+            zones = head_layout(zones, s, (k, rise), lapped=True)
     _, now, now_ends, now_cages = runs(zones, s, stock, step, with_ends=True, rise=(k, rise), level=level)
     if now is None or len(now) != len(chains) or any(b - a > lift_limit(s) + TOL for a, b in now_cages):
         return {}       # the joint moves with the lap, and no rise takes a cage over the crane's limit (#1447)
@@ -1973,6 +2021,10 @@ def schedule(case, suggest=True, rise=None):
         groups, chains, ends, cages = (runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise,
                                      level=level, uncut=uncut)
                                 if "longitudinal" not in blocked else (None, None, None, []))
+        if CUT["bottom"] and chains and s.get("projection") is None and laps_at_head(chains, stock, main):
+            # The short bar on top laps at the cut-off: the longer projection of bars that lap there.
+            zones["longitudinal"] = head_layout(zones["longitudinal"], s, rise, lapped=True)
+            groups, chains, ends, cages = runs(zones["longitudinal"], s, stock, step, with_ends=True, rise=rise, level=level, uncut=uncut)
         if uncut:
             issues = [i for i in issues if not (i["rule"] == "K-01" and i["data"]["type"] == mark
                                                 and i["data"]["role"] == "longitudinal")]
@@ -2044,7 +2096,8 @@ def schedule(case, suggest=True, rise=None):
             hint = None
             if suggest:         # called inside cutting_notices, before this loop moves on
                 hint = lambda run: lap_rise(case, t, zones["longitudinal"], chains, ends, blocked, kg_pile, run, level)  # noqa: E731
-            issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint, [c[1] for c in cages[:-1]])
+            issues += cutting_notices(groups, chains, bars[:n_long], stock, main, step, mark, hint,
+                                      [c[0] for c in cages[1:]] if CUT["bottom"] else [c[1] for c in cages[:-1]])
             issues += cage_findings(cages, s, mark)
             issues += level_bundles(level_joints(cages, chains, stock, main), mark)
             if s.get("projection") is None and chains:
@@ -3213,6 +3266,9 @@ def cage_cases():
         pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": n, "bar": d[0] if d else 25.0, "bundle": k} for a, b, n, k, *d in main]
         return pile
 
+    def blank_head(pile):
+        return dict(pile, preferences=dict(pile["preferences"], projection=None))
+
     def zoned(cage, *main, spiral=None, **options):
         pile = warned_pile(cage=cage, **options)
         pile["longitudinal"] = [{"type": "P1", "from": a, "to": b, "count": n, "bar": d} for a, b, n, d in main]
@@ -3319,6 +3375,15 @@ def cage_cases():
             ("from-bottom-tie", "Two runs alike but for where they start in the cap: the higher takes the first mark.",
              paired(11200.0, (0.0, 8800.0, 24, 3, 16.0), (8800.0, 11200.0, 16, 2, 20.0), lifted=8000.0, stock=9000.0, laps=(None, 48.0, 48.0),
                     added="OneLapAbove", stopping="OneLap", full="FromBottom")),
+            ("from-bottom-threes-end-at-joint", "Blank laps, threes that end just above a joint: the joint is the lower bars' level top, so the "
+             "through lines have no bar that is all lap.", paired(40000.0, (0.0, 17400.0, 24, 3), (17400.0, 40000.0, 8, 1), lifted=24000.0,
+                                                                  laps=(None, 48.0, 48.0), full="FromBottom")),
+            ("from-bottom-size-change", "H32 to 3,000 and H20 to 15,500: the lowest H20 is whole, 12,000, though the joint falls in the size's lap.",
+             zoned(15500.0, (0.0, 3000.0, 12, 32.0), (3000.0, 15500.0, 12, 20.0), full="FromBottom")),
+            ("from-bottom-lap-at-cut-off", "11 m, a blank projection: the short bar on top laps across the cut-off, so it takes the longer length of "
+             "bars that lap there.", blank_head(warned_pile(cage=11000.0, full="FromBottom"))),
+            ("from-bottom-no-lap-at-cut-off", "18 m, the same: the lap is far below, and the projection is the shorter one.",
+             blank_head(warned_pile(cage=18000.0, full="FromBottom"))),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
                  dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),
