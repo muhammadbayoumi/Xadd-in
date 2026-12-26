@@ -22,11 +22,9 @@ namespace mbi.rebarx.ui.drawing
 
         private const int StepsPerHalf = 12;
 
-        // A spiral outside the cage must reach its entered end even when it finishes part way
-        // through a half turn. Return that last arc in model mm for the elevation and toe detail.
-        internal static Point2[] LastPart(double radius, double start, double to, double pitch, double cage, bool front)
+        // Finish the stretch at its scheduled depth, part way through a front or back half.
+        internal static Point2[] LastPart(double radius, double start, double to, double pitch, bool front)
         {
-            if (to <= cage + BarCutting.Tolerance) return Array.Empty<Point2>();
             double half = pitch / 2;
             if (to <= start + BarCutting.Tolerance) return Array.Empty<Point2>();
             int steps = Math.Max(2, (int)Math.Ceiling(StepsPerHalf * (to - start) / half));
