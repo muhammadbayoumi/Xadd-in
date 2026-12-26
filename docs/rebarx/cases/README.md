@@ -13,7 +13,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [07-short-last-bar](07-short-last-bar/README.md) | A run 500 mm over the stock length | Schedule right, and RebarX warns of the short bar (K-04) |
 | [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |
 | [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | **Fails:** the schedule is right, but there is no sheet 2 (#1608), and the window does not say why (#1748) |
-| [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right; case 01's open problems only |
+| [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right, with a warning of too little main steel (D-02, #1522); case 01's open problems only |
 | [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214); sheet 3's sections have no titles (#1412); the same spiral bars have two marks (#1459) |
 | [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule right; on Ø900 the ring's lap dimension crosses its texts (#1745) |
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. Sheet 2 cannot fit the 9 mm cage (#1839) |
@@ -25,6 +25,7 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 | [19-zones-too-short](19-zones-too-short/README.md) | The main bars' zones stop 1,000 short of the cage's end | Main bars end at 8,000 mm. Z-01 reports the 1,000 mm shortfall (#1839) |
 | [20-zones-too-long](20-zones-too-long/README.md) | The main bars' zones run 1,000 past the cage's end | Main bars end at 10,000 mm. Z-01 reports the 900 mm extension below the toe (#1839) |
 | [21-pairs-change-size](21-pairs-change-size/README.md) | Main bars in pairs, H32 then H25 | Drawn with Z-03 (#1579). The 39 full-length H32 bars still have two marks (#1459) |
+| [22-full-bars-from-bottom](22-full-bars-from-bottom/README.md) | Case 02 with the full stock bars from the bottom (#1222) | Schedule and sheet right |
 
 ## What a case holds
 

@@ -220,6 +220,16 @@ namespace RebarX.UI.Tests
             Assert.Equal((title, detail), (saysTitle, saysDetail));
         }
 
+        /// <summary>From the bottom the short cage is the first (#1222).</summary>
+        [Fact]
+        public void The_short_cage_is_told_at_the_end_it_is_at()
+        {
+            Issue issue = PileSchedule.Build(Cage(11500, double.NaN, FullStockBars.FromBottom)).Issues.Single(i => i.RuleId == PileRules.CageSplitByStock);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1 is made in 2 cages, 2,000 and 12,000 mm long.", title);
+            Assert.Contains(" The first one is mostly lap: one cage in place of the first two would be 12,500 mm long.", detail);
+        }
+
         /// <summary>C-05 (#1747, the owner's «E والمثني بعدين»): the room, the most that fits if the designer confirms, or a thicker cap.</summary>
         [Fact]
         public void Bars_too_long_for_their_cap_are_told_in_words()
@@ -380,6 +390,14 @@ namespace RebarX.UI.Tests
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
                                                        Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),
+            [PileRules.DetailingBarCount] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 3)),
+            [PileRules.DetailingLeastSteel] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 5)),
+            [PileRules.DetailingTopLength] = () => With(Put(PileTables.Types, 0, PileTables.CageLength, 3000), Zones(Sheet.Row("P1", 1, 3000, 20, 25))),
+            [PileRules.DetailingTieSize] = () => With(Put(PileTables.Spiral, 0, PileTables.Bar, 8)),
+            [PileRules.DetailingEndTurns] = () => With(Put(PileTables.Settings, 0, PileTables.SpiralEndTurns, "None")),
+            [PileRules.DetailingTieLap] = () => With(Put(PileTables.Settings, 0, PileTables.LapSpiral, 40)),
+            [PileRules.DetailingCover] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 60)),
+            [PileRules.DetailingPitch] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 30), Put(PileTables.Spiral, 0, PileTables.Pitch, 450)),
             [PileRules.LapTooLong] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3000)),
             [PileRules.RingLongerThanStock] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3500)),
             [PileRules.LapTooShort] = () => With(Put(PileTables.Settings, 0, PileTables.LapSpiral, 1)),
@@ -427,8 +445,8 @@ namespace RebarX.UI.Tests
                                new[] { new PileCapRow(0, "PC1", thickness), new PileCapRow(1, "PC2", second ?? 5000) });
 
         // An 18 m, 11.5 m or other cage of 12 H25 that project 40 bar diameters, with the crane's limit or blank (#1222).
-        private static PileProject Cage(double length, double lifted)
-            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted),
+        private static PileProject Cage(double length, double lifted, FullStockBars full = FullStockBars.FromTop)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: 40, bottomCover: 75, maxLiftedCageLength: lifted, fullStockBars: full),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
 

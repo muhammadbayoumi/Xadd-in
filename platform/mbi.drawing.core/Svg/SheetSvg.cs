@@ -217,11 +217,11 @@ namespace mbi.platform.drawing.svg
 
             public void FillRole(string role) => fillRole = role;
 
-            // A label that keeps its size: a group with its anchor, which the page scales about it (SceneSvg).
-            public void StartFixedLabel(double x, double y)
+            // A label or a marker that keeps its size: a group with its anchor, which the page scales about it (SceneSvg).
+            public void StartFixedSize(double x, double y)
                 => text.Append("<g data-anchor=\"").Append(Number(x)).Append(' ').Append(Number(FromTop(y))).Append("\">");
 
-            public void EndFixedLabel() => text.Append("</g>");
+            public void EndFixedSize() => text.Append("</g>");
 
             // A paper height as the SVG writes it: from the rectangle's upper edge.
             private double FromTop(double y) => paper.MaxY - y;
