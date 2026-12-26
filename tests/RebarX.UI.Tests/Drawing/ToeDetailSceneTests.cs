@@ -180,6 +180,48 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(dots, dot => Assert.All(turns, turn => Assert.True(Math.Abs(dot.Point.Y * 1000 / ratio - turn.Low) >= 1.2 - 1e-6)));
         }
 
+        /// <summary>
+        /// A close pitch can leave a clear place at the break alone, far over the rows. The two dots would then stand on each
+        /// other there and their leaders cross, so each keeps the place level with its own row.
+        /// </summary>
+        [Theory]
+        [InlineData(20, 45)]
+        [InlineData(25, 50)]
+        [InlineData(25, 55)]
+        [InlineData(30, 60)]
+        public void A_close_pitch_keeps_each_main_bar_dot_at_its_row(double ratio, double pitch)
+        {
+            var type = PileBottomTests.Type(new double?[] { 100 }, pitch: pitch, runs: new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 8500, 24, 25),
+                new LongitudinalZoneRow(1, "P1", 8500, 9000, 12, 25)
+            });
+            // The break falls at different heights between two turns, so that one of them leaves a clear strip under it.
+            for (double cage = 65 * ratio; cage < 65 * ratio + pitch; cage += 5)
+            {
+                var notes = ToeDetailScene.Draw(type, new ToeDetailScene.Plan { Ratio = ratio, Cage = cage, Shaft = 100 / ratio, Stops = true }, "v")
+                    .Layers.Single(l => l.Id == "toe.texts").Primitives;
+                foreach (Label words in notes.OfType<Label>().Where(l => l.Text.Contains("12 H25")))
+                {
+                    double dot = notes.OfType<Marker>().Single(m => m.Entity.Key == words.Entity.Key).Point.Y;
+                    Assert.True(Math.Abs(dot - words.Anchor.Y) * 1000 / ratio < 2, $"{words.Text}, {cage} mm of cage: {(dot - words.Anchor.Y) * 1000 / ratio:0.##} mm off its row.");
+                }
+            }
+        }
+
+        /// <summary>A lap that starts inside the detail is shaded from its own start, not from the break.</summary>
+        [Fact]
+        public void A_lap_inside_the_detail_is_shaded_from_its_start()
+        {
+            var type = PileBottomTests.Type(new double?[] { 100 }, cage: 11500, cap: 1500);
+            var lap = Assert.Single(type.Laps);
+            var shade = Assert.IsType<Polygon>(Assert.Single(ToeDetailScene.Draw(type, new ToeDetailScene.Plan { Ratio = 40, Cage = 4000, Shaft = 2.5 }, "v")
+                .Layers.Single(l => l.Id == "toe.lap").Primitives));
+            Assert.True(lap.From > type.Row.CageLength - 4000);
+            Assert.Equal(-lap.From / 1000, shade.Outer.Max(p => p.Y), 6);
+            Assert.Equal(-lap.To / 1000, shade.Outer.Min(p => p.Y), 6);
+            Assert.Equal(0, shade.Outer.Max(p => p.X) + shade.Outer.Min(p => p.X), 6);
+        }
 
         [Fact]
         public void The_scaled_toe_title_survives_the_CAD_viewport_clip()

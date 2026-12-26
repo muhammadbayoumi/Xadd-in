@@ -362,7 +362,8 @@ namespace mbi.rebarx.ui.drawing
                           .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
         }
 
-        // Leave 1.2 mm of paper either side of each turn, unless the pitch leaves nowhere for the dot.
+        // Leave 1.2 mm of paper either side of each turn, unless the pitch leaves nowhere for the dot between two of them: the
+        // strip left at the break alone is far from the rows, and would take every bar's dot.
         private static DetailCallout ClearOfTurns(DetailCallout bar, double[] turns)
         {
             const double gap = 1.2;
@@ -378,7 +379,9 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (low <= place.High) places.Add((low, place.High));
             }
-            return places.Count == 0 ? bar : new DetailCallout(bar.Entity, bar.Words, bar.X, places);
+            bool close = bar.Places.Any(place => turns.Count(turn => turn > place.Low && turn < place.High) > 1
+                                                 && !places.Any(p => p.Low > place.Low && p.High < place.High));
+            return places.Count == 0 || close ? bar : new DetailCallout(bar.Entity, bar.Words, bar.X, places);
         }
 
         // Words on two lines, parted at their first separator.
