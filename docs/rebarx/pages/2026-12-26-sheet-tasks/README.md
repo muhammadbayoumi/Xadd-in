@@ -19,4 +19,4 @@ In the trial the head's and the toe's details also said LAST. That is not wanted
 
 `section-names.patch` is its trial, on #2116 (`785bbeff`), and `section-names-sweep.txt` the 240 random piles it is tried on.
 What it settled: one callout for each main mark at the cut, for the one spiral bar cut and for the ring; the places of a section's callouts are chosen together, from the real gaps between the bars; each leader is level and crosses no other bar; the words end at the unit's right edge, over a halo, since the diameter's line passes there. A unit under 1200 mm at 1:10 gets more room at its right, never wider than a 1200 mm one.
-**Not done yet:** the sweep's result, the picture, the measured cases and the issue. S8 and S11 have no trial yet.
+**Not done yet:** `section-names-task.md` is the issue to file, with one line open (CHANGED): which tests of `SectionsSheetTests` change with rule 5 at 1:10 only. The sweep found no pile refused. A cut with no bar needs its callouts without a place taken out, or the search never ends. S8 and S11 have no trial yet.

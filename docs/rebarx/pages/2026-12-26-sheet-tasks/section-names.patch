@@ -1,8 +1,8 @@
 diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs
-index 4ae6c69a..225222d7 100644
+index 4ae6c69a..6293a53a 100644
 --- a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs
 +++ b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionScene.cs
-@@ -123,7 +123,80 @@ namespace mbi.rebarx.ui.drawing
+@@ -123,7 +123,81 @@ namespace mbi.rebarx.ui.drawing
                  Line(name, line, RebarXSheet2.TitleMm), Line(SectionUnits.Scale(ratio), scaleLine, RebarXSheet2.TextMm),
              }, 3);
              var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
@@ -51,6 +51,7 @@ index 4ae6c69a..225222d7 100644
 +            bool FitsAt(string words, double y) { double near = Math.Max(0, Math.Abs(y) - RebarXSheet2.TextMm); return near >= r || Math.Sqrt(r * r - near * near) + 1 <= Start(words) - 0.8; }
 +            bool ClearOf(string mark, (double X, double Y) p) => dots.All(d => d.Bar.Mark == mark && Math.Abs(d.X - p.X) < d.R * 1.5 && Math.Abs(d.Y - p.Y) < d.R * 1.5 || d.X < p.X || Math.Abs(d.Y - p.Y) > d.R + 0.6);
 +            // Rule 0: fits, clear, a pitch apart. Then the leader may cross a bar; then only the pitch; then anything.
++            wanted.RemoveAll(w => w.At.Count == 0);
 +            var options = wanted.Select(w => (w.At.Any(p => p.X > -1e-6) ? w.At.Where(p => p.X > -1e-6) : w.At).OrderByDescending(p => Math.Round(p.X, 6)).ThenByDescending(p => p.Y).ToList()).ToList();
 +            (double X, double Y)[] best = null;
 +            for (int level = 0; best == null; level++)
@@ -102,7 +103,7 @@ index bbc35b71..2396863e 100644
  
          /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
 -        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + CallOutRoom;
-+        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + Math.Max(CallOutRoom, Math.Min(MostRoom, 167.04 - (2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead)));
++        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + Math.Max(CallOutRoom, ratio == RebarXSheet2.SectionRatio ? Math.Min(MostRoom, 167.04 - (2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead)) : 0);
  
          /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
          internal static double Height(PileTypeSchedule type, double ratio)
