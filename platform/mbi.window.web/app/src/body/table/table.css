@@ -242,5 +242,5 @@
 }
 
 :root[data-theme="contrast"] .table-grid svg {
-  color: CanvasText;
+  color: var(--color-foreground);
 }

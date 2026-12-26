@@ -88,6 +88,8 @@ export class Table {
   private heads: HTMLTableCellElement[] = [];
   private cols: HTMLElement[] = [];
   private fonts = { typed: '', italic: '', head: '' };
+  // The canvas gives its font back in words of its own, so what was set last is kept here.
+  private font = '';
   // How wide the first column is, and whether a name may have to be cut in it.
   private nameRoom = 0;
   private fitted = '';
@@ -251,8 +253,9 @@ export class Table {
     const key = `${font}|${text}`;
     let width = this.widths.get(key);
     if (width === undefined) {
-      if (this.pen.font !== font) this.pen.font = font;
-      width = this.pen.measureText(text).width;
+      if (this.font !== font) this.pen.font = this.font = font;
+      // Most cells are numbers, whose characters are few and stand as wide together as each alone: they are added up.
+      width = text.length > 1 && /^[\d., -]+$/.test(text) ? [...text].reduce((sum, each) => sum + this.widthOf(each, font), 0) : this.pen.measureText(text).width;
       this.widths.set(key, width);
     }
     return width;

@@ -156,6 +156,10 @@ test('A column fits its widest text, wherever it is', async () => {
   scroll(899 * 34);
   const box = cell(900, 2).firstElementChild;
   equal([box.textContent, box.scrollWidth <= box.clientWidth, place(cell(900, 2)).width === width], [wide, true, true]);
+  // Numbers are added up and not measured, and fit all the same.
+  page.say(changed({ cells: [{ row: 899, at: 4, text: '-1,234,567.8901' }] }));
+  const number = cell(899, 4).firstElementChild;
+  equal([number.scrollWidth <= number.clientWidth, place(cell(899, 4)).width - 16 - page.Math.round(number.clientWidth) < 2, place(head()[4]).width > 100], [true, true, true]);
   // A column grows with what is typed, and does not shrink again until the table comes anew.
   page.say(changed({ cells: [{ row: 899, at: 3, text: wide + wide }] }));
   const grown = place(head()[3]).width;
