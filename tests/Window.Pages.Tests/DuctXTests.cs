@@ -69,11 +69,14 @@ namespace Window.Pages.Tests
         {
             Assert.Equal(14, ((ResultsBody)_pages.Body(DuctX.LossesPage)).Table.Rows.Single()["Loss"].Number);
 
+            double Longest() => ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Scene.Layers.Single().Primitives.Max(p => p.Bounds.MaxX);
+            Assert.Equal(4.2, Longest());
+
             Set(DuctX.Ducts, "D-01", "Length", CellValue.FromNumber(6000));
 
             Assert.Equal(new[] { DuctX.DrawingTab, DuctX.LossesPage }, _changed);
             Assert.Equal(20, ((ResultsBody)_pages.Body(DuctX.LossesPage)).Table.Rows.Single()["Loss"].Number);
-            Assert.Equal(6, ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.Scene.Layers.Single().Primitives.Max(p => p.Bounds.MaxX));
+            Assert.Equal(6, Longest());
         }
 
         [Fact]
