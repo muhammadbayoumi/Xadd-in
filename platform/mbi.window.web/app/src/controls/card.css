@@ -72,11 +72,14 @@
 }
 
 .card-answers > .button {
-  --button-height: 28px;
+  --button-height: auto;                     /* 28 with one line; a label wider than the card takes more lines */
   min-width: 84px;
   max-width: 100%;
-  padding: 0 10px;
+  min-height: 28px;
+  padding: 3px 10px;
+  overflow-wrap: anywhere;
   font-size: 13px;
+  white-space: normal;
 }
 
 @media (prefers-reduced-motion: no-preference) {

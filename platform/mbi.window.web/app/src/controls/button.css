@@ -115,7 +115,7 @@
 }
 
 .button[data-kind="danger"]:is(:hover, [aria-expanded="true"]) {
-  border-color: var(--button-hover-edge, var(--button-danger-edge, transparent));
+  border-color: var(--button-danger-edge, transparent);
   background: linear-gradient(var(--color-accent), var(--color-accent)) var(--button-danger, var(--color-destructive-300));
   color: var(--button-danger-words, var(--color-destructive-600));
 }

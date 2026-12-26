@@ -99,6 +99,66 @@ test('The caller can close it, and only one asks', async () => {
   equal(typeof asks(), 'function');
 });
 
+test('A card that left the page hears nothing more', async () => {
+  const { get, ask, asks, answers } = await openCards();
+  ask(get('other'), () => answers.push('other'));
+  get('other').remove();
+  asks();
+  await press('Enter');
+  equal([answers, get('card').open], [[['cancel', true, 'opener', false]], false]);
+  // The same with no second card: the Enter is the page's.
+  asks();
+  get('card').remove();
+  get('behind').addEventListener('click', () => answers.push('behind'));
+  get('behind').focus();
+  await press('Enter');
+  equal(answers.slice(1), ['behind']);
+});
+
+test('An opener that is hidden now is no place', async () => {
+  const { get, asks, answers } = await openCards();
+  asks();
+  get('opener').hidden = true;
+  get('opener').style.display = 'none';
+  await press('Escape');
+  equal(answers, [['cancel', false, '', false]]);
+});
+
+test('A held Enter does not open it again', async () => {
+  const { get, focus, ask, answers } = await openCards();
+  get('opener').addEventListener('click', () => ask(get('card'), (answer) => answers.push(answer)));
+  await click(get('opener'));
+  const enter = { type: 'keyDown', key: 'Enter', text: '\r', windowsVirtualKeyCode: 13 };
+  await browser('Input.dispatchKeyEvent', enter);
+  await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
+  await browser('Input.dispatchKeyEvent', { ...enter, autoRepeat: true });
+  equal([get('card').open, focus(), answers], [false, 'opener', ['cancel']]);
+  await browser('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', windowsVirtualKeyCode: 13 });
+});
+
+test('A label wider than the card takes more lines', async () => {
+  const { get, asks } = await openCards('clay.light', 360, 420);
+  for (const id of ['cancel', 'second', 'action']) get(id).textContent = 'W'.repeat(32);
+  asks();
+  for (const id of ['cancel', 'second', 'action']) {
+    const words = get(id).ownerDocument.createRange(), button = get(id).getBoundingClientRect();
+    words.selectNodeContents(get(id));
+    const seen = words.getBoundingClientRect();
+    equal([id, seen.left >= button.left, seen.right <= button.right, seen.bottom <= button.bottom, button.height > 28], [id, true, true, true, true]);
+  }
+});
+
+test('A message that grows becomes a stop for Tab', async () => {
+  const { get, focus, asks } = await openCards();
+  asks();
+  await press('Shift+Tab');
+  equal(focus(), 'action');
+  await press('Tab');
+  get('message').textContent = Array.from({ length: 60 }, (_, at) => `Line ${at + 1}`).join('\n');
+  await press('Shift+Tab');
+  equal(focus(), 'message');
+});
+
 test('Long labels widen it, then go under each other', async () => {
   const { get, asks } = await openCards();
   for (const id of ['cancel', 'second', 'action']) get(id).textContent = 'A label of thirty-two characters';
@@ -152,5 +212,9 @@ test('The button that destroys has its colours', async () => {
   const system = (name) => { const probe = page.document.createElement('i'); probe.style.color = name; page.document.body.append(probe); const seen = page.getComputedStyle(probe).color; probe.remove(); return seen; };
   get('action').dataset.kind = 'danger';
   asks();
-  equal([style('action').backgroundColor, style('action').borderTopColor, style('action').color], [system('Highlight'), roles.border, system('HighlightText')]);
+  const seen = () => [style('action').backgroundColor, style('action').borderTopColor, style('action').color];
+  equal(seen(), [system('Highlight'), roles.border, system('HighlightText')]);
+  const [left, top] = place(get('action'));
+  await mouse('mouseMoved', left + 8, top + 8);
+  equal(seen(), [system('Highlight'), roles.border, system('HighlightText')]);
 });

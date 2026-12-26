@@ -1,8 +1,9 @@
 // Opens a card that asks, and gives the one answer it gets.
+import { ignoreHeldKey } from './held.js';
 
 /** @typedef {'cancel' | 'second' | 'action'} Answer */
 
-/** The card that is open. One asks at a time. @type {HTMLDialogElement | null} */
+/** The card that is open, and what stops hearing for it. One asks at a time. @type {{ card: HTMLDialogElement, leave: () => void } | null} */
 let asking = null;
 
 /**
@@ -13,31 +14,45 @@ let asking = null;
  * @returns {(() => void) | null} closes it without an answer; null when another card is open, and then nothing has happened
  */
 export function ask(card, answered) {
-  if (asking?.isConnected && asking.open) return null;
+  if (asking?.card.isConnected && asking.card.open) return null;
+  // One that left the page while it was open got no answer, and must hear nothing more.
+  asking?.leave();
   const page = card.ownerDocument, opener = page.activeElement, ending = new AbortController(), heard = { signal: ending.signal, capture: true };
   const message = card.querySelector('.card-message');
   /** @returns {HTMLElement[]} */
   const answers = () => [...card.querySelectorAll('[data-answer]')].filter((each) => each instanceof HTMLElement);
 
+  const leave = () => {
+    ending.abort();
+    changes.disconnect();
+    asking = null;
+  };
+
   /** @param {Answer} [answer] */
   const close = (answer) => {
     if (ending.signal.aborted) return;
-    ending.abort();
-    asking = null;
+    leave();
     message?.removeAttribute('tabindex');
     if (card.open) card.close();
-    const back = opener instanceof HTMLElement && opener !== page.body && opener.isConnected;
-    if (back) opener.focus({ preventScroll: true });
+    ignoreHeldKey(page);
+    if (opener instanceof HTMLElement && opener !== page.body) opener.focus({ preventScroll: true });
+    // Not whether it is there but whether it took the focus: one that is hidden now does not.
+    const back = opener !== page.body && page.activeElement === opener;
     // The browser would leave it, for a while, on a button of the card that has closed.
-    else if (page.activeElement instanceof HTMLElement) page.activeElement.blur();
+    if (!back && page.activeElement instanceof HTMLElement) page.activeElement.blur();
     if (answer) answered(answer, back);
   };
 
   // Tab stops at a message only while there is more of it than is seen.
-  const measure = () => message?.toggleAttribute('tabindex', message.scrollHeight > message.clientHeight) && message.setAttribute('tabindex', '0');
+  const measure = () => {
+    if (message?.toggleAttribute('tabindex', message.scrollHeight > message.clientHeight)) message.setAttribute('tabindex', '0');
+  };
+
+  const changes = new MutationObserver(measure);
 
   /** @param {KeyboardEvent} event */
   const onKey = (event) => {
+    if (!card.isConnected || !card.open) return leave();
     const now = page.activeElement, onAnswer = answers().some((each) => each === now);
     if (event.key === 'Enter' || event.key === ' ') {
       // Held on from the press that opened the card, it would answer it.
@@ -55,9 +70,10 @@ export function ask(card, answered) {
     }
   };
 
-  asking = card;
+  asking = { card, leave };
   card.showModal();
   measure();
+  if (message) changes.observe(message, { childList: true, characterData: true, subtree: true });
   (answers().find((each) => each.dataset.answer === 'cancel') ?? answers()[0])?.focus();
   page.addEventListener('keydown', onKey, heard);
   card.addEventListener('cancel', (event) => {
