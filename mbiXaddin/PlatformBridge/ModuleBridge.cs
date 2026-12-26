@@ -204,10 +204,39 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
+        /// <summary>
+        /// Opens the web window on the workbook in front, in a Developer build only (#2029). Null when it is open, and else why
+        /// it is not, in words for the user. A release build holds none of it.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string OpenWebWindow(IntPtr excelWindow)
+        {
+#if DEBUG
+            ILoggerService logger = Resolve<ILoggerService>();
+            // First: it makes the services, which a first press has not made yet.
+            Shell();
+            var tables = new ExcelTableStore(() => _shellServices, logger, Thread.CurrentThread.ManagedThreadId);
+            return WebWindowRun.Open(tables, _shellServices, ActiveWorkbook(logger), excelWindow);
+#else
+            return null;
+#endif
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void ShutdownAll(string reasonCode)
         {
             ILoggerService logger = Resolve<ILoggerService>();
+#if DEBUG
+            // Before the shell, whose services the window's end uses.
+            try
+            {
+                WebWindowRun.Close();
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError("The web window did not close.", ex, SourceName);
+            }
+#endif
 
             // First: the shell closes its windows itself, since the add-in shuts down before Excel destroys them (SP-S).
             if (_shell != null)

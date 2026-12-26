@@ -9,7 +9,7 @@
       library only, as mbi.stationx.ui, and mbi.cad for the CAD export (#1315). No Office, no VSTO and no reference to the add-in or to another module: Excel is
       reached through the platform (guard G7, in tests/Modules.Tests).
     - The add-in never names a type of this assembly: it loads it by name at the first press of RebarX's button
-      (design 2.4.3), which part R5 adds.
+      (design 2.4.3), which part R5 adds. One exception, in a Developer build only: the web window (#2029).
     - net48, the runtime Excel loads the add-in on (AnyCPU). The core's net48 output is the one referenced.
     - C# 7.3 (risk RK16) and the product's one version, as in mbi.platform.
   -->
@@ -37,6 +37,8 @@
     <!-- The window content's tests and the gallery's RebarX scenarios (R4, #310): RebarXContent is the module's own, not part of its contract. -->
     <InternalsVisibleTo Include="RebarX.UI.Tests" />
     <InternalsVisibleTo Include="mbi.gallery" />
+    <!-- The web window from Excel shows the sheets, in a Developer build only (#2029). -->
+    <InternalsVisibleTo Include="mbiXaddin" />
   </ItemGroup>
 
   <ItemGroup>
