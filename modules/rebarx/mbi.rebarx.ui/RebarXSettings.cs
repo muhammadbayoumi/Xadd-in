@@ -138,6 +138,8 @@ namespace mbi.rebarx.ui
                 // Beside the code (#1556, the owner's «فى settings بجانب الكود», -7964274316): whether the schedule rounds as
                 // it says.
                 Row(PileTables.RoundAsCode, RoundAsCodeSource),
+                // The code the cage is checked against (#1522), after the one its bars' shapes come from.
+                Row(PileTables.DetailingReference, "Checks each pile's cage and warns; no bar changes"),
                 // The project's bar sizes (#1301, part a), after the standard its bars' shapes are read from: the study's order
                 // (docs/rebarx/pages/2026-12-21-data-entry/build.py). Its Source is blank until #296 writes the window's words.
                 Row(RebarXTables.BarSizes),
