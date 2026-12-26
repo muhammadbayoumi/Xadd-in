@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.window.webview: the web window. A window of its own, and in it the page, shown by WebView2.
+
+    - Kept apart from mbi.platform, so the platform stays free of packages. Guard G7, in tests/Modules.Tests, gives this
+      assembly its own row and WebView2 its own column, so no other assembly may reference WebView2.
+    - net48, the runtime Excel loads the add-in on, in 32-bit and 64-bit Excel (AnyCPU).
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only fail
+      in the release build (risk RK16). tests/Modules.Tests holds that rule for every production project.
+    - One release, one number: the version comes from Directory.Build.props.
+    - Nothing in the add-in references it yet.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.window.webview</RootNamespace>
+    <AssemblyName>mbi.window.webview</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mbi.platform\mbi.platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Window.WebView.Tests" />
+  </ItemGroup>
+
+</Project>

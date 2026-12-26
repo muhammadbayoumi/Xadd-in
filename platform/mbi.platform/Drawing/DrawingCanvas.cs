@@ -29,8 +29,8 @@ namespace mbi.platform.drawing
     /// </summary>
     public partial class DrawingCanvas : Control
     {
-        /// <summary>The margin, in DIP, a fit leaves on every side. This session's own value, kept from the mock-up the owner approved (#149 stage 6).</summary>
-        public const double FitMarginDip = 16;
+        /// <summary>The margin, in DIP, a fit leaves on every side: <see cref="LabelledFit.MarginDip"/>.</summary>
+        public const double FitMarginDip = LabelledFit.MarginDip;
 
         /// <summary>The zoom of one wheel notch, and of one + or − key (Q1, Supabase Studio's schema graph; design-shell.md 8.3).</summary>
         public const double ZoomStep = 1.2;
@@ -53,11 +53,8 @@ namespace mbi.platform.drawing
         /// </summary>
         public const double MostScaleDipPerMillimetre = MostScaleDipPerMetre / 1000;
 
-        /// <summary>
-        /// The least share of the extents-only fit that the labels may shrink the shapes to: a scene whose labels need more
-        /// is fitted at this share and lets its labels run past (#149 stage 5 round 2, must 2; the session's own value).
-        /// </summary>
-        public const double LeastFitShare = 0.5;
+        /// <summary>The least share of the extents-only fit that the labels may shrink the shapes to: <see cref="LabelledFit.LeastShare"/>.</summary>
+        public const double LeastFitShare = LabelledFit.LeastShare;
 
         /// <summary>
         /// The focus ring's width, and its halo's width, in DIP: the window's 2 DIP ring over the #623 knockout, the owner's
@@ -322,7 +319,7 @@ namespace mbi.platform.drawing
         /// The device box of everything a view draws: the scene's extents, and each label's measured box, a turned label by
         /// its corners. A label too small or too large to be drawn (<see cref="SceneRenderer.LabelDrawn"/>) is left out.
         /// </summary>
-        protected RectangleF DrawnBounds(ViewTransform at) => DrawnExtent(at, true);
+        protected RectangleF DrawnBounds(ViewTransform at) => LabelledFit.Drawn(scene, at, renderer.Measure);
 
         /// <inheritdoc />
         protected override void OnPaint(PaintEventArgs e)
@@ -822,68 +819,8 @@ namespace mbi.platform.drawing
             }
         }
 
-        // The fitted view takes the labels in, not only the extents (stage 5 round 2, must 2). A label is sized on the
-        // device, so the scale is found in a few rounds: fit, measure every label's box, shrink by what overflows, never
-        // under LeastFitShare of the first fit, and centre the whole on the canvas.
-        private ViewTransform FitWithLabels(Size size)
-        {
-            ViewTransform fit = ViewTransform.Fit(scene.Extents, size, dpi, FitMarginDip, scene.VerticalExaggeration);
-            double most = MostScale();
-            if (fit.Scale > most)   // a scene smaller than the cap shows is fitted at the cap, centred
-                fit = new ViewTransform(most, fit.VerticalExaggeration, fit.WorldCentre, size, dpi);
-            float margin = (float)(FitMarginDip * dpi / 96);
-            float availW = size.Width - 2 * margin, availH = size.Height - 2 * margin;
-            if (availW <= 1 || availH <= 1 || scene.Extents.IsEmpty) return fit;
-            double first = fit.Scale;
-            // Four rounds: the session's own value, kept from the mock-up the owner approved at stage 6.
-            for (int round = 0; round < 4; round++)
-            {
-                RectangleF all = DrawnExtent(fit, true), shapes = DrawnExtent(fit, false);
-                if (all.IsEmpty) return fit;
-                // the labels stand out of the shapes by a device length that does not scale: the shapes get what is left
-                double kw = shapes.Width > 0 ? (availW - (all.Width - shapes.Width)) / shapes.Width : double.PositiveInfinity;
-                double kh = shapes.Height > 0 ? (availH - (all.Height - shapes.Height)) / shapes.Height : double.PositiveInfinity;
-                double k = Math.Min(kw, kh);
-                double scale = double.IsInfinity(k) ? fit.Scale : Math.Max(LeastFitShare * first, Math.Min(first, fit.Scale * k));
-                fit = new ViewTransform(scale, fit.VerticalExaggeration, fit.WorldCentre, size, dpi);
-                all = DrawnExtent(fit, true);
-                Point2 middle = fit.ToWorld(new PointF(all.Left + all.Width / 2, all.Top + all.Height / 2));
-                fit = new ViewTransform(scale, fit.VerticalExaggeration, middle, size, dpi);
-            }
-
-            return fit;
-        }
-
-        private RectangleF DrawnExtent(ViewTransform at, bool labels)
-        {
-            if (scene.Extents.IsEmpty) return RectangleF.Empty;
-            PointF a = at.ToDevice(new Point2(scene.Extents.MinX, scene.Extents.MaxY)), b = at.ToDevice(new Point2(scene.Extents.MaxX, scene.Extents.MinY));
-            float l = Math.Min(a.X, b.X), t = Math.Min(a.Y, b.Y), r = Math.Max(a.X, b.X), btm = Math.Max(a.Y, b.Y);
-            if (labels)
-            {
-                foreach (Label label in scene.Layers.SelectMany(layer => layer.Primitives).OfType<Label>())
-                {
-                    double em = at.DeviceLength(label.Em, label.Unit);
-                    if (!SceneRenderer.LabelDrawn(em, at.Dpi)) continue;
-                    SizeF box = renderer.Measure(label, em);
-                    (double across, double down) = Label.BoxOffset(label.Alignment);
-                    float dx = (float)(across * box.Width), dy = (float)(down * box.Height);
-                    PointF p = at.ToDevice(label.Anchor);
-                    double turn = at.ToDeviceAngle(label.Angle);
-                    float cos = (float)Math.Cos(turn), sin = (float)Math.Sin(turn);
-                    foreach (PointF c in new[] { new PointF(dx, dy), new PointF(dx + box.Width, dy), new PointF(dx, dy + box.Height), new PointF(dx + box.Width, dy + box.Height) })
-                    {
-                        float x = p.X + c.X * cos - c.Y * sin, y = p.Y + c.X * sin + c.Y * cos;
-                        l = Math.Min(l, x);
-                        r = Math.Max(r, x);
-                        t = Math.Min(t, y);
-                        btm = Math.Max(btm, y);
-                    }
-                }
-            }
-
-            return RectangleF.FromLTRB(l, t, r, btm);
-        }
+        // The fitted view of the scene, its labels taken in: the rule every window opens a drawing by.
+        private ViewTransform FitWithLabels(Size size) => LabelledFit.Of(scene, size, dpi, MostScale(), renderer.Measure);
 
         // A centred line in ink and, under it when given, a link in the brand's link colour, underlined (stage 5 items 6
         // and 10). Set in Segoe UI at MessageDip with grayscale anti-aliasing, never ClearType, whose coloured fringes
