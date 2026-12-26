@@ -54,6 +54,9 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>Half the cap's drawn width, or the pile's where there is no cap, mm of paper.</summary>
             internal double Half;
 
+            /// <summary>Space from the start of the bar text to the right edge, mm of paper.</summary>
+            internal double BarWidth;
+
             /// <summary>How much of the pile is drawn under the cut-off, mm of the model.</summary>
             internal double Below;
 
@@ -146,10 +149,15 @@ namespace mbi.rebarx.ui.drawing
             double half = Math.Max(type.Cap == null ? 0 : Math.Min(type.Row.Diameter / ratio, room / 2), LeastHalf(type, ratio));
             if (2 * half > room + 1e-6 && !last) return null;
             double embedded = (type.Cap?.Embedment ?? 0) / ratio, taken = 0;
+            double barWidth = widthMm - LeftMm - half - type.Row.Diameter / 2 / ratio - CalloutOutMm;
+            var bars = DetailParts.BarCallouts(type, new DetailParts.Paper(ratio), DetailParts.BarsAt(type, 0), -least / ratio, -embedded)
+                                  .Select(c => c.Fit(barWidth)).ToList();
+            if (!last && bars.Any(c => c.Width > barWidth + 1e-6)) return null;
+            int barLines = bars.Sum(c => c.Words.Split('\n').Length);
             if (cut)
             {
                 // What the least of the pile and its callouts lack, out of what the cap has over the bars and PlainMm.
-                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns) - 1) * DetailParts.RowMm + 1) - heightMm;
+                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns, barLines) - 1) * DetailParts.RowMm + 1) - heightMm;
                 if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;
                 over -= taken;
             }
@@ -159,7 +167,7 @@ namespace mbi.rebarx.ui.drawing
             double drawn = least, callouts;
             for (int count = 0; ; )
             {
-                int now = CalloutLines(type, ratio, drawn, turns);
+                int now = CalloutLines(type, ratio, drawn, turns, barLines);
                 callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
                 if (now == count) break;
                 count = now;
@@ -167,15 +175,15 @@ namespace mbi.rebarx.ui.drawing
             }
             double foot = Math.Max(drawn / ratio, callouts) + FootMm;
             if (foot + over + TopMm > heightMm + 1e-6 && !last) return null;
-            return new Plan { Ratio = ratio, Half = half, Below = drawn, Foot = foot, Cut = taken, Turns = turns };
+            return new Plan { Ratio = ratio, Half = half, BarWidth = barWidth, Below = drawn, Foot = foot, Cut = taken, Turns = turns };
         }
 
         // How many lines the detail's callouts take with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
-        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns)
+        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, int barLines)
         {
             var paper = new DetailParts.Paper(ratio);
             return DetailParts.Rings(type, paper, 0, below).Callouts.Count + DetailParts.Spiral(type, paper, 0, below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
-                   + DetailParts.BarsAt(type, 0).Select(b => b.Bar.Bar).Distinct().Count();
+                   + barLines;
         }
 
         /// <summary>Where the scene's origin, the pile's axis at the cut-off, stands in the slot: the detail at its left, its name on its foot.</summary>
@@ -253,7 +261,7 @@ namespace mbi.rebarx.ui.drawing
 
             var notes = new List<Primitive>();
             notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
-            var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit));
+            var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
             notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
 
             double projection = Projection(pieces);

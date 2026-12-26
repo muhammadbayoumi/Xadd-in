@@ -100,15 +100,11 @@ namespace mbi.rebarx.ui.drawing
         private static double Width(PileTypeSchedule type, Plan plan)
         {
             IReadOnlyList<LevelText> levels = Levels(type, plan);
-            double right = Callouts(type, plan).Select(c => CalloutReach(c.Words)).Concat(new[] { 0.0 }).Max();
+            double right = Callouts(type, plan).Select(c => CalloutOutMm + c.Width).Concat(new[] { 0.0 }).Max();
             if (levels.Count > 0) right = Math.Max(right, DetailParts.LevelsWidth(levels, Past(type, plan, levels)));
             if (PileBottom.Broken(type)) right = Math.Max(right, LineMm + WordsMm + DetailParts.Width(Unreinforced(type, plan)) + PileBottom.CapitalsMm);
             return plan.Left + type.Row.Diameter / plan.Ratio + right;
         }
-
-        // How far a callout reaches from the pile's face, mm: mostly figures and spaces, it takes 0.48 em of Segoe UI a character, and
-        // 10 in 11 of Width's 0.55 is over it.
-        private static double CalloutReach(string words) => CalloutOutMm + DetailParts.Width(words) * 10 / 11;
 
         // How far past the pile's face the levels' longest text starts, mm: clear of the shaft's length, whose line stands there, under
         // which the toe's text would else begin; and CAGE BOTTOM on a line of its own, all capitals, runs over Width's estimate.
@@ -245,7 +241,9 @@ namespace mbi.rebarx.ui.drawing
                                         paper.P((start + end) / 2, y), PileRoles.Annotation, DimensionTextSide.Above, false));
                 notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, y), paper.P(end, y) }, false, DetailParts.Leader));
             }
-            notes.Add(new Label(pile, paper.P(-face - plan.Left, toe - plan.Foot + 0.2), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
+            // Keep the anchor inside both CAD clipping edges after conversion to model coordinates.
+            const double inset = 0.2;
+            notes.Add(new Label(pile, paper.P(-face - plan.Left + inset, toe - plan.Foot + inset), Name + "   " + SectionUnits.Scale(sc), RebarXSheet2.TitleMm, SizeUnit.Paper,
                                 LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
             layers.Add(new Layer("toe.texts", PileRoles.Annotation, notes, 1));
             return new Scene(new Point2(0, 0), layers, 1, version);
@@ -329,7 +327,7 @@ namespace mbi.rebarx.ui.drawing
                                    : DetailParts.BarCallouts(type, paper, bars, -bars.Min(b => b.Bar.To) / plan.Ratio, -bars.Max(b => Math.Max(b.Bar.From, from)) / plan.Ratio);
             double steelEnd = length + PileBottom.SteelBelowCage(type);
             return Named(above).Concat(Named(ending)).Concat(DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns).Callouts).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
-                               .Select(c => CalloutReach(c.Words) <= plan.Room ? c : new DetailCallout(c.Entity, InTwo(c.Words, " \u00B7 "), c.X, c.Places)).ToList();
+                               .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
         }
 
         // Words on two lines, parted at their first separator.

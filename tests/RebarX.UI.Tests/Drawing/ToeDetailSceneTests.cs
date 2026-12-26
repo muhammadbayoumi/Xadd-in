@@ -21,6 +21,17 @@ namespace RebarX.UI.Tests.Drawing
 
         private static string[] Labels(Viewport view) => All(view).OfType<Label>().Select(l => l.Text).ToArray();
 
+        [Fact]
+        public void The_scaled_toe_title_survives_the_CAD_viewport_clip()
+        {
+            var sheet = PileBottomTests.Sheet(PileBottomTests.Type(new double?[] { 100 }, 2950, 18000));
+            var toe = sheet.Find(RebarXSheet2.ToeDetailSlot);
+            Assert.Equal(25, toe.Transform.Ratio, 6);
+            var texts = mbi.cad.SheetCad.Build(sheet).Entities.OfType<ACadSharp.Entities.MText>().Select(t => t.Value);
+            Assert.Contains("DETAIL: PILE HEAD   1:25", texts);
+            Assert.Contains("DETAIL: PILE TOE   1:25", texts);
+        }
+
         private static string[] Lengths(Viewport view) => All(view).OfType<Dimension>().Select(d => d.Text).OrderBy(t => t, StringComparer.Ordinal).ToArray();
 
         // Where a dimension starts and ends, m under the cut-off.
