@@ -2169,7 +2169,8 @@ namespace mbi.rebarx.core
                     double foot = last ? run.To : at + stock;
                     double higher = last ? 0 : Closing(zones, laps, foot, run);
                     int c = cages.Count - 1;
-                    if (c >= 0 && (at < cages[c].From || foot <= cages[c].To + Tol || foot - higher - cages[c].From <= limit + Tol))
+                    // Two that start at one level are one: turned over, they end at one level, and the spiral has no stretch between them.
+                    if (c >= 0 && (at < cages[c].From || _turned && at <= cages[c].From + Tol || foot <= cages[c].To + Tol || foot - higher - cages[c].From <= limit + Tol))
                     {
                         cages[c] = new Piece(Math.Min(cages[c].From, at), Math.Max(cages[c].To, foot), cages[c].Bar);
                         for (; c > 0 && cages[c].From < cages[c - 1].From; c--) cages.RemoveAt(c - 1);

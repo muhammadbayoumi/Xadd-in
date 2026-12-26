@@ -857,7 +857,7 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
             last = b - at <= stock + TOL
             foot = b if last else at + stock
             short = 0.0 if last else closing(laps, foot, d, lap)
-            if cages and (at < cages[-1][0] or foot <= cages[-1][1] + TOL or foot - short - cages[-1][0] <= limit + TOL):
+            if cages and (at < cages[-1][0] or CUT["bottom"] and at <= cages[-1][0] + TOL or foot <= cages[-1][1] + TOL or foot - short - cages[-1][0] <= limit + TOL):
                 cages[-1] = [min(at, cages[-1][0]), max(foot, cages[-1][1])]
                 while len(cages) > 1 and cages[-1][0] < cages[-2][0]:
                     cages[-2:] = [[cages[-1][0], cages[-1][1]]]
@@ -3433,6 +3433,9 @@ def cage_cases():
             ("from-bottom-stop-at-size-change", "Pairs of H20 that stop, run on one lap, where the first bars change to H32: the second bars count "
              "from the H20's foot beside them, so no K-14.", paired(22000.0, (0.0, 15000.0, 16, 2, 20.0), (15000.0, 22000.0, 8, 1, 32.0),
                                                                    lifted=200000.0, stopping="OneLap", full="FromBottom")),
+            ("from-bottom-one-end", "8,000 typed, H32 to 7,500 and H25 below, the smaller running on: two cages that would end at 7,500 are one, and "
+             "the spiral has two stretches.", zoned(18000.0, (0.0, 7500.0, 12, 32.0), (7500.0, 18000.0, 12, 25.0), lifted=8000.0, past_size="Smaller",
+                                                    full="FromBottom")),
             ("stopped-past-toe", "A stretch no zone covers leaves the main bars out, so Z-01 says the zones pass the cage, and not that "
              "bars pass the toe (#1968).", dict(zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 20000.0, 12, 25.0)), piles=[
                  dict(mark="A1", type="P1", x=None, y=None, cutOff=-2.0, toe=-21.0)])),
