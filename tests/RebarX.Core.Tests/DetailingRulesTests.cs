@@ -46,7 +46,7 @@ namespace RebarX.Core.Tests
                 (Project(tie: 8), "D-04", "13.4.4.1.1(e)", new[] { spiral + "Bar" }),
                 (Project(bar: 40), "D-04", "25.7.2.2", new[] { spiral + "Bar" }),
                 (Project(turns: SpiralEndTurns.None), "D-05", "13.4.4.1.1(e)", new[] { types + "Type", settings + "SpiralEndTurns" }),
-                (Project(lap: 40), "D-06", "13.4.4.1.1(e) and 25.5.2", new[] { settings + "LapSpiral", spiral + "Bar" }),
+                (Project(lap: 30), "D-06", "13.4.4.1.1(e) and 25.5.2", new[] { settings + "LapSpiral", spiral + "Bar" }),
                 (Project(cover: 60), "D-07", "Table 20.5.1.3.4", new[] { types + "Type", settings + "Cover" }),
                 (Project(own: 60), "D-07", "Table 20.5.1.3.4", new[] { types + "Cover" }),
                 (Project(count: 40, pitch: 401), "D-08", "13.4.4.1.1(f) and 25.7.2.1(b)", new[] { spiral + "Pitch" }),
@@ -125,12 +125,27 @@ namespace RebarX.Core.Tests
             Assert.Empty(Detailing(Project(cage: double.NaN)));
         }
 
+        [Fact]
+        public void A_smaller_spiral_bar_has_the_cover_the_larger_one_leaves_it()
+        {
+            // Cover 75: the H50 is 100 to its centre and needs 58.9 diameters; the H40 is 75 + 50 - 20 = 105, and 47.1 is under the 48 typed.
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, cover: 75),
+                new[] { new PileTypeRow(0, "P1", 2000, null, 12000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 40, 40) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 6000, 40, 250), new SpiralZoneRow(1, "P1", 6000, 12000, 50, 250) },
+                new RingZoneRow[0], new PileRow[0], new PileCapRow[0]);
+            Assert.Equal(new[] { PileTables.Settings + ".0.LapSpiral", PileTables.Spiral + ".1.Bar" }, CellsOf(Assert.Single(Detailing(project), i => i.RuleId == "D-06")));
+        }
+
         [Theory]
-        // 1.3 x fy x grade factor / (2.1 x the root of f'c): 420 x 1 in f'c 25 is 52 diameters, 624 mm of H12; 500 x 1.15 in 25 is 71.19, 854.3.
-        [InlineData(null, "C25/30", 51.9, true)]
-        [InlineData(null, "C25/30", 52, false)]
-        [InlineData("B500B", "C25/30", 71, true)]
-        [InlineData("B500B", "C25/30", 71.2, false)]
+        // 1.3 x 1.3 x 0.8 x fy x grade factor / (1.1 x the root of f'c x 2.5): 420 x 1 in f'c 25 is 41.29 diameters; 500 x 1.15 in 25 is 56.54.
+        [InlineData(null, "C25/30", 41.2, true)]
+        [InlineData(null, "C25/30", 41.3, false)]
+        [InlineData("B500B", "C25/30", 56.5, true)]
+        [InlineData("B500B", "C25/30", 56.6, false)]
+        // B500B in f'c 30 is 51.61 diameters, 619.3 mm of H12: 700 mm is accepted, and 619 is just short (#2136).
+        [InlineData("B500B", "C30/37", 700.0 / 12, false)]
+        [InlineData("B500B", "C30/37", 620.0 / 12, false)]
+        [InlineData("B500B", "C30/37", 619.0 / 12, true)]
         [InlineData("B500B", "C25/30", double.NaN, false)]
         [InlineData("S700", "C25/30", 40, false)]
         [InlineData("B500B", "strong", 40, false)]

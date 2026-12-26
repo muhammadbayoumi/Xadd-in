@@ -159,20 +159,25 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// D-06: a spiral lap shorter than the Class B splice for the project's steel and concrete. A blank lap is never
-        /// shorter. No lap is judged by a grade RebarX cannot read, which K-07 or K-08 names while a lap is blank.
+        /// D-06: a typed spiral lap shorter than the least Class B splice for the project's steel and concrete and
+        /// this pile's cover. The limit is never over the lap a blank gives, so a blank never warns and leaving it blank always answers. No lap is judged by a grade RebarX cannot read, which K-07 or K-08 names while a lap is blank.
         /// </summary>
         private void CheckTieLap(TypeState type, List<SpiralZoneRow> spirals)
         {
             LapGrades grades = _preferences.LapGrades;
             if (spirals.Count == 0 || !grades.SteelKnown || grades.ConcreteReading == ConcreteReading.Unread) return;
             if (spirals.Any(z => LapLength(BarRole.Spiral, z.Bar) < MinLap - Tol)) return;      // K-03's
-            List<SpiralZoneRow> under = spirals.Where(z => LapLength(BarRole.Spiral, z.Bar) < grades.ClassBMm(z.Bar) - Tol).ToList();
+            // The cover is over the largest spiral bar; a smaller one goes round the same main bars, deeper by the difference.
+            double largest = type.Zones(BarRole.Spiral).Max(z => z.Bar);
+            Func<SpiralZoneRow, double> least = z => Math.Min(grades.WoundSpliceMm(z.Bar, type.Cover + largest - z.Bar / 2),
+                                                              grades.LapInBars(BarRole.Spiral, z.Bar) * z.Bar);
+            List<SpiralZoneRow> under = spirals.Where(z => LapLength(BarRole.Spiral, z.Bar) < least(z) - Tol).ToList();
             if (under.Count == 0) return;
-            double bar = under.OrderBy(z => Math.Round(LapLength(BarRole.Spiral, z.Bar) / grades.ClassBMm(z.Bar), 9)).ThenBy(z => z.Bar).First().Bar;
+            SpiralZoneRow worst = under.OrderBy(z => Math.Round(LapLength(BarRole.Spiral, z.Bar) / least(z), 9)).ThenBy(z => z.Bar).First();
+            double bar = worst.Bar;
             Detailing(PileRules.DetailingTieLap, type,
                       Cells(Cell(PileTables.Settings, 0, PileTables.LapSpiral)).Concat(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar))),
-                      DetailingRules.TieLapClause, LapLength(BarRole.Spiral, bar), grades.ClassBMm(bar), IssueText.Pair("bar", bar),
+                      DetailingRules.TieLapClause, LapLength(BarRole.Spiral, bar), least(worst), IssueText.Pair("bar", bar),
                       IssueText.Pair("steelMpa", grades.Steel), IssueText.Pair("concreteMpa", grades.Concrete));
         }
 
