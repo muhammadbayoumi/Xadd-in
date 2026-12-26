@@ -127,13 +127,24 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
             var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
             string marks = BundleMarks(type, cut.At, cut.Longitudinal);
-            if (marks != null)
+            if (marks != null && Fits(drawn, marks, ratio))
                 layers.Add(new Layer("bundle.marks", PileRoles.Annotation, new Primitive[]
                 {
                     new Label(pile, paper.P(0, -DetailParts.RowMm), marks, RebarXSheet2.TextMm, SizeUnit.Paper,
                               LabelAlignment.Centre, 0, PileRoles.Annotation),
                 }, 3));
             return new Scene(drawn.LocalOrigin, layers, 1, version);
+        }
+
+        // Whether the marks' row stands clear of the ring and the bars: in a small pile they would run through its words. The
+        // elevation still names the pair there, and the names beside the section every mark.
+        private static bool Fits(Scene drawn, string marks, double ratio)
+        {
+            double inside = drawn.Layers.Where(l => l.Id == "ring").SelectMany(l => l.Primitives).Select(p => p.Bounds.MaxX)
+                .Concat(drawn.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
+                             .Select(b => Math.Sqrt(b.Point.X * b.Point.X + b.Point.Y * b.Point.Y) - b.Size / 2)).DefaultIfEmpty(0).Min();
+            double x = DetailParts.Width(marks) / 2, y = DetailParts.RowMm + RebarXSheet2.TextMm / 2;      // the row's lower corner, mm of paper
+            return Math.Sqrt(x * x + y * y) <= inside * 1000 / ratio;
         }
 
         /// <summary>The marks of one bundle, only where every place holds the same mix at this depth.</summary>
