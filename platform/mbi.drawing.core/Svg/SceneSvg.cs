@@ -6,8 +6,8 @@ namespace mbi.platform.drawing.svg
     /// <summary>
     /// One drawing as the text of one SVG element, for a pane that is panned and zoomed: the drawing beside the table in the
     /// web window (#1969). It comes from the walk that writes a sheet's PDF and its SVG, so the three cannot drift apart:
-    /// line widths, dashes, markers, symbols and a dimension's ticks are the sheet's, in millimetres, and grow with the
-    /// drawing. The whole scene is written, also what falls outside the rectangle, which the user can pan to, and nothing
+    /// line widths, dashes, symbols and a dimension's ticks are the sheet's, in millimetres, and grow with the drawing.
+    /// The whole scene is written, also what falls outside the rectangle, which the user can pan to, and nothing
     /// is clipped, so the text holds no id.
     /// <para>
     /// The page that shows it does what <see cref="SheetSvg"/> asks: it gives the colour variables their values
@@ -15,12 +15,14 @@ namespace mbi.platform.drawing.svg
     /// off in its style sheet.
     /// </para>
     /// <para>
-    /// A label sized on the screen or on paper keeps its size at every zoom, as in today's window. Each is a group with one
-    /// attribute, <c>data-anchor</c>: the point it stands on, x and y in the SVG's own units. What is inside is at its true
+    /// A label sized on the screen or on paper, and a marker sized on the screen, keep their size at every zoom, as in
+    /// today's window. Each is a group with one attribute, <c>data-anchor</c>: the point it stands on, x and y in the SVG's
+    /// own units; a label that stands off that point keeps its distance too. What is inside is at its true
     /// size, in millimetres. So at a zoom that draws one unit <c>s</c> CSS pixels long, the page gives the group
     /// <c>translate(x y) scale(k) translate(-x -y)</c> with <c>k = (96 / 25.4) / s</c>, and needs to know nothing else of
-    /// it. Without that step the drawing is still right, at its true size. A label sized in metres has no mark: it grows
-    /// with the drawing. A symbol's text has none either: it is part of the symbol.
+    /// it. Without that step the drawing is still right, at its true size. A label sized in metres has no mark, nor has a
+    /// marker sized in metres or on paper: they grow with the drawing. A symbol's text has none either: it is part of the
+    /// symbol.
     /// </para>
     /// </summary>
     public static class SceneSvg

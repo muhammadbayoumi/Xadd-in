@@ -1,4 +1,4 @@
-# 14-thin-cap: printed by RebarX at `5566d11d`
+# 14-thin-cap: printed by RebarX at `5905c431 + changes`
 
 **Against expected.json: matches**
 
@@ -8,7 +8,7 @@
 
 ## RebarX's findings
 
-None.
+- Warning C-05: P1's main bars project further than its pile cap has room for. They go 1,000 mm above the cut-off (40 bar diameters), and are listed and drawn so. The cap has room for 475 mm: 600 mm thick, less 75 embedment and 50 cover. If the designer confirms the anchorage, correct Bar projection in Settings: the most that fits is 19 bar diameters. Or use a cap at least 1,125 mm thick: correct Thickness in Pile caps.
 
 ## Bar bending schedule
 

@@ -144,6 +144,9 @@ namespace mbi.rebarx.core
             return Math.Ceiling(inBars - 1e-9);     // a whole number stays itself: 420 at f'c 25 is 52
         }
 
+        /// <summary>The Class B splice of a bar, mm, not rounded up to whole diameters as a blank lap is (Table 25.5.2.1; D-06).</summary>
+        internal double ClassBMm(double bar) => Math.Max(300, ClassB * DevelopmentInBars(bar, true) * bar);
+
         // ACI 318-25 SI, Tables 25.4.2.3 and 25.4.2.5. Straight, uncoated vertical bars in normal-weight
         // concrete. No credit for transverse steel in the cap. Use the other-cases row when spacing or cover falls short.
         private double DevelopmentInBars(double bar, bool spaced)

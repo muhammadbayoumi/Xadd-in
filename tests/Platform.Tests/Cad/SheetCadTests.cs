@@ -161,6 +161,26 @@ namespace Platform.Tests.Cad
             Assert.Equal(LineWeightType.W25, On(read, Bars, "bars").OfType<Hatch>().Single().LineWeight);
         }
 
+        [Theory]
+        [InlineData(0, 4, 2)]
+        [InlineData(90, -2, 4)]
+        public void A_label_that_stands_off_its_point_is_inserted_there(double degrees, double right, double up)
+        {
+            // 4 mm across and 2 mm up as the text reads (#1969, 2.34a).
+            MText Placed(double across, double above)
+            {
+                var label = new Label(default(EntityRef), new Point2(0, 0), "OFFSET", 3.5, SizeUnit.Paper, LabelAlignment.BottomLeft, degrees * Math.PI / 180,
+                                      Dimensions, false, across, above);
+                var scene = new Scene(new Point2(0, 0), new[] { new Layer("layer", Dimensions, new Primitive[] { label }, 0) }, 1, "model");
+                var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("model", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, new Point2(0, 0))) });
+                return Assert.Single(SheetCad.Build(sheet).Entities.OfType<MText>(), t => t.Value == "OFFSET");
+            }
+
+            MText with = Placed(4, 2), without = Placed(0, 0);
+            Assert.Equal(right, with.InsertPoint.X - without.InsertPoint.X, 9);
+            Assert.Equal(up, with.InsertPoint.Y - without.InsertPoint.Y, 9);
+        }
+
         [Fact]
         public void The_default_table_style_has_valid_text_and_alignment_for_both_CAD_writers()
         {
