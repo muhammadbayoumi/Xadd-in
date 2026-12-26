@@ -128,7 +128,8 @@ function Tree(shown: Shown) {
     held.current = { element: target, menu: target.closest('.menu'), project: target.closest<HTMLElement>('[data-project]')?.dataset.project };
   };
   const left = ({ target }: FocusEvent) => {
-    if (target.isConnected) held.current = null;
+    // Still the active one, it is the window that lost the keyboard, and the row has the focus when the window is back.
+    if (target.isConnected && target !== document.activeElement) held.current = null;
   };
 
   // Before the first frame there is nothing to name as the window's pages.

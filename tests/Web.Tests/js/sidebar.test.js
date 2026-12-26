@@ -1,4 +1,4 @@
-import { test, equal, until, click, mouse, press } from './run.js';
+import { test, equal, until, click, mouse, press, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
 import { full } from './frame.data.js';
 
@@ -73,6 +73,11 @@ test('What the user folds stays until another page opens', async () => {
   frame.open = { project: 'project-2', page: 'fittings', tab: null };
   page.say(structuredClone(frame));
   equal([rows().length, row('Second').ariaExpanded, row('Fittings').ariaCurrent, said('open')], [10, 'true', 'page', []]);
+  await click(row('Ducts'));
+  equal(rows().length, 5);
+  frame.open.page = 'losses';
+  page.say(structuredClone(frame));
+  equal([rows().length, row('Pressure loss').ariaCurrent], [10, 'page']);
 });
 
 test('A new frame keeps the focus and the place', async () => {
@@ -161,6 +166,67 @@ test('The account opens its menu over its button', async () => {
   await press('Escape');
   page.say({ ...copy(), account: null });
   equal(get('.nav-foot'), null);
+});
+
+test('Parts with the same ids stand apart', async () => {
+  const { page, all, row, words, active } = await openSidebar();
+  const frame = copy(), [project] = frame.projects, [duct] = project.elements;
+  project.elements = [['ductx', 'duct', 'A'], ['other', 'duct', 'B'], ['ductx', 'x', 'C']].map(([group, id, title]) => ({ ...duct, group, id, title }));
+  frame.projects.push({ ...project, id: 'project-2', title: 'Second' });
+  frame.open.page = 'losses';
+  project.elements[1] = { ...project.elements[1], pages: [pageRow('b')] };
+  project.elements[2] = { ...project.elements[2], pages: [pageRow('c')] };
+  page.say(structuredClone(frame));
+  await click(row('Second'));
+  equal(all('[aria-current="page"]').length, 1);
+  const parts = () => all('[data-level="2"]').map((each) => words(each) + each.ariaExpanded);
+  await click(row('A'));
+  equal(parts(), ['Afalse', 'Btrue', 'Ctrue', 'Atrue', 'Btrue', 'Ctrue']);
+  // What stands over the row with the focus goes, and the row is the same one.
+  for (const [title, take] of [['C', () => project.elements.shift()], ['Open', () => frame.top.shift()], ['Second', () => { frame.open = null; frame.projects.shift(); }]]) {
+    const held = row(title);
+    held.focus();
+    take();
+    page.say(structuredClone(frame));
+    equal([active() === held, words(held)], [true, title]);
+  }
+});
+
+test('A row that is off says why, and sends nothing', async () => {
+  const { page, get, all, row, said, active } = await openSidebar();
+  const frame = copy(), [save] = frame.projects[0].menu[0].buttons;
+  Object.assign(frame.top[0], { on: false, why: 'Not now.' });
+  Object.assign(save, { on: false, why: 'Nothing to save.', glyph: 'x' });
+  frame.projects[0].menu = [{ buttons: [] }, { buttons: [save, { ...save, press: 71, label: 'Remove', on: true, why: null, glyph: null, emphasis: 'destructive' }] }];
+  frame.projects[0].title = 'برج 3';
+  page.say(frame);
+  equal([row('New').getAttribute('aria-description'), row('New').querySelector('svg') !== null], ['Not now.', true]);
+  equal(page.getComputedStyle(row('برج 3').querySelector('.fade')).direction, 'rtl');
+  row('برج 3').focus();
+  await press('Tab');
+  await press('Enter');
+  const items = all('.menu:popover-open [role="menuitem"]');
+  equal(items.map((each) => [each.textContent, each.getAttribute('aria-description'), each.getAttribute('aria-disabled'), each.dataset.kind ?? null, each.querySelector('svg') !== null]),
+    [['Save', 'Nothing to save.', 'true', null, true], ['Remove', null, null, 'danger', false]]);
+  equal(get('.menu:popover-open hr'), null);
+  await press('Home');
+  equal(active() === items[0], true);
+  await press('Enter');
+  equal(said('press'), []);
+});
+
+test('A row that goes while the window is away', async () => {
+  const { page, row, words, active } = await openSidebar();
+  row('Start').focus();
+  // Another tab in front takes the keyboard, as another window does.
+  await browser('Target.createTarget', { url: 'about:blank' });
+  await until(() => !page.document.hasFocus());
+  const frame = copy();
+  frame.projects[0].elements[0].pages.pop();
+  page.say(frame);
+  await browser('Page.bringToFront');
+  await until(() => page.document.hasFocus());
+  equal(words(active()), 'Level 3 ducts');
 });
 
 test('A menu that loses a row stays, with the focus', async () => {
