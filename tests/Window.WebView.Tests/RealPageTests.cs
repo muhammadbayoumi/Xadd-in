@@ -124,6 +124,17 @@ namespace Window.WebView.Tests
                         listener.Stop();
                     }
 
+                    // WebRTC asks a server for the way out by UDP, also at a bare address, where no name is looked up.
+                    using (var udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+                    {
+                        int port = ((IPEndPoint)udp.Client.LocalEndPoint).Port;
+                        Script(core, "(async () => { c = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:" + port + "' }] });"
+                                     + " c.createDataChannel('x'); await c.setLocalDescription(await c.createOffer()); window.offered = 'yes'; })(); 0");
+                        Until(() => Script(core, "window.offered") == "\"yes\"");
+                        Held(() => udp.Available > 0, 3000);
+                        Assert.True(udp.Available == 0, "The page sent a packet.");
+                    }
+
                     // Without the page's own policy, only the window's answer keeps a request from the network.
                     var asked = new List<string>();
                     core.WebResourceRequested += (s, e) => asked.Add(e.Request.Uri + " " + e.Response?.StatusCode);
