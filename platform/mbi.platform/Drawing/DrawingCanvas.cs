@@ -41,11 +41,8 @@ namespace mbi.platform.drawing
         /// <summary>How near, in DIP, the pointer must be to pick a shape. This session's own value.</summary>
         public const double PickToleranceDip = 4;
 
-        /// <summary>
-        /// The most a view zooms in: 20,000 DIP a metre, so 1 mm is drawn 20 DIP (#149 stage 5 item 12; the session's own
-        /// value). Past it nothing new is seen, and the scene's single-precision device coordinates lose their place.
-        /// </summary>
-        public const double MostScaleDipPerMetre = 20000;
+        /// <summary>The most a view of a scene in metres zooms in: <see cref="LabelledFit.MostDipPerMetre"/>.</summary>
+        public const double MostScaleDipPerMetre = LabelledFit.MostDipPerMetre;
 
         /// <summary>
         /// The same cap for a scene whose world unit is the paper's millimetre, as a sheet's is: 20 DIP a millimetre (#1288;

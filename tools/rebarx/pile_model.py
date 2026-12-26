@@ -836,7 +836,8 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
 
     The bars of a bundle end level at a joint (the owner, 2026-12-23) and lap a stagger apart inside a cage. So a cage that
     holds a bundle's lap and is closed by a stock bar ends the last rank's stagger higher (closing): each bar of the bundle then has
-    its shorter stock bars in another place, and all their feet are at the joint."""
+    its shorter stock bars in another place, and all their feet are at the joint. No cage is raised as far as the foot of the bar
+    before its last, or its last bar would be all lap (#1903): so each cage ends below the one before it, and the walk ends."""
     lap_of, limit, stagger = laps_of or MainLaps(s, zones), lift_limit(s), BUNDLE_STAGGER[s.get("bundleLapStagger") or "OnePointThreeLaps"]
 
     def bundle_past(x):
@@ -849,7 +850,7 @@ def cages_of(zones, chain, s, stock, step=1, level=(), laps_of=None):
         first = float(stock)
         for _ in range(min(max(bundle_past(x) for x in laps), bundle_past(foot)) - 1):
             first = float(floor_mm(first - stagger * (lap.longest if callable(lap) else lap), step))
-        return stock - first
+        return stock - first if foot - (stock - first) > laps[-1] + TOL else 0.0
 
     cages = []
     for a, b, d, *_ in chain:
@@ -3394,6 +3395,12 @@ def cage_cases():
             pile["spiral"] = [{"type": "P1", "from": a, "to": b, "bar": d, "pitch": p} for a, b, d, p in spiral]
         return pile
 
+    def long_lap(*main, laps=(200.0, 48.0, 48.0), projection=0.0, **options):
+        """Main zones (from, to, count, bars per bundle, bar), and no rings: 3 m stock bars are too short for one."""
+        pile = dict(paired(main[-1][1], *main, laps=laps, **options), ring=[])
+        pile["preferences"]["projection"] = projection
+        return pile
+
     size = [(0.0, 9500.0, 12, 32.0), (9500.0, 18000.0, 12, 25.0)]
     gap = zoned(18000.0, (0.0, 9000.0, 12, 25.0), (10000.0, 18000.0, 12, 25.0))
     for name, note, pile in (
@@ -3455,6 +3462,27 @@ def cage_cases():
              "is cut shorter to level them, and the cage is 22,500.", paired(40000.0, (0.0, 21500.0, 24, 2), (21500.0, 40000.0, 12, 1), lifted=24000.0)),
             ("pairs-many-bars", "18 m of pairs from 4 m stock bars, 9,000 typed: the pairs lap inside each cage and level at each joint.",
              paired(18000.0, (0.0, 18000.0, 24, 2), lifted=9000.0, stock=4000.0, laps=(30.0, 48.0, 48.0))),
+            ("long-lap-into-pairs", "#1903: laps of 200 bars, 17,000 typed, 12 H40 to 10,000 and pairs of H20 below, which the H40s' lap of "
+             "8,000 runs into: too long to stagger, so no cage is raised for them, and the first gathers two bars, to 16,000.",
+             long_lap((0.0, 10000.0, 12, 1, 40.0), (10000.0, 30000.0, 18, 2, 20.0), lifted=17000.0)),
+            ("long-lap-from-bottom", "#1903: the same pile turned over, its full bars from the bottom: the same cages, turned over.",
+             long_lap((0.0, 20000.0, 18, 2, 20.0), (20000.0, 30000.0, 12, 1, 40.0), lifted=17000.0, full="FromBottom")),
+            ("long-lap-small-raise", "#1903: laps of 181.5 bars and a blank limit: a raise would start each cage 30 below the one before it.",
+             long_lap((0.0, 10000.0, 12, 1, 40.0), (10000.0, 30000.0, 18, 2, 20.0), laps=(181.5, 48.0, 48.0))),
+            ("blank-lap-beside-threes", "#1903: no lap typed and 2,800 stock bars: 2,400, and 2,880 beside the threes, which no bar is cut for.",
+             long_lap((0.0, 1500.0, 12, 1, 40.0), (1500.0, 4000.0, 24, 2, 20.0), (4000.0, 8000.0, 24, 3, 20.0), laps=(None, 48.0, 48.0), stock=2800.0,
+                      lifted=3300.0, stagger="OneLap")),
+            ("from-bottom-foot-inside", "#1903: from the bottom, a cage of the threes ends at 2,837, inside the cage above it, which ends at "
+             "3,004: that one's spiral covers it, and it has none of its own.",
+             long_lap((0.0, 1500.0, 18, 1, 32.0), (1500.0, 2450.0, 18, 3, 20.0), (2450.0, 2725.0, 24, 2, 16.0), (2725.0, 5300.0, 36, 3, 32.0),
+                      laps=(47.0, 48.0, 48.0), diameter=2000.0, stock=2325.0, added="AtLowerCageStart", stagger="OneLap", round_as_code=False,
+                      full="FromBottom")),
+            ("from-bottom-pairs-decimal-lap", "#1903: laps of 63.1 bars, 1,009.6, in pairs: a joint and the laps that end there are worked out two ways, and are "
+             "one level to the tolerance, so no K-14.",
+             paired(20000.0, (0.0, 20000.0, 24, 2, 16.0), laps=(63.1, 48.0, 48.0), stock=4500.0, stagger="OneLap", full="FromBottom")),
+            ("laps-from-one-level", "#1903: pairs of H25 over pairs of H40 from 3 m stock bars: a lap of each size starts at 3,000, and K-14 asks for the longer "
+             "one's stagger.", long_lap((0.0, 3000.0, 12, 2, 25.0), (3000.0, 7000.0, 24, 2, 40.0), laps=(40.0, 48.0, 48.0), stock=3000.0,
+                                        lifted=200000.0, stagger="OneLap", past_size="Smaller", added="OneLapAbove")),
             ("under-stock-order", "500 typed, H16, H20 and H32 to 1,300, 1,500 and 12,000: the H32 laps up past the top of the cage before it, "
              "so the two are one.", zoned(12000.0, (0.0, 1300.0, 12, 16.0), (1300.0, 1500.0, 12, 20.0), (1500.0, 12000.0, 12, 32.0), lifted=500.0)),
             ("from-bottom", "18 m, the full bars from the bottom: 8,500 on top and 12,000 below, the joint from 6,000 to 7,500.",

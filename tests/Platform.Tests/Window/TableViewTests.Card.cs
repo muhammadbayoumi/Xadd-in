@@ -796,11 +796,13 @@ namespace Platform.Tests.Window
                 TableEditor from = back ? second : first, to = back ? first : second;
                 to.CurrentCell = to.Rows[left].Cells["Length"];
                 from.CurrentCell = back ? from.Rows[0].Cells["Pile"] : from.Rows[29].Cells["Length"];
+                from.FindForm().Activate();
                 from.Focus();
                 Assert.True(from.Focused);
                 MethodInfo process = typeof(TableEditor).GetMethod("ProcessDataGridViewKey", BindingFlags.Instance | BindingFlags.NonPublic);
                 process.Invoke(from, new object[] { new KeyEventArgs(key) });
-                Application.DoEvents();
+                // Tab moves focus synchronously. Finish layout without pumping messages that can give another window focus.
+                scroll.PerformLayout();
                 Assert.True(to.Focused);
                 Assert.Equal(left, to.CurrentCell.RowIndex);
                 AssertInView(scroll, to);

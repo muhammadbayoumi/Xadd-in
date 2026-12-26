@@ -278,6 +278,7 @@ namespace mbi.platform.drawing.pdf
         void IPaperPage.FillRole(string role) { }
         void IPaperPage.StartFixedSize(double x, double y) { }
         void IPaperPage.EndFixedSize() { }
+        void IPaperPage.HitPriority(int priority) { }
 
         // A coordinate or length: finite, else refused under its parameter's name, and written as Number writes it.
         private static string Written(double value, string name) => Number(Require.Finite(value, name));
