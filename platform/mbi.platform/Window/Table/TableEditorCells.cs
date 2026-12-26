@@ -402,6 +402,7 @@ namespace mbi.platform.window
 
         // What the list opened over, which Escape gives back.
         private string _textAtOpen = string.Empty;
+        private bool _typedAtOpen;
 
         /// <summary>Whether text was typed in this edit: it stands over an item the pointer only rests on.</summary>
         internal bool Typed { get; set; }
@@ -457,7 +458,26 @@ namespace mbi.platform.window
         protected override void OnDropDown(EventArgs e)
         {
             _textAtOpen = Text;
+            _typedAtOpen = Typed;
             base.OnDropDown(e);
+            GoOnTyping();
+        }
+
+        protected override void OnDropDownClosed(EventArgs e)
+        {
+            base.OnDropDownClosed(e);
+            GoOnTyping();
+        }
+
+        // As the list opens and as it closes, Windows selects the text that is an item's, so the next digit took its place: 1, then
+        // 2, stored 2 (#1788). It does so after this event, so the caret goes back behind the typed text in the next turn.
+        private void GoOnTyping()
+        {
+            if (!Typed || !IsHandleCreated) return;
+            BeginInvoke((MethodInvoker)(() =>
+            {
+                if (Typed && !IsDisposed && Visible) Select(Text.Length, 0);
+            }));
         }
 
         // The drop-down is a separate native window. Reopen it to apply new colours and dimensions
@@ -470,6 +490,7 @@ namespace mbi.platform.window
                 return;
             }
             string original = _textAtOpen, text = Text;
+            bool typedAtOpen = _typedAtOpen;
             int index = SelectedIndex, start = SelectionStart, length = SelectionLength;
             bool typed = Typed;
             DroppedDown = false;
@@ -481,6 +502,7 @@ namespace mbi.platform.window
             Typed = typed;
             DroppedDown = true;
             _textAtOpen = original;
+            _typedAtOpen = typedAtOpen;
         }
 
         /// <summary>
@@ -491,6 +513,8 @@ namespace mbi.platform.window
         {
             if (keyData == Keys.Escape && DroppedDown)
             {
+                // What was typed before the list opened is typed again, whatever the arrows went over.
+                Typed = _typedAtOpen;
                 DroppedDown = false;
                 if (Text != _textAtOpen)
                 {
@@ -500,6 +524,9 @@ namespace mbi.platform.window
                 }
                 return true;
             }
+            // An arrow picks from the list, so the text typed before stands over it no more: Enter takes the item the list shows,
+            // also where the pointer moved it on (#1788).
+            if (DroppedDown && (keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.PageUp || keyData == Keys.PageDown)) Typed = false;
             if (keyData == Keys.Enter && DroppedDown)
             {
                 // Closed this way, Windows drops the item the pointer is on, the one the list shows as chosen.
