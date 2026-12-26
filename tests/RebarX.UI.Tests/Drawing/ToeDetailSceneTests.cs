@@ -325,6 +325,26 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new[] { -9, -9.1 }, Ends(view, "50 TO 100"));
         }
 
+        /// <summary>
+        /// The spiral's end gives the distance where the pile has no rings. Zones typed short of the cage give theirs, but not
+        /// beside a broken shaft, nor from steel that ends above the detail.
+        /// </summary>
+        [Theory]
+        [InlineData(false, 9000, 0, "150", "75", "75")]
+        [InlineData(true, 8700, 100, "150", "400", "75")]
+        [InlineData(true, 8700, 4000, "150", "75", "UNREINFORCED 4000")]
+        [InlineData(true, 6000, 100, "100", "75")]
+        public void The_distance_is_from_the_lowest_ring_or_turn_in_the_detail(bool rings, double steel, double below, params string[] lengths)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, steel, 12, 150) },
+                rings ? new[] { new RingZoneRow(0, "P1", 0, steel, 20, 2000) } : Array.Empty<RingZoneRow>(),
+                new[] { new PileRow(0, "P-0", "P1", 1000, 2000, -2, -11 - below / 1000) }, null);
+            Assert.Equal(lengths, Lengths(Toe(PileSchedule.Build(project).Types.Single())));
+        }
+
         /// <summary>The broken shaft keeps its unreinforced length on the right.</summary>
         [Fact]
         public void A_broken_shaft_keeps_its_own_length()
