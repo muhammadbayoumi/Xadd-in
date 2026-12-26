@@ -302,6 +302,19 @@ namespace RebarX.Core.Tests
             }, 65000, 60000, zones, 40);
         }
 
+        [Fact]
+        public void The_stagger_list_of_a_bundle_with_many_sizes_breaks_between_sizes()
+        {
+            double[] sizes = { 8, 10, 12, 16, 20, 25, 32, 40 };
+            double[] zones = sizes.SelectMany((size, i) => new double[] { i * 20000, (i + 1) * 20000, 12, size, 2 }).ToArray();
+            BundleNoteIs(new[]
+            {
+                "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
+                " AND STAGGERED BY AT LEAST 475 mm (H8), 575 mm (H10), 700 mm (H12), 925 mm (H16),",
+                " 1,150 mm (H20), 1,425 mm (H25), 3,375 mm (H32), 2,275 mm (H40) ELSEWHERE.",
+            }, 160000, 200000, zones, 0);
+        }
+
         private static void BundleNoteIs(string[] expected, double cage, double lift, double[] zones, double projection)
         {
             var input = new Input

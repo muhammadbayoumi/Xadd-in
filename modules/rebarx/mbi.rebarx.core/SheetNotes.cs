@@ -138,8 +138,9 @@ namespace mbi.rebarx.core
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 
-        // About as many characters as the notes block holds on a line.
-        private const int LineLength = 100;
+        // In the 141 mm notes column four H40-to-H20 measurements take 137 mm at 2.2 mm capitals.
+        // Five shorter measurements can still reach 150 mm. Count the leading continuation space too.
+        private const int StaggerLineLength = 90;
 
         /// <summary>
         /// How the laps of one bundle's bars stand (#1981), read from the schedule's own laps: level at a joint between two
@@ -193,7 +194,7 @@ namespace mbi.rebarx.core
                 // Many bar sizes go on under it, as the notes block does not wrap a line.
                 string by = (lines.Count == 0 ? bundle : " AND ") + "STAGGERED BY AT LEAST";
                 foreach (string word in words)
-                    if (by.Length + word.Length < LineLength) by += word;
+                    if (by.Length + word.Length <= StaggerLineLength) by += word;
                     else
                     {
                         lines.Add(by);
