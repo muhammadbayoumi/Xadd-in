@@ -6,7 +6,7 @@ export interface PaneToWindow {
 }
 
 export interface PaneToPage {
-  drawing: { caption: string; svg: string };
+  drawing: { caption: string; svg: string; hidden?: string };
   pane: Record<string, never>;
   marked: Record<string, never>;
 }

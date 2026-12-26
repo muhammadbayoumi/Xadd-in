@@ -181,6 +181,18 @@ namespace RebarX.Core.Tests
             Assert.Equal(atJoint, notes.Any(line => line.Contains("JOINT BETWEEN TWO CAGES")));
         }
 
+        /// <summary>A last spiral zone typed short of the cage is followed by no other, so no spiral laps another there.</summary>
+        [Fact]
+        public void A_last_spiral_zone_that_ends_short_of_the_cage_is_no_change()
+        {
+            Input input = Pile(9000);
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 8000, 12, 150));
+            PileSchedule schedule = input.Build();
+            Assert.DoesNotContain(SheetNotes.Lines(schedule.Types.Single(), schedule.Preferences, Array.Empty<string>()),
+                                  line => line.Contains("ONE SPIRAL LAPS THE OTHER"));
+        }
+
         /// <summary>Only a pile with rings and multiple cages needs the upper cage wording.</summary>
         [Theory]
         [InlineData(9000, true, "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.")]
