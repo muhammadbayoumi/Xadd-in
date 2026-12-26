@@ -1,4 +1,5 @@
 using System;
+using Oxygen.Tokens;
 
 namespace mbi.gallery
 {
@@ -8,6 +9,7 @@ namespace mbi.gallery
         Picker,
         Capture,
         Budget,
+        Web,
         Usage
     }
 
@@ -17,7 +19,7 @@ namespace mbi.gallery
     /// </summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light";
 
         private GalleryArguments(GalleryCommand command, string folder, int minutes = 0)
         {
@@ -34,6 +36,10 @@ namespace mbi.gallery
         /// <summary>How long the budget's soak runs, in whole minutes, 1 to 600; 0 unless the command is Budget.</summary>
         public int Minutes { get; }
 
+        public string Look { get; private set; }
+
+        public string Type { get; private set; }
+
         public static GalleryArguments Parse(string[] args)
         {
             if (args == null || args.Length == 0) return new GalleryArguments(GalleryCommand.Picker, null);
@@ -49,6 +55,10 @@ namespace mbi.gallery
                 && minutes >= 1 && minutes <= 600
                 && !string.IsNullOrWhiteSpace(args[2]))
                 return new GalleryArguments(GalleryCommand.Budget, args[2], minutes);
+
+            if (args.Length <= 3
+                && string.Equals(args[0], "--web", StringComparison.OrdinalIgnoreCase))
+                return new GalleryArguments(GalleryCommand.Web, null) { Look = args.Length > 1 ? args[1] : PackRegistry.All[0].Id, Type = args.Length > 2 ? args[2] : null };
 
             return new GalleryArguments(GalleryCommand.Usage, null);
         }

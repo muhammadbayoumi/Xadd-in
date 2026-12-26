@@ -782,6 +782,19 @@ namespace mbi.gallery
         private static CellValue[] Full(CellValue[] row, TableSchema schema) =>
             row.Concat(Enumerable.Repeat(CellValue.Empty, schema.Columns.Count - row.Length)).ToArray();
 
+        /// <summary>
+        /// The samples' sheets for the web window. P1's cage isn't entered yet, so it has no sheet and a reason in its place;
+        /// P4 is a copy of P1 with its cage.
+        /// </summary>
+        internal static WebSheets SampleSheets(string look, string type, mbi.platform.modules.IModuleLog log)
+        {
+            IReadOnlyList<CellValue[]> three = TableEditorSamples.PileTypesRows();
+            InMemoryTableStore tables = Tables(three.Concat(new[] { Marked(three[0], "P4") }).ToList(), noZones: new[] { "P1" });
+            RebarXSheets sheets = RebarXSheets.Of(RebarXRead.Of(RebarXTables.All.ToDictionary(t => t, t => tables.Read(t)), TableEditorSamples.Hasher.Instance), log);
+            string font = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
+            return new WebSheets(sheets, new mbi.platform.drawing.pdf.TrueTypeFont(System.IO.File.ReadAllBytes(font)), look, type);
+        }
+
         private static CellValue[] Row(params object[] cells) =>
             cells.Select(c => c is string text ? CellValue.FromText(text) : CellValue.FromNumber(Convert.ToDouble(c))).ToArray();
 

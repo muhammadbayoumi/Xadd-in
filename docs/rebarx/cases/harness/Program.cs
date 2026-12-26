@@ -9,8 +9,10 @@ using System.Web.Script.Serialization;
 using ACadSharp.IO;
 using RebarX.UI.Tests.Drawing;
 using mbi.cad;
+using mbi.platform.designsystem;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
+using mbi.platform.drawing.svg;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.rebarx.core;
@@ -89,6 +91,7 @@ internal static class Program
                                    TitleBlock.DefaultStatus, "", null);
         var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
+        Write(Path.Combine(outDir, "print.json"), PackVariables.Print());
         var types = schedule.Types.Select(type => Type(type, input, schedule, title, font, outDir)).ToList();
         Write(Path.Combine(outDir, "facts.json"), O(
             "findings", RebarXFindings.Of(workbook, CancellationToken.None).Findings
@@ -115,6 +118,7 @@ internal static class Program
                 notes = notes ?? SheetNotes.Lines(type, schedule.Preferences, input.ProjectNotes);
                 Sheet sheet = make();
                 File.WriteAllBytes(Path.Combine(outDir, name + ".pdf"), SheetPdf.Write(sheet, font));
+                File.WriteAllText(Path.Combine(outDir, name + ".svg"), SheetSvg.Write(sheet, font, "sheet"));
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dwg"))) SheetCad.WriteDwg(s, sheet);
                 using (FileStream s = File.Create(Path.Combine(outDir, name + ".dxf"))) SheetCad.WriteDxf(s, sheet);
                 sheets.Add(O("name", name, "refused", null));

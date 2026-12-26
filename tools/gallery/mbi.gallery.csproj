@@ -68,6 +68,8 @@
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeDpiApi.cs" Link="Shipped\NativeDpiApi.cs" />
     <!-- The TableEditor (W-S7, #147): Windows' dark look of the grid's own parts. -->
     <Compile Include="..\..\mbiXaddin\PlatformBridge\NativeControlThemeApi.cs" Link="Shipped\NativeControlThemeApi.cs" />
+    <!-- The web window keeps its place where the module window keeps its own. -->
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\ShellSettingsFile.cs" Link="Shipped\ShellSettingsFile.cs" />
     <!-- Its samples hash a read as the host does (Conventions Rule 2: SHA-256 only through HashUtility). -->
     <Compile Include="..\..\mbiXaddin\Core\HashUtility.cs" Link="Shipped\HashUtility.cs" />
   </ItemGroup>
@@ -75,6 +77,8 @@
   <ItemGroup>
     <!-- The shipped window: ShellWindow, WindowView and its parts. -->
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
+    <!-- The web window and the page in it. WebView2 comes with it. -->
+    <ProjectReference Include="..\..\platform\mbi.window.webview\mbi.window.webview.csproj" />
     <!-- RebarX's scene builders: the canvas's scenarios and SP-S7's budgets draw the module's own scenes (#149, C4). -->
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
   </ItemGroup>
