@@ -42,10 +42,32 @@ namespace Window.Pages.Tests
             public string Sha256Hex(string text) => text.Length.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>A project that can be written and, while it is asked so, not read: Excel is busy again right after a write.</summary>
+        private sealed class ShyStore : ITableStore
+        {
+            private readonly ITableStore _inner;
+            public bool Unread;
+            public Action AfterWrite = () => { };
+
+            public ShyStore(ITableStore inner) => _inner = inner;
+
+            public ReadResult Read(TableSchema schema) => Unread ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : _inner.Read(schema);
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
+            {
+                WriteResult result = _inner.Write(schema, writes);
+                AfterWrite();
+                return result;
+            }
+
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) => _inner.InsertRows(schema, position, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _inner.DeleteRows(schema, rows);
+        }
+
         /// <summary>A window with one open table, and all it was told, in order.</summary>
         private sealed class Desk
         {
             public readonly GateStore Store = new GateStore(new InMemoryTableStore(new NoHash()));
+            public readonly ShyStore Shy;
             public readonly EditService Edits;
             public readonly EditNumbers Numbers = new EditNumbers();
             public readonly TableSession Session;
@@ -56,7 +78,8 @@ namespace Window.Pages.Tests
                 if (rows.Length == 0) rows = new[] { new[] { T("P1"), N(11), CellValue.Empty }, new[] { T("P2"), N(12), CellValue.Empty } };
                 Store.Inner.Add(Piles, "Piles", 1, new[] { Pile, Length, Cover }, rows);
                 Store.Inner.Add(Caps, "Caps", 1, new[] { "Cap", "Depth" }, new[] { new[] { T("C1"), N(3) } });
-                Edits = new EditService(new[] { Schema, CapsSchema }, Store, new NoHash());
+                Shy = new ShyStore(Store);
+                Edits = new EditService(new[] { Schema, CapsSchema }, Shy, new NoHash());
                 Edits.Reload();
                 TablePart part = new TablePart(Schema)
                     .WithDerived(new[] { new DerivedColumn(Double, Length, Doubled, "0.##", numeric: true) })
@@ -333,6 +356,28 @@ namespace Window.Pages.Tests
             Assert.StartsWith("1 Written: ", told[0]);
             Assert.Equal("2 Refused [The change could not be saved.]: 1.Length=13 Refused [The change could not be saved.] beside 11; 1.Double=22", told[1]);
             Assert.Equal(N(11), desk.Held(Length));
+        }
+
+        [Fact]
+        public void A_value_that_was_written_and_not_read_back_stays()
+        {
+            var desk = new Desk();
+            desk.Shy.Unread = true;
+
+            Assert.Equal(new[] { "1 Written: 1.Length=20.0<20>; 1.Double=40" }, desk.Type(1, 1, Length, "20"));
+
+            desk.Shy.Unread = false;
+            Assert.Empty(desk.During(desk.Edits.Reload));
+            Assert.Equal(("1.Length=20.0<20>", N(20)), (desk.Cell(1, Length), desk.Held(Length)));
+        }
+
+        [Fact]
+        public void A_value_that_Excel_changed_as_it_took_it_is_shown_as_Excel_has_it()
+        {
+            var desk = new Desk();
+            desk.Shy.AfterWrite = () => desk.Store.Inner.SetCell(Piles, 2, Length, N(21));
+
+            Assert.Equal(new[] { "1 Written: 1.Length=21.0<21>; 1.Double=42" }, desk.Type(1, 1, Length, "20"));
         }
 
         [Fact]

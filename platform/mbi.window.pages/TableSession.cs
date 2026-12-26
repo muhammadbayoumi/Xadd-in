@@ -157,7 +157,6 @@ namespace mbi.window.pages
                 Edit waiting = cell.Open.LastOrDefault();
                 waiting?.Numbers.Add(number);
                 Tell(number, waiting == null ? CellState.Written : CellState.Waiting, null, line, column);
-                Settle(line, column);
                 return;
             }
 
@@ -196,8 +195,8 @@ namespace mbi.window.pages
             Edit edit = _sent[step];
             if (ticket.Status == EditStatus.Waiting)
             {
-                Line there = Refusal(edit, null);
-                foreach (int number in edit.Numbers) Tell(number, CellState.Waiting, null, there, edit.Header);
+                Mark(edit, null);
+                foreach (int number in edit.Numbers) Tell(number, CellState.Waiting, null, edit.Line, edit.Header);
                 return;
             }
             End(step, words, ticket.OutcomeOf(step.Cells[0].Part) == PartOutcome.Written);
@@ -217,27 +216,18 @@ namespace mbi.window.pages
                 if (written && cell.Project == edit.Over) cell.Project = edit.Value;
                 edit.Line.Row.Set(edit.Header, cell.Value);
             }
-            Line line = Refusal(edit, words);
-            foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, line, edit.Header);
-            if (line != null) Settle(line, edit.Header);
+            Mark(edit, words);
+            foreach (int number in edit.Numbers) Tell(number, words == null ? CellState.Written : CellState.Refused, words, edit.Line, edit.Header);
         }
 
-        /// <summary>Marks the edit's cell as refused, or as not, where the cell is that edit's; gives the edit's row, or null when it is gone.</summary>
-        private Line Refusal(Edit edit, string words)
+        /// <summary>Marks the edit's cell as refused, or as not, where the cell is that edit's.</summary>
+        private static void Mark(Edit edit, string words)
         {
-            if (!_lines.Contains(edit.Line)) return null;
             if (edit.Line.Typed.TryGetValue(edit.Header, out Typing cell) && edit.Numbers.Contains(cell.Newest))
             {
                 cell.Refused = words == null ? null : edit.Text;
                 cell.Reason = words;
             }
-            return edit.Line;
-        }
-
-        /// <summary>Forgets a cell's typing when nothing of it is left: the row's own value says all.</summary>
-        private static void Settle(Line line, string header)
-        {
-            if (line.Typed.TryGetValue(header, out Typing cell) && cell.Open.Count == 0 && cell.Refused == null) line.Typed.Remove(header);
         }
 
         // ---- What the window is told ----
@@ -245,7 +235,8 @@ namespace mbi.window.pages
         private void Tell(int number, CellState became, string reason, Line line, string header)
         {
             List<ShownCell> cells = Changes(out int[] order);
-            // The edit's own cell always, changed or not: the page shows what was typed, and has to hear how it reads.
+            // The edit's own cell always, changed or not: the page shows what was typed, and has to hear how it reads. There is none
+            // where its row is gone.
             ShownCell own = line == null ? null : CellsOf(line.Id).FirstOrDefault(c => c.Header == header);
             if (own != null)
             {
