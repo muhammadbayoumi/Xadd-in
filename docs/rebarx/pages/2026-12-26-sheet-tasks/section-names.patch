@@ -85,7 +85,7 @@ index 4ae6c69a..225222d7 100644
  
          /// <summary>
 diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
-index bbc35b71..18a4eb8e 100644
+index bbc35b71..2396863e 100644
 --- a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
 +++ b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
 @@ -45,7 +45,7 @@ namespace mbi.rebarx.ui.drawing
@@ -102,7 +102,7 @@ index bbc35b71..18a4eb8e 100644
  
          /// <summary>A section's unit's width, mm of paper, at 1:<paramref name="ratio"/>.</summary>
 -        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + CallOutRoom;
-+        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + Math.Max(CallOutRoom, ratio == RebarXSheet2.SectionRatio ? Math.Min(MostRoom, 167.04 - (2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead)) : 0);
++        internal static double Width(PileTypeSchedule type, double ratio) => 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead + Math.Max(CallOutRoom, Math.Min(MostRoom, 167.04 - (2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead)));
  
          /// <summary>A section's unit's height, mm of paper, at 1:<paramref name="ratio"/>, before its details make it grow.</summary>
          internal static double Height(PileTypeSchedule type, double ratio)
