@@ -104,11 +104,13 @@ namespace Project.File.Tests
         private static string Whole(ProjectFileRead read) => string.Join("\n", read.Tables.Select(t => t.ExcelName + "|" + t.HeaderRow + "|" + string.Join("|", t.Headers) + "\n" +
             string.Join("\n", t.Rows.Select(r => string.Join("|", r.Select(c => c.Kind + " " + c)))))) + "\n" + string.Join(",", read.Missing) + "|" + read.Unread.Count + "|" + read.ReadOnlyReason;
 
-        [Fact]
-        public void A_part_with_one_byte_changed_is_not_read_as_another_number()
+        [Theory]
+        [InlineData(0)]
+        [InlineData(200000)]   // and where much follows the rows, which is read for the checksum alone
+        public void A_part_with_one_byte_changed_is_not_read_as_another_number(int after)
         {
             // The parts are not packed here, so a byte of the file is a character of a part: 10.25 becomes 10.35.
-            byte[] file = new Book().Save(packed: false).ToArray();
+            byte[] file = new Book().Change(Book.Sheet, "</worksheet>", new string(' ', after) + "</worksheet>").Save(packed: false).ToArray();
             int at = Encoding.ASCII.GetString(file).IndexOf("10.25", StringComparison.Ordinal);
             Assert.Equal(FileOutcome.Read, Read(file).Outcome);
             file[at + 3] = (byte)'3';
