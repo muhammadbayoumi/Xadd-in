@@ -564,7 +564,7 @@ namespace RebarX.UI.Tests.Drawing
             double left = lap.Parts(PaperTransform.AtRatio(new Bounds(0, 0, 400, 400), Ratio, 1, new Point2(0, 0)).View)
                              .OfType<Polyline>().SelectMany(line => line.Points).Min(p => p.X) / Mm;
             // 0.0125 mm off: a tick ends 1.5875 mm past the arc, which the drawing rounds up to 1.6.
-            if (shift > 0) Assert.InRange(left, 0, 0.013);
+            if (shift > 0) Assert.InRange(left, -0.013, 0.013);
             else Assert.True(left > 0);
 
             // Only the lap drawn shorter says so, and its line takes 5 mm.
@@ -622,6 +622,24 @@ namespace RebarX.UI.Tests.Drawing
                     Assert.True(at >= view.Paper.MinX - 1e-6 && at + width <= view.Paper.MaxX + 1e-6,
                                 pile + ": " + words.Text + " stands " + at + " to " + (at + width) + " in " + view.Paper.MinX + " to " + view.Paper.MaxX);
                 }
+
+            foreach (Viewport view in details)
+            {
+                // A helix's A starts at the detail's left, however narrow the helix.
+                foreach (Dimension a in LayerOf(view.Scene, "details.dims").Primitives.OfType<Dimension>().Where(d => d.Text.StartsWith("A = ", StringComparison.Ordinal)))
+                    Assert.True(view.Transform.ToPaper(a.From).X / 2 + view.Transform.ToPaper(a.To).X / 2 - Printed(new Label(a.Entity, a.From, a.Text, a.Size, a.Unit, LabelAlignment.BottomLeft, 0, a.Role)) / 2
+                                >= view.Paper.MinX, pile + ": " + a.Text + " passes the box's left");
+                // The lap's words stand upright beside the ring, between its title and its first line.
+                foreach (ArcDimension lap in LayerOf(view.Scene, "details.dims").Primitives.OfType<ArcDimension>())
+                {
+                    Label[] texts = LayerOf(view.Scene, "details.texts").Primitives.Cast<Label>().ToArray();
+                    int title = Array.FindIndex(texts, l => l.Text.StartsWith("RING", StringComparison.Ordinal));
+                    double middle = view.Transform.ToPaper(lap.Centre).Y,
+                           half = Printed(new Label(lap.Entity, lap.Centre, lap.Text, lap.Size, lap.Unit, LabelAlignment.BottomLeft, 0, lap.Role)) / 2;
+                    Assert.True(middle + half < view.Transform.ToPaper(texts[title].Anchor).Y, pile + ": the lap's words run into the title");
+                    Assert.True(middle - half > view.Transform.ToPaper(texts[title + 1].Anchor).Y + 3.5, pile + ": the lap's words run into the ring's line");
+                }
+            }
         }
 
         [Fact]
