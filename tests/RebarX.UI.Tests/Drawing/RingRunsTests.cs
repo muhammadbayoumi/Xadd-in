@@ -9,11 +9,13 @@ namespace RebarX.UI.Tests.Drawing
     /// <summary>Rings of one mark standing together in a zone and the end details that name them.</summary>
     public class RingRunsTests
     {
-        internal static PileTypeSchedule Pile(int length, params int[] bars)
+        internal static PileTypeSchedule Pile(int length, params int[] bars) => Pile(RingDistribution.FromTopWithBottomRing, length, bars);
+
+        private static PileTypeSchedule Pile(RingDistribution rings, int length, params int[] bars)
         {
             int[] ends = bars.Length == 1 ? new[] { length } : bars.Length == 2 ? new[] { 5000, length } : new[] { 3000, 7000, length };
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, ringDistribution: rings),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) },
                 bars.Select((bar, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], ends[i], 12, bar)),
                 new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) },
@@ -44,6 +46,22 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Single(runs[1].Rings);
             Assert.Equal("925", runs[1].First);
             Assert.All(runs, run => Assert.Null(run.Last));
+        }
+
+        /// <summary>
+        /// Spread evenly, the rings stand closer than the spacing typed. A lone top ring has none over it, so it takes the gap
+        /// to the ring under it, and the sheet gives no spacing that is nowhere on the pile.
+        /// </summary>
+        [Fact]
+        public void A_lone_top_ring_takes_the_gap_to_the_ring_below()
+        {
+            var type = Pile(RingDistribution.EvenWithBothEnds, 11000, 25, 32, 25);
+            var runs = DetailParts.RingRuns(type, type.RingZones[0]).ToArray();
+            Assert.Single(runs[0].Rings);
+            string gap = System.Math.Round(type.Rings[1].At - type.Rings[0].At).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.NotEqual("2000", gap);
+            Assert.Equal((gap, (string)null), (runs[0].First, runs[0].Last));
+            Assert.Equal(gap, runs[1].First);
         }
 
         /// <summary>Separate stretches of H25 have independent ring counts.</summary>

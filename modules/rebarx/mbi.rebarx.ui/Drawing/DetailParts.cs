@@ -172,7 +172,10 @@ namespace mbi.rebarx.ui.drawing
             return (marks, rings, gaps.First, gaps.Last);
         }
 
-        /// <summary>Consecutive rings of one mark, counting the gap from the preceding ring in this zone.</summary>
+        /// <summary>
+        /// Consecutive rings of one mark, counting the gap from the preceding ring in this zone. A lone first ring has none
+        /// there and takes the gap to the next one: spread evenly, the rings stand closer than the spacing typed.
+        /// </summary>
         internal static IEnumerable<(string Mark, CageRing[] Rings, string First, string Last)> RingRuns(PileTypeSchedule type, RingZoneRow zone)
             => RingRuns(RingZone(type, zone).Rings, zone.Spacing);
 
@@ -185,8 +188,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 int end = start + 1;
                 while (end < rings.Length && rings[end].Mark == rings[start].Mark) end++;
-                int above = Math.Max(0, start - 1);
-                var gaps = BarLabels.RingGaps(rings.Skip(above).Take(end - above).Select(r => r.At).ToArray(), spacing);
+                int above = Math.Max(0, start - 1), below = Math.Max(end, 2);
+                var gaps = BarLabels.RingGaps(rings.Skip(above).Take(below - above).Select(r => r.At).ToArray(), spacing);
                 yield return (rings[start].Mark, rings.Skip(start).Take(end - start).ToArray(), gaps.First, gaps.Last);
                 start = end;
             }
