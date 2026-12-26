@@ -93,10 +93,13 @@ namespace RebarX.Core.Tests.Support
             return found[0];
         }
 
-        /// <summary>No issue other than those of <paramref name="rules"/>.</summary>
+        /// <summary>
+        /// No issue other than those of <paramref name="rules"/>. The detailing checks, D-01 to D-08 (#1522), are set aside: the
+        /// piles of the other rules are drawn small or thin on purpose, and DetailingRulesTests and the vectors hold the checks.
+        /// </summary>
         public static void Only(PileSchedule schedule, params string[] rules)
         {
-            var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId)).ToList();
+            var other = schedule.Issues.Where(i => !rules.Contains(i.RuleId) && !i.RuleId.StartsWith("D-", StringComparison.Ordinal)).ToList();
             Assert.True(other.Count == 0, "Unexpected issues: " + Describe(schedule));
         }
 
