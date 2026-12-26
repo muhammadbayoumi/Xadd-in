@@ -845,6 +845,43 @@ namespace mbi.rebarx.ui.drawing
             internal double? Inner { get; }
         }
 
+        // How near the farthest a depth counts as one, mm of paper (#1987).
+        private const double NearMm = 0.02;
+
+        /// <summary>
+        /// Where a spiral's dot may stand: where one of its front half turns crosses the pile's axis, clear of the rings, or
+        /// farthest from them.
+        /// </summary>
+        /// <param name="front">The front half turns it may stand on.</param>
+        /// <param name="rings">Every ring's depth, in order down.</param>
+        /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        internal static (double First, double Last, double X)[] SpiralDots(SpiralHalf[] front, double[] rings, double down)
+        {
+            // The last of a stretch can be part of a half turn, which ends short of the right (Helix.LastPart): its middle is not on the axis.
+            double[] at = front.Where(half => half.Points.Last().X >= -half.Points[0].X - Slack).Select(half => (half.From + half.To) / 2).ToArray();
+            return at.Length == 0 ? front.Select(half => (half.To, half.To, half.Points.Last().X)).ToArray()
+                                  : FarEnough(at, rings, ClearMm, down).Select(d => (d, d, 0.0)).ToArray();
+        }
+
+        /// <summary>The depths that are the distance given, mm of paper, from every mark, the marks in order; or, where none is, the farthest from them.</summary>
+        internal static double[] FarEnough(double[] at, double[] marks, double mm, double down) => FarEnough(at, d => Off(d, marks), mm, down);
+
+        private static double[] FarEnough(double[] at, Func<double, double> room, double mm, double down)
+        {
+            double[] rooms = at.Select(room).ToArray();
+            double most = rooms.Max(), least = most >= mm * down - Slack ? mm * down - Slack : most - NearMm * down;
+            return at.Where((d, i) => rooms[i] >= least).ToArray();
+        }
+
+        // How far a depth is from the nearest of marks in order.
+        private static double Off(double at, double[] marks)
+        {
+            int i = Array.BinarySearch(marks, at);
+            if (i >= 0) return 0;
+            i = ~i;
+            return Math.Min(i < marks.Length ? marks[i] - at : double.MaxValue, i > 0 ? at - marks[i - 1] : double.MaxValue);
+        }
+
         /// <summary>
         /// Where a callout's dot touches its own bar alone (the owner on #1735, «A نقطة في مكان فاضي»; #1987): depths down the
         /// cage, mm, clear of the rings, of the spiral's turns at the cage's edges and of the laps, as far as the cage has any.
@@ -852,8 +889,8 @@ namespace mbi.rebarx.ui.drawing
         private sealed class ClearDots
         {
             // Mm of paper: from a turn at the right for a dot at a left end, from a lap, and for a ring from a turn at the right; the
-            // step the whole of a bar is looked at in, and how near the farthest a depth counts as one. The task's own (#1987).
-            private const double TurnMm = 0.5, LapMm = 1, RingTurnMm = 1, StepMm = 0.1, NearMm = 0.02;
+            // step the whole of a bar is looked at in. The task's own (#1987).
+            private const double TurnMm = 0.5, LapMm = 1, RingTurnMm = 1, StepMm = 0.1;
 
             private readonly double[] _right, _left, _rings;
             private readonly (double From, double To)[] _laps;
@@ -866,9 +903,9 @@ namespace mbi.rebarx.ui.drawing
             /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
             internal ClearDots(IReadOnlyList<SpiralHalf> turns, double[] rings, (double From, double To)[] laps, double top, double down)
             {
-                _right = turns.Select(half => half.Front ? half.To : half.From).ToArray();
+                _right = turns.Select(half => half.Front ? half.To : half.From).OrderBy(at => at).ToArray();
                 _left = turns.Select(half => half.Front ? half.From : half.To).Distinct().OrderBy(at => at).ToArray();
-                _rings = rings;
+                _rings = rings.OrderBy(at => at).ToArray();
                 _laps = laps;
                 _top = top;
                 _down = down;
@@ -894,36 +931,20 @@ namespace mbi.rebarx.ui.drawing
 
                 double[] steps = Enumerable.Range(0, (int)Math.Floor((to - first) / (StepMm * _down) + 1e-9) + 1).Select(i => first + i * StepMm * _down).ToArray();
                 double Room(double at) => Math.Min(Off(at, _rings), Off(at, _right));
-                double least = Math.Min(ClearMm * _down - Slack, steps.Max(Room) - NearMm * _down);
-                double[] along = steps.Where(at => Room(at) >= least).ToArray(), clear = lap ? along : along.Where(OutOfLaps).ToArray();
+                double[] along = FarEnough(steps, Room, ClearMm, _down), clear = lap ? along : along.Where(OutOfLaps).ToArray();
                 return clear.Length > 0 ? Out(Runs(clear)) : opposite.Length > 0 ? Out(opposite) : Out(Runs(along));
             }
 
             /// <summary>On a spiral: where one of the front half turns given crosses the pile's axis, clear of the rings, or farthest from them.</summary>
             internal (double First, double Last, double X)[] OnSpiral(SpiralHalf[] front)
-            {
-                // The last of a stretch can be part of a half turn, which ends short of the right (Helix.LastPart).
-                double edge = front.Length == 0 ? 0 : front.Max(half => half.Points.Last().X);
-                double[] at = front.Where(half => half.Points[0].X < 0 && half.Points.Last().X >= edge - Slack && edge > 0).Select(half => (half.From + half.To) / 2).ToArray();
-                return at.Length == 0 ? front.Select(half => (half.To, half.To, half.Points.Last().X)).ToArray()
-                                      : Farthest(at, _rings, ClearMm).Select(d => (d, d, 0.0)).ToArray();
-            }
+                => SpiralDots(front, _rings, _down);
 
             /// <summary>On a zone's rings: one clear of the spiral's turns at the right, or the farthest from them.</summary>
             internal (double First, double Last, double X)[] OnRings(CageRing[] rings)
             {
-                double[] clear = Farthest(rings.Select(ring => ring.At).ToArray(), _right, RingTurnMm);
+                double[] clear = FarEnough(rings.Select(ring => ring.At).ToArray(), _right, RingTurnMm, _down);
                 return rings.Where(ring => clear.Contains(ring.At)).Select(ring => (ring.At, ring.At, ring.Diameter / 2)).ToArray();
             }
-
-            // The depths the distance given from the marks, or, where none is, the farthest from them.
-            private double[] Farthest(double[] at, double[] marks, double mm)
-            {
-                double least = Math.Min(mm * _down - Slack, at.Max(d => Off(d, marks)) - NearMm * _down);
-                return at.Where(d => Off(d, marks) >= least).ToArray();
-            }
-
-            private static double Off(double at, double[] marks) => marks.Length == 0 ? double.MaxValue : marks.Min(mark => Math.Abs(mark - at));
 
             private bool OutOfLaps(double at) => _laps.All(lap => at <= lap.From - LapMm * _down + Slack || at >= lap.To + LapMm * _down - Slack);
 

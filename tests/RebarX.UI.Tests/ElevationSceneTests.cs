@@ -847,7 +847,9 @@ namespace RebarX.UI.Tests
                 {
                     seen++;
                     Assert.Equal(0, dot.Point.X, 9);
-                    Assert.Contains(halves, h => h.Front && Math.Abs((h.From + h.To) / 2 - at) < 1e-6);
+                    // Its own stretch's.
+                    ScheduleBar own = PileScenes.SpiralStretches(type).Select(s => s.Bar).Single(b => "bar:" + b.Mark == dot.Entity.ToString());
+                    Assert.Contains(SpiralWinding.Of(type, own, 1 / exaggeration), h => h.Front && Math.Abs((h.From + h.To) / 2 - at) < 1e-6);
                 }
             }
             Assert.True(seen >= 2);
@@ -858,6 +860,30 @@ namespace RebarX.UI.Tests
         {
             foreach (PileTypeSchedule type in new[] { TwoPatterns(), TwoRingZones(), TwoRingZones(projection: 40, embedment: 75, capThickness: 1500), StockLap(), SizeChange(), ThirtyMetres(), Capped() })
                 AssertDotsClear(type);
+        }
+
+        [Fact]
+        public void On_paper_a_spiral_drawn_as_part_of_a_half_turn_alone_keeps_its_dot_on_it()
+        {
+            // The last zone holds only the start of a front half, which runs past the cage's foot and ends short of the right: its middle is not
+            // on the axis, so the dot stays at its end, as before (#1987, rule 6; ChatGPT's read of #2157).
+            var drawn = new[]
+            {
+                new SpiralHalf(true, 8970, 9030, false, Helix.LastPart(500, 8970, 9030, 160, 9000, true)),
+            };
+            var places = ElevationScene.SpiralDots(drawn, new double[0], 25);
+            (double First, double Last, double X) only = Assert.Single(places);
+            Assert.Equal((9030.0, 9030.0), (only.First, only.Last));
+            Assert.Equal(drawn[0].Points.Last().X, only.X, 9);
+        }
+
+        [Fact]
+        public void On_paper_a_ring_that_is_clear_is_taken_before_one_that_is_nearly_so()
+        {
+            // At 50 mm of the model a mm of paper, rings 50 and 49.5 mm from a turn at the right: the 0.02 mm the farthest are told
+            // to is for when none is clear.
+            Assert.Equal(new[] { 1050.0 }, ElevationScene.FarEnough(new[] { 1050.0, 2049.5 }, new[] { 1000.0, 2000.0 }, 1, 50));
+            Assert.Equal(new[] { 1049.0, 2048.5 }, ElevationScene.FarEnough(new[] { 1049.0, 2048.5, 2040.0 }, new[] { 1000.0, 2000.0 }, 1, 50));
         }
 
         [Theory]
@@ -875,6 +901,7 @@ namespace RebarX.UI.Tests
             string got = string.Join(", ", dots.Select(d => FormattableString.Invariant($"{d.Kind} {d.Dot:0.0}") + (Math.Abs(d.Dot - d.Text) > 0.5 ? FormattableString.Invariant($" > {d.Text:0.0}") : "")));
             var expected = depths.Split(new[] { ", " }, StringSplitOptions.None).Select(e => e.Split(' ')).ToArray();
             Assert.True(expected.Length == dots.Length, got);
+            Assert.Equal(expected.Select(e => e[0]).OrderBy(k => k), dots.Select(d => d.Kind).OrderBy(k => k));
             foreach (string kind in dots.Select(d => d.Kind).Distinct())
             {
                 string[][] of = expected.Where(e => e[0] == kind).ToArray();
