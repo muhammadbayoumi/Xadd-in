@@ -417,6 +417,10 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CountedAsTyped = "P-08";
 
+        /// <summary>P-09, Warning: a blank Cut-off or Toe keeps the type's shaft and toe off sheet 2.
+        /// Cells lists the blanks for this pile. Data gives pile and type. Silent if the type has no levels.</summary>
+        public const string MissingPileLevels = "P-09";
+
         /// <summary>
         /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can
         /// stand under it. The cell is the row's Cap. The pile caps are the owner's table (#788 issuecomment-7836615841).

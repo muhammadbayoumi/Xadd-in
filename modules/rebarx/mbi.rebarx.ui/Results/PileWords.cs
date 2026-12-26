@@ -61,6 +61,18 @@ namespace mbi.rebarx.ui.results
                     title = data.Text("type") + " is counted from its typed Pile count, " + Whole(data.Count("count")) + ".";
                     detail = "No pile in Piles is of type " + data.Text("type") + ".";
                     return true;
+                case PileRules.MissingPileLevels:
+                {
+                    string pile = data.Text("pile");
+                    bool both = issue.Cells.Count == 2;
+                    string fields = both ? "Cut-off and Toe" : issue.Cells[0].Column == PileTables.Toe ? "Toe" : "Cut-off";
+                    title = (pile.Length == 0 ? "An unnamed pile" : "Pile " + pile)
+                            + (both ? " has neither a Cut-off nor a Toe level." : " has no " + fields + " level.");
+                    detail = "Sheet 2 omits the toe level and the shaft below the cage for type " + data.Text("type")
+                             + " because every pile needs both levels. Enter " + fields + " for "
+                             + (pile.Length == 0 ? "the unnamed pile" : pile) + " in Piles.";
+                    return true;
+                }
                 case PileRules.PileLengthsDiffer:
                     title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length", Names(project, issue, 2)) + ".";
                     detail = "They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";

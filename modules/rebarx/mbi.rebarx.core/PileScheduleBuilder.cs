@@ -521,7 +521,12 @@ namespace mbi.rebarx.core
                                   MinLevel, false, MaxLevel, false, new OutputKey[0]);
             bool shaft = cutOffOk && toeOk && pile.Toe.Value <= pile.CutOff.Value;
             type?.Shafts.Add(shaft ? (pile.CutOff.Value, pile.Toe.Value) : ((double, double)?)null);
-            if (type != null) type.CutOffs.Add(cutOffOk ? pile.CutOff : null);
+            if (type != null)
+            {
+                type.CutOffs.Add(cutOffOk ? pile.CutOff : null);
+                if (pile.CutOff.HasValue || pile.Toe.HasValue) type.HasAnyLevel = true;
+                if (!pile.CutOff.HasValue || !pile.Toe.HasValue) type.MissingLevels.Add(pile);
+            }
             // The working platform's level (#1132, #1488): a level's range; nothing reads it yet, so it stops nothing.
             if (pile.Platform.HasValue)
                 Check(Cell(PileTables.Piles, pile.Row, PileTables.Platform), typeMark, pile.Platform.Value, MinLevel, false,
@@ -781,6 +786,18 @@ namespace mbi.rebarx.core
             {
                 Add(PileRules.CountedAsTyped, IssueSeverity.Info, Cells(Cell(PileTables.Types, row.Row, PileTables.PileCount)),
                     null, new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("count", (long)type.Piles) });
+            }
+            // Levels are optional until one is entered for this type.
+            if (type.HasAnyLevel)
+            {
+                foreach (PileRow pile in type.MissingLevels)
+                {
+                    var cells = new List<SourceRef>();
+                    if (!pile.CutOff.HasValue) cells.Add(Cell(PileTables.Piles, pile.Row, PileTables.CutOff));
+                    if (!pile.Toe.HasValue) cells.Add(Cell(PileTables.Piles, pile.Row, PileTables.Toe));
+                    Add(PileRules.MissingPileLevels, IssueSeverity.Warning, cells, null,
+                        new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("pile", Trim(pile.Mark)) });
+                }
             }
             LengthsDiffer(type);
             PileTypeCap cap = Cap(type);
@@ -3530,6 +3547,12 @@ namespace mbi.rebarx.core
             /// the toe is above the cut-off.
             /// </summary>
             internal List<(double CutOff, double Toe)?> Shafts { get; } = new List<(double CutOff, double Toe)?>();
+
+            /// <summary>At least one pile has a cut-off or toe entered.</summary>
+            internal bool HasAnyLevel { get; set; }
+
+            /// <summary>Piles missing either or both levels, in input order.</summary>
+            internal List<PileRow> MissingLevels { get; } = new List<PileRow>();
 
             /// <summary>The pile's diameter and the cover it takes are valid.</summary>
             internal bool SectionOk { get; set; }
