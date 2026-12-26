@@ -437,7 +437,7 @@ namespace RebarX.UI.Tests
             [PileRules.DetailingTopLength] = () => With(Put(PileTables.Types, 0, PileTables.CageLength, 3000), Zones(Sheet.Row("P1", 1, 3000, 20, 25))),
             [PileRules.DetailingTieSize] = () => With(Put(PileTables.Spiral, 0, PileTables.Bar, 8)),
             [PileRules.DetailingEndTurns] = () => With(Put(PileTables.Settings, 0, PileTables.SpiralEndTurns, "None")),
-            [PileRules.DetailingTieLap] = () => With(Put(PileTables.Settings, 0, PileTables.LapSpiral, 40)),
+            [PileRules.DetailingTieLap] = () => With(Put(PileTables.Settings, 0, PileTables.LapSpiral, 30)),
             [PileRules.DetailingCover] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 60)),
             [PileRules.DetailingPitch] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 30), Put(PileTables.Spiral, 0, PileTables.Pitch, 450)),
             [PileRules.LapTooLong] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3000)),

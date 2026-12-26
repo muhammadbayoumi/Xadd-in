@@ -1,3 +1,7 @@
+import type { BodyToPage, BodyToWindow } from './body/messages';
+import type { FrameToPage, FrameToWindow } from './frame/messages';
+import type { PaneToPage, PaneToWindow } from './pane/messages';
+
 // The one door between the page and the window, and the only file that touches the object WebView2 gives the page. A
 // message is one object: { t: <name>, v: 1, ...its own fields }. The page posts the object itself, never a JSON text.
 declare global {
@@ -12,21 +16,28 @@ declare global {
 }
 
 export const protocol = 1;
-export const toWindow = ['ready', 'failed', 'picked'] as const;
-export const toPage = ['theme', 'drawing', 'words'] as const;
-export interface ToWindow {
+export const toWindow = [
+  'ready', 'failed', 'picked', 'press', 'open', 'drag', 'setting', 'select', 'draft',
+  'typed', 'delete', 'paste', 'clear', 'undo', 'redo', 'choose',
+] as const;
+export const toPage = [
+  'theme', 'drawing', 'words', 'frame', 'widths', 'settings', 'table', 'rows', 'answer',
+  'go', 'pane', 'marked',
+] as const;
+// Each lane writes the fields of its own messages in its own folder.
+export interface ToWindow extends FrameToWindow, BodyToWindow, PaneToWindow {
   ready: { protocol: number };
   failed: { text: string; at: string };
-  picked: { entity: string };
 }
-export interface ToPage {
+export interface ToPage extends FrameToPage, BodyToPage, PaneToPage {
   theme: { id: string; dark: boolean; contrast: boolean; values: Record<string, string> };
-  drawing: { caption: string; svg: string };
   words: { text: string };
 }
 
 export function post<Name extends (typeof toWindow)[number]>(name: Name, fields: ToWindow[Name]): void {
-  window.chrome.webview.postMessage({ t: name, v: protocol, ...fields });
+  // Half a character, such as Excel's LEFT leaves of an emoji, can make the window refuse the whole message as no JSON text.
+  const whole = Object.entries(fields).map(([field, value]) => [field, typeof value === 'string' ? value.toWellFormed() : value]);
+  window.chrome.webview.postMessage({ t: name, v: protocol, ...Object.fromEntries(whole) });
 }
 
 // Each handler of a name, kept for the one listener below.

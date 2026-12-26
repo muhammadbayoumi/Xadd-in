@@ -1476,7 +1476,7 @@ namespace mbi.rebarx.core
         /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one
         /// alone places no pile, and a cell that holds no number reaches the core as NaN.
         /// </summary>
-        internal bool HasCoordinates
+        public bool HasCoordinates
         {
             get
             {
