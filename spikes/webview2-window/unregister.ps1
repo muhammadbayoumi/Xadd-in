@@ -9,7 +9,7 @@ if (Test-Path $addin) { Remove-Item $addin -Recurse -Confirm:$false }
 # Excel's own notes about the add-in: keys and values with exactly its name.
 Get-ChildItem 'HKCU:\Software\Microsoft\Office' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.PSChildName -eq 'MbiWebWindowTest') { Remove-Item $_.PSPath -Recurse -Confirm:$false }
-    elseif ($_.GetValueNames() -contains 'MbiWebWindowTest') { Remove-ItemProperty $_.PSPath -Name 'MbiWebWindowTest' }
+    else { foreach ($v in $_.GetValueNames()) { if ($v -eq 'MbiWebWindowTest' -or $v -like 'MbiWebWindowTest.*') { Remove-ItemProperty $_.PSPath -Name $v } } }
 }
 Get-ChildItem 'HKCU:\Software\Microsoft\VSTO\Security\Inclusion' -ErrorAction SilentlyContinue |
     Where-Object { [string]$_.GetValue('Url') -like "*$manifest" } | ForEach-Object { Remove-Item $_.PSPath -Recurse -Confirm:$false }

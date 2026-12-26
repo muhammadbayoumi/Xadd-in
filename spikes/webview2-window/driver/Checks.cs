@@ -253,9 +253,17 @@ internal static partial class Program
         NewProject(d);
         d.Type("before", Desk.English); d.Key(Enter); d.Type("half", Desk.English);
         Desk.Wait("the unfinished cell", 5, () => (string)d.Grid()["value"] == "half");
-        ManagementObject target = WebProcesses(d.Pid).First(p => kind == "page" ? ((string)p["CommandLine"]).Contains("--type=renderer") : Convert.ToInt32(p["ParentProcessId"]) == d.Pid);
-        d.Mark();
-        Process.GetProcessById(Convert.ToInt32(target["ProcessId"])).Kill();
+        var targets = WebProcesses(d.Pid).Where(p => kind == "page" ? ((string)p["CommandLine"]).Contains("--type=renderer") : Convert.ToInt32(p["ParentProcessId"]) == d.Pid).ToList();
+        // The browser keeps a spare page process beside the window's own, so each is ended in turn until the window's is hit.
+        for (int i = 0; i < targets.Count; i++)
+        {
+            d.Mark();
+            Process.GetProcessById(Convert.ToInt32(targets[i]["ProcessId"])).Kill();
+            for (int wait = 0; wait < 100 && !d.Since().Any(e => e[1] == "process-failed"); wait++) Thread.Sleep(30);
+            if (d.Since().Any(e => e[1] == "process-failed")) { Record("the " + kind + " process", null, (i + 1) + " of " + targets.Count + " ended was the window's"); break; }
+            d.Mark(); d.Key(0, shift: true); Thread.Sleep(300);
+            Record(kind + " process " + (i + 1) + " of " + targets.Count + " was a spare: the page still answers", d.KeyDowns("ShiftLeft") == 1);
+        }
         Desk.Wait("the add-in to notice", 30, () => d.Since().Any(e => e[1] == "process-failed"));
         Desk.Wait("Excel back on screen", 10, () => d.Tops("XLMAIN").Where(Desk.IsWindowVisible).Any(h => !Desk.IsIconic(h)));
         Record("the " + kind + " process ended: Excel is back on screen", true);

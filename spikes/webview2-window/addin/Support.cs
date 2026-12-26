@@ -44,9 +44,14 @@ namespace MbiWebWindowTest
                 Directory.CreateDirectory(Mine);
                 string path = Path.Combine(Mine, "state.json"), temp = path + ".new";
                 File.WriteAllText(temp, Json.Serialize(state), new UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+                // The driver may be reading the file just now. A dropped state would leave it waiting for the next one.
+                for (int i = 0; ; i++)
+                {
+                    try { if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path); return; }
+                    catch (Exception e) when (i < 20 && (e is IOException || e is UnauthorizedAccessException)) { System.Threading.Thread.Sleep(5); }
+                }
             }
-            catch (IOException) { }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Write("state-lost", e.Message); }
         }
 
         /// <summary>Settings the driver leaves for one check, such as the browser arguments of WebView2Feedback #5770.</summary>
