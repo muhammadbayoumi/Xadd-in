@@ -75,8 +75,8 @@ namespace Project.File.Tests
 
             var book = new Book();
             int sheet = book.Parts[Book.Sheet].Length + 100;
-            using (var package = new WorkbookPackage(book.Save(), streamedLimit: sheet)) Assert.Single(WorkbookReader.Read(package, name => true).Tables);
-            using (var package = new WorkbookPackage(book.Save(), streamedLimit: sheet - 200))
+            using (var package = new WorkbookPackage(book.Save().ToArray(), streamedLimit: sheet)) Assert.Single(WorkbookReader.Read(package, name => true).Tables);
+            using (var package = new WorkbookPackage(book.Save().ToArray(), streamedLimit: sheet - 200))
                 Assert.Equal(FileOutcome.TooLarge, Assert.Throws<FileRefusedException>(() => WorkbookReader.Read(package, name => true)).Outcome);
         }
 
@@ -91,17 +91,46 @@ namespace Project.File.Tests
         }
 
         [Fact]
+        public void A_part_whose_name_is_damaged_is_not_taken_for_one_that_is_missing()
+        {
+            byte[] file = new Book().Save().ToArray();
+            int last = Encoding.ASCII.GetString(file).LastIndexOf(Book.SheetLinks, StringComparison.Ordinal);
+            file[last] = (byte)'y';
+
+            Refused(Read(file), FileOutcome.Damaged, "name of one of its parts");
+        }
+
+        // Everything a file was read as, so that what a damaged one gives is what the sound one gives, or it is refused.
+        private static string Whole(ProjectFileRead read) => string.Join("\n", read.Tables.Select(t => t.ExcelName + "|" + t.HeaderRow + "|" + string.Join("|", t.Headers) + "\n" +
+            string.Join("\n", t.Rows.Select(r => string.Join("|", r.Select(c => c.Kind + " " + c)))))) + "\n" + string.Join(",", read.Missing) + "|" + read.Unread.Count + "|" + read.ReadOnlyReason;
+
+        [Fact]
+        public void A_part_with_one_byte_changed_is_not_read_as_another_number()
+        {
+            // The parts are not packed here, so a byte of the file is a character of a part: 10.25 becomes 10.35.
+            byte[] file = new Book().Save(packed: false).ToArray();
+            int at = Encoding.ASCII.GetString(file).IndexOf("10.25", StringComparison.Ordinal);
+            Assert.Equal(FileOutcome.Read, Read(file).Outcome);
+            file[at + 3] = (byte)'3';
+
+            Refused(Read(file), FileOutcome.Damaged, "sheet1.xml");
+        }
+
+        [Fact]
         public void A_file_damaged_anywhere_is_answered_and_never_throws()
         {
             var random = new Random(1956);
             byte[] sound = new Book().Save().ToArray();
+            string whole = Whole(Read(sound));
             var outcomes = new System.Collections.Generic.HashSet<FileOutcome>();
             for (int i = 0; i < 600; i++)
             {
                 // Bytes of the zip file itself: three of them another value, or the rest gone.
                 byte[] file = (byte[])sound.Clone();
                 for (int n = 0; n < 3; n++) file[random.Next(file.Length)] = (byte)random.Next(256);
-                outcomes.Add(Read(i % 6 == 0 ? file.Take(random.Next(file.Length)).ToArray() : file).Outcome);
+                ProjectFileRead read = Read(i % 6 == 0 ? file.Take(random.Next(file.Length)).ToArray() : file);
+                outcomes.Add(read.Outcome);
+                if (read.Outcome == FileOutcome.Read) Assert.Equal(whole, Whole(read));
 
                 // Text of one part: a piece of it gone, or there twice.
                 var book = new Book();

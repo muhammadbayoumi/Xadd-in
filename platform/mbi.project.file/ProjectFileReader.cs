@@ -37,7 +37,7 @@ namespace mbi.project.file
             // All of it before any of it is understood. So an error of the drive reaches the caller, and any error after this is the file's
             // own; and another program waits for the file no longer than one read.
             byte[] bytes = Bytes(file);
-            if (bytes == null) return ProjectFileRead.Refused(FileOutcome.TooLarge, "The file is too large to be a project.");
+            if (bytes == null) return ProjectFileRead.Refused(FileOutcome.TooLarge, "The file is too large to be a project. Keep the project in a workbook of its own, without large pictures.");
 
             // Excel keeps a workbook with a password in the older format's container, so the two look the same here.
             if (bytes.Take(OleSignature.Length).SequenceEqual(OleSignature))
@@ -46,7 +46,11 @@ namespace mbi.project.file
             WorkbookPackage package;
             try
             {
-                package = new WorkbookPackage(new MemoryStream(bytes, false));
+                package = new WorkbookPackage(bytes);
+            }
+            catch (FileRefusedException refused)
+            {
+                return ProjectFileRead.Refused(refused.Outcome, refused.Message);
             }
             catch (Exception broken) when (IsOfTheFile(broken))
             {
@@ -71,7 +75,7 @@ namespace mbi.project.file
 
         // What the zip and XML readers throw at a file that breaks their formats. The bytes are in memory, so an IOException is theirs too.
         private static bool IsOfTheFile(Exception broken) =>
-            broken is InvalidDataException || broken is XmlException || broken is IOException || broken is ArgumentException || broken is NotSupportedException;
+            broken is InvalidDataException || broken is XmlException || broken is IOException || broken is ArgumentException || broken is OverflowException || broken is NotSupportedException;
 
         private static byte[] Bytes(Stream file)
         {
@@ -117,7 +121,7 @@ namespace mbi.project.file
             int rows = table.Filled.Count == 0 ? 0 : table.Filled.Keys.Max() - table.FirstRow + 1;
             if ((long)rows * table.Headers.Length > MostCells)
                 throw new FileRefusedException(FileOutcome.TooLarge, "The file is too large to be a project: its table " + table.Name + " goes down to row " +
-                    (table.FirstRow + rows - 1).ToString(CultureInfo.InvariantCulture) + ".");
+                    (table.FirstRow + rows - 1).ToString(CultureInfo.InvariantCulture) + ". In Excel, clear what is far below its other rows, and save it.");
             if (table.HeaderRow + rows > RawTable.LastSheetRow || table.HeaderRow >= RawTable.LastSheetRow)
                 throw FileRefusedException.Damaged("its table " + table.Name + " has no readable range");
 

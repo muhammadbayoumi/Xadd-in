@@ -41,8 +41,16 @@ namespace Project.File.Tests
             Assert.NotNull(book.Read().ReadOnlyReason);
         }
 
-        // The numbers are Excel's own for the same cells, before it saved them so.
+        // The texts are what Excel 16 wrote for these numbers in a Strict file, most of them typed as a user types them: 12:35, 8:20,
+        // 2026-12-26 14:17, =NOW(), 30:00 under [h]:mm, and 10.2 under a date's format.
         [Theory]
+        [InlineData("12:35:00.00000000000213225", "Number 0.52430555555555558")]
+        [InlineData("08:19:59.99999999999893725", "Number 0.34722222222222221")]
+        [InlineData("2026-12-26T14:16:59.99999976251274675", "Number 46382.595138888886")]
+        [InlineData("2026-12-26T16:10:22.42999977897852525", "Number 46382.67387071759")]
+        [InlineData("1900-01-09T04:47:59.99999999993860875", "Number 10.199999999999999")]
+        [InlineData("PT30H0M0.000S", "Number 1.25")]
+        [InlineData("-P1DT12H", "Number -1.5")]
         [InlineData("2023-03-15T12:00:00.000", "Number 45000.5")]
         [InlineData("2023-03-15T12:00:00Z", "Number 45000.5")]
         [InlineData("1900-02-27", "Number 59")]
@@ -50,13 +58,16 @@ namespace Project.File.Tests
         public void A_date_written_as_a_date_is_its_number(string date, string expected)
             => Assert.Equal("Text P1|" + expected + "|", OneCell("<c r=\"B5\" t=\"d\"><v>" + date + "</v></c>"));
 
-        [Fact]
-        public void A_file_that_counts_from_1904_says_so_and_its_dates_are_its_own_numbers()
+        [Theory]
+        [InlineData("1")]
+        [InlineData("true")]
+        public void A_file_that_counts_from_1904_says_so_and_its_dates_are_its_own_numbers(string yes)
         {
-            ProjectFileRead read = new Book().Change(Book.Workbook, "<workbookPr ", "<workbookPr date1904=\"1\" ").Length("<c r=\"B5\" t=\"d\"><v>1904-01-02</v></c><c r=\"C5\"><v>59</v></c>").Read();
+            ProjectFileRead read = new Book().Change(Book.Workbook, "<workbookPr ", "<workbookPr date1904=\"" + yes + "\" ").Length("<c r=\"B5\" t=\"d\"><v>1904-01-02</v></c><c r=\"C5\" t=\"d\"><v>PT35093H15M0.000S</v></c>").Read();
 
             Assert.True(read.Date1904);
-            Assert.Equal("Text P1|Number 1|Number 59", Book.Text(read));
+            // The second is 5:15 under [h]:mm, as Excel writes it there.
+            Assert.Equal("Text P1|Number 1|Number 0.21875", Book.Text(read));
         }
 
         [Theory]
@@ -66,6 +77,8 @@ namespace Project.File.Tests
         [InlineData("<c r=\"B5\" t=\"str\"><f>\"\"</f><v></v></c>", "Text ")]
         [InlineData("<c r=\"B5\" t=\"b\"><v>1</v></c>", "Boolean TRUE")]
         [InlineData("<c r=\"B5\" t=\"b\"><v>false</v></c>", "Boolean FALSE")]
+        [InlineData("<c r=\"B5\" t=\"b\"><v>0</v></c>", "Boolean FALSE")]
+        [InlineData("<c r=\"B5\" t=\"inlineStr\"><is><t>a_x000D_b</t></is></c>", "Text a\rb")]
         [InlineData("<c r=\"B5\" t=\"e\"><f>1/0</f><v>#DIV/0!</v></c>", "Error #DIV/0!")]
         [InlineData("<c r=\"B5\" t=\"e\"><v>#GETTING_DATA</v></c>", "Error #GETTING_DATA")]
         [InlineData("<c r=\"B5\"><f>A1*2</f><v>1.5E-3</v></c>", "Number 0.0015")]
@@ -95,7 +108,9 @@ namespace Project.File.Tests
         [InlineData("<c r=\"B5\" t=\"b\"><v>maybe</v></c>", UnreadReason.NotAValue)]
         [InlineData("<c r=\"B5\" t=\"e\"><v>#OUCH!</v></c>", UnreadReason.NotAValue)]
         [InlineData("<c r=\"B5\" t=\"d\"><v>soon</v></c>", UnreadReason.NotAValue)]
-        [InlineData("<c r=\"B5\" t=\"d\"><v>0009-01-01</v></c>", UnreadReason.NotAValue)]
+        [InlineData("<c r=\"B5\" t=\"d\"><v>2026-02-30</v></c>", UnreadReason.NotAValue)]
+        [InlineData("<c r=\"B5\" t=\"d\"><v>P</v></c>", UnreadReason.NotAValue)]
+        [InlineData("<c r=\"B5\" t=\"d\"><v>T</v></c>", UnreadReason.NotAValue)]
         [InlineData("<c r=\"B5\" t=\"new\"><v>1</v></c>", UnreadReason.NotAValue)]
         public void A_value_that_cannot_be_read_is_named_and_never_a_blank(string cell, UnreadReason reason)
         {
@@ -147,6 +162,31 @@ namespace Project.File.Tests
             using (Stream file = book.Save(name => name.ToUpperInvariant().Replace('/', '\\')))
                 Assert.Equal(TwoPiles, Book.Text(ProjectFileReader.Read(file, Book.Format())));
         }
+
+        // Made up, and saved by Excel 16 itself on 2026-12-26: a table in C6:K11 with its blank rows, and another beside it on the same sheet.
+        [Theory]
+        [InlineData("excel-16-transitional.xlsx")]
+        [InlineData("excel-16-strict.xlsx")]
+        public void A_workbook_Excel_saved_gives_the_values_typed_into_it(string name)
+        {
+            ProjectFileRead read;
+            using (Stream file = typeof(FormsTests).Assembly.GetManifestResourceStream("Excel/" + name)) read = ProjectFileReader.Read(file, Book.Format());
+
+            Assert.Equal((FileOutcome.Read, null, 0, 0), (read.Outcome, read.ReadOnlyReason, read.Missing.Count, read.Unread.Count));
+            Assert.Equal(6, read.Tables[0].HeaderRow);
+            Assert.Equal(new[] { "Mark", "Length", "Two\nlines", "Under_x0041_score", "When", "Time", "Sum", "Flag", "Bad" }, read.Tables[0].Headers);
+            CellValue T(string text) => CellValue.FromText(text);
+            CellValue N(double number) => CellValue.FromNumber(number);
+            Assert.Equal(new[] { T("1-01"), N(10.25), T("a\r\nb"), T("x_x0041_y"), N(46382.595138888886), N(0.52430555555555558), N(20.5), CellValue.FromBoolean(true), CellValue.FromError(2042) }, read.Tables[0].Rows[0]);
+            Assert.Equal(new CellValue[9], read.Tables[0].Rows[1]);
+            Assert.Equal(new[] { T("  P 2  "), N(1025.2), default(CellValue), default(CellValue), N(59), N(1.25), T("t1025.2"), CellValue.FromBoolean(false), CellValue.FromError(2007) }, read.Tables[0].Rows[2]);
+            Assert.Equal(3, read.Tables[0].Rows.Count);
+            Assert.Equal(new[] { N(75), T("ACI") }, Assert.Single(read.Tables[1].Rows));
+        }
+
+        [Fact]
+        public void A_link_to_another_file_is_no_part_of_this_one()
+            => Assert.Equal(TwoPiles, Book.Text(new Book().Change(Book.SheetLinks, "</Relationships>", "<Relationship Id=\"rId9\" Type=\"http://x/hyperlink\" Target=\"../../../../pile%20layout.pdf\" TargetMode=\"External\"/></Relationships>").Read()));
 
         [Fact]
         public void Other_sheets_and_tables_are_left_alone_even_where_they_are_broken()

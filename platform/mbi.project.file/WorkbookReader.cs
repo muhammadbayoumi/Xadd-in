@@ -46,8 +46,12 @@ namespace mbi.project.file
         // The error a cell holds in the table when its value could not be read: #N/A, "no value is available".
         private static readonly CellValue NotAvailable = CellValue.FromError(2042);
 
-        // A date, with its time or without, or a time alone.
-        private static readonly string[] DateForms = { "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", "HH:mm", "HH:mm:ss.FFFFFFF" };
+        private const int DaysTo1904 = 1462;
+
+        // How the Strict form writes a number under a date's format: a date, with its time or without; a time alone; and under a format
+        // such as [h]:mm a length of time, which can pass a day. The seconds have as many digits as the number needs, about 20.
+        private static readonly Regex Moment = new Regex("^(?:([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T|$))?(?:([0-9]{2}):([0-9]{2})(?::([0-9]{2}(?:\\.[0-9]+)?))?)?Z?$", RegexOptions.CultureInvariant);
+        private static readonly Regex Length = new Regex("^(-?)P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\\.[0-9]+)?)S)?)?$", RegexOptions.CultureInvariant);
 
         // A character the format writes as _xHHHH_: a line break in a header, a carriage return in a text, and the underscore of a text
         // that looks like one of these.
@@ -179,7 +183,6 @@ namespace mbi.project.file
 
             int whole;
             double number;
-            DateTime date;
             switch (kind)
             {
                 case "s":
@@ -193,11 +196,7 @@ namespace mbi.project.file
                     if (ExcelErrors.TryCodeOf(saved, out whole)) return CellValue.FromError(whole);
                     break;
                 case "d":
-                    // The Strict form writes a date where the other writes its number: 1899-12-30 plus the number, 60 and below included
-                    // (measured on a file of Excel's, 2026-12-26).
-                    if (!DateTime.TryParseExact(saved.TrimEnd('Z'), DateForms, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out date)) break;
-                    if (date.Year == 1) return CellValue.FromNumber(date.TimeOfDay.TotalDays);
-                    if (date.Year >= 1899) return CellValue.FromNumber(date.ToOADate() - (date1904 ? 1462 : 0));
+                    if (TryMoment(saved, date1904, out number)) return CellValue.FromNumber(number);
                     break;
                 case "n":
                     if (double.TryParse(saved, NumberStyles.Float, CultureInfo.InvariantCulture, out number) && !double.IsNaN(number) && !double.IsInfinity(number))
@@ -207,6 +206,34 @@ namespace mbi.project.file
             unread = UnreadReason.NotAValue;
             return NotAvailable;
         }
+
+        // The number a date, a time or a length of time stands for. Excel saved 6,000 both ways, half of them in files that count from
+        // 1904: the dates and times read the same bit for bit, all but two, and the lengths but for the last bit, since Excel writes those
+        // to the millisecond (2026-12-26). Days count from 1899-12-30, those before March 1900 too. Counting from 1904, Excel adds the
+        // days between the two starts to a length as well. DateTime.ToOADate would round to the millisecond.
+        private static bool TryMoment(string text, bool date1904, out double number)
+        {
+            number = 0;
+            Match length = Length.Match(text), moment = Moment.Match(text);
+            if (length.Success && text.TrimStart('-').Length > 1)
+            {
+                number = Part(length, 2) + ((Part(length, 3) - (date1904 ? DaysTo1904 * 24 : 0)) * 3600 + Part(length, 4) * 60 + Part(length, 5)) / 86400;
+                if (length.Groups[1].Length > 0) number = -number;
+                return true;
+            }
+            if (!moment.Success || text.Length < 5) return false;
+            if (moment.Groups[1].Success)
+            {
+                DateTime day;
+                if (!DateTime.TryParseExact(moment.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day)) return false;
+                number = (day - new DateTime(1899, 12, 30)).Days - (date1904 ? DaysTo1904 : 0);
+            }
+            number += (Part(moment, 2) * 3600 + Part(moment, 3) * 60 + Part(moment, 4)) / 86400;
+            return true;
+        }
+
+        private static double Part(Match match, int group) =>
+            match.Groups[group].Success ? double.Parse(match.Groups[group].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) : 0;
 
         // The text of a shared or inline string: its own and its runs', never the reading aid some languages add (rPh).
         private static string TextOf(XElement item) => item == null ? string.Empty

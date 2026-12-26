@@ -34,19 +34,20 @@ namespace mbi.project.file
         private static readonly XmlReaderSettings Settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = true };
 
         private readonly ZipArchive _zip;
-        private readonly Dictionary<string, ZipArchiveEntry> _parts = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (ZipArchiveEntry Entry, uint Checksum)> _parts = new Dictionary<string, (ZipArchiveEntry, uint)>(StringComparer.OrdinalIgnoreCase);
 
         private readonly long _wholeLimit, _streamedLimit;
 
-        internal WorkbookPackage(Stream stream, long wholeLimit = WholePartLimit, long streamedLimit = StreamedPartLimit)
+        internal WorkbookPackage(byte[] file, long wholeLimit = WholePartLimit, long streamedLimit = StreamedPartLimit)
         {
             _wholeLimit = wholeLimit;
             _streamedLimit = streamedLimit;
-            _zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
-            foreach (ZipArchiveEntry entry in _zip.Entries)
+            _zip = new ZipArchive(new MemoryStream(file, false), ZipArchiveMode.Read);
+            uint[] checksums = Checksums(file, _zip.Entries.Count);
+            for (int i = 0; i < checksums.Length; i++)
             {
-                string name = Unescaped(entry.FullName.Replace('\\', '/').TrimStart('/'));
-                if (!_parts.ContainsKey(name)) _parts.Add(name, entry);
+                string name = Unescaped(_zip.Entries[i].FullName.Replace('\\', '/').TrimStart('/'));
+                if (!_parts.ContainsKey(name)) _parts.Add(name, (_zip.Entries[i], checksums[i]));
             }
         }
 
@@ -58,13 +59,20 @@ namespace mbi.project.file
         /// <summary>A small part, whole.</summary>
         internal XElement Load(string part)
         {
-            using (XmlReader reader = Open(part, _wholeLimit)) return XDocument.Load(reader).Root;
+            PartStream stream;
+            using (XmlReader reader = Open(part, _wholeLimit, out stream))
+            {
+                XElement root = XDocument.Load(reader).Root;
+                stream.Finish();
+                return root;
+            }
         }
 
         /// <summary>The elements of this name straight under the part's first element named <paramref name="parent"/>, one at a time.</summary>
         internal IEnumerable<XElement> Stream(string part, string parent, string name)
         {
-            using (XmlReader reader = Open(part, _streamedLimit))
+            PartStream stream;
+            using (XmlReader reader = Open(part, _streamedLimit, out stream))
             {
                 int depth = -1;
                 reader.Read();
@@ -75,13 +83,13 @@ namespace mbi.project.file
                     {
                         if (element && reader.LocalName == parent)
                         {
-                            if (reader.IsEmptyElement) yield break;
+                            if (reader.IsEmptyElement) break;
                             depth = reader.Depth;
                         }
                     }
                     else if (reader.Depth == depth)
                     {
-                        yield break;
+                        break;
                     }
                     else if (element && reader.Depth == depth + 1 && reader.LocalName == name)
                     {
@@ -91,6 +99,7 @@ namespace mbi.project.file
                     }
                     reader.Read();
                 }
+                stream.Finish();
             }
         }
 
@@ -112,12 +121,40 @@ namespace mbi.project.file
         /// <summary>An attribute with no prefix, or null.</summary>
         internal static string Attribute(XElement element, string name) => element.Attribute(name)?.Value;
 
-        private XmlReader Open(string part, long limit)
+        private XmlReader Open(string part, long limit, out PartStream stream)
         {
             Current = part;
-            ZipArchiveEntry entry;
-            if (!_parts.TryGetValue(part, out entry)) throw FileRefusedException.Damaged("its part '" + part + "' is missing");
-            return XmlReader.Create(new LimitedStream(entry.Open(), limit, part), Settings);
+            (ZipArchiveEntry Entry, uint Checksum) found;
+            if (!_parts.TryGetValue(part, out found)) throw FileRefusedException.Damaged("its part '" + part + "' is missing");
+            stream = new PartStream(found.Entry.Open(), limit, found.Checksum, part);
+            return XmlReader.Create(stream, Settings);
+        }
+
+        // The checksum of each part, from the zip file's directory, in its order, which is ZipArchive's too. .NET reads a part whose
+        // checksum is wrong and says nothing, and .NET Framework does not give the checksum either. A part's name stands in the directory and
+        // again before the part. Where the two differ the file is damaged, and its part would only seem to be missing.
+        private static uint[] Checksums(byte[] file, int count)
+        {
+            const uint EndRecord = 0x06054B50, LargeLocator = 0x07064B50, Entry = 0x02014B50, Large = 0xFFFFFFFF;
+            int end = file.Length - 22;
+            while (BitConverter.ToUInt32(file, end) != EndRecord) end--;
+            long at = BitConverter.ToUInt32(file, end + 16);
+            // A file written in the large form says where its directory is in a record of its own.
+            if (end >= 20 && BitConverter.ToUInt32(file, end - 20) == LargeLocator) at = BitConverter.ToInt64(file, checked((int)BitConverter.ToInt64(file, end - 12)) + 48);
+
+            var checksums = new uint[count];
+            for (int i = 0; i < count; i++)
+            {
+                int entry = checked((int)at);
+                if (BitConverter.ToUInt32(file, entry) != Entry) throw new InvalidDataException();
+                checksums[i] = BitConverter.ToUInt32(file, entry + 16);
+                int name = BitConverter.ToUInt16(file, entry + 28);
+                uint part = BitConverter.ToUInt32(file, entry + 42);
+                if (part != Large && (BitConverter.ToUInt16(file, checked((int)part) + 26) != name || !new ArraySegment<byte>(file, entry + 46, name).SequenceEqual(new ArraySegment<byte>(file, (int)part + 30, name))))
+                    throw FileRefusedException.Damaged("the name of one of its parts is not as it was saved");
+                at += 46 + name + BitConverter.ToUInt16(file, entry + 30) + BitConverter.ToUInt16(file, entry + 32);
+            }
+            return checksums;
         }
 
         private static string Resolve(string from, string target)
@@ -137,18 +174,36 @@ namespace mbi.project.file
 
         private static string Unescaped(string name) => name.IndexOf('%') < 0 ? name : Uri.UnescapeDataString(name);
 
-        // Counts what a part unpacks to, since the size a zip file states can be false.
-        private sealed class LimitedStream : Stream
+        // A part as it unpacks: counted, since the size a zip file states can be false, and summed, to know it for what was saved.
+        private sealed class PartStream : Stream
         {
+            private static readonly uint[] Table = Enumerable.Range(0, 256).Select(n =>
+            {
+                uint sum = (uint)n;
+                for (int bit = 0; bit < 8; bit++) sum = (sum & 1) == 0 ? sum >> 1 : 0xEDB88320 ^ (sum >> 1);
+                return sum;
+            }).ToArray();
+
             private readonly Stream _inner;
             private readonly string _part;
+            private readonly uint _expected;
             private long _left;
+            private uint _sum = uint.MaxValue;
 
-            internal LimitedStream(Stream inner, long limit, string part)
+            internal PartStream(Stream inner, long limit, uint expected, string part)
             {
                 _inner = inner;
                 _left = limit;
+                _expected = expected;
                 _part = part;
+            }
+
+            /// <summary>Reads what is left of the part, and refuses the file when the whole of it is not what was saved.</summary>
+            internal void Finish()
+            {
+                var rest = new byte[4096];
+                while (Read(rest, 0, rest.Length) > 0) { }
+                if (~_sum != _expected) throw FileRefusedException.Damaged("its part '" + _part + "' is not as it was saved");
             }
 
             public override bool CanRead => true;
@@ -165,7 +220,8 @@ namespace mbi.project.file
             {
                 int read = _inner.Read(buffer, offset, count);
                 _left -= read;
-                if (_left < 0) throw new FileRefusedException(FileOutcome.TooLarge, "The file is too large to be a project: its part '" + _part + "' does not fit.");
+                for (int i = offset; i < offset + read; i++) _sum = Table[(_sum ^ buffer[i]) & 0xFF] ^ (_sum >> 8);
+                if (_left < 0) throw new FileRefusedException(FileOutcome.TooLarge, "The file is too large to be a project: its part '" + _part + "' is past the limit. Keep the project in a workbook of its own.");
                 return read;
             }
 

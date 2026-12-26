@@ -6,7 +6,8 @@
       same AnyCPU build in a 32-bit test host (.github/workflows/ci.yml).
       Locally: dotnet test -f net48 -c Release, then the run setting RunConfiguration.TargetPlatform=x86.
 
-    Cases/ holds RebarX's 21 pile cases as frozen copies, and what openpyxl reads in them. No test reads docs/: CI leaves the suite
+    Cases/ holds RebarX's 21 pile cases as frozen copies, which openpyxl wrote, and what openpyxl reads in them. Excel/ holds one
+    made-up workbook as Excel 16 itself saved it, in both forms of the format. No test reads docs/: CI leaves the suite
     out of a change to docs alone.
   -->
 
@@ -36,6 +37,7 @@
   <ItemGroup>
     <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
     <EmbeddedResource Include="Cases\*.xlsx;Cases\expected.txt" LogicalName="Cases/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Excel\*.xlsx" LogicalName="Excel/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

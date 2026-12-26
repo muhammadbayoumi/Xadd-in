@@ -86,14 +86,14 @@ namespace Project.File.Tests
 
         internal Book Property(string name, string value) => Change(Custom, "</Properties>", "<property fmtid=\"{D5CDD505-2E9C-101B-9397-08002B2CF9AE}\" pid=\"2\" name=\"" + name + "\">" + value + "</property></Properties>");
 
-        internal MemoryStream Save(Func<string, string> named = null)
+        internal MemoryStream Save(Func<string, string> named = null, bool packed = true)
         {
             var file = new MemoryStream();
             using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
             {
                 foreach (KeyValuePair<string, string> part in Parts)
                 {
-                    using (var writer = new StreamWriter(zip.CreateEntry(named == null ? part.Key : named(part.Key)).Open(), new UTF8Encoding(false)))
+                    using (var writer = new StreamWriter(zip.CreateEntry(named == null ? part.Key : named(part.Key), packed ? CompressionLevel.Optimal : CompressionLevel.NoCompression).Open(), new UTF8Encoding(false)))
                         writer.Write("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n" + part.Value);
                 }
             }
