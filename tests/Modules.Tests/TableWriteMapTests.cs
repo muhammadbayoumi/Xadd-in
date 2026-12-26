@@ -302,7 +302,8 @@ namespace Modules.Tests
 
             TableWritePlan plan = TableWriteMap.Insert(read, Caps, 0, new[] { row });
 
-            Assert.Equal(new object[] { "'1-01", 1200.0, "'C1", "'007", 5.0 }, Assert.Single(plan.Inserts).Cells.OrderBy(c => c.Column).Select(c => c.Value2));
+            Assert.Equal(new (int, object)[] { (1, "'1-01"), (2, 1200.0), (3, "'C1"), (4, "'007"), (5, 5.0) },
+                         Assert.Single(plan.Inserts).Cells.OrderBy(c => c.Column).Select(c => (c.Column, c.Value2)));
         }
 
         [Fact]
