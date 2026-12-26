@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.validation;
+
+namespace mbi.platform.projects
+{
+    /// <summary>How opening a file as a project ended.</summary>
+    public sealed class ProjectOpened
+    {
+        internal ProjectOpened(OpenProject project, bool wasOpen, FileProblem problem, string reason)
+        {
+            Project = project;
+            WasOpen = wasOpen;
+            Problem = problem;
+            Reason = reason;
+        }
+
+        /// <summary>The project, or null when the file was not opened.</summary>
+        public OpenProject Project { get; }
+
+        /// <summary>Whether the file was open here already: this is that project, with whatever is unsaved in it.</summary>
+        public bool WasOpen { get; }
+
+        /// <summary>What went wrong, or <see cref="FileProblem.None"/>.</summary>
+        public FileProblem Problem { get; }
+
+        /// <summary>Why the file was not opened, in words for the user; null when it was.</summary>
+        public string Reason { get; }
+    }
+
+    /// <summary>
+    /// The projects open in one window (#1956, sections 4.4, 4.6 and 4.10): it makes a new one, opens a file once, saves, and closes. It
+    /// knows no "current" project: what is shown is the window's own.
+    /// <para>
+    /// New, save and close are called on the window's thread, where the projects' tables are used. A file is opened and written on another
+    /// thread (<see cref="IValidationScheduler.Background{T}"/>), and <see cref="Changed"/> is raised on the thread that ends it: a view
+    /// posts it to its own, and reads there what holds by then.
+    /// </para>
+    /// </summary>
+    public sealed class Projects : IDisposable
+    {
+        private readonly IProjectFiles _files;
+        private readonly IValidationScheduler _scheduler;
+        private readonly IModuleLog _log;
+        private readonly ProjectHost _host;
+
+        // Held for every use of the fields below it, and only for work in memory. A project's own lock may be taken inside it, never the other way.
+        private readonly object _gate = new object();
+        private readonly List<OpenProject> _all = new List<OpenProject>();
+        private readonly Dictionary<string, Task<ProjectOpened>> _opening = new Dictionary<string, Task<ProjectOpened>>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<(OpenProject Project, string Path)> _saving = new List<(OpenProject Project, string Path)>();
+        private bool _disposed;
+
+        /// <summary>Begins with no project.</summary>
+        /// <param name="products">The products of this host, in their order. One with no <see cref="IProduct.Format"/> has no project here.</param>
+        /// <param name="files">What opens and saves the files.</param>
+        /// <param name="hasher">What fingerprints are made with.</param>
+        /// <param name="scheduler">The checks' timer and the background thread.</param>
+        /// <param name="log">Where a failure is recorded.</param>
+        /// <param name="clock">The time, for when a project was saved.</param>
+        /// <param name="debounce">How long a project's tables stay unchanged before its checks run.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public Projects(IReadOnlyList<IProduct> products, IProjectFiles files, IContentHasher hasher, IValidationScheduler scheduler, IModuleLog log,
+                        Func<DateTimeOffset> clock, TimeSpan debounce)
+        {
+            Products = (products ?? throw new ArgumentNullException(nameof(products))).ToList().AsReadOnly();
+            _files = files ?? throw new ArgumentNullException(nameof(files));
+            _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+            _log = log ?? throw new ArgumentNullException(nameof(log));
+            _host = new ProjectHost
+            {
+                Files = files, Hasher = hasher ?? throw new ArgumentNullException(nameof(hasher)), Scheduler = scheduler, Log = log,
+                Clock = clock ?? throw new ArgumentNullException(nameof(clock)), Debounce = debounce, Changed = Tell,
+            };
+        }
+
+        /// <summary>The products of this host.</summary>
+        public IReadOnlyList<IProduct> Products { get; }
+
+        /// <summary>The open projects, in the order they came.</summary>
+        public IReadOnlyList<OpenProject> All
+        {
+            get { lock (_gate) return _all.ToList().AsReadOnly(); }
+        }
+
+        /// <summary>A project came or went, or the name, the state or the save of one changed.</summary>
+        public event Action Changed;
+
+        /// <summary>
+        /// A project's name in a list of them: "Tower A", and "Tower A (Zone 2)" with its folder where another one has that name too. Folders
+        /// of one name show those above them, until the two differ.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
+        public string TitleOf(OpenProject project)
+        {
+            if (project == null) throw new ArgumentNullException(nameof(project));
+            string name = project.Name, path = project.Path;
+            List<string> others = All.Where(p => p != project && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Path).ToList();
+            if (others.Count == 0 || path == null) return name;
+            for (int count = 1; ; count++)
+            {
+                string folders = FilePaths.FoldersOf(path, count);
+                if (folders == FilePaths.FoldersOf(path, count + 1) || !others.Any(o => o != null && FilePaths.AreSame(FilePaths.FoldersOf(o, count), folders)))
+                    return name + " (" + folders + ")";
+            }
+        }
+
+        /// <summary>Makes a new project, with the tables its product starts with and no file: "Project 1".</summary>
+        /// <exception cref="ArgumentException">The product is not one of this host's, or keeps no file.</exception>
+        /// <exception cref="ObjectDisposedException">The list was closed.</exception>
+        public OpenProject New(IProduct product)
+        {
+            if (product == null || !Products.Contains(product) || product.Format == null) throw new ArgumentException("A product of this host that keeps projects.", nameof(product));
+            var names = new HashSet<string>(All.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+            string name = Enumerable.Range(1, int.MaxValue).Select(i => "Project " + i.ToString(CultureInfo.InvariantCulture)).First(n => !names.Contains(n));
+
+            // The product's own code runs in it, so under no lock.
+            var project = new OpenProject(product, name, null, null, _host);
+            lock (_gate)
+            {
+                if (_disposed) throw new ObjectDisposedException(nameof(Projects));
+                _all.Add(project);
+            }
+            project.Check();
+            Tell();
+            return project;
+        }
+
+        /// <summary>
+        /// Opens a file as a project of the first product whose tables it holds. A file that is open here already, or on its way, is not
+        /// opened again: the answer is that project. What goes wrong is an answer with its reason.
+        /// </summary>
+        /// <param name="path">The file, with its whole path.</param>
+        /// <exception cref="ArgumentException"><paramref name="path"/> is no file with its whole path.</exception>
+        /// <exception cref="ObjectDisposedException">The list was closed.</exception>
+        public Task<ProjectOpened> OpenAsync(string path)
+        {
+            path = _files.WholePath(path);
+            var opened = new TaskCompletionSource<ProjectOpened>(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (_gate)
+            {
+                if (_disposed) throw new ObjectDisposedException(nameof(Projects));
+                OpenProject there = HolderOf(path);
+                if (there != null) return Task.FromResult(new ProjectOpened(there, true, FileProblem.None, null));
+                Task<ProjectOpened> onItsWay;
+                if (_opening.TryGetValue(path, out onItsWay)) return onItsWay;
+                _opening.Add(path, opened.Task);
+            }
+            _scheduler.Background(async () =>
+            {
+                ProjectOpened end = await Read(path).ConfigureAwait(false);
+                bool late;
+                lock (_gate)
+                {
+                    _opening.Remove(path);
+                    late = _disposed;
+                    if (end.Project != null && !late) _all.Add(end.Project);
+                }
+                if (end.Project != null && late)
+                {
+                    end.Project.Close();
+                    end = Refused(FileProblem.Other, "The window was closed before '" + FilePaths.FileOf(path) + "' was open.");
+                }
+                Tell();
+                opened.SetResult(end);
+                return end;
+            });
+            return opened.Task;
+        }
+
+        private async Task<ProjectOpened> Read(string path)
+        {
+            try
+            {
+                List<IProduct> products = Products.Where(p => p.Format != null).ToList();
+                ProjectFileOpened file = null;
+                IProduct product = null;
+                foreach (IProduct candidate in products)
+                {
+                    product = candidate;
+                    file = await _files.OpenAsync(product.Format, path).ConfigureAwait(false);
+                    if (file.Problem != FileProblem.NoTables) break;
+                }
+                if (file == null) return Refused(FileProblem.NoTables, "No product here keeps its projects in files.");
+                if (file.Problem == FileProblem.NoTables && products.Count > 1)
+                    return Refused(FileProblem.NoTables, "This workbook holds no project of " + string.Join(", ", products.Select(p => p.Name).Take(products.Count - 1)) + " or " + products.Last().Name + ".");
+                if (file.Problem != FileProblem.None) return Refused(file.Problem, file.Reason);
+
+                var project = new OpenProject(product, null, path, file.Version, _host);
+                project.Calculate();
+                project.Check();
+                return new ProjectOpened(project, false, FileProblem.None, null);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("A file could not be opened as a project.", exception);
+                return Refused(FileProblem.Other, "'" + FilePaths.FileOf(path) + "' could not be opened. The reason is in the Log Viewer.");
+            }
+        }
+
+        private static ProjectOpened Refused(FileProblem problem, string reason) => new ProjectOpened(null, false, problem, reason);
+
+        /// <summary>
+        /// Saves a project to its own file, or to the one it is on its way to. What the project holds now is saved; a change made
+        /// meanwhile stays unsaved. A second save waits for the first. How it ended is in the answer.
+        /// </summary>
+        /// <exception cref="ArgumentException">The project is not one of this list's.</exception>
+        /// <exception cref="InvalidOperationException">The project has no file yet, so it needs a name: <see cref="SaveAsAsync"/>.</exception>
+        public Task<ProjectFileSaved> SaveAsync(OpenProject project) => Save(project, null, false);
+
+        /// <summary>
+        /// Saves a project under a name of the user's, which is its file from then on. The file of another project open here is
+        /// refused: replacing it would make that project's next save join the two.
+        /// </summary>
+        /// <param name="project">The project.</param>
+        /// <param name="path">The file, with its whole path.</param>
+        /// <param name="over">Whether a file that is there may go, since the user said so.</param>
+        /// <exception cref="ArgumentException">The project is not one of this list's, or <paramref name="path"/> is no file with its whole path.</exception>
+        public Task<ProjectFileSaved> SaveAsAsync(OpenProject project, string path, bool over) => Save(project, _files.WholePath(path), over);
+
+        private Task<ProjectFileSaved> Save(OpenProject project, string path, bool over)
+        {
+            (OpenProject Project, string Path) mine = (project, path);
+            lock (_gate)
+            {
+                if (project == null || !_all.Contains(project)) throw new ArgumentException("A project open here.", nameof(project));
+                if (path != null)
+                {
+                    OpenProject there = HolderOf(path);
+                    if ((there != null && there != project) || _opening.ContainsKey(path))
+                        return Task.FromResult(new ProjectFileSaved(FileProblem.OpenHere, FilePaths.FileOf(path) + " is open here as another project. Save under another name, or close that project first.", null, null, null));
+                    _saving.Add(mine);
+                }
+            }
+            OpenProject.Saving saving;
+            try
+            {
+                saving = project.Take(path, over);
+            }
+            catch
+            {
+                Release();
+                throw;
+            }
+            Tell();
+            return project.Start(saving, _scheduler, Release);
+
+            void Release()
+            {
+                lock (_gate) _saving.Remove(mine);
+            }
+        }
+
+        /// <summary>
+        /// Closes a project; what is unsaved in it goes, so the window asks first (<see cref="OpenProject.HasUnsavedWork"/>). A save on its
+        /// way goes on to its end. Does nothing for one that is not in the list.
+        /// </summary>
+        public void Close(OpenProject project)
+        {
+            lock (_gate)
+            {
+                if (!_all.Remove(project)) return;
+            }
+            project.Close();
+            Tell();
+        }
+
+        /// <summary>Closes every project. A file on its way in is not opened any more.</summary>
+        public void Dispose()
+        {
+            List<OpenProject> all;
+            lock (_gate)
+            {
+                _disposed = true;
+                all = _all.ToList();
+                _all.Clear();
+            }
+            foreach (OpenProject project in all) project.Close();
+        }
+
+        // Under the lock: the project whose file this is, or is about to be.
+        private OpenProject HolderOf(string path) =>
+            _all.FirstOrDefault(p => FilePaths.AreSame(p.Path, path)) ?? _saving.Where(s => FilePaths.AreSame(s.Path, path)).Select(s => s.Project).FirstOrDefault(_all.Contains);
+
+        private void Tell()
+        {
+            try
+            {
+                Changed?.Invoke();
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("A view of the projects failed; the projects themselves are as they were.", exception);
+            }
+        }
+    }
+}

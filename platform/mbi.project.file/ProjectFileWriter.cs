@@ -3,10 +3,19 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using mbi.platform.editing;
+using mbi.platform.projects;
 using NamedTable = mbi.platform.editing.WorkbookTable;
 
 namespace mbi.project.file
 {
+    /// <summary>The names of a project's own marks in its file, which are custom properties of the workbook.</summary>
+    internal static class ProjectFileMarks
+    {
+        internal static string Version(ProjectFormat format) => format.Product + ".FileFormat";
+
+        internal static string Questions(ProjectFormat format) => format.Product + ".OpenQuestions";
+    }
+
     /// <summary>
     /// Writes a project's .xlsx file whole, with no Excel: the project's tables, each on its sheet as a new table is laid out in a workbook
     /// today, then its result sheets as today's writer lays them out (#1956, section 4.2 of its design). Nothing else a file held is kept.
@@ -24,7 +33,7 @@ namespace mbi.project.file
         /// caller asks before it saves, and says it in place of saving.
         /// </summary>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
-        public static string Refusal(ProjectFileFormat format, ProjectFileContent content)
+        public static string Refusal(ProjectFormat format, ProjectFileContent content)
         {
             if (format == null) throw new ArgumentNullException(nameof(format));
             if (content == null) throw new ArgumentNullException(nameof(content));
@@ -59,7 +68,7 @@ namespace mbi.project.file
         /// The content is refused (<see cref="Refusal"/>). Or a table of the format is missing, there is one it does not know, or a result sheet
         /// cannot stand beside the tables.
         /// </exception>
-        public static byte[] Write(ProjectFileFormat format, ProjectFileContent content)
+        public static byte[] Write(ProjectFormat format, ProjectFileContent content)
         {
             string resultsReason;
             byte[] file = Write(format, content, out resultsReason);
@@ -67,7 +76,7 @@ namespace mbi.project.file
         }
 
         // The same, where the project is written all the same without result sheets that cannot stand beside its tables, and why is told.
-        internal static byte[] Write(ProjectFileFormat format, ProjectFileContent content, out string resultsReason)
+        internal static byte[] Write(ProjectFormat format, ProjectFileContent content, out string resultsReason)
         {
             if (format == null) throw new ArgumentNullException(nameof(format));
             if (content == null) throw new ArgumentNullException(nameof(content));
@@ -86,8 +95,8 @@ namespace mbi.project.file
             }
             resultsReason = content.Results == null ? null : AddResults(sheets, content.Results);
 
-            var marks = new List<KeyValuePair<string, object>> { new KeyValuePair<string, object>(format.VersionMark, format.Version) };
-            if (content.OpenQuestions != null) marks.Add(new KeyValuePair<string, object>(format.QuestionsMark, content.OpenQuestions));
+            var marks = new List<KeyValuePair<string, object>> { new KeyValuePair<string, object>(ProjectFileMarks.Version(format), format.Version) };
+            if (content.OpenQuestions != null) marks.Add(new KeyValuePair<string, object>(ProjectFileMarks.Questions(format), content.OpenQuestions));
             return WorkbookWriter.Write(sheets, marks, content.Date1904);
         }
 

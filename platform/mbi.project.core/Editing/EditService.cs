@@ -698,7 +698,7 @@ namespace mbi.platform.editing
             {
                 step.BodyCount = body ?? _tables[tableId].BodyRowCount;
                 int comparison = ++_comparisons;
-                List<KeyChange> changes = rekeyed.Select(r => new KeyChange(tableId, r.OldKey, r.Row.Row.Key, r.Row.Row.SheetRow, comparison)).ToList();
+                List<KeyChange> changes = rekeyed.Select(r => new KeyChange(tableId, r.OldKey, r.Row.Row.Key, r.Row.Row.SheetRow, comparison, true)).ToList();
                 if (ReadAgain(schema, ChangeOrigin.Window).Found)
                 {
                     _notes.Rekeyed.AddRange(changes);

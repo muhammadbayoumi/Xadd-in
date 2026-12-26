@@ -1,0 +1,402 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.validation;
+
+namespace mbi.platform.projects
+{
+    /// <summary>What a project's file is to it, as the window says it: "Not saved yet", "Unsaved changes", "Saved 09:15".</summary>
+    public enum ProjectState
+    {
+        /// <summary>It has no file.</summary>
+        NotSavedYet,
+
+        /// <summary>It holds something its file does not.</summary>
+        UnsavedChanges,
+
+        /// <summary>Its file holds what it holds.</summary>
+        Saved,
+    }
+
+    /// <summary>
+    /// One open project of one product (#1956, sections 4.1 and 4.4): its tables in memory, their checks and results, its name, its
+    /// file and what of it is not saved. <see cref="Projects"/> makes it, and opens, saves and closes it.
+    /// <para>
+    /// Its tables are used on one thread, the window's, as <see cref="EditService"/> says. A save writes what the project held as it was
+    /// asked, on another thread, and ends there; one lock keeps what the two share, and is never held while a signal is raised. So
+    /// every other member may be used on any thread.
+    /// </para>
+    /// </summary>
+    public sealed class OpenProject : IProject
+    {
+        private readonly ProjectTables _tables;
+        private readonly IProductProject _work;
+        private readonly Validator _checks;
+        private readonly IProjectFiles _files;
+        private readonly IModuleLog _log;
+        private readonly Func<DateTimeOffset> _clock;
+        private readonly Action _changed;
+        private readonly bool _date1904;
+
+        // Held for every use of the fields below it, and only for work in memory.
+        private readonly object _gate = new object();
+        private readonly Dictionary<string, TableContent> _now = new Dictionary<string, TableContent>(StringComparer.Ordinal);
+        private readonly HashSet<string> _different = new HashSet<string>(StringComparer.Ordinal);
+        private readonly List<Saving> _saves = new List<Saving>();
+        private Kept _kept;
+        private string _name;
+        private string _path;
+        private DateTimeOffset? _savedAt;
+        private ProjectFileResults _results;
+        private ProjectFileResults _fresh;
+
+        // Used on the project's own thread alone.
+        private Task _lastSave = Task.CompletedTask;
+
+        /// <summary>Makes a project of tables, those a product starts with or those of a file, and reads them. Its checks wait for <see cref="Check"/>.</summary>
+        /// <param name="product">Its product, which has a <see cref="IProduct.Format"/>.</param>
+        /// <param name="name">Its name until it has a file.</param>
+        /// <param name="path">Its file, or null for none.</param>
+        /// <param name="version">What its file holds, or null for a new project.</param>
+        /// <param name="host">What it takes from its list.</param>
+        internal OpenProject(IProduct product, string name, string path, FileVersion version, ProjectHost host)
+        {
+            Product = product;
+            Hasher = host.Hasher;
+            _files = host.Files;
+            _log = host.Log;
+            _clock = host.Clock;
+            _changed = host.Changed;
+            _name = path == null ? name : FilePaths.NameOf(path);
+            _path = path;
+            _date1904 = version != null && version.Content.Date1904;
+            FileAsOpened = version?.Content;
+
+            _tables = new ProjectTables(Hasher);
+            _tables.Put(version == null ? product.Format.Tables.Select(product.Format.Starting).ToArray() : version.Content.Tables.ToArray());
+            foreach (string tableId in _tables.TableIds) _now.Add(tableId, _tables.ContentOf(tableId));
+            Edits = new EditService(product.Format.Tables, _tables, Hasher) { ReadOnly = version?.Content.ReadOnlyReason != null };
+            Edits.Reload();
+            _kept = new Kept(Copy(), version?.Content.OpenQuestions, new WindowNames(Edits.Current)) { Version = version };
+
+            // First, so that whoever hears of a change after this finds the project's state after it.
+            Edits.ModelChanged += OnModelChanged;
+            _checks = new Validator(Edits, (snapshot, cancellation) => _work.ValidateAsync(snapshot, cancellation), product.SectionOf, host.Scheduler, _log, host.Debounce);
+            _work = product.Open(this, _log);
+        }
+
+        /// <summary>Its product. A project belongs to one, for good.</summary>
+        public IProduct Product { get; }
+
+        /// <summary>What the product made of it.</summary>
+        public IProductProject Work => _work;
+
+        /// <inheritdoc/>
+        public string Key { get; } = Guid.NewGuid().ToString("N");
+
+        /// <inheritdoc/>
+        public string Name
+        {
+            get { lock (_gate) return _name; }
+        }
+
+        /// <summary>Its file, with its whole path, or null while it has none.</summary>
+        public string Path
+        {
+            get { lock (_gate) return _path; }
+        }
+
+        /// <summary>What its file is to it.</summary>
+        public ProjectState State
+        {
+            get { lock (_gate) return _path == null ? ProjectState.NotSavedYet : _different.Count > 0 ? ProjectState.UnsavedChanges : ProjectState.Saved; }
+        }
+
+        /// <summary>
+        /// Whether closing it loses something: it differs from its file, or a new project from how it started. What it holds counts, not
+        /// what was done to it, so an Undo back to what is saved leaves nothing unsaved.
+        /// </summary>
+        public bool HasUnsavedWork
+        {
+            get { lock (_gate) return _different.Count > 0; }
+        }
+
+        /// <summary>Whether a save of it is on its way.</summary>
+        public bool IsSaving
+        {
+            get { lock (_gate) return _saves.Count > 0; }
+        }
+
+        /// <summary>When it was last saved here, or null when it was not.</summary>
+        public DateTimeOffset? SavedAt
+        {
+            get { lock (_gate) return _savedAt; }
+        }
+
+        /// <summary>What its file held as it was opened, such as the tables it lacked and the cells that could not be read; null for a project that began here.</summary>
+        public ProjectFileRead FileAsOpened { get; }
+
+        /// <inheritdoc/>
+        public EditService Edits { get; }
+
+        /// <inheritdoc/>
+        public IContentHasher Hasher { get; }
+
+        /// <inheritdoc/>
+        public IFindingsView Findings => _checks;
+
+        /// <inheritdoc/>
+        public string ReadOnlyReason
+        {
+            get { lock (_gate) return _kept.Version?.Content.ReadOnlyReason; }
+        }
+
+        /// <inheritdoc/>
+        public void Check() => _checks.Start();
+
+        /// <inheritdoc/>
+        public ReadResult ReadResults(TableSchema schema)
+        {
+            if (schema == null) throw new ArgumentNullException(nameof(schema));
+            ProjectFileResults results;
+            lock (_gate) results = _results;
+            ResultTable table = results?.Sheets.Sheets.SelectMany(s => s.Tables).FirstOrDefault(t => string.Equals(t.Name, schema.DefaultName, StringComparison.OrdinalIgnoreCase));
+            if (table == null) return ReadResult.Fail(WriteOutcome.Missing, "The project has no results in the table '" + schema.DefaultName + "'.");
+            var store = new ProjectTables(Hasher);
+            store.Put(new TableContent(schema.TableId, table.Name, 1, table.Columns.Select(c => c.Header).ToList(), table.Rows));
+            return store.Read(schema);
+        }
+
+        /// <inheritdoc/>
+        public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint)
+        {
+            var given = new ProjectFileResults(results, inputFingerprint, Hasher);
+            var written = ResultSheetsWrite.Written(results.Sheets.Select(sheet => new WrittenResultSheet(sheet.Name, true, false, FingerprintOf(sheet), null, null, sheet.PageSetup != null)));
+            lock (_gate) _results = _fresh = given;
+            return written;
+        }
+
+        // Of a sheet's tables as a workbook would give them back: the headers, the rows, and the total row.
+        private string FingerprintOf(ResultSheet sheet) => ResultFingerprints.Of(sheet.Tables.Select(table =>
+        {
+            var rows = new List<IReadOnlyList<CellValue>> { table.Columns.Select(c => CellValue.FromText(c.Header)).ToList() };
+            rows.AddRange(table.Rows);
+            if (table.TotalRow != null) rows.Add(table.TotalRow);
+            var cells = (object[,])Array.CreateInstance(typeof(object), new[] { rows.Count, table.Columns.Count }, new[] { 1, 1 });
+            for (int r = 0; r < rows.Count; r++)
+                for (int c = 0; c < table.Columns.Count; c++) cells[r + 1, c + 1] = ExcelValues.ToValue2(rows[r][c]);
+            return new ResultTableCells(table.Name, rows.Count, table.Columns.Count, rows.Count * table.Columns.Count == 1 ? cells[1, 1] : cells);
+        }).ToList(), Hasher);
+
+        /// <summary>Its tables, for what puts them in whole, such as the join.</summary>
+        internal ProjectTables Tables => _tables;
+
+        /// <summary>The renames the window made since its file was last read or written; for the join and the recovery copy.</summary>
+        internal IReadOnlyDictionary<string, string> RenamedSinceFile(string tableId)
+        {
+            lock (_gate) return _kept.Names.Of(tableId);
+        }
+
+        /// <summary>Works out the results now. Null, or why there are none: what a product throws is such a reason too.</summary>
+        internal string Calculate()
+        {
+            try
+            {
+                return _work.Calculate();
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("A project's results could not be worked out.", exception);
+                return "The results could not be worked out. The reason is in the Log Viewer.";
+            }
+        }
+
+        /// <summary>
+        /// Takes what a save is to write, on the project's own thread: the results worked out now, and the tables as they are. What is
+        /// changed after this is not in the file, and stays unsaved.
+        /// </summary>
+        /// <param name="path">Where to, or null for its own file.</param>
+        /// <param name="over">Whether a file that is there may go.</param>
+        /// <exception cref="InvalidOperationException">It has no file, and no path is given.</exception>
+        internal Saving Take(string path, bool over)
+        {
+            lock (_gate)
+            {
+                // A Save pressed while its first save, or a Save as, is on its way goes to the same place.
+                Saving last = _saves.LastOrDefault();
+                if (path == null && last != null) over = last.Over;
+                path = path ?? last?.Path ?? _path ?? throw new InvalidOperationException("The project has no file yet: it needs a name first.");
+                _fresh = null;
+            }
+            string noResults = Calculate();
+            lock (_gate)
+            {
+                var kept = new Kept(Copy(), _kept.Questions, new WindowNames(Edits.Current));
+                var content = new ProjectFileContent(kept.Tables.Values.ToList(), _fresh, kept.Questions, _date1904);
+                var saving = new Saving(path, over, content, kept, _fresh == null ? noResults : null);
+                _saves.Add(saving);
+                return saving;
+            }
+        }
+
+        /// <summary>Hands a save to a background thread, behind the one before it.</summary>
+        /// <param name="saving">What <see cref="Take"/> gave.</param>
+        /// <param name="scheduler">Whose thread it is.</param>
+        /// <param name="ended">Called there once it ended, before anyone hears of it.</param>
+        internal Task<ProjectFileSaved> Start(Saving saving, IValidationScheduler scheduler, Action ended)
+        {
+            Task before = _lastSave;
+            Task<ProjectFileSaved> task = scheduler.Background(() => Write(saving, before, ended));
+            _lastSave = task;
+            return task;
+        }
+
+        private async Task<ProjectFileSaved> Write(Saving saving, Task before, Action ended)
+        {
+            // However that one ended.
+            await Task.WhenAny(before).ConfigureAwait(false);
+
+            // What the file holds is known only now: the save before this one may have written it.
+            FileVersion version;
+            lock (_gate) version = FilePaths.AreSame(saving.Path, _path) ? _kept.Version : null;
+            ProjectFileSaved saved;
+            try
+            {
+                saved = await _files.SaveAsync(Product.Format, saving.Path, saving.Content, version, saving.Over).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("A project was not saved.", exception);
+                saved = new ProjectFileSaved(FileProblem.Other, "'" + FilePaths.FileOf(saving.Path) + "' could not be saved. The reason is in the Log Viewer.", null, null, null);
+            }
+            lock (_gate)
+            {
+                _saves.Remove(saving);
+                if (saved.Problem == FileProblem.None)
+                {
+                    _kept = saving.Kept;
+                    _kept.Version = saved.Version;
+                    _path = saving.Path;
+                    _name = FilePaths.NameOf(_path);
+                    _savedAt = _clock();
+                    Compare(_now.Keys);
+                    // A file of a newer version that was saved under another name is this version's own now.
+                    if (saved.Version.Content.ReadOnlyReason == null) Edits.ReadOnly = false;
+                }
+            }
+            ended();
+            _changed();
+            return saving.NoResults == null || saved.Problem != FileProblem.None ? saved
+                : new ProjectFileSaved(saved.Problem, saved.Reason, saved.Version, saved.ResultsReason ?? saving.NoResults, saved.Left);
+        }
+
+        /// <summary>Stops its checks and lets its product go. A save on its way goes on to its end.</summary>
+        internal void Close()
+        {
+            Edits.ModelChanged -= OnModelChanged;
+            _checks.Dispose();
+            try
+            {
+                _work.Dispose();
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                _log.Error("A product did not let its project go.", exception);
+            }
+        }
+
+        private void OnModelChanged(object sender, ModelChange change)
+        {
+            bool was, isNow;
+            lock (_gate)
+            {
+                was = _different.Count > 0;
+                foreach (string tableId in change.Tables) _now[tableId] = _tables.ContentOf(tableId);
+                foreach (Kept kept in _saves.Select(s => s.Kept).Concat(new[] { _kept })) kept.Names.Follow(change, Edits.Current);
+                Compare(change.Tables);
+                isNow = _different.Count > 0;
+            }
+            if (was != isNow) _changed();
+        }
+
+        // Under the lock: which of these tables hold something else than what is kept.
+        private void Compare(IEnumerable<string> tableIds)
+        {
+            foreach (string tableId in tableIds)
+            {
+                if (_now[tableId].HoldsWhat(_kept.Tables[tableId])) _different.Remove(tableId);
+                else _different.Add(tableId);
+            }
+        }
+
+        private Dictionary<string, TableContent> Copy() => new Dictionary<string, TableContent>(_now, StringComparer.Ordinal);
+
+        /// <summary>What the project held as a version of it was read or written, and the names given since.</summary>
+        internal sealed class Kept
+        {
+            internal Kept(IReadOnlyDictionary<string, TableContent> tables, string questions, WindowNames names)
+            {
+                Tables = tables;
+                Questions = questions;
+                Names = names;
+            }
+
+            internal IReadOnlyDictionary<string, TableContent> Tables { get; }
+
+            /// <summary>The questions still open about a renamed row, as the file holds them, or null.</summary>
+            internal string Questions { get; }
+
+            internal WindowNames Names { get; }
+
+            /// <summary>What the file is then; null while it is not written, and for a project that has none.</summary>
+            internal FileVersion Version { get; set; }
+        }
+
+        /// <summary>A save asked for, and what it is to write.</summary>
+        internal sealed class Saving
+        {
+            internal Saving(string path, bool over, ProjectFileContent content, Kept kept, string noResults)
+            {
+                Path = path;
+                Over = over;
+                Content = content;
+                Kept = kept;
+                NoResults = noResults;
+            }
+
+            internal string Path { get; }
+
+            internal bool Over { get; }
+
+            internal ProjectFileContent Content { get; }
+
+            internal Kept Kept { get; }
+
+            internal string NoResults { get; }
+        }
+    }
+
+    /// <summary>What a list gives each of its projects.</summary>
+    internal sealed class ProjectHost
+    {
+        internal IProjectFiles Files { get; set; }
+
+        internal IContentHasher Hasher { get; set; }
+
+        internal IValidationScheduler Scheduler { get; set; }
+
+        internal IModuleLog Log { get; set; }
+
+        internal Func<DateTimeOffset> Clock { get; set; }
+
+        internal TimeSpan Debounce { get; set; }
+
+        /// <summary>Called as a project's name, state or save changed, on the thread that changed it and under no lock.</summary>
+        internal Action Changed { get; set; }
+    }
+}
