@@ -106,6 +106,14 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void With_no_length_the_sheet_says_why_it_is_empty()
+        {
+            foreach (string key in new[] { "D-01", "D-02" }) Set(DuctX.Ducts, key, "Length", CellValue.Empty);
+            ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Show("sheet");
+            Assert.Equal("No duct has a length yet.", ((DrawingBody)_pages.Body(DuctX.DrawingTab)).Shown.WhyNone);
+        }
+
+        [Fact]
         public void A_change_that_reaches_no_page_tells_the_status_alone()
         {
             Set(DuctX.Settings, _project.Edits.Current.Tables["settings"].Rows.Single().Key, "Air density", CellValue.FromNumber(1.1));

@@ -54,9 +54,9 @@ namespace Platform.Tests.Drawing.Svg
         [Fact]
         public void The_corner_is_in_metres_along_the_papers_axes()
         {
-            var scene = SceneOf(2, new Polyline(Bar, new[] { new Point2(-4.00012, 3), new Point2(1, 7.00001) }, false,
+            var scene = SceneOf(2, new Polyline(Bar, new[] { new Point2(-4.000123, 3), new Point2(1, 7.000002) }, false,
                 new StrokeStyle(Annotation, LineKind.Solid, 1, SizeUnit.Device)));
-            Assert.Equal("-4.00012 -14.00002", At(XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), SegoeUI)), "data-at"));
+            Assert.Equal("-4.000123 -14.000004", At(XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), SegoeUI)), "data-at"));
         }
 
         [Fact]
