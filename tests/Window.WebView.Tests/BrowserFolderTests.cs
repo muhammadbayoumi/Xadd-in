@@ -19,7 +19,7 @@ namespace Window.WebView.Tests
             try
             {
                 Assert.Equal(Enumerable.Range(1, 20).Select(n => Path.Combine(_root, n.ToString())), held.Select(f => f.Path));
-                Assert.Throws<IOException>(() => BrowserFolder.Take(_root));
+                Assert.Throws<IOException>(() => BrowserFolder.Take(_root).Dispose());
 
                 File.WriteAllText(Path.Combine(held[4].Path, "kept"), "");
                 held[4].Dispose();
@@ -40,7 +40,7 @@ namespace Window.WebView.Tests
             Assert.Throws<ArgumentNullException>(() => BrowserFolder.Take(null));
             string file = Path.Combine(_root, "1", "in-use");
             Directory.CreateDirectory(file); // a folder where the file should be: access is denied
-            Assert.Throws<UnauthorizedAccessException>(() => BrowserFolder.Take(_root));
+            Assert.Throws<UnauthorizedAccessException>(() => BrowserFolder.Take(_root).Dispose());
             Assert.False(Directory.Exists(Path.Combine(_root, "2")));
         }
     }
