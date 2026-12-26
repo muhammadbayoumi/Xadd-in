@@ -600,7 +600,7 @@ namespace mbi.rebarx.ui.drawing
         /// overlap, a lap where the bar size changes included (#1583), and a line that stops at a zone change and is added again
         /// lower down; each lap once. Its dot is on the right edge of its box, clear as a bar's is, nearest its middle. Its words
         /// are the bars beside the pile's (<see cref="BarLap.Words"/>), then, if only some lines lap, how many of the lines
-        /// crossing its middle lap there. Its TOP is where it starts, as <see cref="Level"/> writes it.</item>
+        /// with a bar in its length lap there. Its TOP is where it starts, as <see cref="Level"/> writes it.</item>
         /// </list>
         /// The cover to the spiral is called out too (#1412), «COVER 75», where the schedule has one: its dot is on the pile's
         /// right face, 750 mm over the cage's foot or at the middle of a shorter cage, or at the nearest depth the other callouts
@@ -686,7 +686,8 @@ namespace mbi.rebarx.ui.drawing
                 if (byCage)
                 {
                     int lapping = type.Lines.Count(line => line.Laps.Any(l => Math.Abs(l.From - lap.From) <= Slack && Math.Abs(l.To - lap.To) <= Slack));
-                    int total = type.Lines.Count(line => line.Bars.Any(b => b.From < middle && b.To > middle));
+                    // A bar that stops anywhere inside the lap stands there too.
+                    int total = type.Lines.Count(line => line.Bars.Any(b => b.From < lap.To - Slack && b.To > lap.From + Slack));
                     if (lapping != total) words.Add(lapping + " OF " + total + " BARS");
                 }
                 words.Add("TOP " + Level(type, lap.From));
