@@ -85,6 +85,10 @@ namespace mbi.window.webview
             if (_question == null) _question = _view.CoreWebView2.CallDevToolsProtocolMethodAsync("Browser.getVersion", "{}");
         }
 
+        public bool Answered => _question?.IsCompleted ?? true;
+
+        public void TakeAsHung() => _silent = MostSilent;
+
         public void Post(string message) => _view.CoreWebView2.PostWebMessageAsJson(message);
 
         /// <summary>
@@ -95,7 +99,7 @@ namespace mbi.window.webview
         {
             if (_disposed) return;
             _disposed = true;
-            if (_silent >= MostSilent && !(_question?.IsCompleted ?? true))
+            if (_silent >= MostSilent && !Answered)
             {
                 _log.Warning("The page's browser does not answer and is ended.");
                 try

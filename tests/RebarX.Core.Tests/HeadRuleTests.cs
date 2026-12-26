@@ -69,7 +69,7 @@ namespace RebarX.Core.Tests
             Assert.Equal(new[] { 2925 / 100.0 + 1.5, Math.Round(15000 / 150.0 + 1.5 + 720 / BarCutting.HelixTurn(1038, 150), 9) },
                          type.Zones.Where(z => z.Table == PileTables.Spiral).Select(z => Math.Round(z.Turns.Value, 9)));
             Assert.Equal(new[] { (75.0, 3000.0), (3000.0, 18000.0) },
-                         type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => (b.From, b.To)).Distinct());
+                         type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => (b.From, b.To)).Distinct());
             Assert.Equal(new[] { 0.0, 3000 }, type.SpiralZones.Select(z => z.From));     // the zones stay as typed
         }
 
@@ -124,8 +124,8 @@ namespace RebarX.Core.Tests
             PileTypeSchedule type = Expect.Type(schedule, "P1");
             Assert.Equal(last, Levels(type).Last(), 6);
             Assert.Equal((last - 75) / 150 + 3, type.Zones.Single(z => z.Table == PileTables.Spiral).Turns.Value, 6);
-            Assert.Equal(last, Expect.Bars(type, BarRole.Spiral).Max(b => b.To), 6);
-            Assert.Equal(18000, Expect.Bars(type, BarRole.Longitudinal).Max(b => b.To));        // the main bars go on
+            Assert.Equal(last, Expect.Placed(type, BarRole.Spiral).Max(b => b.To), 6);
+            Assert.Equal(18000, Expect.Placed(type, BarRole.Longitudinal).Max(b => b.To));        // the main bars go on
             Issue[] told = schedule.Issues.Where(i => i.RuleId == PileRules.TransverseAboveToe).ToArray();
             Assert.Equal(last < 18000 ? 1 : 0, told.Length);
             if (told.Length == 0) return;

@@ -26,3 +26,5 @@ The four piles take **2,930.0 kg**, 118.4 more than case 04.
 ## What the print shows
 
 [before/](before/), at main `45462443`: Z-01 is an Error, and there is no schedule and no sheet. With #1839 the sheet shows the H20 bars extending 900 mm below the concrete toe.
+
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the elevation says «BOTTOM −12.000», and the toe detail draws «BAR BOTTOM −12.000» at the bars' feet (#2240).

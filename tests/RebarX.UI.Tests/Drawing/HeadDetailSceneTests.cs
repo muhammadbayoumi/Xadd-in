@@ -225,7 +225,7 @@ namespace RebarX.UI.Tests.Drawing
         public void The_first_ring_and_turn_are_dimensioned_from_the_cut_off(PileTypeSchedule type, string text)
         {
             Viewport detail = Detail(type);
-            double first = type.Rings.Select(r => r.At).Concat(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => b.From)).Min();
+            double first = type.Rings.Select(r => r.At).Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => b.From)).Min();
             // No cap's thickness and no projection goes under the cut-off, but the cap's embedment: this one starts on it.
             Dimension dimension = Assert.Single(Drawn<Dimension>(detail, "head.texts"), d => Math.Abs(d.From.Y) < 1e-9);
             Near(-first / 1000, dimension.To.Y);
