@@ -55,6 +55,7 @@ namespace mbi.Tests.Web
             { "broken.js", "It does not await a key", "An await is missing." },
             { "broken.js", "It does not await a text", "An await is missing." },
             { "broken.js", "It does not await a held key", "An await is missing." },
+            { "broken.js", "It does not await a hold that waits", "An await is missing." },
             { "broken.js", "It awaits until too late", "An await is missing." },
             { "nothing.js", "Any", "nothing.js" },
         };

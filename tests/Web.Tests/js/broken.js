@@ -46,6 +46,11 @@ test('It does not await a text', async () => {
 test('It does not await a held key', async () => {
   hold('Shift', () => press('a'));
 });
+test('It does not await a hold that waits', async () => {
+  hold('Shift', () => new Promise(() => {}));
+  // Edge has answered the hold's own key by then, so only the hold itself is left to be seen.
+  await press('a');
+});
 test('It awaits until too late', () => {
   // The helper waits first, so its until starts only after the runner's first look.
   (async () => { await new Promise((resolve) => setTimeout(resolve, 1)); await until(() => false); })();
