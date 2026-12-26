@@ -403,16 +403,16 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 32), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
 
-        // One run of main bars under two zones of 20 mm rings, so two ring marks of one size.
+        // One run of main bars under two zones of 20 mm rings, so two ring marks of one size, each zone in a cut of its own.
         private static PileTypeSchedule TwoAlike()
             => RebarXSheet2Tests.Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) }, null,
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) }, null,
                 new[] { new RingZoneRow(0, "P1", 0, 3000, 20, 1000), new RingZoneRow(1, "P1", 3000, 18000, 20, 2000) });
 
         // Three runs of main bars under one ring zone.
         private static PileTypeSchedule ThreeSizes()
             => RebarXSheet2Tests.Type(1200, 18000,
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 32), new LongitudinalZoneRow(1, "P1", 6000, 12000, 20, 25), new LongitudinalZoneRow(2, "P1", 12000, 18000, 20, 20) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25), new LongitudinalZoneRow(1, "P1", 6000, 12000, 20, 20), new LongitudinalZoneRow(2, "P1", 12000, 18000, 20, 32) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
 
         // One run of main bars under a zone of 20 mm rings and one of 16 mm.
@@ -472,6 +472,7 @@ namespace RebarX.UI.Tests.Drawing
             ScheduleBar[] rings = RingBars(type);
             Assert.Equal(2, rings.Length);
             Assert.Equal(rings[0].A, rings[1].A);
+            Assert.Equal(2, PileSections.CutsOf(type).Select(c => c.Ring.From).Distinct().Count());
 
             Scene scene = DetailsScene.Draw(type, new[] { Assert.Single(RingItems(type)) }, Ratio, "v1");
             Assert.Equal("A = " + Count(rings[0].A.Value), Assert.Single(LayerOf(scene, "details.dims").Primitives.OfType<Dimension>()).Text);
@@ -485,7 +486,11 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = ThreeSizes();
             Assert.Equal(3, RingBars(type).Length);
             DetailItem ring = Ring(type, 5000);
-            Label[] lines = Lines(DetailsScene.Draw(type, new[] { ring }, Ratio, "v1"));
+            Scene scene = DetailsScene.Draw(type, new[] { ring }, Ratio, "v1");
+            // The widest is neither the first mark nor the last.
+            Assert.Equal(new EntityRef(PileEntities.Bar, RingBars(type)[1].Mark), LayerOf(scene, "details").Primitives.Cast<Arc>().First().Entity);
+            Assert.Equal(RingBars(type).Max(b => b.A), RingBars(type)[1].A);
+            Label[] lines = Lines(scene);
             Assert.Equal(3, lines.Length);
             Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
             Near(5 * Mm, lines[1].Anchor.Y - lines[2].Anchor.Y);
@@ -511,6 +516,44 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(widest <= SectionUnits.DetailsWidth(type, 20) + 1e-9, "a line passes the box");
             // At 1:10 the bars are wider than the lines, and the box is as it was.
             Near(a / 10 + 20, SectionUnits.DetailsWidth(type, 10));
+        }
+
+        [Fact]
+        public void A_ring_titles_marks_out_of_a_row_end_inside_the_details_box()
+        {
+            // Zones of 20, 16 and 20 mm rings over five bar sizes: the 20 mm marks are not in a row, so the title writes them out.
+            double[] bars = { 40, 32, 25, 20, 16 };
+            PileTypeSchedule type = RebarXSheet2Tests.Type(1200, 30000,
+                bars.Select((bar, i) => new LongitudinalZoneRow(i, "P1", i * 6000, (i + 1) * 6000, 10, bar)).ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 16, 150) }, null,
+                new[] { new RingZoneRow(0, "P1", 0, 10000, 20, 500), new RingZoneRow(1, "P1", 10000, 20000, 16, 500), new RingZoneRow(2, "P1", 20000, 30000, 20, 500) });
+            Label title = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"), "details.texts").Primitives.Cast<Label>().First();
+            Assert.Contains(", ", title.Text);
+            double width = DetailParts.Width(title.Text) * title.Size / 3.5;
+            Assert.True(width > type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value) / 20 + 20, title.Text + " fits the box the bars alone take");
+            Assert.True(width <= SectionUnits.DetailsWidth(type, 20) + 1e-9, title.Text + " passes the box");
+        }
+
+        [Fact]
+        public void A_ring_too_tall_for_the_last_section_goes_beside_the_one_with_the_most_room()
+        {
+            // The last spiral, @200, is the tallest: with the ring's two lines under it the column passed the sheet, and every
+            // detail was left out.
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 4500, 8, 32), new LongitudinalZoneRow(1, "P1", 4500, 9000, 8, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 2250, 12, 100), new SpiralZoneRow(1, "P1", 2250, 4500, 12, 150), new SpiralZoneRow(2, "P1", 4500, 9000, 12, 200) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -11.1) });
+            PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
+            Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+            mbi.platform.drawing.Sheet sheet = PileBottomTests.Sheet(type);
+            string[] Titles(string letter) => LayerOf(sheet.Viewports.Single(v => v.Id == "details-" + letter).Scene, "details.texts").Primitives.Cast<Label>()
+                .Select(l => l.Text).Where(t => t.StartsWith("SPIRAL", StringComparison.Ordinal) || t.StartsWith("RING", StringComparison.Ordinal)).Select(t => t.Split(' ')[0]).ToArray();
+            Assert.Equal(new[] { "SPIRAL", "RING" }, Titles("A"));
+            Assert.Equal(new[] { "SPIRAL" }, Titles("B"));
+            Assert.Equal(new[] { "SPIRAL" }, Titles("C"));
         }
 
         [Fact]

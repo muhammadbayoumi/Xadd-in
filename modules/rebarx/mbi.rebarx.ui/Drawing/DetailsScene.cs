@@ -343,10 +343,14 @@ namespace mbi.rebarx.ui.drawing
             => BarLabels.Of(mark.Mark, mark.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(mark.Bar, type.ShapeReference)
                                        + (alike ? "" : " \u00B7 A = " + Thousands(mark.A.Value)), mark.Length);
 
-        /// <summary>The widest line under the type's ring details, mm of paper (<see cref="DetailParts.Width"/>); 0 for a type with no ring.</summary>
-        internal static double RingLinesWidth(PileTypeSchedule type)
+        // A ring detail's title.
+        private static string RingTitle(List<ScheduleBar> rings, double ratio) => "RING " + BarLabels.Numbers(rings.Select(b => b.Mark)) + new Paper(ratio).Scale;
+
+        /// <summary>The widest title or line of the type's ring details, mm of paper (<see cref="DetailParts.Width"/>); 0 for a type with no ring.</summary>
+        internal static double RingWordsWidth(PileTypeSchedule type, double ratio)
             => type.Bars.Where(b => b.Role == BarRole.Ring && b.A.HasValue && b.B.HasValue).GroupBy(b => b.Bar).Select(g => g.ToList())
-                   .SelectMany(rings => rings.Select(b => DetailParts.Width(RingLine(type, b, Alike(rings))))).DefaultIfEmpty(0).Max();
+                   .SelectMany(rings => rings.Select(b => DetailParts.Width(RingLine(type, b, Alike(rings))))
+                                             .Concat(new[] { DetailParts.Width(RingTitle(rings, ratio)) * TitleMm / TextMm })).DefaultIfEmpty(0).Max();
 
         // s2:776: from the detail's top to 1.5 mm under the last mark's line, the widest ring at the scale.
         private static double RingHeight(List<ScheduleBar> rings, double ratio)
@@ -386,7 +390,7 @@ namespace mbi.rebarx.ui.drawing
             var entity = new EntityRef(PileEntities.Bar, ring.Mark);
             var stroke = new StrokeStyle(PileRoles.Ring, LineKind.Solid, RingWidthMm, SizeUnit.Paper);
 
-            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm), "RING " + BarLabels.Numbers(rings.Select(x => x.Mark)) + paper.Scale, TitleMm,
+            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm), RingTitle(rings, paper.Ratio), TitleMm,
                                 SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
 
             // s2:747: the ring, a full circle.

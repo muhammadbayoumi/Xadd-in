@@ -578,6 +578,18 @@ namespace mbi.rebarx.ui.drawing
             return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
         }
 
+        /// <summary>
+        /// The details with each ring detail beside the cut whose unit it makes grow least, the first of equals, so that the
+        /// column is the shortest: for a column too short for them as <see cref="Assign"/> places them.
+        /// </summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsWithMostRoom(PileTypeSchedule type, IReadOnlyList<IReadOnlyList<DetailItem>> details, double ratio)
+        {
+            List<List<DetailItem>> rows = details.Select(items => items.Where(i => i.Kind == DetailKind.Spiral).ToList()).ToList();
+            foreach (DetailItem ring in details.SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring))
+                rows.OrderBy(row => SectionUnits.HeightWith(type, row.Concat(new[] { ring }).ToList(), ratio) - SectionUnits.HeightWith(type, row, ratio)).First().Add(ring);
+            return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
+        }
+
         // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
         internal static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
         {
@@ -941,6 +953,16 @@ namespace mbi.rebarx.ui.drawing
                             return Roomier(with, type, inside, (head, aside) => Place(type, cuts, reduced, ratio, inside, heading: heading, aside: aside, head: head));
                     }
                     if (details.All(items => items.Count == 0)) continue;
+
+                    // A ring beside the last cut can stand under its tallest spiral: the rings beside the cuts with the most room
+                    // for them, before any detail is left out (#1976).
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        var moved = RingsWithMostRoom(type, With(details, halves), ratio);
+                        Layout spread = OffTheMark(type, inside, aside => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside));
+                        if (spread.Refusal(inside) == null)
+                            return Roomier(spread, type, inside, (head, aside) => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside, head: head));
+                    }
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and
                     // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.
