@@ -6,6 +6,12 @@ $manifest = 'spikes/webview2-window/addin/bin/Debug/MbiWebWindowTest.vsto'
 $addin = 'HKCU:\Software\Microsoft\Office\Excel\Addins\MbiWebWindowTest'
 if (Get-Process EXCEL -ErrorAction SilentlyContinue) { 'STOP: an Excel is open'; exit 1 }
 if (Test-Path $addin) { Remove-Item $addin -Recurse -Confirm:$false }
+# A recovery entry that an Excel of this test left: only one that names this test's own books folder.
+$books = 'spikes\webview2-window\out\books\'
+Get-ChildItem 'HKCU:\Software\Microsoft\Office\16.0\Excel\Resiliency\DocumentRecovery' -ErrorAction SilentlyContinue | ForEach-Object {
+    $data = $_.GetValue($_.PSChildName)
+    if ($data -is [byte[]] -and ([Text.Encoding]::Unicode.GetString($data) + [Text.Encoding]::Unicode.GetString($data, 1, $data.Length - 1 - (($data.Length - 1) % 2))).IndexOf($books, [StringComparison]::OrdinalIgnoreCase) -ge 0) { Remove-Item $_.PSPath -Confirm:$false }
+}
 # Excel's own notes about the add-in: keys and values with exactly its name.
 Get-ChildItem 'HKCU:\Software\Microsoft\Office' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
     if ($_.PSChildName -eq 'MbiWebWindowTest') { Remove-Item $_.PSPath -Recurse -Confirm:$false }

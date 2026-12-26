@@ -60,7 +60,8 @@ internal static partial class Program
         d.Key('A', ctrl: true);
         d.Type(path, Desk.English);
         d.Key(Enter);
-        Desk.Wait("the save dialog to close", 15, () => !Desk.IsWindow(h));
+        try { Desk.Wait("the save dialog to close", 15, () => !Desk.IsWindow(h)); }
+        catch (TimeoutException) { d.Shot("save-stuck-" + d.Pid, h); throw; }
         Desk.Wait("the saved file", 10, () => File.Exists(path));
     }
 
@@ -321,7 +322,16 @@ internal static partial class Program
             var left = web.Where(id => { try { return Process.GetProcessById(id).ProcessName == "msedgewebview2"; } catch (ArgumentException) { return false; } }).ToList();
             if (window) Record("the web processes ended", left.Count == 0, left.Count + " left of " + web.Count);
         }
-        finally { if (!excel.HasExited) excel.Kill(); }
+        finally
+        {
+            // Stopped half way: close what is open first, since an Excel that is ended by force leaves a recovery entry.
+            for (int i = 0; i < 8 && !excel.HasExited; i++)
+            {
+                foreach (IntPtr h in d.Tops("#32770").Where(Desk.IsWindowVisible)) Desk.PostMessage(h, 0x111, (IntPtr)2, IntPtr.Zero);
+                excel.WaitForExit(1000);
+            }
+            if (!excel.HasExited) excel.Kill();
+        }
     }
 
     // Check 2. 500 rows from Excel, and back.

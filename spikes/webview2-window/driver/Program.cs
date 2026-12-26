@@ -42,7 +42,7 @@ internal static partial class Program
 
     private static void Run(string[] args)
     {
-        if (!new[] { "start", "args", "timing", "file", "end", "quit", "quit-control" }.Contains(_check)) Desk.Last().BringWindow();
+        if (!new[] { "start", "args", "timing", "file", "end", "quit", "quit-5", "quit-control" }.Contains(_check)) Desk.Last().BringWindow();
         switch (_check)
         {
             case "start": { Desk d = Desk.Start(Desk.OtherBook("Other.xlsx")); Record("Excel started", true, "pid " + d.Pid); break; }
@@ -56,6 +56,10 @@ internal static partial class Program
             case "crash-page": Crash(Desk.Last(), "page"); break;
             case "crash-browser": Crash(Desk.Last(), "browser"); break;
             case "quit": Quit(true); break;
+            case "quit-5":
+                for (int i = 1; i <= 5; i++)
+                    try { Quit(true); } catch (Exception e) { Record("closing " + i + " stopped", false, e.GetType().Name + ": " + e.Message); }
+                break;
             case "quit-control": Quit(false); break;
             case "paste": Paste(Desk.Last(), false); break;
             case "paste-formatted": Paste(Desk.Last(), true); break;
