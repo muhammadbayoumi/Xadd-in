@@ -1,4 +1,4 @@
-import { test, equal, until } from './run.js';
+import { browser, test, equal, until } from './run.js';
 import { openPage, expectFailures } from './page.js';
 
 // The built page, as a test sees it: every call that gives a promise is awaited, the last line's too. Colours come back from
@@ -101,4 +101,26 @@ test('The policy is in force', async () => {
   await page.fetch('/tests/run.html').catch(() => {});
   await until(() => refused.length === 2);
   equal([page.ran, refused], [undefined, ['script-src-elem', 'connect-src']]);
+});
+
+// These failures happen before openPage can give us the window for expectFailures.
+const failsFirst = (source) => browser('Page.addScriptToEvaluateOnNewDocument', { source: `window.addEventListener('error', (event) => event.preventDefault()); ${source}` });
+
+test('A module that fails while it loads is told', async () => {
+  await failsFirst("Symbol.for = () => { throw new Error('Too old.'); };");
+  const page = await openPage();
+  equal(page.sent.map(({ t, text }) => [t, text]), [['failed', 'Uncaught Error: Too old.']]);
+});
+
+test('A start that fails is told', async () => {
+  await failsFirst('document.getElementById = () => null;');
+  const page = await openPage();
+  equal(page.sent.map(({ t, text }) => [t, text]), [['failed', 'Uncaught Error: The document has no element to draw the page in.']]);
+});
+
+test('A word longer than the page is wrapped', async () => {
+  const page = await openPage(600, 400);
+  page.say({ t: 'words', v: 1, text: 'P'.repeat(80) });
+  const { left, right } = page.document.getElementById('words').getBoundingClientRect();
+  equal(left >= 16 && right <= 584, true);
 });

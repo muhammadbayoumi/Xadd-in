@@ -100,8 +100,11 @@ test('Shift and Ctrl are held with a key', async () => {
   equal([page.document.getElementById('first').value, page.document.activeElement.id], ['', 'first']);
   equal(page.seen, [
     ['keydown', true, 'Tab', false, false],
+    ['keydown', true, 'Shift', true, false],
     ['keydown', true, 'Tab', true, false],
+    ['keydown', true, 'Control', false, true],
     ['keydown', true, 'b', false, true],
+    ['keydown', true, 'Control', false, true],
     ['keydown', true, '+', false, true],
   ]);
 });

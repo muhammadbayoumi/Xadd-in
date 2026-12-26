@@ -279,6 +279,12 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <PublishState>Include</PublishState>
     </Content>
+    <!-- #625: the notices of the third-party work the package carries, shipped the same way. ThirdPartyNoticesTests
+         holds the file to what ships: a package added, bumped or removed here changes its section there. -->
+    <Content Include="THIRD-PARTY-NOTICES.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <PublishState>Include</PublishState>
+    </Content>
     <Compile Include="Core\HashUtility.cs" />
     <None Include="GUIDE\DRY.md" />
     <None Include="GUIDE\Files.md" />

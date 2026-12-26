@@ -157,7 +157,7 @@ namespace Platform.Tests.Drawing.Svg
         }
 
         [Theory]
-        [InlineData(SizeUnit.Device, 5)]
+        [InlineData(SizeUnit.Device, 8)]   // and the three markers, which keep their size on the screen only when sized on it
         [InlineData(SizeUnit.Paper, 5)]
         [InlineData(SizeUnit.World, 0)]
         public void Two_labels_and_three_dimensions_are_marked_and_a_symbols_text_is_not(SizeUnit unit, int marked)
@@ -184,11 +184,26 @@ namespace Platform.Tests.Drawing.Svg
         }
 
         [Fact]
-        public void A_sheet_has_no_mark()
+        public void A_marker_sized_on_the_screen_is_a_group_marked_with_its_point_and_any_other_is_not()
+        {
+            Marker Ring(SizeUnit unit, double size) => new Marker(Bar, new Point2(0, 1), MarkerKind.Ring, size, unit, "drawing.bar.1");
+
+            XElement group = TheGroup(Read(Ring(SizeUnit.Device, 18)));
+            Assert.Equal("data-anchor", Assert.Single(group.Attributes()).Name.LocalName);
+            Assert.Equal("30 30", At(group, "data-anchor"));
+            Assert.StartsWith("M32.381 30", At(Assert.Single(group.Elements()), "d"));
+            Assert.Empty(Of(Read(Ring(SizeUnit.Paper, 4)), "g"));
+            Assert.Empty(Of(Read(Ring(SizeUnit.World, 0.5)), "g"));
+        }
+
+        [Theory]
+        [InlineData(SizeUnit.Device)]
+        [InlineData(SizeUnit.Paper)]
+        public void A_sheet_has_no_mark(SizeUnit unit)
         {
             var sheet = new Sheet(SheetSize.A4, new[]
             {
-                new Viewport("model", SceneOf(1, KindSamples.All(SizeUnit.Paper, Origin).ToArray()), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
+                new Viewport("model", SceneOf(1, KindSamples.All(unit, Origin).ToArray()), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
             });
 
             Assert.DoesNotContain("data-anchor", SheetSvg.Write(sheet, SegoeUI, "p"));
