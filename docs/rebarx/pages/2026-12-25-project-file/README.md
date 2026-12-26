@@ -342,7 +342,7 @@ public interface IProductPages : IDisposable
     event Action ContentChanged;                                    // the window draws its frame and navigation again
     event Action StatusChanged;                                     // what the same content says: a count, a state, a banner, the status line
     PageData Body(string pageOrTabId);                              // what a page or a side tab holds, as data
-    event Action<string> BodyChanged;                               // that page or tab alone. A typed cell raises this and StatusChanged, never ContentChanged
+    event Action<string> BodyChanged;                               // that page or tab alone. A typed cell raises this and StatusChanged, and ContentChanged only where a page comes or goes
     event Action<PagePlace> Going;                                  // a button of the product's sends the user to a page, a tab, a row, a new row or a finding
     void Typing(TypedRow row);                                      // the row being typed, whose blanks are not faults yet; null once left
 }
