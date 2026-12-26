@@ -61,6 +61,22 @@ namespace mbi.rebarx.ui.results
                     title = data.Text("type") + " is counted from its typed Pile count, " + Whole(data.Count("count")) + ".";
                     detail = "No pile in Piles is of type " + data.Text("type") + ".";
                     return true;
+                case PileRules.MissingPileLevels:
+                {
+                    string type = data.Text("type");
+                    int count = data.Count("count"), cutOffs = data.Count("cutOffs"), toes = data.Count("toes");
+                    string fields = cutOffs == 0 ? "Toe" : toes == 0 ? "Cut-off" : "Cut-off or Toe";
+                    IReadOnlyList<string> named = RowNames(project, issue);
+                    string of = Whole(count) + " of " + type + "'s " + Whole(data.Count("piles")) + " piles";
+                    title = count == data.Count("piles") && (cutOffs == 0 || toes == 0) ? "No pile of " + type + " has a " + fields + " level."
+                        : of + (named == null ? "" : ", " + Named(named, 0, count) + ",") + (count == 1 ? " has no " : " have no ") + fields + " level.";
+                    // What sheet 2 shows in their place: PileBottom.Left draws the bottom cover or, with none, nothing; ElevationScene.Level
+                    // gives depths where the piles share no cut-off.
+                    detail = "Sheet 2 writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For " + type
+                             + " it draws no more than the bottom cover there." + (cutOffs > 0 ? " Its other levels are given as depths below cut-off." : "")
+                             + " Enter " + fields + " in Piles.";
+                    return true;
+                }
                 case PileRules.PileLengthsDiffer:
                     title = data.Text("type") + "'s piles are not all one length: " + Kinds(data, "lengths", "length", Names(project, issue, 2)) + ".";
                     detail = "They all get the same cage. Correct Cut-off or Toe in Piles, or give each length a pile type of its own.";
@@ -243,6 +259,15 @@ namespace mbi.rebarx.ui.results
             string name;
             var cited = issue.Cells.Where((c, i) => i % cells == 0).Select(c => names.TryGetValue(c.Row, out name) ? name : null).ToList();
             return cited.Contains(null) ? null : cited;
+        }
+
+        // The names of the piles an issue cites, each once, however many of its cells it cites.
+        private static IReadOnlyList<string> RowNames(PileProject project, Issue issue)
+        {
+            if (project == null) return null;
+            var names = project.Piles.GroupBy(p => p.Row).ToDictionary(g => g.Key, g => PileMarks.Normalize(g.First().Mark ?? ""));
+            var rows = issue.Cells.Select(c => c.Row).Distinct().ToList();
+            return rows.All(names.ContainsKey) ? rows.Select(r => names[r]).ToList() : null;
         }
 
         // "A1, A2 and 7 more": a kind's piles by name, as concept v26 lists them, those with no name counted; "9" with no names.
