@@ -480,14 +480,14 @@ namespace mbi.platform.window
         /// The format of a number whose column gives none: its decimals, up to ten, and no grouping (#1395). A module that
         /// writes such numbers into text, such as a span «0–10000», writes them in it, so the text reads as the cells do.
         /// </summary>
-        public const string GeneralNumberFormat = "0.##########";
+        public const string GeneralNumberFormat = TableNumbers.General;
 
         /// <summary>
         /// The format of a whole number a module gives its column, such as a length in mm: no decimals, and no grouping, as
         /// <see cref="GeneralNumberFormat"/> (#1395). A module that writes such numbers into text writes them in it, so the
         /// text reads as the cells beside it do.
         /// </summary>
-        public const string WholeNumberFormat = "0";
+        public const string WholeNumberFormat = TableNumbers.Whole;
 
         /// <summary>A value as the cell shows it: a number in the column's format with Excel's separators, else as Excel shows it.</summary>
         public string Shown(CellValue value, string numberFormat)

@@ -8,7 +8,7 @@ namespace mbi.platform.window
 {
     /// <summary>
     /// A titled group of a one-row table's columns, shown as rows of Column · Value · Unit · Source
-    /// (<see cref="TableView.ShowAsRecord"/>; R4 step 1b, #1022). Supabase's settings page groups its fields by section,
+    /// (<c>TableView.ShowAsRecord</c>; R4 step 1b, #1022). Supabase's settings page groups its fields by section,
     /// each with a title and a short description (apps/design-system/content/docs/fragments/page-section.mdx@86c813ec:16-31;
     /// ui-patterns/layout.mdx@86c813ec:58-60), and shows a fixed, read-only set of rows as a table
     /// (ui-patterns/tables.mdx@86c813ec:36-42).

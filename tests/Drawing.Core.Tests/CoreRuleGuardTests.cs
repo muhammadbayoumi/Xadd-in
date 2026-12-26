@@ -22,7 +22,7 @@ namespace Drawing.Core.Tests
         private static readonly string[] Forbidden =
         {
             "System.Net", "System.Windows", "System.Drawing.Imaging", "System.Drawing.Drawing2D", "Graphics", "Bitmap", "Microsoft.",
-            "File.", "Directory.", "Registry.", "Dispatcher", "mbi.window", "mbi.platform.window", "mbi.platform.hosting", "mbi.rebarx",
+            "File.", "Directory.", "FileStream", "StreamWriter", "Registry.", "Dispatcher", "mbi.window", "mbi.platform.window", "mbi.platform.hosting", "mbi.rebarx",
             "mbi.stationx", "mbi.cad",
         };
 

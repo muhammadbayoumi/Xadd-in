@@ -308,15 +308,20 @@ Every signal of the project is raised on the thread that caused it, so also on a
 public interface IPagedProduct                                      // what a host lists
 {
     IProduct Product { get; }
-    IProductPages CreatePages(IProductProject project);
+    IProductPages CreatePages(IProject project, IProductProject open);
 }
 
 public interface IProductPages : IDisposable
 {
     WindowContent Content { get; }                                  // pages, actions, banners and status items, as data
-    event Action ContentChanged;                                    // the window draws it again
+    event Action ContentChanged;                                    // the window draws its frame and navigation again
+    PageBody Body(string pageOrTabId);                              // what a page or a side tab holds, as data
+    event Action<string> BodyChanged;                               // that page or tab alone. A typed cell raises this, never ContentChanged
+    void Typing(TypedRow row);                                      // the row being typed, whose blanks are not faults yet; null once left
 }
 ```
+
+A `PageBody` is one of six kinds, and no other: tables, one record, a drawing, results, findings, or a start with its notice. Every window draws the six once, for every product. A part of a page of tables carries all that the product adds to a table: its captions and words, its worked-out columns, what a blank cell shows, its lists, which rows show, and what a new row or a delete fills in. The rows are not in it: a window reads them from the project, and every edit goes there. `tests/Window.Pages.Tests/DuctX.cs` is a made-up product with one body of each kind, for a window to draw before RebarX's pages come.
 
 The view is the only part made for one kind of window. This is its WinForms form, for the pages of today. The web window's form is written with task 9, after the first step (section 9, answer 8):
 

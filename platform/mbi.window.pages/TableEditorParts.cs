@@ -245,7 +245,7 @@ namespace mbi.platform.window
     /// Where the value a cell shows comes from, which decides its look (#1377 Q1 A, -7954919905): typed into the table,
     /// upright in foreground; derived (a derived column, a column the page fills, a derived fallback), italic in
     /// muted-foreground; or inherited (another table's value a blank cell shows), italic in tertiary-foreground, with
-    /// «↓». <see cref="TableEditor.ValueKindAt"/> decides it.
+    /// «↓». <c>TableEditor.ValueKindAt</c> decides it.
     /// </summary>
     internal enum ValueKind
     {

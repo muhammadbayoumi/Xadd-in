@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using mbi.platform.editing;
+using mbi.platform.window;
+
+namespace mbi.window.pages
+{
+    /// <summary>
+    /// One table of a page: which one it is, and all that the product adds to its cells and its words. The rows are not here: a
+    /// window reads them from the project (<see cref="mbi.platform.modules.IProject.Edits"/>), and every change goes there too.
+    /// </summary>
+    public sealed class TablePart
+    {
+        /// <summary>Creates a table's part of a page.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+        public TablePart(TableSchema schema) => Schema = schema ?? throw new ArgumentNullException(nameof(schema));
+
+        private TablePart(TablePart from)
+        {
+            Schema = from.Schema;
+            Caption = from.Caption;
+            WhyNoRows = from.WhyNoRows;
+            Words = from.Words;
+            Derived = from.Derived;
+            Fallbacks = from.Fallbacks;
+            Lists = from.Lists;
+            Shows = from.Shows;
+            NewRow = from.NewRow;
+            AfterDelete = from.AfterDelete;
+            RefusalWords = from.RefusalWords;
+            FaultsInFindings = from.FaultsInFindings;
+        }
+
+        /// <summary>The table's columns.</summary>
+        public TableSchema Schema { get; }
+
+        /// <summary>The words over the table where a page has several, or null.</summary>
+        public string Caption { get; private set; }
+
+        /// <summary>Why the project has no such table to show, in the user's words, or null where it has one.</summary>
+        public string WhyNoRows { get; private set; }
+
+        /// <summary>The words of adding a row and of having none, or null for a table that takes no row.</summary>
+        public TablePartWords Words { get; private set; }
+
+        /// <summary>The columns the product works out, each after the column it names.</summary>
+        public IReadOnlyList<DerivedColumn> Derived { get; private set; } = new DerivedColumn[0];
+
+        /// <summary>What a blank cell shows until a value is typed over it.</summary>
+        public IReadOnlyList<BlankFallback> Fallbacks { get; private set; } = new BlankFallback[0];
+
+        /// <summary>The columns that offer a list.</summary>
+        public IReadOnlyList<PickList> Lists { get; private set; } = new PickList[0];
+
+        /// <summary>Whether a row is shown, from its values by header; null shows every row.</summary>
+        public Func<IReadOnlyDictionary<string, CellValue>, bool> Shows { get; private set; }
+
+        /// <summary>The values and the place a row the user adds is given, or null: it goes to the end with what was typed.</summary>
+        public Func<NewRowRead, NewRowFill> NewRow { get; private set; }
+
+        /// <summary>The cells set on the rows left as the user deletes rows, in the same step, or null.</summary>
+        public Func<RowsDeleted, IReadOnlyList<RowSet>> AfterDelete { get; private set; }
+
+        /// <summary>The words of a refused edit, from its ticket and the table as read; null, or a null it gives, says the service's.</summary>
+        public Func<EditTicket, TableSnapshot, string> RefusalWords { get; private set; }
+
+        /// <summary>Whether a row's own faults come with the project's findings, so that a cell carries one note and not two.</summary>
+        public bool FaultsInFindings { get; private set; }
+
+        /// <summary>The same part with words over the table.</summary>
+        public TablePart WithCaption(string caption) => With(p => p.Caption = caption);
+
+        /// <summary>The same part, saying why the project has no such table to show.</summary>
+        public TablePart WithNoRows(string why) => With(p => p.WhyNoRows = why);
+
+        /// <summary>The same part, taking rows, with the words of adding one and of having none.</summary>
+        public TablePart WithWords(TablePartWords words) => With(p => p.Words = words);
+
+        /// <summary>The same part with columns the product works out.</summary>
+        public TablePart WithDerived(IEnumerable<DerivedColumn> derived) => With(p => p.Derived = PageBody.Copy(derived, nameof(derived)));
+
+        /// <summary>The same part with what its blank cells show.</summary>
+        public TablePart WithFallbacks(IEnumerable<BlankFallback> fallbacks) => With(p => p.Fallbacks = PageBody.Copy(fallbacks, nameof(fallbacks)));
+
+        /// <summary>The same part with columns that offer a list.</summary>
+        public TablePart WithLists(params PickList[] lists) => With(p => p.Lists = PageBody.Copy(lists, nameof(lists)));
+
+        /// <summary>The same part, showing only the rows this accepts.</summary>
+        public TablePart Showing(Func<IReadOnlyDictionary<string, CellValue>, bool> shows) => With(p => p.Shows = shows);
+
+        /// <summary>The same part, giving an added row its values and its place.</summary>
+        public TablePart WithNewRow(Func<NewRowRead, NewRowFill> newRow) => With(p => p.NewRow = newRow);
+
+        /// <summary>The same part, setting cells on the rows a delete leaves.</summary>
+        public TablePart WithAfterDelete(Func<RowsDeleted, IReadOnlyList<RowSet>> afterDelete) => With(p => p.AfterDelete = afterDelete);
+
+        /// <summary>The same part, saying a refused edit in the product's words.</summary>
+        public TablePart WithRefusalWords(Func<EditTicket, TableSnapshot, string> words) => With(p => p.RefusalWords = words);
+
+        /// <summary>The same part, leaving a row's own faults to the project's findings.</summary>
+        public TablePart WithFaultsInFindings() => With(p => p.FaultsInFindings = true);
+
+        private TablePart With(Action<TablePart> set)
+        {
+            var copy = new TablePart(this);
+            set(copy);
+            return copy;
+        }
+    }
+
+    /// <summary>The words of a table that takes rows.</summary>
+    public sealed class TablePartWords
+    {
+        /// <summary>Creates the words.</summary>
+        /// <param name="add">The button that adds a row, such as "Add pile type".</param>
+        /// <param name="newRow">What the empty last row says, such as "New pile type".</param>
+        /// <param name="empty">What the table says while it has no row, or none that is shown.</param>
+        /// <param name="rowMarks">Whether each row carries its number at its left.</param>
+        /// <exception cref="ArgumentException">A word is blank.</exception>
+        public TablePartWords(string add, string newRow, string empty, bool rowMarks = false)
+        {
+            Add = Need(add, nameof(add));
+            NewRow = Need(newRow, nameof(newRow));
+            Empty = Need(empty, nameof(empty));
+            RowMarks = rowMarks;
+        }
+
+        /// <summary>The button that adds a row.</summary>
+        public string Add { get; }
+
+        /// <summary>What the empty last row says.</summary>
+        public string NewRow { get; }
+
+        /// <summary>What the table says while it shows no row.</summary>
+        public string Empty { get; }
+
+        /// <summary>Whether each row carries its number at its left.</summary>
+        public bool RowMarks { get; }
+
+        private static string Need(string text, string name)
+            => string.IsNullOrWhiteSpace(text) ? throw new ArgumentException("The words are missing.", name) : text;
+    }
+
+    /// <summary>A column's list: the user picks from it, and may still type a value that is not in it.</summary>
+    public sealed class PickList
+    {
+        /// <summary>Creates a column's list.</summary>
+        /// <param name="header">The column.</param>
+        /// <param name="items">What the list offers, in order. None offers no list and marks nothing.</param>
+        /// <param name="offList">What the cell's note says of a value that is not in the list, or null for no note.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="header"/> or <paramref name="items"/> is null.</exception>
+        public PickList(string header, IEnumerable<string> items, Func<string, string> offList = null)
+        {
+            Header = header ?? throw new ArgumentNullException(nameof(header));
+            Items = PageBody.Copy(items ?? throw new ArgumentNullException(nameof(items)), nameof(items));
+            OffList = offList;
+        }
+
+        /// <summary>The column.</summary>
+        public string Header { get; }
+
+        /// <summary>What the list offers, in order.</summary>
+        public IReadOnlyList<string> Items { get; }
+
+        /// <summary>What the cell's note says of a value that is not in the list, or null.</summary>
+        public Func<string, string> OffList { get; }
+    }
+}

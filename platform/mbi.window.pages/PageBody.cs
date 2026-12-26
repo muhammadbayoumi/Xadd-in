@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform.drawing;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.platform.window;
+using mbi.window.core;
+
+namespace mbi.window.pages
+{
+    /// <summary>
+    /// What a page or a side tab holds, as data: one of six kinds, and no other (#1956, section 5). A window draws each kind once,
+    /// for every product. The six are <see cref="TablesBody"/>, <see cref="RecordBody"/>, <see cref="DrawingBody"/>,
+    /// <see cref="ResultsBody"/>, <see cref="FindingsBody"/> and <see cref="StartBody"/>.
+    /// </summary>
+    public abstract class PageBody
+    {
+        // Only this assembly adds a kind, since every window has to draw it.
+        internal PageBody()
+        {
+        }
+
+        internal static IReadOnlyList<T> Copy<T>(IEnumerable<T> items, string name)
+        {
+            if (items == null) return new T[0];
+            var copy = items.ToList();
+            if (copy.Any(item => item == null)) throw new ArgumentException("An item is missing.", name);
+            return copy.AsReadOnly();
+        }
+    }
+
+    /// <summary>One or more tables the user types in, in the order the page shows them.</summary>
+    public sealed class TablesBody : PageBody
+    {
+        /// <summary>Creates the body of a page of tables.</summary>
+        /// <exception cref="ArgumentException">There is no table, one is null, or two are of one table.</exception>
+        public TablesBody(params TablePart[] tables)
+        {
+            Tables = Copy(tables, nameof(tables));
+            if (Tables.Count == 0) throw new ArgumentException("A page of tables has at least one.", nameof(tables));
+            if (Tables.Select(t => t.Schema.TableId).Distinct(StringComparer.Ordinal).Count() != Tables.Count)
+                throw new ArgumentException("A page shows a table once.", nameof(tables));
+        }
+
+        /// <summary>The tables, in the page's order.</summary>
+        public IReadOnlyList<TablePart> Tables { get; }
+    }
+
+    /// <summary>A table of one row, such as a project's settings, shown as titled rows of Column, Value, Unit and Source.</summary>
+    public sealed class RecordBody : PageBody
+    {
+        /// <summary>Creates the body of a record.</summary>
+        /// <param name="table">The table whose one row it is, with its lists and what a blank cell shows.</param>
+        /// <param name="sections">The titled groups of its columns, in order.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="table"/> is null.</exception>
+        /// <exception cref="ArgumentException">There is no section, or one is null.</exception>
+        public RecordBody(TablePart table, IEnumerable<RecordSection> sections)
+        {
+            Table = table ?? throw new ArgumentNullException(nameof(table));
+            Sections = Copy(sections, nameof(sections));
+            if (Sections.Count == 0) throw new ArgumentException("A record has at least one section.", nameof(sections));
+        }
+
+        /// <summary>The table whose one row it is.</summary>
+        public TablePart Table { get; }
+
+        /// <summary>The titled groups of its columns.</summary>
+        public IReadOnlyList<RecordSection> Sections { get; }
+    }
+
+    /// <summary>Drawings the user looks at and picks from: scenes, sheets, or both, each one view of the page.</summary>
+    public sealed class DrawingBody : PageBody
+    {
+        /// <summary>Creates the body of a drawing.</summary>
+        /// <param name="views">The views, in the order their choices stand.</param>
+        /// <param name="shown">The id of the view shown now.</param>
+        /// <exception cref="ArgumentException">There is no view, one is null, two have one id, or none is <paramref name="shown"/>.</exception>
+        public DrawingBody(IEnumerable<DrawingView> views, string shown)
+        {
+            Views = Copy(views, nameof(views));
+            if (Views.Count == 0) throw new ArgumentException("A drawing has at least one view.", nameof(views));
+            if (Views.Select(v => v.Id).Distinct(StringComparer.Ordinal).Count() != Views.Count)
+                throw new ArgumentException("Two views have one id.", nameof(views));
+            Shown = Views.FirstOrDefault(v => string.Equals(v.Id, shown, StringComparison.Ordinal))
+                    ?? throw new ArgumentException("No view has the id shown.", nameof(shown));
+        }
+
+        /// <summary>The views, in the order their choices stand.</summary>
+        public IReadOnlyList<DrawingView> Views { get; }
+
+        /// <summary>The view shown now, one of <see cref="Views"/>.</summary>
+        public DrawingView Shown { get; }
+    }
+
+    /// <summary>One view of a drawing: a scene, a sheet, or the reason there is none.</summary>
+    public sealed class DrawingView
+    {
+        private DrawingView(string id, string title, Scene scene, Sheet sheet, string whyNone)
+        {
+            Id = Need(id, nameof(id));
+            Title = Need(title, nameof(title));
+            Scene = scene;
+            Sheet = sheet;
+            WhyNone = whyNone;
+        }
+
+        /// <summary>A view of a scene, drawn on the pack's paper and zoomed freely.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="scene"/> is null.</exception>
+        public static DrawingView Of(string id, string title, Scene scene)
+            => new DrawingView(id, title, scene ?? throw new ArgumentNullException(nameof(scene)), null, null);
+
+        /// <summary>A view of a sheet, drawn as it prints.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="sheet"/> is null.</exception>
+        public static DrawingView Of(string id, string title, Sheet sheet)
+            => new DrawingView(id, title, null, sheet ?? throw new ArgumentNullException(nameof(sheet)), null);
+
+        /// <summary>A view with nothing to draw, and why, in the user's words.</summary>
+        /// <exception cref="ArgumentException"><paramref name="whyNone"/> is blank.</exception>
+        public static DrawingView None(string id, string title, string whyNone)
+            => new DrawingView(id, title, null, null, Need(whyNone, nameof(whyNone)));
+
+        /// <summary>The view's id, unique in its drawing.</summary>
+        public string Id { get; }
+
+        /// <summary>The words of its choice, such as "Sheet 2".</summary>
+        public string Title { get; }
+
+        /// <summary>The scene, or null.</summary>
+        public Scene Scene { get; }
+
+        /// <summary>The sheet, or null.</summary>
+        public Sheet Sheet { get; }
+
+        /// <summary>Why there is nothing to draw, or null where there is.</summary>
+        public string WhyNone { get; }
+
+        private static string Need(string text, string name)
+            => string.IsNullOrWhiteSpace(text) ? throw new ArgumentException("The words are missing.", name) : text;
+    }
+
+    /// <summary>A table the product worked out, which takes no typing, such as a bar schedule or a list of projects.</summary>
+    public sealed class ResultsBody : PageBody
+    {
+        /// <summary>Creates the body of a page of results.</summary>
+        /// <param name="schema">The table's columns.</param>
+        /// <param name="table">Its rows, or null where there is none yet.</param>
+        /// <param name="emptyText">What the page says where <paramref name="table"/> is null or has no row.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="schema"/> is null.</exception>
+        /// <exception cref="ArgumentException"><paramref name="emptyText"/> is blank, or the rows are another table's.</exception>
+        public ResultsBody(TableSchema schema, TableSnapshot table, string emptyText)
+        {
+            Schema = schema ?? throw new ArgumentNullException(nameof(schema));
+            if (table != null && !string.Equals(table.TableId, schema.TableId, StringComparison.Ordinal))
+                throw new ArgumentException("The rows are another table's.", nameof(table));
+            if (string.IsNullOrWhiteSpace(emptyText)) throw new ArgumentException("The words are missing.", nameof(emptyText));
+            Table = table;
+            EmptyText = emptyText;
+        }
+
+        /// <summary>The table's columns.</summary>
+        public TableSchema Schema { get; }
+
+        /// <summary>Its rows, or null where there is none yet.</summary>
+        public TableSnapshot Table { get; }
+
+        /// <summary>What the page says where there is no row.</summary>
+        public string EmptyText { get; }
+    }
+
+    /// <summary>The findings of the project's checks, each with its way to the cell it is about.</summary>
+    public sealed class FindingsBody : PageBody
+    {
+        /// <summary>Creates the body of a list of findings.</summary>
+        /// <param name="place">Where a finding is, in the user's words, such as "Piles · P1".</param>
+        /// <param name="goTo">Goes to what a finding is about, and says how that ended.</param>
+        /// <param name="options">Which rows go somewhere, the words of the list's states, and how the checks run again.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public FindingsBody(Func<Finding, string> place, Func<Finding, TableGoTo> goTo, FindingsListOptions options)
+        {
+            Place = place ?? throw new ArgumentNullException(nameof(place));
+            GoTo = goTo ?? throw new ArgumentNullException(nameof(goTo));
+            Options = options ?? throw new ArgumentNullException(nameof(options));
+        }
+
+        /// <summary>Where a finding is, in the user's words.</summary>
+        public Func<Finding, string> Place { get; }
+
+        /// <summary>Goes to what a finding is about.</summary>
+        public Func<Finding, TableGoTo> GoTo { get; }
+
+        /// <summary>The list's words and choices.</summary>
+        public FindingsListOptions Options { get; }
+    }
+
+    /// <summary>A page with nothing of its own yet: a title, what it says, and what the user can do there.</summary>
+    public sealed class StartBody : PageBody
+    {
+        /// <summary>Creates the body of a start page or an empty one.</summary>
+        /// <param name="title">The page's few large words.</param>
+        /// <param name="text">What it says under them, or null.</param>
+        /// <param name="actions">Its buttons, the main one first, or null for none.</param>
+        /// <param name="notice">A line that always stands there, such as what a file keeps, or null.</param>
+        /// <exception cref="ArgumentException"><paramref name="title"/> is blank, or an action is null.</exception>
+        public StartBody(string title, string text = null, IEnumerable<PageAction> actions = null, string notice = null)
+        {
+            if (string.IsNullOrWhiteSpace(title)) throw new ArgumentException("The words are missing.", nameof(title));
+            Title = title;
+            Text = text;
+            Actions = Copy(actions, nameof(actions));
+            Notice = notice;
+        }
+
+        /// <summary>The page's few large words.</summary>
+        public string Title { get; }
+
+        /// <summary>What it says under them, or null.</summary>
+        public string Text { get; }
+
+        /// <summary>Its buttons, the main one first.</summary>
+        public IReadOnlyList<PageAction> Actions { get; }
+
+        /// <summary>A line that always stands there, or null.</summary>
+        public string Notice { get; }
+    }
+}
