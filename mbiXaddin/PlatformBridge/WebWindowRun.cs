@@ -95,11 +95,13 @@ namespace mbiXaddin.PlatformBridge
                 return null;
             }
 
-            _clicks = new ClicksOnExcel(log);
+            _clicks = new ClicksOnExcel(_window.Handle, log);
             // After the page's own handler, so the browser has ended before its engine lets the folder go.
             _window.Disposed += (s, e) => ModuleGuard.Run(log, "Ending the web window", () =>
             {
                 Ended();
+                // Excel is closing: its window is not brought up again for that.
+                if (_ended) return;
                 // Only a window that is still down comes back, in the state it was in; the user may have brought it back by hand.
                 if (api.IsWindow(excel) && IsIconic(excel)) api.Restore(excel);
                 if (api.IsWindow(excel)) api.Activate(excel);
@@ -178,6 +180,7 @@ namespace mbiXaddin.PlatformBridge
             // The three buttons going down, on a window and on its frame.
             private static readonly int[] Down = { 0x0201, 0x0204, 0x0207, 0x00A1, 0x00A4, 0x00A7 };
 
+            private readonly IntPtr _web;
             private readonly IModuleLog _log;
             // Held here for as long as the hook is: Windows keeps no reference to it.
             private readonly MouseProc _proc;
@@ -187,8 +190,9 @@ namespace mbiXaddin.PlatformBridge
             // Hooks that Windows would not take away: their delegates stay here, or a later click would call collected code.
             private static readonly List<ClicksOnExcel> Kept = new List<ClicksOnExcel>();
 
-            public ClicksOnExcel(IModuleLog log)
+            public ClicksOnExcel(IntPtr web, IModuleLog log)
             {
+                _web = web;
                 _log = log;
                 _proc = OnMouse;
                 _hook = SetWindowsHookEx(WH_MOUSE, _proc, IntPtr.Zero, GetCurrentThreadId());
@@ -214,13 +218,12 @@ namespace mbiXaddin.PlatformBridge
                 return CallNextHookEx(IntPtr.Zero, code, message, data);
             }
 
-            private static void Give(IntPtr clicked)
+            private void Give(IntPtr clicked)
             {
-                IntPtr top = GetAncestor(clicked, GA_ROOT), front = GetForegroundWindow();
-                if (top == front) return;
-                // Another program's window in front is Windows' to handle.
-                GetWindowThreadProcessId(front, out uint process);
-                if (process != GetCurrentProcessId()) return;
+                // Only from the web window. A dialog of Excel in front may be waiting for this very click, to pick cells, and has
+                // to keep the front and the keyboard; so has any other window.
+                if (GetForegroundWindow() != _web) return;
+                IntPtr top = GetAncestor(clicked, GA_ROOT);
                 // Only a workbook's window has a desk, and in it the grid.
                 IntPtr desk = FindWindowEx(top, IntPtr.Zero, "XLDESK", null);
                 if (desk == IntPtr.Zero) return;
@@ -244,12 +247,6 @@ namespace mbiXaddin.PlatformBridge
 
             [DllImport("kernel32.dll")]
             private static extern uint GetCurrentThreadId();
-
-            [DllImport("kernel32.dll")]
-            private static extern uint GetCurrentProcessId();
-
-            [DllImport("user32.dll")]
-            private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint process);
 
             [DllImport("user32.dll")]
             private static extern IntPtr GetAncestor(IntPtr hwnd, uint which);

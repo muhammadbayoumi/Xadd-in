@@ -70,6 +70,9 @@ namespace Sync.Tests
         private const string BridgeShutdown =
             "[MethodImpl(MethodImplOptions.NoInlining)]publicstaticvoidShutdownAll(";
 
+        // #2029: Excel's end closes the web window first, before the shell whose services that uses.
+        private const string ShutdownClosesWebWindow = "WebWindowRun.Close();";
+
         private const string AdapterArguments =
             "descriptor.Id,descriptor.DisplayName,logger,Bootstrapper.UiContext,Thread.CurrentThread.ManagedThreadId,"
             + "cts.Token,hostVersion,_services,Shell().ForModule(descriptor.Id,descriptor.DisplayName)";
@@ -206,6 +209,11 @@ namespace Sync.Tests
             Assert.Equal(new[] { AdapterArguments }, adapters);
 
             Assert.Contains(StatusStatement, SourceTextGuard.Body(bridge, PublishSignature), StringComparison.Ordinal);
+
+            string shutdown = SourceTextGuard.Body(bridge, ShutdownAllSignature);
+            int closes = shutdown.IndexOf(ShutdownClosesWebWindow, StringComparison.Ordinal);
+            Assert.True(closes >= 0 && closes < shutdown.IndexOf("_shell.Shutdown();", StringComparison.Ordinal),
+                "Excel's end closes the web window before the shell.");
         }
 
         /// <summary>
@@ -377,6 +385,7 @@ namespace Sync.Tests
                 Mutated(bridge, "ForModule(descriptor.Id,descriptor.DisplayName)", "ForModule(descriptor.Id,descriptor.Id)"),
                 Mutated(bridge, "runtime.Failure,runtime.RetryPending,current", "runtime.Failure,false,current"),
                 Mutated(bridge, BridgeShutdown, "publicstaticvoidShutdownAll("),
+                Mutated(bridge, ShutdownClosesWebWindow, ""),
             };
 
             foreach (string mutant in mutants)
