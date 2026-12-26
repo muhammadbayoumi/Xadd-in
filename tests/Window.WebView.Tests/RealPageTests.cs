@@ -182,25 +182,28 @@ namespace Window.WebView.Tests
             {
                 try
                 {
-                    try
-                    {
-                        using (_engine = new WebEngine(root)) body();
-                    }
-                    finally
-                    {
-                        // The browser ends a little after its last window has closed, and only while messages are read. A test that
-                        // did not wait for it here would leave its processes running, and dotnet test would never end.
-                        Until(() =>
-                        {
-                            try { Directory.Delete(root, true); }
-                            catch (Exception wait) when (wait is IOException || wait is UnauthorizedAccessException) { return false; }
-                            return true;
-                        });
-                    }
+                    using (_engine = new WebEngine(root)) body();
                 }
                 catch (Exception caught)
                 {
                     problem = ExceptionDispatchInfo.Capture(caught);
+                }
+
+                try
+                {
+                    // The browser ends a little after its last window has closed, and only while messages are read. A test that
+                    // did not wait for it here would leave its processes running, and dotnet test would never end.
+                    Until(() =>
+                    {
+                        try { Directory.Delete(root, true); }
+                        catch (Exception wait) when (wait is IOException || wait is UnauthorizedAccessException) { return false; }
+                        return true;
+                    });
+                }
+                catch (Exception caught)
+                {
+                    // The test's own failure is the one to read.
+                    if (problem == null) problem = ExceptionDispatchInfo.Capture(caught);
                 }
             });
             thread.SetApartmentState(ApartmentState.STA);
