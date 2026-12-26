@@ -15,8 +15,9 @@ namespace mbi.platform.drawing.svg
     /// millimetre. Each viewport is a group clipped to its rectangle. The text names no colour: a stroke, a fill and a
     /// line of text are variables (<see cref="VariableOf"/>), with the ink as their stand-in, and it holds no style
     /// attribute. So the page that shows it does three things the text leaves out: it gives the variables their colours;
-    /// it paints the paper behind the drawing, which the text does not; and it sets <c>font-kerning: none</c> on the
-    /// drawing's text in its style sheet, as the PDF does not kern and SVG has no attribute for it.
+    /// it paints the paper behind the drawing, which the text does not; and it sets <c>font-kerning: none</c> and
+    /// <c>font-variant-ligatures: none</c> on the drawing's text in its style sheet, as the PDF neither kerns nor joins
+    /// letters into ligatures of the font's own, and SVG has no attribute for either.
     /// </summary>
     public static class SheetSvg
     {
@@ -250,7 +251,8 @@ namespace mbi.platform.drawing.svg
             }
 
             // A text or a name as XML's: and, less than, greater than and a double quote as their entities, and a character
-            // XML refuses, a control character, as U+FFFD. A surrogate pair is kept as the one character it is.
+            // XML refuses, a control character, as U+FFFD. A surrogate pair is kept as the one character it is. A tab and a
+            // line's end are written by number: a reader gives a plain one in an attribute back as a space, another name.
             private static string Escape(string value)
             {
                 var escaped = new StringBuilder(value.Length);
@@ -270,6 +272,11 @@ namespace mbi.platform.drawing.svg
                             break;
                         case '"':
                             escaped.Append("&quot;");
+                            break;
+                        case '\t':
+                        case '\n':
+                        case '\r':
+                            escaped.Append("&#").Append((int)c).Append(';');
                             break;
                         default:
                             if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))

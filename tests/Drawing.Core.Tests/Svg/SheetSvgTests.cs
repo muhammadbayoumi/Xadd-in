@@ -130,6 +130,8 @@ namespace Platform.Tests.Drawing.Svg
             XElement[] clips = children.Where(e => e.Name.LocalName == "clipPath").ToArray(), groups = children.Where(e => e.Name.LocalName == "g").ToArray();
             Assert.Equal(new[] { "p-clip1", "p-clip2" }, clips.Select(clip => At(clip, "id")).ToArray());
             Assert.Equal(new[] { "url(#p-clip1)", "url(#p-clip2)" }, groups.Select(group => At(group, "clip-path")).ToArray());
+            // The first viewport's last line stands for a bar, and the second's clip is written while it is remembered (rule 12).
+            Assert.All(clips.Elements(), path => Assert.Null(path.Attribute("data-entity")));
             // The first viewport ends with a dashed line, whose square ends its restore takes away again (rule 10).
             Assert.Null(groups[1].Elements().Single().Attribute("stroke-linecap"));
 
@@ -182,12 +184,14 @@ namespace Platform.Tests.Drawing.Svg
         [Fact]
         public void Arabic_is_written_as_it_was_typed_and_ordered_by_its_own_first_letter()
         {
-            const string typed = "\u062E\u0627\u0632\u0648\u0642 P1";
+            // A word whose joined letters are narrower than the letters alone, so the two lengths differ.
+            const string typed = "\u062A\u0633\u0644\u064A\u062D P1";
             XElement element = Read(ModelSheet(TheLabel(typed))).Descendants().Single(e => e.Name.LocalName == "text");
 
             Assert.Equal(typed, element.Value);
             Assert.Equal("plaintext", At(element, "unicode-bidi"));
             Assert.Equal(N(Length(VisualText.Of(typed))), At(element, "textLength"));
+            Assert.NotEqual(N(Length(typed)), At(element, "textLength"));
         }
 
         [Fact]
@@ -199,6 +203,15 @@ namespace Platform.Tests.Drawing.Svg
 
             Assert.Equal("<b>&\"" + char.ConvertFromUtf32(0x1D400) + "\uFFFD", element.Value);
             Assert.Equal("bar:A&\"<1", At(element, "data-entity"));
+        }
+
+        [Fact]
+        public void A_name_with_a_line_break_or_a_tab_in_it_is_read_back_whole()
+        {
+            const string typed = "P\n1\tA\r-02";
+            XElement path = Read(ModelSheet(TheLine(new EntityRef("bar", typed)))).Descendants().Single(e => e.Attribute("stroke") != null && e.Name.LocalName == "path");
+
+            Assert.Equal("bar:" + typed, At(path, "data-entity"));
         }
 
         [Fact]
