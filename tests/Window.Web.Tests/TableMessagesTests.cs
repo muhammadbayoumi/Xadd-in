@@ -292,6 +292,25 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Words_that_are_not_written_yet_are_not_said()
+        {
+            const string pending = TableEditorWords.Pending;
+            var desk = new Desk(part => part.WithDerived(new[] { new DerivedColumn("X", Name, rows => rows.Select(r => CellValue.FromText("x")).ToList(), tip: new ColumnTip("X", pending), description: pending) })
+                .WithFallbacks(new[] { new BlankFallback(Depth, row => CellValue.FromNumber(4), pending) }), Desk.Line("R1"), Desk.Line("R2", 2));
+
+            string whole = desk.Messages.Whole();
+            Assert.Contains(@"{""name"":""X"",""title"":""X"",""side"":""left"",""kind"":""derived""}", whole);
+            Assert.Contains(@"{""name"":""Depth"",""title"":""Depth"",""side"":""right"",""kind"":""typed""}", whole);
+            Assert.Contains(@"""more"":[{""at"":6,""open"":"""",""kind"":""inherited""}]", whole);
+
+            // An answer is as silent: the cell goes back to what a blank one shows.
+            desk.Session.Type(1, 2, Depth, "");
+            Assert.Equal(@"{""cells"":[{""row"":2,""at"":6,""text"":""4.00"",""open"":"""",""kind"":""inherited""}]}", desk.Cells());
+            Assert.DoesNotContain("says", whole + desk.Cells());
+            Assert.DoesNotContain(pending, whole + desk.Cells());
+        }
+
+        [Fact]
         public void A_value_the_page_filled_does_not_take_the_words_of_a_blank_one()
         {
             var desk = new Desk(part => part.WithFallbacks(new[] { new BlankFallback(Depth, row => CellValue.FromNumber(4), "The usual one.") }).WithNewRow(read => null, Depth),

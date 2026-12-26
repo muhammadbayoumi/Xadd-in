@@ -100,8 +100,8 @@ namespace mbi.window.web
                     Title = cells.HeaderText(header),
                     Right = cells.HeaderOnTheRight(header),
                     Kind = derived != null ? "derived" : cells.WorkedOut(header) ? "filled" : "typed",
-                    Says = derived != null ? derived.Description : part.Fallbacks.LastOrDefault(f => string.Equals(f.Header.Trim(), header, StringComparison.OrdinalIgnoreCase))?.Description,
-                    Tip = derived?.Tip?.Text,
+                    Says = Written(derived != null ? derived.Description : part.Fallbacks.LastOrDefault(f => string.Equals(f.Header.Trim(), header, StringComparison.OrdinalIgnoreCase))?.Description),
+                    Tip = Written(derived?.Tip?.Text),
                     List = cells.ItemsOf(header),
                 };
             }).ToArray();
@@ -151,12 +151,16 @@ namespace mbi.window.web
             if (cell.Opens != cell.Text) Say("open", cell.Opens);
             if (cell.Text.Length > 0 && cell.Side != (column.Right ? TextSide.Right : TextSide.Left)) Say("side", NameOf(cell.Side));
             if (cell.Kind != column.Values) Say("kind", NameOf(cell.Kind));
-            if (cell.Kind != ValueKind.Typed && (cell.Says ?? string.Empty) != (column.Says ?? string.Empty)) Say("says", cell.Says ?? string.Empty);
+            string says = Written(cell.Says) ?? string.Empty;
+            if (cell.Kind != ValueKind.Typed && says != (column.Says ?? string.Empty)) Say("says", says);
             if (cell.State != CellState.Written) Say("state", cell.State == CellState.Waiting ? "waiting" : "refused");
             if (cell.Reason != null) Say("reason", cell.Reason);
             if (cell.Held != null) Say("held", cell.Held);
             return any;
         }
+
+        // Words that are not written yet are not said: the page shows no placeholder to a user. Today's window does (#147 item 18).
+        private static string Written(string words) => words == TableEditorWords.Pending ? null : words;
 
         private static string NameOf(TextSide side) => side == TextSide.Left ? "left" : side == TextSide.Right ? "right" : "middle";
 
