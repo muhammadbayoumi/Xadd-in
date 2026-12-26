@@ -161,6 +161,7 @@ namespace RebarX.Core.Tests
                 { "TypedCountDiffers", "P-06" },
                 { "PileLengthsDiffer", "P-07" },
                 { "CountedAsTyped", "P-08" },
+                { "MissingPileLevels", "P-09" },
                 { "CapWithoutName", "C-01" },
                 { "CapNameRepeated", "C-02" },
                 { "UnknownCap", "C-03" },

@@ -78,6 +78,15 @@ namespace RebarX.UI.Tests
             => Assert.Equal("P1 is counted from its typed Pile count, 24. | No pile in Piles is of type P1.",
                             Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))));
 
+        /// <summary>The warning names the pile and the blank cell, and explains the omission for the type.</summary>
+        [Theory]
+        [InlineData(-2.5, null, "Toe")]
+        [InlineData(null, -20.5, "Cut-off")]
+        public void Missing_levels_explain_the_omitted_toe(double? cutOff, double? toe, string field)
+            => Assert.Equal("Pile A2 has no " + field + " level. | Sheet 2 omits the toe level and the shaft below the cage for type P1"
+                            + " because every pile needs both levels. Enter " + field + " for A2 in Piles.",
+                            Of(PileRules.MissingPileLevels, Piles(Pile("A1"), Sheet.Row("A2", "P1", 1003, 2000, cutOff, toe))));
+
         [Fact]
         public void Piles_of_more_than_one_length()
         {
@@ -428,6 +437,7 @@ namespace RebarX.UI.Tests
             [PileRules.LevelsDoNotHoldCage] = () => With(Piles(Pile("A1", -20), Pile("A2", -2))),
             [PileRules.TypedCountDiffers] = () => With(Piles(Pile("A1"))),
             [PileRules.CountedAsTyped] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))),
+            [PileRules.MissingPileLevels] = () => With(Piles(Pile("A1"), Sheet.Row("A2", "P1", 1003, 2000, -2.5, null))),
             [PileRules.PileLengthsDiffer] = () => With(Piles(Pile("A1"), Pile("A2", -22.5))),
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),

@@ -8690,6 +8690,14 @@
        "length2": 11500.0,
        "piles2": 1
       }
+     },
+     {
+      "rule": "P-09",
+      "severity": "Warning",
+      "data": {
+       "type": "K3",
+       "pile": "M2"
+      }
      }
     ],
     "kgTotal": 2402.8318258339677
@@ -11335,6 +11343,22 @@
        "type": "N1",
        "count": 6,
        "piles": 5
+      }
+     },
+     {
+      "rule": "P-09",
+      "severity": "Warning",
+      "data": {
+       "type": "N1",
+       "pile": "N-4"
+      }
+     },
+     {
+      "rule": "P-09",
+      "severity": "Warning",
+      "data": {
+       "type": "N1",
+       "pile": "N-5"
       }
      },
      {
@@ -101155,6 +101179,14 @@
        "type": "P1",
        "count": 1,
        "piles": 2
+      }
+     },
+     {
+      "rule": "P-09",
+      "severity": "Warning",
+      "data": {
+       "type": "P1",
+       "pile": "A2"
       }
      },
      {
