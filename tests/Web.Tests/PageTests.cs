@@ -110,6 +110,9 @@ namespace mbi.Tests.Web
             Assert.Equal("Edge has ended.", error.Message);
             Assert.Throws<ArgumentException>(() => Process.GetProcessById(id));
             Assert.False(Directory.Exists(profile));
+
+            // Ended again, with its folder gone, as xunit does after a Start that failed: at once, and with no second error.
+            await browser.DisposeAsync().WaitAsync(TimeSpan.FromSeconds(5));
         }
 
         [Fact]
