@@ -125,6 +125,22 @@ namespace mbi.rebarx.ui.drawing
 
         private static string Plain(double value) => value.ToString(CultureInfo.InvariantCulture);
 
+        // Measure within the zone. The offset to the first ring is not a spacing.
+        // Only the elevation has room to name the shorter final interval.
+        internal static (string First, string Last) RingGaps(IReadOnlyList<double> at, double typed)
+        {
+            if (at.Count < 2) return (Plain(typed), null);
+            var depths = at.OrderBy(d => d).ToArray();
+            // Subtract decimal millimetres so a half-millimetre tie survives the
+            // binary representation of depths such as 3000.9 and 5001.4.
+            decimal Gap(int i) => (decimal)depths[i] - (decimal)depths[i - 1];
+            decimal first = Gap(1), last = Gap(depths.Length - 1);
+            // A fractional input can leave a positive remainder that would print as LAST 0.
+            string Millimetres(decimal gap) => gap < 0.5m ? gap.ToString("0.######", CultureInfo.InvariantCulture)
+                                                        : Math.Round(gap, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture);
+            return (Millimetres(first), first - last > 0.5m ? Millimetres(last) : null);
+        }
+
         /// <summary>
         /// A lap's words: "LAP", the two bars' overlap rounded to a whole millimetre, "mm", and in brackets how many bar
         /// diameters that is, with "d": «LAP 1500 mm (60d)». The main bars beside the pile write a lap so (s2:672-678), and
