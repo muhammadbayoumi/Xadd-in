@@ -1,6 +1,9 @@
 // What a page test has. Browser.cs imports this module and calls run(); everything a test does to the tab goes through the
 // browser, one command at a time.
 const tests = [];
+const asked = new Map();
+let waiting = 0;
+const pending = () => waiting + asked.size;
 
 // test(name, body): keeps the test under its name.
 export const test = (name, body) => {
@@ -13,9 +16,15 @@ export async function run(file, name) {
   const found = tests.find((each) => each.name === name);
   if (!found) throw new Error(`${file} has no test named '${name}'.`);
   await found.body();
+  // A key can finish during the wait, and a helper can start its own wait one turn late.
+  const atEnd = pending();
   // A promise that nobody awaited is reported by the browser a turn later. Without this one, a check whose await was
   // forgotten on the last line passes.
   await new Promise((resolve) => setTimeout(resolve, 10));
+  const afterWait = pending();
+  if (atEnd > 0 || afterWait > 0) {
+    throw new Error('The test ended before what it started. An await is missing.');
+  }
 }
 
 // JSON gives {} for an element, a Set, a Map and a promise, and nothing for a function, so any two would look the same: refuse a value that is or
@@ -42,9 +51,14 @@ export function equal(actual, expected) {
 // The condition is awaited. Without that one that gives a promise is taken for true at once: a promise itself is true.
 export async function until(condition, limit = 5000) {
   const end = Date.now() + limit;
-  while (!await condition()) {
-    if (Date.now() > end) throw new Error(`Never true: ${condition.toString()}`);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+  waiting++;
+  try {
+    while (!await condition()) {
+      if (Date.now() > end) throw new Error(`Never true: ${condition.toString()}`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  } finally {
+    waiting--;
   }
 }
 
@@ -58,7 +72,6 @@ export function open(address, width = 800, height = 600) {
 }
 
 let nextId = 0;
-const asked = new Map();
 
 // Browser.cs evaluates this once it has done what was asked. refusal is null, or the message of Edge's error.
 globalThis.fromBrowser = (id, refusal) => {
