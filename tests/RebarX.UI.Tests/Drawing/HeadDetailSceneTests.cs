@@ -31,10 +31,10 @@ namespace RebarX.UI.Tests.Drawing
         // whose projection is 40 diameters, how many of them are bundled, and the spiral's first zone, mm.
         private static PileTypeSchedule Other(double diameter, double cage, double? cap, double embedment, double bar, double perBundle = 1, double spiral = 0,
                                               double first = 0, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters,
-                                              double stock = 12000)
+                                              double stock = 12000, double lap = 60)
         {
             var project = new PileProject(
-                new PilePreferences(stock, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: projection, embedment: embedment,
+                new PilePreferences(stock, lap, 60, 60, 20, roundAsCode: false, cover: 75, projection: projection, embedment: embedment,
                                     maxLiftedCageLength: Example.AnyCage, projectionUnit: unit),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
                 first > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, first, 26, bar), new LongitudinalZoneRow(1, "P1", first, cage, 13, bar) }
@@ -494,6 +494,42 @@ namespace RebarX.UI.Tests.Drawing
             Near(expected / 1000, Drawn<Polyline>(detail, "head.bar.").Max(b => b.Points[0].Y));
             Assert.Equal(-2.5, type.CutOff);
             Assert.All(type.Bars.Where(b => b.Role == BarRole.Longitudinal), b => Near(9000 + expected, b.Length));
+        }
+
+        /// <summary>The upper stock bar and the crossing bar stand beside each other for their full lap.</summary>
+        [Fact]
+        public void Long_projection_shows_the_full_dimension_box_and_lap()
+        {
+            var type = Other(1200, 9000, null, 0, 32, projection: 200, stock: 6000, lap: 40);
+            var sheet = Sheet(type);
+            var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            var dim = Assert.Single(Drawn<Dimension>(head, "head.texts"), d => d.Text == "6400");
+            Near(6.4, dim.From.Y);
+            Near(0, dim.To.Y);
+            var box = Drawn<Polyline>(sheet.Find(RebarXSheet2.ElevationId), "detail-box.head").First();
+            Assert.True(box.Bounds.MaxY > 6.4);
+            var bars = Drawn<Polyline>(head, "head.bar.").ToArray();
+            var upper = bars.Where(b => Math.Abs(b.Bounds.MinY - 0.4) < 1e-6).OrderBy(b => b.Points[0].X).First();
+            Near(6.4, upper.Bounds.MaxY);
+            var crossing = bars.Where(b => Math.Abs(b.Bounds.MaxY - 1.68) < 1e-6)
+                               .OrderBy(b => b.Points[0].X).First();
+            Near(1.28, crossing.Bounds.MaxY - upper.Bounds.MinY);
+            Assert.True(Math.Abs(crossing.Points[0].X - upper.Points[0].X) > 0.032);
+        }
+
+        /// <summary>A short slot limits the drawing but keeps the scheduled projection in the text.</summary>
+        [Fact]
+        public void Long_projection_keeps_its_value_when_the_upper_bar_is_clipped()
+        {
+            var type = Other(1200, 9000, null, 0, 32, projection: 200, stock: 6000, lap: 40);
+            var plan = HeadDetailScene.PlanOf(type, 178, 55);
+            var scene = HeadDetailScene.Draw(type, plan, "v1");
+            var dim = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text == "6400");
+            double tip = scene.Layers.Where(l => l.Id.StartsWith("head.bar.", StringComparison.Ordinal))
+                              .SelectMany(l => l.Primitives).OfType<Polyline>().Max(b => b.Bounds.MaxY);
+            Assert.InRange(tip, 1.68, (55 - plan.Foot) * plan.Ratio / 1000);
+            Near(tip, dim.From.Y);
+            Near(0, dim.To.Y);
         }
 
         [Fact]

@@ -3,8 +3,8 @@ import type { Shape } from '../lucide';
 // The fields of what stands round the page, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface FrameToWindow {
-  press: Record<string, never>;
-  open: Record<string, never>;
+  press: { button: number; confirmed: boolean };
+  open: { project: string; page: string; tab: string };
   drag: Record<string, never>;
   setting: Record<string, never>;
 }
@@ -20,6 +20,17 @@ export interface FrameButton {
   confirm: { title: string; text: string | null; label: string } | null;
 }
 
+export interface FrameGroup {
+  buttons: FrameButton[];
+}
+
+export interface FrameAccount {
+  name: string;
+  plan: string | null;
+  letter: string;
+  menu: FrameGroup[];
+}
+
 export interface PageRow {
   id: string;
   title: string;
@@ -32,6 +43,7 @@ export interface FrameProject {
   title: string;
   mark: Shape[];
   elements: { group: string; id: string; title: string; pages: PageRow[] }[];
+  menu: FrameGroup[];
 }
 
 interface FramePage {
@@ -63,6 +75,10 @@ export interface FrameToPage {
       opensTab: string | null;
       action: FrameButton | null;
     }[];
+    back: FrameButton;
+    forward: FrameButton;
+    top: FrameButton[];
+    account: FrameAccount | null;
   };
   widths: Record<string, never>;
   settings: Record<string, never>;
