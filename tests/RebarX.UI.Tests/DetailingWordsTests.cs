@@ -27,9 +27,20 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal("P1 has 3 main bars, under the least, 4. | They are made as typed. ACI 318-25, 13.4.4.1.1(a) and 10.7.3.1(b) ask for this many. Correct Count in Longitudinal zones.",
                          Of(PileRules.DetailingBarCount, Put(PileTables.Longitudinal, 0, PileTables.Count, 3)));
-            // 7 x 25² / 1200² is 0.3038 %; 5 bars are 0.2170 %.
-            Assert.Equal("P1's main bars are 0.21 % of the pile's area, under the least, 0.25 %. | They are made as typed. ACI 318-25, 13.4.4.1.1(b) asks for this much, unless the design shows that less is enough. Correct Count in Longitudinal zones, or Bar in Longitudinal zones.",
+            // 5 x 25² / 1200² is 0.2170 %.
+            Assert.Equal("P1's main bars are 0.22 % of the pile's area, under the least, 0.25 %. | They are made as typed. ACI 318-25, 13.4.4.1.1(b) asks for this much, unless the design shows that less is enough. Correct Count or Bar in Longitudinal zones.",
                          Of(PileRules.DetailingLeastSteel, Put(PileTables.Longitudinal, 0, PileTables.Count, 5)));
+        }
+
+        [Fact]
+        public void A_share_that_would_round_to_its_limit_is_shown_on_its_own_side_of_it()
+        {
+            // 23 x 12.5² / 1200² is 0.24957 %, and 23 x 25² / 1199² is 0.99994 %, 1.00007 % at 1198.9.
+            Assert.StartsWith("P1's main bars are 0.24 % of the pile's area, under the least, 0.25 %.", Of(PileRules.DetailingLeastSteel,
+                Put(PileTables.Settings, 0, "BarSizes", "12, 12.5, 20, 25"), new KeyValuePair<string, object[][]>(PileTables.Longitudinal,
+                    new[] { new object[] { "P1", 1, 10000, 23, 12.5 }, new object[] { "P1", 2, 8000, 10, 25 } })));
+            Assert.Contains("The main bars there are 1.01 % of the pile's area.", Of(PileRules.DetailingPitch, Put(PileTables.Types, 0, PileTables.Diameter, 1198.9),
+                Put(PileTables.Spiral, 0, PileTables.Pitch, 450), Put(PileTables.Longitudinal, 0, PileTables.Count, 23)));
         }
 
         [Fact]
@@ -47,9 +58,9 @@ namespace RebarX.UI.Tests
                          Of(PileRules.DetailingEndTurns, Put(PileTables.Settings, 0, PileTables.SpiralEndTurns, "None")));
             Assert.Equal("P1's spiral lap is 480 mm on 12 mm bars, under the least, 570 mm. | It is made as typed. ACI 318-25, 13.4.4.1.1(e) and 25.5.2 ask for this lap with steel of 420 MPa and concrete of 30 MPa. Correct Spiral lap in Settings, or leave it blank for RebarX to work out.",
                          Of(PileRules.DetailingTieLap, Put(PileTables.Settings, 0, PileTables.LapSpiral, 40)));
-            // 30 x 25² / 1200² is 1.3021 %, rounded up; 16 x 25 is 400.
+            // 30 x 25² / 1200² is 1.3021 %; 16 x 25 is 400.
             KeyValuePair<string, object[][]> wide = Put(PileTables.Spiral, 0, PileTables.Pitch, 450);
-            Assert.Equal("P1's spiral pitch is 450 mm, over the most, 400 mm. | It is made as typed. The main bars there are 1.31 % of the pile's area. Over 1 %, ACI 318-25, 13.4.4.1.1(f) and 25.7.2.1(b) ask for this pitch where the design needs the main bars in compression. Correct Pitch in Spiral zones.",
+            Assert.Equal("P1's spiral pitch is 450 mm, over the most, 400 mm. | It is made as typed. The main bars there are 1.30 % of the pile's area. Over 1 %, ACI 318-25, 13.4.4.1.1(f) and 25.7.2.1(b) ask for this pitch where the design needs the main bars in compression. Correct Pitch in Spiral zones.",
                          Of(PileRules.DetailingPitch, wide, Put(PileTables.Longitudinal, 0, PileTables.Count, 30)));
         }
 

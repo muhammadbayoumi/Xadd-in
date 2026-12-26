@@ -26,11 +26,10 @@ namespace mbi.rebarx.ui.results
                     return true;
                 }
                 case PileRules.DetailingLeastSteel:
-                    // Rounded down, so a share under the limit never reads as the limit.
-                    title = type + "'s main bars are " + Percent(Math.Floor(data.Number("value") * 10000 + 1e-6)) + " of the pile's area, under the least, "
-                            + Percent(data.Number("limit") * 10000) + ".";
+                    title = type + "'s main bars are " + Percent(data.Number("value"), data.Number("limit")) + " of the pile's area, under the least, "
+                            + Percent(data.Number("limit"), 0) + ".";
                     detail = "They are made as typed. " + clause + " asks for this much, unless the design shows that less is enough. Correct "
-                             + FindingWords.Cell(PileTables.Longitudinal, PileTables.Count) + ", or "
+                             + RebarXTables.HeaderOf(PileTables.Longitudinal, PileTables.Count) + " or "
                              + FindingWords.Cell(PileTables.Longitudinal, PileTables.Bar) + ".";
                     return true;
                 case PileRules.DetailingTopLength:
@@ -65,8 +64,7 @@ namespace mbi.rebarx.ui.results
                     return true;
                 case PileRules.DetailingPitch:
                     title = type + "'s spiral pitch is " + Number(data.Number("value")) + " mm, over the most, " + Number(data.Number("limit")) + " mm.";
-                    // Rounded up, so a share over 1 % never reads as 1 %.
-                    detail = "It is made as typed. The main bars there are " + Percent(Math.Ceiling(data.Number("steel") * 10000 - 1e-6))
+                    detail = "It is made as typed. The main bars there are " + Percent(data.Number("steel"), 0.01)
                              + " of the pile's area. Over 1 %, " + clause + " ask for this pitch where the design needs the main bars in compression."
                              + Correct(PileTables.Spiral, PileTables.Pitch);
                     return true;
@@ -81,6 +79,12 @@ namespace mbi.rebarx.ui.results
 
         private static string Whole(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
 
-        private static string Percent(double hundredths) => (hundredths / 100).ToString("0.00", CultureInfo.InvariantCulture) + " %";
+        // Two decimals, to the nearest; away from the limit where that would read as the limit itself.
+        private static string Percent(double share, double limit)
+        {
+            double hundredths = share * 10000, shown = Math.Round(hundredths, MidpointRounding.AwayFromZero), bound = Math.Round(limit * 10000);
+            if (shown == bound) shown = share < limit ? Math.Floor(hundredths) : Math.Ceiling(hundredths);
+            return (shown / 100).ToString("0.00", CultureInfo.InvariantCulture) + " %";
+        }
     }
 }
