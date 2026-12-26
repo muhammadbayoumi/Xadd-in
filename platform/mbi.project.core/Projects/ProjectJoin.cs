@@ -22,14 +22,13 @@ namespace mbi.platform.projects
         private readonly List<Table> _tables;
         private readonly List<JoinNote> _notes = new List<JoinNote>();
 
-        // Tables whose names do not tell their rows apart, and those whose renames here are taken back. Found on the way: it then starts again.
-        private readonly HashSet<string> _whole, _takenBack;
+        // Tables whose renames here are taken back. Where that is found late, it starts again.
+        private readonly HashSet<string> _takenBack;
         private int _rows;
 
-        private ProjectJoin(List<Table> tables, HashSet<string> whole, HashSet<string> takenBack)
+        private ProjectJoin(List<Table> tables, HashSet<string> takenBack)
         {
             _tables = tables;
-            _whole = whole;
             _takenBack = takenBack;
         }
 
@@ -39,9 +38,12 @@ namespace mbi.platform.projects
         /// <param name="before">The version both began from, every table of it.</param>
         /// <param name="here">What this window has, every table of it, read as the other two were.</param>
         /// <param name="there">What the other program has. A table it lacks is gone there.</param>
-        /// <param name="renamed">The rows of a table this window renamed since <paramref name="before"/>: the name there, and the name here.</param>
+        /// <param name="names">
+        /// The rows of a table this window knows to be the same since <paramref name="before"/>: the name there, and the name here, also where the two are
+        /// one. A part that is not among them is a new one, though it has the name of one that went. Of any other row its name decides.
+        /// </param>
         internal static Joined Of(IReadOnlyList<TableSchema> schemas, IReadOnlyList<KeyLink> links, IReadOnlyList<TableContent> before, IReadOnlyList<TableContent> here,
-                                  IReadOnlyList<TableContent> there, Func<string, IReadOnlyDictionary<string, string>> renamed)
+                                  IReadOnlyList<TableContent> there, Func<string, IReadOnlyDictionary<string, string>> names)
         {
             foreach (KeyLink link in links)
             {
@@ -49,11 +51,11 @@ namespace mbi.platform.projects
                 if (target == null || target.KeyHeaders.Count != 1 || links.Any(l => l.TableId == target.TableId && IsHeader(l.Header, target.KeyHeaders[0])))
                     throw new ArgumentException("'" + link.TargetTableId + "' has no name of one column for '" + link.Header + "' to give.", nameof(links));
             }
-            HashSet<string> whole = new HashSet<string>(StringComparer.Ordinal), takenBack = new HashSet<string>(StringComparer.Ordinal);
+            var takenBack = new HashSet<string>(StringComparer.Ordinal);
             while (true)
             {
-                var join = new ProjectJoin(schemas.Select(schema => new Table(schema, links.Where(l => l.TableId == schema.TableId).ToList(), renamed(schema.TableId),
-                    Of(before, schema), Of(here, schema), there.FirstOrDefault(t => t.TableId == schema.TableId))).ToList(), whole, takenBack);
+                var join = new ProjectJoin(schemas.Select(schema => new Table(schema, links.Where(l => l.TableId == schema.TableId).ToList(), names(schema.TableId),
+                    Of(before, schema), Of(here, schema), there.FirstOrDefault(t => t.TableId == schema.TableId))).ToList(), takenBack);
                 Joined joined = join.Run();
                 if (joined != null) return joined;
             }
@@ -61,26 +63,33 @@ namespace mbi.platform.projects
 
         private static TableContent Of(IReadOnlyList<TableContent> tables, TableSchema schema) => tables.First(t => t.TableId == schema.TableId);
 
-        // Null where two rows of a table would end with one name: what to do about it is in the two sets by then.
+        // Null where a rename here would end with the name of another row: it is to be taken back then.
         private Joined Run()
         {
             foreach (Table table in _tables.Where(t => t.Part == null)) Tie(table);
+            foreach (Table table in _tables.Where(t => t.Part == null)) foreach (Bunch bunch in table.Bunches.Where(b => b.IsUnclear)) TieAlike(bunch);
             foreach (Table table in _tables.Where(t => t.Part != null)) Group(table);
             foreach (Table table in _tables) Find(table);
-            foreach (Table table in _tables) Decide(table);
+            foreach (Table table in _tables.Where(t => t.Part == null)) Decide(table);
+            foreach (Table table in _tables.Where(t => t.HasRenames && !t.IsTakenBack))
+            {
+                var names = new HashSet<string>(table.All.Where(r => r.Stays && !r.IsRenamed).Select(r => NameOf(table, r)), TableReading.KeyComparer);
+                if (table.All.Any(r => r.Stays && r.IsRenamed && names.Contains(NameOf(table, r)))) _takenBack.Add(table.Id);
+            }
+            if (_tables.Any(t => !t.IsTakenBack && _takenBack.Contains(t.Id))) return null;
 
             var results = new List<TableContent>();
             var arrivals = new List<JoinArrival>();
             foreach (Table table in _tables)
             {
                 if (table.IsGone) _notes.Add(new JoinNote(JoinNoteKind.TableGone, table.Id, null));
-                List<Line> lines = table.Taken ?? (table.Part == null ? RowLines(table) : PartLines(table));
+                List<Line> lines = table.Part == null ? RowLines(table) : PartLines(table);
                 foreach (Line line in lines) line.Out = line.Out ?? Shown(line);
-                if (!table.IsWhole && !table.IsGone && lines.GroupBy(l => KeyOf(table, l.Out), TableReading.KeyComparer).Any(g => g.Count() > 1))
-                {
-                    if (!table.HasRenames || !_takenBack.Add(table.Id)) _whole.Add(table.Id);
-                    return null;
-                }
+
+                // A name that ends up on two rows, and that neither side gave to two.
+                foreach (IGrouping<string, Line> name in lines.GroupBy(l => KeyOf(table, l.Out), TableReading.KeyComparer).Where(n => n.Key.Length > 0 && n.Count() > 1))
+                    if (name.Count() > Math.Max(Count(table, Here, name.Key), Count(table, There, name.Key)) && !_notes.Any(n => n.Kind == JoinNoteKind.NameTwice && n.TableId == table.Id && TableReading.KeyComparer.Equals(n.Key, name.Key)))
+                        _notes.Add(new JoinNote(JoinNoteKind.NameTwice, table.Id, name.Key));
                 foreach (Line line in table.Lines[Here].Where(l => l.Gone.Count > 0)) _notes.Add(new JoinNote(JoinNoteKind.ColumnGone, table.Id, KeyOf(table, Shown(line)), line.Gone));
                 JoinArrival arrival = Arrival(table, lines);
                 if (arrival != null) arrivals.Add(arrival);
@@ -89,6 +98,8 @@ namespace mbi.platform.projects
             return new Joined(results, _notes.Where(IsNews).ToList(), arrivals);
         }
 
+        private static int Count(Table table, int side, string name) => table.Lines[side].Count(l => TableReading.KeyComparer.Equals(l.Key, name));
+
         // Whether a note still tells something beside the others. A row changed twice does so only where one side changed the row itself or its
         // parts: two people who change piles of one type change no type. And its parts tell for themselves where they were taken whole.
         private bool IsNews(JoinNote note)
@@ -96,49 +107,44 @@ namespace mbi.platform.projects
             if (note.Kind != JoinNoteKind.ChangedTwice) return true;
             Table table = _tables.First(t => t.Id == note.TableId);
             List<JoinCell> left = note.Cells.Where(c => !_notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.TableId == c.TableId && TableReading.KeyComparer.Equals(n.Key, note.Key))).ToList();
-            return left.Any(c => c.TableId == table.Id || IsPart(c.TableId, table)) && left.Any(c => c.ChangedHere) && left.Any(c => c.ChangedThere);
+            return left.Any(c => (c.TableId == table.Id || IsPart(c.TableId, table)) && !Alike(c.Here, c.There)) && left.Any(c => c.ChangedHere) && left.Any(c => c.ChangedThere);
         }
 
         private bool IsPart(string tableId, Table of) => _tables.Any(t => t.Id == tableId && t.Part?.TargetTableId == of.Id);
 
-        // Which row here and which there is which row of the first version. A line whose name is blank or repeated is tied to none.
+        // Which row here and which there is which row of the first version: by the name it had there. The lines of a name that is blank, or that two
+        // rows of a side have, are left for later.
         private void Tie(Table table)
         {
-            table.IsWhole = _whole.Contains(table.Id) || !table.HasNames();
-            Dictionary<string, Row> before = table.Rows[Before], here = table.Rows[Here], there = table.Rows[There];
+            var bunches = new Dictionary<string, Bunch>(StringComparer.Ordinal);
             for (int side = Before; side <= There; side++)
             {
-                HashSet<string> own = table.OwnNames(side);
                 foreach (Line line in table.Lines[side])
                 {
                     // Here, a name a row was given is that row's, and a name a row gave up is a new row's.
-                    Row row = null;
-                    string then;
-                    if (own.Contains(line.Key))
-                    {
-                        if (side == Here && table.NameBefore.TryGetValue(line.Key, out then)) before.TryGetValue(then, out row);
-                        else if (side == There || (side == Here && !table.Renamed.ContainsKey(line.Key))) before.TryGetValue(line.Key, out row);
-                    }
-                    if (row == null) table.All.Add(row = new Row { Id = ++_rows });
-                    row.Lines[side] = line;
-                    line.Row = row;
-                    if (own.Contains(line.Key)) table.Rows[side].Add(line.Key, row);
+                    string then, name = line.Key;
+                    if (side == Here && table.NameBefore.TryGetValue(line.Key, out then)) name = then;
+                    else if (side == Here && table.Renamed.Contains(line.Key)) name = "\0" + line.Key;
+                    name = TableReading.FoldKey(name);
+                    Bunch bunch;
+                    if (!bunches.TryGetValue(name, out bunch)) table.Bunches.Add(bunch = bunches[name] = new Bunch { IsNameless = line.Key.Length == 0 });
+                    bunch.Lines[side].Add(line);
+                    line.Bunch = bunch;
                 }
             }
-
-            // A row that is new on both sides under one name is one row.
-            foreach (Row mine in here.Values.Where(r => r.Lines[Before] == null).ToList())
+            foreach (Bunch bunch in table.Bunches)
             {
-                Row theirs;
-                string name = mine.Lines[Here].Key;
-                if (!there.TryGetValue(name, out theirs) || theirs.Lines[Before] != null) continue;
-                mine.Lines[There] = theirs.Lines[There];
-                mine.Lines[There].Row = mine;
-                there[name] = mine;
-                table.All.Remove(theirs);
+                // Two that are alone under the name on their sides are one row, whatever the third side has.
+                if (bunch.IsNameless) continue;
+                Line before = bunch.Alone(Before), here = bunch.Alone(Here), there = bunch.Alone(There);
+                if (!bunch.IsUnclear) Bind(table, before, here, there);
+                else if (before != null && here != null) Bind(table, before, here, null);
+                else if (before != null && there != null) Bind(table, before, null, there);
             }
+            for (int side = Before; side <= There; side++)
+                foreach (IGrouping<string, Line> named in table.Lines[side].Where(l => l.Key.Length > 0).GroupBy(l => l.Key, TableReading.KeyComparer).Where(n => n.Count() == 1)) table.Named[side].Add(named.Key, named.Single());
 
-            List<Row> renames = here.Values.Where(r => r.Lines[Before] != null && !TableReading.KeyComparer.Equals(r.Lines[Before].Key, r.Lines[Here].Key)).ToList();
+            List<Row> renames = table.All.Where(r => r.Lines[Before] != null && r.Lines[Here] != null && !TableReading.KeyComparer.Equals(r.Lines[Before].Key, r.Lines[Here].Key)).ToList();
             foreach (Row row in renames) row.IsRenamed = true;
             table.HasRenames = renames.Count > 0;
 
@@ -148,66 +154,136 @@ namespace mbi.platform.projects
             if (!table.IsTakenBack) return;
             _takenBack.Add(table.Id);
             _notes.Add(new JoinNote(JoinNoteKind.NamesTakenBack, table.Id, null, renames.SelectMany(r => table.KeyAt.Where(c => !Alike(r.Lines[Here][c], r.Lines[Before][c]))
-                .Select(c => new JoinCell(table.Id, r.Lines[Here].Key, table.Headers[c], r.Lines[Here][c], r.Lines[Before][c], true, false, r.Id))).ToList(), renames.Select(r => r.Lines[Here].Key).ToList()));
+                .Select(c => new JoinCell(table.Id, r.Lines[Here].Key, table.Headers[c], r.Lines[Here][c], r.Lines[Before][c], true, false, r.Id, c))).ToList(), renames.Select(r => r.Lines[Here].Key).ToList()));
         }
 
-        // Whether the other program's rows use one of the new names, though no row there has it. One that used it from the first is no news.
+        private void Bind(Table table, params Line[] lines)
+        {
+            Row row = lines.Select(l => l?.Row).FirstOrDefault(r => r != null);
+            if (row == null) table.All.Add(row = new Row { Id = ++_rows });
+            for (int side = Before; side <= There; side++)
+            {
+                if (lines[side] == null) continue;
+                row.Lines[side] = lines[side];
+                lines[side].Row = row;
+            }
+        }
+
+        // The lines of one name that cannot tell them apart: those that hold the same are one row, and each other one is a row of its own.
+        private void TieAlike(Bunch bunch)
+        {
+            Dictionary<string, Queue<Line>> Free(int side, bool withGone) => bunch.Lines[side].Where(l => l.Row == null).GroupBy(l => Text(l, withGone), StringComparer.Ordinal).ToDictionary(g => g.Key, g => new Queue<Line>(g), StringComparer.Ordinal);
+            Line One(Dictionary<string, Queue<Line>> of, string text)
+            {
+                Queue<Line> same;
+                return of.TryGetValue(text, out same) && same.Count > 0 ? same.Dequeue() : null;
+            }
+            Table table = bunch.Lines.SelectMany(l => l).First().Table;
+            Dictionary<string, Queue<Line>> here = Free(Here, true), there = Free(There, false);
+            foreach (Line line in bunch.Lines[Before])
+                Bind(table, line, line.Row?.Lines[Here] ?? One(here, Text(line, true)), line.Row?.Lines[There] ?? One(there, Text(line, false)));
+            there = Free(There, false);
+            foreach (Line line in bunch.Lines[Here].Where(l => l.Row == null).ToList()) Bind(table, null, line, One(there, Text(line, false)));
+            foreach (Line line in bunch.Lines[There].Where(l => l.Row == null).ToList()) Bind(table, null, null, line);
+        }
+
+        // Whether the other program's rows use one of the new names, though no row there has it. Where no row had it in the first version either, only a
+        // new use is one: a pile can have had the name of a type before there was such a type.
         private bool IsGivenThere(Table target, List<Row> renames)
         {
             var free = new HashSet<string>(renames.Select(r => r.Lines[Here].Key).Where(n => !target.HasName(There, n)), TableReading.KeyComparer);
-            return free.Count > 0 && _tables.Any(table => table.Links.Where(l => l.TargetTableId == target.Id).Any(link => table.Lines[There].Any(line =>
-                free.Contains(NameIn(target, table, link, line)) && !table.Lines[Before].Any(was => TableReading.KeyComparer.Equals(was.Key, line.Key) && TableReading.KeyComparer.Equals(NameIn(target, table, link, was), NameIn(target, table, link, line))))));
+            if (free.Count == 0) return false;
+            bool IsLeft(string name) => free.Contains(name) && target.HasName(Before, name);
+            foreach (Table table in _tables)
+            {
+                foreach (KeyLink link in table.Links.Where(l => l.TargetTableId == target.Id))
+                {
+                    Dictionary<string, int> Uses(int side) => table.Lines[side].Where(l => free.Contains(NameIn(target, table, link, l))).GroupBy(l => TableReading.FoldKey(l.Key + "\u001F" + NameIn(target, table, link, l)), StringComparer.Ordinal)
+                        .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+                    Dictionary<string, int> before = Uses(Before);
+                    if (Uses(There).Any(use => !before.TryGetValue(use.Key, out int old) || old < use.Value) || table.Lines[There].Any(l => IsLeft(NameIn(target, table, link, l)))) return true;
+                }
+            }
+            return false;
         }
 
         // The parts of each row, such as a type's zones, by the row they belong to.
         private void Group(Table table)
         {
-            table.IsWhole = _whole.Contains(table.Id) || !table.HasNames();
+            // Which part each one here was, by the window's own record. The numbers alone do not tell: with one put in at the top and the last one
+            // deleted they are as they were, and other parts have them.
+            Dictionary<string, Line> before = table.Lines[Before].Where(l => l.Key.Length > 0).GroupBy(l => l.Key, TableReading.KeyComparer).Where(l => l.Count() == 1).ToDictionary(l => l.Key, l => l.Single(), TableReading.KeyComparer);
+            foreach (Line line in table.Lines[Here])
+            {
+                string then;
+                if (table.NameBefore.TryGetValue(line.Key, out then)) before.TryGetValue(then, out line.Origin);
+                if (line.Origin != null) line.Origin.IsOrigin = true;
+            }
             foreach (Line line in table.Lines.SelectMany(l => l))
             {
-                object owner = Meant(table, table.Part, line);
+                object owner = Stands(table, table.Part, line);
                 Parts parts;
                 if (!table.Groups.TryGetValue(owner, out parts)) table.Groups.Add(owner, parts = new Parts { Owner = owner as Row });
                 line.Owner = parts;
                 line.Number = KeyWithout(table, line);
                 parts.Lines[line.Side].Add(line);
+                line.Bunch = parts;
             }
             foreach (Parts parts in table.Groups.Values)
             {
-                foreach (Line line in parts.Lines.SelectMany(l => l))
+                // Two of one number: there is no telling which is which.
+                if (parts.Lines.Any(lines => lines.Select(l => TableReading.FoldKey(l.Number)).Distinct(StringComparer.Ordinal).Count() < lines.Count))
                 {
-                    Row row = table.IsWhole ? null : parts.Rows.FirstOrDefault(r => TableReading.KeyComparer.Equals(r.Number, line.Number));
-                    if (row == null) parts.Rows.Add(row = new Row { Id = ++_rows, Number = line.Number });
-                    row.Lines[line.Side] = line;
-                    line.Row = row;
+                    parts.HasTwice = true;
+                    TieAlike(parts);
+                    continue;
                 }
+                foreach (IGrouping<string, Line> one in parts.Lines.SelectMany(l => l).GroupBy(l => TableReading.FoldKey(l.Number), StringComparer.Ordinal))
+                    Bind(table, one.FirstOrDefault(l => l.Side == Before), one.FirstOrDefault(l => l.Side == Here), one.FirstOrDefault(l => l.Side == There));
             }
-
-            // The numbers can be as they were though other parts have them now: one put in at the top, and the last one deleted.
-            foreach (KeyValuePair<string, string> given in table.Renumbered)
-            {
-                Line then = table.Lines[Before].FirstOrDefault(l => TableReading.KeyComparer.Equals(l.Key, given.Key)), now = table.Lines[Here].FirstOrDefault(l => TableReading.KeyComparer.Equals(l.Key, given.Value));
-                if (then != null && now != null && (then.Owner != now.Owner || !TableReading.KeyComparer.Equals(then.Number, now.Number))) then.Owner.IsMoved = now.Owner.IsMoved = true;
-            }
+            foreach (Line line in table.Lines[Here].Where(l => l.Origin != null && (l.Origin.Owner != l.Owner || !TableReading.KeyComparer.Equals(l.Origin.Number, l.Number)))) line.Origin.Owner.IsMoved = line.Owner.IsMoved = true;
         }
 
         private Table Target(KeyLink link) => _tables.First(t => t.Id == link.TargetTableId);
 
         private static string NameIn(Table target, Table table, KeyLink link, Line line) => KeyOf(target, line[table.ColumnOf(link.Header)]);
 
-        // What a name in a link's column stands for: a row, or the name itself where no row has it for its own; nothing in a blank cell.
-        private object Meant(Table table, KeyLink link, Line line)
+        // The row that the name in a link's column means, or null where no row has it for its own.
+        private Row Meant(Table table, KeyLink link, Line line)
         {
             Table target = Target(link);
             string name = NameIn(target, table, link, line);
-            if (name.Length == 0) return string.Empty;
-            Row row;
-            if (target.Rows[line.Side].TryGetValue(name, out row)) return row;
+            Line own;
+            if (name.Length == 0) return null;
+            if (target.Named[line.Side].TryGetValue(name, out own)) return own.Row;
 
             // Here a type can be renamed or deleted while a zone still has its old name. It means that type still, unless zones of the same numbers
             // stand under the new name too. There, a type can be gone and named all the same.
-            if (!target.HasName(line.Side, name) && target.Rows[Before].TryGetValue(name, out row) && !(link == table.Part && line.Side == Here && row.Lines[Here] != null && IsApart(table, target, row))) return row;
-            return TableReading.FoldKey(name);
+            return !target.HasName(line.Side, name) && target.Named[Before].TryGetValue(name, out own) && !(link == table.Part && line.Side == Here && own.Row.Lines[Here] != null && IsApart(table, target, own.Row)) ? own.Row : null;
+        }
+
+        // What a link's cell stands for on every side: a row of the first version, or else the name in it, so that a type which comes or goes
+        // makes no difference to what names it. An error is no blank.
+        private object Stands(Table table, KeyLink link, Line line)
+        {
+            Row row = Meant(table, link, line);
+            Table target = Target(link);
+            CellValue value = line[table.ColumnOf(link.Header)];
+            string name = NameIn(target, table, link, line);
+
+            // A part whose name for its type nobody typed since is of the type it was of, whatever has that name here now.
+            if (link == table.Part && line.Side == Here && line.Origin != null && IsOneName(table, link, line, line.Origin))
+            {
+                Line old;
+                if (!target.Named[Before].TryGetValue(name, out old)) return TableReading.FoldKey(name);
+                if (old.Row.Lines[Here] == null || !IsApart(table, target, old.Row)) return old.Row;
+            }
+            if (row?.Lines[Before] != null) return row;
+
+            // Two rows have the name on this side. It stands for the one that always had it.
+            Line first;
+            if (row == null && target.HasName(line.Side, name) && target.Named[Before].TryGetValue(name, out first) && !(line.Side == Here && first.Row.IsRenamed)) return first.Row;
+            return name.Length > 0 || value.IsBlank ? TableReading.FoldKey(name) : "\0" + value;
         }
 
         // Whether the parts here under a row's old name and those under its new one have a number in common.
@@ -220,13 +296,11 @@ namespace mbi.platform.projects
             return apart;
         }
 
-        // Whether the two sides have the same in a cell. Of a link that is the row it means, and the name only where no row has it.
+        // Whether the two sides have the same in a cell.
         private bool Same(Table table, int column, Line here, Line there)
         {
             KeyLink link = table.LinkAt(column);
-            if (link == null) return Alike(here[column], there[column]);
-            object one = Meant(table, link, here), other = Meant(table, link, there);
-            return one.Equals(other) || (!(one is Row && other is Row) && IsOneName(table, link, here, there));
+            return link == null ? Alike(here[column], there[column]) : Stands(table, link, here).Equals(Stands(table, link, there));
         }
 
         // Whether nobody typed in a cell since the first version. A name that stands as it was is no change, though its type was renamed, came or
@@ -234,10 +308,16 @@ namespace mbi.platform.projects
         private bool IsUntouched(Table table, int column, Line line, Line was)
         {
             KeyLink link = table.LinkAt(column);
-            return link == null ? Alike(line[column], was[column]) : IsOneName(table, link, line, was) || Meant(table, link, line).Equals(Meant(table, link, was));
+            if (link == null || Alike(line[column], was[column])) return Alike(line[column], was[column]);
+            Row row = Meant(table, link, line);
+            return IsOneName(table, link, line, was) || (row != null && row == Meant(table, link, was));
         }
 
-        private bool IsOneName(Table table, KeyLink link, Line a, Line b) => TableReading.KeyComparer.Equals(NameIn(Target(link), table, link, a), NameIn(Target(link), table, link, b));
+        private bool IsOneName(Table table, KeyLink link, Line a, Line b)
+        {
+            string name = NameIn(Target(link), table, link, a);
+            return name.Length > 0 && TableReading.KeyComparer.Equals(name, NameIn(Target(link), table, link, b));
+        }
 
         // .NET Framework can read a number one bit off from what was written.
         internal static bool Alike(CellValue a, CellValue b) => a.Equals(b) || (a.IsBlank && b.IsBlank) ||
@@ -248,60 +328,101 @@ namespace mbi.platform.projects
         {
             foreach (int side in new[] { Here, There })
             {
-                HashSet<Line> added = table.IsWhole ? new HashSet<Line>(Added(table, side)) : null;
-
-                // Where names do not tell the rows apart, a line is an old one where all it holds is, the columns that are gone there included.
-                Dictionary<string, int> old = table.IsWhole && side == Here && table.GoneHere.Count > 0 ? Counted(table.Lines[Before].Select(l => Text(l) + Under(table, l, c => c.Before))) : null;
                 foreach (Line line in table.Lines[side])
                 {
-                    Line was = line.Row.Lines[Before];
+                    Line was = Old(line);
 
                     // The columns in which it differs from its row in the first version; for a new line, those with something in them.
-                    line.Changed = added != null && !added.Contains(line) ? new List<int>()
-                        : Enumerable.Range(0, table.Headers.Count).Where(c => was == null ? !line[c].IsBlank : !IsUntouched(table, c, line, was)).ToList();
-                    if (side == Here && (old == null || !TakeOne(old, Text(line) + Under(table, line, c => c.Here)))) line.Gone = table.GoneHere.Where(c => !Alike(line.Own(c.Here), was == null ? CellValue.Empty : was.Own(c.Before)))
-                        .Select(c => new JoinCell(table.Id, line.Key, c.Header, line.Own(c.Here), CellValue.Empty, true, true, line.Row.Id)).ToList();
-                    IEnumerable<JoinCell> cells = Changes(line).Concat(line.Gone);
-                    foreach (KeyLink link in table.Links) (Meant(table, link, line) as Row)?.Named[side].AddRange(cells);
+                    line.Changed = Enumerable.Range(0, table.Headers.Count).Where(c => was == null ? !line[c].IsBlank : !IsUntouched(table, c, line, was)).ToList();
+                    if (side == Here) line.Gone = table.GoneHere.Where(c => !IsUntouched(table, c, line)).Select(c => new JoinCell(table.Id, line.Key, c.Header, line.Own(c.Here), CellValue.Empty, true, true, line.Row.Id, -1 - c.Here)).ToList();
+                    foreach (KeyLink link in table.Links) (link == table.Part ? line.Owner.Owner : Meant(table, link, line))?.Named[side].AddRange(Changes(line).Concat(line.Gone));
                 }
 
                 // A part that went, or that was moved, is a change of the row it belonged to.
-                foreach (Parts parts in table.Groups.Values.Where(p => p.Owner != null && !table.IsWhole && !(table.IsGone && side == There)))
+                foreach (Parts parts in table.Groups.Values.Where(p => p.Owner != null && !(table.IsGone && side == There) && IsOther(p, side)))
                 {
-                    parts.Owner.Named[side].AddRange(parts.Lines[Before].Where(l => l.Row.Lines[side] == null).Select(l => Cell(l, table.ColumnOf(table.Part.Header), side)));
-                    if (parts.IsOther(side)) parts.Owner.HasMoved[side] = true;
+                    List<JoinCell> named = parts.Owner.Named[side];
+                    parts.Owner.HasMoved[side] = true;
+                    named.AddRange(parts.Lines[Before].Where(l => l.Row.Lines[side] == null).Select(l => Cell(l, table.ColumnOf(table.Part.Header), side)));
+                    if (named.All(c => c.TableId != table.Id) && parts.Lines[side].Count > 0 && table.NumberAt >= 0) named.Add(Cell(parts.Lines[side][0], table.NumberAt, side));
                 }
             }
         }
 
-        private static string Under(Table table, Line line, Func<(string Header, int Here, int Before), int> at) => string.Concat(table.GoneHere.Select(c => "\u001F" + line.Own(at(c))));
+        // What a line was in the first version. A part here by the window's record, and by its number where that says nothing and no other has it.
+        private static Line Old(Line line)
+        {
+            Line was = line.Row.Lines[Before];
+            return line.Table.Part == null || line.Side != Here || line.Owner.HasTwice ? was : line.Origin ?? (was != null && !was.IsOrigin ? was : null);
+        }
+
+        // The same part on another side: the one that was the same in the first version, or, where both are new, the one of its number.
+        private static Line Twin(Line line, int side)
+        {
+            Line old = Old(line), other = line.Row.Lines[side];
+            if (old == null) return other != null && Old(other) == null ? other : null;
+            return side == Here ? line.Table.Lines[Here].FirstOrDefault(l => Old(l) == old) : old.Row.Lines[There];
+        }
+
+        // The same of a column that is gone there. Where names do not tell the rows apart, a value that one of them had is no typed one.
+        private bool IsUntouched(Table table, (string Header, int Here, int Before, KeyLink Link) column, Line line)
+        {
+            CellValue now = line.Own(column.Here);
+            IEnumerable<Line> olds = Old(line) != null ? new[] { Old(line) } : line.Bunch == null || !line.Bunch.IsUnclear ? new Line[0] : line.Bunch.Lines[Before].Where(l => l.Row.Lines[Here] == null);
+            if (now.IsBlank && Old(line) == null) return true;
+            return olds.Any(old =>
+            {
+                CellValue was = old.Own(column.Before);
+                if (Alike(now, was) || column.Link == null) return Alike(now, was);
+                Table target = Target(column.Link);
+                Line meant;
+                return target.Named[Here].TryGetValue(KeyOf(target, now), out meant) && meant.Row.Lines[Before] != null && TableReading.KeyComparer.Equals(meant.Row.Lines[Before].Key, KeyOf(target, was));
+            });
+        }
+
+        // Whether a side changed which parts there are, or their order.
+        private bool IsOther(Parts parts, int side) => (side == Here && parts.IsMoved) || !Order(parts, side).SequenceEqual(Order(parts, Before));
+
+        private IEnumerable<string> Order(Parts parts, int side) => parts.Lines[side].Select(l => parts.IsUnclear ? Text(l, false) : TableReading.FoldKey(l.Number));
 
         private static JoinCell Cell(Line line, int column, int side)
         {
             Line here = line.Row.Lines[Here], there = line.Row.Lines[There];
-            return new JoinCell(line.Table.Id, line.Key, line.Table.Headers[column], here == null ? CellValue.Empty : here[column], there == null ? CellValue.Empty : there[column], side == Here, side == There, line.Row.Id);
+            return new JoinCell(line.Table.Id, line.Key, line.Table.Headers[column], here == null ? CellValue.Empty : here[column], there == null ? CellValue.Empty : there[column], side == Here, side == There, line.Row.Id, column);
         }
 
         private static IEnumerable<JoinCell> Changes(Line line) => line.Changed.Select(c => Cell(line, c, line.Side));
 
-        // Which rows stay, and under which name; of a table taken whole, which lines.
+        // Which rows stay, and under which name.
         private void Decide(Table table)
         {
-            if (table.IsGone) table.Taken = table.Lines[Here];
-            else if (table.IsWhole) table.Taken = Whole(table);
-            if (table.Taken != null)
-            {
-                foreach (Line line in table.Taken) line.IsTaken = true;
-                return;
-            }
-            if (table.Part != null) return;
             foreach (Row row in table.All)
             {
                 Line here = row.Lines[Here], there = row.Lines[There];
-                if (row.Lines[Before] == null || (here != null && there != null)) row.Stays = true;
+                if (table.IsGone) row.Stays = here != null;
+                else if (row.Lines[Before] == null || (here != null && there != null)) row.Stays = true;
                 else if (here != null || there != null) row.Stays = row.IsKept = IsTouched(row, here != null ? Here : There);
-                if (row.Stays) row.Keys = table.KeyAt.Select(c => !row.IsRenamed ? Taken(table, c, row)[c] : table.IsTakenBack ? (there ?? row.Lines[Before])[c] : here[c]).ToArray();
             }
+            foreach (Bunch bunch in table.Bunches.Where(b => b.IsUnclear && !table.IsGone)) Choose(table, bunch);
+            foreach (Row row in table.All.Where(r => r.Stays))
+                row.Keys = table.KeyAt.Select(c => !row.IsRenamed ? Taken(table, c, row)[c] : table.IsTakenBack ? (row.Lines[There] ?? row.Lines[Before])[c] : row.Lines[Here][c]).ToArray();
+        }
+
+        // Of the rows that share a name: those of the side that changed them, or the other program's and beside them what this window changed.
+        private void Choose(Table table, Bunch bunch)
+        {
+            bool Is(int side) => !bunch.Lines[side].Select(l => l.Row).SequenceEqual(bunch.Lines[Before].Select(l => l.Row)) || bunch.Lines[side].Any(l => l.Changed.Count > 0 || l.Gone.Count > 0);
+            bool here = Is(Here), there = Is(There);
+            int side1 = there ? There : Here;
+            foreach (Row row in bunch.Lines.SelectMany(l => l).Select(l => l.Row).Distinct())
+            {
+                row.IsKept = false;
+                row.Stays = row.Lines[side1] != null;
+            }
+            if (!here || !there) return;
+            List<Row> mine = bunch.Lines[Here].Select(l => l.Row).Where(r => !r.Stays && (r.Lines[Before] == null || IsTouched(r, Here))).ToList();
+            foreach (Row row in mine) row.Stays = true;
+            if (mine.Count > 0 || bunch.Lines[Before].Any(l => l.Row.Lines[Here] == null && l.Row.Stays)) _notes.Add(new JoinNote(JoinNoteKind.NameTwice, table.Id, bunch.Lines.SelectMany(l => l).First().Key));
         }
 
         private static bool IsTouched(Row row, int side) => row.Lines[side].Changed.Count > 0 || row.Lines[side].Gone.Count > 0 || row.Named[side].Count > 0 || row.HasMoved[side];
@@ -316,7 +437,7 @@ namespace mbi.platform.projects
 
         private List<Line> RowLines(Table table)
         {
-            List<string> news = table.All.Where(r => r.Lines[Before] == null && r.Lines[Here] == null).Select(r => r.Lines[There].Key).ToList();
+            List<string> news = table.All.Where(r => r.Lines[Before] == null && r.Lines[Here] == null).Select(r => r.Lines[There].Key).Where(n => n.Length > 0 && !table.HasName(Before, n)).Distinct(TableReading.KeyComparer).ToList();
             List<Line> order = Ordered(table).Where(r => r.Stays).Select(r => r.Lines[Here] ?? r.Lines[There]).ToList();
             foreach (Line line in order)
             {
@@ -332,19 +453,20 @@ namespace mbi.platform.projects
                 // The window's own rename is no change to ask about: the other program's follow it.
                 List<JoinCell> mine = Changes(here).Where(c => !(row.IsRenamed && table.IsKey(c.Header))).Concat(row.Named[Here]).ToList(), theirs = Changes(there).Concat(row.Named[There]).ToList();
 
-
                 // A pile that both gave this type is no less a change of it: there, another type can have the name by now.
-                if (mine.Any(c => c.TableId != table.Id && !IsPart(c.TableId, table) || !theirs.Any(c.IsOf)) && theirs.Any(c => c.TableId != table.Id && !IsPart(c.TableId, table) || !mine.Any(c.IsOf))) _notes.Add(new JoinNote(JoinNoteKind.ChangedTwice, table.Id, key, mine.Concat(theirs).ToList()));
+                if (mine.Any(c => IsElsewhere(c, table) || !theirs.Any(c.IsOf)) && theirs.Any(c => IsElsewhere(c, table) || !mine.Any(c.IsOf))) _notes.Add(new JoinNote(JoinNoteKind.ChangedTwice, table.Id, key, mine.Concat(theirs).ToList()));
             }
             return order;
         }
+
+        private bool IsElsewhere(JoinCell cell, Table table) => cell.TableId != table.Id && !IsPart(cell.TableId, table);
 
         // Tells the cells both sides changed. A name given here stands, whatever its letters became there.
         private void Compare(Table table, Row row, string key)
         {
             Line here = row.Lines[Here], there = row.Lines[There];
             List<JoinCell> both = here.Changed.Intersect(there.Changed).Where(c => !Same(table, c, here, there) && !(row.IsRenamed && table.IsKey(table.Headers[c])))
-                .Select(c => new JoinCell(table.Id, here.Key, table.Headers[c], here[c], there[c], true, true, row.Id)).ToList();
+                .Select(c => new JoinCell(table.Id, here.Key, table.Headers[c], here[c], there[c], true, true, row.Id, c)).ToList();
             if (both.Count > 0) _notes.Add(new JoinNote(JoinNoteKind.CellsTaken, table.Id, key, both));
         }
 
@@ -353,8 +475,8 @@ namespace mbi.platform.projects
             var taken = new Dictionary<Row, Line>();
             foreach (Parts parts in table.Groups.Values)
             {
-                bool isKept = parts.Owner != null && parts.Owner.IsKept, mine = parts.IsOther(Here), theirs = parts.IsOther(There);
-                int side = isKept ? (parts.Owner.Lines[Here] != null ? Here : There) : theirs ? There : mine ? Here : Before;
+                bool isKept = parts.Owner != null && parts.Owner.IsKept, mine = IsOther(parts, Here), theirs = !table.IsGone && IsOther(parts, There);
+                int side = table.IsGone ? Here : isKept ? (parts.Owner.Lines[Here] != null ? Here : There) : theirs ? There : mine ? Here : Before;
                 parts.Result = parts.Lines[side == There ? There : Here];
                 foreach (Line line in parts.Result) taken.Add(line.Row, line);
                 if (side == Before)
@@ -366,11 +488,15 @@ namespace mbi.platform.projects
                     }
                     continue;
                 }
-                List<Line> left = parts.Lines[side == Here ? There : Here];
-                if (left.Count == parts.Result.Count && left.Zip(parts.Result, (a, b) => a.Row == b.Row && Enumerable.Range(0, table.Headers.Count).All(c => Same(table, c, a, b))).All(same => same)) continue;
+                List<Line> left = table.IsGone ? new List<Line>() : parts.Lines[side == Here ? There : Here];
+                if (table.IsGone || (left.Count == parts.Result.Count && left.Zip(parts.Result, (a, b) => a.Row == b.Row && Enumerable.Range(0, table.Headers.Count).All(c => Same(table, c, a, b))).All(same => same))) continue;
 
-                // Only what was typed: a zone as it was before, under another number, is none of it.
-                List<JoinCell> went = left.Where(l => !parts.Lines[Before].Any(b => Enumerable.Range(0, table.Headers.Count).All(c => table.IsKey(table.Headers[c]) || Alike(l[c], b[c])))).SelectMany(Changes).ToList();
+                // Only what was typed, against what the part was before it was given another number; and not what the side that stands has as well.
+                List<JoinCell> went = left.SelectMany(line =>
+                {
+                    Line now = Twin(line, side);
+                    return line.Changed.Where(c => !table.IsKey(table.Headers[c]) && !(now != null && parts.Result.Contains(now) && Same(table, c, line, now))).Select(c => Cell(line, c, line.Side));
+                }).ToList();
                 if (went.Count > 0 || (!isKept && mine && theirs))
                     _notes.Add(new JoinNote(JoinNoteKind.PartsTaken, table.Id, KeyOf(Target(table.Part), Out(table.ColumnOf(table.Part.Header), parts.Result.Concat(left).First())), went));
             }
@@ -389,45 +515,26 @@ namespace mbi.platform.projects
             return order;
         }
 
-        // A table whose names do not tell its rows apart: the side that changed it, or the other program's with this window's rows after it.
-        private List<Line> Whole(Table table)
+        // All that a line holds, as one text, to find it again where its name does not: a link by what it stands for, and with it what stands under
+        // the columns that are gone there.
+        private string Text(Line line, bool withGone)
         {
-            List<string> before = Texts(table, Before), here = Texts(table, Here), there = Texts(table, There);
-            if (there.SequenceEqual(before)) return table.Lines[Here];
-            if (here.SequenceEqual(before) || here.SequenceEqual(there)) return table.Lines[There];
-            Dictionary<string, int> theirs = Counted(Added(table, There).Select(l => Text(l)));
-            List<Line> mine = Added(table, Here).Where(l => !TakeOne(theirs, Text(l))).ToList();
-            _notes.Add(new JoinNote(JoinNoteKind.TableTaken, table.Id, null, null, mine.Select(l => KeyOf(table, Shown(l))).ToList()));
-            return table.Lines[There].Concat(mine).ToList();
+            Table table = line.Table;
+            string Shown(CellValue value) => value.IsBlank ? string.Empty : value.Kind + " " + (value.Kind == CellKind.Number ? value.Number.ToString("G15", CultureInfo.InvariantCulture) : value.ToString());
+            IEnumerable<string> cells = Enumerable.Range(0, table.Headers.Count).Select(c =>
+            {
+                KeyLink link = table.LinkAt(c);
+                if (link == null || line[c].IsBlank) return Shown(line[c]);
+
+                // By the name it had in the first version, where the row it means was renamed here and the new name typed in.
+                Row row = line.Side == Here ? Meant(table, link, line) : null;
+                string name = NameIn(Target(link), table, link, line);
+                if (row != null && row.IsRenamed && TableReading.KeyComparer.Equals(row.Lines[Here].Key, name)) name = row.Lines[Before].Key;
+                return name.Length == 0 ? Shown(line[c]) : "=" + TableReading.FoldKey(name);
+            });
+            if (withGone) cells = cells.Concat(table.GoneHere.Select(c => Shown(line.Own(line.Side == Here ? c.Here : c.Before))));
+            return string.Join("\u001F", cells);
         }
-
-        // The lines of a side that the first version does not have, each as often as it has more of it.
-        private List<Line> Added(Table table, int side)
-        {
-            Dictionary<string, int> before = Counted(Texts(table, Before));
-            return table.Lines[side].Where(line => !TakeOne(before, Text(line))).ToList();
-        }
-
-        private static Dictionary<string, int> Counted(IEnumerable<string> texts) => texts.GroupBy(t => t, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-
-        private static bool TakeOne(Dictionary<string, int> left, string text)
-        {
-            int count;
-            if (!left.TryGetValue(text, out count) || count == 0) return false;
-            left[text] = count - 1;
-            return true;
-        }
-
-        private List<string> Texts(Table table, int side) => table.Lines[side].Select(l => Text(l)).ToList();
-
-        // All that a line holds, as one text; a link by what it means, and a name that is taken back as it was.
-        private string Text(Line line) => string.Join("\u001F", Enumerable.Range(0, line.Table.Headers.Count).Select(c =>
-        {
-            CellValue value = Name(c, line);
-            KeyLink link = line.Table.LinkAt(c);
-            object meant = link == null ? null : Meant(line.Table, link, line);
-            return meant != null ? (meant is Row row ? "#" + Number(row.Id) : "=" + meant) : value.IsBlank ? string.Empty : value.Kind + " " + (value.Kind == CellKind.Number ? value.Number.ToString("G15", CultureInfo.InvariantCulture) : value.ToString());
-        }));
 
         private static string Number(int number) => number.ToString(CultureInfo.InvariantCulture);
 
@@ -444,12 +551,11 @@ namespace mbi.platform.projects
             KeyLink link = line.Table.LinkAt(column);
             if (link == null) return Name(column, line);
             Table target = Target(link);
-            var row = Meant(line.Table, link, line) as Row;
+            Row row = Meant(line.Table, link, line);
+            Line was = Old(line);
             string name = NameIn(target, line.Table, link, line);
-            Line was = line.Row.Lines[Before];
-            if (row == null || (line.Side == Here && (!target.Rows[Here].ContainsKey(name) || (was != null && IsOneName(line.Table, link, line, was))))) return line[column];
-            CellValue? now = row.Stays ? row.Keys[0] : new[] { row.Lines[line.Side], row.Lines[line.Side == Here ? There : Here] }.Where(l => l != null && l.IsTaken).Select(l => (CellValue?)Name(target.KeyAt[0], l)).FirstOrDefault();
-            return now == null || TableReading.KeyComparer.Equals(KeyOf(target, now.Value), name) ? line[column] : now.Value;
+            if (row == null || !row.Stays || (line.Side == Here && (!target.Named[Here].ContainsKey(name) || (was != null && IsOneName(line.Table, link, line, was))))) return line[column];
+            return TableReading.KeyComparer.Equals(NameOf(target, row), name) ? line[column] : row.Keys[0];
         }
 
         // Every row in the other program's order, where that moved what it had, else in this window's. What only the other side has follows what it
@@ -470,31 +576,11 @@ namespace mbi.platform.projects
             return order;
         }
 
-        // What the result has from the other program: against this window's own rows, or by their names where those do not tell them apart.
+        // What the result has from the other program, against this window's own rows.
         private JoinArrival Arrival(Table table, List<Line> lines)
         {
-            int Differ(CellValue[] a, CellValue[] b) => a.Zip(b, Alike).Count(alike => !alike);
-            int added = 0, changed = 0, deleted;
-            if (!table.IsWhole)
-            {
-                foreach (Line line in lines)
-                {
-                    if (line.Row.Lines[Here] == null) added++;
-                    else changed += Differ(line.Out, Shown(line.Row.Lines[Here]));
-                }
-                deleted = table.Lines[Here].Count + added - lines.Count;
-            }
-            else
-            {
-                var left = table.Lines[Here].Select(Shown).GroupBy(r => KeyOf(table, r), TableReading.KeyComparer).ToDictionary(g => g.Key, g => new Queue<CellValue[]>(g), TableReading.KeyComparer);
-                foreach (Line line in lines)
-                {
-                    Queue<CellValue[]> same;
-                    if (left.TryGetValue(KeyOf(table, line.Out), out same) && same.Count > 0) changed += Differ(line.Out, same.Dequeue());
-                    else added++;
-                }
-                deleted = left.Values.Sum(q => q.Count);
-            }
+            int added = lines.Count(l => l.Row.Lines[Here] == null), deleted = table.Lines[Here].Count + added - lines.Count;
+            int changed = lines.Where(l => l.Row.Lines[Here] != null).Sum(l => l.Out.Zip(Shown(l.Row.Lines[Here]), Alike).Count(alike => !alike));
             return added + deleted + changed == 0 ? null : new JoinArrival(table.Id, added, deleted, changed);
         }
 
@@ -504,6 +590,10 @@ namespace mbi.platform.projects
 
         private static string KeyOf(Table table, CellValue[] cells) =>
             table.KeyAt.Length == 0 ? string.Empty : TableReading.KeyOf(table.Schema, table.KeyAt.ToDictionary(c => TableHeaders.Normalize(table.Headers[c]), c => cells[c], TableHeaders.Comparer));
+
+        // The name a row has in the result.
+        private static string NameOf(Table table, Row row) => table.KeyAt.Length == 0 ? Number(row.Id)
+            : TableReading.KeyOf(table.Schema, Enumerable.Range(0, table.KeyAt.Length).ToDictionary(k => TableHeaders.Normalize(table.Headers[table.KeyAt[k]]), k => row.Keys[k], TableHeaders.Comparer));
 
         private static string KeyWithout(Table table, Line line) => string.Join("\u001F", table.Schema.KeyHeaders.Where(h => !IsHeader(h, table.Part.Header) && table.ColumnOf(h) >= 0).Select(h => line[table.ColumnOf(h)].ToString().Trim()));
 
@@ -521,22 +611,33 @@ namespace mbi.platform.projects
 
             // Its name in the result, a cell for each column of the key.
             internal CellValue[] Keys;
-            internal string Number;
+        }
+
+        // The lines that one name of the first version stands for.
+        private class Bunch
+        {
+            internal readonly List<Line>[] Lines = { new List<Line>(), new List<Line>(), new List<Line>() };
+            internal bool IsNameless;
+
+            /// <summary>Whether the name does not tell its rows apart.</summary>
+            internal virtual bool IsUnclear => IsNameless || Lines.Any(l => l.Count > 1);
+
+            internal Line Alone(int side) => Lines[side].Count == 1 ? Lines[side][0] : null;
         }
 
         // The parts of one row in one table, or those under a name no row has.
-        private sealed class Parts
+        private sealed class Parts : Bunch
         {
-            internal readonly List<Line>[] Lines = { new List<Line>(), new List<Line>(), new List<Line>() };
-            internal readonly List<Row> Rows = new List<Row>();
             internal List<Line> Result;
             internal Row Owner;
 
             // This window gave one of them another number.
             internal bool IsMoved;
 
-            /// <summary>Whether a side changed which of them there are, or their order.</summary>
-            internal bool IsOther(int side) => (side == Here && IsMoved) || !Lines[side].Select(l => TableReading.FoldKey(l.Number)).SequenceEqual(Lines[Before].Select(l => TableReading.FoldKey(l.Number)));
+            // Two of them have one number, or one has none.
+            internal bool HasTwice;
+
+            internal override bool IsUnclear => HasTwice;
         }
 
         private sealed class Line
@@ -566,13 +667,17 @@ namespace mbi.platform.projects
             internal CellValue Own(int column) => column < 0 ? CellValue.Empty : _cells[column];
 
             internal Row Row;
+            internal Bunch Bunch;
             internal Parts Owner;
+
+            // Of a part here: the one it was in the first version.
+            internal Line Origin;
+            internal bool IsOrigin;
             internal string Number;
             internal List<int> Changed;
 
             // What was typed here under columns that are gone there.
             internal List<JoinCell> Gone = None;
-            internal bool IsTaken;
             internal CellValue[] Out;
         }
 
@@ -583,7 +688,7 @@ namespace mbi.platform.projects
             private readonly KeyLink[] _linkAt;
             private readonly HashSet<string>[] _names;
 
-            internal Table(TableSchema schema, List<KeyLink> links, IReadOnlyDictionary<string, string> renamed, TableContent before, TableContent here, TableContent there)
+            internal Table(TableSchema schema, List<KeyLink> links, IReadOnlyDictionary<string, string> names, TableContent before, TableContent here, TableContent there)
             {
                 Schema = schema;
                 IsGone = there == null;
@@ -596,12 +701,11 @@ namespace mbi.platform.projects
                 _linkAt = Enumerable.Range(0, Headers.Count).Select(c => Links.FirstOrDefault(l => ColumnOf(l.Header) == c)).ToArray();
                 KeyAt = schema.KeyHeaders.Select(ColumnOf).Where(c => c >= 0).ToArray();
                 Part = schema.KeyHeaders.Count < 2 ? null : Links.FirstOrDefault(l => schema.KeyHeaders.Any(k => IsHeader(k, l.Header)));
-                Renamed = Part == null ? renamed : new Dictionary<string, string>();
-                Renumbered = Part != null ? renamed : new Dictionary<string, string>();
-                NameBefore = Renamed.ToDictionary(r => r.Value, r => r.Key, TableReading.KeyComparer);
+                Renamed = new HashSet<string>(names.Where(n => !TableReading.KeyComparer.Equals(n.Key, n.Value)).Select(n => n.Key), TableReading.KeyComparer);
+                NameBefore = names.ToDictionary(n => n.Value, n => n.Key, TableReading.KeyComparer);
 
                 int[] hereAt = Columns(here.Headers, Headers), beforeAt = Columns(before.Headers, here.Headers);
-                GoneHere = Enumerable.Range(0, here.Headers.Count).Where(c => !hereAt.Contains(c)).Select(c => (here.Headers[c], c, beforeAt[c])).ToList();
+                GoneHere = Enumerable.Range(0, here.Headers.Count).Where(c => !hereAt.Contains(c)).Select(c => (here.Headers[c], c, beforeAt[c], links.FirstOrDefault(l => IsHeader(l.Header, here.Headers[c])))).ToList();
                 Lines = Enumerable.Range(0, 3).Select(side =>
                 {
                     int[] at = Columns(_contents[side].Headers, Headers);
@@ -630,33 +734,28 @@ namespace mbi.platform.projects
 
             internal IReadOnlyList<string> Headers { get; }
 
-            /// <summary>The columns here that are gone there: the header, the place here, and the place in the first version.</summary>
-            internal List<(string Header, int Here, int Before)> GoneHere { get; }
+            /// <summary>The columns here that are gone there: the header, the place here, the place in the first version, and the link it is.</summary>
+            internal List<(string Header, int Here, int Before, KeyLink Link)> GoneHere { get; }
+
+            /// <summary>The column that numbers its parts, or -1.</summary>
+            internal int NumberAt => KeyAt.Where(c => _linkAt[c] != Part).DefaultIfEmpty(-1).First();
 
             internal List<Line>[] Lines { get; }
 
-            internal IReadOnlyDictionary<string, string> Renamed { get; }
+            /// <summary>The names of the first version that their rows gave up here.</summary>
+            internal HashSet<string> Renamed { get; }
 
-            internal IReadOnlyDictionary<string, string> Renumbered { get; }
-
+            /// <summary>Each name here that a row of the first version has, and its name there.</summary>
             internal Dictionary<string, string> NameBefore { get; }
 
             internal readonly List<Row> All = new List<Row>();
+            internal readonly List<Bunch> Bunches = new List<Bunch>();
 
-            // Each side's rows by the names that are theirs alone.
-            internal readonly Dictionary<string, Row>[] Rows = Enumerable.Range(0, 3).Select(_ => new Dictionary<string, Row>(TableReading.KeyComparer)).ToArray();
+            // Each side's lines by the names that are theirs alone.
+            internal readonly Dictionary<string, Line>[] Named = Enumerable.Range(0, 3).Select(_ => new Dictionary<string, Line>(TableReading.KeyComparer)).ToArray();
             internal readonly Dictionary<object, Parts> Groups = new Dictionary<object, Parts>();
             internal readonly Dictionary<Row, bool> Apart = new Dictionary<Row, bool>();
-            internal bool IsWhole, HasRenames, IsTakenBack;
-
-            // The lines of a table that is taken as it stands on one side.
-            internal List<Line> Taken;
-
-            internal bool HasNames() => (KeyAt.Length == Schema.KeyHeaders.Count) && Enumerable.Range(0, 3).All(side => OwnNames(side).Count == Lines[side].Count);
-
-            /// <summary>The names on a side that one row alone has.</summary>
-            internal HashSet<string> OwnNames(int side) =>
-                new HashSet<string>(Lines[side].Where(l => l.Key.Length > 0).GroupBy(l => l.Key, TableReading.KeyComparer).Where(g => g.Count() == 1).Select(g => g.Key), TableReading.KeyComparer);
+            internal bool HasRenames, IsTakenBack;
 
             internal bool HasName(int side, string name) => _names[side].Contains(name);
 

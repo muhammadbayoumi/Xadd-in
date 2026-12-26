@@ -25,8 +25,17 @@ namespace Platform.Tests.ProjectList
             rows.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().Split(' ').Select(w => w == "_" ? CellValue.Empty
                 : double.TryParse(w, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number) ? CellValue.FromNumber(number) : CellValue.FromText(w)).ToArray()));
 
+        // The renames as "table old new", and as "table old -" a row that went here though its name is there again.
         private static Joined Join(IReadOnlyList<TableContent> here, IReadOnlyList<TableContent> there, string renames = "", IReadOnlyList<TableContent> before = null) => Joins.Of(before ?? Project(), here, there, id =>
-            renames.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().Split(' ')).Where(r => r[0] == id).ToDictionary(r => r[1].Replace('/', '\u001F'), r => r[2].Replace('/', '\u001F')));
+        {
+            List<string[]> known = renames.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim().Split(' ')).Where(r => r[0] == id).Select(r => r.Skip(1).Select(n => n.Replace('/', '\u001F')).ToArray()).ToList();
+            Dictionary<string, string> names = known.Where(r => r[1] != "-").ToDictionary(r => r[0], r => r[1]);
+            foreach (string same in Names(before ?? Project(), id).Intersect(Names(here, id)).Where(n => known.All(r => r[0] != n && r[1] != n))) names.Add(same, same);
+            return names;
+        });
+
+        private static List<string> Names(IReadOnlyList<TableContent> tables, string id) => tables.Single(t => t.TableId == id).Rows.Where(r => !r[0].IsBlank).Select(r => id == "zones" ? r[0] + "\u001F" + r[1] : r[0].ToString())
+            .GroupBy(n => n).Where(g => g.Count() == 1 && id != "settings").Select(g => g.Key).ToList();
 
         private static string Rows(Joined joined, string id) => string.Join("; ", joined.Tables.Single(t => t.TableId == id).Rows.Select(r => string.Join(" ", r.Select(c => c.IsBlank ? "_" : c.ToString()))));
 
@@ -134,11 +143,11 @@ namespace Platform.Tests.ProjectList
         public void Names_swapped_or_passed_on_here_keep_their_rows()
         {
             string Swap(string text) => text.Replace("P1", "PX").Replace("P2", "P1").Replace("PX", "P2");
-            Joined joined = Join(Project(Swap(Types), Swap(Zones), Swap(Piles)), Project(types: "P1 610 150; P2 700 200; P3 800 250", piles: Piles + "; K4 P2 -4"), "types P1 P2; types P2 P1");
+            Joined joined = Join(Project(Swap(Types), Swap(Zones), Swap(Piles)), Project(types: "P1 610 150; P2 700 200; P3 800 250", piles: Piles + "; K4 P2 -4"), "types P1 P2; types P2 P1; zones P1/1 P2/1; zones P1/2 P2/2; zones P2/1 P1/1; zones P2/2 P1/2");
             Assert.Equal(("P2 610 150; P1 700 200; P3 800 250", Swap(Piles) + "; K4 P1 -4", ""), (Rows(joined, "types"), Rows(joined, "piles"), Notes(joined)));
 
             string Chain(string text) => text.Replace("P3", "P4").Replace("P2", "P3").Replace("P1", "P2");
-            joined = Join(Project(Chain(Types), Chain(Zones), Chain(Piles)), Project(types: "P1 610 150; P2 700 220; P3 800 250"), "types P1 P2; types P2 P3; types P3 P4");
+            joined = Join(Project(Chain(Types), Chain(Zones), Chain(Piles)), Project(types: "P1 610 150; P2 700 220; P3 800 250"), "types P1 P2; types P2 P3; types P3 P4; zones P1/1 P2/1; zones P1/2 P2/2; zones P2/1 P3/1; zones P2/2 P3/2; zones P3/1 P4/1");
             Assert.Equal(("P2 610 150; P3 700 220; P4 800 250", Chain(Zones), Chain(Piles), ""), (Rows(joined, "types"), Rows(joined, "zones"), Rows(joined, "piles"), Notes(joined)));
         }
 
@@ -232,7 +241,7 @@ namespace Platform.Tests.ProjectList
         [Fact]
         public void A_pile_the_other_program_adds_to_a_renamed_type_follows_it_past_a_new_one_of_the_old_name()
         {
-            Joined joined = Join(Project("P9 600 150; P2 700 200; P3 800 250; P1 500 100", Zones.Replace("P1", "P9") + "; P1 1 5", Piles.Replace("P1", "P9") + "; K8 P1 -8"), Project(piles: Piles + "; K4 P1 -4"), "types P1 P9");
+            Joined joined = Join(Project("P9 600 150; P2 700 200; P3 800 250; P1 500 100", Zones.Replace("P1", "P9") + "; P1 1 5", Piles.Replace("P1", "P9") + "; K8 P1 -8"), Project(piles: Piles + "; K4 P1 -4"), "types P1 P9; zones P1/1 P9/1; zones P1/2 P9/2");
             Assert.Equal((Piles.Replace("P1", "P9") + "; K4 P9 -4; K8 P1 -8", ""), (Rows(joined, "piles"), Notes(joined)));
         }
 
@@ -281,20 +290,36 @@ namespace Platform.Tests.ProjectList
         [Theory]
         [InlineData("K1 P1 -1; K1 P1 -2; K3 P2 -3")]
         [InlineData("K1 P1 -1; _ P1 -2; K3 P2 -3")]
-        public void A_table_whose_names_do_not_tell_its_rows_apart_is_taken_from_the_side_that_changed_it(string repeated)
+        public void A_name_that_two_rows_have_or_none_does_not_touch_the_other_rows(string repeated)
         {
             Joined joined = Join(Project(), Project(piles: repeated));
             Assert.Equal((repeated, ""), (Rows(joined, "piles"), Notes(joined)));
             joined = Join(Project(piles: repeated), Project());
             Assert.Equal((repeated, ""), (Rows(joined, "piles"), Notes(joined)));
 
-            // Both changed it: the other program's, and after it the rows this window changed or added.
+            // Both changed the table: each row on its own.
             joined = Join(Project(piles: "K1 P1 -1; K2 P1 -9; K3 P2 -3; K7 P3 -7"), Project(piles: repeated));
-            Assert.Equal((repeated + "; K2 P1 -9; K7 P3 -7", "TableTaken piles {K2,K7}"), (Rows(joined, "piles"), Notes(joined)));
+            Assert.Equal((repeated.Replace("; K3", "; K2 P1 -9; K3") + "; K7 P3 -7", "KeptGoneThere piles K2 [piles K2 Level h -9|]"), (Rows(joined, "piles"), Notes(joined)));
 
             // A row both added is there once.
-            joined = Join(Project(piles: "K1 P1 -1; K2 P1 -9; K3 P2 -3; K7 P3 -7"), Project(piles: repeated + "; K7 P3 -7"));
-            Assert.Equal((repeated + "; K7 P3 -7; K2 P1 -9", "TableTaken piles {K2}"), (Rows(joined, "piles"), Notes(joined)));
+            joined = Join(Project(piles: Piles + "; K7 P3 -7"), Project(piles: repeated + "; K7 P3 -7"));
+            Assert.Equal((repeated + "; K7 P3 -7", ""), (Rows(joined, "piles"), Notes(joined)));
+        }
+
+        // Rows that share a name: those of the side that changed them. Where both did, the other program's, and what this window typed beside them.
+        [Fact]
+        public void Rows_that_share_a_name_are_taken_from_the_side_that_changed_them()
+        {
+            IReadOnlyList<TableContent> before = Project(piles: "K1 P1 -1; K1 P1 -2; K3 P2 -3");
+            Joined Of(string here, string there) => Join(Project(piles: here), Project(piles: there), before: before);
+
+            Joined joined = Of("K1 P1 -1; K1 P1 -9; K3 P2 -3", "K1 P1 -1; K1 P1 -2; K3 P2 -4");
+            Assert.Equal(("K1 P1 -1; K1 P1 -9; K3 P2 -4", ""), (Rows(joined, "piles"), Notes(joined)));
+            joined = Of("K1 P1 -1; K1 P1 -2; K3 P2 -4", "K1 P1 -8; K1 P1 -2; K3 P2 -3");
+            Assert.Equal(("K1 P1 -8; K1 P1 -2; K3 P2 -4", ""), (Rows(joined, "piles"), Notes(joined)));
+            joined = Of("K1 P1 -1; K1 P1 -9; K3 P2 -3", "K1 P1 -8; K1 P1 -2; K3 P2 -3");
+            Assert.Equal(new[] { "K1 P1 -2", "K1 P1 -8", "K1 P1 -9", "K3 P2 -3" }, Rows(joined, "piles").Split(new[] { "; " }, StringSplitOptions.None).OrderBy(r => r, StringComparer.Ordinal));
+            Assert.Equal("NameTwice piles K1", Notes(joined));
         }
 
         [Fact]
@@ -362,10 +387,10 @@ namespace Platform.Tests.ProjectList
             Joined joined = Join(Project("P9 600 150; P1 900 1; _ 800 _", "", ""), Project("P1 600 150", "", "K1 P1 -1"), "types P1 P9", Project("P1 600 150", "", ""));
             Assert.Equal(("P9 600 150; P1 900 1; _ 800 _", "K1 P9 -1"), (Rows(joined, "types"), Rows(joined, "piles")));
 
-            // Both changed the types: Excel's P1 stands there too, and its pile stays its own.
+            // Nor from a change made there.
             joined = Join(Project("P9 600 150; P1 900 1; _ 800 _", "", "K7 P9 -7"), Project("P1 650 150", "", "K1 P1 -1"), "types P1 P9", Project("P1 600 150", "", ""));
-            Assert.Equal("P1 650 150; P9 600 150; P1 900 1; _ 800 _", Rows(joined, "types"));
-            Assert.Equal("K1 P1 -1; K7 P9 -7", Rows(joined, "piles"));
+            Assert.Equal("P9 650 150; P1 900 1; _ 800 _", Rows(joined, "types"));
+            Assert.Equal("K1 P9 -1; K7 P9 -7", Rows(joined, "piles"));
         }
 
         [Fact]
@@ -401,7 +426,7 @@ namespace Platform.Tests.ProjectList
         public void Of_rows_that_are_alike_none_is_lost()
         {
             Joined joined = Join(Project(piles: Piles + "; K7 P1 -7; K7 P1 -7"), Project(piles: Piles + "; K7 P1 -7"));
-            Assert.Equal((Piles + "; K7 P1 -7; K7 P1 -7", "TableTaken piles {K7}"), (Rows(joined, "piles"), Notes(joined)));
+            Assert.Equal((Piles + "; K7 P1 -7; K7 P1 -7", "NameTwice piles K7"), (Rows(joined, "piles"), Notes(joined)));
         }
 
         [Fact]
@@ -432,7 +457,7 @@ namespace Platform.Tests.ProjectList
         {
             Joined joined = Join(Project("P9 600 1; P1 700 1", "", ""), Project("P1 600 1; P9 900 1", "", ""), "types P1 P9", Project("P1 600 1", "", ""));
             Assert.Equal("P1 600 1; P9 900 1; P1 700 1", Rows(joined, "types"));
-            Assert.Equal("NamesTakenBack types {P9} [types P9 Type h P9|P1]\nTableTaken types {P1}", Notes(joined));
+            Assert.Equal("NamesTakenBack types {P9} [types P9 Type h P9|P1]\nNameTwice types P1", Notes(joined));
         }
 
         [Fact]
@@ -498,7 +523,7 @@ namespace Platform.Tests.ProjectList
         public void A_type_gone_there_stays_where_its_zones_were_only_moved_here()
         {
             Joined joined = Join(Project("P1 600 1", "P1 2 20; P1 1 10", ""), Project("", "", ""), before: Project("P1 600 1", "P1 1 10; P1 2 20", ""));
-            Assert.Equal(("P1 600 1", "P1 2 20; P1 1 10", "KeptGoneThere types P1"), (Rows(joined, "types"), Rows(joined, "zones"), Notes(joined)));
+            Assert.Equal(("P1 600 1", "P1 2 20; P1 1 10", "KeptGoneThere types P1 [zones P1/2 No. h 2|]"), (Rows(joined, "types"), Rows(joined, "zones"), Notes(joined)));
         }
 
         [Fact]
@@ -516,9 +541,9 @@ namespace Platform.Tests.ProjectList
             Joined joined = Join(Project("P9 600 1", "", ""), Project("P1 600 1; P9 900 1", "", ""), "types P1 P9", Project("P1 600 1", "", ""));
             Assert.Equal(("P1 600 1; P9 900 1", "types +1 -0 ~0"), (Rows(joined, "types"), Arrived(joined)));
 
-            // Of a table taken whole, by their names.
+            // Of rows that share a name, by what they hold.
             joined = Join(Project(piles: "K1 P1 -1; K1 P1 -2; K9 P1 -9"), Project(piles: "K1 P1 -1; K1 P1 -5; K3 P2 -3"), before: Project(piles: "K1 P1 -1; K1 P1 -2"));
-            Assert.Equal(("K1 P1 -1; K1 P1 -5; K3 P2 -3; K9 P1 -9", "piles +1 -0 ~1"), (Rows(joined, "piles"), Arrived(joined)));
+            Assert.Equal(("K1 P1 -1; K1 P1 -5; K3 P2 -3; K9 P1 -9", "piles +2 -1 ~0"), (Rows(joined, "piles"), Arrived(joined)));
         }
 
         // From here on: what the reader of the tests found.
@@ -638,6 +663,238 @@ namespace Platform.Tests.ProjectList
         [Fact]
         public void Settings_cleared_there_and_changed_here_stay_and_are_told() =>
             Assert.Equal("KeptGoneThere settings  [settings 0 Cover h 60|]", Notes(Join(Project(settings: "60 ACI"), Project(settings: ""))));
+
+        // From here on: what ChatGPT found as it read the fixes.
+        [Theory]
+        [InlineData("P9 600 1; P1 900 1", "", "P1 600 1", "P1 600 1; P1 900 1")]
+        [InlineData("P9 600 1; X 700 1; X 800 1", "X 700 1; X 800 1", "P1 600 1; X 700 1; X 800 1", "P1 600 1; X 700 1; X 800 1")]
+        public void A_type_renamed_here_and_gone_there_stays_whatever_the_other_names_are(string here, string there, string before, string expected)
+        {
+            Joined joined = Join(Project(here, "", ""), Project(there, "", ""), "types P1 P9", Project(before, "", ""));
+            Assert.Equal(expected, Rows(joined, "types"));
+            Assert.Contains("KeptGoneThere types P1 [types P9 Type h P9|]", Notes(joined));
+        }
+
+        [Theory]
+        [InlineData("_ 800 1")]
+        [InlineData("X 700 1; X 800 1")]
+        public void A_rename_gives_way_to_a_type_of_that_name_there_whatever_the_other_names_are(string others)
+        {
+            Joined joined = Join(Project("P9 600 1; " + others, "", "K1 P9 -1"), Project("P1 600 1; " + others + "; P9 900 1", "", "K2 P9 -2"), "types P1 P9", Project("P1 600 1; " + others, "", ""));
+            Assert.Equal("P1 600 1; " + others + "; P9 900 1", Rows(joined, "types"));
+            Assert.Equal("K2 P9 -2; K1 P1 -1", Rows(joined, "piles"));
+            Assert.StartsWith("NamesTakenBack types {P9}", Notes(joined));
+        }
+
+        [Fact]
+        public void A_type_that_comes_brings_back_no_pile_and_splits_no_zones()
+        {
+            // The pile stands beside two of one name, and nobody typed in it.
+            Joined joined = Join(Project("P1 600 1; P9 900 1", "", "K1 P9 -1; K2 P1 -2; K2 P1 -3"), Project("P1 600 1", "", "K2 P1 -2; K2 P1 -3"), before: Project("P1 600 1", "", "K1 P9 -1; K2 P1 -2; K2 P1 -3"));
+            Assert.Equal(("K2 P1 -2; K2 P1 -3", ""), (Rows(joined, "piles"), Notes(joined)));
+            joined = Join(Project("", "", ""), Project("P9 600 1", "", "K1 P9 -1; K1 P9 -2"), before: Project("", "", "K1 P9 -1; K1 P9 -2"));
+            Assert.Equal(("", ""), (Rows(joined, "piles"), Notes(joined)));
+
+            // Zones had the name before the type did.
+            joined = Join(Project("P1 600 1; P9 900 1", "P9 1 10", ""), Project("P1 600 1", "P9 1 15", ""), before: Project("P1 600 1", "P9 1 10", ""));
+            Assert.Equal(("P9 1 15", ""), (Rows(joined, "zones"), Notes(joined)));
+            joined = Join(Project("", "P9 1 15", ""), Project("P9 600 1", "P9 1 10", ""), before: Project("", "P9 1 10", ""));
+            Assert.Equal(("P9 1 15", ""), (Rows(joined, "zones"), Notes(joined)));
+        }
+
+        [Fact]
+        public void A_length_that_went_is_told_though_another_zone_had_it_and_one_that_did_not_go_is_not()
+        {
+            Joined joined = Join(Project(zones: "P1 1 20; P1 2 20"), Project(zones: "P1 2 20; P1 1 10"), before: Project(zones: "P1 1 10; P1 2 20"));
+            Assert.Equal(("P1 2 20; P1 1 10", "PartsTaken zones P1 [zones P1/1 Length h 20|10]"), (Rows(joined, "zones"), Notes(joined)));
+
+            joined = Join(Project(zones: "P1 1 15"), Project(zones: "P1 1 15; P1 2 20"), before: Project(zones: "P1 1 10"));
+            Assert.Equal(("P1 1 15; P1 2 20", ""), (Rows(joined, "zones"), Notes(joined)));
+        }
+
+        [Fact]
+        public void A_column_that_is_gone_is_told_of_only_where_it_was_typed_in()
+        {
+            IReadOnlyList<TableContent> With(TableContent piles, string types = "P1 600 1; P2 700 1") => Project(types, "", "").Select(t => t.TableId == "piles" ? piles : t).ToArray();
+
+            // K1 is gone there too. It was changed here, under the column that is gone.
+            Joined joined = Join(Project("P1 600 1; P2 700 1", "", "K1 P1 -9; K2 P1 -2; K2 P1 -3"), With(Table("piles", "K2 P1; K2 P1", "Mark", "Type")), before: Project("P1 600 1; P2 700 1", "", "K1 P1 -1; K2 P1 -2; K2 P1 -3"));
+            Assert.Equal("K1 P1; K2 P1; K2 P1", Rows(joined, "piles"));
+            Assert.Contains("ColumnGone piles K1 [piles K1 Level ht -9|]", Notes(joined));
+            Assert.Contains("KeptGoneThere piles K1", Notes(joined));
+
+            // One of two of a name was moved to P2: its level is as it was.
+            joined = Join(Project("P1 600 1; P2 700 1", "", "K1 P2 -1; K1 P1 -1"), With(Table("piles", "K1 P1; K1 P1", "Mark", "Type")), before: Project("P1 600 1; P2 700 1", "", "K1 P1 -1; K1 P1 -1"));
+            Assert.Equal(("K1 P2; K1 P1", ""), (Rows(joined, "piles"), Notes(joined)));
+
+            // The column that names the type is gone. That the type was renamed here is no change of the pile.
+            joined = Join(Project("P9 600 1", "", "K1 P9 -1"), With(Table("piles", "", "Mark", "Level"), "P1 600 1"), "types P1 P9", Project("P1 600 1", "", "K1 P1 -1"));
+            Assert.Equal(("", ""), (Rows(joined, "piles"), Notes(joined)));
+        }
+
+        [Fact]
+        public void An_error_in_a_link_is_no_blank()
+        {
+            TableContent With(CellValue type) => new TableContent("piles", "PileX_piles", 4, new[] { "Mark", "Type", "Level" }, new[] { new[] { CellValue.FromText("K1"), type, CellValue.FromNumber(-1) } });
+            IReadOnlyList<TableContent> Of(TableContent piles) => Project("P1 600 1", "", "").Select(t => t.TableId == "piles" ? piles : t).ToArray();
+            CellValue error = CellValue.FromError(2042);
+            Joined joined = Join(Of(With(CellValue.Empty)), Of(With(error)), before: Of(With(CellValue.Empty)));
+            Assert.Equal((error, ""), (joined.Tables[2].Rows[0][1], Notes(joined)));
+        }
+
+        [Fact]
+        public void Two_columns_of_one_name_are_two_cells_and_a_moved_zone_is_a_change_of_its_type()
+        {
+            IReadOnlyList<TableContent> Of(string row) => Project("P1 600 1", "", "").Select(t => t.TableId == "types" ? Table("types", row, "Type", "Note", "Note") : t).ToArray();
+            Joined joined = Join(Of("P1 x b"), Of("P1 a y"), before: Of("P1 a b"));
+            Assert.Equal(("P1 x y", "ChangedTwice types P1 [types P1 Note h x|a] [types P1 Note t b|y]"), (Rows(joined, "types"), Notes(joined)));
+
+            joined = Join(Project("P1 600 1", "P1 2 20; P1 1 10", ""), Project("P1 650 1", "P1 1 10; P1 2 20", ""), before: Project("P1 600 1", "P1 1 10; P1 2 20", ""));
+            Assert.Equal(("P1 650 1", "P1 2 20; P1 1 10", "ChangedTwice types P1 [zones P1/2 No. h 2|2] [types P1 Diameter t 600|650]"), (Rows(joined, "types"), Rows(joined, "zones"), Notes(joined)));
+        }
+
+        [Fact]
+        public void A_second_pile_of_one_mark_that_takes_the_new_name_there_takes_the_rename_back()
+        {
+            Joined joined = Join(Project("P9 600 1", "", "K1 P9 -1"), Project("P1 600 1", "", "K1 P9 -1; K1 P9 -2"), "types P1 P9", Project("P1 600 1", "", "K1 P9 -1"));
+            Assert.Equal(("P1 600 1", "K1 P9 -1; K1 P9 -2", "NamesTakenBack types {P9} [types P9 Type h P9|P1]"), (Rows(joined, "types"), Rows(joined, "piles"), Notes(joined)));
+        }
+
+        // From here on: what the reader of the tests found as it read the fixes.
+        [Fact]
+        public void An_old_pile_given_the_new_name_there_takes_the_rename_back()
+        {
+            Joined joined = Join(Project("P9 600 150; P2 700 200; P3 800 250", Zones.Replace("P1", "P9"), Piles.Replace("P1", "P9")), Project(piles: "K1 P1 -1; K2 P1 -2; K3 P9 -3"), "types P1 P9; zones P1/1 P9/1; zones P1/2 P9/2");
+            Assert.Equal((Types, Zones, "K1 P1 -1; K2 P1 -2; K3 P9 -3"), (Rows(joined, "types"), Rows(joined, "zones"), Rows(joined, "piles")));
+            Assert.StartsWith("NamesTakenBack types {P9}", Notes(joined));
+        }
+
+        [Fact]
+        public void The_same_change_on_both_sides_is_no_question_anywhere()
+        {
+            // Of a pile, to a type that only this window made.
+            Joined joined = Join(Project(types: Types + "; P9 1 2", piles: "K1 P1 -1; K2 P1 -2; K3 P9 -3"), Project(piles: "K1 P1 -1; K2 P1 -2; K3 P9 -3"));
+            Assert.Equal(("K1 P1 -1; K2 P1 -2; K3 P9 -3", ""), (Rows(joined, "piles"), Notes(joined)));
+
+            // Of a type and of a pile that both moved to it.
+            IReadOnlyList<TableContent> both = Project(types: "P1 600 160; P2 700 200; P3 800 250", piles: "K1 P1 -1; K2 P1 -2; K3 P1 -3");
+            Assert.Equal("", Notes(Join(both, Project(types: "P1 600 160; P2 700 200; P3 800 250", piles: "K1 P1 -1; K2 P1 -2; K3 P1 -3"))));
+        }
+
+        [Fact]
+        public void A_type_deleted_here_is_not_brought_back_by_the_sheet_of_its_zones_being_gone()
+        {
+            Joined joined = Join(Project("P2 700 200; P3 800 250", "P2 1 30; P2 2 40; P3 1 50", "K3 P2 -3"), Project().Where(t => t.TableId != "zones").ToArray());
+            Assert.Equal(("P2 700 200; P3 800 250", "P2 1 30; P2 2 40; P3 1 50", "TableGone zones"), (Rows(joined, "types"), Rows(joined, "zones"), Notes(joined)));
+        }
+
+        // Zones can have the name of a type before there is one.
+        [Theory]
+        [InlineData("P1 600 150; P2 700 200; P3 800 250", "P9 1 95; P9 2 91", Types + "; P9 1 2", "P9 1 90; P9 2 91", "")]
+        [InlineData(Types + "; P9 1 2", "P9 1 90; P9 2 91", Types, "P9 1 95; P9 2 91", "")]
+        [InlineData("P9 600 150; P2 700 200; P3 800 250", "P9 1 90; P9 2 91", Types, "P9 1 95; P9 2 91", "types P1 P9")]
+        public void A_length_typed_in_a_zone_stays_while_its_type_comes(string typesHere, string here, string typesThere, string there, string renames)
+        {
+            const string rest = "P2 1 30; P2 2 40; P3 1 50; ";
+            Joined joined = Join(Project(typesHere, rest + here), Project(typesThere, rest + there), renames, Project(zones: rest + "P9 1 90; P9 2 91"));
+            Assert.Equal((rest + "P9 1 95; P9 2 91", ""), (Rows(joined, "zones"), Notes(joined)));
+        }
+
+        [Fact]
+        public void A_type_renamed_there_stays_here_where_one_of_its_zones_was_made_like_another()
+        {
+            Joined joined = Join(Project(zones: Zones.Replace("P1 1 10", "P1 1 20")), Project("P9 600 150; P2 700 200; P3 800 250", Zones.Replace("P1", "P9"), Piles.Replace("P1", "P9")));
+            Assert.Contains("P1 1 20; P1 2 20", Rows(joined, "zones"));
+            Assert.Contains("KeptGoneThere types P1 {P9} [zones P1/1 Length h 20|]", Notes(joined));
+        }
+
+        // P1 took the name of P2, which was deleted on both sides. A pile there still has the name, and means the one that went.
+        [Fact]
+        public void A_name_left_there_by_a_type_that_went_takes_the_rename_back()
+        {
+            Joined joined = Join(Project("P2 600 150", "", ""), Project("P1 600 150", "", "K3 P2 -8"), "types P1 P2", Project("P1 600 150; P2 700 200", "", "K3 P2 -3"));
+            Assert.Equal(("P1 600 150", "K3 P2 -8"), (Rows(joined, "types"), Rows(joined, "piles")));
+            Assert.StartsWith("NamesTakenBack types {P2}", Notes(joined));
+        }
+
+        [Fact]
+        public void A_link_cleared_here_and_an_error_there_are_two_values()
+        {
+            TableContent With(CellValue type) => new TableContent("piles", "PileX_piles", 4, new[] { "Mark", "Type", "Level" }, new[] { new[] { CellValue.FromText("K1"), type, CellValue.FromNumber(-1) } });
+            IReadOnlyList<TableContent> Of(TableContent piles) => Project("P1 600 1", "", "").Select(t => t.TableId == "piles" ? piles : t).ToArray();
+            Joined joined = Join(Of(With(CellValue.Empty)), Of(With(CellValue.FromError(2042))), before: Of(With(CellValue.FromText("P1"))));
+            Assert.Equal((CellValue.FromError(2042), "CellsTaken piles K1 [piles K1 Type ht |#N/A]"), (joined.Tables[2].Rows[0][1], Notes(joined)));
+        }
+
+        // A zone was put in here at the top. Excel's length for the old one is gone, though the new one has the same.
+        [Fact]
+        public void A_length_that_went_is_told_though_a_zone_of_its_number_has_it_now()
+        {
+            Joined joined = Join(Project(zones: "P1 1 30; P1 2 20"), Project(zones: "P1 1 30"), "zones P1/1 P1/2", Project(zones: "P1 1 20"));
+            Assert.Equal(("P1 1 30; P1 2 20", "PartsTaken zones P1 [zones P1/1 Length t 30|30]"), (Rows(joined, "zones"), Notes(joined)));
+        }
+
+        // P1 becomes P9, a name that zones had with no type. The user numbers all of them on.
+        [Fact]
+        public void Zones_that_had_the_new_name_already_stay_apart_from_those_of_the_renamed_type()
+        {
+            const string renames = "types P1 P9; zones P1/1 P9/1; zones P9/1 P9/2";
+            IReadOnlyList<TableContent> before = Project("P1 600 1", "P1 1 10; P9 1 90", ""), here = Project("P9 600 1", "P9 1 10; P9 2 90", "");
+            Joined joined = Join(here, Project("P1 600 1", "P1 1 15; P9 1 90", ""), renames, before);
+            Assert.Equal(("P9 600 1", "P9 1 15; P9 2 90", ""), (Rows(joined, "types"), Rows(joined, "zones"), Notes(joined)));
+
+            // One more there clashes with them, and that is told.
+            joined = Join(here, Project("P1 600 1", "P1 1 10; P1 2 20; P9 1 90", ""), renames, before);
+            Assert.Equal(("P9 1 10; P9 2 20; P9 2 90", "NameTwice zones P9/2"), (Rows(joined, "zones"), Notes(joined)));
+
+            // Taken back, each has the name it had.
+            joined = Join(here, Project("P1 600 1; P9 700 1", "P1 1 10; P9 1 90", ""), renames, before);
+            Assert.Equal(("P1 600 1; P9 700 1", "P1 1 10; P9 2 90"), (Rows(joined, "types"), Rows(joined, "zones")));
+        }
+
+        [Fact]
+        public void Rows_with_no_name_are_joined_by_their_turn() =>
+            Assert.Equal("60 ACI; 55 BS", Rows(Join(Project(settings: "60 ACI; 50 BS"), Project(settings: "75 ACI; 55 BS"), before: Project(settings: "75 ACI; 50 BS")), "settings"));
+
+        // P1 was given the name of P3 by mistake. The zones of that name are those of the type that always had it.
+        [Fact]
+        public void Zones_of_a_name_that_two_types_have_now_are_still_the_first_ones()
+        {
+            Joined joined = Join(Project(types: "P3 600 150; P2 700 200; P3 800 250"), Project(zones: Zones.Replace("P3 1 50", "P3 1 55")));
+            Assert.Equal(("P3 600 150; P2 700 200; P3 800 250", Zones.Replace("P3 1 50", "P3 1 55"), ""), (Rows(joined, "types"), Rows(joined, "zones"), Notes(joined)));
+        }
+
+        [Fact]
+        public void Of_new_zones_only_those_the_other_side_does_not_have_are_told()
+        {
+            Joined joined = Join(Project(zones: "P1 1 10; P1 2 20; P1 3 7"), Project(zones: "P1 1 10; P1 2 20"), before: Project(zones: "P1 1 10"));
+            Assert.Equal(("P1 1 10; P1 2 20", "PartsTaken zones P1 [zones P1/3 Length h 7|]"), (Rows(joined, "zones"), Notes(joined)));
+        }
+
+        // P1 becomes P5 and P2 becomes P1. The zone of the first is deleted, and one is typed for the second, which has the same name and number now.
+        [Fact]
+        public void A_zone_typed_for_another_type_under_an_old_name_is_not_the_old_zone()
+        {
+            const string renames = "types P1 P5; types P2 P1; zones P1/1 -";
+            IReadOnlyList<TableContent> before = Project("P1 600 1; P2 700 1", "P1 1 10", ""), here = Project("P5 600 1; P1 700 1", "P1 1 30", "");
+            Joined joined = Join(here, Project("P1 600 1; P2 700 1", "P1 1 20", ""), renames, before);
+            Assert.Equal(("P5 600 1; P1 700 1", "P1 1 30"), (Rows(joined, "types"), Rows(joined, "zones")));
+            Assert.Equal("PartsTaken zones P5 [zones P1/1 Length t |20]", Notes(joined));
+
+            // The renames are taken back, and the zone goes with its type.
+            joined = Join(here, Project("P1 600 1; P2 700 1; P5 1 1", "P1 1 20", ""), renames, before);
+            Assert.Equal(("P1 600 1; P2 700 1; P5 1 1", "P2 1 30"), (Rows(joined, "types"), Rows(joined, "zones")));
+        }
+
+        // Both typed 30 in the second zone. Here the zones were given another type, and there that type has a zone of its own: neither stands.
+        [Fact]
+        public void A_length_both_typed_in_a_zone_that_stands_on_neither_side_is_told()
+        {
+            Joined joined = Join(Project("P1 600 1", "P7 1 10; P7 2 30", ""), Project("P1 600 1; P7 700 1", "P1 1 10; P1 2 30; P7 1 50", ""), "zones P1/1 P7/1; zones P1/2 P7/2", Project("P1 600 1", "P1 1 10; P1 2 20", ""));
+            Assert.Equal("P7 1 50", Rows(joined, "zones"));
+            Assert.Contains("PartsTaken zones P7 [zones P7/2 Length h 30|", Notes(joined));
+            Assert.Contains("PartsTaken zones P1 [zones P1/2 Length t |30]", Notes(joined));
+        }
 
         // A name's letter case tells no rows apart, and stays as it was typed.
         [Fact]

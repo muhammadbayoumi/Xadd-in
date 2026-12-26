@@ -53,8 +53,11 @@ namespace mbi.platform.projects
         /// <summary>The names changed there too, so the renames made here were taken back. The rows are the names that went, and the cells give each its old name.</summary>
         NamesTakenBack,
 
-        /// <summary>A table with a blank or repeated name was changed on both sides: the other program's stands. The rows are those of this window, put after it.</summary>
-        TableTaken,
+        /// <summary>
+        /// Rows that share the name, or have none, were changed on both sides: the other program's stand, and beside them those this window changed.
+        /// Or two rows ended with one name that neither side gave to two, such as a rename taken back onto a new row of the old name.
+        /// </summary>
+        NameTwice,
 
         /// <summary>The table is gone there, so this window's stays.</summary>
         TableGone,
@@ -66,7 +69,7 @@ namespace mbi.platform.projects
     /// <summary>One cell of what a join tells.</summary>
     public sealed class JoinCell
     {
-        internal JoinCell(string tableId, string key, string header, CellValue here, CellValue there, bool changedHere, bool changedThere, int row)
+        internal JoinCell(string tableId, string key, string header, CellValue here, CellValue there, bool changedHere, bool changedThere, int row, int column)
         {
             TableId = tableId;
             Key = key;
@@ -76,13 +79,14 @@ namespace mbi.platform.projects
             ChangedHere = changedHere;
             ChangedThere = changedThere;
             _row = row;
+            _column = column;
         }
 
-        // The join's own number of its row, which its name does not tell: that can be another on each side.
-        private readonly int _row;
+        // The join's own numbers of its row and its column, which their names do not tell: a row can have another on each side, and two columns one.
+        private readonly int _row, _column;
 
         /// <summary>Whether the two are one cell, whatever each side calls its row.</summary>
-        internal bool IsOf(JoinCell other) => TableId == other.TableId && _row == other._row && TableHeaders.Comparer.Equals(TableHeaders.Normalize(Header), TableHeaders.Normalize(other.Header));
+        internal bool IsOf(JoinCell other) => TableId == other.TableId && _row == other._row && _column == other._column;
 
         /// <summary>Its table.</summary>
         public string TableId { get; }

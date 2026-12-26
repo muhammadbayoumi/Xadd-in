@@ -31,7 +31,8 @@ namespace Platform.Tests.ProjectList
             for (int seed = 0; seed < Seeds; seed++)
             {
                 var random = new Random(seed);
-                var numbers = new Numbers();
+                // In every other history the values repeat, as pitches and lengths do.
+                var numbers = new Numbers(seed % 2 == 1);
                 Sides before = Sides.Of(random, numbers, seed % 3 == 0), here = before.Copy(), there = before.Copy();
                 for (int i = 0; i < stepsHere; i++) here.Step(random, numbers, isRough);
                 for (int i = 0; i < stepsThere; i++) there.Step(random, numbers, isRough);
@@ -45,7 +46,7 @@ namespace Platform.Tests.ProjectList
                 }
                 if (isRough && stepsThere > 0 && random.Next(6) == 0) left = left.Where((t, i) => i != random.Next(3)).ToArray();
 
-                Joined joined = Joins.Of(before.Tables(), here.Tables(), left, id => here.RenamedSince(before, id));
+                Joined joined = Joins.Of(before.Tables(), here.Tables(), left, id => here.NamesSince(before, id));
 
                 string story = "seed " + seed + "\n--- before\n" + Joins.Text(before.Tables()) + "--- here\n" + Joins.Text(here.Tables()) + "--- there\n" + Joins.Text(left) + "--- joined\n" + Joins.Text(joined.Tables) + Joins.Text(joined.Notes);
                 if (stepsThere == 0) Assert.True(here.Tables().Zip(joined.Tables, (a, b) => a.HoldsWhat(b)).All(same => same) && joined.Notes.Count == 0 && joined.Arrivals.Count == 0, "Not what is here. " + story);
@@ -64,23 +65,63 @@ namespace Platform.Tests.ProjectList
                 List<string> names = table.Rows.Select(r => string.Join("/", r.Take(table.TableId == "zones" ? 2 : 1))).ToList();
 
                 // Told where a table was taken whole, and where a rename is taken back though zones were typed under both names.
-                bool isTold = joined.Notes.Any(n => (n.Kind == JoinNoteKind.TableTaken && n.TableId == table.TableId) || (n.Kind == JoinNoteKind.NamesTakenBack && (table.TableId == "zones" || n.TableId == table.TableId)))
+                bool isTold = joined.Notes.Any(n => (n.Kind == JoinNoteKind.NameTwice && n.TableId == table.TableId) || (n.Kind == JoinNoteKind.NamesTakenBack && (table.TableId == "zones" || n.TableId == table.TableId)))
                     || new[] { here.Tables(), left }.SelectMany(t => t).Where(t => t.TableId == table.TableId).Any(t => Joins.IsUnclear(t));
                 Assert.True(isTold || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count, "Two rows of one name in " + table.TableId + ". " + story);
                 foreach (IReadOnlyList<CellValue> cells in table.Rows)
                 {
                     foreach (CellValue value in cells.Skip(first)) result.Add(value.Number);
-                    if (cells.Skip(first).All(v => numbers.RowOf[v.Number] == cells[row].Number)) continue;
+                    if (numbers.IsRepeating || cells.Skip(first).All(v => numbers.RowOf[v.Number] == cells[row].Number)) continue;
 
                     // The name was given to another row meanwhile. The user is asked to look at it.
                     string key = cells[0].ToString();
-                    Assert.True(table.TableId != "zones" || joined.Notes.Any(n => n.Kind == JoinNoteKind.NamesTakenBack) || here.RenamedSince(before, "zones").All(z => z.Key.Split('\u001F')[1] == z.Value.Split('\u001F')[1] || z.Value.Split('\u001F')[0] != key), "Zones were moved here, and one has another's value. " + story);
+                    Assert.True(table.TableId != "zones" || joined.Notes.Any(n => n.Kind == JoinNoteKind.NamesTakenBack || (n.Kind == JoinNoteKind.CellsTaken && n.Key == cells[0] + "\u001F" + cells[1])) || here.RenamedSince(before, "zones").All(z => z.Key.Split('\u001F')[1] == z.Value.Split('\u001F')[1] || z.Value.Split('\u001F')[0] != key), "Zones were moved here, and one has another's value. " + story);
                     Assert.True(joined.Notes.Any(n => (n.Kind == JoinNoteKind.ChangedTwice || n.Kind == JoinNoteKind.CellsTaken) && n.Key.Split('\u001F')[0] == key), "A value on another row in " + table.TableId + ": " + string.Join("|", cells) + ". " + story);
                 }
             }
             foreach ((string where, IReadOnlyList<TableContent> side) in new[] { ("here", here.Tables()), ("there", left) })
                 foreach (double typed in Joins.Values(side).Except(Joins.Values(before.Tables())))
-                    Assert.True(result.Contains(typed) || told.Contains(typed), "The value " + typed + " typed " + where + " is neither kept nor told. " + story);
+                    Assert.True(numbers.IsRepeating || result.Contains(typed) || told.Contains(typed), "The value " + typed + " typed " + where + " is neither kept nor told. " + story);
+
+            // What was typed in a cell stands in that cell of that row, or is told of that very cell.
+            Dictionary<string, Dictionary<string, string>> firstNames = new[] { "types", "zones", "piles" }.ToDictionary(id => id, id => here.RenamedSince(before, id).ToDictionary(n => n.Value, n => n.Key));
+            foreach ((bool isHere, IReadOnlyList<TableContent> side, IReadOnlyList<TableContent> other) in new[] { (true, here.Tables(), left), (false, left, here.Tables()) })
+            {
+                foreach (TableContent table in side)
+                {
+                    int at = table.Headers.ToList().IndexOf("Row");
+                    string Name(IReadOnlyList<CellValue> r) => table.TableId == "zones" ? r[0] + "\u001F" + r[1] : r[0].ToString();
+                    IReadOnlyList<CellValue> One(IReadOnlyList<TableContent> of, Func<IReadOnlyList<CellValue>, bool> isIt)
+                    {
+                        List<IReadOnlyList<CellValue>> rows = of.Where(t => t.TableId == table.TableId).SelectMany(t => t.Rows).Where(isIt).ToList();
+                        return rows.Count == 1 ? rows[0] : null;
+                    }
+
+                    // The name a row has in the first version, or would have there.
+                    string First(bool isMine, IReadOnlyList<CellValue> r)
+                    {
+                        if (!isMine) return Name(r);
+                        string Then(string id, string name) => firstNames[id].TryGetValue(name, out string then) ? then : null;
+                        return Then(table.TableId, Name(r)) ?? (table.TableId == "zones" ? (Then("types", r[0].ToString()) ?? r[0].ToString()) + "\u001F" + r[1] : Name(r));
+                    }
+                    foreach (IReadOnlyList<CellValue> row in table.Rows.Where(r => table.Rows.Count(o => o[at].Equals(r[at]) || Name(o) == Name(r)) == 1 && !r[0].IsBlank))
+                    {
+                        // A name that was given to another row is that row's from then on, also that of a zone typed anew under an old number:
+                        // its cells are the two rows', and told as such.
+                        IReadOnlyList<CellValue> was = One(before.Tables(), r => r[at].Equals(row[at])), named = One(before.Tables(), r => Name(r) == First(isHere, row)), theirs = One(other, r => First(!isHere, r) == First(isHere, row));
+                        if ((named != null && !named[at].Equals(row[at])) || (theirs != null && !theirs[at].Equals(row[at]))) continue;
+                        for (int c = at + 1; c < row.Count; c++)
+                        {
+                            if (was != null && was[c].Equals(row[c])) continue;
+                            string header = table.Headers[c];
+                            Assert.True(joined.Tables.Single(t => t.TableId == table.TableId).Rows.Any(r => r[at].Equals(row[at]) && r.Count > c && r[c].Equals(row[c])) ||
+                                joined.Notes.SelectMany(n => n.Cells).Any(x => x.TableId == table.TableId && x.Header == header && x.Key == Name(row) && (isHere ? x.Here : x.There).Equals(row[c])) ||
+                                (table.TableId == "zones" && joined.Notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.Cells.Any(x => x.Key == Name(row)))),
+                                "The " + header + " of " + table.TableId + " " + Name(row).Replace('\u001F', '/') + " typed " + (isHere ? "here" : "there") + " is neither kept nor told. " + story);
+                        }
+                    }
+                }
+            }
 
             // Every cell that is said to be changed was typed in on that side.
             foreach (JoinCell cell in joined.Notes.Where(n => n.Kind != JoinNoteKind.ColumnGone).SelectMany(n => n.Cells).Where(c => c.TableId != "zones"))
@@ -106,14 +147,14 @@ namespace Platform.Tests.ProjectList
             {
                 Dictionary<double, IReadOnlyList<CellValue>> Rows(IReadOnlyList<TableContent> side) => side.Where(t => t.TableId == before.Tables()[table].TableId).SelectMany(t => t.Rows).GroupBy(r => r[first - 1].Number).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.Single());
                 Dictionary<double, IReadOnlyList<CellValue>> old = Rows(before.Tables()), ours = Rows(here.Tables()), others = Rows(left);
-                foreach (double row in old.Keys.Where(k => ours.ContainsKey(k) && others.ContainsKey(k) && others[k][0].Equals(old[k][0])))
+                foreach (double row in old.Keys.Where(k => ours.ContainsKey(k) && others.ContainsKey(k) && others[k][0].Equals(old[k][0]) && !ours[k][0].IsBlank && here.Tables()[table].Rows.Count(r => r[0].Equals(ours[k][0])) == 1))
                     for (int c = first; c < others[row].Count; c++)
-                        if (!ours[row][c].Equals(old[row][c]) && !others[row][c].Equals(old[row][c]))
-                            Assert.True(joined.Notes.Any(n => n.Kind == JoinNoteKind.CellsTaken && n.Cells.Any(x => x.Here.Equals(ours[row][c]) && x.There.Equals(others[row][c]))) || joined.Notes.Any(n => n.Kind == JoinNoteKind.TableTaken), "Both changed a cell and nobody is told. " + story);
+                        if (!ours[row][c].Equals(old[row][c]) && !others[row][c].Equals(old[row][c]) && !ours[row][c].Equals(others[row][c]))
+                            Assert.True(joined.Notes.Any(n => n.Kind == JoinNoteKind.CellsTaken && n.Cells.Any(x => x.Here.Equals(ours[row][c]) && x.There.Equals(others[row][c]))) || joined.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice), "Both changed a cell and nobody is told. " + story);
             }
 
             // A pile is of the type its side meant. Where the other program gave a name to another row, nobody can know what it meant.
-            if (!there.KeepsTheNamesOf(before) || left.Count < 3 || here.Tables().Concat(left).Any(Joins.IsUnclear) || joined.Notes.Any(n => n.Kind == JoinNoteKind.TableTaken)) return;
+            if (!there.KeepsTheNamesOf(before) || left.Count < 3 || here.Tables().Concat(left).Any(Joins.IsUnclear) || joined.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice)) return;
 
             // Two new types of one name are one type from then on, and so is one deleted and typed again.
             if (joined.Notes.Any(n => (n.Kind == JoinNoteKind.CellsTaken || n.Kind == JoinNoteKind.ChangedTwice) && n.TableId == "types" && n.Cells.Any(c => c.TableId == "types" && c.Header == "Row"))) return;
@@ -137,12 +178,17 @@ namespace Platform.Tests.ProjectList
         {
             private int _row = 100, _value = 100000;
 
+            internal Numbers(bool isRepeating) => IsRepeating = isRepeating;
+
+            internal bool IsRepeating { get; }
+
             internal readonly Dictionary<double, double> RowOf = new Dictionary<double, double>();
 
             internal double Row() => ++_row;
 
             internal double Value(double row)
             {
+                if (IsRepeating) return 10 * (++_value * 7 % 3 + 1);
                 RowOf.Add(++_value, row);
                 return _value;
             }
@@ -169,6 +215,7 @@ namespace Platform.Tests.ProjectList
 
                 // A pile can name a type that nobody has made yet.
                 if (isLoose) sides._piles[0].Type = "P" + (random.Next(3) + 4);
+                if (isLoose) for (int i = 0; i < 2; i++) sides.Add(sides._zones, numbers, null, "P5");
                 return sides;
             }
 
@@ -274,7 +321,10 @@ namespace Platform.Tests.ProjectList
             internal bool KeepsTheNamesOf(Sides before) => _types.All(t => before._types.All(b => (b.Name == t.Name) == (b.Row == t.Row))) && _piles.All(t => before._piles.All(b => (b.Name == t.Name) == (b.Row == t.Row)));
 
             /// <summary>The names given here to rows of the first version, as the window records them; a zone's is its type's and its number.</summary>
-            internal IReadOnlyDictionary<string, string> RenamedSince(Sides before, string tableId)
+            internal IReadOnlyDictionary<string, string> RenamedSince(Sides before, string tableId) => NamesSince(before, tableId).Where(n => n.Key != n.Value).ToDictionary(n => n.Key, n => n.Value);
+
+            /// <summary>The same with the rows whose name is as it was.</summary>
+            internal IReadOnlyDictionary<string, string> NamesSince(Sides before, string tableId)
             {
                 IEnumerable<(double Row, string Name)> Names(Sides side) => side.Tables().Single(t => t.TableId == tableId).Rows
                     .Select(r => tableId == "zones" ? (r[2].Number, r[0] + "\u001F" + r[1]) : (r[tableId == "types" ? 1 : 2].Number, r[0].ToString()));
@@ -282,7 +332,7 @@ namespace Platform.Tests.ProjectList
 
                 // A blank or a repeated name names no row, so the window records none.
                 bool IsOwn(List<(double Row, string Name)> of, (double Row, string Name) one) => one.Name.Length > 0 && one.Name[0] != '\u001F' && of.Count(o => o.Name == one.Name || o.Row == one.Row) == 1;
-                return then.Where(t => IsOwn(then, t)).Join(now.Where(n => IsOwn(now, n)), l => l.Row, l => l.Row, (a, b) => (Then: a.Name, Now: b.Name)).Where(n => n.Then != n.Now).ToDictionary(n => n.Then, n => n.Now);
+                return then.Where(t => IsOwn(then, t)).Join(now.Where(n => IsOwn(now, n)), l => l.Row, l => l.Row, (a, b) => (Then: a.Name, Now: b.Name)).ToDictionary(n => n.Then, n => n.Now);
             }
 
             internal IReadOnlyList<TableContent> Tables()

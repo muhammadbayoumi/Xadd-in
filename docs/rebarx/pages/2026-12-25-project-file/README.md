@@ -72,7 +72,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 | One row changed in different cells (a type counts with every row that names it) | It is taken | Both changes are taken, and the banner names the row: "P1 was changed in both places: Diameter in Excel, Pitch here. Check it." Excel may have given P1's name to another row. One side must have changed the type itself or its zones: two people who change piles of one type change no type. |
 | A key renamed in the window | It is taken | Excel's changes to that row follow it, by the rule below |
 | A key renamed in Excel | Excel cannot tell it from one row deleted and another added, so it is read as those two | The rule below |
-| A blank or repeated key | The table is taken from the side that changed | Excel's table, with the window's changed rows added after it and named |
+| A blank or repeated key | The rows of that name are taken from the side that changed them. Every other row of the table is joined as always | Excel's rows of that name, with those the window changed beside them, and the banner names it |
 
 **A rename is never guessed.** Two different histories can end in the same workbook, cell for cell: P1 renamed P9, or P1 deleted and a new P9 typed with the same values ([tested on case 01](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085391152)). So no code compares values to look for a rename. An edit moves to another name in two cases only: the window recorded the rename, or the user says so with the banner's button.
 
@@ -104,7 +104,9 @@ A pile keeps the type it names after the join, so renaming a type never counts a
 
 Which columns name a row of another table is the product's list, never a guess from a column's name. RebarX's is short: Type in the three zone tables and in Piles names a pile type, and Cap in Piles names a pile cap. Type in References is a document's type, so no rename touches it. The same rule holds for every table with a key.
 
-**Zone tables are joined by type, not by row.** A zone's key is its type and its number, and a zone inserted at the top renumbers the rest. So when one side changed which zones a type has, or their order, that type's zones are taken from it whole, except a type that is kept although the other side no longer has it: its zones come from the side that kept it. If the other side had changed anything in that type, the banner names the type and what was dropped. When both changed which zones there are, Excel's are used, with the same banner. The window's own renumbering counts as such a change: a zone put in at the top and the last one deleted leave the numbers as they were, and Excel's change to zone 2 is not for the zone that has that number now.
+**Zone tables are joined by type, not by row.** A zone's key is its type and its number, and a zone inserted at the top renumbers the rest. So when one side changed which zones a type has, or their order, that type's zones are taken from it whole, except a type that is kept although the other side no longer has it: its zones come from the side that kept it. If the other side had changed anything in that type, the banner names the type and what was dropped. When both changed which zones there are, Excel's are used, with the same banner. The window knows which zone is which by its own record, not by the numbers: a zone put in at the top and the last one deleted leave the numbers as they were, and Excel's change to zone 2 is not for the zone that has that number now.
+
+**A name that ends up on two rows,** though neither side gave it to two, is always named in the banner.
 
 **A table that is gone from Excel** stays as the window has it, and the banner says so. **Excel's columns stand.** A value typed in the window under a column that is gone from Excel is named, and counts as a change of its row.
 
