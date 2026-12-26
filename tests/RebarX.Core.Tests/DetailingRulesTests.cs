@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.rebarx.core;
+using RebarX.Core.Tests.Support;
+using Xunit;
+
+namespace RebarX.Core.Tests
+{
+    /// <summary>
+    /// D-01 to D-08 (#1522): the vectors hold each limit; here, what they cannot: the cells, that nothing is left out, and that
+    /// an input V-01 refuses gives no second finding.
+    /// </summary>
+    public class DetailingRulesTests
+    {
+        private static PileProject Project(double cover = 100, double? own = null, int count = 12, double bar = 25, double tie = 12, double pitch = 150,
+                                           double cage = 12000, double lap = double.NaN, SpiralEndTurns turns = SpiralEndTurns.OneAndAHalf,
+                                           string steel = null, string concrete = null, params string[] marks)
+        {
+            if (marks.Length == 0) marks = new[] { "P1" };
+            var settings = new PilePreferences(12000, 60, lap, 48, 100, cover: cover, spiralEndTurns: turns, steelGrade: steel, concreteGrade: concrete);
+            return new PileProject(settings,
+                marks.Select((m, i) => new PileTypeRow(i, m, 1500, own, cage, 1)).ToList(),
+                marks.Select((m, i) => new LongitudinalZoneRow(i, m, 0, cage, count, bar)).ToList(),
+                marks.Select((m, i) => new SpiralZoneRow(i, m, 0, cage, tie, pitch)).ToList(),
+                new List<RingZoneRow>(), new List<PileRow>(), new List<PileCapRow>());
+        }
+
+        private static List<Issue> Detailing(PileProject project)
+            => PileSchedule.Build(project).Issues.Where(i => i.RuleId.StartsWith("D-", StringComparison.Ordinal)).ToList();
+
+        private static string[] CellsOf(Issue issue) => issue.Cells.Select(c => c.Table + "." + c.Row + "." + c.Column).ToArray();
+
+        [Fact]
+        public void A_sound_pile_has_no_detailing_finding() => Assert.Empty(Detailing(Project()));
+
+        [Fact]
+        public void Each_finding_names_the_reference_its_clause_and_the_cells_to_correct()
+        {
+            string types = PileTables.Types + ".0.", main = PileTables.Longitudinal + ".0.", spiral = PileTables.Spiral + ".0.", settings = PileTables.Settings + ".0.";
+            var expected = new (PileProject Project, string Rule, string Clause, string[] Cells)[]
+            {
+                (Project(count: 3, bar: 40, tie: 16), "D-01", "13.4.4.1.1(a) and 10.7.3.1(b)", new[] { main + "Count" }),
+                (Project(count: 8, bar: 20), "D-02", "13.4.4.1.1(b)", new[] { main + "Count", main + "Bar" }),
+                (Project(cage: 4000), "D-03", "13.4.4.1.1(c)", new[] { types + "CageLength", main + "To" }),
+                (Project(tie: 8), "D-04", "13.4.4.1.1(e)", new[] { spiral + "Bar" }),
+                (Project(bar: 40), "D-04", "25.7.2.2", new[] { spiral + "Bar" }),
+                (Project(turns: SpiralEndTurns.None), "D-05", "13.4.4.1.1(e)", new[] { types + "Type", settings + "SpiralEndTurns" }),
+                (Project(lap: 40), "D-06", "13.4.4.1.1(e) and 25.5.2", new[] { settings + "LapSpiral", spiral + "Bar" }),
+                (Project(cover: 60), "D-07", "Table 20.5.1.3.4", new[] { types + "Type", settings + "Cover" }),
+                (Project(own: 60), "D-07", "Table 20.5.1.3.4", new[] { types + "Cover" }),
+                (Project(count: 40, pitch: 401), "D-08", "13.4.4.1.1(f) and 25.7.2.1(b)", new[] { spiral + "Pitch" }),
+            };
+            foreach (var (project, rule, clause, cells) in expected)
+            {
+                List<Issue> found = Detailing(project);
+                Issue issue = Assert.Single(found, i => i.RuleId == rule);
+                Assert.Equal(("ACI 318-25", clause), (issue.Data["reference"], issue.Data["clause"]));
+                Assert.Equal(cells, CellsOf(issue));
+                Assert.All(found, i => Assert.Equal((IssueSeverity.Warning, 0), (i.Severity, i.Blocks.Count)));
+            }
+        }
+
+        [Fact]
+        public void Two_types_with_the_same_setting_have_a_finding_each()
+            => Assert.Equal(new[] { "P1", "P2" }, Detailing(Project(turns: SpiralEndTurns.None, marks: new[] { "P1", "P2" })).Select(i => i.Data["type"]));
+
+        [Fact]
+        public void The_bars_are_made_all_the_same()
+        {
+            PileSchedule schedule = PileSchedule.Build(Project(count: 8, bar: 20, tie: 8, turns: SpiralEndTurns.None));
+            Assert.True(schedule.IsComplete);
+            Assert.False(schedule.Types[0].DrawingStops);
+            Assert.Equal(8, schedule.Types[0].Bars.First(b => b.Role == BarRole.Longitudinal).PerPile);
+        }
+
+        [Fact]
+        public void Bars_that_are_left_out_are_not_said_to_be_made()
+        {
+            // A cover of 750 leaves no room (F-01), so there are no bars; at 100 the same three warn.
+            Assert.Contains("D-01", Detailing(Project(count: 3, bar: 40)).Select(i => i.RuleId));
+            PileSchedule schedule = PileSchedule.Build(Project(cover: 500, own: 750, count: 3, bar: 40));
+            Assert.Empty(schedule.Types[0].Bars);
+            Assert.Empty(Detailing(Project(own: 750, count: 3, bar: 40)));
+        }
+
+        [Fact]
+        public void An_input_V01_refuses_gives_no_detailing_finding()
+        {
+            Assert.Empty(Detailing(Project(count: 0)));
+            Assert.Empty(Detailing(Project(bar: double.NaN)));
+            Assert.Empty(Detailing(Project(tie: double.NaN, turns: SpiralEndTurns.None)));
+            Assert.Empty(Detailing(Project(cage: double.NaN)));
+        }
+
+        [Theory]
+        // 1.3 x fy x grade factor / (2.1 x the root of f'c): 420 x 1 in f'c 25 is 52 diameters, 624 mm of H12; 500 x 1.15 in 25 is 71.19, 854.3.
+        [InlineData(null, "C25/30", 51.9, true)]
+        [InlineData(null, "C25/30", 52, false)]
+        [InlineData("B500B", "C25/30", 71, true)]
+        [InlineData("B500B", "C25/30", 71.2, false)]
+        [InlineData("B500B", "C25/30", double.NaN, false)]
+        [InlineData("S700", "C25/30", 40, false)]
+        [InlineData("B500B", "strong", 40, false)]
+        public void A_typed_spiral_lap_is_held_to_the_project_s_steel_and_concrete(string steel, string concrete, double lap, bool warns)
+            => Assert.Equal(warns ? new[] { "D-06" } : new string[0], Detailing(Project(lap: lap, steel: steel, concrete: concrete)).Select(i => i.RuleId));
+    }
+}
