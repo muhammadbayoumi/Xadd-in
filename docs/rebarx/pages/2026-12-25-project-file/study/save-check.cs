@@ -1,6 +1,6 @@
 // How Windows answers when one file takes another's place, for #1956 task 5. It creates a folder of its own with made-up files and removes
 // nothing: every step has names of its own, and what it made stays where it was made.
-//   save <name of the place> <folder> <saves> <ms between them>
+//   save <name of the place> <folder> <saves> <ms between them> [the name of its folder, which must not be there]
 using System; using System.Collections.Generic; using System.Diagnostics; using System.IO; using System.Linq; using System.Text; using System.Threading;
 static class Program
 {
@@ -15,7 +15,8 @@ static class Program
 
     static void Main(string[] a)
     {
-        root = Path.Combine(a[1], "RebarX-save-test-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        root = Path.Combine(a[1], a.Length > 4 ? a[4] : "RebarX-save-test-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        if (Directory.Exists(root)) { Console.WriteLine("The folder is there already, so nothing was done."); return; }
         Console.WriteLine("== " + a[0] + ", " + Environment.Version + ", " + IntPtr.Size * 8 + "-bit");
         Directory.CreateDirectory(root);
 

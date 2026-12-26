@@ -152,7 +152,7 @@ Measured with Excel 16.0 (build 20625), a file it has open:
 | `File.Replace` when refused | The original and the new copy are both intact |
 | `File.Replace` after Excel closes the file | Works, and the old file stays under the backup name |
 
-The same answers hold on a local disk and on a network path (`save-check.cs`, 2026-12-26: this PC's own share, .NET Framework and .NET 8). In every failure the original is intact and the new copy still stands beside it:
+The same answers hold on a local disk, on a network path and in a OneDrive folder (`save-check.cs`, 2026-12-26: this PC's own share, on .NET Framework and .NET 8; OneDrive on .NET Framework, with the owner's leave). In every failure the original is intact and the new copy still stands beside it:
 
 | When the new file takes the old one's place | Result |
 |---|---|
@@ -162,8 +162,9 @@ The same answers hold on a local disk and on a network path (`save-check.cs`, 20
 | The file is gone, or its folder is | `0x80070002`, `0x80070003` |
 | The path is over 260 letters | On .NET Framework `0x80070003`, as if the folder were gone, so the save asks the path's length first. On .NET 8 it works. |
 | 40 saves, one after another | None failed. Half took up to 0.11 s on the disk and 0.35 s on the network path (0.2 s on .NET 8), the longest 1 s. |
+| 20 saves in OneDrive, 1.5 s apart, while it syncs | None failed. Half took up to 0.07 s, the longest 0.35 s. |
 
-**Not measured yet:** OneDrive, a share on another computer, and a drive that goes away during a save.
+**Not measured:** a file that OneDrive keeps online only (it did not let go of the local copy within 40 s), a share on another computer, and a drive that goes away during a save.
 
 So **Save** writes a temporary file in the same folder, then puts it in place with `File.Replace`, **always with a backup name**. Without one, Windows can fail half-way and leave no original ([error 1176](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew)). After a failure:
 
