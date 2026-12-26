@@ -217,6 +217,18 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
             if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
+            // Draw BAR BOTTOM separately so neither the cage nor the toe moves. Leave it to the elevation if its words would overlap.
+            double lowest = ElevationScene.MainBarBottom(type);
+            if (type.CutOff.HasValue && lowest > length + BarCutting.Tolerance)
+            {
+                string words = "BAR BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, lowest);
+                var bottom = new[] { new LevelText(words, -lowest / sc) };
+                if (DetailParts.LevelsTop(bottom) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
+                {
+                    double past = Past(type, plan, levels) + levels.Max(l => DetailParts.Width(l.Text)) - DetailParts.Width(words);
+                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, past));
+                }
+            }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
             double first = cage + Math.Max(Rows(type, plan, levels), top - cage - ClearMm - TopMm);
@@ -408,7 +420,8 @@ namespace mbi.rebarx.ui.drawing
             return narrow ? InTwo(words, " ") : words;
         }
 
-        // CAGE BOTTOM where the piles share a cut-off, and the toe, or the highest over the deepest; where the levels are known.
+        // CAGE BOTTOM where the piles share a cut-off, and the toe, or the highest over the deepest. Draw adds BAR BOTTOM
+        // below these levels where it fits, without changing the plan.
         private static IReadOnlyList<LevelText> Levels(PileTypeSchedule type, Plan plan)
         {
             var levels = new List<LevelText>();

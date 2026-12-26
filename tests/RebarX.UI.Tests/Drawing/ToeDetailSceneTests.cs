@@ -21,6 +21,45 @@ namespace RebarX.UI.Tests.Drawing
 
         private static string[] Labels(Viewport view) => All(view).OfType<Label>().Select(l => l.Text).ToArray();
 
+        /// <summary>Short bars, an end too close to TOE and piles without a shared cut-off add no level.</summary>
+        [Theory]
+        [InlineData(8000, true)]
+        [InlineData(9150, true)]
+        [InlineData(10000, false)]
+        public void Bar_bottom_is_omitted_without_room_or_a_level(double end, bool shared)
+        {
+            Assert.DoesNotContain(Labels(Toe(ElevationSceneTests.BarEnd(end, shared: shared))), t => t.StartsWith("BAR BOTTOM"));
+        }
+
+        /// <summary>The bar level aligns with the other marks without moving either level or its words.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Bar_bottom_has_its_own_level_below_the_toe(bool wrap)
+        {
+            var type = ElevationSceneTests.BarEnd(10000);
+            var plan = ToeDetailScene.PlanOf(type, 200, 125);
+            plan.TwoLines = wrap;
+            Primitive[] Notes(PileTypeSchedule pile) => ToeDetailScene.Draw(pile, plan, "v1").Layers.Single(l => l.Id == "toe.texts").Primitives.ToArray();
+            var original = Notes(ElevationSceneTests.BarEnd(9000));
+            var notes = Notes(type);
+            string separator = wrap ? "\n" : " ";
+            Assert.Equal("TOE \u221211.100", Assert.IsType<Label>(notes[2]).Text);
+            Assert.Equal("CAGE BOTTOM" + separator + "\u221211.000", Assert.IsType<Label>(notes[5]).Text);
+            Assert.Equal("BAR BOTTOM" + separator + "\u221212.000", Assert.IsType<Label>(notes[8]).Text);
+            foreach (int i in new[] { 0, 3 })
+            {
+                Assert.Equal(((Polyline)original[i]).Points, ((Polyline)notes[i]).Points);
+                Assert.Equal(((Polygon)original[i + 1]).Outer, ((Polygon)notes[i + 1]).Outer);
+                var before = (Label)original[i + 2];
+                var after = (Label)notes[i + 2];
+                Assert.Equal((before.Anchor, before.Alignment, before.Text), (after.Anchor, after.Alignment, after.Text));
+                Assert.Equal(((Polygon)notes[i + 1]).Outer[0].X, ((Polygon)notes[7]).Outer[0].X, 9);
+            }
+            Assert.All(((Polyline)notes[6]).Points, p => Assert.Equal(-10, p.Y, 9));
+            Assert.Equal(-10, ((Polygon)notes[7]).Outer[0].Y, 9);
+        }
+
         /// <summary>At 1:200 the 150 mm pitch leaves no gap for a dot, so the leader stays level.</summary>
         [Fact]
         public void Closely_spaced_turns_keep_the_original_dot()

@@ -23,6 +23,54 @@ namespace RebarX.UI.Tests
         private const string Bar2 = "drawing.bar.2";
         private const string Bar3 = "drawing.bar.3";
 
+        internal static PileTypeSchedule BarEnd(double end, double change = 5000, bool shared = true)
+            => Drawing.PileBottomTests.Type(new double?[] { 100, 100 }, cutOffs: new[] { -2.0, shared ? -2 : -3 },
+                runs: new[] { new LongitudinalZoneRow(0, "P1", 0, change, 12, 25), new LongitudinalZoneRow(1, "P1", change, end, 12, 20) });
+
+        /// <summary>Only the lower mark gives its end, as a depth where the cut-offs differ.</summary>
+        [Theory]
+        [InlineData(10000, true, "\u221212.000")]
+        [InlineData(8000, true, "\u221210.000")]
+        [InlineData(9150, true, "\u221211.150")]
+        [InlineData(10000, false, "10.000")]
+        public void Bar_bottom_names_only_the_lowest_mark(double end, bool shared, string level)
+        {
+            string[] words = PaperCallouts(BarEnd(end, shared: shared));
+            Assert.Contains("(01) \u00B7 12 H25", words);
+            Assert.Contains("(02) \u00B7 12 H20 / BOTTOM " + level, words);
+        }
+
+        /// <summary>The H25 lap runs 60 diameters past 8,500 mm, ending with the H20 at 10,000 mm.</summary>
+        [Fact]
+        public void Bar_bottom_names_both_marks_that_end_together()
+        {
+            string[] words = PaperCallouts(BarEnd(10000, 8500));
+            Assert.Contains("(01) \u00B7 12 H25 / BOTTOM \u221212.000", words);
+            Assert.Contains("(02) \u00B7 12 H20 / BOTTOM \u221212.000", words);
+        }
+
+        /// <summary>Where the lowest bars reach the cage bottom, a zone stop and a lap both keep one-line bar labels.</summary>
+        [Theory]
+        [InlineData(20)]
+        [InlineData(25)]
+        public void Bar_bottom_keeps_the_normal_bar_callouts(double lower)
+        {
+            var type = Drawing.PileBottomTests.Type(new double?[] { 100 }, runs: new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 5000, 24, 25),
+                new LongitudinalZoneRow(1, "P1", 5000, 9000, 12, lower)
+            });
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            var marks = type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.Mark).ToArray();
+            var bars = Callouts(BundlePaper(type)).Where(c => marks.Contains(c.Dot.Entity.Key)).ToArray();
+            Assert.Equal(marks.OrderBy(m => m), bars.Select(c => c.Dot.Entity.Key).OrderBy(m => m));
+            foreach (var bar in bars)
+            {
+                Assert.Single(bar.Lines);
+                AssertCalloutForm(bar.Dot, bar.Leader, bar.Lines, 0.6, across, across / RebarXSheet2.ElevationExaggeration(type));
+            }
+        }
+
         /// <summary>The lower spiral starts at the upper cage's foot, 1.5 m below the lap's top.</summary>
         [Fact]
         public void Lower_spiral_names_its_level_between_pitch_and_turns()
