@@ -23,9 +23,9 @@ namespace RebarX.Core.Tests
             input.Longitudinal.Add(new LongitudinalZoneRow(1, "P2", 0, 12000, 16, 20));
             input.Spiral.Add(new SpiralZoneRow(1, "P2", 0, 12000, 10, 150));
             input.Piles.Clear();
-            input.Piles.Add(new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.5, a1));
-            input.Piles.Add(new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.5, a2));
-            input.Piles.Add(new PileRow(2, "B1", "P2", 1010.0, 2005.0, -2.5, -14.5, b1));
+            input.Piles.Add(new PileRow(0, "A1", "P1", 1000.0, 2000.0, -2.5, -14.575, a1));
+            input.Piles.Add(new PileRow(1, "A2", "P1", 1003.6, 2000.0, -2.5, -14.575, a2));
+            input.Piles.Add(new PileRow(2, "B1", "P2", 1010.0, 2005.0, -2.5, -14.575, b1));
             return input;
         }
 
@@ -95,7 +95,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
             Assert.Equal("A1 A2 B1", Rows(schedule, "P1", SettingOutPiles.Project));
 
-            input.Piles.Add(new PileRow(3, "B2", "P2", null, 2005.0, -2.5, -14.5));
+            input.Piles.Add(new PileRow(3, "B2", "P2", null, 2005.0, -2.5, -14.575));
             schedule = input.Build();
             Assert.Equal("A1 A2 B1", Rows(schedule, "P1", SettingOutPiles.Project));
             Assert.Equal("A1 A2 B1", Rows(schedule, "P2", SettingOutPiles.Project));
@@ -105,7 +105,7 @@ namespace RebarX.Core.Tests
         public void Type_lists_the_sheets_own_piles()
         {
             Input input = TwoTypes(KeyPlanPiles.Project);
-            input.Piles.Add(new PileRow(3, "B2", "P2", 1020.0, null, -2.5, -14.5));
+            input.Piles.Add(new PileRow(3, "B2", "P2", 1020.0, null, -2.5, -14.575));
             PileSchedule schedule = input.Build();
 
             Assert.Equal("A1 A2", Rows(schedule, "P1", SettingOutPiles.Type));

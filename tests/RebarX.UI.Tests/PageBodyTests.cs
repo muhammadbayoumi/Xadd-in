@@ -540,7 +540,7 @@ namespace RebarX.UI.Tests
                 // (#1024), then the code's minimum lap, then the engineer's columns.
                 Assert.Equal(new[]
                 {
-                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.RoundAsCode), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
+                    RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.RoundAsCode), H(PileTables.DetailingReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
                     H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength), H(PileTables.BundleLapStagger),
@@ -650,6 +650,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.StockLength), "The supplier" },
                     { H(PileTables.MaxLiftedCageLength), "The crane; blank = the stock length" },
                     { H(PileTables.FullStockBars), "The detailer" },
+                    { H(PileTables.DetailingReference), "Checks each pile's cage and warns; no bar changes" },
                     // #1132's: who decides, and what a blank takes.
                     { H(PileTables.ConcreteGrade), "The engineer" },
                     { H(PileTables.Slump), "The engineer" },
@@ -726,6 +727,7 @@ namespace RebarX.UI.Tests
                     { H(PileTables.SpiralEndTurns), "One and a half" },
                     { H(PileTables.SpiralAtCageJoint), "Lap" },
                     { H(PileTables.FullStockBars), "From top" },
+                    { H(PileTables.DetailingReference), "ACI 318-25" },
                     { H(PileTables.BarShapeReference), "BS 8666:2020" },     // a new project's (#1555 -7963703376)
                     { H(PileTables.KeyPlanPiles), "Type" },
                     { H(PileTables.BarsPastZoneChange), "None" },
@@ -1169,7 +1171,7 @@ namespace RebarX.UI.Tests
         }
 
         // The Piles table with one pile, as a workbook holds it after the example's 24 were cut to one.
-        private static TableSnapshot OnePile() => Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"));
+        private static TableSnapshot OnePile() => Sheet.Read(RebarXTables.Piles, Sheet.Row("P1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"));
 
         // Presses Recognize again on a page, as the window does.
         private static void RecognizeAgain(RebarXContent content, string pageId) =>

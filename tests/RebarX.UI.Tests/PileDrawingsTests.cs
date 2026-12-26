@@ -269,7 +269,7 @@ namespace RebarX.UI.Tests
             // One pile per type: as many rows as types, so this is linear in the types.
             var piles = new List<PileRow>();
             for (int i = 0; i < types.Length; i++)
-                piles.Add(new PileRow(i, "A" + (i + 1), types[i].Mark, 1000.0 + 3.6 * i, 2000.0, -2.5, -14.5));
+                piles.Add(new PileRow(i, "A" + (i + 1), types[i].Mark, 1000.0 + 3.6 * i, 2000.0, -2.5, -14.575));
             var project = new PileProject(new PilePreferences(12000, 40, 60, 40, 100, maxLiftedCageLength: Example.AnyCage), types, longitudinal, spiral, rings, piles);
             return PileSchedule.Build(project);
         }

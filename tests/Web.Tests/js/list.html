@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/looks/list.css">
+<link rel="stylesheet" href="/source/controls/list.css">
+<style>
+  body { margin: 0; height: 100vh; overflow: hidden; font: 14px/20px "Segoe UI", sans-serif; }
+  .list { animation: none !important; }
+  body > input { position: absolute; box-sizing: border-box; width: 260px; height: 34px; }
+  #scroller { position: absolute; left: 500px; top: 20px; width: 50px; height: 50px; overflow: auto; }
+</style>
+<body>
+<input id="cell" style="left: 30px; top: 20px">
+<input id="low" style="left: 30px; top: 550px">
+<input id="side" style="left: 700px; top: 20px; width: 90px">
+<div id="scroller"><p style="height: 400px"></p></div>
+<div class="list" id="list" aria-label="Type"></div>
+</body>
+</html>

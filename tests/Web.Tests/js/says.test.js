@@ -81,6 +81,10 @@ test('Empty with or without a heading starts safely', async () => {
   equal([box('.empty p').width, box('.empty p').top - box('h2').bottom, box('.empty div').top - box('.empty p').bottom], [420, 12, 12]);
   get('main').style.height = '120px';
   equal([box('h2').top >= 0, get('.empty').scrollHeight > 120], [true, true]);
+  // Lower still, plain centring would cut the heading at the top.
+  get('main').style.height = '60px';
+  equal(box('h2').top >= 0, true);
+  get('main').style.height = '120px';
   get('.empty').scrollTop = 500;
   equal(box('.empty div').bottom <= 120, true);
   get('main').style.height = '640px';
