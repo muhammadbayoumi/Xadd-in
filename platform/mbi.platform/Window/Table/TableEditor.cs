@@ -4,7 +4,6 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 using System.Windows.Forms;
 using System.Windows.Forms.VisualStyles;
 using mbi.platform.drawing;
@@ -98,6 +97,7 @@ namespace mbi.platform.window
         private bool _bound;
         // The body rows of the last read.
         private int _bodyRows;
+        private string[] _copiedColumns = Array.Empty<string>();
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -395,6 +395,9 @@ namespace mbi.platform.window
                 TableEditorRow[] match = TableRows.Match(_schema, snapshot, _bodyRows, before,
                                                          (row, header) => waits.Cells.TryGetValue(row, out List<string> cells) && cells.Contains(header, TableHeaders.Comparer));
                 _bodyRows = snapshot.BodyRowCount;
+                // Keep the read's order even when only locally added rows are selected.
+                _copiedColumns = snapshot.Headers.Select(header => _schema.FindColumn(header))
+                    .Where(column => column != null).Select(column => column.Header).ToArray();
                 foreach (KeyValuePair<RowSnapshot, TableEditorRow> pair in snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])))
                 {
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
@@ -507,49 +510,31 @@ namespace mbi.platform.window
             return e;
         }
 
-        /// <summary>Copies the visible data rectangle as tab-separated text, leaving gaps for unselected cells.</summary>
+        /// <summary>Whole rows go back to Excel in workbook order. Windows handles every other selection.</summary>
         public override DataObject GetClipboardContent()
         {
-            if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable) return base.GetClipboardContent();
+            if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
+                SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
+                return base.GetClipboardContent();
+
             TableEditorRow star = NewRowLine;
-            var selected = SelectedCells.Cast<DataGridViewCell>()
-                .Where(c => c.Visible && c.OwningColumn != DeleteColumn && TableRowAt(c.RowIndex) != star).ToList();
-            if (selected.Count == 0) return null;
+            var rows = SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index)
+                .Select(r => TableRowAt(r.Index)).Where(row => row != star).ToList();
+            if (rows.Count == 0) return null;
 
-            int left = selected.Min(c => c.OwningColumn.DisplayIndex);
-            int right = selected.Max(c => c.OwningColumn.DisplayIndex);
-            var columns = Columns.Cast<DataGridViewColumn>()
-                .Where(c => c.Visible && c != DeleteColumn && c.DisplayIndex >= left && c.DisplayIndex <= right)
-                .OrderBy(c => c.DisplayIndex).ToList();
-            int top = selected.Min(c => c.RowIndex), bottom = selected.Max(c => c.RowIndex);
-            var text = new StringBuilder();
-            for (int r = top; r <= bottom; r++)
-            {
-                if (!Rows[r].Visible) continue;
-                if (r != top) text.Append("\r\n");
-                foreach (DataGridViewColumn column in columns)
-                {
-                    if (column != columns[0]) text.Append('\t');
-                    DataGridViewCell cell = Rows[r].Cells[column.Index];
-                    if (cell.Selected) text.Append(CopyField(cell));
-                }
-            }
-
-            // Excel prefers HTML over text. Offer just the layout PasteText reads.
+            // Excel prefers HTML to text. Offer only the workbook layout.
             var copy = new DataObject();
-            copy.SetData(DataFormats.UnicodeText, text.ToString());
+            copy.SetData(DataFormats.UnicodeText, TablePaste.ClipboardText(
+                rows.Select(row => _copiedColumns.Select(header => CopyField(row, header)))));
             return copy;
         }
 
-        private string CopyField(DataGridViewCell cell)
+        private string CopyField(TableEditorRow row, string header)
         {
-            string header = cell.OwningColumn.Name;
-            CellValue value = cell.Value is CellValue held ? held : CellValue.Empty;
-            _cells.KindOf(header, TableRowAt(cell.RowIndex), false, ref value, out _);
-            if (value.Kind == CellKind.Number) return value.Number.ToString("R", NumberFormat);
-            string text = _cells.Shown(header, value);
-            return text.Contains("\t") || text.Contains("\r") || text.Contains("\n") || text.StartsWith("\"", StringComparison.Ordinal)
-                ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
+            CellValue value = row[header];
+            ValueKind kind = _cells.KindOf(header, row, false, ref value, out _);
+            return kind == ValueKind.Typed && value.Kind == CellKind.Number
+                ? _cells.OpeningText(header, value) : _cells.Shown(header, value);
         }
 
         // ---------------------------------------------------------------------------------------------------------------
