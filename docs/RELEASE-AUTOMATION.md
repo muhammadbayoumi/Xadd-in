@@ -516,7 +516,7 @@ build step, and adding one to a VSTO publishing pipeline is riskier than a test 
 9. Refuses to continue unless the module system's DLLs are packaged within their budgets (guard **G12**,
    design 2.3.2). Each catalogue module's assemblies, and `mbi.platform`, must be installed by the application
    manifest, with a digest, and within its budget. The package may grow at most 15 % over 1.0.1.78's. It warns
-   at 80 % of a budget. A dry run runs it too. Its check is `tools/release-g12.ps1`, which CI runs on manifests
+   at 80 % of a budget. `mbi.platform`'s size only warns, above its budget too (#2012). A dry run runs it too. Its check is `tools/release-g12.ps1`, which CI runs on manifests
    it builds.
 10. Creates a release in **each** delivery repo.
 11. Writes `version.json` **at each repo's own path**, pointing at **that repo's own asset**.
