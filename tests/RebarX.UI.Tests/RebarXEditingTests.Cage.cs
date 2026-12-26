@@ -653,6 +653,28 @@ namespace RebarX.UI.Tests
             });
         }
 
+        // #1754: the user was on P2, renamed it in the window or in Excel, and Cage showed P1's cage.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Cage_ChosenTypeRenamed_StaysChosenUnderItsNewName(bool inTheWindow)
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P2");
+                if (inTheWindow) Type(Grid(rig.Open(RebarXContent.PileTypesPage).Single()), 1, "Type", "P9");
+                else
+                {
+                    store.Tables.SetCell(PileTables.Types, Sheet.HeaderRow + 2, "Type", CellValue.FromText("P9"));
+                    store.Changed(PileTables.Types);
+                }
+                rig.Context.RunPosted();
+                Assert.Equal("P9", rig.Content.CageType);
+            });
+        }
+
         [Fact]
         public void Cage_TypeRemoved_ChoosesTheFirst()
         {

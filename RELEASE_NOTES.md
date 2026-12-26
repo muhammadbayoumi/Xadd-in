@@ -22,6 +22,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX's notice after your first change no longer promises Ctrl+Z, which doesn't work in the window yet.
 - In a Windows contrast theme, Delete in the window's menus can now be read while the pointer is on it.
 - In RebarX, when fewer main bars continue down a pile, the sections spread the continuing bars around the cage and keep them in their original positions. The spacing check uses the same positions, including at laps.
+- In RebarX, renaming the pile type you are on no longer moves Cage to another type, where the next zone you added would have gone.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
