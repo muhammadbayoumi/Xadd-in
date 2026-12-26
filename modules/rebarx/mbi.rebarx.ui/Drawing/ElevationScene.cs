@@ -701,13 +701,35 @@ namespace mbi.rebarx.ui.drawing
             var latest = new Dictionary<Callout, double>();
             // The bottom cover can start below the cage. A cut letter may force it up, so reserve
             // its actual lines before fitting the callouts above it.
-            double under = bottomLimit;
-            foreach (Callout callout in Enumerable.Reverse(column).Where(c => tight && !FloatingCover(c)))
+            bool Reserve()
             {
-                int lines = callout.Lines.Length;
-                double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
-                latest[callout] = new[] { last }.Concat(Edges(lines)).Where(at => at <= last && IsClear(at, lines)).DefaultIfEmpty(last).Max();
-                under = latest[callout] - pitch;
+                double under = bottomLimit;
+                for (int i = column.Count - 1; i >= 0; i--)
+                {
+                    Callout callout = column[i];
+                    if (FloatingCover(callout)) continue;
+                    int lines = callout.Lines.Length;
+                    double last = (callout.Preferred > length ? under : Math.Min(under, foot)) - (lines - 1) * pitch;
+                    latest[callout] = new[] { last }.Concat(Edges(lines)).Where(at => at <= last && IsClear(at, lines)).DefaultIfEmpty(last).Max();
+                    under = latest[callout] - pitch;
+                }
+                return under + pitch >= low - Slack;
+            }
+
+            if (tight && !Reserve() && dense)
+            {
+                // A deeper cap shortens the cage on paper. Fit the pitch to the room above the toe,
+                // including the cut letters, without changing the font or dropping a LAST line.
+                // Keep at least a leader's width between the full text heights.
+                double lower = (CalloutMm + LeaderMm) * down, upper = pitch;
+                while (upper - lower > 0.01 * down)
+                {
+                    pitch = (lower + upper) / 2;
+                    if (Reserve()) lower = pitch;
+                    else upper = pitch;
+                }
+                pitch = lower;
+                Reserve();
             }
             foreach (Callout callout in column)
             {

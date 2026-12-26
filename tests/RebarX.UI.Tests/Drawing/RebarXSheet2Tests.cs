@@ -1059,10 +1059,13 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        [InlineData(40, 83)]
-        [InlineData(45, 74)]
-        [InlineData(50, 67)]
-        public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing)
+        [InlineData(40, 83, 1500)]
+        [InlineData(40, 83, 4500)]
+        [InlineData(45, 74, 1500)]
+        [InlineData(50, 67, 1500)]
+        [InlineData(52, 64, 1500)]
+        [InlineData(54, 61, 1500)]
+        public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing, int capThickness)
         {
             int height = 9000 / zones;
             var project = new PileProject(
@@ -1072,7 +1075,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                 Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
                 new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
-                new[] { new PileCapRow(0, "PC1", 1500) });
+                new[] { new PileCapRow(0, "PC1", capThickness) });
             var type = Assert.Single(PileSchedule.Build(project).Types);
             var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
             var labels = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
