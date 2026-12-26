@@ -503,6 +503,25 @@ namespace mbi.rebarx.ui
             return double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out read) && read == cell.Number ? shown : cell.ToString();
         }
 
+        /// <summary>
+        /// The names a table's column holds, such as Pile caps' Cap: in the table's order, a blank left out, and one that repeats,
+        /// letter case ignored, at its first row. None for a table that was not read.
+        /// </summary>
+        /// <param name="table">The table as it was read, or null.</param>
+        /// <param name="column">The core's name of the column, such as <see cref="PileTables.Cap"/>.</param>
+        internal static IReadOnlyList<string> Marks(TableSnapshot table, string column)
+        {
+            var marks = new List<string>();
+            if (table == null) return marks;
+            string header = RebarXTables.HeaderOf(table.TableId, column);
+            foreach (RowSnapshot row in table.Rows)
+            {
+                string mark = MarkOf(row[header]);
+                if (mark.Length > 0 && !marks.Contains(mark, PileMarks.Comparer)) marks.Add(mark);
+            }
+            return marks;
+        }
+
         /// <summary>A type's mark in a cell as the core matches it (<see cref="PileMarks.Normalize"/>); "" for an error.</summary>
         internal static string MarkOf(CellValue cell) => PileMarks.Normalize(Mark(cell));
 

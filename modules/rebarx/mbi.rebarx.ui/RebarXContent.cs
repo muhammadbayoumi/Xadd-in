@@ -12,9 +12,12 @@ using mbi.platform.modules;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
+using mbi.window.pages;
+using TypedRow = mbi.rebarx.ui.results.TypedRow;
 
 namespace mbi.rebarx.ui
 {
@@ -894,15 +897,8 @@ namespace mbi.rebarx.ui
             _context?.Dialogs?.Warn(RebarXCreate.CreateFailedTitle(RebarXModule.Name), RebarXCreate.CreateFailedBody);
         }
 
-        /// <summary>
-        /// Why a table shows no rows: the words under its headers when the read found no table. A refused read says only
-        /// that, since the window no longer has to be closed to read again: Recognize again, in each page's ⋯ More, reads
-        /// again (#992).
-        /// </summary>
-        internal static string Unread(TableSchema schema, ReadResult read) =>
-            read.Outcome == WriteOutcome.Missing
-                ? "The table " + schema.DefaultName + " is not in this workbook."
-                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
+        /// <summary>Why a table shows no rows (<see cref="RebarXWords.Unread"/>).</summary>
+        internal static string Unread(TableSchema schema, ReadResult read) => RebarXWords.Unread(schema, read);
 
         // A table's read as the pages show it: the bar schedule's from its own field (#1097), each of the ten tables' from the
         // reads.
@@ -917,7 +913,9 @@ namespace mbi.rebarx.ui
             _views.Add((view, schema));
             view.Disposed += (s, e) => _views.RemoveAll(kept => ReferenceEquals(kept.View, view));
             ReadResult read = ReadOf(schema);
-            RebarXWords.TableWords words = RebarXWords.Of(schema.TableId);
+            // Piles comes whole from its page as data (#2067); the other tables until their pages do.
+            TablePart part = PartOf(schema);
+            TablePartWords words = part == null ? RebarXWords.Of(schema.TableId) : part.Words;
             // Only a table the service writes takes data: Bar schedule, Calculate's output, never does, even with a store, as a
             // value typed there would be lost at the next Calculate (#1097).
             bool takesData = read.Found && _edits != null && RebarXTables.All.Contains(schema);
@@ -961,7 +959,7 @@ namespace mbi.rebarx.ui
             // A row's own faults come with them, one note to a cell (#334); Settings' record lists the read's own (#1022).
             if (_validator != null)
             {
-                view.LeavesRowsToFindings = schema != RebarXTables.Settings;
+                view.LeavesRowsToFindings = part == null ? schema != RebarXTables.Settings : part.FaultsInFindings;
                 view.Follow(_findings);
             }
             if (read.Found)
@@ -971,26 +969,28 @@ namespace mbi.rebarx.ui
                 // asked for one button to one purpose, and its «*» row takes a first value at once.
                 if (words != null) view.SetEmpty(EmptyWords(schema, words), null, null);
             }
-            else view.SetEmpty(Unread(schema, read), null, null);
-            if (takesData) Attach(view, schema, words);
+            else view.SetEmpty(part == null ? Unread(schema, read) : part.WhyNoRows, null, null);
+            if (takesData) Attach(view, schema, words, part == null ? KeyFaults.Refused : part.RefusalWords);
             return view;
         }
+
+        // A table's part of its page as data, as it is read now; null for a table whose page is not data yet.
+        private TablePart PartOf(TableSchema schema) => schema == RebarXTables.Piles ? PilesBody.Of(ReadOf).Tables[0] : null;
 
         // The view takes data (rules 3, 4, 6 and 8): what is typed goes through the service, and the service's reads come back
         // into it. A keyed table has its Add and its «*» row; Settings has neither. A zone table's added row is the page's to
         // place and to fill (ZoneFillOf, #1299 part b). The connection goes with the view, which a Recognize replaces, or with
         // the content.
-        private void Attach(TableView view, TableSchema schema, RebarXWords.TableWords words)
+        private void Attach(TableView view, TableSchema schema, TablePartWords words, Func<EditTicket, TableSnapshot, string> refusalWords)
         {
             if (words != null)
             {
                 view.SetAdd(words.Add);
-                view.ShowRowMarks = schema.TableId == PileTables.Piles;
+                view.ShowRowMarks = words.RowMarks;
                 view.NewRowText = words.NewRow;
                 view.ShowNewRowLine = true;
             }
-            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema),
-                (ticket, table) => KeyFaults.Refused(ticket, table));
+            IDisposable attached = TableEdits.Attach(view, _edits, schema.TableId, ZoneFillOf(view, schema), ZoneNumbersOf(schema), refusalWords);
             _attached.Add(attached);
             view.Disposed += (s, e) =>
             {
@@ -1260,15 +1260,7 @@ namespace mbi.rebarx.ui
         private IReadOnlyList<string> CageTypes()
         {
             ReadResult read = _reads[RebarXTables.PileTypes];
-            if (!read.Found) return new string[0];
-            string column = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
-            var marks = new List<string>();
-            foreach (RowSnapshot row in read.Snapshot.Rows)
-            {
-                string mark = PileInput.MarkOf(row[column]);
-                if (mark.Length > 0 && !marks.Contains(mark, PileMarks.Comparer)) marks.Add(mark);
-            }
-            return marks;
+            return PileInput.Marks(read.Found ? read.Snapshot : null, PileTables.Type);
         }
 
         // Whether a table has a list column (#1301 part c): Piles, for its Type and Cap, and each zone table, for its Bar. A zone
@@ -1282,8 +1274,7 @@ namespace mbi.rebarx.ui
         {
             if (schema == RebarXTables.Piles)
             {
-                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Type), CageTypes(), v => v + " is not a pile type in Pile types.");
-                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Cap), CapMarks(), v => v + " is not a pile cap in Pile caps.");
+                foreach (PickList list in PartOf(schema).Lists) view.SetList(list.Header, list.Items, list.OffList);
             }
             else
             {
@@ -1292,21 +1283,6 @@ namespace mbi.rebarx.ui
                     : (IReadOnlyList<string>)new string[0];
                 view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar), sizes, v => v + " is not one of Settings' Bar sizes.");
             }
-        }
-
-        // Pile caps' Cap marks as read last, by CageTypes' rule. None where the table was not read.
-        private IReadOnlyList<string> CapMarks()
-        {
-            ReadResult read = _reads[RebarXTables.PileCaps];
-            if (!read.Found) return new string[0];
-            string column = RebarXTables.HeaderOf(PileTables.Caps, PileTables.Cap);
-            var marks = new List<string>();
-            foreach (RowSnapshot row in read.Snapshot.Rows)
-            {
-                string mark = PileInput.MarkOf(row[column]);
-                if (mark.Length > 0 && !marks.Contains(mark, PileMarks.Comparer)) marks.Add(mark);
-            }
-            return marks;
         }
 
         // The open's rule for the chosen type: it stays while Pile types still holds it, matched as the reading matches marks,
@@ -1332,14 +1308,14 @@ namespace mbi.rebarx.ui
             foreach ((TableView view, TableSchema zones) in _zoneViews.ToList())
             {
                 view.ShowOnly(ZonesOf(zones));
-                RebarXWords.TableWords words = RebarXWords.Of(zones.TableId);
+                TablePartWords words = RebarXWords.Of(zones.TableId);
                 if (words != null && ReadOf(zones).Found) view.SetEmpty(EmptyWords(zones, words), null, null);
             }
         }
 
         // What a found table says while it shows no row: a zone table that shows the chosen type's zones alone names the type,
         // as the table may hold other types' zones (#1299 stage 5); any other table, or with no type chosen, its own words.
-        private string EmptyWords(TableSchema schema, RebarXWords.TableWords words) =>
+        private string EmptyWords(TableSchema schema, TablePartWords words) =>
             (_cageType != null && IsZoneTable(schema) ? RebarXWords.ZonesEmpty(schema.TableId, _cageType) : null) ?? words.Empty;
 
         // Which rows of a zone table its view shows: those of the chosen type, their Type matched as the reading matches marks;
