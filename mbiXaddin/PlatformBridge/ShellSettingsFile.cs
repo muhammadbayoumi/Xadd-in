@@ -2,14 +2,20 @@
  * FILE: ShellSettingsFile.cs
  * NAMESPACE: mbiXaddin.PlatformBridge
  * --------------------------------------------------------------------------------------------------------
- * The host's IShellSettingsStore (design 3.10, STATIONX-DESIGN.md:1689-1700): the shell window's remembered placement,
- * per module and per monitor layout, in <modules root>\<module id>\window.json beside the module's settings.json. Local,
- * because a position depends on this machine's monitors; never in the workbook.
+ * The host's IShellSettingsStore (design 3.10, STATIONX-DESIGN.md:1689-1700), in two files of one name, window.json:
+ * - <modules root>\<module id>\window.json, beside the module's settings.json: the remembered place of a module's own
+ *   window, per monitor layout.
+ * - <modules root>\window.json, under no module: the web window's, whatever product is open in it (#1969, 2.11; #1189 T2).
+ *   Its place, per monitor layout; the six window settings (W-S6 part 5b, #961), under windowSettings; and the dragged
+ *   widths and the pane's side, under parts.
+ * Local, because a position depends on this machine's monitors; never in the workbook.
  *
- * A damaged file is ignored and logged, and the window opens at its first place. A write goes to a temp file swapped
- * in, as SetupRecordStore does, and never throws: its caller is the window procedure (WM_EXITSIZEMOVE), where an
- * exception would reach Excel. Names beside "placements" are kept, because H2 and W-S6 add the panes' state there.
- * The window's settings (W-S6 part 5b, #961) sit beside them, under windowSettings.
+ * A damaged file is ignored and logged, and the next write replaces it. A write goes to a temp file swapped in, as
+ * SetupRecordStore does. No read or write throws for the disk's sake: their caller is the window procedure
+ * (WM_EXITSIZEMOVE), where an exception would reach Excel. Names beside the ones it writes are kept.
+ *
+ * Two Excel processes share these files, and a write puts the whole file back with one thing changed. So a write takes a
+ * turn first, a lock file beside window.json, and holds it from its read to its swap.
  *
  * Its own file, so Platform.Tests links it and proves those paths (ShellSettingsFileTests). H1 task 4, #549.
  * ======================================================================================================== */
@@ -20,8 +26,10 @@ using mbi.window.core;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Threading;
 
 namespace mbiXaddin.PlatformBridge
 {
@@ -36,9 +44,18 @@ namespace mbiXaddin.PlatformBridge
         private const string SidebarAtStartName = "sidebarAtStart";
         private const string SidePaneAtStartName = "sidePaneAtStart";
         private const string CollapseName = "collapse";
-        private const string DamagedMessage = "window.json is damaged; the window opens at its first place.";
+        private const string PartsName = "parts";
+        private const string SidebarWidthName = "sidebarWidth";
+        private const string SidePaneWidthName = "sidePaneWidth";
+        private const string PaneOnLeftName = "paneOnLeft";
+        private const string DamagedMessage = "window.json is damaged; what it kept is not used.";
+
+        // How long a turn is waited for, and between two tries. The session's own values (#2063): a write takes a few
+        // milliseconds, and its caller is on Excel's thread.
+        private const int TurnWaitMs = 200, TurnTryMs = 5;
 
         private readonly string _modulesRoot;
+        private readonly string _shared;
         private readonly IModuleLog _log;
 
         /// <param name="modulesRoot">The folder that holds one folder per module: Paths.LocalRoot\Modules.</param>
@@ -47,21 +64,14 @@ namespace mbiXaddin.PlatformBridge
         {
             _modulesRoot = modulesRoot ?? throw new ArgumentNullException(nameof(modulesRoot));
             _log = log ?? throw new ArgumentNullException(nameof(log));
+            _shared = Path.Combine(modulesRoot, FileName);
         }
 
         /// <inheritdoc />
         /// <exception cref="ArgumentException"><paramref name="moduleId"/> is not one folder name.</exception>
         public WindowPlacementRecord ReadPlacement(string moduleId, string layoutKey)
         {
-            string path = PathFor(moduleId);
-            if (layoutKey == null) return null;
-
-            JObject root = ReadRoot(path, out _);
-            var entry = (root?[PlacementsName] as JObject)?[layoutKey] as JObject;
-            if (entry == null) return null;
-
-            WindowPlacementRecord record = ToRecord(layoutKey, entry);
-            return record != null && record.IsUsable ? record : null;
+            return PlacementIn(PathFor(moduleId), layoutKey);
         }
 
         /// <inheritdoc />
@@ -69,7 +79,102 @@ namespace mbiXaddin.PlatformBridge
         /// <exception cref="ArgumentNullException"><paramref name="record"/> is null.</exception>
         public void WritePlacement(string moduleId, WindowPlacementRecord record)
         {
-            string path = PathFor(moduleId);
+            SavePlacement(PathFor(moduleId), record);
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentException"><paramref name="oldModuleId"/> is not one folder name.</exception>
+        public WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId)
+        {
+            string old = PathFor(oldModuleId);   // refused even when the shared file answers
+            return PlacementIn(_shared, layoutKey) ?? PlacementIn(old, layoutKey);
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentNullException"><paramref name="record"/> is null.</exception>
+        public void WriteWindowPlacement(WindowPlacementRecord record)
+        {
+            SavePlacement(_shared, record);
+        }
+
+        /// <inheritdoc />
+        public WindowSettings ReadWindowSettings()
+        {
+            return SettingsIn(Read(_shared));
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentNullException"><paramref name="change"/> is null.</exception>
+        /// <exception cref="InvalidOperationException"><paramref name="change"/> gave null.</exception>
+        public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change)
+        {
+            if (change == null) throw new ArgumentNullException(nameof(change));
+            Change(_shared, root =>
+            {
+                WindowSettings had = SettingsIn(root);
+                WindowSettings now = change(had ?? WindowSettings.Install) ?? throw NoAnswer();
+                if (now == had) return false;
+                root[WindowSettingsName] = new JObject
+                {
+                    [LookName] = now.Look.ToString(),
+                    [ThemeName] = now.Theme.ToString(),
+                    [BannersName] = now.Banners.ToString(),
+                    [SidebarAtStartName] = now.SidebarAtStart,
+                    [SidePaneAtStartName] = now.SidePaneAtStart,
+                    [CollapseName] = now.Collapse.ToString(),
+                };
+                return true;
+            });
+        }
+
+        /// <inheritdoc />
+        public KeptParts ReadParts()
+        {
+            return PartsIn(Read(_shared));
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentNullException"><paramref name="change"/> is null.</exception>
+        /// <exception cref="InvalidOperationException"><paramref name="change"/> gave null.</exception>
+        public void ChangeParts(Func<KeptParts, KeptParts> change)
+        {
+            if (change == null) throw new ArgumentNullException(nameof(change));
+            Change(_shared, root =>
+            {
+                KeptParts had = PartsIn(root);
+                KeptParts now = change(had ?? KeptParts.Install) ?? throw NoAnswer();
+                if (now == had) return false;
+                var entry = new JObject();   // an edge never dragged is not written, so a later opening width reaches it
+                if (now.SidebarWidth != null) entry[SidebarWidthName] = now.SidebarWidth;
+                if (now.SidePaneWidth != null) entry[SidePaneWidthName] = now.SidePaneWidth;
+                entry[PaneOnLeftName] = now.PaneOnLeft;
+                root[PartsName] = entry;
+                return true;
+            });
+        }
+
+        private static InvalidOperationException NoAnswer() =>
+            new InvalidOperationException("A change gives back what the window keeps from now on, never null.");
+
+        private string PathFor(string moduleId)
+        {
+            if (string.IsNullOrEmpty(moduleId) || moduleId == "." || moduleId == ".." ||
+                moduleId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new ArgumentException("A module id is one folder name.", nameof(moduleId));
+            return Path.Combine(_modulesRoot, moduleId, FileName);
+        }
+
+        // The place a file holds for a layout, or null when it holds none that can be restored.
+        private WindowPlacementRecord PlacementIn(string path, string layoutKey)
+        {
+            if (layoutKey == null) return null;
+            var entry = (Read(path)?[PlacementsName] as JObject)?[layoutKey] as JObject;
+            WindowPlacementRecord record = entry == null ? null : ToRecord(layoutKey, entry);
+            return record != null && record.IsUsable ? record : null;
+        }
+
+        private void SavePlacement(string path, WindowPlacementRecord record)
+        {
             if (record == null) throw new ArgumentNullException(nameof(record));
             if (!record.IsUsable)
             {
@@ -78,40 +183,34 @@ namespace mbiXaddin.PlatformBridge
                 return;
             }
 
-            JObject root = ReadRoot(path, out bool unreadable);
-            if (unreadable) return;   // the read already warned; a write that cannot see the other layouts would drop them
-
-            root = root ?? new JObject();
-            if (!(root[PlacementsName] is JObject placements))
+            Change(path, root =>
             {
-                placements = new JObject();
-                root[PlacementsName] = placements;
-            }
+                if (!(root[PlacementsName] is JObject placements))
+                {
+                    placements = new JObject();
+                    root[PlacementsName] = placements;
+                }
 
-            placements[record.LayoutKey] = new JObject
-            {
-                ["x"] = record.Normal.X,
-                ["y"] = record.Normal.Y,
-                ["width"] = record.Normal.Width,
-                ["height"] = record.Normal.Height,
-                ["maximized"] = record.Maximized,
-                ["dpi"] = record.Dpi,
-            };
-
-            Save(path, root.ToString(Formatting.Indented));
+                placements[record.LayoutKey] = new JObject
+                {
+                    ["x"] = record.Normal.X,
+                    ["y"] = record.Normal.Y,
+                    ["width"] = record.Normal.Width,
+                    ["height"] = record.Normal.Height,
+                    ["maximized"] = record.Maximized,
+                    ["dpi"] = record.Dpi,
+                };
+                return true;
+            });
         }
 
-        /// <inheritdoc />
-        /// <exception cref="ArgumentException"><paramref name="moduleId"/> is not one folder name.</exception>
-        public WindowSettings ReadWindowSettings(string moduleId)
+        // The settings a file's object holds, or null with no entry. A value that is missing or not taken has Install's; the
+        // others are kept.
+        private static WindowSettings SettingsIn(JObject root)
         {
-            string path = PathFor(moduleId);
-
-            JObject root = ReadRoot(path, out _);
             var entry = root?[WindowSettingsName] as JObject;
             if (entry == null) return null;
 
-            // A value that is missing or not taken has Install's; the others are kept.
             WindowSettings install = WindowSettings.Install;
             return new WindowSettings(
                 EnumOf(entry, LookName, install.Look),
@@ -122,37 +221,85 @@ namespace mbiXaddin.PlatformBridge
                 EnumOf(entry, CollapseName, install.Collapse));
         }
 
-        /// <inheritdoc />
-        /// <exception cref="ArgumentException"><paramref name="moduleId"/> is not one folder name.</exception>
-        /// <exception cref="ArgumentNullException"><paramref name="settings"/> is null.</exception>
-        public void WriteWindowSettings(string moduleId, WindowSettings settings)
+        // The parts a file's object holds, or null with no entry. A width that is missing, not a whole number or under 1 is
+        // one never dragged.
+        private static KeptParts PartsIn(JObject root)
         {
-            string path = PathFor(moduleId);
-            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            var entry = root?[PartsName] as JObject;
+            if (entry == null) return null;
 
-            JObject root = ReadRoot(path, out bool unreadable);
-            if (unreadable) return;   // the read already warned; a write that cannot see the placements would drop them
-
-            root = root ?? new JObject();
-            root[WindowSettingsName] = new JObject
-            {
-                [LookName] = settings.Look.ToString(),
-                [ThemeName] = settings.Theme.ToString(),
-                [BannersName] = settings.Banners.ToString(),
-                [SidebarAtStartName] = settings.SidebarAtStart,
-                [SidePaneAtStartName] = settings.SidePaneAtStart,
-                [CollapseName] = settings.Collapse.ToString(),
-            };
-
-            Save(path, root.ToString(Formatting.Indented));
+            int? Width(string name) => IntOf(entry, name) is int width && width >= 1 ? width : (int?)null;
+            return new KeptParts(Width(SidebarWidthName), Width(SidePaneWidthName), BoolOf(entry, PaneOnLeftName, KeptParts.Install.PaneOnLeft));
         }
 
-        private string PathFor(string moduleId)
+        // A read's object. It takes a turn too, because another program's swap leaves a moment with no file. With no turn it
+        // reads all the same: the file is whole at any other moment.
+        private JObject Read(string path)
         {
-            if (string.IsNullOrEmpty(moduleId) || moduleId == "." || moduleId == ".." ||
-                moduleId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                throw new ArgumentException("A module id is one folder name.", nameof(moduleId));
-            return Path.Combine(_modulesRoot, moduleId, FileName);
+            using (TakeTurn(path, out _)) return ReadRoot(path, out _);
+        }
+
+        // A write: the file's object as it is now, changed, and swapped in, all in one turn. The change says whether there is
+        // anything to write. It is not called when no turn is had, or when the file is there and cannot be read: a write that
+        // cannot see the other names would drop them. What it throws passes, with nothing written.
+        private void Change(string path, Func<JObject, bool> change)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                _log.Warning($"window.json could not be saved ({ex.GetType().Name}).");
+                return;
+            }
+
+            using (FileStream turn = TakeTurn(path, out string why))
+            {
+                if (turn == null)
+                {
+                    _log.Warning($"window.json could not be saved (no turn in {TurnWaitMs} ms, {why}).");
+                    return;
+                }
+
+                JObject root = ReadRoot(path, out bool unreadable);
+                if (unreadable) return;   // the read already warned
+
+                root = root ?? new JObject();
+                if (change(root)) Save(path, root.ToString(Formatting.Indented));
+            }
+        }
+
+        /// <summary>
+        /// A turn at a file: a lock file beside it that no one else can open until it is disposed, or null when there was
+        /// none in <see cref="TurnWaitMs"/>, or no folder to hold it. Windows removes it when the program ends, even by a
+        /// crash, and one a power cut left behind is taken like a new one. Not a named mutex: waiting for one on Excel's
+        /// thread can let other calls run inside the window procedure.
+        /// </summary>
+        private static FileStream TakeTurn(string path, out string why)
+        {
+            why = null;
+            var clock = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    return new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                }
+                catch (DirectoryNotFoundException ex)
+                {
+                    why = ex.GetType().Name;
+                    return null;
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    // Another holds it, or it is just being removed, which Windows answers as a denied access.
+                    why = ex.GetType().Name;
+                }
+
+                if (clock.ElapsedMilliseconds >= TurnWaitMs) return null;
+                Thread.Sleep(TurnTryMs);
+            }
         }
 
         /// <summary>
@@ -165,7 +312,10 @@ namespace mbiXaddin.PlatformBridge
             string text;
             try
             {
-                text = File.ReadAllText(path);
+                // Shared with all, so a reader never stops another program's swap.
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream))
+                    text = reader.ReadToEnd();
             }
             catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException)
             {
@@ -174,7 +324,7 @@ namespace mbiXaddin.PlatformBridge
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
                 unreadable = true;
-                _log.Warning($"window.json could not be read ({ex.GetType().Name}); the window opens at its first place.");
+                _log.Warning($"window.json could not be read ({ex.GetType().Name}); what it kept is not used.");
                 return null;
             }
 
@@ -246,7 +396,6 @@ namespace mbiXaddin.PlatformBridge
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllText(temp, text);
 
                 if (File.Exists(path)) File.Replace(temp, path, null);

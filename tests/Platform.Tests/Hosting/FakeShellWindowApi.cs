@@ -30,9 +30,19 @@ namespace Platform.Tests.Hosting
             return PlacementOk;
         }
 
+        /// <summary>The DPI of the screen a placement lands on; null for the window's own.</summary>
+        public int? TargetDpi;
+
+        /// <summary>Where the window is after the last placement, as Windows leaves it.</summary>
+        public Rectangle Now;
+
+        // Windows scales the size asked for once more while the window changes to a screen of another DPI (#1992, measured).
         public bool SetPlacement(IntPtr hwnd, Rectangle normal)
         {
             Placed.Add(normal);
+            int to = TargetDpi ?? Dpi;
+            Now = new Rectangle(normal.X, normal.Y, normal.Width * to / Dpi, normal.Height * to / Dpi);
+            Dpi = to;
             return true;
         }
 

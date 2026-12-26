@@ -813,13 +813,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void The_ring_detail_uses_the_even_spacing_printed_on_the_elevation()
+        public void The_elevation_gives_the_even_spacing_and_the_ring_detail_keeps_the_mark_and_length()
         {
             PileTypeSchedule type = NineMetreRings(RingDistribution.EvenWithBothEnds);
             var item = new DetailItem(DetailKind.Ring, type.RingZones[0], 4500);
             Scene detail = DetailsScene.Draw(type, new[] { item }, 10, "v1");
             var labels = detail.Layers.SelectMany(l => l.Primitives).OfType<Label>();
-            Assert.Contains("6 H20 @1785", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
+            // The standalone ring detail lists each mark and its length (#1976). The elevation gives the gap.
+            Assert.Equal("(04) \u00B7 6 H20 \u00B7 L = 3,829", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
+            Assert.Contains(PaperCallouts(type), text => text.EndsWith("6 H20 @1785", StringComparison.Ordinal));
         }
 
         [Fact]

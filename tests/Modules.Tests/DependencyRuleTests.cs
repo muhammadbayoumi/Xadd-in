@@ -27,7 +27,7 @@ namespace Modules.Tests
     public class DependencyRuleTests
     {
         /// <summary>A referenced assembly, by the table's columns.</summary>
-        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, ProjectCore, ProjectFile, DrawingCore, WindowPages, Core, Ui, AddIn, CadLibrary, CadAssembly, NotInTheTable }
+        public enum Column { BaseLibrary, WinFormsAndDrawing, OfficeOrVsto, Platform, WindowCore, WindowWeb, WindowWebView, ProjectCore, ProjectFile, DrawingCore, WindowPages, Core, Ui, AddIn, CadLibrary, CadAssembly, WebView2, NotInTheTable }
 
         /// <summary>
         /// One row per production assembly: the columns it may reference. The rows are design 2.3.1's, apart from the
@@ -45,6 +45,9 @@ namespace Modules.Tests
         /// takes ACadSharp in its own column, so that no other assembly may reference it. The CAD assembly itself has a column
         /// of its own too, which RebarX's ui alone may reference, to export its sheets as DWG and DXF (#1315): a module reaches
         /// ACadSharp only through it.
+        /// The web window's messages (mbi.window.web) may take the base library and the window core, whose data later
+        /// messages carry, and their column is taken by the web window's host alone (mbi.window.webview). That one has
+        /// WebView2's column too, so that no other assembly may reference WebView2.
         /// </summary>
         private static readonly Dictionary<string, Column[]> Rows = new Dictionary<string, Column[]>(StringComparer.OrdinalIgnoreCase)
         {
@@ -54,6 +57,8 @@ namespace Modules.Tests
             ["mbi.platform"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages },
             ["mbi.stationx.ui"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.DrawingCore, Column.WindowPages, Column.Core },
             ["mbi.window.core"] = new[] { Column.BaseLibrary },
+            ["mbi.window.web"] = new[] { Column.BaseLibrary, Column.WindowCore },
+            ["mbi.window.webview"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.Platform, Column.WindowCore, Column.ProjectCore, Column.WindowWeb, Column.WebView2 },
             ["mbi.project.core"] = new[] { Column.BaseLibrary },
             ["mbi.project.file"] = new[] { Column.BaseLibrary, Column.ProjectCore },
             ["mbi.drawing.core"] = new[] { Column.BaseLibrary, Column.WinFormsAndDrawing, Column.ProjectCore },
@@ -129,6 +134,8 @@ namespace Modules.Tests
             Assert.Equal("stationx", moduleOf["mbi.stationx.ui"]);
             Assert.False(moduleOf.ContainsKey("mbi.platform"));
             Assert.False(moduleOf.ContainsKey("mbi.window.core"));
+            Assert.False(moduleOf.ContainsKey("mbi.window.web"));
+            Assert.False(moduleOf.ContainsKey("mbi.window.webview"));
             Assert.False(moduleOf.ContainsKey("mbi.project.core"));
             Assert.False(moduleOf.ContainsKey("mbi.project.file"));
             Assert.False(moduleOf.ContainsKey("mbi.drawing.core"));
@@ -174,6 +181,10 @@ namespace Modules.Tests
         [InlineData("mbi.window.core", Column.WindowCore)]
         [InlineData("MBI.Window.Core", Column.WindowCore)]
         [InlineData("mbi.window.core.extra", Column.NotInTheTable)]
+        [InlineData("mbi.window.web", Column.WindowWeb)]
+        [InlineData("mbi.window.web.extra", Column.NotInTheTable)]
+        [InlineData("mbi.window.webview", Column.WindowWebView)]
+        [InlineData("mbi.window.webview.extra", Column.NotInTheTable)]
         [InlineData("mbi.project.core", Column.ProjectCore)]
         [InlineData("mbi.project.core.extra", Column.NotInTheTable)]
         [InlineData("mbi.project.file", Column.ProjectFile)]
@@ -190,6 +201,9 @@ namespace Modules.Tests
         [InlineData("ACadSharp.Extra", Column.NotInTheTable)]
         [InlineData("mbi.cad", Column.CadAssembly)]
         [InlineData("mbi.cad.extra", Column.NotInTheTable)]
+        [InlineData("Microsoft.Web.WebView2.Core", Column.WebView2)]
+        [InlineData("Microsoft.Web.WebView2.WinForms", Column.WebView2)]
+        [InlineData("Microsoft.Web.WebView2.Wpf", Column.NotInTheTable)]
         [InlineData("mbiXaddin", Column.AddIn)]
         [InlineData("MBIXADDIN", Column.AddIn)]
         [InlineData("mbi.platform.extra", Column.NotInTheTable)]
@@ -306,6 +320,8 @@ namespace Modules.Tests
         {
             if (Is(name, "mbi.platform")) return Column.Platform;
             if (Is(name, "mbi.window.core")) return Column.WindowCore;
+            if (Is(name, "mbi.window.web")) return Column.WindowWeb;
+            if (Is(name, "mbi.window.webview")) return Column.WindowWebView;
             if (Is(name, "mbi.project.core")) return Column.ProjectCore;
             if (Is(name, "mbi.project.file")) return Column.ProjectFile;
             if (Is(name, "mbi.drawing.core")) return Column.DrawingCore;
@@ -315,6 +331,7 @@ namespace Modules.Tests
             if (Is(name, "mbiXaddin")) return Column.AddIn;
             if (Is(name, "ACadSharp")) return Column.CadLibrary;
             if (Is(name, "mbi.cad")) return Column.CadAssembly;
+            if (Is(name, "Microsoft.Web.WebView2.Core") || Is(name, "Microsoft.Web.WebView2.WinForms")) return Column.WebView2;
 
             if (Is(name, "office") || Is(name, "stdole") || Is(name, "Extensibility")
                 || StartsWith(name, "Microsoft.Office.") || StartsWith(name, "Microsoft.Vbe.")

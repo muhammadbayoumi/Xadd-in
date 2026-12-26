@@ -231,18 +231,15 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The value a typed text stands for. In a text column it stays text, as typed (#147 item 28: a mark such as "12"
-        /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>): a
-        /// number, TRUE or FALSE, or the text. Blank text is an empty cell.
+        /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>,
+        /// <see cref="TypedNumber"/>): a number, TRUE or FALSE, or the text. Blank text is an empty cell.
         /// </summary>
         public CellValue Typed(string text, ColumnSpec spec = null)
         {
             if (text == null || text.Trim().Length == 0) return CellValue.Empty;
             if (spec != null && spec.Type == ColumnType.Text) return CellValue.FromText(text);
             string trimmed = text.Trim();
-            double number;
-            if (double.TryParse(trimmed, NumberStyles.Float | NumberStyles.AllowThousands, _numbers, out number)
-                && !double.IsNaN(number) && !double.IsInfinity(number))
-                return CellValue.FromNumber(number);
+            if (TypedNumber.TryRead(trimmed, _numbers, out double number)) return CellValue.FromNumber(number);
             if (string.Equals(trimmed, "TRUE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(true);
             if (string.Equals(trimmed, "FALSE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(false);
             return CellValue.FromText(text);

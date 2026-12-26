@@ -161,6 +161,9 @@ namespace mbi.platform.hosting
         public void ApplyPlacement(OpenPlacement placement)
         {
             if (_shown || Visible) throw new InvalidOperationException("A placement is applied before the window is shown.");
+            // Twice: the window is made at the main screen's DPI, and Windows scales the size once more as it changes to a
+            // screen of another one. The second call finds it on its own screen, and the size asked for stays (#1992).
+            _api.SetPlacement(Handle, placement.Normal);
             _api.SetPlacement(Handle, placement.Normal);
             WindowState = placement.Maximized ? FormWindowState.Maximized : FormWindowState.Normal;
         }

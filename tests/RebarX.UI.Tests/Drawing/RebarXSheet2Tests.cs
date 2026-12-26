@@ -1058,14 +1058,7 @@ namespace RebarX.UI.Tests.Drawing
             AssertClearOfToeLeader(view, cover);
         }
 
-        [Theory]
-        [InlineData(40, 83, 1500)]
-        [InlineData(40, 83, 4500)]
-        [InlineData(45, 74, 1500)]
-        [InlineData(50, 67, 1500)]
-        [InlineData(52, 64, 1500)]
-        [InlineData(54, 61, 1500)]
-        public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing, int capThickness)
+        private static PileTypeSchedule DenseRings(int zones, int spacing, int capThickness)
         {
             int height = 9000 / zones;
             var project = new PileProject(
@@ -1076,8 +1069,44 @@ namespace RebarX.UI.Tests.Drawing
                 Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
                 new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
                 new[] { new PileCapRow(0, "PC1", capThickness) });
-            var type = Assert.Single(PileSchedule.Build(project).Types);
+            return Assert.Single(PileSchedule.Build(project).Types);
+        }
+
+        [Theory]
+        [InlineData(40, 83, 1500)]
+        [InlineData(52, 64, 1500)]
+        [InlineData(54, 61, 1500)]
+        public void Dense_ring_callouts_keep_every_last_gap_clear_of_the_toe(int zones, int spacing, int capThickness)
+        {
+            var type = DenseRings(zones, spacing, capThickness);
             var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            AssertDenseCallouts(view, zones, spacing);
+        }
+
+        [Theory]
+        [InlineData(40, 83, 4500)]
+        [InlineData(45, 74, 1500)]
+        [InlineData(50, 67, 1500)]
+        public void Dense_ring_callouts_fit_the_elevation_even_when_the_separate_head_detail_overflows(int zones, int spacing, int capThickness)
+        {
+            // These three types already exceed the separate detail-pile-head box on main at d92358d9.
+            // Build the sheet's elevation with both leaders, the actual layout and the same paper bounds check.
+            var type = DenseRings(zones, spacing, capThickness);
+            var layout = RebarXSheet2.Layout.Of(type);
+            RebarXSheet2.Check(layout.Boxes(), RebarXSheet2.Inside);
+            double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
+            double reach = Math.Min(layout.CutOff.X - layout.Elevation.MinX, layout.Elevation.MaxX - layout.CutOff.X) * ratio;
+            var scene = RebarXSheet2.LightHelix(ElevationScene.Draw(type, "v1", exaggeration, reach, ratio));
+            var head = HeadDetailScene.OnElevation(type, layout.HeadPlan, scene, ratio, exaggeration, reach, layout.Elevation.MaxY - layout.CutOff.Y);
+            var toe = ToeDetailScene.OnElevation(type, layout.ToePlan, scene, ratio, exaggeration, reach);
+            var elevation = new Scene(scene.LocalOrigin, scene.Layers.Concat(new[] { head, toe }).ToList(), scene.VerticalExaggeration, scene.Version);
+            var transform = RebarXSheet2.Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff);
+            AssertDenseCallouts(RebarXSheet2.Holding(new Viewport(RebarXSheet2.ElevationId, elevation, transform)), zones, spacing);
+        }
+
+        private static void AssertDenseCallouts(Viewport view, int zones, int spacing)
+        {
+            int height = 9000 / zones;
             var labels = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
                 .Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).ToArray();
             Assert.Single(labels, l => l.Text == "COVER 100");

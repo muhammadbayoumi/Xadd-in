@@ -35,6 +35,8 @@
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj" />
     <ProjectReference Include="..\..\platform\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.web\mbi.window.web.csproj" />
+    <ProjectReference Include="..\..\platform\mbi.window.webview\mbi.window.webview.csproj" />
     <ProjectReference Include="..\..\platform\mbi.project.core\mbi.project.core.csproj" />
     <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
     <ProjectReference Include="..\..\platform\mbi.drawing.core\mbi.drawing.core.csproj" />
