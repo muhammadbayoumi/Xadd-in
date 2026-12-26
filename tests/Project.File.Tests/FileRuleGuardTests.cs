@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using mbi.platform.projects;
 using mbi.project.file;
 using Xunit;
 
