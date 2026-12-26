@@ -492,7 +492,7 @@ namespace mbi.rebarx.ui.drawing
         /// zone's bars and each spiral stretch's pitch, 30 pixels outside the right face, a spiral's 14 pixels below the
         /// middle of its stretch. Then, on the screen, the title 18 pixels under the cage and the note on the cage's proportion
         /// 34 pixels under it. Each is 11 px, level, and stands for the type. On paper, the zones' bars and pitches are
-        /// written as rev 7's callouts in the one label form instead, every ring zone among them (<see cref="Callouts"/>;
+        /// written as rev 7's callouts in the one label form instead, every ring run among them (<see cref="Callouts"/>;
         /// the coordinator's ruling on #1328, -7958417386), and the elevation's name takes the title's and the note's place
         /// (#1361: the note is the screen's, and rev 7 has neither): «ELEVATION P1 · NTS», 5 mm of paper, centred on the
         /// pile's axis, its line 13 mm of paper under the cage's foot (<see cref="NameUnderFootMm"/>).
@@ -574,7 +574,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// On paper, the elevation's callouts, rev 7's (s2:564-621) in the one label form (decision 4; <see cref="BarLabels"/>):
-        /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring zone's
+        /// each longitudinal mark's «(01) · 10 H25», each spiral stretch's «(05, 06) · H12 @100», each ring run's
         /// «(09) · 10 H20 @2000», and each lap's «LAP 1500 mm (60d)» over «TOP −12.000». Each has a dot on what it names and a
         /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it, among the places where the
         /// dot touches what it names alone (<see cref="ClearDots"/>, #1987):
@@ -585,15 +585,12 @@ namespace mbi.rebarx.ui.drawing
         /// as the bars beside the pile count it (<see cref="MainBarsScene.Lines"/>, s2:615).</item>
         /// <item>a bundled zone is named once on a bar in the zone. Take the nearest free depth to its middle, using
         /// the same clear places as a mark first, after the other callouts and before the cover.</item>
-        /// <item>a spiral stretch names its zone's marks in its cage (<see cref="PileScenes.SpiralStretches"/>), and its
-        /// dot is where a drawn front half crosses the pile's axis (<see cref="Winding"/>), clear of the rings, nearest the
-        /// stretch's middle, and under it the extra turns at the spiral's own ends, «+1.5 TURNS AT TOP» (#1892). A stretch too short to hold a whole front half has no callout.</item>
-        /// <item>a ring zone names the marks of the rings the core placed in it (<see cref="CageZone.Marks"/>, #1532), so a
-        /// ring on the line between two zones is the zone's that placed it, counts those rings and gives the gaps they are drawn at.
-        /// Its dot is on the right end of one of those rings, off the spiral's turns there, nearest the zone's middle. Every ring zone that holds a ring has one,
-        /// so sheet 2 gives every such zone's bar and spacing, a #1406 fallback sheet's included (the coordinator's ruling
-        /// on #1328, -7958417386). A zone whose rings all stand in the zones beside it, as «From top» can leave one, has
-        /// none (#1581).</item>
+        /// <item>a spiral stretch names its marks and pitch, then its TOP below the first stretch, then any extra turns.
+        /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
+        /// of a partial half if clear. Without a place for the dot there is no callout.</item>
+        /// <item>each run of one ring mark in a zone names that mark, its count and its gaps. The dot stands on the right
+        /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
+        /// middle. A zone that placed no rings has no callout (#1581).</item>
         /// <item>a lap is one of the main bars' (<see cref="MainBarsScene.Laps"/>): two bars of a bar line where they
         /// overlap, a lap where the bar size changes included (#1583), and a line that stops at a zone change and is added again
         /// lower down; each lap once. Its dot is on the right edge of its box, clear as a bar's is, nearest its middle. Its words
@@ -612,11 +609,12 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="reach">How far from the pile's axis its view's box reaches, mm.</param>
         /// <param name="across">How many of the model's mm a mm of paper is, across.</param>
         /// <param name="down">How many of the model's mm a mm of paper is, down.</param>
+        /// <param name="insideTops">Whether to give the start levels of stretches that start inside a cage.</param>
         /// <param name="turns">Whether a spiral's callout says its extra turns.</param>
         /// <param name="nameDown">Whether the pile's diameter, or a toe's range on two lines, stands right under the toe.</param>
         private static List<Primitive> Callouts(PileTypeSchedule type, IReadOnlyList<(CageBar Bar, double X, bool First)> drawn,
                                                 IReadOnlyList<(ScheduleBar Bar, IReadOnlyList<string> Marks)> stretches, IReadOnlyList<double> cuts,
-                                                double toe, double reach, double across, double down, bool nameDown, bool turns = true)
+                                                double toe, double reach, double across, double down, bool nameDown, bool insideTops = true, bool turns = true)
         {
             double inside = type.SpiralInsideDiameter.Value;                                    // mm
             double above = type.Cap != null ? Soffit(type.Cap) : 0;
@@ -634,6 +632,7 @@ namespace mbi.rebarx.ui.drawing
                                          first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
+            double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
             foreach ((ScheduleBar stretch, IReadOnlyList<string> spiralMarks) in stretches)
             {
                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
@@ -641,20 +640,26 @@ namespace mbi.rebarx.ui.drawing
                 (double First, double Last, double X)[] places = clear.OnSpiral(front.Any(half => half.AtPitch) ? front.Where(half => half.AtPitch).ToArray() : front);
                 if (places.Length == 0) continue;
                 string name = BarLabels.Of(spiralMarks, null, stretch.Bar, type.ShapeReference, stretch.B.Value, null);
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark),
-                                         new[] { name }.Concat(turns ? SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm) : new string[0]).ToArray(), places, (stretch.From + stretch.To) / 2));
+                var words = new List<string> { name };
+                if (stretch.From > firstFrom + Slack && (insideTops || type.Cages.Take(type.Cages.Count - 1).Any(cage => Math.Abs(cage.To - stretch.From) <= Slack)))
+                    words.Add("TOP " + Level(type, stretch.From));
+                if (turns) words.AddRange(SpiralWinding.Lines(SpiralWinding.Words(type, stretch), RebarXSheet2.CalloutRoomMm));
+                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, stretch.Mark), words.ToArray(), places, (stretch.From + stretch.To) / 2));
             }
 
             bool hasLastGap = false;
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var (marks, rings, firstGap, lastGap) = DetailParts.RingZone(type, zone);
-                if (rings.Length == 0) continue;
-                hasLastGap |= lastGap != null;
-                string label = BarLabels.Of(marks, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
-                callouts.Add(new Callout(new EntityRef(PileEntities.Bar, marks[0]),
-                                         lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
-                                         clear.OnRings(rings), (zone.From + zone.To) / 2));
+                var runs = DetailParts.RingRuns(type, zone).ToArray();
+                foreach (var (mark, rings, firstGap, lastGap) in runs)
+                {
+                    hasLastGap |= lastGap != null;
+                    string label = BarLabels.Of(new[] { mark }, rings.Length, zone.Bar, type.ShapeReference, null, null) + " @" + firstGap;
+                    double middle = runs.Length == 1 ? (zone.From + zone.To) / 2 : (rings[0].At + rings[rings.Length - 1].At) / 2;
+                    callouts.Add(new Callout(new EntityRef(PileEntities.Bar, mark),
+                                             lastGap == null ? new[] { label } : new[] { label + ",", "LAST " + lastGap },
+                                             clear.OnRings(rings), middle));
+                }
             }
 
             // Each lap of the main bars (MainBarsScene.Laps), once for where it runs and its size: two runs can lap at one place.
@@ -720,9 +725,9 @@ namespace mbi.rebarx.ui.drawing
                 dense = true;
                 column = Column();
             }
-            // Keep the toe and the cover clear on a short cage. The spiral detail still says the extra turns.
+            // Give up starts inside a cage first, then the turns (also on the spiral detail). Keep every joint's TOP.
             if (turns && column.OfType<Label>().Count(l => -l.Anchor.Y * 1000 > type.Row.CageLength + Slack) > (bottom?.Length ?? 0))
-                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, false);
+                return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown, insideTops: false, turns: insideTops);
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;
@@ -1041,7 +1046,7 @@ namespace mbi.rebarx.ui.drawing
             internal (double First, double Last, double X)[] OnSpiral(SpiralHalf[] front)
                 => SpiralDots(front, _rings, _down);
 
-            /// <summary>On a zone's rings: one clear of the spiral's turns at the right, or the farthest from them.</summary>
+            /// <summary>On a run's rings: one clear of the spiral's turns at the right, or the farthest from them.</summary>
             internal (double First, double Last, double X)[] OnRings(CageRing[] rings)
             {
                 double[] clear = FarEnough(rings.Select(ring => ring.At).ToArray(), _right, RingTurnMm, _down);
