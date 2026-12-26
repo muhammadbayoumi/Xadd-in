@@ -52,8 +52,13 @@ namespace mbi.platform.window
                 for (int r = 0; r < were.Count; r++)
                     if (ByPlace(were[r]) && pairs[r] >= 0) Take(pairs[r], were[r]);
             }
-            for (int i = 0; i < match.Length; i++)
-                if (KeyOf(read, i).Length > 0 && added[KeyOf(read, i)].Any()) Take(i, added[KeyOf(read, i)].First());
+            foreach (IGrouping<string, TableEditorRow> named in added.Where(a => a.Key.Length > 0))
+            {
+                // Of several rows of its name, the one that holds its values; another is no row of the window's.
+                TableEditorRow row = named.First();
+                List<int> free = now[named.Key].Where(i => match[i] == null).ToList();
+                foreach (int i in free.Where(i => free.Count == 1 || schema.Columns.All(c => read.Rows[i][c.Header] == row[c.Header])).Take(1)) Take(i, row);
+            }
 
             Dictionary<int, int> at = Enumerable.Range(0, match.Length).ToDictionary(i => read.Rows[i].SheetRow);
             // None holds it, and no row came or went: it was changed where it stands. Not so where the columns are others: then no
@@ -67,7 +72,8 @@ namespace mbi.platform.window
                 if (key.Length == 0 || TableReading.KeyComparer.Equals(key, were[r].Key) || TableReading.KeyComparer.Equals(key, TableReading.KeyOf(schema, were[r].Values))) Take(i, were[r]);
             }
 
-            foreach (TableEditorRow row in were.Where(r => r.Key.Length > 0 && !claimed.Contains(r)))
+            // Not where the row still stands, more or fewer times than before.
+            foreach (TableEditorRow row in were.Where((r, n) => r.Key.Length > 0 && !claimed.Contains(r) && pairs[n] != RowPairs.Untold))
             {
                 int i;
                 if (at.TryGetValue(row.SheetRow, out i) && match[i] == null && KeyOf(read, i).Length == 0 && KeyAloneCleared(schema, read, read.Rows[i], row, waits)) Take(i, row);

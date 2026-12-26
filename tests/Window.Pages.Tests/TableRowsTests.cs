@@ -45,19 +45,26 @@ namespace Window.Pages.Tests
         private sealed class Held
         {
             private readonly TableSchema _schema;
+            // The sheet's own columns: the schema's, or more.
+            private readonly TableSchema _sheet;
             public List<TableEditorRow> Rows = new List<TableEditorRow>(), Before = new List<TableEditorRow>();
             public readonly HashSet<(TableEditorRow, string)> Waits = new HashSet<(TableEditorRow, string)>();
             private int _body;
 
-            public Held(TableSchema schema, params object[][] rows)
+            public Held(TableSchema schema, params object[][] rows) : this(schema, schema, rows) { }
+
+            public Held(TableSchema schema, TableSchema sheet, object[][] rows)
             {
                 _schema = schema;
+                _sheet = sheet;
                 Take(rows);
             }
 
-            public void Take(params object[][] rows)
+            public void Take(params object[][] rows) => Take(_sheet, rows);
+
+            public void Take(TableSchema sheet, object[][] rows)
             {
-                TableSnapshot read = Window.Pages.Tests.TableRowsTests.Read(_schema, rows);
+                TableSnapshot read = Window.Pages.Tests.TableRowsTests.Read(sheet, rows);
                 TableEditorRow[] match = TableRows.Match(_schema, read, _body, Rows, (row, header) => Waits.Contains((row, header)));
                 _body = read.BodyRowCount;
                 Before = Rows;
@@ -95,6 +102,8 @@ namespace Window.Pages.Tests
             yield return Case(2, "D@6", false, P("B"), P("D"));
             yield return Case(2, "Y@7", false, P("W"), P("X"), P("Y"));
             yield return Case(1, "B@7", true, P("D"), P("C"), P("B"), P("A"));
+            // A stands in B's place, and the user was never on it.
+            yield return Case(1, "C@7", false, P("D"), P("A"), P("C"));
         }
 
         [Theory]
@@ -189,6 +198,94 @@ namespace Window.Pages.Tests
             // Every row but the one that waits, and that the read still has, goes on as it was.
             foreach (TableEditorRow other in held.Rows.Where(r => r != row))
                 Assert.Equal(were.Any(w => w != row && w["Easting"] == other["Easting"]), were.Contains(other));
+        }
+
+        public static IEnumerable<object[]> Untold()
+        {
+            object[] Case(object[][] before, int waits, int goes, params object[][] read) => new object[] { before, waits, goes, read };
+            // One of two alike is gone, and nothing says which.
+            yield return Case(new[] { E("B", 2), E("B", 3), E("D", 4) }, 0, -1, E("B", 3), E("D", 4));
+            yield return Case(new[] { E(null, 2), E(null, 2), E("D", 4) }, 0, -1, E(null, 2), E("D", 4));
+            yield return Case(new[] { E(null, 2), E(null, 2), E("D", 4) }, 1, -1, E(null, 2), E(null, 5), E("D", 4));
+            // Another row in its place: a row more in the table, or a name of its own.
+            yield return Case(new[] { E("A", 1), E(null, 2) }, 1, -1, E("A", 1), E(null, 8), E("D", 4));
+            yield return Case(new[] { E("A", 1), E(null, 2) }, 1, -1, E("A", 1), E("Z", 9));
+            // A name cleared: a cell that waits may differ, and no other may, not even as a blank.
+            yield return Case(new[] { E("A", 1), E("B", 2) }, 1, 1, E("A", 1), new object[] { null, null, 2.0, 8.0 });
+            yield return Case(new[] { E("A", 1), new object[] { "B", "T", 2.0, null } }, 1, -1, E("A", 1), new object[] { null, "T", null, null });
+            // Not where the row still stands, twice.
+            yield return Case(new[] { E("A", 1), E("B", 2) }, 1, -1, E("A", 1), E(null, 2), E("B", 2), E("B", 2));
+        }
+
+        [Theory]
+        [MemberData(nameof(Untold))]
+        public void A_waiting_value_goes_to_no_row_that_may_be_another(object[][] before, int waits, int goes, object[][] read)
+        {
+            var held = new Held(Piles, before);
+            TableEditorRow row = held.Wait(waits, "Length", 77);
+            held.Take(read);
+            Assert.Equal(goes, held.Rows.IndexOf(row));
+        }
+
+        [Fact]
+        public void The_users_own_column_tells_two_rows_apart_and_a_column_more_tells_none()
+        {
+            TableSchema wider = Schema(new[] { "Pile" }, "Pile", "Type", "Easting", "Length", "Mine");
+            object[] Own(string key, double easting, string mine) => new object[] { key, null, easting, null, mine };
+            var held = new Held(Piles, wider, new[] { Own(null, 2, "x"), Own(null, 2, "y") });
+            TableEditorRow row = held.Wait(0, "Length", 77);
+            held.Take(Own(null, 2, "y"), Own(null, 2, "x"));
+            Assert.Same(row, held.Rows[1]);
+
+            held = new Held(Piles, E("A", 1), E("B", 2));
+            row = held.Wait(1, "Length", 77);
+            held.Take(wider, new[] { Own("A", 1, null), Own(null, 2, "z") });
+            Assert.DoesNotContain(row, held.Rows);
+        }
+
+        [Fact]
+        public void Rows_that_hold_the_same_go_by_the_sheets_order_however_the_window_holds_them()
+        {
+            var held = new Held(Piles, E(null, 2), E(null, 2), E("D", 4));
+            TableEditorRow row = held.Wait(1, "Length", 77);
+            held.Rows.Reverse();
+            held.Take(E("N", 8), E(null, 2), E(null, 2), E("D", 4));
+            Assert.Same(row, held.Rows[2]);
+        }
+
+        [Fact]
+        public void A_name_the_window_typed_and_Excel_holds_now_leaves_the_user_on_the_row()
+        {
+            var held = new Held(Piles, E("A", 1), E(null, 2));
+            TableEditorRow row = held.Rows[1];
+            row.Set("Pile", CellValue.FromText("K"));
+            held.Take(E("A", 1), E("K", 9));
+            Assert.Same(row, held.Rows[1]);
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void An_added_row_is_the_one_with_its_values_where_another_has_its_name(double easting)
+        {
+            var held = new Held(Piles, E("A", 1), E("B", 2));
+            TableEditorRow b = held.Wait(1, "Length", 77);
+            var added = new TableEditorRow(string.Empty, 0, new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase) { ["Pile"] = CellValue.FromText("B"), ["Easting"] = CellValue.FromNumber(5) });
+            held.Rows.Insert(0, added);
+            held.Take(E("A", 1), E("B", easting), E("B", 5));
+            Assert.Same(added, held.Rows[2]);
+            Assert.Equal(easting == 2, held.Rows.Contains(b));
+        }
+
+        [Fact]
+        public void A_part_of_a_key_that_waits_is_no_other_zones()
+        {
+            var held = new Held(Zones, new object[] { "P", "1", 5.0 });
+            TableEditorRow row = held.Rows[0];
+            row.Set("Type", CellValue.FromText("Q"));
+            held.Waits.Add((row, "Type"));
+            held.Take(new object[] { "S", null, 5.0 });
+            Assert.DoesNotContain(row, held.Rows);
         }
 
         [Fact]
