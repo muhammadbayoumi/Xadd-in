@@ -155,6 +155,33 @@ namespace Platform.Tests.Drawing
             Assert.True(drawn.Top >= LabelledFit.MarginDip - 1 && drawn.Bottom <= 300 - LabelledFit.MarginDip + 1, $"{drawn}");
         }
 
+        // ---------- the page's own copy of the rule ----------
+
+        // The web window's page finds the fit itself, because it never waits for this code (#2143). The same numbers stand in
+        // tests/Web.Tests/js/fixed.test.js: when one of these changes, change the other, and the page's fixed.ts with it.
+        [Theory]
+        [InlineData(332, 300, 3.9667, 35.294)]
+        [InlineData(380, 260, 4.7667, 34.406)]
+        [InlineData(700, 500, 10.1, 32.079)]
+        [InlineData(332, 120, 2.2, 39.545)]
+        [InlineData(120, 300, 0.7333, 58.636)]
+        [InlineData(332, 300, 3, 37, 3)]
+        public void The_page_finds_the_same_view(int width, int height, double scale, double across, double most = 1000)
+        {
+            const double em = 10.5;
+            DrawingLabel Words(string text, double x, double y, LabelAlignment alignment, double right, double up)
+                => new DrawingLabel(P1, new Point2(x, y), text, em * DrawingLabel.CapHeightPerEm, SizeUnit.Device, alignment, 0, "drawing.annotation", false, right, up);
+            SizeF Measure(DrawingLabel label, double pixels) => new SizeF(label.Text == "A" ? 40 : 6, (float)((DrawingLabel.AscentPerEm + DrawingLabel.DescentPerEm) * pixels));
+            Scene scene = Of(Line(0, 0, 60, 0), Line(0, 0, 0, 40),
+                Words("A", 60, 0, LabelAlignment.BottomLeft, 12, 4 - DrawingLabel.DescentPerEm * em), Words("N", 0, 40, LabelAlignment.TopRight, -4, 0));
+
+            ViewTransform fit = LabelledFit.Of(scene, new Size(width, height), 96, most, Measure);
+
+            Assert.Equal(scale, fit.Scale, 3);
+            Assert.InRange(fit.WorldCentre.X, across - 0.01, across + 0.01);
+            Assert.InRange(fit.WorldCentre.Y, 19.99, 20.01);
+        }
+
         // ---------- the edges ----------
 
         [Fact]

@@ -273,6 +273,8 @@ namespace Platform.Tests.Drawing.Pdf
             public void StartFixedSize(double x, double y) { }
 
             public void EndFixedSize() { }
+
+            public void HitPriority(int priority) { }
         }
     }
 }

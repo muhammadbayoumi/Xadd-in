@@ -24,9 +24,32 @@ namespace mbi.platform.drawing.svg
     /// marker sized in metres or on paper: they grow with the drawing. A symbol's text has none either: it is part of the
     /// symbol.
     /// </para>
+    /// <para>
+    /// The element says in <c>data-most</c> how far the drawing zooms in, in CSS pixels a user unit
+    /// (<see cref="LabelledFit.MostDipPerMetre"/>). A shape or a text that stands for something has its layer's priority in
+    /// <c>data-hit</c>, where it is not 0: of all that lie under a press, the highest is found, as <see cref="HitTesting.Pick"/>
+    /// finds it.
+    /// </para>
     /// </summary>
     public static class SceneSvg
     {
+        /// <summary>
+        /// Where a scene is written for a page that fits it itself: its rectangle is the scene's extents and nothing round them,
+        /// from (0, 0), so that the page reads the extents from the viewBox. The page leaves room for the labels, by the rule of
+        /// <see cref="LabelledFit"/>. A side is 1 mm at least, since a level line has no height.
+        /// </summary>
+        /// <param name="scene">The scene.</param>
+        /// <param name="scale">Millimetres a metre across.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="scene"/> is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The scale is out of <see cref="ViewTransform"/>'s range.</exception>
+        public static PaperTransform PaperOf(Scene scene, double scale)
+        {
+            if (scene == null) throw new ArgumentNullException(nameof(scene));
+            Bounds all = scene.Extents.IsEmpty ? Bounds.Of(new Point2(0, 0)) : scene.Extents;
+            return new PaperTransform(new Bounds(0, 0, Math.Max(1, all.Width * scale), Math.Max(1, all.Height * scale * scene.VerticalExaggeration)),
+                                      scale, scene.VerticalExaggeration, all.Centre);
+        }
+
         /// <summary>A scene as one SVG element, with no line breaks. The same scene, transform and font give the same text.</summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">
@@ -43,7 +66,7 @@ namespace mbi.platform.drawing.svg
             if (paper == null) throw new ArgumentNullException(nameof(paper));
             if (font == null) throw new ArgumentNullException(nameof(font));
             Require.SameExaggeration(scene, paper.View, nameof(paper));
-            var page = new SheetSvg.Page(paper.Paper, null);
+            var page = new SheetSvg.Page(paper.Paper, null, LabelledFit.MostDipPerMetre / paper.Scale);
             SheetPdf.DrawScene(scene, paper, font, FontSubset.Of(font, SheetPdf.TextOfScene(scene, paper)), page);
             return page.Finish();
         }
