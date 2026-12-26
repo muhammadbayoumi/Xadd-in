@@ -1078,7 +1078,7 @@ namespace mbi.rebarx.ui
             // its row of types, and what its zone tables fill in by themselves, come and go with it.
             if (typesChanged)
             {
-                if (KeepCageType()) ShowChosenType();
+                if (KeepCageType(change.Rekeyed)) ShowChosenType();
                 if ((_cageType == null) != choseNone) RefillCageSoon();
                 SetCageState(Content?.Page(CagePage));
                 WarnOfTypes();
@@ -1353,10 +1353,12 @@ namespace mbi.rebarx.ui
         // the chosen one among them, so an old spelling kept would throw there at each change (#1299 stage 5 round 2, must fix
         // 1); one the table no longer holds, or none, takes the table's first; with no type there is none, and the last
         // one is remembered for when there are types again. Whether it changed.
-        private bool KeepCageType()
+        private bool KeepCageType(IReadOnlyList<KeyChange> renamed = null)
         {
             IReadOnlyList<string> types = CageTypes();
             string was = _cageType ?? _lastCageType;
+            // A type renamed while it is chosen stays the one chosen: Cage went to the table's first, and the next zone with it (#1754).
+            was = renamed?.FirstOrDefault(r => r.TableId == RebarXTables.PileTypes.TableId && PileMarks.Comparer.Equals(r.OldKey, was))?.NewKey ?? was;
             string kept = (was == null ? null : types.FirstOrDefault(t => PileMarks.Comparer.Equals(t, was))) ?? types.FirstOrDefault();
             bool changed = !string.Equals(kept, _cageType, StringComparison.Ordinal);
             _cageType = kept;
