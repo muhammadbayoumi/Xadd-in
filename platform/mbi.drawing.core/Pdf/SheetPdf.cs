@@ -115,10 +115,10 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>
         /// Draws one scene on <paramref name="page"/> by the walk that draws a sheet's viewport (<see cref="Draw"/>), for a
-        /// pane that is panned and zoomed. It differs from a viewport in three things only: the scene is drawn whole, not
+        /// pane that is panned and zoomed. It differs from a viewport in four things only: the scene is drawn whole, not
         /// clipped to the transform's rectangle; an area whose role prints white is washed too, since a screen's palette has
         /// a colour for it; and a label sized on the screen or on paper, and a marker sized on the screen, are marked
-        /// (<see cref="IPaperPage.StartFixedSize"/>).
+        /// (<see cref="IPaperPage.StartFixedSize"/>); and each layer says its priority for a press.
         /// </summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">Where the scene falls, in millimetres; it draws y as many times x as the scene.</param>
@@ -196,12 +196,15 @@ namespace mbi.platform.drawing.pdf
             private void Shapes(Scene scene, PaperTransform paper, Bounds window)
             {
                 foreach (Layer layer in scene.Layers)
+                {
+                    if (alone) content.HitPriority(layer.HitPriority);
                     foreach (Primitive primitive in layer.Primitives)
                     {
                         // Once for each shape, before it is drawn: the parts of a dimension belong to the dimension.
                         content.Entity(primitive.Entity);
                         Shape(primitive, paper, window);
                     }
+                }
             }
 
             private void Shape(Primitive primitive, PaperTransform paper, Bounds window)
