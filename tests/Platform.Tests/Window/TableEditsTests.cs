@@ -841,6 +841,112 @@ namespace Platform.Tests.Window
             }, fill: EndThenTop);
         }
 
+        // The paste of #1441: Excel takes C-05 and is busy for C-06, and the window has not taken the read of C-05 yet.
+        private static TableEditorRow PasteHalfWritten(Rig rig)
+        {
+            rig.Gate.InsertsBeforeFail = 1;
+            rig.Editor.CurrentCell = rig.Editor.Rows[1].Cells["Pile"];
+            Assert.True(rig.Editor.PasteText("A-02\t14\r\nC-05\t30\r\nC-06\t31\r\n"));
+            Assert.Single(rig.Edits.Pending);
+            return rig.Editor.EditorRows[2];
+        }
+
+        private static void PasteEnds(Rig rig, bool refused = false)
+        {
+            rig.Gate.FailInserts = refused ? WriteOutcome.Conflict : (WriteOutcome?)null;
+            Assert.Equal(0, rig.Edits.RetryPending());
+            Application.DoEvents();
+            Application.DoEvents();
+        }
+
+        private static CellValue StoredLength(Rig rig) => rig.Stored.Rows.Single(r => r.Key == "C-05")["Length"];
+
+        private static string Tip(Rig rig, TableEditorRow row, string header) => rig.Editor.Rows[rig.IndexOf(row)].Cells[header].ToolTipText;
+
+        [Theory]
+        [InlineData(null, false, 9)]
+        [InlineData("7", false, 7)]
+        [InlineData(null, true, 9)]
+        public void ValueTypedInAPastedRowBeforeItsRead_IsKeptAndSent(string typedAfter, bool refused, double stored)
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                Assert.False(row.IsNew);
+                Assert.Equal(N(9), row["Length"]);
+                Assert.Equal("Waiting for Excel", Tip(rig, row, "Length"));
+                if (typedAfter != null) rig.Type(rig.IndexOf(row), "Length", typedAfter);
+
+                PasteEnds(rig, refused);
+                Assert.Equal(N(stored), StoredLength(rig));
+                Assert.Equal(N(stored), row["Length"]);
+                Assert.NotEqual("Waiting for Excel", Tip(rig, row, "Length"));
+                Assert.Empty(rig.Edits.Pending);
+
+                Assert.Equal(EditStatus.Written, rig.Edits.Undo().Status);
+                Assert.Equal(N(30), StoredLength(rig));
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void ValueTypedBackInAPastedRow_SendsNothingMore()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Type(2, "Length", "30");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                List<EditTicket> ended = rig.Ended();
+                PasteEnds(rig);
+                Assert.Equal(N(30), StoredLength(rig));
+                Assert.NotEqual("Waiting for Excel", Tip(rig, row, "Length"));
+                Assert.Single(ended);
+                // The last step is still the paste.
+                Assert.Equal("Paste", rig.Edits.UndoDescription);
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void PastedRowTypedInAndThenDeleted_LeavesExcel()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Length", "9");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                Assert.True(rig.Editor.PrepareMenu(rig.IndexOf(row)));
+                rig.Editor.RowMenu.Items[0].PerformClick();
+                PasteEnds(rig);
+                Assert.DoesNotContain(rig.Stored.Rows, r => r.Key == "C-05");
+                Assert.DoesNotContain(row, rig.Editor.EditorRows);
+                Assert.Empty(rig.Edits.Pending);
+            }, fill: EndThenTop);
+        }
+
+        [Fact]
+        public void NameTypedInAPastedRowBeforeItsRead_LeavesTheRowOnce()
+        {
+            With(rig =>
+            {
+                TableEditorRow row = PasteHalfWritten(rig);
+                rig.Type(2, "Pile", "C-09");
+                rig.Gate.FailInserts = WriteOutcome.Busy;
+                Application.DoEvents();
+                Assert.Equal(new[] { "A-01", "A-02", "C-09", "C-06" }, rig.Editor.EditorRows.Select(r => r["Pile"].ToString()));
+                Assert.Same(row, rig.Editor.EditorRows[2]);
+
+                PasteEnds(rig);
+                Assert.Equal(new[] { "C-06", "A-01", "A-02", "C-09" }, rig.Stored.Rows.Select(r => r.Key));
+                Assert.Equal(new[] { "C-06", "A-01", "A-02", "C-09" }, rig.Editor.EditorRows.Select(r => r.Key));
+            }, fill: EndThenTop);
+        }
+
         [Fact]
         public void PasteAddingRows_InsertsThemAtTheEnd_AndBlankLinesSendNothing()
         {
