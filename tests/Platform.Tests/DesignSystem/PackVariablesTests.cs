@@ -11,9 +11,9 @@ using Xunit;
 namespace Platform.Tests.DesignSystem
 {
     /// <summary>
-    /// The variables a page is given its colours as (#1993): each role of a pack once, the drawing's roles beside them, and
-    /// the same names for a contrast theme and for a printed sheet. The expected texts are made here from the bits, so none
-    /// of them comes from the class under test.
+    /// The variables a page is given its colours as (#1993): each role of a pack once, the drawing's roles beside them, the
+    /// same names for a contrast theme, and the drawing's alone, with the label of a block, for a printed sheet. The expected
+    /// colours of a pack and of a palette are made here from the bits, so none of them comes from the class under test.
     /// </summary>
     public class PackVariablesTests
     {

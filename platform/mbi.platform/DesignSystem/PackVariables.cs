@@ -41,9 +41,10 @@ namespace mbi.platform.designsystem
 
         /// <summary>
         /// The variables of a Windows contrast theme: the names <see cref="Of"/> gives, each with the name CSS gives one of
-        /// Windows' own colours, so the browser follows the user's theme by itself. The page keeps one rule on them: words on
-        /// <c>--color-accent</c> or on <c>--color-tertiary</c> must be <c>HighlightText</c>, because Windows promises that only
-        /// that pair can be read.
+        /// Windows' own colours, so the browser follows the user's theme by itself. The page keeps one rule on them: whatever it
+        /// draws on <c>--color-accent</c> or on <c>--color-tertiary</c>, words, icons, signs and a ring alike, must be
+        /// <c>HighlightText</c>, because Windows promises that only that pair can be seen. <c>CanvasText</c> there is under 2:1
+        /// in all four of the contrast themes Windows ships.
         /// </summary>
         public static IReadOnlyDictionary<string, string> Contrast()
         {
@@ -117,7 +118,9 @@ namespace mbi.platform.designsystem
         // no row here: A_contrast_theme_gives_every_name_a_pack_gives then fails, until someone gives it one.
         private static readonly IReadOnlyDictionary<string, string> ContrastRoles = new Dictionary<string, string>
         {
-            // Plates, as the Contrast() methods of WindowTheme, PageColours and ChoiceRowColours draw them.
+            // Plates, as the Contrast() methods of WindowTheme, PageColours and ChoiceRowColours draw them. Muted is one as the
+            // track of a choice row. PageColours' loading bars, which are muted in a pack, are GrayText there: a page has to
+            // say that itself, as these bars hold no words and have no edge.
             [nameof(ThemeColors.Background)] = "Canvas",
             [nameof(ThemeColors.Card)] = "Canvas",
             [nameof(ThemeColors.Popover)] = "Canvas",
@@ -144,7 +147,7 @@ namespace mbi.platform.designsystem
             [nameof(ThemeColors.MutedForeground)] = "CanvasText",
             // Not GrayText: Windows keeps that colour for what is disabled (FindingsList.LinesInk).
             [nameof(ThemeColors.TertiaryForeground)] = "CanvasText",
-            // Used as words and as solid fills.
+            // Used as words and as solid fills, down to Info.
             [nameof(ThemeColors.Warning)] = "CanvasText",
             [nameof(ThemeColors.Warning600)] = "CanvasText",
             [nameof(ThemeColors.Warning500)] = "CanvasText",
@@ -153,6 +156,7 @@ namespace mbi.platform.designsystem
             [nameof(ThemeColors.Destructive600)] = "CanvasText",
             [nameof(ThemeColors.Destructive500)] = "CanvasText",
             [nameof(ThemeColors.Info)] = "CanvasText",
+            // Words and signs again, then the edges and the focus ring.
             [nameof(ThemeColors.Success)] = "CanvasText",
             [nameof(ThemeColors.Border)] = "CanvasText",
             [nameof(ThemeColors.BorderBrand)] = "CanvasText",
@@ -161,13 +165,13 @@ namespace mbi.platform.designsystem
             [nameof(ThemeColors.BorderWarning)] = "CanvasText",
             [nameof(ThemeColors.Input)] = "CanvasText",
             [nameof(ThemeColors.Ring)] = "CanvasText",
-            // accent is the ground under the pointer and tertiary the current row: WindowTheme.Contrast().Hover and a table's
-            // selection. border-control-hover is a button's edge under the pointer, as PageButton.Colours draws it.
+            // accent is the ground under the pointer, as WindowTheme.Contrast().Hover, and tertiary the current row. Today's table
+            // fills only its selected cells in a contrast theme, and not the current row. border-control-hover is a button's edge
+            // under the pointer, as PageButton.Colours draws it.
             [nameof(ThemeColors.Accent)] = "Highlight",
             [nameof(ThemeColors.Tertiary)] = "Highlight",
             [nameof(ThemeColors.BorderControlHover)] = "Highlight",
-            // The page's main button is Windows' plain button, as PageButton.Colours has it: HighlightText on Highlight
-            // measures 4.4989:1 there, under the 4.5:1 that words need.
+            // The page's main button is Windows' plain button, as PageButton.Colours has it.
             [nameof(ThemeColors.Primary)] = "ButtonFace",
             [nameof(ThemeColors.Brand500)] = "ButtonFace",
             [nameof(ThemeColors.Brand400)] = "ButtonFace",
