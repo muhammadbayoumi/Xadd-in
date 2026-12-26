@@ -1,0 +1,29 @@
+/* What the looks and a Windows contrast theme draw in a way of their own, for controls/input.css. The window's theme message puts
+   the look's id on the document, as looks.css says. */
+:root {
+  --input-corner: 8px;                       /* Clay: Claude's window, measured 2026-12-26 */
+}
+
+:root[data-theme^="supabase."] {
+  --input-corner: 6px;                       /* Mint: Supabase's */
+  /* Its border-destructive is 1.6:1 on the page in light and 1.8:1 in dark, and an edge that says "wrong" needs 3:1. */
+  --input-wrong-edge: var(--color-destructive-600);
+  --input-quiet-edge: var(--color-border);   /* its filled ground can hardly be seen by itself: issue 2114 */
+}
+
+/* In Clay dark the role input is 2.9:1 on the box (issue 1698's measure). */
+:root[data-theme$=".dark"] {
+  --input-edge: var(--color-border-control-hover);
+}
+
+/* Windows promises these names only, and keeps GrayText for what is off (issue 2015). There every edge has one colour, so a wrong
+   box is told by a thicker one. */
+:root[data-theme="contrast"] {
+  --input-edge: CanvasText;
+  --input-hover-edge: CanvasText;
+  --input-quiet-edge: CanvasText;
+  --input-wrong-edge: CanvasText;
+  --input-wrong-width: 2px;
+  --input-off-edge: GrayText;
+  --input-off-words: GrayText;
+}
