@@ -5,8 +5,8 @@
       (32-bit Excel). CiX86Leg asks CI for the x86 run (.github/workflows/ci.yml).
       Locally: dotnet test -c Release, then the run setting RunConfiguration.TargetPlatform=x86.
 
-    The check runs on Windows' own RSA (#2012), and .NET Framework and .NET 8 reach it through different code, so a
-    net8.0 test project would test another implementation than the one that ships.
+    The check is arithmetic on .NET's BigInteger (#2012), and .NET Framework and .NET 8 write that class differently, so
+    a net8.0 test project would test another implementation than the one that ships.
   -->
 
   <PropertyGroup>
@@ -22,9 +22,13 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
-    <!-- Makes the keys and the signatures, so the check is not tested against the library it is written on. Test-only:
-         the add-in does not ship it (#2012). -->
+    <!-- Makes the keys and the signatures, so the check is tested against another author's RSA. Test-only: the add-in
+         does not ship it (#2012). -->
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Numerics" />
   </ItemGroup>
 
   <ItemGroup>

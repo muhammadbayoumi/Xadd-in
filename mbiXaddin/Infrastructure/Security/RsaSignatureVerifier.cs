@@ -5,13 +5,15 @@
  * Checks an RSA signature (SHA-256, PKCS#1 v1.5 padding) over a text, against a PEM public key. Lifted out
  * of LicenseService (U-2, #135), where the licence answer and the offline proof both go through it, so it is
  * tested and can be reused: a signed module catalogue would be checked the same way (StationX design §2.8).
- * Behaviour unchanged by the move. Since #2012 Windows' own RSA does the arithmetic, through .NET Framework, so the
- * add-in ships no cryptography library for it. Pure: no I/O and no logger. A failure the check could not have expected
+ * Behaviour unchanged by the move. Since #2012 the add-in ships no cryptography library for it: a signature check needs no
+ * secret, so it is one power and one comparison, done here. Pure: no I/O and no logger. A failure the check could not have expected
  * comes back with its exception, and the caller logs it. Licensing.Tests file-links it; LicenseService cannot be
  * linked, as it reaches the network, the database and the disk.
  * ======================================================================================================== */
 
 using System;
+using System.Linq;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -33,14 +35,7 @@ namespace mbiXaddin.Infrastructure.Security
                 byte[] signatureBytes = Convert.FromBase64String(signatureBase64);
                 byte[] dataBytes = Encoding.UTF8.GetBytes(payload);
 
-                bool isValid;
-                // RSACng, not RSA.Create(): on .NET Framework that is RSACryptoServiceProvider, which also accepts a
-                // signature over the bare hash, with no name of the hash in it. RSACng refuses one, as RFC 8017 says.
-                using (var rsa = new RSACng())
-                {
-                    rsa.ImportParameters(ParsePemPublicKey(publicKeyPem));
-                    isValid = rsa.VerifyData(dataBytes, signatureBytes, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                }
+                bool isValid = IsSignatureOver(dataBytes, signatureBytes, ParsePemPublicKey(publicKeyPem));
 
                 return isValid
                     ? SignatureValidationResult.Ok()
@@ -59,6 +54,56 @@ namespace mbiXaddin.Infrastructure.Security
                 return SignatureValidationResult.Unexpected($"Verification error: {ex.Message}", ex);
             }
         }
+
+        // What stands before a SHA-256 hash in a signature: the DER that names the hash, with the NULL that RFC 8017
+        // (9.2, note 1) writes, and without it, which the same note says a check may meet.
+        private static readonly byte[] Sha256WithNull =
+            { 0x30, 0x31, 0x30, 0x0D, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20 };
+        private static readonly byte[] Sha256WithoutNull =
+            { 0x30, 0x2F, 0x30, 0x0B, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x04, 0x20 };
+
+        /// <summary>
+        /// RSASSA-PKCS1-v1_5 verification as RFC 8017 (8.2.2) writes it: raise the signature to the public exponent, and
+        /// compare the result with the one block the private key would have signed. Nothing in the signature is parsed, so
+        /// there is nothing for a forged one to bend.
+        ///
+        /// .NET's own RSA classes are not used. Both go through a Windows key provider, and where that cannot work, every
+        /// signature would read as forged and the caller would delete a sound offline proof (#2039's review).
+        /// RSACryptoServiceProvider, which RSA.Create() gives here, also accepts a signature that does not name its hash.
+        /// </summary>
+        private static bool IsSignatureOver(byte[] data, byte[] signature, RSAParameters key)
+        {
+            int length = key.Modulus.Length;
+            if (signature.Length != length) return false;
+
+            BigInteger modulus = Number(key.Modulus);
+            BigInteger value = Number(signature);
+            if (value >= modulus) return false;
+
+            byte[] hash;
+            using (var sha = SHA256.Create())
+                hash = sha.ComputeHash(data);
+
+            BigInteger signed = BigInteger.ModPow(value, Number(key.Exponent), modulus);
+            return signed == SignedBlock(Sha256WithNull, hash, length) || signed == SignedBlock(Sha256WithoutNull, hash, length);
+        }
+
+        /// <summary>The block that is signed (RFC 8017, 9.2): 00 01, at least eight FF, 00, the hash's name, the hash.</summary>
+        private static BigInteger SignedBlock(byte[] hashName, byte[] hash, int length)
+        {
+            int padding = length - 3 - hashName.Length - hash.Length;
+            if (padding < 8) throw new CryptographicException("The public key is too short for a SHA-256 signature.");
+
+            return Number(new byte[] { 0, 1 }
+                .Concat(Enumerable.Repeat((byte)0xFF, padding))
+                .Concat(new byte[] { 0 })
+                .Concat(hashName)
+                .Concat(hash)
+                .ToArray());
+        }
+
+        /// <summary>The positive number these big-endian bytes write. BigInteger takes them the other way, sign last.</summary>
+        private static BigInteger Number(byte[] bigEndian) => new BigInteger(bigEndian.Reverse().Concat(new byte[] { 0 }).ToArray());
 
         // A whole PEM block: its label, then its Base64 body.
         private static readonly Regex PemBlock = new Regex(

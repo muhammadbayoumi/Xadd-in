@@ -25,8 +25,8 @@ namespace Licensing.Tests
     // much lets a forged answer grant a paid tier; one that rejects too much leaves paying users on Free and
     // deletes their offline proof. The keys here are made for the test run: no private key is in the repo.
     //
-    // BouncyCastle makes the keys and the signatures, and the check runs on Windows' own RSA (#2012), so neither is
-    // tested against itself.
+    // BouncyCastle makes the keys and the signatures, and the check does its own arithmetic (#2012), so it is tested
+    // against another author's RSA.
     public class RsaSignatureVerifierTests : IClassFixture<RsaSignatureVerifierTests.Keys>
     {
         public sealed class Keys
@@ -188,8 +188,8 @@ namespace Licensing.Tests
         [Fact]
         public void A_signature_must_name_its_hash()
         {
-            // .NET Framework's other RSA class, the one RSA.Create() gives, accepts the bare hash too (#2012). The first
-            // line proves that the block built here is a sound one, so the second fails for the missing name alone.
+            // The first line proves that the block built here is a sound one, so the second fails for the missing name alone.
+            // The class RSA.Create() gives on .NET Framework accepts that one (#2012).
             Assert.True(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(Sha256Prefix.Concat(PayloadHash()).ToArray())).IsValid);
             Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(PayloadHash())).IsValid);
         }
@@ -200,6 +200,47 @@ namespace Licensing.Tests
             byte[] content = Sha256Prefix.Concat(PayloadHash()).Concat(new byte[] { 0 }).ToArray();
 
             Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(content)).IsValid);
+        }
+
+        [Fact]
+        public void The_hash_may_be_named_without_its_null_as_before()
+        {
+            // Some signers leave out the NULL after the hash's name. BouncyCastle accepted that, so the check still does.
+            byte[] name = Sha256Prefix.Take(15).Concat(Sha256Prefix.Skip(17)).ToArray();
+            name[1] -= 2;
+            name[3] -= 2;
+
+            Assert.True(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(name.Concat(PayloadHash()).ToArray())).IsValid);
+        }
+
+        [Fact]
+        public void The_padding_must_fill_the_block()
+        {
+            // The hash moved left, with free bytes after it: what a check that only looks for the hash can be bent with.
+            byte[] sound = Sha256Prefix.Concat(PayloadHash()).ToArray();
+            foreach (int free in new[] { 1, 64, 190 })
+                Assert.False(RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, SignBlock(sound.Concat(new byte[free]).ToArray())).IsValid, free + " free bytes");
+        }
+
+        [Fact]
+        public void A_signature_has_one_form_only()
+        {
+            // The same number written otherwise: with the modulus added, with a zero byte before it, or cut by one.
+            var modulus = ((RsaKeyParameters)_keys.Pair.Public).Modulus;
+            byte[] signature = Convert.FromBase64String(SignUtf8(Payload));
+            byte[] plusModulus = new BigInteger(1, signature).Add(modulus).ToByteArrayUnsigned();
+
+            foreach (byte[] other in new[] { plusModulus, new byte[] { 0 }.Concat(signature).ToArray(), signature.Take(255).ToArray(), modulus.ToByteArrayUnsigned(), new byte[256] })
+                Assert.Equal("RSA signature verification failed", RsaSignatureVerifier.Verify(_keys.PublicPem, Payload, Convert.ToBase64String(other)).FailureReason);
+        }
+
+        [Fact]
+        public void A_key_too_short_for_the_block_is_refused_as_such()
+        {
+            byte[] der = Der(0x30, Der(0x02, new byte[] { 0x7F }, new byte[59]), Der(0x02, new byte[] { 3 }));
+
+            Assert.Equal("Cryptographic error: The public key is too short for a SHA-256 signature.",
+                RsaSignatureVerifier.Verify(PublicPemOf(Convert.ToBase64String(der), "RSA PUBLIC KEY"), Payload, Convert.ToBase64String(new byte[60])).FailureReason);
         }
 
         [Fact]

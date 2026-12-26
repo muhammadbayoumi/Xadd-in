@@ -226,7 +226,7 @@ namespace Sync.Tests
         {
             "SignerUtilities.", "PemReader", ".VerifySignature(", "BuildSigningPayload", "ParsePemPublicKey",
             "usingOrg.BouncyCastle", "conststringPublicKeyPem", "classSignatureValidationResult",
-            "RSACng", "RSA.Create(", "RSACryptoServiceProvider", ".VerifyData(", ".VerifyHash(",
+            "BigInteger.ModPow(", "RSACng", "RSA.Create(", "RSACryptoServiceProvider", ".VerifyData(", ".VerifyHash(",
         };
 
         private static string SecondCopyIn(string denseScrubbed)
@@ -261,7 +261,8 @@ namespace Sync.Tests
             Assert.Equal("conststringPublicKeyPem", SecondCopyIn("privateconststringPublicKeyPem=;"));
             Assert.Equal("classSignatureValidationResult", SecondCopyIn("privatesealedclassSignatureValidationResult{"));
 
-            // And the check as it stands since #2012, by each of .NET's ways to it.
+            // And the check as it stands since #2012, and .NET's other ways to one.
+            Assert.Equal("BigInteger.ModPow(", SecondCopyIn("varsigned=BigInteger.ModPow(value,exponent,modulus);"));
             Assert.Equal("RSACng", SecondCopyIn("using(varrsa=newRSACng())"));
             Assert.Equal("RSA.Create(", SecondCopyIn("using(varrsa=RSA.Create())"));
             Assert.Equal("RSACryptoServiceProvider", SecondCopyIn("using(varrsa=newRSACryptoServiceProvider())"));
