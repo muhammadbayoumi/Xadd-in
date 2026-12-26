@@ -1,0 +1,105 @@
+using System.Linq;
+using mbi.platform.drawing;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Xunit;
+
+namespace RebarX.UI.Tests.Drawing
+{
+    /// <summary>Rings of one mark standing together in a zone and the end details that name them.</summary>
+    public class RingRunsTests
+    {
+        internal static PileTypeSchedule Pile(int length, params int[] bars)
+        {
+            int[] ends = bars.Length == 1 ? new[] { length } : bars.Length == 2 ? new[] { 5000, length } : new[] { 3000, 7000, length };
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, length, 1) },
+                bars.Select((bar, i) => new LongitudinalZoneRow(i, "P1", i == 0 ? 0 : ends[i - 1], ends[i], 12, bar)),
+                new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, length, 20, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 0, 0, -2, -2.1 - length / 1000.0, cap: "PC1") },
+                new[] { new PileCapRow(0, "PC1", 1500) });
+            return Assert.Single(PileSchedule.Build(project).Types);
+        }
+
+        /// <summary>One size retains the original first and last gaps.</summary>
+        [Fact]
+        public void One_size_keeps_the_zones_gaps()
+        {
+            var type = Pile(9000, 25);
+            var run = Assert.Single(DetailParts.RingRuns(type, type.RingZones[0]));
+            Assert.Equal(type.Rings, run.Rings);
+            Assert.Equal(("2000", "925"), (run.First, run.Last));
+        }
+
+        /// <summary>A lone bottom ring takes its spacing from the previous run.</summary>
+        [Fact]
+        public void The_second_run_counts_the_gap_from_the_ring_above_even_for_one_ring()
+        {
+            var type = Pile(7000, 25, 20);
+            var runs = DetailParts.RingRuns(type, type.RingZones[0]).ToArray();
+            Assert.Equal(2, runs.Length);
+            Assert.Equal((4, "2000"), (runs[0].Rings.Length, runs[0].First));
+            Assert.Single(runs[1].Rings);
+            Assert.Equal("925", runs[1].First);
+            Assert.All(runs, run => Assert.Null(run.Last));
+        }
+
+        /// <summary>Separate stretches of H25 have independent ring counts.</summary>
+        [Fact]
+        public void A_returning_bar_size_starts_a_new_count()
+        {
+            var type = Pile(11000, 25, 32, 25);
+            var runs = DetailParts.RingRuns(type, type.RingZones[0]).ToArray();
+            // H32 laps above 3000 and below 7000, enclosing the rings at 2075 through 8075.
+            Assert.Equal(new[] { 1, 4, 2 }, runs.Select(r => r.Rings.Length));
+            Assert.Equal(runs[0].Rings[0].Diameter, runs[2].Rings[0].Diameter);
+            Assert.NotEqual(runs[0].Mark, runs[1].Mark);
+            Assert.Equal(type.Rings, runs.SelectMany(r => r.Rings));
+        }
+
+        /// <summary>A repeated mark after another mark starts a new run.</summary>
+        [Fact]
+        public void A_returning_mark_starts_a_new_count()
+        {
+            // The core issues a fresh mark for a returning size. Substitute one ring from another
+            // schedule at the same depth to exercise a mark returning unchanged.
+            var rings = Pile(9000, 25).Rings.ToArray();
+            rings[4] = Pile(9000, 25, 20).Rings[4];
+            var runs = DetailParts.RingRuns(rings, 2000).ToArray();
+            Assert.Equal(new[] { 4, 1, 1 }, runs.Select(r => r.Rings.Length));
+            Assert.Equal(runs[0].Mark, runs[2].Mark);
+            Assert.Equal("925", runs[2].First);
+        }
+
+        private static Label[] Labels(Scene scene) => scene.Layers.SelectMany(l => l.Primitives)
+            .OfType<Label>().Where(l => l.Text.Contains(" H20 @")).ToArray();
+
+        /// <summary>Each end names just its visible size with the full count.</summary>
+        [Fact]
+        public void End_details_name_only_the_run_in_view_and_count_it_in_full()
+        {
+            var type = Pile(9000, 25, 20);
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
+            Assert.Equal("(05) \u00B7 4 H20 @2000", Assert.Single(Labels(head)).Text);
+            Assert.Equal("(06) \u00B7 2 H20 @2000", Assert.Single(Labels(toe)).Text);
+        }
+
+        /// <summary>Both leaders land on the right ends of their own rings.</summary>
+        [Fact]
+        public void Toe_showing_both_sizes_dots_the_first_visible_ring_of_each()
+        {
+            var type = Pile(7000, 25, 20);
+            var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
+            var lines = toe.Layers.Single(l => l.Id == "toe.ring").Primitives.Cast<Polyline>();
+            Assert.Equal(2, Labels(toe).Length);
+            foreach (var mark in type.Rings.Select(r => r.Mark).Distinct())
+            {
+                var dot = Assert.Single(toe.Layers.SelectMany(l => l.Primitives).OfType<Marker>(), d => d.Entity.Key == mark);
+                Assert.Equal(lines.First(l => l.Entity.Key == mark).Points.Last(), dot.Point);
+            }
+        }
+    }
+}

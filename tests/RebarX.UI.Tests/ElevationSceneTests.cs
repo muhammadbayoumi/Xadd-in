@@ -905,7 +905,7 @@ namespace RebarX.UI.Tests
         // Measured with the new tracks and mark preferences, with the bundle names switched off. Only the cover may move.
         [Theory]
         [InlineData("A", new double[] { 1740, 4440, 5227.5, 6075, 9540, 14950, 15587.5, 20350, 21210, 23197.5, 24950 })]
-        [InlineData("C", new double[] { 4440, 5227.5, 6075, 9540, 15587.5, 20350, 21210, 21660, 23160, 23497.5, 24950 })]
+        [InlineData("C", new double[] { 4440, 5227.5, 6075, 9540, 15587.5, 20350, 21210, 21660, 23160, 23497.5, 24075, 24950 })]
         [InlineData("D", new double[] { 1722, 4422, 5209.5, 9672, 10450, 12075, 15587.5, 20350, 21228, 22465.5, 24050 })]
         [InlineData("E", new double[] { 3677.69, 4075, 4615.19, 9050 })]
         public void Bundle_names_leave_the_other_callouts_in_place(string row, double[] expected)
@@ -1183,6 +1183,7 @@ namespace RebarX.UI.Tests
             PileTypeSchedule three = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                                    new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 1975), new RingZoneRow(1, "P1", 6000, 7000, 16, 2000),
                                                            new RingZoneRow(2, "P1", 7000, 18000, 16, 2500) }, RingDistribution.FromTop);
+            Assert.Empty(DetailParts.RingRuns(three, three.RingZones[1]));
             Assert.Empty(three.Zones.Single(zone => zone.Table == PileTables.Rings && zone.Row == 1).Marks);
             Assert.Equal(new[] { "(08) \u00B7 4 H16 @1975", "(09) \u00B7 5 H16 @2500" }, RingCallouts(three));
         }
@@ -1256,26 +1257,59 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { lap + " / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
 
+        /// <summary>Each ring run has its own count and spacing.</summary>
         [Fact]
-        public void On_paper_a_ring_zone_across_a_change_of_bar_size_names_counts_and_may_dot_each_of_its_marks()
+        public void On_paper_a_ring_zone_across_a_change_of_bar_size_names_and_counts_each_run()
         {
-            // #1546's tests re-review, SHOULD-1: the core gives a ring zone one mark for each bar size it lies in. Its callout names
-            // them all and counts all their rings: SizeChange's zone holds 07 and 08, FourBars' 09, 10 and
-            // 11: its ring at 12.575 m sits inside the T20 bars, which end at 12.7. In a third, the size
-            // changes at 2 m, so the zone's middle, 6 m, lies among the second mark's rings, and the dot stands on one of them.
-            Assert.Equal(new[] { "(07, 08) \u00B7 6 H16 @2500, / LAST 1925" }, RingCallouts(SizeChange()));
-            Assert.Equal(new[] { "(09, 10, 11) \u00B7 9 H16 @2500, / LAST 425" }, RingCallouts(FourBars()));
+            Assert.Equal(new[] { "(07) \u00B7 3 H16 @2500", "(08) \u00B7 3 H16 @2500, / LAST 1925" }, RingCallouts(SizeChange()));
+            Assert.Equal(new[] { "(09) \u00B7 5 H16 @2500", "(10) \u00B7 1 H16 @2500", "(11) \u00B7 3 H16 @2500, / LAST 425" }, RingCallouts(FourBars()));
+        }
 
+        /// <summary>Each mark points to its own ring even near the head.</summary>
+        [Fact]
+        public void On_paper_a_ring_zone_across_an_early_change_dots_each_marks_own_ring()
+        {
             PileTypeSchedule early = One(Schedule(Pile, "P1",
                                                   new[] { new LongitudinalZoneRow(0, "P1", 0, 2000, 16, 25), new LongitudinalZoneRow(1, "P1", 2000, 12000, 16, 20) },
                                                   new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) }, Rings));
             IReadOnlyList<string> marks = early.Zones.Single(zone => zone.Table == PileTables.Rings).Marks;
             Assert.Equal(2, marks.Count);
             Scene paper = ElevationScene.Draw(early, "v1", RebarXSheet2.ElevationExaggeration(early), null, RebarXSheet2.ElevationRatioOf(early));
-            double[] seconds = paper.Layers.Single(layer => layer.Id == "ring").Primitives.OfType<Polyline>()
-                                    .Where(ring => ring.Entity.Key == marks[1]).Select(ring => ring.Points[0].Y).ToArray();
-            (Marker Dot, Polyline Leader, Label[] Lines) callout = Assert.Single(Callouts(paper), c => c.Lines[0].Text.Contains(" H16 @"));
-            Assert.Contains(seconds, y => Math.Abs(y - callout.Dot.Point.Y) < 1e-9);
+            var rings = Layer(paper, "ring").Primitives.OfType<Polyline>();
+            foreach (string mark in marks)
+            {
+                var call = Assert.Single(Callouts(paper), c => c.Dot.Entity.Key == mark);
+                Assert.StartsWith("(" + BarLabels.Number(mark) + ")", call.Lines[0].Text);
+                Assert.Contains(rings, r => r.Entity.Key == mark && r.Points.Last().Equals(call.Dot.Point));
+            }
+        }
+
+        /// <summary>Case 01 retains its dots, leaders and labels in elevation, head and toe order.</summary>
+        [Fact]
+        public void One_size_ring_callouts_keep_their_primitives()
+        {
+            var type = Drawing.RingRunsTests.Pile(9000, 25);
+            var elevation = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
+            string At(Point2 p) => FormattableString.Invariant($"{p.X:F6},{p.Y:F6}");
+            string Describe(Primitive p) => p is Marker dot ? At(dot.Point) :
+                p is Polyline line ? string.Join(" ", line.Points.Select(At)) : At(((Label)p).Anchor) + " " + ((Label)p).Text;
+            var calls = new[] { elevation, head, toe }.SelectMany(scene => scene.Layers.SelectMany(l => l.Primitives)
+                .SkipWhile(p => !(p is Marker && p.Entity.Key == type.Rings[0].Mark)).TakeWhile(p => p.Entity.Key == type.Rings[0].Mark).Select(Describe));
+            Assert.Equal(new[]
+            {
+                "0.452500,-4.075000",
+                "0.452500,-4.075000 0.763400,-4.075000",
+                "0.779400,-4.075000 (04) \u00B7 6 H20 @2000,",
+                "0.779400,-4.176936 LAST 925",
+                "0.452500,-0.075000",
+                "0.452500,-0.075000 0.680000,-0.265000 0.724000,-0.265000",
+                "0.740000,-0.265000 (04) \u00B7 6 H20 @2000",
+                "0.452500,-8.075000",
+                "0.452500,-8.075000 0.680000,-7.480971 0.724000,-7.480971",
+                "0.740000,-7.480971 (04) \u00B7 6 H20 @2000"
+            }, calls);
         }
 
         [Fact]
