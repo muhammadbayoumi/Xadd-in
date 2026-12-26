@@ -25,6 +25,7 @@ h2 { margin: 0 0 6px; font-size: 16px; }
    none     a page's button: an edge and a plate
    icon     an icon alone, named by aria-label
    main     the one action a page is there for
+   danger   an action that destroys, in the card that asks for it
    quiet    a plate with no edge
    add      above a table: words and an icon alone, until the pointer comes
    plain    the top row's words: no plate and no edge
@@ -33,7 +34,7 @@ h2 { margin: 0 0 6px; font-size: 16px; }
    that is off: it keeps the focus and says why in aria-description, and button.js stops its press.
    An icon inside is any SVG drawn in currentColor.
    Sizes are "the frame's values" of Xadd-in issue 1969, which name their sources; the drawn frame is its F0, 2026-12-26.
-   A page may set: --button-corner and --button-height; the --button-main names below; and what a Windows contrast theme needs,
+   A page may set: --button-corner and --button-height; the --button-main and --button-danger names below; and what a Windows contrast theme needs,
    --button-on-accent, --button-on-accent-ring, --button-edge, --button-quiet-edge, --button-hover-edge and the --button-off names. */
 .button {
   box-sizing: border-box;
@@ -127,6 +128,23 @@ h2 { margin: 0 0 6px; font-size: 16px; }
 .button[data-kind="icon"][aria-pressed="true"] {
   background: var(--color-tertiary);         /* Claude: stronger than the pointer's */
   color: var(--button-on-accent, var(--color-foreground));
+}
+
+/* The colours are today's card's, AlertCard.cs. */
+.button[data-kind="danger"] {
+  border-color: var(--button-danger-edge, transparent);
+  background: var(--button-danger, var(--color-destructive-300));
+  color: var(--button-danger-words, var(--color-destructive-600));
+}
+
+.button[data-kind="danger"]:is(:is(:hover, .is-hover), [aria-expanded="true"]) {
+  border-color: var(--button-danger-edge, transparent);
+  background: linear-gradient(var(--color-accent), var(--color-accent)) var(--button-danger, var(--color-destructive-300));
+  color: var(--button-danger-words, var(--color-destructive-600));
+}
+
+.button[data-kind="danger"]:is(:focus-visible, .is-focus) {
+  outline-color: var(--button-danger-ring, var(--color-destructive-600));
 }
 
 /* The inner ring stands on that fill, so where the fill needs words of its own the ring takes their colour. */
@@ -612,6 +630,9 @@ h2 { margin: 0 0 6px; font-size: 16px; }
   --button-corner: 6px;                      /* Mint: Supabase's */
   --button-main-words: var(--color-foreground);
   --button-main-hover: var(--color-brand-default);
+  --button-danger-edge: var(--color-border-destructive);
+  --button-danger-words: var(--color-foreground);
+  --button-danger-ring: var(--color-ring);
 }
 
 .panel[data-theme="supabase.light"] {
@@ -627,6 +648,7 @@ h2 { margin: 0 0 6px; font-size: 16px; }
   --button-main-edge: var(--color-brand-default);
   --button-main-edge-share: .3;
   --button-main-hover-share: .5;
+  --button-danger: var(--color-destructive-400);
   --button-main-hover-edge: var(--color-brand-default);
 }
 
@@ -681,6 +703,10 @@ h2 { margin: 0 0 6px; font-size: 16px; }
   --button-main-edge: var(--color-border);
   --button-main-hover-edge: var(--color-border-control-hover);
   --button-main-hover-share: 1;
+  --button-danger: #d6b4fd;
+  --button-danger-edge: var(--color-border);
+  --button-danger-words: #2b2b2b;
+  --button-danger-ring: var(--color-ring);
 }
 #night {
   --input-edge: #ffffff;
@@ -708,6 +734,10 @@ h2 { margin: 0 0 6px; font-size: 16px; }
   --button-main-edge: var(--color-border);
   --button-main-hover-edge: var(--color-border-control-hover);
   --button-main-hover-share: 1;
+  --button-danger: #903909;
+  --button-danger-edge: var(--color-border);
+  --button-danger-words: #fff5e3;
+  --button-danger-ring: var(--color-ring);
 }
 #desert {
   --input-edge: #3d3d3d;
@@ -746,11 +776,13 @@ const EDGE = 8;
  * @typedef {{ x: number, y: number }} Point
  * @typedef {object} Placing
  * @property {'under' | 'over'} [side] the side it prefers; under when not given
- * @property {'start' | 'end'} [line] the edges that line up; start when not given
+ * @property {'start' | 'centre' | 'end'} [line] the edges that line up, or the middles; start when not given
  * @property {number} [gap] between the two; 4 from an element (the drawn frame, 2026-12-26) and 0 from a point
  * @property {number} [inset] how far in from the edge that lines up
  * @property {number | (() => number)} [width] the box's width; its own when not given
  * @property {number | (() => number)} [atLeast] the least width of the box
+ * @property {Element} [beside] what the box stands beside when there is room, such as the menu round a row: after it, else
+ *   before it, level with the element it is placed at
  */
 
 /**
@@ -761,9 +793,11 @@ const EDGE = 8;
  * @param {Placing} [placing]
  */
 function place(box, at, placing = {}) {
-  const { side = 'under', line = 'start', gap = at instanceof Element ? 4 : 0, inset = 0, width, atLeast } = placing;
+  const { side = 'under', line = 'start', gap = at instanceof Element ? 4 : 0, inset = 0, width, atLeast, beside } = placing;
   const from = at instanceof Element ? at.getBoundingClientRect() : new DOMRect(at.x, at.y, 0, 0);
   const { clientWidth, clientHeight } = box.ownerDocument.documentElement;
+  // Sliding in moves a box but keeps its size, so the exact width can be read. offsetWidth rounds it.
+  const wideNow = () => box.getBoundingClientRect().width;
   const px = (/** @type {number | (() => number) | undefined} */ value) =>
     value === undefined ? '' : `${typeof value === 'function' ? value() : value}px`;
   box.style.width = px(width);
@@ -771,14 +805,25 @@ function place(box, at, placing = {}) {
   box.style.maxHeight = '';
   // Not getBoundingClientRect: while the box slides in, that gives a place that is some pixels off.
   const high = box.offsetHeight;
+  if (beside) {
+    const round = beside.getBoundingClientRect(), after = round.right + gap, before = round.left - gap - wideNow();
+    const level = Math.min(from.top + (from.height - high) / 2, clientHeight - EDGE - high);
+    const goesAfter = after + wideNow() <= clientWidth - EDGE;
+    if (goesAfter || before >= EDGE) {
+      box.style.left = `${goesAfter ? after : before}px`;
+      box.style.top = `${Math.max(EDGE, level)}px`;
+      box.dataset.side = goesAfter ? 'after' : 'before';
+      return;
+    }
+  }
   const room = { under: clientHeight - EDGE - from.bottom - gap, over: from.top - gap - EDGE };
   const other = side === 'under' ? 'over' : 'under';
   const taken = high <= room[side] ? side : high <= room[other] || room[other] > room[side] ? other : side;
   const seen = Math.min(high, Math.max(0, room[taken]));
   if (seen < high) box.style.maxHeight = `${seen}px`;
   // Read after the height, since a box that scrolls can be wider.
-  const wide = box.offsetWidth;
-  const left = line === 'start' ? from.left + inset : from.right - inset - wide;
+  const wide = wideNow();
+  const left = line === 'start' ? from.left + inset : line === 'end' ? from.right - inset - wide : from.left + (from.width - wide) / 2;
   box.style.left = `${Math.max(EDGE, Math.min(left, clientWidth - EDGE - wide))}px`;
   box.style.top = `${taken === 'under' ? from.bottom + gap : from.top - gap - seen}px`;
   box.dataset.side = taken;
