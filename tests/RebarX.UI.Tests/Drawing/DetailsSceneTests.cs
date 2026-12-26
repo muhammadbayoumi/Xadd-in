@@ -149,7 +149,7 @@ namespace RebarX.UI.Tests.Drawing
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 18000, bar, 2000) },
-                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2.5, -20.5) });
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2.5, -20.575) });
             PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
             Assert.Equal(48, type.RingLapInBars);
             Assert.Equal(b, type.Bars.Single(r => r.Role == BarRole.Ring).B);
