@@ -42,13 +42,18 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_level_line_on_its_own_is_fitted_by_its_extents_to_the_last_digit()
         {
-            // Grid coordinates, whose device numbers round: finding the scale again would move the line.
-            Scene scene = Of(Line(270_100.125, 123_050.25, 270_107.4, 123_050.25));
+            // Device numbers round: finding the scale again would move the line a little.
+            var random = new Random(2051);
+            for (int i = 0; i < 200; i++)
+            {
+                double x = random.NextDouble() * 1000, y = random.NextDouble() * 1000;
+                Scene scene = Of(Line(x, y, x + 1 + random.NextDouble() * 50, y));
 
-            ViewTransform fit = Fit(scene, Pane, 96);
+                ViewTransform fit = Fit(scene, Pane, 96);
 
-            Assert.Equal(ByExtents(scene, Pane, 96).Scale, fit.Scale);
-            Assert.Equal(scene.Extents.Centre, fit.WorldCentre);
+                Assert.Equal(ByExtents(scene, Pane, 96).Scale, fit.Scale);
+                Assert.Equal(scene.Extents.Centre, fit.WorldCentre);
+            }
         }
 
         // ---------- with labels ----------
@@ -118,17 +123,29 @@ namespace Platform.Tests.Drawing
         }
 
         [Fact]
+        public void The_scale_is_found_in_four_rounds()
+        {
+            // A label from the middle of the line stands out of it further as the line shrinks, so each round halves what
+            // is left to shrink: to reach the scale at which half the line and the label fill the room takes many. The
+            // fourth stops a sixteenth of the way off.
+            DrawingLabel label = Text(5, 0, new string('W', 26), LabelAlignment.MiddleLeft);
+            Scene scene = Of(Line(0, 0, 10, 0), label);
+            double room = Pane.Width - 2 * LabelledFit.MarginDip, first = room / 10, whole = (room - DrawingSamples.Box(label, label.Em).Width) / 5;
+
+            Assert.Equal(whole + (first - whole) / 16, Fit(scene, Pane, 96).Scale, 4);
+        }
+
+        [Fact]
         public void A_label_drawn_too_small_to_read_takes_no_room()
         {
-            // Capitals 5 mm high on a 10 m scene: about 0.3 pixels to the em here, so no one draws it.
-            Scene scene = Of(Line(0, 0, 10, 0),
-                new DrawingLabel(P1, new Point2(10, 0), new string('W', 4000), 0.005, SizeUnit.World, LabelAlignment.MiddleLeft, 0, "drawing.annotation"));
+            var small = new DrawingLabel(P1, new Point2(10, 0), new string('W', 100), 5, SizeUnit.Device, LabelAlignment.MiddleLeft, 0, "drawing.annotation");
+            Scene scene = Of(Line(0, 0, 10, 0), Line(0, 0, 0, 5), small);
 
             ViewTransform fit = Fit(scene, Pane, 96);
 
-            Assert.False(LabelSizes.Drawn(fit.DeviceLength(0.005 / DrawingLabel.CapHeightPerEm, SizeUnit.World), 96));
-            RectangleF drawn = LabelledFit.Drawn(scene, fit, DrawingSamples.Box);
-            Assert.Equal(DeviceBox(fit, scene.Extents), drawn);
+            Assert.False(LabelSizes.Drawn(small.Em, 96));
+            Assert.Equal(ByExtents(scene, Pane, 96).Scale, fit.Scale, 4);
+            Assert.Equal(DeviceBox(fit, scene.Extents), LabelledFit.Drawn(scene, fit, DrawingSamples.Box));
         }
 
         [Fact]
@@ -149,12 +166,13 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_scene_smaller_than_the_cap_shows_is_fitted_at_the_cap_in_the_middle()
         {
-            Scene scene = Of(Line(0, 0, 0.001, 0));
+            Scene scene = Of(Line(0, 0, 0.002, 0), Line(0, 0, 0, 0.001));
 
             ViewTransform fit = LabelledFit.Of(scene, Pane, 96, 500, DrawingSamples.Box);
 
             Assert.Equal(500, fit.Scale);
-            Assert.Equal(0.0005, fit.WorldCentre.X, 6);
+            Assert.Equal(0.001, fit.WorldCentre.X, 6);
+            Assert.Equal(0.0005, fit.WorldCentre.Y, 6);
         }
 
         [Theory]
