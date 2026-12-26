@@ -14,7 +14,7 @@ namespace mbi.platform.window
         /// <summary>
         /// The row held before for each row of a read, or null for one the window did not hold. In this order: by a key that one
         /// row has in both reads; a row with no key, or a shared one, by all it holds (<see cref="RowPairs"/>); a row the window
-        /// added, by the key its values make; a row changed where it stands; and a row whose key alone was cleared, in its place.
+        /// added, by the key it was sent with or its values make; a row changed where it stands; and a row whose key alone was cleared, in its place.
         /// </summary>
         /// <param name="schema">The table's columns.</param>
         /// <param name="read">The new read.</param>
@@ -38,7 +38,7 @@ namespace mbi.platform.window
 
             List<TableEditorRow> were = held.Where(r => !r.IsNew).ToList();
             ILookup<string, TableEditorRow> byKey = were.Where(r => r.Key.Length > 0).ToLookup(r => r.Key, TableReading.KeyComparer);
-            ILookup<string, TableEditorRow> added = held.Where(r => r.IsNew).ToLookup(r => TableReading.KeyOf(schema, r.Values), TableReading.KeyComparer);
+            ILookup<string, TableEditorRow> added = held.Where(r => r.IsNew).ToLookup(r => r.SentKey ?? TableReading.KeyOf(schema, r.Values), TableReading.KeyComparer);
             ILookup<string, int> now = Enumerable.Range(0, match.Length).Where(i => KeyOf(read, i).Length > 0).ToLookup(i => KeyOf(read, i), TableReading.KeyComparer);
             // A key another row has too, before or now, does not tell the row.
             bool ByPlace(TableEditorRow row) => row.Key.Length == 0 || byKey[row.Key].Count() > 1 || now[row.Key].Count() > 1;
