@@ -62,13 +62,17 @@ export async function until(condition, limit = 5000) {
   }
 }
 
-// Puts the page at address in the body in place of whatever was there, and gives its window once it has loaded.
+// Puts the page at address in the body in place of whatever was there, and gives its window once it has loaded. The page has
+// the focus then: without it a key goes to this document, with no error and no trace in the page.
 export function open(address, width = 800, height = 600) {
   const frame = document.createElement('iframe');
   frame.src = address;
   frame.style.cssText = `display: block; border: 0; width: ${width}px; height: ${height}px;`;
   document.body.replaceChildren(frame);
-  return new Promise((resolve) => frame.addEventListener('load', () => resolve(frame.contentWindow)));
+  return new Promise((resolve) => frame.addEventListener('load', () => {
+    frame.contentWindow.focus();
+    resolve(frame.contentWindow);
+  }));
 }
 
 let nextId = 0;
@@ -89,32 +93,147 @@ export const browser = (method, fields = {}) => new Promise((resolve, reject) =>
 });
 
 // The number Windows gives each named key.
-const codes = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36,
-  ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, F2: 113, F4: 115 };
-const heldKeys = { Alt: 1, Ctrl: 2, Shift: 8 };
+const codes = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, PageUp: 33, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38,
+  ArrowRight: 39, ArrowDown: 40, Delete: 46, ContextMenu: 93, F2: 113, F4: 115, F6: 117, F10: 121 };
+const heldKeys = {
+  Alt: { bit: 1, key: 'Alt', code: 'AltLeft', windowsVirtualKeyCode: 18 },
+  Ctrl: { bit: 2, key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17 },
+  Shift: { bit: 8, key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 },
+};
+// What is down now, as Edge writes it. Edge itself remembers no held key: every event has to say it.
+let down = 0;
 
-export async function press(keyPress) {
-  const parts = keyPress.split(/\+(?=.)/);
-  const key = parts.pop();
-  let modifiers = 0;
-  for (const held of parts) {
-    if (!(held in heldKeys)) throw new Error(`No such key: ${keyPress}`);
-    modifiers += heldKeys[held];
-  }
-  // The trap: the code of another character is the number of another key. The code of '.' is 46, which is Delete, and the
-  // code of '(' is 40, which is ArrowDown. With 0, Edge types the character from text.
-  const code = codes[key] !== undefined ? codes[key]
-    : key.length === 1 && (/[a-z0-9]/i.test(key) || key === ' ') ? key.toUpperCase().charCodeAt(0)
-    : key.length === 1 ? 0 : null;
-  if (code === null) throw new Error(`No such key: ${keyPress}`);
-  // The first event carries the character when the key types something. Without that text, Enter does not press a button.
-  const text = modifiers & 3 ? null : key.length === 1 ? key : key === 'Enter' ? '\r' : null;
-  const event = { key, modifiers, windowsVirtualKeyCode: code };
-  await browser('Input.dispatchKeyEvent', text === null ? { type: 'rawKeyDown', ...event } : { type: 'keyDown', text, ...event });
-  await browser('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+const keyEvent = (type, fields) => browser('Input.dispatchKeyEvent', { type, modifiers: down, ...fields });
+
+// The names of held keys, or an error that says what was asked for.
+function known(names, asked) {
+  if (!names.every((name) => Object.hasOwn(heldKeys, name))) throw new Error(`No such key: ${asked}`);
+  return names;
 }
 
-export const mouse = (type, x, y, more = {}) => browser('Input.dispatchMouseEvent', { type, x, y, ...more });
+// Runs body with the keys down, and lets them up again in the other order, also when body fails.
+async function keepDown(names, body) {
+  const mine = [];
+  // Counted as waiting: between two commands, as while body waits for a timer, nothing else tells of a forgotten await.
+  waiting++;
+  try {
+    for (const name of names) {
+      const { bit, ...key } = heldKeys[name];
+      if (down & bit) continue;
+      down |= bit;
+      mine.unshift({ bit, key });
+      await keyEvent('rawKeyDown', { ...key, location: 1 });
+    }
+    return await body();
+  } finally {
+    try {
+      for (const { bit, key } of mine) {
+        down &= ~bit;
+        await keyEvent('keyUp', { ...key, location: 1 });
+      }
+    } finally {
+      waiting--;
+    }
+  }
+}
+
+// hold('Shift', body): keeps one key or more ('Ctrl+Shift') down for every press, mouse and click of body, and gives what
+// body gives.
+export const hold = async (keys, body) => keepDown(known(keys.split('+'), keys), body);
+
+// The code of the place a key has on the keyboard. A sign has none: its place is another one on each layout.
+const placeOf = (key) => key.length > 1 ? key : /[a-z]/i.test(key) ? 'Key' + key.toUpperCase()
+  : /[0-9]/.test(key) ? 'Digit' + key : key === ' ' ? 'Space' : '';
+
+// press('Ctrl+Shift+z'): what a keyboard sends for it. A sign is given as it is typed: '(', not 'Shift+9'.
+// times: a key kept down, which comes that often and goes up once. as: the letter another layout has on that key, so
+// press('Ctrl+c', { as: 'ؤ' }) is Ctrl+C on an Arabic keyboard.
+export async function press(keys, { times = 1, as } = {}) {
+  const names = keys.split(/\+(?=.)/);
+  const name = names.pop();
+  known(names, keys);
+  // The trap: the code of another character is the number of another key. The code of '.' is 46, which is Delete, and the
+  // code of '(' is 40, which is ArrowDown. With 0, Edge types the character from text.
+  const number = Object.hasOwn(codes, name) ? codes[name]
+    : name.length === 1 && (/[a-z0-9]/i.test(name) || name === ' ') ? name.toUpperCase().charCodeAt(0)
+    : name.length === 1 ? 0 : null;
+  if (number === null) throw new Error(`No such key: ${keys}`);
+  await keepDown(names, async () => {
+    const key = as ?? (down & heldKeys.Shift.bit && /^[a-z]$/.test(name) ? name.toUpperCase() : name);
+    const event = { key, code: placeOf(name), windowsVirtualKeyCode: number };
+    // The event carries the character when the key types something. Without that text, Enter does not press a button.
+    const text = down & (heldKeys.Alt.bit | heldKeys.Ctrl.bit) ? null : name.length === 1 ? key : name === 'Enter' ? '\r' : null;
+    for (let time = 0; time < times; time++) {
+      await keyEvent(text === null ? 'rawKeyDown' : 'keyDown', { ...event, ...(text !== null && { text }), autoRepeat: time > 0 });
+    }
+    await keyEvent('keyUp', event);
+  });
+}
+
+// type(text): a press for each character. What no key types is refused before the first one: a control character, and a sign
+// of two UTF-16 units such as an emoji.
+export async function type(text) {
+  for (const sign of text) {
+    if (sign.length > 1 || /[\p{Cc}\p{Cs}]/u.test(sign)) throw new Error(`No key types ${JSON.stringify(sign)}`);
+  }
+  for (const sign of text) await press(sign);
+}
+
+// Edge answers insertText and imeSetComposition with success where nothing takes text, and the text is lost. So the focused
+// element is looked at first, through the frame. Its selectionStart says nothing: a number box has none.
+function takesText() {
+  let focused = document.activeElement;
+  while (focused?.contentDocument) focused = focused.contentDocument.activeElement;
+  if (!focused?.matches(':read-write')) throw new Error('Nothing that takes text has the focus.');
+}
+
+// insert(text): the text comes at once and with no key, as from the emoji panel of Windows. It does not stand for typing:
+// on a cell that opens its box on a keydown, nothing would come.
+export async function insert(text) {
+  takesText();
+  await browser('Input.insertText', { text });
+}
+
+// compose(['k', 'か']): a character made in steps, with no keydown. The last step is taken, or given up with taken = false.
+export async function compose(steps, taken = true) {
+  takesText();
+  for (const text of steps) await browser('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+  if (taken) await browser('Input.insertText', { text: steps.at(-1) });
+  else await browser('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
+}
+
+// setClipboard({ 'text/plain': …, 'text/html': … }): fills the clipboard of this Edge, and not the computer's. The page sees
+// nothing of it. The next test of the class still finds what the last one left there, so each test fills it first.
+export async function setClipboard(texts) {
+  let copied = false;
+  const fill = (event) => {
+    for (const [kind, text] of Object.entries(texts)) event.clipboardData.setData(kind, text);
+    event.preventDefault();
+    copied = true;
+  };
+  document.addEventListener('copy', fill, { once: true });
+  try {
+    // Without the user's gesture execCommand gives false, and copies nothing.
+    await browser('Runtime.evaluate', { expression: "document.execCommand('copy')", userGesture: true });
+  } finally {
+    document.removeEventListener('copy', fill);
+  }
+  if (!copied) throw new Error('Edge did not copy.');
+}
+
+// The plain text of the clipboard. The page must have the focus.
+export async function clipboardText() {
+  waiting++;
+  try {
+    await browser('Browser.grantPermissions', { permissions: ['clipboardReadWrite'] });
+    return await navigator.clipboard.readText();
+  } finally {
+    waiting--;
+  }
+}
+
+// One event of the mouse, with the keys that hold keeps down. What more says wins.
+export const mouse = (type, x, y, more = {}) => browser('Input.dispatchMouseEvent', { type, x, y, modifiers: down, ...more });
 
 // Clicks the middle of the element.
 export async function click(element) {

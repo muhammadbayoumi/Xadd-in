@@ -1,4 +1,4 @@
-import { test, equal, until, press } from './run.js';
+import { test, equal, until, press, hold, type } from './run.js';
 
 // Tests that must fail. The name of the file does not end in .test.js, so PageTests does not list them.
 test('It passes', () => equal(1, 1));
@@ -39,6 +39,12 @@ test('It does not await until', async () => {
 });
 test('It does not await a key', async () => {
   press('a');
+});
+test('It does not await a text', async () => {
+  type('ab');
+});
+test('It does not await a held key', async () => {
+  hold('Shift', () => press('a'));
 });
 test('It awaits until too late', () => {
   // The helper waits first, so its until starts only after the runner's first look.
