@@ -25,23 +25,16 @@ namespace Platform.Tests.Drawing
         [Fact]
         public void A_label_too_small_or_too_large_to_draw_is_not_picked()
         {
-            // One label 0.4 m high: 8 px at 20 px a metre, 40 px at 100, and 4,000 px at 10,000.
-            var scene = new Scene(Grid, new[]
-            {
-                new Layer("names", "drawing.annotation", new Primitive[]
-                {
-                    new Label(new EntityRef("t", "name"), Grid, "P1", 0.4, SizeUnit.World, LabelAlignment.MiddleCentre, 0, "drawing.annotation"),
-                }, 0),
-            }, 1, "one label");
-            bool Picked(double scale)
-            {
-                var view = new ViewTransform(scale, 1, Grid, Screen, 96);
-                return HitTesting.Pick(scene, view, Grid, 4, Box) != null;
-            }
+            var label = new Label(new EntityRef("t", "name"), Grid, "P1", 0.4, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation");
+            var scene = new Scene(Grid, new[] { new Layer("names", "drawing.annotation", new Primitive[] { label }, 0) }, 1, "one label");
+            // Whether a click on the label finds it where its em is this many device pixels.
+            bool Picked(double emPixels)
+                => HitTesting.Pick(scene, new ViewTransform(emPixels / label.Em, 1, Grid, Screen, 96), Grid, 4, Box) != null;
 
-            Assert.False(Picked(20));
-            Assert.True(Picked(100));
-            Assert.False(Picked(10_000));
+            Assert.False(Picked(9.9));
+            Assert.True(Picked(10.1));
+            Assert.True(Picked(2040));
+            Assert.False(Picked(2056));
         }
 
         [Fact]
