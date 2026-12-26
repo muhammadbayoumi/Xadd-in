@@ -40,7 +40,7 @@ namespace mbi.gallery
                 if (e.KeyCode == Keys.F8)
                 {
                     sheets.NextType();
-                    page.Send(sheets.Sheet());
+                    SendSheet(sheets, page.Send);
                 }
                 else if (e.KeyCode == Keys.F9)
                 {
@@ -57,7 +57,7 @@ namespace mbi.gallery
                 View().KeyDown -= OnKey;
                 View().KeyDown += OnKey;
                 page.Send(sheets.Look());
-                page.Send(sheets.Sheet());
+                SendSheet(sheets, page.Send);
             };
 
             var timer = new Timer { Interval = 500 };
@@ -81,6 +81,26 @@ namespace mbi.gallery
             window.Open();
             page.Open();
             return window;
+        }
+
+        /// <summary>
+        /// Sends the type's sheet. Where it cannot be written, words take its place, so that the drawing before it does not stay
+        /// under the new type's title; the exception goes on to the guard, which logs it.
+        /// </summary>
+        internal static void SendSheet(WebSheets sheets, Action<string> send)
+        {
+            string sheet;
+            try
+            {
+                sheet = sheets.Sheet();
+            }
+            catch
+            {
+                send(WebMessages.WordsText("This sheet cannot be drawn. The log says why."));
+                throw;
+            }
+
+            send(sheet);
         }
 
         /// <summary>The script that gives <see cref="Numbers"/> the page's size: its ratio, its width and its height.</summary>

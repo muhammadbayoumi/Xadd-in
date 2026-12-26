@@ -369,8 +369,10 @@ namespace Window.WebView.Tests
         private static string Script(CoreWebView2 core, string script)
         {
             Task<string> answer = core.ExecuteScriptAsync(script);
-            Until(() => answer.IsCompleted);
-            return answer.Result;
+            var clock = Stopwatch.StartNew();
+            // A browser that has been ended never answers: no text then, and whoever waits asks again.
+            Until(() => answer.IsCompleted || clock.Elapsed.TotalSeconds > 5);
+            return answer.IsCompleted ? answer.Result : "";
         }
 
         private delegate bool EachWindow(IntPtr window, IntPtr data);

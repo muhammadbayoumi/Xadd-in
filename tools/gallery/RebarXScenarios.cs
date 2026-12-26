@@ -786,12 +786,12 @@ namespace mbi.gallery
 
         /// <summary>
         /// The samples' sheets for the web window. P1's cage isn't entered yet, so it has no sheet and a reason in its place;
-        /// P4 is a copy of P1 with its cage.
+        /// P4 is a copy of P1 with its cage; a test can give it another mark (<paramref name="last"/>).
         /// </summary>
-        internal static WebSheets SampleSheets(string look, string type, mbi.platform.modules.IModuleLog log)
+        internal static WebSheets SampleSheets(string look, string type, mbi.platform.modules.IModuleLog log, string last = "P4")
         {
             IReadOnlyList<CellValue[]> samples = TableEditorSamples.PileTypesRows();
-            InMemoryTableStore tables = Tables(samples.Concat(new[] { Marked(samples[0], "P4") }).ToList(), noZones: new[] { "P1" });
+            InMemoryTableStore tables = Tables(samples.Concat(new[] { Marked(samples[0], last) }).ToList(), noZones: new[] { "P1" });
             var reads = RebarXTables.All.ToDictionary(schema => schema, schema => tables.Read(schema));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             return new WebSheets(RebarXSheets.Of(RebarXRead.Of(reads, TableEditorSamples.Hasher.Instance), log), font, look, type);

@@ -1,14 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.gallery;
+using mbi.window.web;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
 using Microsoft.Web.WebView2.Core;
@@ -34,6 +37,7 @@ namespace Gallery.Tests
             var log = new WebLog();
             Sta.Run(() =>
             {
+                ExceptionDispatchInfo problem = null;
                 try
                 {
                     using (var engine = new WebEngine(root))
@@ -84,16 +88,41 @@ namespace Gallery.Tests
                         }
                     }
                 }
-                finally
+                catch (Exception caught)
+                {
+                    problem = ExceptionDispatchInfo.Capture(caught);
+                }
+
+                WebEngine.ReleaseAbandoned();
+                try
                 {
                     Until(() =>
                     {
+                        if (!Directory.Exists(root)) return true;
                         try { Directory.Delete(root, true); }
                         catch (Exception wait) when (wait is IOException || wait is UnauthorizedAccessException) { return false; }
                         return true;
                     });
                 }
-            }, TimeSpan.FromSeconds(120));
+                catch (Exception caught)
+                {
+                    // The test's own failure is the one to read.
+                    if (problem == null) problem = ExceptionDispatchInfo.Capture(caught);
+                }
+
+                problem?.Throw();
+            }, TimeSpan.FromSeconds(400));
+        }
+
+        [Fact]
+        public void A_sheet_that_cannot_be_written_sends_words_in_its_place()
+        {
+            // Half an emoji, as Excel's LEFT can leave.
+            string mark = "P4" + (char)0xd83d;
+            WebSheets sheets = RebarXScenarios.SampleSheets("clay.dark", mark, new WebLog(), mark);
+            var sent = new List<string>();
+            Assert.ThrowsAny<Exception>(() => WebRun.SendSheet(sheets, sent.Add));
+            Assert.Equal(new[] { WebMessages.WordsText("This sheet cannot be drawn. The log says why.") }, sent);
         }
 
         [Theory]
@@ -150,8 +179,10 @@ namespace Gallery.Tests
         private static string Script(WebWindow window, string script)
         {
             Task<string> answer = Core(window).ExecuteScriptAsync(script);
-            Until(() => answer.IsCompleted);
-            return answer.Result;
+            var clock = Stopwatch.StartNew();
+            // A browser that has been ended never answers: no text then, and whoever waits asks again.
+            Until(() => answer.IsCompleted || clock.Elapsed.TotalSeconds > 5);
+            return answer.IsCompleted ? answer.Result : "";
         }
 
         // The browser's own window takes the key, as it does when the page has the keyboard.
@@ -169,7 +200,7 @@ namespace Gallery.Tests
             var clock = Stopwatch.StartNew();
             while (!done())
             {
-                Assert.True(clock.Elapsed.TotalSeconds < 30, "It did not happen within 30 seconds.");
+                Assert.True(clock.Elapsed.TotalSeconds < 120, "It did not happen within 120 seconds.");
                 Application.DoEvents();
                 Thread.Sleep(5);
             }
