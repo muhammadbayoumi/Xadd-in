@@ -13,8 +13,9 @@ They were written for the "before" run of 2026-12-01 on #33, and they are here s
 | `excel_ui.ps1` | Selects a ribbon tab, clicks a button by its name, lists the names under the RateX tab, and captures the Excel window. |
 | `blank.xlsx` | The workbook that `run_env.ps1 -Excel` opens. |
 
-Two files are written as the tools run, and both are git-ignored:
+The tools write these git-ignored files and folders:
 - `restore-state.json`, written by `run_env.ps1 -ProxyOn`;
+- `restore-state.json.retry.tmp`, a temporary fingerprint used to retry a restore after a manual proxy policy change;
 - `shots\`, written by `excel_ui.ps1 -Shot`.
 
 ## Running it
@@ -38,7 +39,8 @@ Two files are written as the tools run, and both are git-ignored:
    http://127.0.0.1:8899/mode?refuse=1                   close every new connection
    http://127.0.0.1:8899/mode?rate=0&stall=0&refuse=0    back to normal
    ```
-   Each answer shows the mode and the bytes so far.
+   Each answer shows the mode and the bytes so far. Active downloads recheck
+   the mode at least every 200 ms while waiting for bandwidth.
 6. At the end, run `run_env.ps1 -ProxyOff`. Then restore the folders as #195's "Restore the machine" says.
 
 Use the same Windows account and checkout for both proxy commands. The PAC URL
@@ -46,6 +48,8 @@ includes an identifier for that user, path and recovery file. Keep the checkout
 in place and leave `restore-state.json` unchanged until restoration finishes.
 If policy changes the manual proxy server during the test, `-ProxyOff` keeps
 the new server and its current enable flag when restoring the original PAC.
+If refresh or cleanup fails, keep both recovery files in place and retry
+`-ProxyOff` in the same checkout. A further policy change invalidates the retry.
 
 If a previous version installed the plain `/proxy.pac` URL, first verify that
 this checkout's backup contains your original settings. Only then use

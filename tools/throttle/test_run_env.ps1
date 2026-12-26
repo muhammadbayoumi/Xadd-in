@@ -14,7 +14,9 @@ $replacement = '{"HasAutoConfigURL":true,"AutoConfigURL":"new.pac","ProxyEnable"
 
 class Inet {
     static [int] $FailOn
+    static [string] $Calls
     static [bool] InternetSetOption([IntPtr]$h, [int]$opt, [IntPtr]$buf, [int]$len) {
+        [Inet]::Calls += "$opt,"
         if ($opt -ne [Inet]::FailOn) { return $true }
         [Inet]::FailOn = 0
         return $false
@@ -125,6 +127,7 @@ function Test-Case($name, $body) {
     $checkout = $null
     $locked = $false
     [Inet]::FailOn = 0
+    [Inet]::Calls = ''
     $fault = $null
     $oldLocal, $oldRoam = $env:LOCALAPPDATA, $env:APPDATA
     try {
@@ -513,7 +516,7 @@ foreach ($option in 39, 37) {
         if ($registry.ContainsKey('AutoConfigURL') -or $files.ContainsKey($save)) { throw 'Restore failed' }
     }
 }
-Test-Case 'Manual proxy policy changes survive restoration of the original PAC' {
+function Start-ChangedPolicy {
     $files.Remove($save)
     $registry.AutoConfigURL = $originalPac
     $registry.ProxyServer = 'old.example.org:8080'
@@ -521,6 +524,76 @@ Test-Case 'Manual proxy policy changes survive restoration of the original PAC' 
     & $sut -ProxyOn
     $registry.ProxyServer = 'new.example.org:8080'
     $registry.ProxyEnable = 1
+}
+
+foreach ($failure in 39, 37, 'delete') {
+    Test-Case "ProxyOff retries after a manual policy change and $failure failure" {
+        Start-ChangedPolicy
+        if ($failure -eq 'delete') {
+            $fault = 'delete'
+            $pattern = '*File in use*'
+        } else {
+            [Inet]::FailOn = $failure
+            $pattern = "InternetSetOption($failure) failed*"
+        }
+        Assert-Throws { & $sut -ProxyOff } $pattern
+        if (!$files.ContainsKey($save) -or $registry.AutoConfigURL -cne $originalPac -or
+            $registry.ProxyEnable -ne 1 -or $registry.ProxyServer -cne 'new.example.org:8080') {
+            throw 'Lost recovery data or changed the policy'
+        }
+
+        $fault = $null
+        $writes.Clear()
+        [Inet]::Calls = ''
+        & $sut -ProxyOff
+        if ([Inet]::Calls -ne '39,37,' -or $files.ContainsKey($save) -or $files.Count -ne 2 -or
+            $writes -contains 'set' -or $writes -contains 'remove' -or $writes -contains 'install' -or
+            $registry.AutoConfigURL -cne $originalPac -or $registry.ProxyEnable -ne 1 -or
+            $registry.ProxyServer -cne 'new.example.org:8080') { throw 'Incomplete or unsafe retry' }
+    }
+}
+Test-Case 'A second policy change invalidates a pending restore retry' {
+    Start-ChangedPolicy
+    [Inet]::FailOn = 37
+    Assert-Throws { & $sut -ProxyOff } '*InternetSetOption(37)*'
+    $registry.ProxyServer = 'third.example.org:8080'
+    Assert-StaleBackupRejected
+}
+Test-Case 'An unverified retry record leaves the test PAC and backup intact' {
+    Start-ChangedPolicy
+    $bound = $registry.AutoConfigURL
+    $backup = $files[$save]
+    $fault = 'drop'
+    Assert-Throws { & $sut -ProxyOff } '*Could not verify*'
+    if ($registry.AutoConfigURL -cne $bound -or $files[$save] -cne $backup) {
+        throw 'Lost the active binding before the retry record was verified'
+    }
+    $fault = $null
+    & $sut -ProxyOff
+    if ($files.Count -ne 2 -or $registry.AutoConfigURL -cne $originalPac) { throw 'Retry failed' }
+}
+Test-Case 'A retry record cannot authorize a different backup with the same PAC' {
+    Start-ChangedPolicy
+    [Inet]::FailOn = 39
+    Assert-Throws { & $sut -ProxyOff } '*InternetSetOption(39)*'
+    $files[$save] = $files[$save].Replace('old.example.org', 'other.example.org')
+    Assert-StaleBackupRejected
+}
+Test-Case 'Reactivation after failed cleanup uses the verified policy' {
+    Start-ChangedPolicy
+    $fault = 'delete'
+    Assert-Throws { & $sut -ProxyOff } '*File in use*'
+    $fault = $null
+    & $sut -ProxyOn
+    if ($registry.AutoConfigURL -cnotmatch $boundPattern) { throw 'Reactivation failed' }
+    & $sut -ProxyOff
+    if ($registry.AutoConfigURL -cne $originalPac -or $files.ContainsKey($save) -or
+        $registry.ProxyServer -cne 'new.example.org:8080' -or $registry.ProxyEnable -ne 1) {
+        throw 'Reactivation lost the updated policy'
+    }
+}
+Test-Case 'Manual proxy policy changes survive restoration of the original PAC' {
+    Start-ChangedPolicy
     & $sut -ProxyOff
     if ($registry.AutoConfigURL -cne $originalPac -or $registry.ProxyEnable -ne 1 -or
         $registry.ProxyServer -cne 'new.example.org:8080' -or $files.ContainsKey($save)) {

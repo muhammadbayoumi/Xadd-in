@@ -25,6 +25,7 @@ $local = Join-Path $env:LOCALAPPDATA 'MBI\mbiXaddin'
 $roam = Join-Path $env:APPDATA 'MBI\mbiXaddin'
 $is = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 $stateFile = Join-Path $scr 'restore-state.json'
+$retryFile = "$stateFile.retry.tmp"
 
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -80,13 +81,37 @@ function Test-LocalPac([string]$url) {
 
 # The proxy serves /proxy.pac with or without a query. Bind this activation
 # to the Windows user, checkout and exact recovery data without exposing them.
-function Get-BoundPac([string]$json) {
+function Get-ProxyStateId([string]$json) {
     $identity = $sid + "`n" + $stateFile.ToUpperInvariant() + "`n" + $json.Trim()
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))
-        return $pac + '?state=' + [BitConverter]::ToString($hash).Replace('-', '')
+        return [BitConverter]::ToString($hash).Replace('-', '')
     } finally { $sha.Dispose() }
+}
+
+function Get-BoundPac([string]$json) {
+    return $pac + '?state=' + (Get-ProxyStateId $json)
+}
+
+# The backup must remain intact until refresh and cleanup succeed. Record only
+# a fingerprint of the expected manual policy, scoped to this exact backup.
+function Get-RetryId($snapshot, $live) {
+    $manual = ConvertTo-Json -InputObject @($live.ProxyEnable, $live.ProxyServer) -Compress
+    Get-ProxyStateId ("restored`n" + $snapshot.Json.Trim() + "`n" + $manual)
+}
+
+function Test-RetryId([string]$expected) {
+    if (!(Test-Path -LiteralPath $retryFile)) { return $false }
+    $raw = Get-Content -LiteralPath $retryFile -Raw -Encoding UTF8
+    return [object]::Equals(([string]$raw).Trim(), $expected)
+}
+
+function Test-PendingRestore($live, $snapshot) {
+    # A receipt is valid only after the original PAC is back. A later change
+    # to either manual field must still trigger the stale-backup guard.
+    return [object]::Equals($live.AutoConfigURL, $snapshot.Settings.AutoConfigURL) -and
+        (Test-RetryId (Get-RetryId $snapshot $live))
 }
 
 function ConvertFrom-ProxyState([string]$json) {
@@ -140,6 +165,7 @@ function Assert-ProxyCompatible($live, $snapshot) {
     if (![object]::Equals($live.AutoConfigURL, $state.AutoConfigURL) -or
         $live.ProxyEnable -ne $state.ProxyEnable -or
         ![object]::Equals($live.ProxyServer, $state.ProxyServer)) {
+        if (Test-PendingRestore $live $snapshot) { return }
         throw "Recovery data conflicts with current proxy settings. Check $stateFile before retrying."
     }
 }
@@ -158,6 +184,12 @@ function Remove-ProxyState([string]$expectedJson) {
         catch { throw "$failure Could not return $claim to $stateFile. $_" }
         throw $failure
     }
+    # The backup is gone. A leftover fingerprint can be cleared on the next
+    # activation and cannot restore any settings on its own.
+    if (Test-Path -LiteralPath $retryFile) {
+        try { Remove-Item -LiteralPath $retryFile }
+        catch { Write-Warning "Could not clear $retryFile. $_" }
+    }
 }
 
 function Restore-ProxySettings($snapshot) {
@@ -170,6 +202,12 @@ function Restore-ProxySettings($snapshot) {
         $enable = $live.ProxyEnable
     }
     if (Test-LocalPac $live.AutoConfigURL) {
+        if ($enable -ne $state.ProxyEnable -or ![object]::Equals($live.ProxyServer, $state.ProxyServer)) {
+            # Verify the receipt before switching away from the bound PAC.
+            $id = Get-RetryId $snapshot $live
+            $id | Set-Content -LiteralPath $retryFile -Encoding UTF8
+            if (!(Test-RetryId $id)) { throw "Could not verify $retryFile. Retry -ProxyOff." }
+        }
         # Leave the test PAC in place until the other write has succeeded.
         if ($live.ProxyEnable -ne $enable) {
             Set-ItemProperty -Path $is -Name ProxyEnable -Value $enable
@@ -192,6 +230,19 @@ function Restore-ProxySettings($snapshot) {
 }
 
 function Enable-TestProxy {
+    # Complete an interrupted restore first so a new activation captures
+    # the current manual policy.
+    if (Test-Path -LiteralPath $retryFile) {
+        if (Test-Path -LiteralPath $stateFile) {
+            $pending = Read-ProxyState $stateFile
+            if (Test-PendingRestore (Get-ItemProperty -Path $is) $pending) {
+                Refresh-Inet
+                Remove-ProxyState $pending.Json
+            }
+        } else {
+            Remove-Item -LiteralPath $retryFile
+        }
+    }
     # Save the machine's own settings once, before the first change, so -ProxyOff can put them back.
     # A second -ProxyOn keeps the first save: saving again would record the PAC as the original.
     $newJson = $null

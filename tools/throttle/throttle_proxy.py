@@ -24,6 +24,7 @@ ADDIN_HOSTS = [
 ]
 
 SLICE_SIZE = 1024
+MODE_POLL_SECONDS = 0.2
 STATE = {'rate': 0, 'stall': 0, 'refuse': 0}
 STATS = {'down': 0, 'up': 0, 'tunnels': 0}
 LOG = None
@@ -47,7 +48,7 @@ class Bucket:
     async def take(self, n):
         while True:
             if STATE['stall']:
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(MODE_POLL_SECONDS)
                 continue
             rate = STATE['rate']
             if rate <= 0:
@@ -59,7 +60,9 @@ class Bucket:
             if self.tokens >= n:
                 self.tokens -= n
                 return
-            await asyncio.sleep(max(0.01, (n - self.tokens) / rate))
+            # Recheck /mode even when one slice would take minutes at the old rate.
+            delay = max(0.01, (n - self.tokens) / rate)
+            await asyncio.sleep(min(delay, MODE_POLL_SECONDS))
 
 
 BUCKET = Bucket()

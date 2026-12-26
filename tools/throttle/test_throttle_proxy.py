@@ -1,3 +1,4 @@
+import asyncio
 import json
 import subprocess
 import sys
@@ -30,6 +31,30 @@ class ThrottleTests(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(now, 1.024)
             await bucket.take(1024)
             self.assertAlmostEqual(now, 2.048)
+
+    async def test_disabling_throttle_releases_a_waiting_download(self):
+        data = b"x" * 1024
+        reader = AsyncMock()
+        reader.read.side_effect = [data, b""]
+        writer = Mock(drain=AsyncMock())
+        control = AsyncMock()
+        control.readuntil.return_value = b"GET /mode?rate=0 HTTP/1.1\r\n\r\n"
+        response = Mock(drain=AsyncMock())
+
+        with patch.dict(proxy.STATE, rate=1, stall=0), patch.dict(proxy.STATS), \
+             patch.object(proxy, "BUCKET", proxy.Bucket()), patch.object(proxy, "log"):
+            download = asyncio.create_task(proxy.pipe(reader, writer, "down", "docs.google.com"))
+            try:
+                await asyncio.sleep(0)  # Let pipe enter the 1 B/s bucket wait.
+                reader.read.assert_awaited_once()
+                writer.write.assert_not_called()
+                await proxy.handle(control, response, 8899)
+                self.assertEqual(proxy.STATE["rate"], 0)
+                self.assertEqual(await asyncio.wait_for(download, timeout=2), len(data))
+                writer.write.assert_called_once_with(data)
+            finally:
+                download.cancel()
+                await asyncio.gather(download, return_exceptions=True)
 
     async def test_pac_accepts_snapshot_id(self):
         target = b"/proxy.pac?state=" + b"A" * 64
