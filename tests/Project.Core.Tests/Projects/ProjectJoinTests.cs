@@ -915,6 +915,17 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(("K1 P1; K1 P1", "ColumnGone piles K1 [piles K1 Level ht -9|]"), (Rows(joined, "piles"), Notes(joined)));
         }
 
+        // Of piles that share a mark, or have none, nobody can say which is which: a level that one of them had is no typed one.
+        [Theory]
+        [InlineData("K1 P1 -1; K1 P1 -2", "K1 P2 -1; K1 P1 -9", "K1 P1; K1 P1", "K1 P2; K1 P1", "[piles K1 Level ht -9|]")]
+        [InlineData("_ P1 -1; _ P2 -2", "_ P2 -1; _ P3 -2", "_ P1; _ P2", "_ P2; _ P3", "")]
+        public void A_level_nobody_changed_is_not_told_as_typed_under_a_column_that_is_gone(string before, string here, string there, string piles, string told)
+        {
+            const string types = "P1 600 1; P2 700 1; P3 800 1";
+            Joined joined = Join(Project(types, "", here), Project(types, "", "").Select(t => t.TableId == "piles" ? Table("piles", there, "Mark", "Type") : t).ToArray(), before: Project(types, "", before));
+            Assert.Equal((piles, told.Length == 0 ? "" : "ColumnGone piles K1 " + told), (Rows(joined, "piles"), Notes(joined)));
+        }
+
         // Excel copies a pile and leaves its mark, or puts two in the place of one.
         [Theory]
         [InlineData("K1 P1 -9", "K1 P1 -1; K1 P1 -2", "K1 P1 -9; K1 P1 -2", "NameTwice piles K1")]
