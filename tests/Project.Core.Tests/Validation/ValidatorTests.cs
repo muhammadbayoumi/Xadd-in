@@ -74,11 +74,20 @@ namespace Platform.Tests.Validation
         {
             public readonly List<string> Lines = new List<string>();
 
+            /// <summary>Runs before each line is written, as a slow disk would.</summary>
+            public Action Writing;
+
             public void Info(string message) => Lines.Add("info: " + message);
 
-            public void Warning(string message) => Lines.Add("warning: " + message);
+            public void Warning(string message) => Write("warning: " + message);
 
-            public void Error(string message, Exception exception) => Lines.Add("error: " + message + " " + exception.Message);
+            public void Error(string message, Exception exception) => Write("error: " + message + " " + exception.Message);
+
+            private void Write(string line)
+            {
+                Writing?.Invoke();
+                Lines.Add(line);
+            }
         }
 
         /// <summary>The module's checks: each call waits for the test to answer it.</summary>
@@ -422,7 +431,7 @@ namespace Platform.Tests.Validation
             rig.Validator.Dispose();   // twice is fine
         }
 
-        // The next six run with no window and no dispatcher: the project itself keeps the order (#1956, task 1).
+        // The next seven run with no window and no dispatcher: the project itself keeps the order (#1956, task 1).
 
         [Fact]
         public void A_newer_check_that_ends_first_keeps_its_findings_when_the_older_one_ends_on_another_thread()
@@ -468,6 +477,21 @@ namespace Platform.Tests.Validation
                 rig.Validator.Start();
 
                 Assert.True(ended, "Changed was raised inside the lock.");
+            }
+        }
+
+        [Fact]
+        public void The_log_is_written_with_the_lock_released()
+        {
+            using (var rig = new Rig((snapshot, token) => Task.FromResult<FindingSet>(null)))
+            {
+                bool ended = false;
+                rig.Log.Writing = () => ended = Task.Run(() => rig.Validator.Current).Wait(TimeSpan.FromSeconds(10));
+
+                rig.Validator.Start();
+
+                Assert.Single(rig.Log.Lines);
+                Assert.True(ended, "The log was written inside the lock.");
             }
         }
 

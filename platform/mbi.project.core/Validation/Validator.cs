@@ -62,7 +62,9 @@ namespace mbi.platform.validation
         private readonly IValidationScheduler _scheduler;
         private readonly IModuleLog _log;
         private readonly TimeSpan _debounce;
-        // Held for every use of the fields below it. Never while Changed is raised.
+        // Held for every use of the fields below it, and only for work in memory: a run's start and its first stage, or one
+        // merge and comparison of two sets of findings. Never while Changed is raised or the log is written, so the window's
+        // thread never waits here for a view, a disk or a module's checks.
         private readonly object _gate = new object();
         private readonly List<ModelChange> _changes = new List<ModelChange>();
         private readonly Queue<FindingsChanged> _toRaise = new Queue<FindingsChanged>();
@@ -187,7 +189,9 @@ namespace mbi.platform.validation
             }
             return () => stageTwo.ContinueWith(done =>
             {
-                lock (_gate) Finish(run, snapshot, stageOne, done);
+                Action log;
+                lock (_gate) log = Finish(run, snapshot, stageOne, done);
+                log?.Invoke();
                 Raise();
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
@@ -225,20 +229,22 @@ namespace mbi.platform.validation
         /// <summary>
         /// Under the lock: takes a run's result, unless it is no longer the latest run. Every new
         /// <see cref="EditService.Current"/> is followed by <see cref="EditService.ModelChanged"/>, which cancels the run, so a
-        /// result whose snapshot is no longer current is never the latest run's (EditService.Flush).
+        /// result whose snapshot is no longer current is never the latest run's (EditService.Flush). Returns what to write in
+        /// the log once the lock is released, or null.
         /// </summary>
-        private void Finish(CancellationTokenSource run, WorkbookSnapshot snapshot, IReadOnlyList<Finding> stageOne, Task<FindingSet> done)
+        private Action Finish(CancellationTokenSource run, WorkbookSnapshot snapshot, IReadOnlyList<Finding> stageOne, Task<FindingSet> done)
         {
-            if (!ReferenceEquals(run, _run) || run.IsCancellationRequested) return;   // Dispose and newer changes cancel it
+            if (!ReferenceEquals(run, _run) || run.IsCancellationRequested) return null;   // Dispose and newer changes cancel it
             _run = null;
 
             FindingSet stageTwo = null;
+            Action log = null;
             if (done.IsFaulted)
-                _log.Error("The module's checks failed; only the tables' own findings are shown.", done.Exception.GetBaseException());
+                log = () => _log.Error("The module's checks failed; only the tables' own findings are shown.", done.Exception.GetBaseException());
             else if (done.IsCanceled)
-                _log.Warning("The module's checks cancelled themselves; only the tables' own findings are shown.");
+                log = () => _log.Warning("The module's checks cancelled themselves; only the tables' own findings are shown.");
             else if (done.Result == null)
-                _log.Warning("The module's checks returned no findings set; only the tables' own findings are shown.");
+                log = () => _log.Warning("The module's checks returned no findings set; only the tables' own findings are shown.");
             else
                 stageTwo = done.Result;
 
@@ -246,6 +252,7 @@ namespace mbi.platform.validation
             _toRaise.Enqueue(FindingsDiff.Compare(_current, next, _changes));
             _changes.Clear();
             _current = next;
+            return log;
         }
 
         /// <summary>
