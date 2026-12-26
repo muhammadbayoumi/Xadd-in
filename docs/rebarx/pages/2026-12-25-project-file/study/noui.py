@@ -22,13 +22,22 @@ def write(name, text):
     return W + name
 
 
-# Task 1: the Validator with no dispatcher. A run's result is taken under a lock, and only from the latest run.
+# Task 1: the Validator with no dispatcher. One lock covers a change, a start, a stop and a result.
 v = src(P + "Validation/Validator.cs")
 for a, b in ((", IShellDispatcher dispatcher,", ","), ("            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));\n", ""),
              ("private readonly IShellDispatcher _dispatcher;", "private readonly object _gate = new object();"),
              ("done => _dispatcher.Post(() => Finish(run, snapshot, stageOne, done))", "done => { lock (_gate) Finish(run, snapshot, stageOne, done); }")):
     assert v.replace("\r\n", "\n").count(a) == 1, a
     v = v.replace("\r\n", "\n").replace(a, b)
+for head in ("        public void Start()\n        {\n", "        public void Dispose()\n        {\n", "        private void OnModelChanged(object sender, ModelChange change)\n        {\n",
+             "                _wait = null;\n                Run();\n"):
+    assert v.count(head) == 1, head
+    if head.endswith("Run();\n"):
+        v = v.replace(head, "                lock (_gate) { _wait = null; Run(); }\n")
+        continue
+    body = v.index(head) + len(head)
+    end = v.index("\n        }\n", body)
+    v = v[:body] + "            lock (_gate)\n            {\n" + v[body:end] + "\n            }" + v[end:]
 validator = write("Validator.cs", v)
 # Two names that window files hold today, for the project, and two for the pages. Stand-ins for this proof only.
 project_names = write("project_names.cs", """namespace mbi.rebarx.ui
@@ -45,7 +54,9 @@ page_names = write("page_names.cs", """namespace mbi.rebarx.ui
 
 
 # TableHeaders is internal to mbi.platform today, and the pages read it.
-visible = write("visible.cs", '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("mbi.rebarx.ui")]')
+visible = write("visible.cs", '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("mbi.rebarx.ui")]\n'
+                '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("mbi.rebarx.pages")]\n'
+                '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("mbi.drawing.core")]')
 
 
 def build(folder, assembly, items, refs, extra):
@@ -80,10 +91,10 @@ def layer(folder, assembly, items, fixed=(), refs=(), extra=""):
 
 editing = [f for f in files(P + "Editing/") + files(P + "Validation/") if not f.endswith("/Validation/Validator.cs")]
 five = [P + x for x in ("Hosting/IContentHasher.cs", "Modules/IModuleLog.cs", "Modules/ResultSheetsWrite.cs", "EntityRef.cs", "TableEntities.cs")]
-layer("project", "mbi.platform", [validator] + editing + five)
+layer("project", "mbi.project.core", [validator] + editing + five, [visible])
 drawing = [f for f in files(P + "Drawing/") if "System.Windows.Forms" not in src(f)]
 print("   Drawing/ holds", len(files(P + "Drawing/")), "files")
-layer("drawing", "mbi.platform", drawing, fixed=[validator, visible] + editing + five)
+layer("drawing", "mbi.drawing.core", drawing, [visible], [W + "project/project.csproj"])
 data = [P + "Window/" + x for x in ("RecordSection.cs", "Table/TableEditorParts.cs")]
 data = [f if os.path.exists(f) else next(g for g in files(P + "Window/") if g.endswith("/" + f.rsplit("/", 1)[1])) for f in data]
 pages = [U + "RebarXDerived.cs", U + "RebarXSettings.cs"]
@@ -91,6 +102,6 @@ window = r"System\.Windows\.Forms|mbi\.window\.core|WorkbookRef|IWorkbookTable|I
 half = [f for f in files(U) if f not in pages and not re.search(window, src(f))]
 approved = f'<EmbeddedResource Include="{U}Settings/Approved.xml" LogicalName="RebarX.Settings.Approved.xml" />'
 print("   mbi.rebarx.ui holds", len(files(U)), "files")
-kept = layer("rebarx_project", "mbi.rebarx.ui", half, [project_names], [W + "drawing/drawing.csproj", CORE], approved)
-layer("rebarx_pages", "mbi.rebarx.ui", data + pages, [page_names, project_names] + kept, [W + "drawing/drawing.csproj", CORE, WINDOW], approved)
+kept = layer("rebarx_project", "mbi.rebarx.ui", half, [project_names, visible], [W + "project/project.csproj", W + "drawing/drawing.csproj", CORE], approved)
+layer("rebarx_pages", "mbi.rebarx.pages", data + pages, [page_names], [W + "project/project.csproj", W + "drawing/drawing.csproj", W + "rebarx_project/rebarx_project.csproj", CORE, WINDOW])
 print("   stay for the pages and the view to share:", " ".join(f.replace(U, "") for f in files(U) if f not in kept + pages))
