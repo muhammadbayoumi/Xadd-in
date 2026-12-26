@@ -100,9 +100,13 @@ namespace mbi.platform.editing
             // Another set of columns cannot be compared cell by cell.
             if (!before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer)) return null;
 
-            List<RowSnapshot> were = Alike(before, held, before.Headers.Count), are = Alike(now, held, before.Headers.Count);
-            return are.Count == were.Count ? Ref(are[were.IndexOf(held)]) : null;
+            if (_paired.Before != before || _paired.Now != now) _paired = (before, now, RowPairs.ByContents(RowPairs.Of(before), RowPairs.Of(now)));
+            int at = _paired.At[Enumerable.Range(0, before.Rows.Count).First(i => before.Rows[i] == held)];
+            return at >= 0 ? Ref(now.Rows[at]) : null;
         }
+
+        // The rows of the two reads last compared, so that a batch of many cells compares them once.
+        private (TableSnapshot Before, TableSnapshot Now, int[] At) _paired;
 
         /// <summary>
         /// Whether a key that names one row in each read names another one now: the row under it no longer holds what it held, and
@@ -123,9 +127,5 @@ namespace mbi.platform.editing
 
         private static bool At(TableSnapshot table, RowRef row, out RowSnapshot held) =>
             RowIndex.Of(table).BySheetRow.TryGetValue(row.SheetRow, out held) && TableReading.KeyComparer.Equals(held.Key, row.Key);
-
-        /// <summary>The rows of a table that hold what this one holds, in every column, from the top.</summary>
-        private static List<RowSnapshot> Alike(TableSnapshot table, RowSnapshot held, int columns) =>
-            table.Rows.Where(r => Enumerable.Range(0, columns).All(c => r.At(c) == held.At(c))).OrderBy(r => r.SheetRow).ToList();
     }
 }
