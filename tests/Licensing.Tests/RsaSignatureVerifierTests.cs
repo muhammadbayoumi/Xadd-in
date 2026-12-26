@@ -286,6 +286,10 @@ namespace Licensing.Tests
             Assert.False(result.IsValid);
             Assert.Equal("Cryptographic error: Unexpected PEM object type: RSA PRIVATE KEY. Expected RSA public key.",
                 result.FailureReason);
+
+            // PKCS#8 names it another way. It is refused by its name, before its body is read (#255, item 2).
+            Assert.Equal("Cryptographic error: Unexpected PEM object type: PRIVATE KEY. Expected RSA public key.",
+                RsaSignatureVerifier.Verify(PublicPemOf("AAAA", "PRIVATE KEY"), Payload, SignUtf8(Payload)).FailureReason);
         }
 
         [Fact]
@@ -371,6 +375,8 @@ namespace Licensing.Tests
         [InlineData("3006020185020103", "a negative modulus")]
         [InlineData("3006020100020103", "a modulus of zero")]
         [InlineData("30050200020103", "an empty modulus")]
+        [InlineData("30050201050200", "an empty exponent at the very end")]
+        [InlineData("3006020105020503", "an exponent longer than what is left")]
         [InlineData("3006030105020103", "a modulus that is no integer")]
         [InlineData("3106020105020103", "a set in place of the sequence")]
         public void A_key_built_wrong_is_refused_as_malformed(string hex, string what)
