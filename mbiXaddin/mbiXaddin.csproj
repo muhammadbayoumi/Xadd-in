@@ -610,6 +610,10 @@
       <Name>mbi.drawing.core</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.window.pages\mbi.window.pages.csproj">
+      <Name>mbi.window.pages</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <ProjectReference Include="..\platform\mbi.cad\mbi.cad.csproj">
       <Name>mbi.cad</Name>
       <Private>True</Private>

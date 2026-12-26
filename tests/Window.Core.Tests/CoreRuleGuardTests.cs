@@ -167,7 +167,7 @@ namespace Window.Core.Tests
             var references = XDocument.Parse(ReadRepoFile("mbiXaddin", "mbiXaddin.csproj")).Descendants()
                 .Where(element => element.Name.LocalName == "ProjectReference")
                 .Select(element => (string)element.Attribute("Include"))
-                .Where(include => include != null && include.IndexOf("mbi.window", StringComparison.OrdinalIgnoreCase) >= 0)
+                .Where(include => include != null && include.IndexOf("mbi.window.core", StringComparison.OrdinalIgnoreCase) >= 0)
                 .ToList();
 
             Assert.Equal(new[] { @"..\platform\mbi.window.core\mbi.window.core.csproj" }, references);

@@ -29,6 +29,7 @@
   <ItemGroup>
     <!-- The window's table and the result sheets use the project's own rules for headers, names and texts, never a copy. -->
     <InternalsVisibleTo Include="mbi.platform" />
+    <InternalsVisibleTo Include="mbi.window.pages" />
     <InternalsVisibleTo Include="Project.Core.Tests" />
     <InternalsVisibleTo Include="Platform.Tests" />
   </ItemGroup>

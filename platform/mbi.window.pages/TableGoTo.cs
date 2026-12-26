@@ -1,6 +1,6 @@
 namespace mbi.platform.window
 {
-    /// <summary>What came of <see cref="TableView.GoTo"/>: where the cursor went, or why it did not move (#1438).</summary>
+    /// <summary>What came of <c>TableView.GoTo</c>: where the cursor went, or why it did not move (#1438).</summary>
     public enum TableGoTo
     {
         /// <summary>
@@ -22,7 +22,7 @@ namespace mbi.platform.window
         /// <summary>The table holds no row with the entity's key, a blank one included: it was deleted, or its key changed, since the finding.</summary>
         Gone,
 
-        /// <summary>The row is in the table but its view does not show it (<see cref="TableView.ShowOnly"/>).</summary>
+        /// <summary>The row is in the table but its view does not show it (<c>TableView.ShowOnly</c>).</summary>
         Hidden,
     }
 }

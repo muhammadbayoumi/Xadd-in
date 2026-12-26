@@ -28,13 +28,15 @@ namespace Platform.Tests.Drawing
             var label = new Label(new EntityRef("t", "name"), Grid, "P1", 0.4, SizeUnit.World, LabelAlignment.Centre, 0, "drawing.annotation");
             var scene = new Scene(Grid, new[] { new Layer("names", "drawing.annotation", new Primitive[] { label }, 0) }, 1, "one label");
             // Whether a click on the label finds it where its em is this many device pixels.
-            bool Picked(double emPixels)
-                => HitTesting.Pick(scene, new ViewTransform(emPixels / label.Em, 1, Grid, Screen, 96), Grid, 4, Box) != null;
+            bool Picked(double emPixels, double dpi = 96)
+                => HitTesting.Pick(scene, new ViewTransform(emPixels / label.Em, 1, Grid, Screen, dpi), Grid, 4, Box) != null;
 
             Assert.False(Picked(9.9));
             Assert.True(Picked(10.1));
             Assert.True(Picked(2040));
             Assert.False(Picked(2056));
+            Assert.False(Picked(19.8, 192));   // the same size to the eye on a screen of twice the density
+            Assert.True(Picked(20.2, 192));
         }
 
         [Fact]

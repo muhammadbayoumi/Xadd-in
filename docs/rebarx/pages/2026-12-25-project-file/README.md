@@ -291,6 +291,7 @@ public interface IProject
     ReadResult ReadResults(TableSchema schema);                     // the bar schedule, for its page
     ResultSheetsWrite WriteResults(ResultSheetSet set, string inputFingerprint);
     IFindingsView Findings { get; }                                 // the latest checks. An older run's result never replaces it.
+    void Check();                                                   // runs them now: as the typed row changes, and for Check again
     string ReadOnlyReason { get; }                                  // null while it can change
 }
 
@@ -308,15 +309,22 @@ Every signal of the project is raised on the thread that caused it, so also on a
 public interface IPagedProduct                                      // what a host lists
 {
     IProduct Product { get; }
-    IProductPages CreatePages(IProductProject project);
+    IProductPages CreatePages(IProject project, IProductProject open);
 }
 
 public interface IProductPages : IDisposable
 {
     WindowContent Content { get; }                                  // pages, actions, banners and status items, as data
-    event Action ContentChanged;                                    // the window draws it again
+    event Action ContentChanged;                                    // the window draws its frame and navigation again
+    event Action StatusChanged;                                     // what the same content says: a count, a state, a banner, the status line
+    PageData Body(string pageOrTabId);                              // what a page or a side tab holds, as data
+    event Action<string> BodyChanged;                               // that page or tab alone. A typed cell raises this and StatusChanged, never ContentChanged
+    event Action<PagePlace> Going;                                  // a button of the product's sends the user to a page, a tab, a row, a new row or a finding
+    void Typing(TypedRow row);                                      // the row being typed, whose blanks are not faults yet; null once left
 }
 ```
+
+A `PageData` is one of six kinds, and no other: tables, one record, a drawing, results, findings, or a start with its notice. Every window draws the six once, for every product. A part of a page of tables carries all that the product adds to a table: its captions and words, its worked-out columns, what a blank cell shows, its lists, which rows show, which columns the page fills itself, and what a new row or a delete fills in. A row of choices may stand over the tables or a drawing, such as the pile type whose zones Cage shows. The product hears every choice, a drawing's view included, so an edit keeps it and an export goes by it. The rows are not in it: a window reads them from the project, and every edit goes there. What the user selects goes to the product through the page's own channel (`WindowPage.Selection`), which the window core has had since #900. A drawing says what is marked, and keeps its scene when only the marks change, so the window keeps its zoom. A press on a shape or on a finding gets back a place, a page and a row, and the window goes there. `tests/Window.Pages.Tests/DuctX.cs` is a made-up product with one body of each kind, for a window to draw before RebarX's pages come.
 
 The view is the only part made for one kind of window. This is its WinForms form, for the pages of today. The web window's form is written with task 9, after the first step (section 9, answer 8):
 

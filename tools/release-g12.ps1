@@ -27,9 +27,9 @@ $invariant = [System.Globalization.CultureInfo]::InvariantCulture
 $budgets = @(
     @{ Row = 'stationx'; Assemblies = @('mbi.stationx.ui', 'mbi.stationx.core'); Bytes = 1500000 }
     @{ Row = 'rebarx'; Assemblies = @('mbi.rebarx.ui', 'mbi.rebarx.core'); Bytes = 1500000 }
-    # The platform's row holds the window, project and drawing cores too: mbi.platform references them, so they ship
-    # with it (H2, #588; #1956 tasks 1 and 11).
-    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core', 'mbi.project.core', 'mbi.drawing.core'); Bytes = 750000 }
+    # The platform's row holds the window, project and drawing cores and the window's pages too: mbi.platform
+    # references them, so they ship with it (H2, #588; #1956).
+    @{ Row = 'mbi.platform'; Assemblies = @('mbi.platform', 'mbi.window.core', 'mbi.project.core', 'mbi.drawing.core', 'mbi.window.pages'); Bytes = 750000 }
     # RebarX's DWG and DXF export: mbi.cad and the ACadSharp library it wraps (#1106 T4a, #1181). ACadSharp is 1,543,168
     # bytes at 3.8.67. The budget is the owner's choice on #1182 («Rebaseline at 1.0.1.89 (Recommended)»).
     @{ Row = 'mbi.cad'; Assemblies = @('mbi.cad', 'ACadSharp'); Bytes = 2000000 }

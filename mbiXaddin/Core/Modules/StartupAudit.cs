@@ -14,7 +14,7 @@ namespace mbiXaddin.Core.Modules
 
         /// <summary>
         /// Every loaded assembly whose name starts with "mbi.", in load order and each once, except the assemblies of an
-        /// activated module and, once any module is activated, the platform's (mbi.platform and the window core it references). Names compare without regard to case, as
+        /// activated module and, once any module is activated, the platform's (<see cref="ModuleCatalog.PlatformAssemblies"/>). Names compare without regard to case, as
         /// the runtime binds them; a missing name or id is skipped. The ribbon is usable long before FinalizeStartup, so
         /// a user may legitimately press a module first: that is why the activations are an input. A message shown on the
         /// mbi window's card loads the platform with no module pressed (#995 part 2a), so when
