@@ -13,10 +13,10 @@ namespace mbi.rebarx.ui
     /// What one read of the tables gives RebarX's drawings and sheets: the drawings of the pile types, which a window shows, and
     /// what every sheet 2 of the read is made of, the schedule and the Settings it was built with (PileSchedule.Preferences,
     /// #1839), the title block, the notes, the parties, the revisions, the references and the version. It makes a type's sheet 2
-    /// and its sections sheet of it (<see cref="SheetOf"/>, <see cref="SectionsSheetOf"/>), keeps the last of each for its mark,
-    /// and holds the names of the two sheets and the words that say why a type has no sheet (#1748, #1983). The class has no
-    /// window: the Drawing tab (<see cref="RebarXDrawingTab"/>) reads it, and the window that comes after it reads the same
-    /// (#1982).
+    /// and its sections sheet of it (<see cref="SheetOf"/>, <see cref="SectionsSheetOf"/>), keeps the last of each for its mark
+    /// with the reason where there is none, and lists the drawn types with a sheet missing (<see cref="NoSheets"/>, #1983). It
+    /// holds too the names of the two sheets and the words that say why a type has no sheet (#1748). The class has no window: the
+    /// Drawing tab (<see cref="RebarXDrawingTab"/>) reads it, and the window that comes after it reads the same (#1982).
     /// </summary>
     internal sealed class RebarXSheets
     {
