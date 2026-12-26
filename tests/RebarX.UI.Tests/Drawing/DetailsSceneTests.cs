@@ -220,7 +220,8 @@ namespace RebarX.UI.Tests.Drawing
             string[] texts = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>()
                                  .Select(l => l.Text).ToArray();
             Assert.Equal("SPIRAL 03\u201306   1:10", texts[0]);
-            Assert.Equal(8, texts.Length);          // with the splice's words and the end turns' two lines (#1892)
+            Assert.Equal(7, texts.Length);          // with the splice's words and the end turns' line (#1892)
+            Assert.Equal("+1.5 TURNS AT TOP AND TOE", texts[6]);
         }
 
         [Fact]
@@ -524,6 +525,147 @@ namespace RebarX.UI.Tests.Drawing
             Assert.InRange(SectionUnits.DetailsWidth(type, 20), widest, widest + 2);
             // At 1:10 the bars are wider than the lines, and the box is as it was.
             Near(a / 10 + 20, SectionUnits.DetailsWidth(type, 10));
+        }
+
+        // A pile of one type with rings of the bar and lap given, its cage under a cap.
+        private static PileTypeSchedule Small(double diameter, double cover, double ring, double lapInBars = 48)
+            => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, lapInBars, 100, roundAsCode: false, cover: cover, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", diameter, cover, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 6, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, ring, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+
+        [Theory]
+        [InlineData(600.0, 16.0, 60.0, 376.0, 960.0, 0.849, 7.35)]
+        [InlineData(600.0, 20.0, 60.0, 376.0, 1200.0, 0.97, 10.47)]
+        [InlineData(1200.0, 20.0, 48.0, 976.0, 960.0, 0.320, 0.0)]
+        public void A_long_lap_moves_its_ring_right_and_never_closes_it(double diameter, double bar, double lapInBars, double a, double b, double share, double shift)
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 60, lapInBars, 100, roundAsCode: false, cover: 75, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 6, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, bar, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -11) });
+            PileTypeSchedule type = PileSchedule.Build(project).Types.Single();
+            ScheduleBar ring = Assert.Single(RingBars(type));
+            Assert.Equal((a, b), (ring.A.Value, ring.B.Value));
+
+            Scene scene = DetailsScene.Draw(type, new[] { Ring(type, 5000) }, Ratio, "v1");
+            Arc[] arcs = LayerOf(scene, "details").Primitives.Cast<Arc>().ToArray();
+            Assert.Equal(shift, arcs[0].Centre.X / Mm - a / 20, 2);
+            Assert.All(arcs, arc => Near(arcs[0].Centre.X, arc.Centre.X));
+            Assert.Equal(share, arcs[1].SweepAngle / (2 * Math.PI), 3);
+            Dimension across = LayerOf(scene, "details.dims").Primitives.OfType<Dimension>().Single();
+            Near(arcs[0].Centre.X, (across.From.X + across.To.X) / 2);
+
+            ArcDimension lap = LayerOf(scene, "details.dims").Primitives.OfType<ArcDimension>().Single();
+            Near(arcs[0].Centre.X, lap.Centre.X);
+            Assert.Equal(BarLabels.RingLap(b, lapInBars), lap.Text);         // its true length
+            double left = lap.Parts(PaperTransform.AtRatio(new Bounds(0, 0, 400, 400), Ratio, 1, new Point2(0, 0)).View)
+                             .OfType<Polyline>().SelectMany(line => line.Points).Min(p => p.X) / Mm;
+            // 0.0125 mm off: a tick ends 1.5875 mm past the arc, which the drawing rounds up to 1.6.
+            if (shift > 0) Assert.InRange(left, -0.013, 0.013);
+            else Assert.True(left > 0);
+
+            // The title and the lines stay at the detail's left.
+            Assert.All(LayerOf(scene, "details.texts").Primitives.Cast<Label>(), l => Near(0, l.Anchor.X));
+
+            // Only the lap drawn shorter says so, and its line takes 5 mm.
+            bool shortened = share == 0.97;
+            Label[] lines = Lines(scene);
+            Assert.Equal(shortened ? 2 : 1, lines.Length);
+            if (shortened)
+            {
+                Assert.Equal("LAP 1200 mm IS DRAWN SHORTER, NOT TO SCALE", lines[1].Text);
+                Near(5 * Mm, lines[0].Anchor.Y - lines[1].Anchor.Y);
+            }
+            Assert.Equal(-lines.Last().Anchor.Y / Mm + 1.5, DetailsScene.Height(type, new[] { Ring(type, 5000) }, Ratio), 6);
+        }
+
+        [Theory]
+        [InlineData(75.0)]
+        [InlineData(100.0)]
+        public void A_narrow_helix_moves_right_whole(double cover)
+        {
+            // Its A's words are wider than it is, so it stands off the detail's left, with everything drawn on it.
+            PileTypeSchedule type = Small(300, cover, 12);
+            Scene scene = DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1");
+            Dimension[] dims = LayerOf(scene, "details.dims").Primitives.OfType<Dimension>().ToArray();
+            Dimension a = dims.Single(d => d.Text.StartsWith("A = ", StringComparison.Ordinal)), b = dims.Single(d => d.Text.StartsWith("B = ", StringComparison.Ordinal));
+            double left = a.From.X, right = a.To.X, middle = (left + right) / 2;
+            Assert.True(left > 0);
+            Polyline[] helix = LayerOf(scene, "details").Primitives.Cast<Polyline>().ToArray();
+            Near(left, helix[0].Bounds.MinX);
+            Near(right, helix[0].Bounds.MaxX);
+            Near(middle, helix.Last().Points[6].X);                         // the splice's second piece
+            Near(right, b.From.X);
+            Polyline[] lines = LayerOf(scene, "details.dims").Primitives.OfType<Polyline>().ToArray();
+            Near(left, lines[0].Points[0].X);                               // the faint lines at its edges
+            Near(right, lines[1].Points[0].X);
+            Near(middle, lines.Last().Points[0].X);                         // the lap words' leader
+        }
+
+        [Fact]
+        public void Sheet2_IsDrawnForSmallPiles_WithTheirDetailsWhole()
+        {
+            // #1456, #1608 and #1927: 88 piles, some of which had no sheet, and some whose words the PDF cut.
+            foreach (double diameter in new[] { 300.0, 400, 450, 500, 550, 600, 650, 700, 750, 800, 900 })
+                foreach (double bar in new[] { 12.0, 16, 20, 25 })
+                    foreach (double cover in new[] { 75.0, 100 })
+                    {
+                        string pile = diameter + " mm, H" + bar + ", cover " + cover;
+                        PileTypeSchedule type = Small(diameter, cover, bar);
+                        Exception refusal = Record.Exception(() => EndsInItsBoxes(type, pile));
+                        Assert.True(refusal == null, pile + ": " + refusal?.Message);
+                        Assert.Null(RebarXSheet2.DetailsLeftOut(type));
+                    }
+        }
+
+        [Fact]
+        public void A_600_mm_piles_details_end_inside_their_box()
+        {
+            // #1927's pile.
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, bottomCover: 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 600, 100, 6000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 6, 16) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 6000, 8, 150) }, new[] { new RingZoneRow(0, "P1", 0, 6000, 12, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -8.1) });
+            EndsInItsBoxes(PileSchedule.Build(project).Types.Single(), "#1927");
+        }
+
+        // Every word of the type's spiral and ring details on sheet 2 ends inside its details' box, as the PDF prints it.
+        private static void EndsInItsBoxes(PileTypeSchedule type, string pile)
+        {
+            Viewport[] details = PileBottomTests.Sheet(type).Viewports.Where(v => v.Id.StartsWith("details-", StringComparison.Ordinal)).ToArray();
+            Label[] titles = details.SelectMany(v => LayerOf(v.Scene, "details.texts").Primitives.Cast<Label>()).ToArray();
+            Assert.Contains(titles, l => l.Text.StartsWith("SPIRAL", StringComparison.Ordinal));
+            Assert.Contains(titles, l => l.Text.StartsWith("RING", StringComparison.Ordinal));
+            foreach (Viewport view in details)
+                foreach (Label words in LayerOf(view.Scene, "details.texts").Primitives.Cast<Label>())
+                {
+                    double at = view.Transform.ToPaper(words.Anchor).X, width = Printed(words);
+                    if (words.Alignment == LabelAlignment.BottomCentre) at -= width / 2;
+                    Assert.True(at >= view.Paper.MinX - 1e-6 && at + width <= view.Paper.MaxX + 1e-6,
+                                pile + ": " + words.Text + " stands " + at + " to " + (at + width) + " in " + view.Paper.MinX + " to " + view.Paper.MaxX);
+                }
+
+            foreach (Viewport view in details)
+            {
+                // A helix's A starts at the detail's left, however narrow the helix.
+                foreach (Dimension a in LayerOf(view.Scene, "details.dims").Primitives.OfType<Dimension>().Where(d => d.Text.StartsWith("A = ", StringComparison.Ordinal)))
+                    Assert.True(view.Transform.ToPaper(a.From).X / 2 + view.Transform.ToPaper(a.To).X / 2 - Printed(new Label(a.Entity, a.From, a.Text, a.Size, a.Unit, LabelAlignment.BottomLeft, 0, a.Role)) / 2
+                                >= view.Paper.MinX, pile + ": " + a.Text + " passes the box's left");
+                // The lap's words stand upright beside the ring, between its title and its first line.
+                foreach (ArcDimension lap in LayerOf(view.Scene, "details.dims").Primitives.OfType<ArcDimension>())
+                {
+                    Label[] texts = LayerOf(view.Scene, "details.texts").Primitives.Cast<Label>().ToArray();
+                    int title = Array.FindIndex(texts, l => l.Text.StartsWith("RING", StringComparison.Ordinal));
+                    double middle = view.Transform.ToPaper(lap.Centre).Y,
+                           half = Printed(new Label(lap.Entity, lap.Centre, lap.Text, lap.Size, lap.Unit, LabelAlignment.BottomLeft, 0, lap.Role)) / 2;
+                    Assert.True(middle + half < view.Transform.ToPaper(texts[title].Anchor).Y, pile + ": the lap's words run into the title");
+                    Assert.True(middle - half > view.Transform.ToPaper(texts[title + 1].Anchor).Y + 3.5, pile + ": the lap's words run into the ring's line");
+                }
+            }
         }
 
         [Fact]
