@@ -1053,19 +1053,30 @@ namespace mbi.rebarx.core
         private List<(int Bars, double From, double To)> LevelJoints(Arrangement arrangement)
         {
             var joints = new List<(int Bars, double From, double To)>();
+            if (arrangement.Cages.Count < 2) return joints;
+            // Each line's stock bars, and the place each stands at.
+            var cut = arrangement.Lines.Select(line =>
+            {
+                var bars = new List<Piece>();
+                var standing = new List<int>();
+                for (int r = 0; r < line.Runs.Count; r++)
+                {
+                    bars.AddRange(PiecesOf(line, r));
+                    while (standing.Count < bars.Count) standing.Add(line.Places[r]);
+                }
+                return (Bars: new BarsByFoot(bars), Places: standing);
+            }).ToList();
             foreach (Piece cage in arrangement.Cages.Take(arrangement.Cages.Count - 1))
             {
                 double foot = cage.To;
                 var places = new Dictionary<int, List<double>>();       // the tops of the bars that go on, at each place
-                foreach (Line line in arrangement.Lines)
+                foreach ((BarsByFoot bars, List<int> placeOf) in cut)
                 {
-                    List<(Piece Bar, int Place)> cut = Enumerable.Range(0, line.Runs.Count)
-                        .SelectMany(r => PiecesOf(line, r).Select(bar => (bar, line.Places[r]))).ToList();
-                    List<(Piece Bar, int Place)> ending = cut.Where(x => Math.Abs(x.Bar.To - foot) <= Tol).ToList();
-                    List<double> on = cut.Where(x => x.Bar.From < foot - Tol && x.Bar.To > foot + Tol).Select(x => x.Bar.From).ToList();
-                    if (ending.Count == 0 || on.Count == 0) continue;
-                    if (!places.TryGetValue(ending[0].Place, out List<double> tops)) places.Add(ending[0].Place, tops = new List<double>());
-                    tops.Add(on.Min());
+                    int ending = bars.EndingAt(foot);
+                    double top = bars.HighestPast(foot);
+                    if (ending < 0 || !(top < foot - Tol)) continue;
+                    if (!places.TryGetValue(placeOf[ending], out List<double> tops)) places.Add(placeOf[ending], tops = new List<double>());
+                    tops.Add(top);
                 }
                 List<List<double>> level = places.Values.Where(tops => tops.Count > 1).ToList();
                 if (level.Count > 0) joints.Add((level.Max(tops => tops.Count), level.Min(tops => tops.Min()), foot));
@@ -1567,15 +1578,13 @@ namespace mbi.rebarx.core
                                               Dictionary<PileZoneRow, (double Gap, double From, double To, int Count)> zoneGaps, bool changedPlaces)
         {
             bool pairs = _preferences.LapClearSpacing == LapClearSpacing.PairAsOneBar;
-            // Each line's pieces, with the place each stands at: its run's (#1501).
-            List<List<KeyValuePair<int, Piece>>> lines = arrangement.Lines
-                .Select(line => line.Runs.SelectMany((run, r) => (RunCuts(run)
-                                                                     ? StockPieces(run, line.Groups[r].First) : new[] { run })
-                                                                 .Select(p => new KeyValuePair<int, Piece>(line.Places[r], p)))
-                                         .ToList())
+            // Each line's runs, each with its pieces and the place they stand at (#1501).
+            List<List<RunPieces>> lines = arrangement.Lines
+                .Select(line => line.Runs.Select((run, r) => new RunPieces(line.Places[r], run.Bar,
+                                                      RunCuts(run) ? StockPieces(run, line.Groups[r].First) : new[] { run })).ToList())
                 .ToList();
             var ends = new List<double>();
-            foreach (double at in lines.SelectMany(line => line).SelectMany(p => new[] { p.Value.From, p.Value.To }).OrderBy(x => x))
+            foreach (double at in lines.SelectMany(line => line).SelectMany(run => run.Pieces).SelectMany(p => new[] { p.From, p.To }).OrderBy(x => x))
             {
                 if (ends.Count == 0 || at - ends[ends.Count - 1] >= Tol) ends.Add(at);
             }
@@ -1587,21 +1596,21 @@ namespace mbi.rebarx.core
             for (int i = 1; i < ends.Count; i++)
             {
                 double middle = (ends[i - 1] + ends[i]) / 2;
-                var pieces = new Dictionary<int, List<double>>();
+                var pieces = new Dictionary<int, List<(double Bar, int Count)>>();
                 int bars = 0;
                 double largest = 0;
                 bool lapped = false;
-                foreach (List<KeyValuePair<int, Piece>> line in lines)
+                foreach (List<RunPieces> line in lines)
                 {
                     int here = 0;
-                    foreach (KeyValuePair<int, Piece> placed in line)
+                    foreach (RunPieces run in line)
                     {
-                        Piece piece = placed.Value;
-                        if (!(piece.From < middle && middle < piece.To)) continue;
-                        here++;
-                        largest = Math.Max(largest, piece.Bar);
-                        if (!pieces.TryGetValue(placed.Key, out var sizes)) pieces.Add(placed.Key, sizes = new List<double>());
-                        sizes.Add(piece.Bar);
+                        int across = run.Across(middle);
+                        if (across == 0) continue;
+                        here += across;
+                        largest = Math.Max(largest, run.Bar);
+                        if (!pieces.TryGetValue(run.Place, out var sizes)) pieces.Add(run.Place, sizes = new List<(double Bar, int Count)>());
+                        sizes.Add((run.Bar, across));
                     }
                     bars += here;
                     lapped |= here > 1;
@@ -2029,13 +2038,14 @@ namespace mbi.rebarx.core
             {
                 bool variable = BesideThree(run.From, run.To);
                 double NextTop(double end) => end - (variable ? LapEnding(run.Bar, end) : LapLength(BarRole.Longitudinal, run.Bar));
-                var laps = new List<double>();      // the feet of this run's stock bars in the cage at hand
+                // The feet of this run's stock bars in the cage at hand, each with the most bars to a bundle past it or one above it.
+                var laps = new List<(double Foot, int Most)>();
                 double at = run.From;
                 while (true)
                 {
                     bool last = run.To - at <= stock + Tol;
                     double foot = last ? run.To : at + stock;
-                    double higher = last ? 0 : Closing(zones, laps, foot, run);
+                    double higher = last ? 0 : Closing(zones, laps, laps.Count, foot, run);
                     int c = cages.Count - 1;
                     if (c >= 0 && (at < cages[c].From || foot <= cages[c].To + Tol || foot - higher - cages[c].From <= limit + Tol))
                     {
@@ -2045,7 +2055,13 @@ namespace mbi.rebarx.core
                     else
                     {
                         // The bar above closes its cage.
-                        double up = laps.Count > 0 ? Closing(zones, laps.Take(laps.Count - 1).ToList(), laps[laps.Count - 1], run) : 0;
+                        double up = laps.Count > 0 ? Closing(zones, laps, laps.Count - 1, laps[laps.Count - 1].Foot, run) : 0;
+                        // Each cage starts a step or more below the one above it. Laps too long to be staggered can ask for a foot so
+                        // high that the next cage would start where this one did, and the walk would never end (#1903): the cage then
+                        // ends at the last of its bars within the limit, as one with no bundle does.
+                        if (up > 0 && NextTop(cages[c].To - up) < cages[c].From + _step)
+                            up = laps[laps.Count - 1].Foot
+                                 - laps.Select(l => l.Foot).Where((f, i) => i == 0 || f - cages[c].From <= limit + Tol).Last();
                         if (up > 0)
                         {
                             cages[c] = new Piece(cages[c].From, cages[c].To - up, cages[c].Bar);
@@ -2058,7 +2074,7 @@ namespace mbi.rebarx.core
                         cages.Add(new Piece(at, foot, run.Bar));
                     }
                     if (last) break;
-                    laps.Add(foot);
+                    laps.Add((foot, Math.Max(BundlePast(zones, foot), laps.Count > 0 ? laps[laps.Count - 1].Most : 1)));
                     at = NextTop(foot);
                 }
             }
@@ -2066,15 +2082,20 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// How much higher than <paramref name="foot"/>, its last stock bar's, a cage ends so that a bundle's bars, their
-        /// <paramref name="laps"/> in it a stagger apart, end level there: the stagger of the bundle's last bar, of those that both lap in the
-        /// cage and go on past its foot. 0 where no bundle does, or its laps can't be staggered (K-01).
+        /// How much higher than <paramref name="foot"/>, its last stock bar's, a cage ends so that a bundle's bars, the first
+        /// <paramref name="count"/> of <paramref name="laps"/> in it a stagger apart, end level there: the stagger of the bundle's last bar,
+        /// of those that both lap in the cage and go on past its foot. 0 where no bundle does, or its laps can't be staggered (K-01).
         /// </summary>
-        private double Closing(List<PileZoneRow> zones, List<double> laps, double foot, Piece run)
+        private double Closing(List<PileZoneRow> zones, List<(double Foot, int Most)> laps, int count, double foot, Piece run)
         {
-            if (laps.Count == 0 || _level.Contains(run.Bar)) return 0;
-            int Past(double x) => zones.Where(z => z.To > x + Tol).Select(z => BarsPerBundle((LongitudinalZoneRow)z)).DefaultIfEmpty(1).First();
-            return _preferences.StockLength - FirstStockBar(Math.Min(laps.Max(Past), Past(foot)) - 1, LongestLap(run));
+            if (count == 0 || _level.Contains(run.Bar)) return 0;
+            return _preferences.StockLength - FirstStockBar(Math.Min(laps[count - 1].Most, BundlePast(zones, foot)) - 1, LongestLap(run));
+        }
+
+        /// <summary>The bars per bundle just past a level: those of the first zone that ends below it, 1 past them all.</summary>
+        private static int BundlePast(List<PileZoneRow> zones, double level)
+        {
+            return zones.Where(z => z.To > level + Tol).Select(z => BarsPerBundle((LongitudinalZoneRow)z)).DefaultIfEmpty(1).First();
         }
 
         /// <summary>
@@ -2088,22 +2109,29 @@ namespace mbi.rebarx.core
         {
             if (cages.Count < 2) return ended;
             var walked = new Dictionary<Line, List<int>>();     // for each run of a line, now, the run it was walked as
+            List<double> joints = cages.Take(cages.Count - 1).Select(cage => cage.To).ToList();
             foreach (Line line in lines)
             {
                 List<int> of = Enumerable.Range(0, line.Runs.Count).ToList();
                 for (int r = 0; r < line.Runs.Count; r++)
                 {
+                    List<double> feet = null;       // of the run's stock bars, cut once until the run is parted
+                    bool inner = false;
                     for (int c = 1; c < cages.Count; c++)
                     {
                         Piece run = line.Runs[r];
                         double foot = cages[c - 1].To;
                         if (run.To <= foot + Tol || run.From >= Math.Min(cages[c].From, foot - LapEnding(run.Bar, foot)) - Tol) continue;
-                        List<Piece> cut = StockPieces(run).ToList();
-                        bool inner = bundled && cut.Take(cut.Count - 1).Any(p => cages.Take(cages.Count - 1).All(cage => Math.Abs(p.To - cage.To) > Tol));
-                        if (!inner && cut.Any(p => Math.Abs(p.To - foot) <= Tol)) continue;
+                        if (feet == null)
+                        {
+                            feet = StockPieces(run).Select(p => p.To).ToList();
+                            inner = bundled && feet.Take(feet.Count - 1).Any(to => !Holds(joints, to));
+                        }
+                        if (!inner && Holds(feet, foot)) continue;
                         line.SplitRun(r, foot, foot - LapEnding(run.Bar, foot));
                         of.Insert(r + 1, of[r]);
                         r++;
+                        feet = null;
                     }
                 }
                 walked.Add(line, of);
@@ -2118,9 +2146,9 @@ namespace mbi.rebarx.core
         /// </summary>
         private List<Piece> FullLength(List<Piece> cages, List<Line> lines)
         {
-            List<Piece> bars = lines.SelectMany(line => line.Runs).SelectMany(run => StockPieces(run)).ToList();
+            var bars = new BarsByFoot(lines.SelectMany(line => line.Runs).SelectMany(run => StockPieces(run)));
             return cages.Select((cage, c) => new Piece(
-                bars.Where(bar => bar.To <= cage.To + Tol && (c == 0 || bar.To > cages[c - 1].To + Tol)).Select(bar => bar.From)
+                bars.Between(c == 0 ? double.NegativeInfinity : cages[c - 1].To, cage.To).Select(bar => bar.From)
                     .DefaultIfEmpty(cage.From).Min(), cage.To, cage.Bar)).ToList();
         }
 
@@ -2395,6 +2423,7 @@ namespace mbi.rebarx.core
                 var ordered = place.OrderBy(x => x.lap.From).ThenByDescending(x => x.lap.Length)
                                    .ThenBy(x => x.lap.Below.Mark, StringComparer.Ordinal).ToList();
                 double longest = ordered.Max(x => x.lap.Length);
+                if (ordered.All(x => x.line == ordered[0].line)) continue;      // one bar stands there
                 for (int i = 0; i < ordered.Count; i++)
                 {
                     var a = ordered[i].lap;
@@ -2403,7 +2432,7 @@ namespace mbi.rebarx.core
                     {
                         var b = ordered[j].lap;
                         double distance = b.From - a.From;
-                        if (distance >= limit - Tol) break;
+                        if (limit - distance <= worst) break;       // no lap further down falls shorter than the worst so far
                         if (ordered[i].line == ordered[j].line) continue;
                         double shortfall = Apart(a.Length, b.Length) - distance;
                         if (shortfall <= worst) continue;
@@ -2911,9 +2940,9 @@ namespace mbi.rebarx.core
                 if (i > 0) LapPastJoint(type, parts[i - 1], parts[i], joints, inner);
                 (double outside, double pitch, double perTurn) = Turn(zone, inner);
                 // A change of pitch alone takes no extra turns. Count and locate the same turns on each side of a joint.
-                double upper = i == 0 ? extra : AtJoint(joints, from) ? _preferences.SpiralJointTurns : 0;
+                double upper = i == 0 ? extra : Holds(joints, from) ? _preferences.SpiralJointTurns : 0;
                 double toe = i == parts.Count - 1 ? extra : 0;
-                double closing = AtJoint(joints, to) ? _preferences.SpiralJointTurns : 0;
+                double closing = Holds(joints, to) ? _preferences.SpiralJointTurns : 0;
                 // A short final zone can end exactly on a joint (Z-01). Keep both allowances in the steel.
                 var stretch = new SpiralStretch(from, to, ds, upper, toe + closing);
                 double turns = (to - from) / pitch + upper + toe + closing + laps[i] / perTurn;
@@ -2961,7 +2990,7 @@ namespace mbi.rebarx.core
                                   List<double> joints, double inner)
         {
             double at = below.From, larger = Math.Max(above.Zone.Bar, below.Zone.Bar);
-            if (above.Zone.Bar == below.Zone.Bar || AtJoint(joints, at)) return;
+            if (above.Zone.Bar == below.Zone.Bar || Holds(joints, at)) return;
             bool down = UpperRunsOn(above.Zone.Bar, below.Zone.Bar);
             (double _, double pitch, double perTurn) = Turn(down ? above.Zone : below.Zone, inner);
             double deep = LapLength(BarRole.Spiral, larger) / perTurn * pitch, from = down ? at : at - deep;
@@ -2985,7 +3014,7 @@ namespace mbi.rebarx.core
             for (int i = 1; i < zones.Count; i++)
             {
                 double above = zones[i - 1].Zone.Bar, below = zones[i].Zone.Bar;
-                bool joint = AtJoint(joints, zones[i].From);
+                bool joint = Holds(joints, zones[i].From);
                 if (joint && !_preferences.SpiralLapsAtJoint) continue;
                 bool upperRunsDown = joint || above != below && UpperRunsOn(above, below);
                 laps[upperRunsDown ? i - 1 : i] += LapLength(BarRole.Spiral, Math.Max(above, below));
@@ -2993,7 +3022,29 @@ namespace mbi.rebarx.core
             return laps;
         }
 
-        private static bool AtJoint(List<double> joints, double level) => joints.Any(j => Math.Abs(j - level) <= Tol);
+        /// <summary>
+        /// Whether one of <paramref name="levels"/>, top down, is <paramref name="level"/>, to the tolerance. Found by halving: a lap
+        /// near the stock length makes thousands of bars and joints (#1903).
+        /// </summary>
+        private static bool Holds(List<double> levels, double level)
+        {
+            for (int i = FirstPast(levels, level - 2 * Tol); i < levels.Count && levels[i] <= level + 2 * Tol; i++)
+                if (Math.Abs(levels[i] - level) <= Tol) return true;
+            return false;
+        }
+
+        /// <summary>The place of the first of <paramref name="levels"/>, top down, that is more than <paramref name="level"/>.</summary>
+        private static int FirstPast(List<double> levels, double level)
+        {
+            int low = 0, high = levels.Count;
+            while (low < high)
+            {
+                int middle = (low + high) / 2;
+                if (levels[middle] > level) high = middle;
+                else low = middle + 1;
+            }
+            return low;
+        }
 
         /// <summary>
         /// Where a spiral or ring zone's first bar sits, mm down from the pile head: the zone's start, and no less than
@@ -3708,6 +3759,80 @@ namespace mbi.rebarx.core
             internal double To { get; }
 
             internal double Bar { get; }
+        }
+
+        /// <summary>
+        /// Stock bars in the order they end, so that a cage's foot finds its bars without reading every one (#1903): a lap near the
+        /// stock length makes thousands of both.
+        /// </summary>
+        private sealed class BarsByFoot
+        {
+            private readonly List<Piece> _bars;
+            private readonly List<double> _feet;
+            private readonly List<int> _given;      // each bar's place in the order given
+            private readonly double[] _highest;     // the highest top of the bars from each on
+
+            internal BarsByFoot(IEnumerable<Piece> bars)
+            {
+                var ordered = bars.Select((bar, i) => (Bar: bar, Given: i)).OrderBy(b => b.Bar.To).ToList();
+                _bars = ordered.Select(b => b.Bar).ToList();
+                _feet = _bars.Select(b => b.To).ToList();
+                _given = ordered.Select(b => b.Given).ToList();
+                _highest = new double[_bars.Count + 1];
+                _highest[_bars.Count] = double.PositiveInfinity;
+                for (int i = _bars.Count - 1; i >= 0; i--) _highest[i] = Math.Min(_highest[i + 1], _bars[i].From);
+            }
+
+            /// <summary>The bars that end past <paramref name="above"/> and no lower than <paramref name="foot"/>, to the tolerance.</summary>
+            internal IEnumerable<Piece> Between(double above, double foot)
+            {
+                for (int i = FirstPast(_feet, above + Tol); i < _bars.Count && _feet[i] <= foot + Tol; i++) yield return _bars[i];
+            }
+
+            /// <summary>The first bar given that ends at <paramref name="foot"/>, by its place in that order; -1 for none.</summary>
+            internal int EndingAt(double foot)
+            {
+                int first = -1;
+                for (int i = FirstPast(_feet, foot - 2 * Tol); i < _bars.Count && _feet[i] <= foot + 2 * Tol; i++)
+                    if (Math.Abs(_feet[i] - foot) <= Tol && (first < 0 || _given[i] < first)) first = _given[i];
+                return first;
+            }
+
+            /// <summary>The highest top of the bars that end past <paramref name="foot"/>, mm; infinite where none does.</summary>
+            internal double HighestPast(double foot)
+            {
+                return _highest[FirstPast(_feet, foot + Tol)];
+            }
+        }
+
+        /// <summary>A run's pieces, top down, for a walk down the cage that asks how many of them stand at each level (#1903).</summary>
+        private sealed class RunPieces
+        {
+            private int _started, _ended;       // the pieces that start above the level last asked, and those that end above it
+
+            internal RunPieces(int place, double bar, IEnumerable<Piece> pieces)
+            {
+                Place = place;
+                Bar = bar;
+                Pieces = pieces.ToList();
+            }
+
+            internal int Place { get; }
+
+            internal double Bar { get; }
+
+            internal List<Piece> Pieces { get; }
+
+            /// <summary>
+            /// How many pieces stand at <paramref name="level"/>, which is never above the level asked before. Each piece starts and
+            /// ends below the one above it, so the walk passes each once.
+            /// </summary>
+            internal int Across(double level)
+            {
+                while (_started < Pieces.Count && Pieces[_started].From < level) _started++;
+                while (_ended < _started && Pieces[_ended].To <= level) _ended++;
+                return _started - _ended;
+            }
         }
 
         /// <summary>

@@ -22,6 +22,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
+- RebarX no longer freezes on main bar laps that take most of a stock bar. Some, over a zone of bundled bars, never finished, and one just under the stock length took minutes.
 - RebarX draws the pile head and toe at the same scale on sheet 2, so you can compare their dimensions directly.
 - RebarX DWG and DXF exports keep the spiral and ring titles, bar lengths and dimensions that could disappear at a detail's edge.
 - CAD exports now set text spacing and the default table style so AutoCAD can open the drawings without repairing these settings.
