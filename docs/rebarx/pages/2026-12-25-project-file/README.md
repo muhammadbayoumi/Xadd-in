@@ -72,7 +72,7 @@ When Excel refuses a table, the rest wait, `Workbook.Save` is not called, and th
 | One row changed in different cells (a type counts with every row that names it) | It is taken | Both changes are taken, and the banner names the row: "P1 was changed in both places: Diameter in Excel, Pitch here. Check it." Excel may have given P1's name to another row. One side must have changed the type itself or its zones: two people who change piles of one type change no type. |
 | A key renamed in the window | It is taken | Excel's changes to that row follow it, by the rule below |
 | A key renamed in Excel | Excel cannot tell it from one row deleted and another added, so it is read as those two | The rule below |
-| A blank or repeated key | The rows of that name are taken from the side that changed them. Every other row of the table is joined as always | Excel's rows of that name, with those the window changed beside them, and the banner names it |
+| A blank or repeated key | The rows of that name are taken from the side that changed them. Every other row of the table is joined as always | Excel's rows of that name. A row of the window's that is still among them has the window's change in it, the others that the window changed stand beside them, and the banner names it. Another order alone is no change |
 
 **A rename is never guessed.** Two different histories can end in the same workbook, cell for cell: P1 renamed P9, or P1 deleted and a new P9 typed with the same values ([tested on case 01](https://github.com/muhammadbayoumi/Xadd-in/pull/1955#issuecomment-8085391152)). So no code compares values to look for a rename. An edit moves to another name in two cases only: the window recorded the rename, or the user says so with the banner's button.
 

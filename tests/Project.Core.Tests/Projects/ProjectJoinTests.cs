@@ -896,6 +896,81 @@ namespace Platform.Tests.ProjectList
             Assert.Contains("PartsTaken zones P1 [zones P1/2 Length t |30]", Notes(joined));
         }
 
+        // What the third reads found.
+        [Theory]
+        [InlineData("P1 1 10; P1 1 25", "25")]
+        [InlineData("P1 1 15; P1 1 20", "15")]
+        public void A_length_typed_beside_a_repeated_number_under_a_column_that_is_gone_is_told(string here, string typed)
+        {
+            IReadOnlyList<TableContent> there = Project("P1 600 1", "", "").Select(t => t.TableId == "zones" ? Table("zones", "P1 1; P1 1", "Type", "No.") : t).ToArray();
+            Joined joined = Join(Project("P1 600 1", here, ""), there, before: Project("P1 600 1", "P1 1 10; P1 1 20", ""));
+            Assert.Equal(("P1 1; P1 1", "ColumnGone zones P1/1 [zones P1/1 Length ht " + typed + "|]"), (Rows(joined, "zones"), Notes(joined)));
+        }
+
+        [Fact]
+        public void A_level_typed_beside_a_repeated_mark_under_a_column_that_is_gone_is_told()
+        {
+            IReadOnlyList<TableContent> there = Project("P1 600 1", "", "").Select(t => t.TableId == "piles" ? Table("piles", "K1 P1; K1 P1", "Mark", "Type") : t).ToArray();
+            Joined joined = Join(Project("P1 600 1", "", "K1 P1 -1; K1 P1 -9"), there, before: Project("P1 600 1", "", "K1 P1 -1; K1 P1 -2"));
+            Assert.Equal(("K1 P1; K1 P1", "ColumnGone piles K1 [piles K1 Level ht -9|]"), (Rows(joined, "piles"), Notes(joined)));
+        }
+
+        // Excel copies a pile and leaves its mark, or puts two in the place of one.
+        [Theory]
+        [InlineData("K1 P1 -9", "K1 P1 -1; K1 P1 -2", "K1 P1 -9; K1 P1 -2", "NameTwice piles K1")]
+        [InlineData("K1 P1 -9", "K1 P1 -1; K1 P1 -1", "K1 P1 -9; K1 P1 -1", "NameTwice piles K1")]
+        [InlineData("", "K1 P1 -2; K1 P1 -3", "K1 P1 -2; K1 P1 -3", "NameTwice piles K1")]
+        [InlineData("K1 P1 -1; K1 P1 -2", "K1 P1 -1; K1 P1 -2", "K1 P1 -1; K1 P1 -2", "")]
+        [InlineData("K1 P1 -1", "K1 P1 -1; K1 P1 -2", "K1 P1 -1; K1 P1 -2", "")]
+        public void A_mark_that_one_side_gave_twice_is_told_where_the_other_changed_its_pile_too(string here, string there, string piles, string told)
+        {
+            Joined joined = Join(Project("P1 600 1", "", here), Project("P1 600 1", "", there), before: Project("P1 600 1", "", "K1 P1 -1"));
+            Assert.Equal((piles, told), (Rows(joined, "piles"), Notes(joined)));
+        }
+
+        // A pile with no mark gets one here, or one of two that share a mark gets its own or goes, and Excel changes that same pile. Nobody can say that
+        // the two are one, so both stand, and it is told.
+        [Theory]
+        [InlineData("_ P1 -7", "K9 P1 -7", "_ P1 -8", "K9 P1 -7; _ P1 -8", "")]
+        [InlineData("_ P1 -7", "_ P1 -8", "K9 P1 -7", "K9 P1 -7; _ P1 -8", "")]
+        [InlineData("K1 P1 -1; K1 P1 -2", "K1 P1 -1; K2 P1 -2", "K1 P1 -1; K1 P1 -8", "K1 P1 -1; K1 P1 -8; K2 P1 -2", "K1")]
+        [InlineData("K1 P1 -1; K1 P1 -2", "K1 P1 -1", "K1 P1 -1; K1 P1 -8", "K1 P1 -1; K1 P1 -8", "K1")]
+        public void A_mark_put_right_on_one_side_while_the_other_changes_its_pile_is_told(string before, string here, string there, string piles, string name)
+        {
+            Joined joined = Join(Project("P1 600 1", "", here), Project("P1 600 1", "", there), before: Project("P1 600 1", "", before));
+            Assert.Equal(piles, string.Join("; ", Rows(joined, "piles").Split(new[] { "; " }, StringSplitOptions.None).OrderBy(r => r, StringComparer.Ordinal)));
+            Assert.Equal(new[] { (JoinNoteKind.NameTwice, "piles", name) }, joined.Notes.Select(n => (n.Kind, n.TableId, n.Key)));
+        }
+
+        // The piles are put in another order there, and one with no mark is changed here.
+        [Fact]
+        public void Another_order_of_rows_that_share_a_name_is_no_change_of_theirs()
+        {
+            IReadOnlyList<TableContent> before = Project("P1 600 1", "", "_ P1 -7; _ P1 -8"), turned = Project("P1 600 1", "", "_ P1 -8; _ P1 -7"), changed = Project("P1 600 1", "", "_ P1 -7; _ P1 -9");
+            foreach (Joined joined in new[] { Join(changed, turned, before: before), Join(turned, changed, before: before) })
+            {
+                Assert.Equal(new[] { "_ P1 -7", "_ P1 -9" }, Rows(joined, "piles").Split(new[] { "; " }, StringSplitOptions.None).OrderBy(r => r, StringComparer.Ordinal));
+                Assert.Equal("", Notes(joined));
+            }
+        }
+
+        // Zones in another order on one side, and a pile of their type changed on the other.
+        [Fact]
+        public void Zones_put_in_another_order_are_a_change_of_their_type()
+        {
+            const string turned = "P1 2 20; P1 1 10";
+            IReadOnlyList<TableContent> Of(string zones, string piles) => Project("P1 600 1; P2 700 1", zones, piles);
+            IReadOnlyList<TableContent> before = Of("P1 1 10; P1 2 20", "K1 P1 -1; K2 P2 -2");
+            Joined joined = Join(Of(turned, "K1 P1 -1; K2 P2 -2"), Of("P1 1 10; P1 2 20", "K1 P1 -9; K2 P2 -2"), before: before);
+            Assert.Equal((turned, "K1 P1 -9; K2 P2 -2", "ChangedTwice types P1 [zones P1/2 No. h 2|2] [piles K1 Level t -1|-9]"), (Rows(joined, "zones"), Rows(joined, "piles"), Notes(joined)));
+            joined = Join(Of("P1 1 10; P1 2 20", "K1 P1 -1; K2 P1 -2"), Of(turned, "K1 P1 -1; K2 P2 -2"), before: before);
+            Assert.Equal((turned, "K1 P1 -1; K2 P1 -2", "ChangedTwice types P1 [piles K2 Type h P1|P2] [zones P1/2 No. t 2|2]"), (Rows(joined, "zones"), Rows(joined, "piles"), Notes(joined)));
+
+            // Both put them so, and each changed a pile: that changes no type.
+            joined = Join(Of(turned, "K1 P1 -8; K2 P2 -2"), Of(turned, "K1 P1 -1; K2 P1 -2"), before: before);
+            Assert.Equal(("K1 P1 -8; K2 P1 -2", ""), (Rows(joined, "piles"), Notes(joined)));
+        }
+
         // A name's letter case tells no rows apart, and stays as it was typed.
         [Fact]
         public void A_name_in_other_letters_is_the_same_name()

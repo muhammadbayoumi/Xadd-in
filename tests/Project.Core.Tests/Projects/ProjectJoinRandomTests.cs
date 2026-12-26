@@ -68,6 +68,13 @@ namespace Platform.Tests.ProjectList
                 bool isTold = joined.Notes.Any(n => (n.Kind == JoinNoteKind.NameTwice && n.TableId == table.TableId) || (n.Kind == JoinNoteKind.NamesTakenBack && (table.TableId == "zones" || n.TableId == table.TableId)))
                     || new[] { here.Tables(), left }.SelectMany(t => t).Where(t => t.TableId == table.TableId).Any(t => Joins.IsUnclear(t));
                 Assert.True(isTold || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() == names.Count, "Two rows of one name in " + table.TableId + ". " + story);
+
+                // No row stands twice where no side has it twice, unless that is told. Where the other program gave a name to another row, or a new one to
+                // this, nobody can know that the two are one; and zones are taken whole.
+                foreach (IGrouping<double, IReadOnlyList<CellValue>> same in table.TableId == "zones" || left.Count < 3 || !there.KeepsTheNamesOf(before) ? new IGrouping<double, IReadOnlyList<CellValue>>[0] : table.Rows.GroupBy(r => r[row].Number).Where(g => g.Count() > 1).ToArray())
+                    Assert.True(new[] { here.Tables(), left }.Any(side => side.Where(t => t.TableId == table.TableId).Any(t => t.Rows.Count(r => r[row].Number == same.Key) >= same.Count())) ||
+                        joined.Notes.Any(n => n.Kind == JoinNoteKind.NameTwice || n.Kind == JoinNoteKind.NamesTakenBack || n.Kind == JoinNoteKind.KeptGoneHere || n.Kind == JoinNoteKind.KeptGoneThere),
+                        "Row " + same.Key + " of " + table.TableId + " stands twice, untold. " + story);
                 foreach (IReadOnlyList<CellValue> cells in table.Rows)
                 {
                     foreach (CellValue value in cells.Skip(first)) result.Add(value.Number);

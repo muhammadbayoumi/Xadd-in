@@ -22,6 +22,9 @@ namespace mbi.platform.projects
         private readonly List<Table> _tables;
         private readonly List<JoinNote> _notes = new List<JoinNote>();
 
+        // The notes of rows whose parts one side alone changed or moved. A new order shows in no cell.
+        private readonly HashSet<JoinNote> _moved = new HashSet<JoinNote>();
+
         // Tables whose renames here are taken back. Where that is found late, it starts again.
         private readonly HashSet<string> _takenBack;
         private int _rows;
@@ -107,7 +110,7 @@ namespace mbi.platform.projects
             if (note.Kind != JoinNoteKind.ChangedTwice) return true;
             Table table = _tables.First(t => t.Id == note.TableId);
             List<JoinCell> left = note.Cells.Where(c => !_notes.Any(n => n.Kind == JoinNoteKind.PartsTaken && n.TableId == c.TableId && TableReading.KeyComparer.Equals(n.Key, note.Key))).ToList();
-            return left.Any(c => (c.TableId == table.Id || IsPart(c.TableId, table)) && !Alike(c.Here, c.There)) && left.Any(c => c.ChangedHere) && left.Any(c => c.ChangedThere);
+            return left.Any(c => (c.TableId == table.Id || IsPart(c.TableId, table)) && (!Alike(c.Here, c.There) || _moved.Contains(note))) && left.Any(c => c.ChangedHere) && left.Any(c => c.ChangedThere);
         }
 
         private bool IsPart(string tableId, Table of) => _tables.Any(t => t.Id == tableId && t.Part?.TargetTableId == of.Id);
@@ -182,6 +185,10 @@ namespace mbi.platform.projects
             Dictionary<string, Queue<Line>> here = Free(Here, true), there = Free(There, false);
             foreach (Line line in bunch.Lines[Before])
                 Bind(table, line, line.Row?.Lines[Here] ?? One(here, Text(line, true)), line.Row?.Lines[There] ?? One(there, Text(line, false)));
+
+            // Typed in here only under a column that is gone there: the same row still.
+            here = Free(Here, false);
+            foreach (Line line in bunch.Lines[Before].Where(l => l.Row.Lines[Here] == null)) Bind(table, line, One(here, Text(line, false)), null);
             there = Free(There, false);
             foreach (Line line in bunch.Lines[Here].Where(l => l.Row == null).ToList()) Bind(table, null, line, One(there, Text(line, false)));
             foreach (Line line in bunch.Lines[There].Where(l => l.Row == null).ToList()) Bind(table, null, null, line);
@@ -411,7 +418,9 @@ namespace mbi.platform.projects
         // Of the rows that share a name: those of the side that changed them, or the other program's and beside them what this window changed.
         private void Choose(Table table, Bunch bunch)
         {
-            bool Is(int side) => !bunch.Lines[side].Select(l => l.Row).SequenceEqual(bunch.Lines[Before].Select(l => l.Row)) || bunch.Lines[side].Any(l => l.Changed.Count > 0 || l.Gone.Count > 0);
+            // Their order is the table's, and no change of theirs.
+            bool Differ(int a, int b) => !new HashSet<Row>(bunch.Lines[a].Select(l => l.Row)).SetEquals(bunch.Lines[b].Select(l => l.Row));
+            bool Is(int side) => Differ(side, Before) || bunch.Lines[side].Any(l => l.Changed.Count > 0 || l.Gone.Count > 0);
             bool here = Is(Here), there = Is(There);
             int side1 = there ? There : Here;
             foreach (Row row in bunch.Lines.SelectMany(l => l).Select(l => l.Row).Distinct())
@@ -420,9 +429,10 @@ namespace mbi.platform.projects
                 row.Stays = row.Lines[side1] != null;
             }
             if (!here || !there) return;
-            List<Row> mine = bunch.Lines[Here].Select(l => l.Row).Where(r => !r.Stays && (r.Lines[Before] == null || IsTouched(r, Here))).ToList();
-            foreach (Row row in mine) row.Stays = true;
-            if (mine.Count > 0 || bunch.Lines[Before].Any(l => l.Row.Lines[Here] == null && l.Row.Stays)) _notes.Add(new JoinNote(JoinNoteKind.NameTwice, table.Id, bunch.Lines.SelectMany(l => l).First().Key));
+            foreach (Row row in bunch.Lines[Here].Select(l => l.Row).Where(r => r.Lines[Before] == null || IsTouched(r, Here))) row.Stays = true;
+
+            // Nothing to tell where both made the same of them: two that are one row by now hold the same.
+            if (Differ(Here, There)) _notes.Add(new JoinNote(JoinNoteKind.NameTwice, table.Id, bunch.Lines.SelectMany(l => l).First().Key));
         }
 
         private static bool IsTouched(Row row, int side) => row.Lines[side].Changed.Count > 0 || row.Lines[side].Gone.Count > 0 || row.Named[side].Count > 0 || row.HasMoved[side];
@@ -454,7 +464,12 @@ namespace mbi.platform.projects
                 List<JoinCell> mine = Changes(here).Where(c => !(row.IsRenamed && table.IsKey(c.Header))).Concat(row.Named[Here]).ToList(), theirs = Changes(there).Concat(row.Named[There]).ToList();
 
                 // A pile that both gave this type is no less a change of it: there, another type can have the name by now.
-                if (mine.Any(c => IsElsewhere(c, table) || !theirs.Any(c.IsOf)) && theirs.Any(c => IsElsewhere(c, table) || !mine.Any(c.IsOf))) _notes.Add(new JoinNote(JoinNoteKind.ChangedTwice, table.Id, key, mine.Concat(theirs).ToList()));
+                if (mine.Any(c => IsElsewhere(c, table) || !theirs.Any(c.IsOf)) && theirs.Any(c => IsElsewhere(c, table) || !mine.Any(c.IsOf)))
+                {
+                    var twice = new JoinNote(JoinNoteKind.ChangedTwice, table.Id, key, mine.Concat(theirs).ToList());
+                    if (row.HasMoved[Here] != row.HasMoved[There]) _moved.Add(twice);
+                    _notes.Add(twice);
+                }
             }
             return order;
         }
