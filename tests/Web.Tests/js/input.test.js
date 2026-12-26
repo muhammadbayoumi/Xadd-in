@@ -159,6 +159,21 @@ test('The quiet kind is a ground with no edge', async () => {
   equal([...seen(), style(get('search'), '::placeholder').color], [roles.muted, clear, roles['tertiary-foreground']]);
 });
 
+test('In Mint the quiet kind has a thin edge', async () => {
+  const seen = [];
+  for (const look of looks) {
+    const { get, box, style, over } = await openInputs(look);
+    const edges = [style(box('search')).borderTopColor];
+    await over('search');
+    edges.push(style(box('search')).borderTopColor);
+    get('search').readOnly = true;
+    get('search').setAttribute('aria-disabled', 'true');
+    seen.push([...edges, style(box('search')).borderTopColor]);
+  }
+  const lit = roles['border-control-hover'], clay = [clear, lit, clear], mint = [roles.border, lit, roles.border];
+  equal(seen, [clay, clay, mint, mint]);
+});
+
 test('A wrong value has its edge and its message', async () => {
   const edges = [];
   for (const look of looks) {

@@ -96,7 +96,7 @@
 }
 
 .input[data-kind="quiet"]:has(> input[aria-disabled="true"]) {
-  border-color: var(--input-off-edge, transparent);
+  border-color: var(--input-off-edge, var(--input-quiet-edge, transparent));
   background: var(--color-muted);
 }
 

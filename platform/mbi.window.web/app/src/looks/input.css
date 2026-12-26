@@ -8,6 +8,7 @@
   --input-corner: 6px;                       /* Mint: Supabase's */
   /* Its border-destructive is 1.6:1 on the page in light and 1.8:1 in dark, and an edge that says "wrong" needs 3:1. */
   --input-wrong-edge: var(--color-destructive-600);
+  --input-quiet-edge: var(--color-border);   /* its filled ground can hardly be seen by itself: issue 2114 */
 }
 
 /* In Clay dark the role input is 2.9:1 on the box (issue 1698's measure). */

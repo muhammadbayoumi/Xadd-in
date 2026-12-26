@@ -35,7 +35,7 @@ const colours = (id) => packs[id] ?? Object.entries(roles).map(([role, name]) =>
 
 const sign = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>';
 let next = 0;
-const field = ({ words, name = 'Easting', value = '', hold = '', unit = 'mm', number = true, state = '', on = '', reason = '', quiet = false }) => {
+const field = ({ words, name = 'Easting', value = '', hold = '', unit = 'm', number = true, state = '', on = '', reason = '', quiet = false }) => {
   const id = 'f' + next++;
   return `<div class="row"><span class="says">${words}</span><span class="field"><label for="${id}">${name}</label><label class="input ${on}" ${quiet ? 'data-kind="quiet"' : ''}><input id="${id}" type="text" ${number ? 'inputmode="decimal"' : 'dir="auto"'} value="${value}" placeholder="${hold}" ${reason ? `aria-invalid="true" aria-describedby="${id}-wrong"` : ''} ${state}>${unit ? `<span class="input-unit">${unit}</span>` : ''}</label><span class="input-message" id="${id}-wrong">${reason && sign + reason}</span></span></div>`;
 };
@@ -101,8 +101,8 @@ const measure = () => {
     for (const row of panel.querySelectorAll('.row')) {
       const box = row.querySelector('.input'), input = box.querySelector('input'), unit = box.querySelector('.input-unit'), message = row.querySelector('.input-message');
       const style = getComputedStyle(box), ground = [...under, style.backgroundColor], add = (what, colour, on, floor) => seen.push([panel.id, row.firstChild.textContent, what, ratio(colour, on), floor]);
-      // The quiet kind at rest has no edge in the four looks, as Claude's: a clear one.
-      const open = style.borderTopColor === 'rgba(0, 0, 0, 0)';
+      // The quiet kind at rest is a ground alone, and in Mint a thin line round it: not held to the floor.
+      const open = box.dataset.kind === 'quiet' && !box.matches('.is-hover') && !panel.matches('[data-theme="contrast"]');
       const isOff = input.getAttribute('aria-disabled') === 'true';
       add('words', input.value ? getComputedStyle(input).color : getComputedStyle(input, '::placeholder').color, ground, isOff ? 0 : 4.5);
       if (unit) add('unit', getComputedStyle(unit).color, ground, isOff ? 0 : 4.5);
