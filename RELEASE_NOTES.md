@@ -13,6 +13,7 @@ asks for a release. A release fails when its top heading is not its version. The
 `docs/RELEASE-AUTOMATION.md`, "Cut a release".
 
 ---
+- The update is about 30% smaller to download. The license works as before.
 
 ## Unreleased
 

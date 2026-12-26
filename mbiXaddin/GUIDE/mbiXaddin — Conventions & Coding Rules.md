@@ -121,6 +121,7 @@ using mbiXaddin.Core;
 string hash = HashUtility.Sha256Hex(input);  // ← string overload
 string hash = HashUtility.Sha256Hex(byteArray);  // ← byte[] overload
 string hash = HashUtility.Sha256Hex(fileStream);  // ← Stream overload (large files)
+byte[] raw = HashUtility.Sha256(byteArray);  // ← the 32 bytes themselves, for a signature check
 ```
 
 ### Why
