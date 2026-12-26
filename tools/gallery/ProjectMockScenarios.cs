@@ -69,6 +69,9 @@ namespace mbi.gallery
                             new[] { ProjectMock.Do("mock.typed", "Use the typed values") }) });
                     yield return Project(n + "22-same-names" + w, theme, size, new State { Name = "Tower A (Zone 2)", Status = "Unsaved changes", Dirty = true, Others = 2,
                         Names = new[] { "Northern interchange, ramp C, west approach", "Tower A (Zone 1)" } });
+                    yield return Project(n + "23-renamed" + w, theme, size, new State { Status = "Unsaved changes", Dirty = true, Renamed = true,
+                        Banner = new PageBanner("mock.renamed", "Excel has no P2 any more, and a new P9 with P2\u2019s old values. You changed P2 here, so both are kept. Both can count in the bar schedule.", BannerKind.Warning,
+                            new[] { ProjectMock.Do("mock.keepboth", "Keep both"), ProjectMock.Do("mock.isrenamed", "P9 is P2 renamed") }) });
                 }
             }
         }
@@ -76,7 +79,7 @@ namespace mbi.gallery
         private sealed class State
         {
             public string Name = "Tower A", Status, Menu;
-            public bool New, Dirty, Cad, ReadOnly, Removes;
+            public bool New, Dirty, Cad, ReadOnly, Removes, Renamed;
             public int Others;
             public PageBanner Banner;
             public string[] Card, Names;
@@ -131,7 +134,7 @@ namespace mbi.gallery
             var card = new Form[2];
             bool wide = size == Wide;
             return new Scenario(Surface, state, new[] { size }, ShowMode.Modeless,
-                () => Opened(theme, s.Name, wide ? "Open in Excel" : null, () => RebarXScenarios.MockProject(theme, s.New, s.ReadOnly, Host, inner => Wrap(inner, s, wide))),
+                () => Opened(theme, s.Name, wide ? "Open in Excel" : null, () => RebarXScenarios.MockProject(theme, s.New, s.ReadOnly, Host, inner => Wrap(inner, s, wide), s.Renamed)),
                 form => form.Visible && (s.Menu == null || (opened[0] != null && opened[0].Visible)) && (s.Card == null || (card[1] != null && card[1].Visible)),
                 OneMarker,
                 form =>

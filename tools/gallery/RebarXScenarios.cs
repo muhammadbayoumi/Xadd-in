@@ -707,6 +707,18 @@ namespace mbi.gallery
         /// Calculate writes for them, or with <paramref name="newWorkbook"/> as Choose element › Pile leaves a workbook, each
         /// input table empty, Settings in its starting row, and no schedule, as Calculate has not run in it.
         /// </summary>
+        // Mock-up only: P9 beside P2, with P2's rows, and P2's piles naming P9, as Excel leaves them after a rename.
+        private static bool MockRenamed;
+
+        private static IReadOnlyList<CellValue[]> Renamed(TableSchema schema, IReadOnlyList<CellValue[]> rows)
+        {
+            CellValue p9 = CellValue.FromText("P9");
+            if (schema == RebarXTables.PileTypes || schema == RebarXTables.LongitudinalZones || schema == RebarXTables.SpiralZones || schema == RebarXTables.RingZones)
+                return rows.Concat(rows.Where(r => r[0].Text == "P2").Select(r => { CellValue[] copy = r.ToArray(); copy[0] = p9; return copy; })).ToList();
+            return schema != RebarXTables.Piles ? rows
+                : rows.Select(r => { if (r[1].Text != "P2") return r; CellValue[] copy = r.ToArray(); copy[1] = p9; return copy; }).ToList();
+        }
+
         private static InMemoryTableStore Tables(bool newWorkbook, CellValue? box = null)
         {
             var tables = new InMemoryTableStore(TableEditorSamples.Hasher.Instance);
@@ -716,6 +728,7 @@ namespace mbi.gallery
                 IReadOnlyList<CellValue[]> rows = !newWorkbook ? SampleRows(schema)
                     : schema == RebarXTables.Settings ? new[] { schema.Columns.Select(c => start[c.Header]).ToArray() }
                     : new CellValue[0][];
+                if (MockRenamed) rows = Renamed(schema, rows);
                 // The Settings row's box as the state gives it (#1556).
                 if (box.HasValue && schema == RebarXTables.Settings)
                 {
@@ -966,9 +979,11 @@ namespace mbi.gallery
             }
         }
 
-        internal static Form MockProject(WindowTheme theme, bool newProject, bool readOnly, Func<string, mbi.window.core.ButtonAction> host, Func<RebarXContent, IShellContent> wrap)
+        internal static Form MockProject(WindowTheme theme, bool newProject, bool readOnly, Func<string, mbi.window.core.ButtonAction> host, Func<RebarXContent, IShellContent> wrap, bool renamed = false)
         {
+            MockRenamed = renamed;
             InMemoryTableStore tables = Tables(newProject);
+            MockRenamed = false;
             return MockOpen(theme, view => wrap(new RebarXContent(new Context(view), tables, new Sheets(), TableEditorSamples.Hasher.Instance,
                                                                   workbook: Workbook, store: readOnly ? null : new Store(tables))), "RebarX", host);
         }
