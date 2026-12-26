@@ -121,6 +121,7 @@ test('Escape puts it away, and is used once', async () => {
   page.addEventListener('keydown', (event) => heard.push([event.key, event.target.id, event.defaultPrevented]));
   await press('Tab');
   await comes();
+  heard.length = 0;                          // whether the page hears the Tab that enters it depends on the browser
   await press('Escape');
   equal([tip(), page.document.activeElement.id, heard], [null, 'back', []]);
   await press('Escape');
