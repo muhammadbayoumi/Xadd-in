@@ -1,0 +1,216 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.projects;
+using Xunit;
+
+namespace Platform.Tests.ProjectList
+{
+    /// <summary>
+    /// One project in the window and in another program at once, at random (#1956, section 4.3): both type, the window saves, also while a save
+    /// is on its way, saves are held and tried again, and the window takes in what came when it gets to it. Every value typed is a new one, so
+    /// each can be found at the end: in the file, or in what was told, unless someone who had it before their eyes took it out.
+    /// </summary>
+    public class SaveJoinRandomTests
+    {
+        private const int Seeds = 40;
+
+        private static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[] { Schema("types", new[] { "Type" }, "Type"), Schema("zones", new[] { "Type", "No." }, "Type", "No."), Schema("piles", new[] { "Mark" }, "Mark", "Type") },
+            links: new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
+
+        private static TableSchema Schema(string id, string[] keys, params string[] headers) => new TableSchema(id, "PileX_" + id, keys, headers.Concat(new[] { "Row", "A", "B" }).Select(h =>
+            new ColumnSpec(h, h == "Type" || h == "Mark" ? ColumnType.Text : ColumnType.Number, required: keys.Contains(h))).ToArray(), new TableSheetLayout(id));
+
+        private static HashSet<double> Values(IReadOnlyList<TableContent> tables) => Joins.Values(tables);
+
+        [Theory]
+        [InlineData(12, false)]
+        [InlineData(40, false)]
+        [InlineData(40, true)]
+        public void Whatever_the_order_of_saves_nothing_typed_is_lost_untold_and_the_two_end_as_one(int steps, bool isRough)
+        {
+            int joined = 0, overlapping = 0, late = 0;
+            for (int seed = 0; seed < Seeds; seed++)
+            {
+                var random = new Random(seed);
+                var numbers = new ProjectJoinRandomTests.Numbers(false);
+                var rig = new Rig(new PileX(format: Format));
+                void Put(IReadOnlyList<TableContent> tables, string questions) => rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(tables, new string[0], new UnreadCell[0], null, questions, false);
+                Put(ProjectJoinRandomTests.Sides.Of(random, numbers, seed % 3 == 0, false).Tables(), null);
+                OpenProject project = rig.Opened();
+                rig.Files.Holds = true;
+
+                ProjectFileRead File() => rig.Files.Files[Rig.TowerA];
+                IReadOnlyList<TableContent> Window() => project.Tables.TableIds.Select(project.Tables.ContentOf).ToList();
+                var typed = new HashSet<double>();
+                var told = new HashSet<double>();
+                var saves = new List<Task<ProjectFileSaved>>();
+                string story = "seed " + seed + "\n--- file\n" + Joins.Text(File().Tables);
+
+                // What one side does: values it typed count from here on, and those it took out, seeing them, do so no more. One that an Undo puts
+                // back is no new one where the file had it at any time.
+                var known = new HashSet<double>(Values(File().Tables));
+                void Did(HashSet<double> before, HashSet<double> after)
+                {
+                    typed.UnionWith(after.Except(before).Except(known));
+                    typed.ExceptWith(before.Except(after));
+                    known.UnionWith(Values(File().Tables));
+                }
+                void TakeIn()
+                {
+                    ProjectNews news = project.TakeIn();
+                    if (news == null) return;
+                    joined++;
+                    told.UnionWith(news.Notes.SelectMany(n => n.Cells).SelectMany(c => new[] { c.Here, c.There }).Where(v => v.Kind == CellKind.Number).Select(v => v.Number));
+                    story += "--- took in\n" + Joins.Text(Window()) + Joins.Text(news.Notes);
+                }
+                for (int step = 0; step < steps; step++)
+                {
+                    int what = random.Next(10);
+                    if (what < 4)
+                    {
+                        HashSet<double> before = Values(Window());
+                        string did = Edit(project, random, numbers);
+                        Did(before, Values(Window()));
+                        story += "window: " + did + "\n";
+                    }
+                    else if (what < 6)
+                    {
+                        HashSet<double> before = Values(File().Tables);
+                        ProjectJoinRandomTests.Sides excel = ProjectJoinRandomTests.Sides.From(File().Tables);
+                        excel.Step(random, numbers, isRough);
+                        Put(excel.Tables(), File().OpenQuestions);
+                        HashSet<double> after = Values(File().Tables);
+                        known.ExceptWith(after.Except(before));
+                        Did(before, after);
+                        story += "--- excel\n" + Joins.Text(File().Tables);
+                    }
+                    else if (what < 8)
+                    {
+                        if (saves.Any(s => !s.IsCompleted)) overlapping++;
+                        saves.Add(rig.Projects.SaveAsync(project));
+                        story += "save " + saves.Count + "\n";
+                    }
+                    else if (what < 9 && rig.Files.HeldSaves.Count > 0)
+                    {
+                        rig.Files.HeldSaves.Dequeue().SetResult(null);
+                        SettleDown(rig, saves);
+                        known.UnionWith(Values(File().Tables));
+                        story += "--- a save went on\n" + Joins.Text(File().Tables);
+                        if (random.Next(2) == 0) late += saves.All(s => s.IsCompleted) ? 1 : 0;
+                        else TakeIn();
+                    }
+                    if (what >= 6 && what < 8) SettleDown(rig, saves);
+                }
+
+                // Everything comes to its end: what is on its way, what came, and what is typed still.
+                for (int i = 0; i < 40; i++)
+                {
+                    while (rig.Files.HeldSaves.Count > 0)
+                    {
+                        rig.Files.HeldSaves.Dequeue().SetResult(null);
+                        SettleDown(rig, saves);
+                    }
+                    Assert.True(saves.All(s => s.IsCompleted), "A save does not end. " + story);
+                    TakeIn();
+                    if (project.State == ProjectState.Saved && Same(Window(), File().Tables)) break;
+                    saves.Add(rig.Projects.SaveAsync(project));
+                    SettleDown(rig, saves);
+                    story += "save at the end\n";
+                }
+                story += "--- file at the end\n" + Joins.Text(File().Tables) + "--- window at the end\n" + Joins.Text(Window());
+
+                // One that the other program overtakes again and again says so, and the next one saves.
+                Assert.True(saves.All(s => s.Result.Problem == FileProblem.None || s.Result.Problem == FileProblem.Changed) && (saves.Count == 0 || saves.Last().Result.Problem == FileProblem.None), string.Join(",", saves.Select(s => s.Result.Problem)) + ". " + story);
+                Assert.True(Same(Window(), File().Tables) && project.State == ProjectState.Saved && !project.HasUnsavedWork, "The two are not one: " + project.State + ". " + story);
+                List<double> lost = typed.Except(Values(File().Tables)).Except(told).ToList();
+                Assert.True(lost.Count == 0, "Typed, and neither kept nor told: " + string.Join(", ", lost) + ". " + story);
+            }
+            Assert.True(joined > Seeds / 2 && overlapping > Seeds / 10 && late > 0, joined + " joined, " + overlapping + " overlapping, " + late + " taken in late: too few to tell.");
+        }
+
+        private static bool Same(IReadOnlyList<TableContent> a, IReadOnlyList<TableContent> b) => a.Zip(b, (x, y) => x.HoldsWhat(y)).All(same => same);
+
+        // A save goes on by itself until it is held again, or ends.
+        private static void SettleDown(Rig rig, List<Task<ProjectFileSaved>> saves)
+        {
+            int held = -1;
+            Assert.True(System.Threading.SpinWait.SpinUntil(() =>
+            {
+                held = rig.Files.HeldSaves.Count;
+                return saves.All(s => s.IsCompleted) || held > 0;
+            }, 10000), "Nothing goes on.");
+        }
+
+        // One thing a user does in the window. A row and its parts are named together, as the window's pages do it.
+        private static string Edit(OpenProject project, Random random, ProjectJoinRandomTests.Numbers numbers)
+        {
+            TableSnapshot types = project.Edits.Current.Tables["types"], zones = project.Edits.Current.Tables["zones"], piles = project.Edits.Current.Tables["piles"];
+            RowSnapshot Any(TableSnapshot table) => table.Rows.Count == 0 ? null : table.Rows[random.Next(table.Rows.Count)];
+            RowRef Ref(RowSnapshot row) => new RowRef(row.Key, row.SheetRow);
+            string Free(string letter, TableSnapshot table) => Enumerable.Range(1, 9).Select(i => letter + i).Where(n => table.Rows.All(r => r.Key != n)).OrderBy(_ => random.Next()).FirstOrDefault();
+            RowSnapshot type = Any(types), zone = Any(zones), pile = Any(piles);
+            CellValue New(RowSnapshot row) => CellValue.FromNumber(numbers.Value(row["Row"].Number));
+            var batch = new EditBatch("A step");
+            string did;
+            switch (random.Next(9))
+            {
+                case 0:
+                case 1:
+                    if (type == null) return "nothing";
+                    batch.Set("types", Ref(type), random.Next(2) == 0 ? "A" : "B", New(type));
+                    did = "type " + type.Key;
+                    break;
+                case 2:
+                    if (zone == null) return "nothing";
+                    batch.Set("zones", Ref(zone), "A", New(zone));
+                    did = "zone " + zone.Key.Replace('\u001F', '/');
+                    break;
+                case 3:
+                    if (pile == null) return "nothing";
+                    batch.Set("piles", Ref(pile), "B", New(pile));
+                    did = "pile " + pile.Key;
+                    break;
+                case 4:
+                    string name = Free("P", types);
+                    if (type == null || name == null) return "nothing";
+                    batch.Set("types", Ref(type), "Type", CellValue.FromText(name));
+                    foreach (RowSnapshot row in zones.Rows.Where(r => r["Type"].ToString() == type.Key)) batch.Set("zones", Ref(row), "Type", CellValue.FromText(name));
+                    foreach (RowSnapshot row in piles.Rows.Where(r => r["Type"].ToString() == type.Key)) batch.Set("piles", Ref(row), "Type", CellValue.FromText(name));
+                    did = type.Key + " is " + name;
+                    break;
+                case 5:
+                    string mark = Free("K", piles);
+                    if (mark == null || type == null) return "nothing";
+                    double number = numbers.Row();
+                    batch.InsertRow("piles", piles.BodyRowCount, new Dictionary<string, CellValue>
+                    {
+                        ["Mark"] = CellValue.FromText(mark), ["Type"] = CellValue.FromText(type.Key), ["Row"] = CellValue.FromNumber(number), ["A"] = CellValue.FromNumber(numbers.Value(number)), ["B"] = CellValue.FromNumber(numbers.Value(number)),
+                    });
+                    did = "new pile " + mark;
+                    break;
+                case 6:
+                    if (pile == null) return "nothing";
+                    batch.DeleteRow("piles", Ref(pile));
+                    did = "pile " + pile.Key + " deleted";
+                    break;
+                case 7:
+                    if (type == null) return "nothing";
+                    batch.DeleteRow("types", Ref(type));
+                    foreach (RowSnapshot row in zones.Rows.Where(r => r["Type"].ToString() == type.Key)) batch.DeleteRow("zones", Ref(row));
+                    did = "type " + type.Key + " deleted";
+                    break;
+                default:
+                    ProjectQuestion question = project.Questions.FirstOrDefault();
+                    if (question != null && random.Next(2) == 0) return (question.CanRename ? project.Rename(question, out _) : project.Keep(question)).Status + ": answered " + question.Key;
+                    if (!project.Edits.CanUndo) return "nothing";
+                    string step = project.Edits.UndoDescription;
+                    return "undo " + step + ": " + project.Edits.Undo().Status;
+            }
+            EditTicket ticket = project.Edits.Submit(batch);
+            return did + (ticket.Status == EditStatus.Written ? "" : " " + ticket.Refusal);
+        }
+    }
+}

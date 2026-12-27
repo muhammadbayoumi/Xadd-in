@@ -1,0 +1,378 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.projects;
+using Xunit;
+
+namespace Platform.Tests.ProjectList
+{
+    /// <summary>
+    /// A save onto a file that another program changed meanwhile (#1956, sections 4.1 and 4.3): the two are joined and written, and the window
+    /// takes in what came. The join's own rules are <see cref="ProjectJoinTests"/>'s and <see cref="ProjectQuestionTests"/>'s.
+    /// </summary>
+    public class SaveJoinTests
+    {
+        private const string Types = "P1 600 150; P2 700 200", Zones = "P1 1 10; P1 2 20; P2 1 30", Piles = "K1 P1 -1; K2 P1 -2; K3 P2 -3";
+
+        private readonly PileX _product = new PileX(format: ProjectQuestionTests.Format);
+        private readonly Rig _rig;
+        private OpenProject _project;
+
+        public SaveJoinTests()
+        {
+            _rig = new Rig(_product);
+            Excel();
+            _project = _rig.Opened();
+        }
+
+        private static TableContent[] Tables(string types = Types, string zones = Zones, string piles = Piles) => new[]
+        {
+            ProjectJoinTests.Table("types", types, "Type", "Diameter", "Pitch"), ProjectJoinTests.Table("zones", zones, "Type", "No.", "Length"), ProjectJoinTests.Table("piles", piles, "Mark", "Type", "Level"),
+        };
+
+        /// <summary>Another program saves the file.</summary>
+        private void Excel(string types = Types, string zones = Zones, string piles = Piles, string questions = null, bool date1904 = false, string missing = null, UnreadCell unread = null) =>
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(Tables(types, zones, piles), missing == null ? new string[0] : new[] { missing }, unread == null ? new UnreadCell[0] : new[] { unread }, null, questions, date1904);
+
+        private Task<ProjectFileSaved> Save() => _rig.Projects.SaveAsync(_project);
+
+        private void Saved() => Assert.Equal((FileProblem.None, null), (Save().Result.Problem, _rig.Files.Saves.Last().Content.OpenQuestions == null ? null : "questions"));
+
+        private static string Rows(TableContent table) => string.Join("; ", table.Rows.Select(r => string.Join(" ", r.Select(c => c.IsBlank ? "_" : c.ToString()))));
+
+        private static string All(IEnumerable<TableContent> tables) => string.Join(" | ", tables.Select(Rows));
+
+        private string File => All(_rig.Files.Files[Rig.TowerA].Tables);
+
+        private string Window => All(_project.Tables.TableIds.Select(_project.Tables.ContentOf));
+
+        private static string Told(ProjectNews news) => news == null ? null : Joins.Text(news.Notes).TrimEnd('\n') + string.Concat(news.Arrivals.Select(a => " " + a.TableId + " +" + a.Added + " -" + a.Deleted + " ~" + a.Changed));
+
+        [Fact]
+        public void The_file_has_both_and_the_window_takes_in_what_came()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 600 150; P2 710 200", piles: Piles + "; K4 P2 -4");
+            Saved();
+            const string both = "P1 600 160; P2 710 200 | " + Zones + " | " + Piles + "; K4 P2 -4";
+            Assert.Equal((both, "P1 600 160; P2 700 200 | " + Zones + " | " + Piles), (File, Window));
+
+            // The project holds nothing that its file lacks.
+            Assert.Equal((ProjectState.Saved, false), (_project.State, _project.HasUnsavedWork));
+            _rig.Told = 0;
+            Assert.Equal(" types +0 -0 ~1 piles +1 -0 ~0", Told(_project.TakeIn()));
+            Assert.Equal((both, ProjectState.Saved, 1), (Window, _project.State, _rig.Told));
+            Assert.Null(_project.TakeIn());
+
+            // From here on the file's version is what both know.
+            _project.Set("types", "P2", "Pitch", 5);
+            Assert.Equal(ProjectState.UnsavedChanges, _project.State);
+            Saved();
+            Assert.Equal((Window, "P1 600 160; P2 710 5"), (File, Rows(_rig.Files.Files[Rig.TowerA].Tables[0])));
+            Assert.Null(_project.TakeIn());
+        }
+
+        [Fact]
+        public void A_file_nobody_changed_is_saved_as_ever()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Saved();
+            Assert.Equal((1, Window, true), (_rig.Files.Saves.Count, File, _project.TakeIn() == null));
+        }
+
+        [Fact]
+        public void The_schedule_in_the_file_is_of_the_joined_project()
+        {
+            Excel(piles: Piles + "; K4 P2 -4; K5 P2 -5");
+            _project.Do(b => b.DeleteRow("piles", _project.Row("piles", "K1")));
+            Saved();
+            ProjectFileContent content = _rig.Files.Saves.Last().Content;
+            Assert.Equal(4, content.Results.Sheets.Sheets.Single().Tables.Single().Rows.Single()[1].Number);
+            Assert.Equal("Tower A", content.Results.Sheets.Stamp.WorkbookName);
+
+            // And the window shows that one, which is of the tables it takes in.
+            Assert.Equal(4, _project.ReadResults(PileX.Count).Snapshot.Rows.Single()["Piles"].Number);
+            _project.TakeIn();
+            Assert.Equal(_project.Edits.Current.Fingerprint, content.Results.InputFingerprint);
+
+            // It was worked out on tables of its own, which are gone again.
+            Assert.Equal((2, true, false), (_product.All.Count, _product.All[1].Disposed, _product.All[0].Disposed));
+        }
+
+        [Fact]
+        public void A_schedule_that_cannot_be_worked_out_is_said_and_the_project_is_saved()
+        {
+            Excel(piles: Piles + "; K4 P2 -4");
+            _project.Set("types", "P1", "Pitch", 160);
+            _product.Calculating = project =>
+            {
+                if (project.Edits.Current.Tables["piles"].Rows.Count == 4) return "Four piles are too many.";
+                PileX.Give(project, 3);
+                return null;
+            };
+            ProjectFileSaved saved = Save().Result;
+            Assert.Equal((FileProblem.None, "Four piles are too many."), (saved.Problem, saved.ResultsReason));
+            Assert.Null(_rig.Files.Saves.Last().Content.Results);
+        }
+
+        [Fact]
+        public void What_is_typed_while_the_save_runs_stays_and_is_unsaved()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 620 150; P2 700 210");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            _project.Set("types", "P2", "Pitch", 220);
+            _project.Set("piles", "K1", "Level", -9);
+            Assert.Null(_project.TakeIn());
+            Release(save);
+
+            Assert.Equal(("P1 620 160; P2 700 210", ProjectState.UnsavedChanges), (Rows(_rig.Files.Files[Rig.TowerA].Tables[0]), _project.State));
+            Assert.Equal("ChangedTwice types P1 [types P1 Pitch h 160|150] [types P1 Diameter t 600|620]\nChangedTwice types P1 [piles K1 Level h -9|-1] [types P1 Diameter t 600|620]\nCellsTaken types P2 [types P2 Pitch ht 220|210] types +0 -0 ~2", Told(_project.TakeIn()));
+            Assert.Equal(("P1 620 160; P2 700 210 | " + Zones + " | K1 P1 -9; K2 P1 -2; K3 P2 -3", ProjectState.UnsavedChanges), (Window, _project.State));
+            _rig.Files.Holds = false;
+            Saved();
+            Assert.Equal((Window, ProjectState.Saved), (File, _project.State));
+        }
+
+        // Lets a held save, and whatever it tries again, end.
+        private void Release(params Task[] saves)
+        {
+            while (!saves.All(s => s.IsCompleted))
+            {
+                Assert.True(System.Threading.SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0 || saves.All(s => s.IsCompleted), 10000), "Nothing goes on.");
+                if (_rig.Files.HeldSaves.Count > 0) _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            }
+        }
+
+        // The second save was pressed before the first one's join was known. Written as it was taken, it would take Excel's pile out again.
+        [Fact]
+        public void A_save_pressed_while_another_joins_keeps_what_that_one_brought()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save();
+            _project.Set("types", "P1", "Pitch", 170);
+            _project.Rename("P2", "P5");
+            Task<ProjectFileSaved> second = Save();
+            _project.Set("types", "P1", "Pitch", 180);
+            Release(first, second);
+            Assert.Equal((FileProblem.None, FileProblem.None), (first.Result.Problem, second.Result.Problem));
+            Assert.Equal("P1 600 170; P5 700 200 | " + Zones + " | " + Piles + "; K4 P5 -4", File);
+            Assert.Equal(" piles +1 -0 ~0 piles +1 -0 ~0", Told(_project.TakeIn()));
+            Assert.Equal(("P1 600 180; P5 700 200 | " + Zones + " | " + Piles + "; K4 P5 -4", ProjectState.UnsavedChanges), (Window, _project.State));
+        }
+
+        // Pressed again before the window took anything in.
+        [Fact]
+        public void The_next_save_takes_in_what_came_first()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            Saved();
+            _project.Set("types", "P1", "Pitch", 170);
+            Saved();
+            Assert.Equal(("P1 600 170; P2 700 200 | " + Zones + " | " + Piles + "; K4 P2 -4", ProjectState.Saved), (File, _project.State));
+            Assert.Equal((File, " piles +1 -0 ~0"), (Window, Told(_project.TakeIn())));
+        }
+
+        [Fact]
+        public void Names_given_here_go_on_from_one_join_to_the_next()
+        {
+            _project.Rename("P1", "P9");
+            Excel("P1 610 150; P2 700 200");
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("P9 610 150; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+
+            // The file has P9 by now, and P9 becomes P8 here, once before a save and once while it runs.
+            _project.Rename("P9", "P8");
+            Excel("P9 610 155; P2 700 200");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            _project.Rename("P8", "P7");
+            Release(save);
+            Assert.Equal("P8 610 155; P2 700 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
+            _project.TakeIn();
+            Assert.Equal(("P7 610 155; P2 700 200", "P8>P7"), (Rows(_project.Tables.ContentOf("types")), _project.Renames()));
+
+            _rig.Files.Holds = false;
+            Excel("P8 625 155; P2 700 200");
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("P7 625 155; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+        }
+
+        [Fact]
+        public void Undo_takes_back_the_windows_own_step_and_never_what_came()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _project.Set("types", "P2", "Pitch", 210);
+            Excel("P1 620 150; P2 700 200");
+            Saved();
+            _project.TakeIn();
+            _project.Edits.Undo();
+            _project.Edits.Undo();
+            Assert.Equal("P1 620 150; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+
+            // A cell that Excel changed since the step is not put back.
+            _project.Edits.Redo();
+            Excel("P1 620 199; P2 700 200");
+            Saved();
+            Assert.Equal(" types +0 -0 ~1", Told(_project.TakeIn()));
+            Assert.Equal(EditRefusal.Conflict, _project.Edits.Undo().Refusal);
+        }
+
+        [Fact]
+        public void A_question_is_asked_by_a_save_and_its_answer_reaches_the_file()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P9 600 150; P2 700 200", Zones.Replace("P1", "P9"), Piles.Replace("P1", "P9"));
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            Assert.NotNull(_rig.Files.Saves.Last().Content.OpenQuestions);
+            Assert.Empty(_project.Questions);
+            _project.TakeIn();
+            ProjectQuestion question = _project.Questions.Single();
+            Assert.Equal(("P1", "P9", true, ProjectState.Saved), (question.Key, question.News.Single(), question.CanRename, _project.State));
+
+            // Answered, and joined once more before it is saved.
+            _project.Keep(question);
+            Excel("P9 600 150; P1 600 160; P2 700 205", Rows(_project.Tables.ContentOf("zones")), Piles.Replace("P1", "P9"), _rig.Files.Saves.Last().Content.OpenQuestions);
+            Saved();
+            _project.TakeIn();
+            Assert.Empty(_project.Questions);
+
+            // An Undo of the answer asks again. What became of the row in between nobody can say here, so there is no button.
+            _project.Edits.Undo();
+            question = _project.Questions.Single();
+            Assert.Equal(("P1", "P9", false, ProjectState.UnsavedChanges), (question.Key, question.News.Single(), question.CanRename, _project.State));
+            _project.Edits.Redo();
+            Assert.Empty(_project.Questions);
+        }
+
+        [Fact]
+        public void A_table_that_is_gone_there_is_written_again()
+        {
+            Excel(piles: "", missing: "piles");
+            _project.Set("types", "P1", "Pitch", 160);
+            Saved();
+            Assert.Equal(("P1 600 160; P2 700 200 | " + Zones + " | " + Piles, "TableGone piles"), (File, Told(_project.TakeIn())));
+        }
+
+        [Fact]
+        public void A_table_the_file_never_had_is_not_said_to_be_gone()
+        {
+            _rig.Projects.Close(_project);
+            Excel(piles: "", missing: "piles");
+            _project = _rig.Opened();
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 600 150; P2 700 205", piles: "", missing: "piles");
+            Saved();
+            Assert.Equal(" types +0 -0 ~1", Told(_project.TakeIn()));
+        }
+
+        public static IEnumerable<object[]> Refusals() => new[] { "dates", "unread", "damaged", "left", "newer" }.Select(w => new object[] { w });
+
+        // Nothing goes over a file that cannot be read whole, and nothing of either side is lost.
+        [Theory]
+        [MemberData(nameof(Refusals))]
+        public void What_cannot_be_joined_is_not_written_over(string why)
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            string window = Window;
+            Excel("P1 999 150; P2 700 200", date1904: why == "dates", unread: why == "unread" ? new UnreadCell("types", "Diameter", 5, UnreadReason.NoSavedValue) : null);
+            if (why == "left") _rig.Files.Left = "~abc.tmp";
+            if (why == "damaged") _rig.Files.OpeningProblem = FileProblem.NotReadable;
+            if (why == "newer") _rig.Files.Refusal = new ProjectFileSaved(FileProblem.NewerVersion, "Newer.", null, null, null);
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Assert.Equal(why == "newer" ? FileProblem.NewerVersion : FileProblem.Changed, Save().Result.Problem);
+            Assert.Same(file, _rig.Files.Files[Rig.TowerA]);
+            Assert.Equal((window, ProjectState.UnsavedChanges, true), (Window, _project.State, _project.TakeIn() == null));
+
+            // Once it can be joined, it is.
+            _rig.Files.Left = null;
+            _rig.Files.OpeningProblem = FileProblem.None;
+            _rig.Files.Refusal = null;
+            Excel("P1 999 150; P2 700 200");
+            Saved();
+            Assert.Equal("P1 999 160; P2 700 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
+        }
+
+        [Fact]
+        public void A_file_that_another_program_goes_on_saving_is_joined_a_few_times_and_then_said()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            int saves = 0;
+            _rig.Files.Saving = () => Excel("P1 " + (600 + ++saves) + " 150; P2 700 200");
+            Assert.Equal(FileProblem.Changed, Save().Result.Problem);
+            Assert.Equal((4, "P1 604 150; P2 700 200", ProjectState.UnsavedChanges), (saves, Rows(_rig.Files.Files[Rig.TowerA].Tables[0]), _project.State));
+
+            // Twice is no trouble, and what came last stands.
+            saves = 0;
+            _rig.Files.Saving = () =>
+            {
+                if (++saves <= 2) Excel("P1 " + (700 + saves) + " 150; P2 700 200");
+            };
+            Saved();
+            Assert.Equal("P1 702 160; P2 700 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
+            _project.TakeIn();
+            Assert.Equal((File, ProjectState.Saved), (Window, _project.State));
+        }
+
+        [Fact]
+        public void A_save_that_fails_after_the_join_leaves_both_as_they_were()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 610 150; P2 700 200");
+            int tries = 0;
+            _rig.Files.Saving = () =>
+            {
+                if (++tries == 2) _rig.Files.Refusal = new ProjectFileSaved(FileProblem.Held, "Excel has it open.", null, null, null);
+            };
+            Assert.Equal((FileProblem.Held, "Excel has it open."), (Save().Result.Problem, _rig.Files.Refusal.Reason));
+            Assert.Equal(("P1 610 150; P2 700 200", "P1 600 160; P2 700 200", true, ProjectState.UnsavedChanges),
+                (Rows(_rig.Files.Files[Rig.TowerA].Tables[0]), Rows(_project.Tables.ContentOf("types")), _project.TakeIn() == null, _project.State));
+            _rig.Files.Saving = null;
+            _rig.Files.Refusal = null;
+            Saved();
+            Assert.Equal("P1 610 160; P2 700 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
+        }
+
+        [Fact]
+        public void Under_another_name_nothing_is_joined()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 610 150; P2 700 200");
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsAsync(_project, Rig.Ramp, true).Result.Problem);
+            Assert.Equal(("P1 600 160; P2 700 200", "P1 610 150; P2 700 200", true),
+                (Rows(_rig.Files.Files[Rig.Ramp].Tables[0]), Rows(_rig.Files.Files[Rig.TowerA].Tables[0]), _project.TakeIn() == null));
+        }
+
+        [Fact]
+        public void Whoever_hears_that_the_tables_changed_finds_the_projects_state_after_it()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 600 150; P2 710 200");
+            Saved();
+            var heard = new List<(ProjectState, ChangeOrigin, string)>();
+            _project.Edits.ModelChanged += (s, change) => heard.Add((_project.State, change.Origin, string.Join(",", change.Tables)));
+            _project.TakeIn();
+            Assert.Equal(new[] { (ProjectState.Saved, ChangeOrigin.Manual, "types") }, heard);
+        }
+
+        [Fact]
+        public void A_project_closed_as_its_save_joins_is_saved_all_the_same()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel("P1 610 150; P2 700 200");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> save = Save();
+            _rig.Projects.Close(_project);
+            Release(save);
+            Assert.Equal(("P1 610 160; P2 700 200", FileProblem.None), (Rows(_rig.Files.Files[Rig.TowerA].Tables[0]), save.Result.Problem));
+        }
+    }
+}

@@ -115,6 +115,10 @@ namespace Platform.Tests.ProjectList
         internal ProjectFileSaved Refusal;
         internal Exception Throws;
         internal string Left;
+        internal FileProblem OpeningProblem;
+
+        /// <summary>Called as each save begins to write, such as for another program to save at that moment.</summary>
+        internal Action Saving;
         private int _versions;
 
         public string WholePath(string path) => path.Contains(":\\") || path.StartsWith("\\\\", StringComparison.Ordinal) ? path.Replace("\\.\\", "\\") : throw new ArgumentException("whole path", nameof(path));
@@ -124,6 +128,7 @@ namespace Platform.Tests.ProjectList
             Openings.Add(format.Product + " " + path);
             if (HeldOpening != null) await HeldOpening.Task.ConfigureAwait(false);
             if (Throws != null) throw Throws;
+            if (OpeningProblem != FileProblem.None) return new ProjectFileOpened(OpeningProblem, "It cannot be read.", null);
             if (!Files.TryGetValue(path, out ProjectFileRead read)) return new ProjectFileOpened(FileProblem.FileGone, "It is gone.", null);
             if (ProductOf.TryGetValue(path, out string product) && product != format.Product) return new ProjectFileOpened(FileProblem.NoTables, "This workbook holds no " + format.Product + " project.", null);
             return new ProjectFileOpened(FileProblem.None, null, new Version(read, ++_versions));
@@ -139,6 +144,7 @@ namespace Platform.Tests.ProjectList
                 ProjectFileSaved answer = await held.Task.ConfigureAwait(false);
                 if (answer != null) return answer;
             }
+            Saving?.Invoke();
             if (Throws != null) throw Throws;
             if (Refusal != null) return Refusal;
 
