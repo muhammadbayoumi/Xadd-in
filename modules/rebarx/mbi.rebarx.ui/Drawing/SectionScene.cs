@@ -93,10 +93,10 @@ namespace mbi.rebarx.ui.drawing
 
             // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
             // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
-            if (PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
+            if (held.Count == 0 || cut.Longitudinal != null && PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
                 layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
                 {
-                    new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
+                    new Label(pile, Axis, held.Count == 0 ? "NO MAIN BARS" : BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
                               LabelAlignment.Centre, 0, PileRoles.Annotation),
                 }, 3));
 
@@ -127,6 +127,9 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
             var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
             string marks = BundleMarks(type, cut.At, cut.Longitudinal);
+            // A cut in a lap has more bars at a place than the bundle has: the middle says why.
+            if (marks == null && cut.Longitudinal?.BarsPerBundle > 1 && PlacesAt(type, cut.At, type.Lines.SelectMany(l => l.Bars).Where(b => Holds(b.From, b.To, cut.At))).Any(p => p.Count > cut.Longitudinal.BarsPerBundle))
+                marks = "AT LAP";
             if (marks != null && Fits(drawn, marks, ratio))
                 layers.Add(new Layer("bundle.marks", PileRoles.Annotation, new Primitive[]
                 {
@@ -203,6 +206,7 @@ namespace mbi.rebarx.ui.drawing
                 spaces.Add(middle);
                 if (turn * (a.R + b.R) / 2 >= a.Size + b.Size + 1) gaps.Add(middle);
             }
+            if (bars.Length == 0) gaps.AddRange(Enumerable.Range(0, 24).Select(i => (i + 0.5) * FullTurn / 24));
             foreach (var arc in drawn.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").SelectMany(l => l.Primitives).OfType<Arc>())
             {
                 var bar = type.Bars.First(b => b.Mark == arc.Entity.Key);
