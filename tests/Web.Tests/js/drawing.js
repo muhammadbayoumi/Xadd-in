@@ -3,7 +3,7 @@ import { openPage } from './page.js';
 
 export const SHEET = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" fill="none"><path d="M0 0H400" stroke="var(--drawing-a,var(--drawing-ink))" stroke-width="0.5"/></svg>';
 export const box = (page) => page.document.querySelector('.drawing');
-export const say = (page, caption, svg) => page.say({ t: 'drawing', v: 1, caption, svg });
+export const say = (page, caption, svg, hidden = '') => page.say({ t: 'drawing', v: 1, parts: [{ caption, svg, height: 0, hidden }] });
 
 export async function shown(svg = SHEET, width = 832, height = 632) {
   const page = await openPage(width, height);

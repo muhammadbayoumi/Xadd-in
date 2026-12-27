@@ -1,6 +1,6 @@
 import { test, equal, mouse, press, browser } from './run.js';
 import { openPage } from './page.js';
-import { drag, resize, SHEET, box } from './drawing.js';
+import { say as draw, drag, resize, SHEET, box } from './drawing.js';
 
 // The regions of the built page. The test stands in for the window: it says each message of the widths itself.
 const edges = { sidebar: { least: 216, most: 420 }, pane: { least: 332, most: 460 } };
@@ -95,7 +95,7 @@ test('A change of width leaves the page as it was', async () => {
 test('A drawing keeps its zoom when the pane opens', async () => {
   const { page, say } = await openRegions();
   say({}, none);
-  page.say({ t: 'drawing', v: 1, caption: 'P1', svg: SHEET });
+  draw(page, 'P1', SHEET);
   const scale = () => Math.round(box(page).querySelector('svg').getScreenCTM().a * 1000);
   const whole = scale();
   (box(page).querySelector('[tabindex]') ?? box(page)).focus();

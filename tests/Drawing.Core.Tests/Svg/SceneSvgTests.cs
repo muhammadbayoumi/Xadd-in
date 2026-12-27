@@ -18,7 +18,7 @@ namespace Platform.Tests.Drawing.Svg
     /// </summary>
     public class SceneSvgTests
     {
-        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" data-most=\"1000\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
+        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" data-most=\"1000\" data-at=\"-1.5 -2.5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
         private const string Annotation = "drawing.annotation";
 
         private static readonly EntityRef Bar = new EntityRef("bar", "P1-02");
@@ -51,7 +51,13 @@ namespace Platform.Tests.Drawing.Svg
         // The one group the drawing holds, right inside its svg.
         private static XElement TheGroup(XElement svg) => Assert.Single(svg.Elements(), e => e.Name.LocalName == "g");
 
-        // ---------- the drawing ----------
+        [Fact]
+        public void The_corner_is_in_metres_along_the_papers_axes()
+        {
+            var scene = SceneOf(2, new Polyline(Bar, new[] { new Point2(-4.000123, 3), new Point2(1, 7.000002) }, false,
+                new StrokeStyle(Annotation, LineKind.Solid, 1, SizeUnit.Device)));
+            Assert.Equal("-4.000123 -14.000004", At(XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), SegoeUI)), "data-at"));
+        }
 
         [Fact]
         public void A_scene_with_no_layer_is_an_empty_svg_of_its_rectangle()

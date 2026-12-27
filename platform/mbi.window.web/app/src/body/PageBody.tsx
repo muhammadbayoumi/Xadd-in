@@ -18,7 +18,7 @@ function Body({ words, drawing, drawn, tables }: View) {
   // The paragraph stays while the words are empty: a screen reader speaks only a change of a status that it already knows.
   return <div className="body">
     <p id="words" role="status">{words}</p>
-    {drawing && <DrawingPane {...drawing} drawn={drawn} />}
+    {drawing?.parts[0] && <DrawingPane {...drawing.parts[0]} drawn={drawn} />}
     {tables && <TablesPane page={tables.page} tables={tables.ids} />}
   </div>;
 }
