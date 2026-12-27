@@ -777,7 +777,11 @@ namespace RebarX.UI.Tests.Drawing
             // Twice the paper height admits all nine starts, from 135 to 615 mm.
             string[] tall = Column(ElevationScene.Draw(type, "v1", exaggeration, null, ratio / 2));
             Assert.Equal(23, tall.Length);
-            Assert.Equal(shortColumn.OrderBy(t => t), tall.Where(t => !t.StartsWith("TOP ", StringComparison.Ordinal)).OrderBy(t => t));
+            // Counts go before starts. With room each repeated middle mark names one bar.
+            // The end bars have their own extra turns.
+            Assert.Equal(8, tall.Count(t => t.Contains(" 1 H12 @")));
+            Assert.Equal(shortColumn.OrderBy(t => t), tall.Where(t => !t.StartsWith("TOP ", StringComparison.Ordinal))
+                .Select(t => t.Replace(" 1 H12 @", " H12 @")).OrderBy(t => t));
             Assert.Equal(zones.Skip(1).Select(z => FormattableString.Invariant($"TOP {z.From / 1000:0.000}")),
                          tall.Where(t => t.StartsWith("TOP ", StringComparison.Ordinal)));
         }
