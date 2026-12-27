@@ -149,7 +149,7 @@ namespace mbi.window.pages
                 return;
             }
             _waiting = new List<Action<bool>>();
-            string was = Project.Edits.Current.Fingerprint;
+            string was = Project.Mark;
             Step(() =>
             {
                 Task<ProjectOpened> read = _projects.ReadAgainAsync(Project);
@@ -162,12 +162,12 @@ namespace mbi.window.pages
             });
         });
 
-        // was: what the tables held as the user said yes. What was typed since is not what they let go.
+        // was: what the project held as the user said yes. What was typed or answered since is not what they let go.
         private void Replace(Task<ProjectOpened> read, string was)
         {
             ProjectOpened file = read.IsFaulted ? null : read.Result;
             string not = file == null ? read.Exception.GetBaseException().Message : file.Project == null ? file.Reason
-                : Project.Edits.Current.Fingerprint != was || _window.IsTyping(Project) ? Title + " was changed while its file was read." : null;
+                : Project.Mark != was || _window.IsTyping(Project) ? Title + " was changed while its file was read." : null;
             if (not != null)
             {
                 file?.Project?.Close();

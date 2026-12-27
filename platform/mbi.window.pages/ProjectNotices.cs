@@ -33,8 +33,13 @@ namespace mbi.window.pages
             internal string TableId, Then, Header;
             internal CellValue Here, There;
 
-            // Null where no one row had the name: nothing can be written then, and only the user can say when it is seen to.
+            // Null where no one row had the name: nothing can be written then, and only the user can say when it is seen to. The one row of a table with
+            // no key needs none.
             internal WindowNames Names;
+            internal bool IsOnlyRow;
+
+            // Another value stands in its cell.
+            internal bool IsSeenTo;
         }
 
         /// <summary>Follows a project.</summary>
@@ -85,6 +90,10 @@ namespace mbi.window.pages
             }
             _question = _project.Questions.FirstOrDefault();
 
+            // The user has seen to one whose cell holds another value by now. A row that went can come back.
+            List<(Replaced Value, RowSnapshot Row)> standing = Standing(_replaced);
+            _replaced.RemoveAll(r => r.IsSeenTo);
+
             var banners = new List<PageBanner>();
             void Add(PageBanner banner)
             {
@@ -93,7 +102,6 @@ namespace mbi.window.pages
                 banners.Add(shown ?? banner);
             }
             if (_question != null && !_isHidden) Add(Ask(_question));
-            List<(Replaced Value, RowSnapshot Row)> standing = Standing(_replaced);
             if (standing.Count > 0)
             {
                 List<TakenValue> values = standing.Select(s => new TakenValue(s.Value.TableId, s.Row?.Key ?? s.Value.Then, s.Value.Header, s.Value.Here, s.Value.There)).ToList();
@@ -145,7 +153,8 @@ namespace mbi.window.pages
                 foreach (JoinCell cell in note.Cells)
                 {
                     RowSnapshot row = rowOf(cell.TableId, note.Key);
-                    _replaced.Add(new Replaced { TableId = cell.TableId, Then = note.Key, Header = cell.Header, Here = cell.Here, There = row == null ? cell.There : row[cell.Header], Names = row == null ? null : names });
+                    bool isOnly = row != null && KeysOf(cell.TableId) == 0;
+                    _replaced.Add(new Replaced { TableId = cell.TableId, Then = note.Key, Header = cell.Header, Here = cell.Here, There = row == null ? cell.There : row[cell.Header], Names = row == null || isOnly ? null : names, IsOnlyRow = isOnly });
                 }
             }
         }
@@ -173,7 +182,9 @@ namespace mbi.window.pages
             Tell(notes);
         }
 
-        // The one row of a name in the tables of now, or null. Each table is looked through once, however many values are asked for.
+        private int KeysOf(string tableId) => _project.Product.Format.Tables.First(t => t.TableId == tableId).KeyHeaders.Count;
+
+        // The one row of a name in the tables of now, or that of a table with no key; or null. Each table is looked through once, however many values are asked for.
         private Func<string, string, RowSnapshot> Rows()
         {
             IReadOnlyDictionary<string, TableSnapshot> tables = _project.Edits.Current.Tables;
@@ -182,7 +193,9 @@ namespace mbi.window.pages
             {
                 ILookup<string, RowSnapshot> rows;
                 TableSnapshot table;
-                if (string.IsNullOrEmpty(name) || !tables.TryGetValue(tableId, out table)) return null;
+                if (!tables.TryGetValue(tableId, out table)) return null;
+                if (KeysOf(tableId) == 0) return table.Rows.Count == 1 ? table.Rows[0] : null;
+                if (string.IsNullOrEmpty(name)) return null;
                 if (!known.TryGetValue(tableId, out rows)) known.Add(tableId, rows = table.Rows.ToLookup(r => r.Key, TableReading.KeyComparer));
                 return rows[name].Count() == 1 ? rows[name].Single() : null;
             };
@@ -197,13 +210,19 @@ namespace mbi.window.pages
             foreach (Replaced value in all)
             {
                 RowSnapshot row = null;
-                if (value.Names != null)
+                if (value.Names != null || value.IsOnlyRow)
                 {
-                    IReadOnlyDictionary<string, string> names;
-                    if (!known.TryGetValue((value.Names, value.TableId), out names)) known.Add((value.Names, value.TableId), names = value.Names.All(value.TableId));
-                    string now;
-                    row = names.TryGetValue(value.Then, out now) ? rowOf(value.TableId, now) : null;
-                    if (row == null || row[value.Header] != value.There) continue;
+                    string now = null;
+                    if (value.Names != null)
+                    {
+                        IReadOnlyDictionary<string, string> names;
+                        if (!known.TryGetValue((value.Names, value.TableId), out names)) known.Add((value.Names, value.TableId), names = value.Names.All(value.TableId));
+                        if (!names.TryGetValue(value.Then, out now)) continue;
+                    }
+                    row = rowOf(value.TableId, now);
+                    if (row == null) continue;
+                    value.IsSeenTo |= row[value.Header] != value.There;
+                    if (value.IsSeenTo) continue;
                 }
                 standing.Add((value, row));
             }
