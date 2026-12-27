@@ -38,6 +38,10 @@ namespace mbi.platform.editing
         private readonly List<Notes> _signalled = new List<Notes>();
         private long _reads;
 
+        // The batches that ended in the calls now being told: what they wrote is still asked for (HasWritten).
+        private readonly List<Work> _ended = new List<Work>();
+        private int _telling;
+
         // The window's own steps (design 3.6.7): the last one at the end. Not persisted.
         private readonly List<Step> _undo = new List<Step>();
         private readonly List<Step> _redo = new List<Step>();
@@ -180,6 +184,8 @@ namespace mbi.platform.editing
         {
             foreach (Work work in _queue) Finish(work, false);
             _queue.Clear();
+            // Nothing is told of this call, so nobody asks.
+            if (_telling == 0) _ended.Clear();
         }
 
         /// <summary>Whether a step of the window's own can be undone (design 3.6.7).</summary>
@@ -319,6 +325,7 @@ namespace mbi.platform.editing
         /// </summary>
         private void Finish(Work work, bool written)
         {
+            _ended.Add(work);
             if (written)
             {
                 // A newer edit that replaced cells of this undo or redo counts each as holding the value it would have written.
@@ -1099,9 +1106,18 @@ namespace mbi.platform.editing
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
             }
             List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
-            foreach (Notes notes in changes)
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
-            foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
+            _telling++;
+            try
+            {
+                foreach (Notes notes in changes)
+                    ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
+                foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
+            }
+            finally
+            {
+                // A handler can submit an edit, which is told within this telling: the outer one still asks.
+                if (--_telling == 0) _ended.Clear();
+            }
         }
 
         /// <summary>The table to plan a batch on; a refusal when it was never read, or when a write of the window's is not read back.</summary>
@@ -1148,6 +1164,12 @@ namespace mbi.platform.editing
 
         /// <summary>Whether the window wrote to the table and could not read it back yet: <see cref="Current"/> holds it as it was before that write.</summary>
         internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
+
+        /// <summary>
+        /// Whether Excel holds what a batch's set of a cell gives: for a batch that waits, and, while the service tells of a call, for
+        /// one that ended in it. A batch that ended is no proof by itself: it can have been refused (#2308).
+        /// </summary>
+        internal bool HasWritten(CellSet set) => _queue.Concat(_ended).Any(work => work.WrittenParts.Contains(set));
 
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
