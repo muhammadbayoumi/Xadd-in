@@ -94,7 +94,7 @@ namespace mbi.rebarx.core
             List<LongitudinalZoneRow> main = Checked(type, BarRole.Longitudinal).Cast<LongitudinalZoneRow>().ToList();
             // A zone that ends above the first turn has none, and Z-02 speaks where no zone has.
             List<SpiralZoneRow> spirals = Checked(type, BarRole.Spiral).Cast<SpiralZoneRow>()
-                .Where(z => z.To > PilePreferences.FirstTransverseBelowHead + Tol).ToList();
+                .Where(z => z.To > _preferences.FirstTransverseDepth + Tol).ToList();
 
             if (spirals.Count > 0)
             {

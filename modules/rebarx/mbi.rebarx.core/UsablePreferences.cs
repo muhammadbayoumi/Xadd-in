@@ -32,6 +32,11 @@ namespace mbi.rebarx.core
                 used.RoundAsCode = PilePreferences.DefaultRoundAsCode;
                 read.Refuse(PileTables.RoundAsCode, -1, 0, 1, PilePreferences.DefaultRoundAsCode ? 1 : 0, whole: true);
             }
+            if (!typed.TransverseBelowHead.HasValue)
+            {
+                used.TransverseBelowHead = PilePreferences.DefaultTransverseBelowHead;
+                read.Refuse(PileTables.TransverseBelowHead, -1, 0, 1, PilePreferences.DefaultTransverseBelowHead ? 1 : 0, whole: true);
+            }
             used.StockLength = read.Stock(typed.StockLength, used.CutLengthStep);
             used.LapLongitudinal = read.Lap(PileTables.LapLongitudinal, typed.LapLongitudinal, project.Longitudinal, used);
             used.LapSpiral = read.Lap(PileTables.LapSpiral, typed.LapSpiral, project.Spiral, used);

@@ -168,6 +168,8 @@ namespace Platform.Tests.Hosting
                 return new IntPtr(-2);
             }
 
+            public int TextSize() => 100;
+
             // IUiDispatcher
             public bool OnUiThread = true;
             public bool IsUiThread => OnUiThread;

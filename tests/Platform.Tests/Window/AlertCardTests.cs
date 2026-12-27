@@ -361,6 +361,8 @@ namespace Platform.Tests.Window
                 Sets.Add(context);
                 return Old;
             }
+
+            public int TextSize() => 100;
         }
 
         private static readonly string Notes =

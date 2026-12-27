@@ -186,8 +186,8 @@ namespace RebarX.Core.Tests.Support
         /// <summary>
         /// The zones' results (#1422): one for each zone row, in the order of the zone lists, each naming its table and row;
         /// only a longitudinal zone of 2 bars or more has a clear spacing, and only a spiral zone turns and a length, every
-        /// spiral zone when the spiral is not stopped and none when it is, both 0, with no bar, where the zone ends in the top
-        /// 75 mm (#1561); stopped longitudinal bars have no clear spacing;
+        /// spiral zone when the spiral is not stopped and none when it is, both 0, with no bar, where the zone ends at or above
+        /// the first turn's level; stopped longitudinal bars have no clear spacing;
         /// and S-01 warns a zone whose bars are not stopped on the very clear spacing the zone carries.
         /// </summary>
         private static void ZonesAgree(PileSchedule schedule, PileTypeSchedule type)
@@ -216,7 +216,7 @@ namespace RebarX.Core.Tests.Support
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
                 // Z-06 gives the lowest level a turn may stand at, where the cage goes below it (#1561).
                 Issue end = schedule.Issues.FirstOrDefault(x => x.RuleId == PileRules.TransverseAboveToe && x.Data["type"] == type.Mark);
-                bool wound = row.To > PilePreferences.FirstTransverseBelowHead + BarCutting.Tolerance
+                bool wound = row.To > (schedule.Preferences.TransverseBelowHead == false ? 0 : PilePreferences.FirstTransverseBelowHead) + BarCutting.Tolerance
                              && (end == null || rows.Any(r => r.Table == PileTables.Spiral && r.Zone.To > type.Row.CageLength + BarCutting.Tolerance)     // made as typed
                                  || row.From < double.Parse(end.Data["last"], CultureInfo.InvariantCulture) - BarCutting.Tolerance);
                 Assert.True(!helix || (wound ? zone.Turns.Value > 0 && zone.SpiralLength.Value > 0
