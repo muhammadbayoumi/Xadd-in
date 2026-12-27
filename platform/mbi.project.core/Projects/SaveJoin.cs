@@ -49,11 +49,10 @@ namespace mbi.platform.projects
     /// </summary>
     internal sealed class SaveJoin
     {
-        private SaveJoin(Joined joined, SaveSide side, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
+        private SaveJoin(Joined joined, SaveSide side)
         {
             Joined = joined;
             Side = side;
-            Names = names;
         }
 
         /// <summary>The joined tables, and what is to be told.</summary>
@@ -61,9 +60,6 @@ namespace mbi.platform.projects
 
         /// <summary>The joined project.</summary>
         internal SaveSide Side { get; }
-
-        /// <summary>For each table, the rows of <c>there</c> that the joined project has: the name there, and the name it has now. What a next join begins with, once <c>there</c> is what both know.</summary>
-        internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Names { get; }
 
         /// <param name="format">The product's tables.</param>
         /// <param name="hasher">What fingerprints are made with.</param>
@@ -79,65 +75,38 @@ namespace mbi.platform.projects
             bool _;
             IReadOnlyList<ProjectQuestion> questions = OpenQuestions.After(now, joined.Notes, was, theirs, QuestionText.Read(before.Questions, was, out _),
                 QuestionText.Read(here.Questions, Of(here.Tables), out _), QuestionText.Read(there.Questions, theirs, out _), names);
-            return new SaveJoin(joined, new SaveSide(joined.Tables, QuestionText.Of(questions, now)),
-                format.Tables.ToDictionary(t => t.TableId, t => NamesOf(format, t, joined.Notes, was, theirs, now, names(t.TableId)), StringComparer.Ordinal));
+            return new SaveJoin(joined, new SaveSide(joined.Tables, QuestionText.Of(questions, now)));
         }
 
         /// <summary>
-        /// For each table, the rows of the file that a save wrote after its joins, by their names there, and their names in tables that were joined
-        /// by the same steps. A row the other program had is known by the last of them (<see cref="Names"/>), and one that only this window had by
-        /// the window's own record.
+        /// The names in a file that a save wrote after a join, and their names in tables that were joined with the same version of the other
+        /// program since. A row that program had is the one of its name there in both joins, and one that only this window had is known by the
+        /// window's own record. A name in the file says nothing by itself: the save can have given it to another row.
         /// </summary>
-        /// <param name="format">The product's tables.</param>
-        /// <param name="hasher">What fingerprints are made with.</param>
-        /// <param name="written">What the save wrote.</param>
-        /// <param name="there">What the other program had, in the last join of it.</param>
-        /// <param name="now">The tables, joined by the same steps.</param>
+        /// <param name="written">The join that was written.</param>
         /// <param name="since">For each table, the names since that save was taken: by the name then, the name now.</param>
-        internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> NamesOfWritten(ProjectFormat format, IContentHasher hasher, SaveSide written, SaveSide there, SaveSide now,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> since)
+        /// <returns>For each table, the rows that are in both, by their names in the file. One of a name that several rows have is not among them.</returns>
+        internal IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> NamesSince(Joined written, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> since)
         {
-            QuestionTables file = new QuestionTables(format, hasher, written.Tables), theirs = new QuestionTables(format, hasher, there.Tables), result = new QuestionTables(format, hasher, now.Tables);
             var all = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-            foreach (string table in format.Tables.Select(t => t.TableId))
+            foreach (string table in written.Rows.Keys)
             {
-                HashSet<string> had = Known(theirs.KeysOf(table), false), has = Known(result.KeysOf(table), true);
+                IReadOnlyDictionary<string, JoinedRow> byHere = Joined.By(table, r => r.Here), byThere = Joined.By(table, r => r.There), alone = Joined.By(table, r => r.Now), theirs = written.By(table, r => r.There);
                 var known = new Dictionary<string, string>(TableReading.KeyComparer);
-                foreach (string name in Known(file.KeysOf(table), true))
+
+                // Two rows of the file can be one by now: one of this window took the name of a new one that came. It is that one then.
+                var used = new HashSet<JoinedRow>();
+                foreach (KeyValuePair<string, JoinedRow> row in written.By(table, r => r.Now).OrderBy(r => r.Value.There == null))
                 {
-                    string today;
-                    if ((had.Contains(name) ? Names[table] : since[table]).TryGetValue(name, out today) && has.Contains(today) && !known.ContainsValue(today)) known.Add(name, today);
+                    string here = null;
+                    JoinedRow today = null;
+                    if (row.Value.There != null && theirs.ContainsKey(row.Value.There)) byThere.TryGetValue(row.Value.There, out today);
+                    if (today == null && row.Value.Here != null && since[table].TryGetValue(row.Value.Here, out here)) byHere.TryGetValue(here, out today);
+                    if (today != null && alone.ContainsKey(today.Now) && used.Add(today)) known.Add(row.Key, today.Now);
                 }
                 all.Add(table, known);
             }
             return all;
         }
-
-        private static IReadOnlyDictionary<string, string> NamesOf(ProjectFormat format, TableSchema table, IReadOnlyList<JoinNote> notes, QuestionTables before, QuestionTables there, QuestionTables now, IReadOnlyDictionary<string, string> names)
-        {
-            HashSet<string> had = Known(before.KeysOf(table.TableId), false), has = Known(now.KeysOf(table.TableId), true);
-
-            // Where the join took a table's renames back, its rows have their old names again, and so have the parts that go by them.
-            bool isTakenBack = notes.Any(n => n.Kind == JoinNoteKind.NamesTakenBack && (n.TableId == table.TableId || format.Links.Any(l => l.TableId == table.TableId && l.TargetTableId == n.TableId && format.IsPart(l))));
-            var known = new Dictionary<string, string>(TableReading.KeyComparer);
-            var used = new HashSet<string>(TableReading.KeyComparer);
-            foreach (string name in Known(there.KeysOf(table.TableId), true))
-            {
-                string today;
-                if (!names.TryGetValue(name, out today))
-                {
-                    // It went here, and one of its name is another row.
-                    if (had.Contains(name)) continue;
-                    today = name;
-                }
-                if (isTakenBack) today = name;
-                if (has.Contains(today) && used.Add(today)) known.Add(name, today);
-            }
-            return known;
-        }
-
-        // The names in a table's rows; those of one row alone, where a name is to tell a row.
-        private static HashSet<string> Known(IReadOnlyList<string> keys, bool alone) =>
-            new HashSet<string>(keys.Where(k => k.Length > 0).GroupBy(k => k, TableReading.KeyComparer).Where(g => !alone || g.Count() == 1).Select(g => g.Key), TableReading.KeyComparer);
     }
 }

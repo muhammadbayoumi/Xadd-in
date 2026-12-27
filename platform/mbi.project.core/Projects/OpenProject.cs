@@ -361,6 +361,7 @@ namespace mbi.platform.projects
             var steps = new List<JoinStep>(last.Steps);
             ProjectFileContent content = saving.Content;
             string noResults = saving.NoResults;
+            SaveJoin join = null;
             ProjectFileSaved saved;
             try
             {
@@ -370,7 +371,8 @@ namespace mbi.platform.projects
                 IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = saving.Names[last];
                 if (last.HasCome)
                 {
-                    here = Again(last, here, v => saving.Names[v], null, out names);
+                    join = Again(last, here, v => saving.Names[v], null, out names);
+                    here = join.Side;
                     content = Calculated(here, saving.Path, out noResults);
                 }
                 ProjectFileRead known = version?.Content;
@@ -387,7 +389,8 @@ namespace mbi.platform.projects
                     var step = new JoinStep(last, SaveSide.Of(known), SaveSide.Of(file.Version.Content, known));
                     steps.RemoveRange(last.Steps.Count, steps.Count - last.Steps.Count);
                     steps.Add(step);
-                    content = Calculated(SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => names[tableId]).Side, saving.Path, out noResults);
+                    join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => names[tableId]);
+                    content = Calculated(join.Side, saving.Path, out noResults);
                     version = file.Version;
                 }
             }
@@ -404,6 +407,7 @@ namespace mbi.platform.projects
                     _kept = saving.Kept;
                     _kept.Version = saved.Version;
                     _kept.Steps = steps;
+                    _kept.Wrote = join?.Joined;
                     if (_kept.HasCome) _results = content.Results;
                     _path = saving.Path;
                     _name = FilePaths.NameOf(_path);
@@ -420,21 +424,23 @@ namespace mbi.platform.projects
 
         // Tables of the window joined with all that the joins of a save brought, by the same steps, each from what both knew then. To join them with
         // what was written would not do: that has the names the joins left, and one the window gave can be another row's there.
-        // names: what the window calls each row of the file that was written, in the end.
-        private SaveSide Again(Kept kept, SaveSide here, Func<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> since, ICollection<Joined> told,
+        // names: what the window calls each row of the file that was written, in the end. Gives the last join, which holds the tables.
+        private SaveJoin Again(Kept kept, SaveSide here, Func<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> since, ICollection<Joined> told,
             out IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names)
         {
             names = since(kept.Steps[0].From);
+            SaveJoin join = null;
             for (int i = 0; i < kept.Steps.Count; i++)
             {
                 JoinStep step = kept.Steps[i], next = i + 1 < kept.Steps.Count ? kept.Steps[i + 1] : null;
+                Kept writer = next == null ? kept : next.From;
                 IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> known = names;
-                SaveJoin join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => known[tableId]);
+                join = SaveJoin.Of(Product.Format, Hasher, step.Before, here, step.There, tableId => known[tableId]);
                 told?.Add(join.Joined);
                 here = join.Side;
-                names = join.NamesOfWritten(Product.Format, Hasher, next == null ? SaveSide.Of(kept.Version.Content) : next.Before, step.There, here, since(next == null ? kept : next.From));
+                names = join.NamesSince(writer.Wrote, since(writer));
             }
-            return here;
+            return join;
         }
 
         // What a save is to write of a joined project, its results included: worked out on tables of their own, since the window's go on changing.
@@ -466,13 +472,13 @@ namespace mbi.platform.projects
         /// comes into the tables, together with what was typed since. The window calls it on the project's own thread whenever the list tells
         /// of a change (<see cref="Projects.Changed"/>). Undo knows its own steps still, and refuses one whose cells changed.
         /// </summary>
-        /// <returns>What the user is to be told of the joins since the last call; null where there is nothing, or a save is on its way.</returns>
+        /// <returns>What the user is to be told of what came into the tables since the last call; null where nothing did. While a save is on its way, nothing comes in.</returns>
         public ProjectNews TakeIn()
         {
             TakeWhatCame();
             lock (_gate)
             {
-                if (_kept.HasCome || _news.Count == 0) return null;
+                if (_news.Count == 0) return null;
                 var news = new ProjectNews(_news.SelectMany(j => j.Notes).ToList(), _news.SelectMany(j => j.Arrivals).ToList());
                 _news.Clear();
                 return news;
@@ -490,7 +496,7 @@ namespace mbi.platform.projects
             }
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
-            SaveSide side = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
+            SaveSide side = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names).Side;
             _incoming = new Incoming(side, names, told);
             TableContent[] others = side.Tables.Where(t => !ReferenceEquals(t, _now[t.TableId])).ToArray();
             _tables.Put(others);
@@ -509,7 +515,7 @@ namespace mbi.platform.projects
             _incoming = null;
             QuestionTables tables = Now();
             bool _;
-            _open = new OpenQuestions(Product.Format, QuestionText.Read(incoming.Side.Questions, tables, out _), Edits.Current, _open);
+            _open = new OpenQuestions(Product.Format, QuestionText.Read(incoming.Side.Questions, tables, out _), Edits.Current, _open, incoming.Told);
             string questions = QuestionText.Of(_open.Waiting(), tables);
             lock (_gate)
             {
@@ -599,6 +605,9 @@ namespace mbi.platform.projects
             internal IReadOnlyList<JoinStep> Steps { get; set; } = new JoinStep[0];
 
             internal bool HasCome => Steps.Count > 0;
+
+            /// <summary>The last of these joins as it was written; null where there is none.</summary>
+            internal Joined Wrote { get; set; }
 
             internal SaveSide Side => new SaveSide(Tables.Values.ToList(), Questions);
         }

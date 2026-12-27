@@ -565,6 +565,135 @@ namespace Platform.Tests.ProjectList
             Assert.Equal((1, true, ProjectState.Saved), (_project.Questions.Count, _project.Questions[0].CanRename, _project.State));
         }
 
+        [Fact]
+        public void An_Undo_of_an_answer_asks_nothing_about_a_row_that_a_join_took_out()
+        {
+            Ask();
+            _project.Keep(_project.Questions.Single());
+            Saved();
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]).Replace("P1 600 160; ", ""), Rows(file.Tables[1]).Replace("P1 1 10; P1 2 20; ", ""), Rows(file.Tables[2]).Replace("K1 P1", "K1 P9").Replace("K2 P1", "K2 P9"));
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("P9 600 150; P2 700 200", Rows(_project.Tables.ContentOf("types")));
+            _project.Edits.Undo();
+            Assert.Equal((0, ProjectState.Saved), (_project.Questions.Count, _project.State));
+        }
+
+        // P1 is P8 here as it is answered about, and P1 again by the join: Excel has a P8 of its own.
+        [Fact]
+        public void An_Undo_of_an_answer_asks_about_the_row_and_not_about_the_one_that_has_its_name_now()
+        {
+            Ask();
+            _project.Rename("P1", "P8");
+            _project.Keep(_project.Questions.Single());
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]) + "; P8 1 1", Rows(file.Tables[1]), Rows(file.Tables[2]), file.OpenQuestions);
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal("P9 600 150; P1 600 160; P2 700 200; P8 1 1", Rows(_project.Tables.ContentOf("types")));
+            Assert.Empty(_project.Questions);
+            _project.Edits.Undo();
+            Assert.Equal(("P1", "P9"), (_project.Questions.Single().Key, _project.Questions.Single().News.Single()));
+        }
+
+        [Fact]
+        public void A_question_that_another_window_answered_does_not_come_back_from_before_the_join()
+        {
+            Ask();
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]).Replace("P2 700 200", "P2 710 200"), Rows(file.Tables[1]), Rows(file.Tables[2]));
+            _project.Set("types", "P2", "Pitch", 5);
+            Saved();
+            _project.TakeIn();
+            Assert.Equal((0, ProjectState.Saved), (_project.Questions.Count, _project.State));
+        }
+
+        // Two piles take each other's marks in one step. The file has them so after the save, and the next join begins there.
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Two_names_that_change_places_do_so_once(int saves)
+        {
+            _project.Do(b =>
+            {
+                b.Set("piles", _project.Row("piles", "K1"), "Mark", CellValue.FromText("K2"));
+                b.Set("piles", _project.Row("piles", "K2"), "Mark", CellValue.FromText("K1"));
+            });
+            Excel("P1 600 150; P2 710 200");
+            _rig.Files.Holds = true;
+            Release(Enumerable.Range(0, saves).Select(_ => (Task)Save()).ToArray());
+            _rig.Files.Holds = false;
+            _project.TakeIn();
+            Assert.Equal((Window, ProjectState.Saved), (File, _project.State));
+            Assert.Equal("K2 P1 -1; K1 P1 -2; K3 P2 -3", Rows(_project.Tables.ContentOf("piles")));
+
+            ProjectFileRead file = _rig.Files.Files[Rig.TowerA];
+            Excel(Rows(file.Tables[0]), Rows(file.Tables[1]), "K2 P1 -1; K1 P1 -7; K3 P2 -3");
+            _project.Set("types", "P2", "Pitch", 5);
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("K2 P1 -1; K1 P1 -7; K3 P2 -3", Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // Excel saves a new pile, and then takes it out again, while one save goes on: it is nowhere.
+        [Fact]
+        public void What_the_other_program_had_for_a_moment_does_not_come_in()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            Excel(piles: Piles + "; K4 P2 -4");
+            int saves = 0;
+            _rig.Files.Saving = () =>
+            {
+                if (++saves == 2) Excel("P1 600 150; P2 710 200");
+            };
+            Saved();
+            Assert.DoesNotContain("piles", Told(_project.TakeIn()));
+            Assert.Equal((Window, ProjectState.Saved), (File, _project.State));
+            Assert.Equal(Piles, Rows(_project.Tables.ContentOf("piles")));
+        }
+
+        // The second save was taken as P2 had its old name still. The new one is of later, and that save knows nothing of it.
+        [Fact]
+        public void A_save_that_waited_joins_by_the_names_it_was_taken_with()
+        {
+            _rig.Files.Holds = true;
+            _project.Set("types", "P1", "Pitch", 160);
+            Task<ProjectFileSaved> first = Save(), second = Save();
+            _project.Rename("P2", "P8");
+            int saves = 0;
+            _rig.Files.Saving = () =>
+            {
+                if (++saves == 2) Excel("P1 600 160; P2 710 200");
+            };
+            Release(first, second);
+            _project.TakeIn();
+            Assert.Equal("P1 600 160; P2 710 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
+            Assert.Equal("P1 600 160; P8 710 200", Rows(_project.Tables.ContentOf("types")));
+        }
+
+        // The third save is taken after the first one joined, and before the second one ended: what came is not in the window yet.
+        [Fact]
+        public void A_save_taken_between_two_that_join_has_all_and_so_does_the_window()
+        {
+            _project.Rename("P1", "P9");
+            Excel("P1 610 150; P2 700 200", piles: Piles + "; K4 P1 -4");
+            _rig.Files.Holds = true;
+            Task<ProjectFileSaved> first = Save();
+            _project.Rename("P9", "P8");
+            Task<ProjectFileSaved> second = Save();
+            Release(first);
+            Assert.False(second.IsCompleted);
+            Assert.Null(_project.TakeIn());
+            _project.Rename("P8", "P7");
+            Task<ProjectFileSaved> third = Save();
+            Release(second, third);
+            Assert.Equal(FileProblem.None, third.Result.Problem);
+            _project.TakeIn();
+            Assert.Equal((Window, ProjectState.Saved), (File, _project.State));
+            Assert.Equal("P7 610 150; P2 700 200 | " + Zones + " | " + Piles + "; K4 P7 -4", Window);
+        }
+
         // Asks about P1, which is P9 in Excel.
         private void Ask()
         {
