@@ -1128,12 +1128,13 @@ namespace RebarX.UI.Tests
                      && b.Points[0].Y >= dot.Y && b.Points[1].Y <= dot.Y);
         }
 
-        // A and D start with mark 01 alone. The original target positions are retained here.
+        // In A, C and D the first lap stands at a cage joint, where a bundle's laps are level: every bar of it runs from -1700 to 10300, one mark (#1459).
+        // The name then stands for the whole zone, nearest its middle: 10450 in A and C, 6000 in D. A and C have the same bars there, so the same place.
         [Theory]
-        [InlineData("A", "13\u00D72H32", 472, 4740)]
+        [InlineData("A", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
-        [InlineData("D", "12\u00D73H32", 622, 4722)]
+        [InlineData("D", "12\u00D73H32", 622, 6372)]
         [InlineData("E", "12\u00D72H32", 472, 5027.7)]
         public void Bundle_name_points_to_its_own_zone(string row, string name, double x, double at)
         {
