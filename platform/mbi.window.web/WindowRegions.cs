@@ -30,6 +30,7 @@ namespace mbi.window.web
         internal bool SidebarOverPage => _share.SidebarOverPage;
         internal bool SidePaneOpen => _share.SidePaneOpen;
         internal int SidePaneWidth => _share.SidePaneWidth;
+        internal bool PaneOnLeft => _share.PaneOnLeft;
 
         /// <summary>Raised when the message for the page changes.</summary>
         public event Action Changed;
@@ -70,6 +71,17 @@ namespace mbi.window.web
             bool left = _share.PaneOnLeft;
             if (left != wasLeft)
                 _keep(kept => new KeptParts(kept.SidebarWidth, kept.SidePaneWidth, left));
+            if (before != Message()) Changed?.Invoke();
+        }
+
+        // Kept even when nothing moves here: another window may have kept other parts since.
+        internal void Reset()
+        {
+            string before = Message();
+            _share.PlacePane(KeptParts.Install.PaneOnLeft);
+            _share.RestoreSidebarWidth();
+            _share.RestoreSidePaneWidth();
+            _keep(kept => KeptParts.Install);
             if (before != Message()) Changed?.Invoke();
         }
 
