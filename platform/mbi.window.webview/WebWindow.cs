@@ -144,6 +144,8 @@ namespace mbi.window.webview
                 _buttons = null;
                 buttons.Dispose();
                 api.FrameChanged(Handle);
+                // It is painted as it was when it went, in front or behind, until it is told.
+                api.DefWindowProc(Handle, WM_NCACTIVATE, _active ? (IntPtr)1 : IntPtr.Zero, IntPtr.Zero);
             }
 
             CaptionChanged?.Invoke();

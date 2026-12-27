@@ -50,7 +50,7 @@ namespace Window.Web.Tests
         public WindowContent Content => replacement ?? ducts.Content;
         public event Action ContentChanged;
         public event Action StatusChanged { add { } remove { } }
-        public event Action<PagePlace> Going { add { } remove { } }
+        public event Action<PagePlace> Going;
         public event Action<string> BodyChanged;
         private Action reading;
         public PageData Body(string id)
@@ -63,6 +63,20 @@ namespace Window.Web.Tests
         void IProductPages.Typing(TypedRow row) { }
 
         private void Flush() { while (later.Count > 0) later.Dequeue()(); }
+
+        [Fact]
+        public void A_drawing_note_takes_the_keys_to_the_missing_length()
+        {
+            Open();
+            Edit(new EditBatch("Clear").Set("ducts", Row("D-02"), "Length", CellValue.Empty));
+            frame.Open(project.Key, "fittings");
+            Flush();
+            sent.Clear();
+            Assert.Equal(FrameAnswer.Done, Choose("note", "Not drawn: D-02 (no length)"));
+            Flush();
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", sent.Last());
+        }
         private void Open(DrawingBody body = null)
         {
             drawing = body;

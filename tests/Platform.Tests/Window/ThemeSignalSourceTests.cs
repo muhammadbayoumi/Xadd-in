@@ -18,6 +18,24 @@ namespace Platform.Tests.Window
         private const string User = ThemeSignalSource.OfficeUserKey;
         private const string Personalize = ThemeSignalSource.PersonalizeKey;
 
+        [Fact]
+        public void Twenty_changes_read_each_value_again_but_warn_once_per_value_per_window()
+        {
+            var hive = new Hive();
+            hive.Throws[Policy + "|UI Theme"] = new SecurityException();
+            hive.Throws[User + "|UI Theme"] = new SecurityException();
+            hive.Throws[Personalize + "|AppsUseLightTheme"] = new SecurityException();
+            var source = hive.Source();
+            for (int i = 0; i < 20; i++) source.ThemeFor(WindowSettings.Install);
+            Assert.Equal(60, hive.Asked.Count);
+            Assert.Equal(3, hive.Logged.Count);
+            hive.Source().ThemeFor(WindowSettings.Install);
+            Assert.Equal(6, hive.Logged.Count);
+            hive.Throws.Clear();
+            hive.Values[User + "|UI Theme"] = 4;
+            Assert.Equal(4, source.OfficeUiTheme());
+        }
+
         private sealed class Hive
         {
             public readonly Dictionary<string, object> Values = new Dictionary<string, object>();

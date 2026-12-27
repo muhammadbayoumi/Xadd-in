@@ -38,7 +38,7 @@ namespace RebarX.UI.Tests
         {
             const string box = "Spiral into the pile cap", length = "Spiral height in the pile cap";
             var host = new NoHost();
-            using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now) },
+            using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read) },
                 new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
             try
@@ -82,7 +82,9 @@ namespace RebarX.UI.Tests
                     Assert.Contains(extra, b => b.Bar == 12 && b.Length == cut && b.PerPile == 1);
                     Assert.Contains(extra, b => b.Bar == 20 && b.PerPile == 1);
                 }
-                var findings = RebarXFindings.Of(book, default).Findings;
+                // The case's last ring gap, which its bottom ring shortens, is told with or without the cap's spiral (#2470).
+                Assert.Single(RebarXFindings.Of(book, default).Findings, f => f.RuleId == PileRules.RingGapsDiffer);
+                var findings = RebarXFindings.Of(book, default).Findings.Where(f => f.RuleId != PileRules.RingGapsDiffer).ToList();
                 if (rule == null) Assert.Empty(findings);
                 else
                 {
@@ -105,7 +107,7 @@ namespace RebarX.UI.Tests
         public void Cap_settings_survive_reopening()
         {
             var host = new NoHost();
-            var product = new RebarXProduct(() => DateTimeOffset.Now);
+            var product = new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read);
             using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
             string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
             try

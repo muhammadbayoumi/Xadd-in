@@ -1,9 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.gallery;
 using mbi.window.webview;
@@ -101,17 +103,88 @@ namespace Gallery.Tests
                             Until(() => Script(window, "!!document.querySelector('.caps[data-inactive]')") == (front == 0 ? "true" : "false"));
                         }
 
-                        // Close, from the control.
-                        SendMessage(over.Handle, 0xA1, new IntPtr(20), IntPtr.Zero);
-                        SendMessage(over.Handle, 0xA2, new IntPtr(20), IntPtr.Zero);
-                        Until(() => window.IsDisposed);
+                        // What stands over the page for a while, and the row after it.
+                        double ratio = double.Parse(Script(window, "devicePixelRatio"), CultureInfo.InvariantCulture);
+                        void Click(Point at)
+                        {
+                            foreach (string type in new[] { "mouseMoved", "mousePressed", "mouseReleased" })
+                            {
+                                bool moved = type == "mouseMoved";
+                                Task<string> sent = Core(window).CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", string.Format(CultureInfo.InvariantCulture,
+                                    "{{\"type\":\"{0}\",\"x\":{1},\"y\":{2},\"button\":\"{3}\",\"clickCount\":{4}}}", type, at.X / ratio, at.Y / ratio, moved ? "none" : "left", moved ? 0 : 1));
+                                Until(() => sent.IsCompleted);
+                            }
+                        }
+                        void Wide(int width)
+                        {
+                            using (window.Block()) window.Size = new Size(width, 800);
+                            Until(() => Script(window, "Math.abs(innerWidth * devicePixelRatio - " + window.ClientSize.Width + ") <= 2") == "true");
+                        }
+
+                        // A menu: a press on the row closes it.
+                        Wide(1300);
+                        const string menus = "document.querySelectorAll('.menu:popover-open').length";
+                        Click(Middle("[aria-label=\"More for this page\"]"));
+                        Until(() => Script(window, menus) == "1");
+                        Click(Middle(".top-drag"));
+                        Until(() => Script(window, menus) == "0" && At(Middle(".top-drag")).Hit == HTCAPTION);
+
+                        // The sidebar over the page: the same.
+                        Wide(860);
+                        const string sides = "document.querySelectorAll('.over-press').length";
+                        Until(() => Script(window, sides) == "0");
+                        Click(Middle(".top-side button"));
+                        Until(() => Script(window, sides) == "1");
+                        Click(Middle(".top-drag"));
+                        Until(() => Script(window, sides) == "0" && At(Middle(".top-drag")).Hit == HTCAPTION);
+
+                        // A card: the three work under it, and the row after it.
+                        Wide(1300);
+                        void Press(int hit)
+                        {
+                            SendMessage(over.Handle, 0xA1, new IntPtr(hit), IntPtr.Zero);
+                            SendMessage(over.Handle, 0xA2, new IntPtr(hit), IntPtr.Zero);
+                        }
+                        Script(window, "document.body.append(Object.assign(document.createElement('dialog'), { id: 'card' })); document.querySelector('#card').showModal()");
+                        Press(9);
+                        Until(() => window.WindowState == FormWindowState.Maximized);
+                        Press(9);
+                        Until(() => window.WindowState == FormWindowState.Normal);
+                        Script(window, "document.querySelector('#card').close()");
+                        Until(() => At(Middle(".top-drag")).Hit == HTCAPTION);
+
+                        // A browser that hangs: the control answers, and close takes the window away.
+                        Assert.Empty(log.Lines);
+                        using (Process browser = Process.GetProcessById((int)Core(window).BrowserProcessId))
+                        {
+                            Assert.Equal(0, NtSuspendProcess(browser.Handle));
+                            try
+                            {
+                                var clock = Stopwatch.StartNew();
+                                Assert.Equal(20, At(new Point(over.Right - over.Width / 6, over.Height / 2)).Hit);
+                                Press(20);
+                                Until(() => window.IsDisposed || window.Opacity == 0);
+                                Assert.InRange(clock.ElapsedMilliseconds, 0, 1000);
+                                Until(() => window.IsDisposed);
+                            }
+                            finally
+                            {
+                                // Or the window's end would wait for it, where something here failed.
+                                if (!browser.HasExited) browser.Kill();
+                            }
+                        }
                     }
 
-                    Assert.True(log.Lines.Count == 0, string.Join(Environment.NewLine, log.Lines));
+                    Assert.Contains("does not answer", Assert.Single(log.Lines));
                 }
                 finally
                 {
                     WebEngine.ReleaseAbandoned();
+                    Until(() =>
+                    {
+                        try { Directory.Delete(root, true); return true; }
+                        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+                    });
                 }
             }, TimeSpan.FromSeconds(200));
         }
@@ -121,6 +194,9 @@ namespace Gallery.Tests
 
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+
+        [DllImport("ntdll.dll")]
+        private static extern int NtSuspendProcess(IntPtr process);
 
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();

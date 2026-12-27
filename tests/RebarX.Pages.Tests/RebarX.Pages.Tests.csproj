@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
+    <Compile Include="..\Shared\SheetFontOfWindows.cs" Link="Shared\SheetFontOfWindows.cs" />
     <!-- The example project that RebarX's tests share, which has every input. -->
     <Compile Include="..\Shared\EveryRebarXInput.cs" Link="Shared\EveryRebarXInput.cs" />
     <Compile Include="..\RebarX.UI.Tests\Fixtures.cs" Link="Shared\Fixtures.cs" />

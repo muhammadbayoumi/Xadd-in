@@ -11,6 +11,7 @@ using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.project.file;
 using mbi.rebarx.pages;
+using mbi.rebarx.ui;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -25,7 +26,7 @@ namespace mbi.gallery
     /// <summary>The web window with the samples or a saved RebarX workbook.</summary>
     internal static class WebProduct
     {
-        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log);
+        internal static IPagedProduct RebarX(IModuleLog log) => new RebarXPaged(log, SheetFontFile.Read);
 
         internal static Projects ProjectsFor(IPagedProduct owner, IModuleLog log) =>
             new Projects(new[] { owner.Product }, new ProjectFiles(), TableEditorSamples.Hasher.Instance,

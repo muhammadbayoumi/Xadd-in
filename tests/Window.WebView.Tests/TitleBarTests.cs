@@ -353,6 +353,153 @@ namespace Window.WebView.Tests
             Assert.Empty(_api.Commands);
         }
 
+        // Windows paints it as it was when it went, until it is told.
+        [Fact]
+        public void The_title_bar_given_back_is_told_whether_the_window_is_in_front()
+        {
+            _window.DrawTitleBar(_api, Color.Red);
+            foreach (int front in new[] { 0, 1 })
+            {
+                Send(0x86, front);
+                _api.Passed.Clear();
+                _window.GiveTitleBarBack();
+                Assert.Equal(new[] { (_window.Handle, 0x86, front) }, _api.Passed);
+                _window.DrawTitleBar(_api, Color.Red);
+            }
+        }
+
+        [Fact]
+        public void The_pointer_over_a_button_and_its_press_are_told_by_the_window()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            {
+                int told = 0;
+                window.Open();
+                window.DrawTitleBar(_api, Color.Red);
+                window.CaptionChanged += () => told++;
+                IntPtr buttons = window.Controls.OfType<TitleBarButtons>().Single().Handle;
+                SendMessage(buttons, 0xA0, new IntPtr(20), IntPtr.Zero);
+                Assert.Equal(1, told);
+                SendMessage(buttons, 0xA1, new IntPtr(20), IntPtr.Zero);
+                Assert.Equal(2, told);
+            }
+        }
+
+        [Fact]
+        public void The_three_answer_on_a_screen_at_the_left_and_above()
+        {
+            using (var window = new Form { StartPosition = FormStartPosition.Manual, FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(-1500, -900, 800, 600) })
+            using (var buttons = new TitleBarButtons(window, _api, new RecordingLog()))
+            {
+                buttons.Fit(window.ClientSize, 96);
+                window.Controls.Add(buttons);
+                Assert.NotEqual(IntPtr.Zero, window.Handle);
+                Assert.Equal(new[] { 8, 9, 20 }, new[] { 23, 69, 115 }.Select(x =>
+                {
+                    Point screen = buttons.PointToScreen(new Point(x, 22));
+                    Assert.True(screen.X < 0 && screen.Y < 0);
+                    return (int)SendMessage(buttons.Handle, 0x84, IntPtr.Zero, new IntPtr((screen.Y << 16) | (screen.X & 0xFFFF)));
+                }));
+            }
+        }
+
+        [Fact]
+        public void It_paints_nothing()
+        {
+            using (var window = new Form { FormBorderStyle = FormBorderStyle.None, Size = new Size(400, 300) })
+            using (var buttons = new TitleBarButtons(window, _api, new RecordingLog()))
+            using (var picture = new Bitmap(138, 45))
+            {
+                buttons.Fit(window.ClientSize, 96);
+                window.Controls.Add(buttons);
+                Assert.NotEqual(IntPtr.Zero, window.Handle);
+                Assert.Equal(0x20, GetWindowLong(buttons.Handle, -20) & 0x20);
+                using (Graphics on = Graphics.FromImage(picture))
+                {
+                    on.Clear(Color.Red);
+                    IntPtr hdc = on.GetHdc();
+                    SendMessage(buttons.Handle, 0x14, hdc, IntPtr.Zero);
+                    SendMessage(buttons.Handle, 0x318, hdc, new IntPtr(4 | 8));
+                    on.ReleaseHdc(hdc);
+                }
+                Assert.Equal(Color.Red.ToArgb(), picture.GetPixel(20, 20).ToArgb());
+            }
+        }
+
+        [Fact]
+        public void The_three_follow_a_new_text_size_where_the_inside_stays()
+        {
+            var windows = new FakeWindows();
+            using (WebWindow window = WebWindowTests.Create(windows))
+            {
+                window.Open();
+                window.DrawTitleBar(_api, Color.Red);
+                Control buttons = window.Controls.OfType<TitleBarButtons>().Single();
+                Assert.Equal(138, buttons.Width);
+                windows.Text = 150;
+                SendMessage(window.Handle, 6, IntPtr.Zero, IntPtr.Zero);
+                SendMessage(window.Handle, 6, new IntPtr(1), IntPtr.Zero);
+                Assert.Equal(207, buttons.Width);
+            }
+        }
+
+        [Fact]
+        public void The_three_follow_a_new_scale_alone()
+        {
+            var windows = new FakeWindows();
+            using (WebWindow window = WebWindowTests.Create(windows))
+            {
+                window.Open();
+                window.DrawTitleBar(_api, Color.Red);
+                window.Bounds = new Rectangle(50, 50, 1000, 700);
+                Control buttons = window.Controls.OfType<TitleBarButtons>().Single();
+                SendMessage(window.Handle, 0x02E0, new IntPtr((120 << 16) | 120), new[] { 50, 50, 1050, 750 });
+                Assert.Equal(new Size(1000, 700), window.Size);
+                Assert.Equal(173, buttons.Width);
+            }
+        }
+
+        [Fact]
+        public void In_front_before_its_page_it_is_in_front_with_it()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            {
+                window.Open();
+                SendMessage(window.Handle, 0x86, new IntPtr(1), IntPtr.Zero);
+                window.DrawTitleBar(_api, Color.Red);
+                Assert.True(window.Caption.Value.Active);
+            }
+        }
+
+        [Fact]
+        public void Windows_is_not_asked_to_paint_the_title()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            {
+                window.Open();
+                window.DrawTitleBar(_api, Color.Red);
+                Application.DoEvents();
+                var ear = new Ear();
+                ear.AssignHandle(window.Handle);
+                try
+                {
+                    SendMessage(window.Handle, 0x86, IntPtr.Zero, IntPtr.Zero);
+                    SendMessage(window.Handle, 0x86, new IntPtr(1), IntPtr.Zero);
+                    Assert.Equal(new[] { 0x86, 0x86 }, ear.Heard);
+                }
+                finally { ear.ReleaseHandle(); }
+            }
+        }
+
+        private sealed class Ear : NativeWindow
+        {
+            public readonly System.Collections.Generic.List<int> Heard = new System.Collections.Generic.List<int>();
+            protected override void WndProc(ref Message m) { Heard.Add(m.Msg); base.WndProc(ref m); }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr window, int index);
+
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 

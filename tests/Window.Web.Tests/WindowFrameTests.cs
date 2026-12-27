@@ -221,6 +221,10 @@ namespace Window.Web.Tests
         public void Going_opens_the_pane_then_keeps_the_drawing()
         {
             using var frame = Start(false);
+            frame.Going += (source, place) =>
+            {
+                if (!frame.Open(source.Project.Key, place.PageOrTabId)) frame.ShowTab(place.PageOrTabId);
+            };
             var ducts = pages.Content.Page("ducts");
             Press(ducts.MainAction);
             string message = Run("frame", "drawing");
@@ -250,6 +254,7 @@ namespace Window.Web.Tests
             frame.Add(second);
             Assert.Throws<ArgumentException>(() => frame.Add(second));
             Assert.Contains(next.Key, Run("frame"));
+            frame.Going += (_, _) => Assert.Fail("An inactive project requested navigation.");
             Edit(next, "Length", CellValue.FromNumber(6000));
             Run();
             Press(other.Content.Page("ducts").OtherActions.Single());

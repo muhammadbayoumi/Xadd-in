@@ -54,7 +54,7 @@ namespace mbi.rebarx.ui
         public IProduct Product => _host == null ? null : Paged.Product;
 
         // Made when a window asks for it, and not in Initialize: nothing of that window can then stop RebarX's own button.
-        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log));
+        private RebarXPaged Paged => _paged ?? (_paged = new RebarXPaged(_host.Log, SheetFontFile.Read));
 
         /// <inheritdoc/>
         public IProductPages CreatePages(IProject project, IProductProject open)
