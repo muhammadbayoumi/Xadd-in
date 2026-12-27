@@ -62,11 +62,13 @@ function Panel({ pane, parts, visible, frame, region }: Shown) {
   if (!pane && !parts.length && !frame?.open?.tab) return null;
   const key = JSON.stringify([pane?.tab, pane?.view, pane?.choice?.chosen, pane && parts.map(part => part.caption)]);
   const tab = frame?.tabs.find(t => t.id === frame.open?.tab);
+  // Another tab has a body of its own. This one only hides, so the user's place in the drawing is there on the way back.
+  const shown = visible && (!frame || !pane || pane.tab === tab?.id);
   return <>
     {frame && tab && <Tabs frame={frame} region={region} />}
     <div className="pane-content" role={tab ? 'tabpanel' : undefined} aria-label={tab?.title}
-      data-alone={(!pane && !frame) || undefined} hidden={!visible}>
-      <Drawings visible={visible} identity={key} pane={pane} parts={parts} project={frame?.open?.project} />
+      data-alone={(!pane && !frame) || undefined} hidden={!shown}>
+      <Drawings visible={shown} identity={key} pane={pane} parts={parts} project={frame?.open?.project} />
     </div>
   </>;
 }

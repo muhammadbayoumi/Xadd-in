@@ -36,5 +36,6 @@ export function DrawingPane({ caption, svg, hidden, height, group, visible }: To
   return <div className="drawing-part" style={height ? { height } : { flex: 1 }}>
     <div ref={box} className="drawing" hidden={!visible} />
     <div ref={status} className="drawing-count" role="status" />
+    {group.several && <div className="drawing-name" aria-hidden="true">{caption}</div>}
   </div>;
 }

@@ -149,6 +149,38 @@ const move = ['Left', 'Right', 'Expand'].map((label, i) => ({ ...frame.sidePane,
 const choice = { label: 'Size', chosen: 'A', line: [], items: [{ text: 'A', error: null }, { text: 'B', error: 'Missing' }] };
 const arrow = el => el.dispatchEvent(new el.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
 
+test('Another tab hides the drawing and keeps its place', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  await wheel(page, 3, 930, 400);
+  const seen = () => drawings(page).map(svg => svg.checkVisibility() && svg.getAttribute('viewBox'));
+  const before = seen();
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  equal(seen(), [false]);
+  page.say(frame);
+  equal(seen(), before);
+});
+
+test('A choice the window did not take is marked back', async () => {
+  const page = await open();
+  page.say({ ...pane, choice });
+  const [a, b] = page.document.querySelectorAll('.pane [role=radio]');
+  const marks = () => [a, b].map(item => [item.ariaChecked, item.tabIndex]);
+  b.click();
+  equal(marks(), [['false', -1], ['true', 0]]);
+  page.say({ ...pane, choice, notes: [{ text: 'B cannot be drawn', go: false }] });
+  equal(marks(), [['true', 0], ['false', -1]]);
+});
+
+test('Drawings that stand together show their names', async () => {
+  const page = await open();
+  const names = () => [...page.document.querySelectorAll('.drawing-name')].map(name => name.checkVisibility() && name.textContent);
+  draw(page, part('Section A', 200), part('Section B', 200));
+  equal(names(), ['Section A', 'Section B']);
+  draw(page, part('Plan'));
+  equal(names(), []);
+});
+
 test('Tabs wrap and send the open project', async () => {
   const page = await open();
   const tabs = page.document.querySelectorAll('.pane [role=tab]');

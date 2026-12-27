@@ -42,6 +42,18 @@
   stroke-linejoin: round;
 }
 
+/* Drawings that stand together are named, as on a sheet: two sections look alike. Both stand in the free 16 px under it. */
+.drawing-name {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--drawing-annotation);
+  pointer-events: none;
+}
+
 .drawing-count {
   position: absolute;
   bottom: 0;

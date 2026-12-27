@@ -16,7 +16,11 @@ function Choice({ label, items, chosen, choose }: {
 }) {
   const host = useRef<HTMLDivElement>(null), row = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null), list = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => putChoiceOn(host.current!, row.current!, button.current!, list.current!, choose), [choose]);
+  useLayoutEffect(() => {
+    // A press marks its choice at once. The window may keep the one it had, and React sees no change to undo.
+    for (const item of row.current!.querySelectorAll('button')) item.ariaChecked = String(item.value === chosen);
+    return putChoiceOn(host.current!, row.current!, button.current!, list.current!, choose);
+  }, [choose]);
   const current = items.find(item => (item.id ?? item.text) === chosen);
   return <div className="pane-choice" ref={host}>
     <div className="choice" role="radiogroup" aria-label={label} ref={row}>
