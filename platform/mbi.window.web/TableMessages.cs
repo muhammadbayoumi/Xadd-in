@@ -19,8 +19,7 @@ namespace mbi.window.web
         private readonly string _page;
         private readonly string[] _tables;
         private readonly TableSession _session;
-        // Null until the page has the table.
-        private string _sentHead;
+        private bool _sent;
 
         /// <summary>Creates the messages of one table.</summary>
         /// <param name="page">The id of the page it stands on.</param>
@@ -40,23 +39,18 @@ namespace mbi.window.web
         public string Whole()
         {
             Column[] columns = Columns();
-            return Whole(columns, Head(columns));
-        }
-
-        private string Whole(Column[] columns, JsonText head)
-        {
             JsonText message = WebMessages.Message(WebMessages.Table).Add("page", _page).Add("tables", _tables).Add("id", Id).Add("last", _session.HighestEdit);
             OpenCell open = _session.Open;
             if (open != null)
                 message.Add("draft", Cell(open.Row, Array.FindIndex(columns, column => column.Name == open.Header), open.Text));
-            message.Add("head", head).Add("rows", _session.Rows.Select(row => Row(row, columns)));
-            _sentHead = head.ToString();
+            message.Add("head", Head(columns)).Add("rows", _session.Rows.Select(row => Row(row, columns)));
+            _sent = true;
             return message.ToString();
         }
 
         /// <summary>
         /// What changed with no edit of the window: the changed cells, and the rows' order where that changed. The whole table while
-        /// the page has none or its head has changed.
+        /// the page has none, the product gives a new part or the head's marks or problems change.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="answer"/> is null.</exception>
         /// <exception cref="ArgumentException">It answers an edit: its number would be lost here.</exception>
@@ -64,24 +58,17 @@ namespace mbi.window.web
         {
             if (answer == null) throw new ArgumentNullException(nameof(answer));
             if (answer.Number.HasValue) throw new ArgumentException("The answer to edit " + answer.Number + " goes with its number.", nameof(answer));
-            Column[] columns = Columns();
-            return WholeIfHeadChanged(columns) ?? Add(WebMessages.Message(WebMessages.Rows).Add("id", Id), answer, columns).ToString();
+            return WholeIfHeadChanged(answer) ?? Add(WebMessages.Message(WebMessages.Rows).Add("id", Id), answer).ToString();
         }
 
         /// <summary>The table to send after a numbered answer if its head changed, otherwise null.</summary>
-        internal string WholeIfHeadChanged() => WholeIfHeadChanged(Columns());
-
-        private string WholeIfHeadChanged(Column[] columns)
-        {
-            JsonText head = Head(columns);
-            return head.ToString() != _sentHead ? Whole(columns, head) : null;
-        }
+        internal string WholeIfHeadChanged(TableAnswer answer) =>
+            !_sent || answer.NewPart || answer.HeaderMarks.Count > 0 || answer.Problems != null ? Whole() : null;
 
         /// <summary>Adds an answer's changed order and row marks, and its cells, each of them whole.</summary>
-        internal JsonText Add(JsonText message, TableAnswer answer) => Add(message, answer, Columns());
-
-        private JsonText Add(JsonText message, TableAnswer answer, Column[] columns)
+        internal JsonText Add(JsonText message, TableAnswer answer)
         {
+            Column[] columns = Columns();
             if (answer.Order != null) message.Add("order", answer.Order);
             if (answer.RowMarks.Count > 0)
                 message.Add("marks", answer.RowMarks.Select(pair => Marked(new JsonText().Add("row", pair.Key), pair.Value)));
