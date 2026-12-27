@@ -125,7 +125,13 @@ namespace RebarX.UI.Tests.Drawing
             var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Assert.Equal(3, Items<Marker>(head).Count());
             Assert.Equal(new[] { "1500", "1000", "75" }, Items<Dimension>(head).Select(d => d.Text));
-            Assert.Equal(new[] { 223, 179, 4, 49, 54, 29, 23 }, sheet.Viewports.Select(v => Items<Primitive>(v).Count()));
+            // Nothing stands over the bars' tops or between them: no turn or ring is drawn above the cut-off anywhere.
+            foreach (var view in new[] { head, sheet.Find(RebarXSheet2.ElevationId) })
+                Assert.DoesNotContain(view.Scene.Layers.Where(l => l.Id.EndsWith("spiral") || l.Id.EndsWith("ring")).SelectMany(l => l.Primitives).OfType<Polyline>(),
+                                      p => p.Bounds.MaxY > 1e-9);
+            // A height typed while the option is off changes no line of the sheet.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Assert.Equal(SheetPdf.Write(sheet, font), SheetPdf.Write(Sheet(1, 500, on: false), font));
         }
     }
 }
