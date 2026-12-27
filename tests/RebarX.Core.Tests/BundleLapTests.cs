@@ -286,6 +286,9 @@ namespace RebarX.Core.Tests
         {
             Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,920 mm (H32), SPIRAL 60d = 720 mm (H12),",
                                  " LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32)." },
+                         Note(Pile(Blank, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 30000, 8, 32, 1)));
+            // On 20 m the single bars below do not lap each other: the only lap is the one beside the bundles, 2,304 mm (#2243).
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32), SPIRAL 60d = 720 mm (H12)." },
                          Note(Pile(Blank, BundleLapStagger.OneLap, 0, 10000, 24, 32, 3, 10000, 20000, 8, 32, 1)));
             Assert.Equal(new[] { "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 2,304 mm (H32), SPIRAL 60d = 720 mm (H12)." },
                          Note(Pile(Blank, BundleLapStagger.OneLap, 0, 20000, 24, 32, 3)));

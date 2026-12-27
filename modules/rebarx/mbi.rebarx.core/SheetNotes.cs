@@ -76,16 +76,15 @@ namespace mbi.rebarx.core
             BarShapeReference reference = type.ShapeReference;
             // Only sizes that set a lap count (#2243). An overlap with no sizing bar has no lap to print.
             var laps = type.Lines.SelectMany(line => line.Laps).Where(lap => !double.IsNaN(lap.Bar)).ToList();
-            var sizes = new HashSet<double>(laps.Select(lap => lap.Bar));
-            var zones = type.LongitudinalZones.Where(z => sizes.Contains(z.Bar));
-            // A blank lap is longer in a bundle of three (#1580). It leads when there is no ordinary main bar lap.
-            double[] three = zones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) != 1)
-                                 .Select(z => z.Bar).Distinct().ToArray();
+            // A blank lap is longer in a bundle of three and beside one (#1580), whatever the bundle of the bar that sizes it, so
+            // each lap's own length says which it is. The longer one leads when there is no ordinary main bar lap.
+            bool InThree(CageLineLap lap) => lap.Length > (1 + PilePreferences.BundleOfThreeLap) / 2
+                                                          * preferences.LapSource(BarRole.Longitudinal, lap.Bar).LapLength(BarRole.Longitudinal, lap.Bar);
+            double[] three = type.LongitudinalZones.Select(z => z.Bar).Distinct().Where(bar => laps.Any(lap => lap.Bar == bar && InThree(lap))).ToArray();
             string bundles = three.Length == 0 || !Has(type, BarRole.Longitudinal) ? null
                 : "LONGITUDINAL IN BUNDLES OF THREE "
                   + string.Join(", ", three.Select(bar => Lap(preferences, BarRole.Longitudinal, bar, reference, PilePreferences.BundleOfThreeLap)));
-            double[] other = zones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) == 1)
-                                 .Select(z => z.Bar).ToArray();
+            double[] other = laps.Where(lap => !InThree(lap)).Select(lap => lap.Bar).Distinct().ToArray();
             string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, other);
             string[] first = new[] { single ?? bundles,
                                      Laps(type, preferences, BarRole.Spiral, "SPIRAL", reference) }.Where(p => p != null).ToArray();

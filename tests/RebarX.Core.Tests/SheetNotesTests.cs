@@ -95,6 +95,34 @@ namespace RebarX.Core.Tests
             }, Laps(Notes(input)));
         }
 
+        /// <summary>
+        /// Beside a bundle of three a blank lap is 1.2 times as long, though the larger bar that sizes it stands in pairs or alone:
+        /// the note gives the length the bars are lapped by, and not the shorter one.
+        /// </summary>
+        [Theory]
+        [InlineData(24, 25, 3, 16, 32, 2)]
+        [InlineData(16, 32, 2, 24, 25, 3)]
+        [InlineData(24, 25, 3, 8, 32, 1)]
+        [InlineData(24, 32, 3, 16, 25, 2)]
+        public void A_size_change_beside_a_bundle_of_three_prints_the_lap_that_is_drawn(int count, double bar, int bundle, int countBelow, double barBelow, int bundleBelow)
+        {
+            var input = new Input
+            {
+                Preferences = Input.With(stock: 12000, lapLong: Blank),
+                Longitudinal = new List<LongitudinalZoneRow>
+                {
+                    new LongitudinalZoneRow(0, "P1", 0, 6000, count, bar, bundle), new LongitudinalZoneRow(1, "P1", 6000, 12000, countBelow, barBelow, bundleBelow),
+                },
+            };
+            PileTypeSchedule type = input.Build().Types.Single();
+            double[] drawn = type.Lines.SelectMany(l => l.Laps).Where(l => !double.IsNaN(l.Bar)).Select(l => Math.Round(l.Length)).Distinct().ToArray();
+            string note = string.Join("", Laps(Notes(input))).Split(new[] { "SPIRAL" }, StringSplitOptions.None)[0];
+            double[] given = System.Text.RegularExpressions.Regex.Matches(note, "= ([0-9,]+) mm").Cast<System.Text.RegularExpressions.Match>()
+                                   .Select(m => double.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            Assert.NotEmpty(drawn);
+            Assert.Equal(drawn.OrderBy(l => l), given.OrderBy(l => l));
+        }
+
         [Theory]
         [InlineData(12000, "LAPS: SPIRAL 60d = 600 mm (H10),")]
         [InlineData(9000, "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 1,800 mm (H25), SPIRAL 60d = 600 mm (H10),")]
