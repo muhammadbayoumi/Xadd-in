@@ -63,7 +63,9 @@ namespace Project.File.Tests
             Assert.Equal(("piles", 1, 0), (news.Arrivals.Single().TableId, news.Arrivals.Single().Added, news.Notes.Count));
             using (var other = new Projects(new IProduct[] { this }, new ProjectFiles(), this, this, this, () => DateTimeOffset.Now, TimeSpan.Zero))
                 Assert.Equal("K1 10.25, K2 11, K3 12, K4 13", Piles((await other.OpenAsync(path)).Project));
-            Assert.Equal(new[] { "Tower A.xlsx" }, Directory.GetFiles(_folder).Select(Path.GetFileName));
+
+            // One file, and nothing of the save's own beside it. Its name has the letters it was opened by (#2088).
+            Assert.Equal("Tower A.xlsx", Path.GetFileName(Directory.GetFiles(_folder).Single()), ignoreCase: true);
         }
 
         [Fact]

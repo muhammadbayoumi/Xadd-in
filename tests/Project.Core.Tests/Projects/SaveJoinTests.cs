@@ -158,12 +158,22 @@ namespace Platform.Tests.ProjectList
             _project.Set("types", "P1", "Pitch", 170);
             _project.Rename("P2", "P5");
             Task<ProjectFileSaved> second = Save();
+
+            // Renamed again after the second one was taken: that one goes by the name it was taken with.
+            _project.Rename("P5", "P6");
             _project.Set("types", "P1", "Pitch", 180);
+
+            // While the second one is on its way, nothing is taken in and nothing told.
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _rig.Files.HeldSaves.Count > 0, 10000));
+            _rig.Files.HeldSaves.Dequeue().SetResult(null);
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => first.IsCompleted && _rig.Files.HeldSaves.Count > 0, 10000));
+            Assert.Equal((true, 3), (_project.TakeIn() == null, _project.Tables.ContentOf("piles").Rows.Count));
             Release(first, second);
             Assert.Equal((FileProblem.None, FileProblem.None), (first.Result.Problem, second.Result.Problem));
             Assert.Equal("P1 600 170; P5 700 200 | " + Zones + " | " + Piles + "; K4 P5 -4", File);
             Assert.Equal(" piles +1 -0 ~0 piles +1 -0 ~0", Told(_project.TakeIn()));
-            Assert.Equal(("P1 600 180; P5 700 200 | " + Zones + " | " + Piles + "; K4 P5 -4", ProjectState.UnsavedChanges), (Window, _project.State));
+            Assert.Equal(("P1 600 180; P6 700 200 | " + Zones + " | " + Piles + "; K4 P6 -4", ProjectState.UnsavedChanges), (Window, _project.State));
         }
 
         // Pressed again before the window took anything in.
@@ -339,6 +349,69 @@ namespace Platform.Tests.ProjectList
             _rig.Files.Refusal = null;
             Saved();
             Assert.Equal("P1 610 160; P2 700 200", Rows(_rig.Files.Files[Rig.TowerA].Tables[0]));
+        }
+
+        // Two saves of the other program while one of ours goes on give the same as its last one alone, and tell no less.
+        [Theory]
+        [InlineData("new zone", Zones + "; P1 3 5", Zones + "; P1 3 6")]
+        [InlineData("typed anew", "P1 1 11; P1 2 20; P2 1 30", "P1 1 11; P1 2 21; P2 1 30")]
+        [InlineData("renamed", "P1 1 11; P1 2 20; P2 1 30", "P1 1 11; P1 2 21; P2 1 30")]
+        [InlineData("its own name", "P1 1 11; P1 2 20; P2 1 30", "P1 1 11; P1 2 21; P2 1 30")]
+        public void What_the_other_program_saves_twice_meanwhile_comes_out_as_its_last_save(string here, string first, string last)
+        {
+            string types = here == "its own name" ? Types + "; P9 1 1" : Types;
+            var ends = new List<(string Tables, HashSet<string> Told)>();
+            foreach (bool isTwice in new[] { false, true })
+            {
+                _rig.Projects.Close(_project);
+                Excel();
+                _project = _rig.Opened();
+                _project.Set("types", "P2", "Pitch", 5);
+                if (here == "typed anew")
+                {
+                    _project.Do(b => b.DeleteRow("zones", _project.Row("zones", "P1\u001F2")));
+                    _project.Do(b => b.InsertRow("zones", 1, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("P1"), ["No."] = CellValue.FromNumber(2), ["Length"] = CellValue.FromNumber(77) }));
+                }
+                if (here == "renamed" || here == "its own name")
+                    _project.Do(b => b.Set("types", _project.Row("types", "P1"), "Type", CellValue.FromText("P9")).Set("zones", _project.Row("zones", "P1\u001F1"), "Type", CellValue.FromText("P9")).Set("zones", _project.Row("zones", "P1\u001F2"), "Type", CellValue.FromText("P9")));
+                int saves = 0;
+                Excel(types, isTwice ? first : last);
+                _rig.Files.Saving = () =>
+                {
+                    if (++saves == 2 && isTwice) Excel(types, last);
+                };
+                Assert.Equal(FileProblem.None, Save().Result.Problem);
+                _rig.Files.Saving = null;
+                Assert.Equal(isTwice ? 3 : 2, saves);
+                ProjectNews news = _project.TakeIn();
+                ends.Add((File + " // " + Window, new HashSet<string>(news.Notes.Select(n => n.Kind + " " + n.Key?.Replace('\u001F', '/')))));
+            }
+            Assert.Equal(ends[0].Tables, ends[1].Tables);
+            Assert.True(ends[1].Told.IsSupersetOf(ends[0].Told), string.Join("; ", ends[0].Told) + " // " + string.Join("; ", ends[1].Told));
+        }
+
+        // P1 is P9 here, and there a P9 of its own came, so P9 is P1 again. What Excel does to P1 after that is P1's.
+        [Fact]
+        public void After_a_rename_is_taken_back_the_next_join_goes_by_the_old_names()
+        {
+            _project.Rename("P1", "P9");
+            Excel(Types + "; P9 1 1");
+            Assert.Equal(FileProblem.None, Save().Result.Problem);
+            _project.TakeIn();
+            Assert.Equal((Types + "; P9 1 1", ""), (Rows(_project.Tables.ContentOf("types")), _project.Renames()));
+            Excel("P1 666 150; P2 700 200; P9 1 1");
+            _project.Set("types", "P2", "Pitch", 5);
+            Saved();
+            _project.TakeIn();
+            Assert.Equal("P1 666 150; P2 700 5; P9 1 1", Rows(_project.Tables.ContentOf("types")));
+        }
+
+        [Fact]
+        public void The_file_of_another_name_is_replaced_and_not_joined()
+        {
+            _rig.Files.Files[Rig.Ramp] = ProjectFileRead.Of(Tables("P7 1 1", "", ""), new string[0], new UnreadCell[0], null, null, false);
+            Assert.Equal(FileProblem.None, _rig.Projects.SaveAsAsync(_project, Rig.Ramp, true).Result.Problem);
+            Assert.Equal((Types, true, Rig.Ramp), (Rows(_rig.Files.Files[Rig.Ramp].Tables[0]), _project.TakeIn() == null, _project.Path));
         }
 
         [Fact]
