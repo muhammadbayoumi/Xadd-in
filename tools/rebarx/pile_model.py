@@ -1997,6 +1997,8 @@ def schedule(case, suggest=True, rise=None):
     laps = {role: lap_for(s, role) for role in LAP_KEYS}
     types_out, kg_all, detail = [], 0.0, []
     issues += grade_issues(s)
+    if case.get("projectNameFits") is False:
+        issues.append(issue("V-07", "Warning"))
 
     embedment = s.get("embedment") or 0.0               # a blank embedment is none
 
@@ -2324,6 +2326,11 @@ def preferences(lap_long=60.0, lap_spiral=60.0, lap_ring=60.0, stock=12000.0, mi
 
 
 def cases():
+    yield dict(
+        id="project-name-overflow",
+        note="The name overflows its sheet block. V-07 belongs to the project even before any piles are entered.",
+        input=dict(projectNameFits=False, preferences=preferences(), types=[], longitudinal=[], spiral=[], ring=[], piles=[]))
+
     yield dict(
         id="workbook-spiral",
         note="The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: "

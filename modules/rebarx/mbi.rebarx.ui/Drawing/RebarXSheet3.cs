@@ -98,6 +98,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="references">The references, in the sheet's order (#1264).</param>
         /// <param name="keyPlan">The key plan's piles, or null for none (#736).</param>
         /// <param name="sheets">How many sheets the type has, for SHEET 3 OF n: 3 or more.</param>
+        /// <param name="projectWidth">Width at one em, or null to keep the project on one line.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException">
@@ -115,7 +116,7 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version)
+                               int sheets, string version, Func<string, double> projectWidth = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -140,7 +141,7 @@ namespace mbi.rebarx.ui.drawing
             var viewports = new List<Viewport>
             {
                 Viewport.PaperSpace(RebarXSheet2.PaperId,
-                                    RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size),
+                                    RebarXSheet2.Paper(type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth),
                                     size),
             };
             viewports.AddRange(sections.Viewports(type, version));
