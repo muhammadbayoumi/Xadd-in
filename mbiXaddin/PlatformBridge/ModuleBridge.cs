@@ -227,11 +227,7 @@ namespace mbiXaddin.PlatformBridge
                     : null;
             }
 
-            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, LookOf(WindowThemeFor(logger)), () =>
-            {
-                string problem = OpenWebWindow(excelWindow);
-                if (problem != null) mbiXaddin.Infrastructure.UI.DialogHelper.ShowWarning(problem, "RebarX in its new window");
-            });
+            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, LookOf(WindowThemeFor(logger)));
 #else
             return null;
 #endif

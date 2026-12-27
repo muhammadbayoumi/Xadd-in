@@ -15,7 +15,6 @@ using mbi.platform.validation;
 using mbi.project.file;
 using mbi.window.pages;
 using mbi.window.webview;
-using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using Excel = Microsoft.Office.Interop.Excel;
 
@@ -39,8 +38,6 @@ namespace mbiXaddin.PlatformBridge
         private static List<IntPtr> _down;
         // Opening a file, showing the window and starting the browser read messages, so a second press or Excel's end can come inside.
         private static bool _opening;
-        // A press that came while the window was closing.
-        private static Action _again;
         private static bool _ended;
 
         /// <summary>
@@ -52,20 +49,10 @@ namespace mbiXaddin.PlatformBridge
         /// <param name="excel">The Excel window the press came from.</param>
         /// <param name="owner">The product whose pages are shown.</param>
         /// <param name="look">The look's message, for as long as the window is open.</param>
-        /// <param name="again">The same press once more, for one that comes while the window is still closing.</param>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, string look, Action again)
+        public static string Open(ShellHostServices services, WorkbookRef workbook, IntPtr excel, IPagedProduct owner, string look)
         {
             if (_opening || _ended) return null;
-            // Closed by the user, unseen, and waiting for its browser. Closing it from here would not wait, and a browser that hangs
-            // would hold Excel; so the press waits for the window's end.
-            if (_shown?.Window.Opacity == 0)
-            {
-                _again = again;
-                return null;
-            }
-
-            _again = null;
             _opening = true;
             try
             {
@@ -84,6 +71,10 @@ namespace mbiXaddin.PlatformBridge
                                               IntPtr.Size == 8 ? "win-x64" : "win-x86", "native"));
             string problem = WebRuntime.Problem();
             if (problem != null) return problem;
+
+            // Closed by the user, unseen, and still waiting for its browser: it is no window to come back to. The page ends a browser
+            // that has not answered by then, so this holds nothing.
+            if (_shown?.Window.Opacity == 0) _shown.Window.Close();
 
             Excel.Workbook book;
             if (!services.ExcelAnchors.TryFindHeld(workbook, out book)) return "Open a workbook with RebarX's tables first, then press New window again.";
@@ -154,10 +145,6 @@ namespace mbiXaddin.PlatformBridge
                     foreach (IntPtr window in down.Where(window => api.IsWindow(window) && IsIconic(window))) api.Restore(window);
                     IntPtr last = down.LastOrDefault(api.IsWindow);
                     if (last != IntPtr.Zero) api.Activate(last);
-                    Action again = _again;
-                    _again = null;
-                    // Not inside the window's own end.
-                    if (again != null) Bootstrapper.UiContext.Post(state => ModuleGuard.Run(_log, "Opening the web window again", again), null);
                 });
                 Add(owner, project);
                 _clicks = new ClicksOnExcel(_shown.Window.Handle, _log);
