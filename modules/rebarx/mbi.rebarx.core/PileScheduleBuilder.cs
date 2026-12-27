@@ -1657,6 +1657,7 @@ namespace mbi.rebarx.core
         /// own bar's lap cuts it (<see cref="Cuts"/>), is cut as its bars are, full stock bars from
         /// its top, a staggered bundle bar's first bar first; any other run is one bar, and its stock-length laps are not
         /// found, as K-01 refuses its cutting. Neighbouring stretches with a lap are one lap, at its smallest clear spacing.
+        /// S-01 reports the largest count among stretches within Tol of that minimum, counting pairs as one when selected.
         /// </summary>
         private List<LapStretch> LapStretches(Arrangement arrangement, double inner, CageLayout layout,
                                               Dictionary<PileZoneRow, (double Gap, double From, double To, int Count)> zoneGaps, bool changedPlaces)
@@ -1732,11 +1733,7 @@ namespace mbi.rebarx.core
                 {
                     laps.Add(lap = new LapStretch(ends[i - 1], clear, count, pieces.Count));
                 }
-                else if (clear < lap.Clear)
-                {
-                    lap.Clear = clear;
-                    lap.Count = count;
-                }
+                else lap.Include(clear, count);
                 lap.To = ends[i];
                 lap.ChangesPlaces |= lap.FirstPlaces != pieces.Count;
                 // A change can occur inside the lap. Its midpoint may miss the narrowest gap.
@@ -4135,8 +4132,7 @@ namespace mbi.rebarx.core
             {
                 From = from;
                 To = from;
-                Clear = clear;
-                Count = count;
+                Include(clear, count);
                 FirstPlaces = places;
             }
 
@@ -4150,9 +4146,17 @@ namespace mbi.rebarx.core
 
             internal double To { get; set; }
 
-            internal double Clear { get; set; }
+            private readonly List<(double Gap, int Count)> _stretches = new List<(double, int)>();
 
-            internal int Count { get; set; }
+            internal void Include(double clear, int count)
+            {
+                Clear = Math.Min(Clear, clear);
+                _stretches.Add((clear, count));
+            }
+
+            internal double Clear { get; private set; } = double.PositiveInfinity;
+
+            internal int Count => _stretches.Where(s => s.Gap <= Clear + Tol).Max(s => s.Count);
 
             /// <summary>The smallest clear spacing with each place's bars side by side, mm: at 0 or less they collide.</summary>
             internal double Real { get; set; } = double.PositiveInfinity;
