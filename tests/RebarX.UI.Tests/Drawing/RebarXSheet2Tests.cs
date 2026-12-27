@@ -1058,16 +1058,19 @@ namespace RebarX.UI.Tests.Drawing
             AssertClearOfToeLeader(view, cover);
         }
 
-        private static PileTypeSchedule DenseRings(int zones, int spacing, int capThickness)
+        private static PileTypeSchedule DenseRings(int zones, double spacing, int capThickness, bool runs = false, int below = 100)
         {
             int height = 9000 / zones;
             var project = new PileProject(
                 new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
                 new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
-                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                runs ? new[] { new LongitudinalZoneRow(0, "P1", 0, 3000, 16, 32), new LongitudinalZoneRow(1, "P1", 3000, 6000, 12, 25),
+                               new LongitudinalZoneRow(2, "P1", 6000, 9000, 10, 16) }
+                     : new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                runs ? new[] { new SpiralZoneRow(0, "P1", 0, 4500, 12, 100), new SpiralZoneRow(1, "P1", 4500, 9000, 12, 200) }
+                     : new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                 Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
-                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
+                new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11 - below / 1000.0, cap: "PC1") },
                 new[] { new PileCapRow(0, "PC1", capThickness) });
             return Assert.Single(PileSchedule.Build(project).Types);
         }
@@ -1081,6 +1084,7 @@ namespace RebarX.UI.Tests.Drawing
             var type = DenseRings(zones, spacing, capThickness);
             var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
             AssertDenseCallouts(view, zones, spacing);
+            AssertRingLeaders(view, type);
         }
 
         [Theory]
@@ -1101,7 +1105,71 @@ namespace RebarX.UI.Tests.Drawing
             var toe = ToeDetailScene.OnElevation(type, layout.ToePlan, scene, ratio, exaggeration, reach);
             var elevation = new Scene(scene.LocalOrigin, scene.Layers.Concat(new[] { head, toe }).ToList(), scene.VerticalExaggeration, scene.Version);
             var transform = RebarXSheet2.Placed(layout.Elevation, ratio, elevation.VerticalExaggeration, layout.CutOff);
-            AssertDenseCallouts(RebarXSheet2.Holding(new Viewport(RebarXSheet2.ElevationId, elevation, transform)), zones, spacing);
+            var view = RebarXSheet2.Holding(new Viewport(RebarXSheet2.ElevationId, elevation, transform));
+            AssertDenseCallouts(view, zones, spacing);
+            AssertRingLeaders(view, type);
+        }
+
+        [Theory]
+        [InlineData(34, 2100)]
+        [InlineData(37, 2100)]
+        [InlineData(40, 2100)]
+        [InlineData(40, 100)]
+        [InlineData(50, 100)]
+        public void Dense_ring_callouts_clear_the_shaft_and_elevation_name(int zones, int below)
+        {
+            var type = DenseRings(zones, zones == 50 ? 66.6 : 83.2, 1500, below == 100, below);
+            var view = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);
+            var items = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives;
+            var labels = items.OfType<Label>().ToArray();
+            double Y(Label l) => view.Transform.ToPaper(l.Anchor).Y;
+            var name = labels.Single(l => l.Text.StartsWith("ELEVATION "));
+            var column = labels.Where(l => l.Alignment == LabelAlignment.MiddleLeft && l.Text.Length > 1).OrderBy(Y).ToArray();
+            Assert.Single(column, l => l.Text == "COVER 100");
+            Assert.All(column.Zip(column.Skip(1), (a, b) => Y(b) - Y(a)), gap => Assert.True(gap > RebarXSheet2.TextMm));
+            if (below == 100)
+            {
+                Assert.NotEmpty(type.Laps);
+                Assert.Contains(labels, l => l.Text == "B");
+                Assert.Single(column, l => l.Text == "BOTTOM COVER 100");
+                var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+                Assert.True(OnPaper(view, column.First(), font).MinY > OnPaper(view, name, font).MaxY);
+                AssertClearOfToeLeader(view, column.First());
+            }
+            else
+            {
+                Assert.True(PileBottom.Broken(type));
+                var shaft = view.Scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().Single(d => d.Text == "UNREINFORCED 2100");
+                Assert.True(Y(column.First()) - view.Transform.ToPaper(shaft.TextAt.Value).Y > 2 * RebarXSheet2.TextMm);
+            }
+            AssertRingLeaders(view, type);
+        }
+
+        private static void AssertRingLeaders(Viewport view, PileTypeSchedule type)
+        {
+            var items = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives;
+            var leaders = items.OfType<Polyline>().Where(p => type.Rings.Any(r => r.Mark == p.Entity.Key)).ToArray();
+            var dots = items.OfType<Marker>().Where(p => type.Rings.Any(r => r.Mark == p.Entity.Key)).ToArray();
+            var runs = type.RingZones.SelectMany(z => DetailParts.RingRuns(type, z)).ToArray();
+            Assert.Equal(runs.Length, dots.Length);
+            Assert.Equal(dots.Length, leaders.Length);
+            for (int i = 0; i < dots.Length; i++)
+            {
+                Assert.Contains(runs[i].Rings,
+                    r => r.Mark == dots[i].Entity.Key && Math.Abs(r.Diameter / 2000 - dots[i].Point.X) < 1e-6 && Math.Abs(r.At + 1000 * dots[i].Point.Y) < 1e-6);
+                if (i == 0) continue;
+                var upper = leaders[i - 1].Points;
+                var lower = leaders[i].Points;
+                // Between successive vertices both lines are straight, so checking their ends suffices.
+                double At(IReadOnlyList<Point2> points, double x)
+                {
+                    var a = points[0];
+                    var b = points[1];
+                    return x >= b.X ? b.Y : a.Y + (b.Y - a.Y) * (x - a.X) / (b.X - a.X);
+                }
+                foreach (var p in upper.Concat(lower).Where(p => p.X >= Math.Max(upper[0].X, lower[0].X)))
+                    Assert.True(At(upper, p.X) > At(lower, p.X));
+            }
         }
 
         private static void AssertDenseCallouts(Viewport view, int zones, int spacing)
