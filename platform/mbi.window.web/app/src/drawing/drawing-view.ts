@@ -119,6 +119,8 @@ export class DrawingView {
 
   private arrange: ReturnType<typeof crowd> = null;
   private picked = '';
+  private entities: string[] = [];
+  private fromWindow = false;
   private marks: SVGElement[] = [];
 
   constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void,
@@ -167,19 +169,34 @@ export class DrawingView {
     this.words = wordsOf(originals);
     this.box.append(this.svg);
     this.arrange = crowd(this.svg, originals, this.words, this.status, message);
-    this.pick(same ? this.picked : '', true);
+    this.pick(same ? this.picked : '', true, true, same ? this.entities : []);
   }
 
   highlight(entity: string): void {
     this.pick(entity, false, false);
   }
 
-  private pick(entity: string, redraw = false, notify = true): void {
-    if (!redraw && this.picked === entity) return;
+  marked(entities: string[]) {
+    this.pick(entities[0] ?? '', true, false, entities);
+    this.fromWindow = !!this.picked;
+    if (!this.place || !this.marks.length) return;
+    const box = this.box.getBoundingClientRect(), ink = this.marks[1].getBoundingClientRect();
+    const shift = (low: number, high: number) => low < 0 ? low - 16 : high > 0 ? high + 16 : 0;
+    const dx = shift(ink.left - box.left, ink.right - box.right);
+    const dy = shift(ink.top - box.top, ink.bottom - box.bottom);
+    if (dx || dy) this.pan(dx, dy);
+  }
+
+  private pick(entity: string, redraw = false, notify = true, entities = entity ? [entity] : []): void {
+    // A row may be the second of two with the same name. Its first press still goes to the first row.
+    const navigate = this.fromWindow && notify && !redraw;
+    if (!redraw) this.fromWindow = false;
+    if (!redraw && this.picked === entity && this.entities.length <= 1 && !navigate) return;
+    this.entities = entities;
     for (const group of this.marks) group.remove();
     this.marks = [];
     const svg = this.svg;
-    const selected = svg && entity ? [...shapes(svg)].filter(s => s.dataset.entity === entity) : [];
+    const selected = svg && entity ? [...shapes(svg)].filter(s => entities.includes(s.dataset.entity!)) : [];
     // Another part can still show this entity. A blank press here clears the shared selection too.
     if (!selected.length && !this.several) entity = '';
     const changed = this.picked !== entity;
@@ -191,7 +208,7 @@ export class DrawingView {
       this.marks = [mark(svg, selected, 'halo'), mark(svg, selected, 'ink')];
       this.fixed = fixedIn(svg);
     }
-    if (changed && notify) this.onPick(entity);
+    if ((changed || navigate) && notify) this.onPick(entity);
   }
 
   reset(): void {

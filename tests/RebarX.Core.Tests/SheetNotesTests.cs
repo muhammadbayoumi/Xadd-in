@@ -98,7 +98,7 @@ namespace RebarX.Core.Tests
         [Fact]
         public void A_size_that_laps_itself_prints_once_without_a_size_change()
         {
-            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12),", " RINGS 60d = 1,200 mm (H20)." },
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 720 mm (H12),", " RINGS 60d = 1200 mm (H20)." },
                          Laps(Notes(ExampleP1())));
         }
 
@@ -110,7 +110,7 @@ namespace RebarX.Core.Tests
             Input input = ShortPile().WithLongitudinal(0, 5000, 12, above, 5000, 9000, 12, below);
             Assert.Equal(new[]
             {
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 48d = 576 mm (H12),",
+                "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 48d = 576 mm (H12),",
                 " RINGS 48d = 960 mm (H20).",
                 LargerBar,
             }, Laps(Notes(input)));
@@ -146,7 +146,7 @@ namespace RebarX.Core.Tests
 
         [Theory]
         [InlineData(12000, "LAPS: SPIRAL 60d = 600 mm (H10),")]
-        [InlineData(9000, "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 1,800 mm (H25), SPIRAL 60d = 600 mm (H10),")]
+        [InlineData(9000, "LAPS: LONGITUDINAL IN BUNDLES OF THREE 72d = 1800 mm (H25), SPIRAL 60d = 600 mm (H10),")]
         public void A_bundle_of_three_prints_its_longer_lap_only_when_it_laps(double stock, string first)
         {
             var input = new Input
@@ -180,9 +180,9 @@ namespace RebarX.Core.Tests
                 "THIS SCHEDULE COMPLIES WITH BS 8666:2005.",
                 "H: STEEL GRADE B500A, B500B OR B500C TO BS 4449.",
                 "COVER TO THE SPIRAL: 75 mm.",
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12),",
-                " RINGS 60d = 1,200 mm (H20).",
-                "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
+                "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 720 mm (H12),",
+                " RINGS 60d = 1200 mm (H20).",
+                "BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                 " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
                 "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
@@ -210,9 +210,9 @@ namespace RebarX.Core.Tests
                 "H: STEEL GRADE B500A, B500B OR B500C TO BS 4449 UP TO 12 mm,",
                 " B500B OR B500C ABOVE 12 mm.",
                 "COVER TO THE SPIRAL: 75 mm.",
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12),",
-                " RINGS 60d = 1,200 mm (H20).",
-                "BARS ARE CUT FROM 12,000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
+                "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 720 mm (H12),",
+                " RINGS 60d = 1200 mm (H20).",
+                "BARS ARE CUT FROM 12000 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.",
                 "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.",
                 " THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.",
                 "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.",
@@ -248,7 +248,7 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(new[]
             {
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), 48d = 768 mm (H16), SPIRAL 48d = 576 mm (H12),",
+                "LAPS: LONGITUDINAL 60d = 1500 mm (H25), 48d = 768 mm (H16), SPIRAL 48d = 576 mm (H12),",
                 " RINGS 48d = 960 mm (H20).",
                 LargerBar,
             }, Laps(Notes(input)));
@@ -266,7 +266,7 @@ namespace RebarX.Core.Tests
 
             Assert.Equal(new[]
             {
-                "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 48d, MIN. 300 mm (H6),",
+                "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 48d, MIN. 300 mm (H6),",
                 " RINGS 48d = 288 mm (H6).",
             }, Laps(Notes(input)));
         }
@@ -279,7 +279,7 @@ namespace RebarX.Core.Tests
             Input input = ExampleP1(Input.With(lapLong: 60, lapSpiral: 50, lapRing: 60));
             input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 6, 100) };
 
-            Assert.Equal("LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 50d = 300 mm (H6),", Laps(Notes(input))[0]);
+            Assert.Equal("LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 50d = 300 mm (H6),", Laps(Notes(input))[0]);
         }
 
         [Fact]
@@ -290,7 +290,7 @@ namespace RebarX.Core.Tests
             Input input = ExampleP1();
             input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 15.875, 150) };
 
-            Assert.Equal("LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 953 mm (H15.875),", Laps(Notes(input))[0]);
+            Assert.Equal("LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 953 mm (H15.875),", Laps(Notes(input))[0]);
             Assert.Equal("H15.875", BarShapes.TypeAndSize(15.875, BarShapeReference.Bs8666Of2005));
         }
 
@@ -301,7 +301,7 @@ namespace RebarX.Core.Tests
             Input input = ExampleP1(Input.With(lapLong: 40.5, lapSpiral: 60, lapRing: 60));
             input.Spiral = new List<SpiralZoneRow> { new SpiralZoneRow(0, "P1", 0, 18000, 12.5, 150) };
 
-            Assert.Equal("LAPS: LONGITUDINAL 40.5d = 1,013 mm (H25), SPIRAL 60d = 750 mm (H12.5),", Laps(Notes(input))[0]);
+            Assert.Equal("LAPS: LONGITUDINAL 40.5d = 1013 mm (H25), SPIRAL 60d = 750 mm (H12.5),", Laps(Notes(input))[0]);
         }
 
         [Fact]
@@ -316,7 +316,7 @@ namespace RebarX.Core.Tests
             string first = Laps(SheetNotes.Lines(type, input.Preferences, None))[0];
 
             Assert.Equal(new[] { 32.0, 25.0 }, sizes);
-            Assert.StartsWith("LAPS: LONGITUDINAL 60d = 1,920 mm (H32), 60d = 1,500 mm (H25), SPIRAL", first);
+            Assert.StartsWith("LAPS: LONGITUDINAL 60d = 1920 mm (H32), 60d = 1500 mm (H25), SPIRAL", first);
         }
 
         [Fact]
@@ -327,7 +327,7 @@ namespace RebarX.Core.Tests
 
             IReadOnlyList<string> notes = Notes(input);
 
-            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1,500 mm (H25), SPIRAL 60d = 720 mm (H12)." }, Laps(notes));
+            Assert.Equal(new[] { "LAPS: LONGITUDINAL 60d = 1500 mm (H25), SPIRAL 60d = 720 mm (H12)." }, Laps(notes));
             Assert.DoesNotContain(notes, l => l.Contains("RING"));
             Assert.Equal(10, notes.Count);
         }
@@ -375,23 +375,23 @@ namespace RebarX.Core.Tests
         [InlineData(24900, Blank, new double[] { 0, 20900, 26, 32, 2, 20900, 24900, 13, 32, 1 },
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
         [InlineData(30000, 60000, new double[] { 0, 30000, 26, 32, 2 },
-            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,825 mm (H32).")]
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1825 mm (H32).")]
         [InlineData(30000, -60000, new double[] { 0, 30000, 26, 32, 2 },        // minus: staggered by one lap
-            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,400 mm (H32).")]
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1400 mm (H32).")]
         [InlineData(40000, 24000, new double[] { 0, 40000, 26, 32, 2 },
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES,",
-            " AND STAGGERED BY AT LEAST 1,825 mm (H32) INSIDE A CAGE.")]
+            " AND STAGGERED BY AT LEAST 1825 mm (H32) INSIDE A CAGE.")]
         [InlineData(30000, 60000, new double[] { 0, 30000, 30, 25, 3 },
-            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1,425 mm (H25).")]
+            "THE LAPS OF ONE BUNDLE'S BARS ARE STAGGERED BY AT LEAST 1425 mm (H25).")]
         [InlineData(14000, 60000, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE.")]
         [InlineData(30000, 60000, new double[] { 0, 15000, 26, 32, 2, 15000, 30000, 26, 25, 2 },
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
-            " AND STAGGERED BY AT LEAST 1,825 mm (H32), 1,425 mm (H25) ELSEWHERE.")]
+            " AND STAGGERED BY AT LEAST 1825 mm (H32), 1425 mm (H25) ELSEWHERE.")]
         [InlineData(40000, 24000, new double[] { 0, 8000, 26, 32, 2, 8000, 40000, 26, 25, 2 },
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES",
             " AND WHERE THE BARS CHANGE SIZE,",
-            " AND STAGGERED BY AT LEAST 1,425 mm (H25) ELSEWHERE.")]
+            " AND STAGGERED BY AT LEAST 1425 mm (H25) ELSEWHERE.")]
         [InlineData(14000, Blank, new double[] { 0, 8000, 26, 32, 2, 8000, 14000, 26, 25, 2 },     // the joint is at the change
             "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES.")]
         [InlineData(9000, Blank, new double[] { 0, 9000, 26, 32, 2 })]                             // no lap
@@ -419,7 +419,7 @@ namespace RebarX.Core.Tests
             };
             Assert.Equal(new[]
             {
-                "LAPS: LONGITUDINAL 43.75d = 1,400 mm (H32), SPIRAL 50d = 800 mm (H16), 50d = 600 mm (H12),",
+                "LAPS: LONGITUDINAL 43.75d = 1400 mm (H32), SPIRAL 50d = 800 mm (H16), 50d = 600 mm (H12),",
                 " RINGS 48d = 960 mm (H20).",
                 LargerBar,
             }, Laps(Notes(input)));
@@ -443,7 +443,7 @@ namespace RebarX.Core.Tests
             BundleNoteIs(new[]
             {
                 "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL AT A JOINT BETWEEN TWO CAGES", " AND WHERE THE BARS CHANGE SIZE,",
-                " AND STAGGERED BY AT LEAST 2,275 mm (H40), 1,825 mm (H32), 1,425 mm (H25), 1,150 mm (H20),", " 925 mm (H16) ELSEWHERE.",
+                " AND STAGGERED BY AT LEAST 2275 mm (H40), 1825 mm (H32), 1425 mm (H25), 1150 mm (H20),", " 925 mm (H16) ELSEWHERE.",
             }, 65000, 60000, zones, 40);
         }
 
@@ -456,7 +456,7 @@ namespace RebarX.Core.Tests
             {
                 "THE LAPS OF ONE BUNDLE'S BARS ARE LEVEL WHERE THE BARS CHANGE SIZE,",
                 " AND STAGGERED BY AT LEAST 475 mm (H8), 575 mm (H10), 700 mm (H12), 925 mm (H16),",
-                " 1,150 mm (H20), 1,425 mm (H25), 3,375 mm (H32), 2,275 mm (H40) ELSEWHERE.",
+                " 1150 mm (H20), 1425 mm (H25), 3375 mm (H32), 2275 mm (H40) ELSEWHERE.",
             }, 160000, 200000, zones, 0);
         }
 
@@ -492,7 +492,7 @@ namespace RebarX.Core.Tests
             // no stopped type, print a whole number of mm.
             IReadOnlyList<string> notes = Notes(ExampleP1(Input.With(stock: 9500, lapLong: 60, lapSpiral: 60, lapRing: 60)));
 
-            Assert.Contains("BARS ARE CUT FROM 9,500 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.", notes);
+            Assert.Contains("BARS ARE CUT FROM 9500 mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.", notes);
         }
 
         [Fact]
@@ -545,8 +545,8 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = PileSchedule.Build(new PileProject(input.Preferences, input.Types, input.Longitudinal, input.Spiral,
                                                                        input.Rings, input.Piles, input.Caps));
             IReadOnlyList<string> lines = SheetNotes.Lines(Expect.Type(schedule, "P1"), schedule.Preferences, None);
-            Assert.Contains(lines, line => line.StartsWith("BARS ARE CUT FROM 12,000 mm"));
-            Assert.Contains(lines, line => line.StartsWith("LAPS: LONGITUDINAL 60d = 1,500 mm (H25)"));
+            Assert.Contains(lines, line => line.StartsWith("BARS ARE CUT FROM 12000 mm"));
+            Assert.Contains(lines, line => line.StartsWith("LAPS: LONGITUDINAL 60d = 1500 mm (H25)"));
         }
 
         // The type as the schedule builds it, Errors and all, after showing that an Error stopped a bar type of it and that

@@ -55,7 +55,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("SPIRAL 03\u201306   1:10", labels[0]);
             Assert.Equal(4, labels.Count(l => l.Contains("L =")));
             Assert.Contains("(03) \u00B7 " + cuts.Where(p => p.Bar.Length == 12000).Sum(p => p.PerPile)
-                            + " H12 \u00B7 L = 12,000", labels);
+                            + " H12 \u00B7 L = 12000", labels);
         }
 
         [Fact]
@@ -81,16 +81,16 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(halves, h => Assert.Equal(PileRoles.Spiral, h.Stroke.Role));
             Assert.All(halves, h => Assert.Equal(new EntityRef(PileEntities.Bar, "P1-04"), h.Entity));
 
-            // The helix of Helix.Of(0, 105, -14.5, 10, 3) in mm, taken to metres.
-            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0, 105, -14.5, 10, 3);
+            // The helix of Helix.Of(0.6, 105.6, -14.5, 10, 3) in mm, taken to metres.
+            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0.6, 105.6, -14.5, 10, 3);
             for (int k = 0; k < 3; k++)
             {
                 Assert.Equal(f[k].Select(p => new Point2(p.X * Mm, p.Y * Mm)), front[k].Points);
                 Assert.Equal(b[k].Select(p => new Point2(p.X * Mm, p.Y * Mm)), back[k].Points);
             }
             Bounds helix = halves.Aggregate(Bounds.Empty, (all, h) => all.Union(h.Bounds));
-            Near(0, helix.MinX);
-            Near(105 * Mm, helix.MaxX);
+            Near(0.6 * Mm, helix.MinX);
+            Near(105.6 * Mm, helix.MaxX);
             Near(-14.5 * Mm, helix.MaxY);
             Near(-(14.5 + 3 * 10) * Mm, helix.MinY);
 
@@ -98,8 +98,8 @@ namespace RebarX.UI.Tests.Drawing
             Polyline[] faint = LayerOf(scene, "details.dims").Primitives.OfType<Polyline>().Where(l => l.Stroke.Kind == LineKind.Dashed).ToArray();
             Assert.Equal(2, faint.Length);
             Assert.All(faint, l => Assert.Equal(new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, 0.18, SizeUnit.Paper), l.Stroke));
-            Assert.Equal(new[] { new Point2(0, -13.5 * Mm), new Point2(0, -45.5 * Mm) }, faint[0].Points);
-            Assert.Equal(new[] { new Point2(105 * Mm, -13.5 * Mm), new Point2(105 * Mm, -45.5 * Mm) }, faint[1].Points);
+            Assert.Equal(new[] { new Point2(0.6 * Mm, -13.5 * Mm), new Point2(0.6 * Mm, -45.5 * Mm) }, faint[0].Points);
+            Assert.Equal(new[] { new Point2(105.6 * Mm, -13.5 * Mm), new Point2(105.6 * Mm, -45.5 * Mm) }, faint[1].Points);
         }
 
         [Fact]
@@ -113,16 +113,16 @@ namespace RebarX.UI.Tests.Drawing
             // s2:722-724: A across the foot, its line 7 mm under it: a negative offset, the left of a line drawn left to right
             // being up.
             Dimension a = dims[0];
-            At(0, -44.5 * Mm, a.From);
-            At(105 * Mm, -44.5 * Mm, a.To);
+            At(0.6 * Mm, -44.5 * Mm, a.From);
+            At(105.6 * Mm, -44.5 * Mm, a.To);
             Near(-7 * Mm, a.Offset);
-            Assert.Equal("A = 1,050", a.Text);
+            Assert.Equal("A = 1050", a.Text);
             Assert.Equal(DimensionTextSide.Above, a.TextSide);
 
             // s2:725-729: B over two successive turns on the right edge, its line 2.5 mm right of it, its text on the far side.
             Dimension b = dims[1];
-            At(105 * Mm, -19.5 * Mm, b.From);
-            At(105 * Mm, -29.5 * Mm, b.To);
+            At(105.6 * Mm, -19.5 * Mm, b.From);
+            At(105.6 * Mm, -29.5 * Mm, b.To);
             Near(2.5 * Mm, b.Offset);
             Assert.Equal("B = 100", b.Text);
             Assert.Equal(DimensionTextSide.Below, b.TextSide);
@@ -259,7 +259,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             PileTypeSchedule type = RebarXSheet2Tests.P1();
             Label[] spiral = LayerOf(DetailsScene.Draw(type, new[] { Spiral(type, 0) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 04, 05   1:10", "LAP", "(04) \u00B7 8 H12 \u00B7 L = 12,000", "(05) \u00B7 1 H12 \u00B7 L = 10,083", "+1.5 TURNS AT TOP" },
+            Assert.Equal(new[] { "SPIRAL 04, 05   1:10", "LAP", "(04) \u00B7 8 H12 \u00B7 L = 12000", "(05) \u00B7 1 H12 \u00B7 L = 10083", "+1.5 TURNS AT TOP" },
                          spiral.Select(l => l.Text.StartsWith("LAP ", StringComparison.Ordinal) ? "LAP" : l.Text));
             spiral = spiral.Where(l => !l.Text.StartsWith("LAP ", StringComparison.Ordinal)).ToArray();         // its own test: ASplice
             // s2:730-732: the first label 9.5 mm under A's line, the next 5.2 mm under it, each at x = 0.
@@ -270,7 +270,7 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal(new EntityRef(PileEntities.Bar, "P1-05"), spiral[2].Entity);
 
             Label[] ring = LayerOf(DetailsScene.Draw(type, new[] { Ring(type, 9000) }, Ratio, "v1"), "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "RING 08   1:10", "(08) \u00B7 10 H20 \u00B7 L = 4,204" }, ring.Select(l => l.Text));
+            Assert.Equal(new[] { "RING 08   1:10", "(08) \u00B7 10 H20 \u00B7 L = 4204" }, ring.Select(l => l.Text));
             // The ring's own: 13.167 mm down, and its label's foot as far under it as the lap's dimension, 1 mm and 4.8 mm of
             // capitals (#1745); s2:771's 6.5 mm where the lap stays beside the ring.
             Assert.Equal(-(13.1669 + 97.6 + 13.4669), ring[1].Anchor.Y / Mm, 3);
@@ -371,7 +371,7 @@ namespace RebarX.UI.Tests.Drawing
             Polyline[] back = halves.Where(h => h.Stroke.Kind == LineKind.Dashed).ToArray();
             Assert.All(front, h => Near(0.6, h.Stroke.Width));
             Assert.All(back, h => Near(0.7 * 0.6, h.Stroke.Width));
-            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0, 52.5, -14.5, 5, 3);
+            (IReadOnlyList<Point2[]> f, IReadOnlyList<Point2[]> b) = Helix.Of(0.3, 52.8, -14.5, 5, 3);
             for (int k = 0; k < 3; k++)
             {
                 Assert.Equal(f[k].Select(p => new Point2(p.X * Mm20, p.Y * Mm20)), front[k].Points);
@@ -379,17 +379,17 @@ namespace RebarX.UI.Tests.Drawing
             }
 
             Dimension[] dims = LayerOf(spiral, "details.dims").Primitives.OfType<Dimension>().ToArray();
-            At(0, -29.5 * Mm20, dims[0].From);
-            At(52.5 * Mm20, -29.5 * Mm20, dims[0].To);
+            At(0.3 * Mm20, -29.5 * Mm20, dims[0].From);
+            At(52.8 * Mm20, -29.5 * Mm20, dims[0].To);
             Near(-7 * Mm20, dims[0].Offset);
-            Assert.Equal("A = 1,050", dims[0].Text);
-            At(52.5 * Mm20, -17 * Mm20, dims[1].From);
-            At(52.5 * Mm20, -22 * Mm20, dims[1].To);
+            Assert.Equal("A = 1050", dims[0].Text);
+            At(52.8 * Mm20, -17 * Mm20, dims[1].From);
+            At(52.8 * Mm20, -22 * Mm20, dims[1].To);
             Near(2.5 * Mm20, dims[1].Offset);
             Assert.All(dims, d => Near(3.5, d.Size));
 
             Label[] texts = LayerOf(spiral, "details.texts").Primitives.Cast<Label>().ToArray();
-            Assert.Equal(new[] { "SPIRAL 04, 05   1:20", "LAP 720 mm (60d)", "(04) \u00B7 8 H12 \u00B7 L = 12,000", "(05) \u00B7 1 H12 \u00B7 L = 10,083", "+1.5 TURNS AT TOP" },
+            Assert.Equal(new[] { "SPIRAL 04, 05   1:20", "LAP 720 mm (60d)", "(04) \u00B7 8 H12 \u00B7 L = 12000", "(05) \u00B7 1 H12 \u00B7 L = 10083", "+1.5 TURNS AT TOP" },
                          texts.Select(l => l.Text));
             At(0, -4.5 * Mm20, texts[0].Anchor);
             At(0, -(29.5 + 7 + 9.5) * Mm20, texts[2].Anchor);
@@ -470,7 +470,7 @@ namespace RebarX.UI.Tests.Drawing
         private static readonly mbi.platform.drawing.pdf.TrueTypeFont Segoe = new mbi.platform.drawing.pdf.TrueTypeFont(System.IO.File.ReadAllBytes(
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
 
-        private static string Count(double value) => value.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+        private static string Count(double value) => value.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
 
         private static DetailItem[] RingItems(PileTypeSchedule type)
             => RebarXSheet2.Assign(PileSections.CutsOf(type)).SelectMany(items => items).Where(i => i.Kind == DetailKind.Ring).ToArray();
@@ -546,7 +546,9 @@ namespace RebarX.UI.Tests.Drawing
             // At 1:20 the box, A / 20 + 20 mm, is narrower than two marks' lines with their A: the PDF cut the last digit of L.
             PileTypeSchedule type = RebarXSheet2Tests.Type(1250, 40000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 32), new LongitudinalZoneRow(1, "P1", 20000, 40000, 16, 25) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 10000, 12, 100), new SpiralZoneRow(1, "P1", 10000, 40000, 12, 150) });
+                new[] { new SpiralZoneRow(0, "P1", 0, 10000, 12, 100), new SpiralZoneRow(1, "P1", 10000, 40000, 12, 150) },
+                // A three-digit count keeps the ungrouped ring line wider than the spiral heading.
+                rings: new[] { new RingZoneRow(0, "P1", 0, 40000, 20, 150) });
             Label[] lines = Lines(DetailsScene.Draw(type, new[] { Ring(type, 5000) }, 20, "v1"));
             Assert.Equal(2, lines.Length);
             double widest = lines.Max(l => Printed(l)), a = type.Bars.Where(b => b.Role != BarRole.Longitudinal).Max(b => b.A.Value);
@@ -783,8 +785,6 @@ namespace RebarX.UI.Tests.Drawing
             Near(s + 6 + r, DetailsScene.Height(type, new[] { spiral, ring }, 10));
             Near(Math.Max(s, r), DetailsScene.Height(type, new[] { spiral, ring.ToTheRight() }, 10));
             Assert.True(ring.ToTheRight().With(3).Beside);
-            // The right column's words count from where they stand.
-            Near(SectionUnits.DetailsWidth(type, 10) + 6 + DetailsScene.WordsWidth(type, new[] { ring }, 10), DetailsScene.WordsWidth(type, new[] { spiral, ring.ToTheRight() }, 10));
             // With no detail to stand beside, it stands as it did, in a box one wide.
             Near(r, DetailsScene.Height(type, new[] { ring.ToTheRight() }, 10));
             Near(SectionUnits.DetailsWidth(type, 10), SectionUnits.DetailsWidth(type, 10, new[] { ring.ToTheRight() }));

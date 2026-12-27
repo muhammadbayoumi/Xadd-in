@@ -40,7 +40,7 @@ namespace Window.Web.Tests
             var font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             const int aboveDrawing = 45 + 45 + 44;
             using var talk = new WindowTalk(sent.Add, later.Enqueue, first, 1100, 500 + aboveDrawing, WindowSettings.Install.WithSidePaneAtStart(true),
-                KeptParts.Install, change => { }, () => "theme", NumberFormatInfo.InvariantInfo, font);
+                KeptParts.Install, change => { }, settings => "theme", change => { }, "DuctX", "1.2.3", NumberFormatInfo.InvariantInfo, font);
             // LucideIcons belongs to the Windows host. Use its two marks here on both runtimes.
             var layers = new[] { "path m16.02 12 5.48 3.13a1 1 0 0 1 0 1.74L13 21.74a2 2 0 0 1-2 0l-8.5-4.87a1 1 0 0 1 0-1.74L7.98 12", "path M13 13.74a2 2 0 0 1-2 0L2.5 8.87a1 1 0 0 1 0-1.74L11 2.26a2 2 0 0 1 2 0l8.5 4.87a1 1 0 0 1 0 1.74Z" };
             var gauge = new[] { "path m12 14 4-4", "path M3.34 19a10 10 0 1 1 17.32 0" };

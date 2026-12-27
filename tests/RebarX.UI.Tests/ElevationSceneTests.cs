@@ -1715,7 +1715,7 @@ namespace RebarX.UI.Tests
             Scene detail = DetailsScene.Draw(type, new[] { item }, 10, "v1");
             var labels = detail.Layers.SelectMany(l => l.Primitives).OfType<Label>();
             // The standalone ring detail lists each mark and its length (#1976). The elevation gives the gap.
-            Assert.Equal("(04) \u00B7 6 H20 \u00B7 L = 3,829", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
+            Assert.Equal("(04) \u00B7 6 H20 \u00B7 L = 3829", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
             Assert.Contains(PaperCallouts(type), text => text.EndsWith("6 H20 @1785", StringComparison.Ordinal));
         }
 
@@ -1955,7 +1955,8 @@ namespace RebarX.UI.Tests
                 "0.740000,-0.265000 (04) \u00B7 6 H20 @2000",
                 "0.452500,-8.075000",
                 "0.452500,-8.075000 0.680000,-7.480971 0.724000,-7.480971",
-                "0.740000,-7.480971 (04) \u00B7 6 H20 @2000"
+                "0.740000,-7.480971 (04) \u00B7 6 H20 @2000",
+                "0.740000,-7.584971 LAST 925"
             }, calls);
         }
 

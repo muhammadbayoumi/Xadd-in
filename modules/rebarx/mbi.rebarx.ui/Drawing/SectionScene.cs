@@ -30,7 +30,8 @@ namespace mbi.rebarx.ui.drawing
         /// cut, the ring inside the larger bar), and each longitudinal bar at the cut a dot at its size, the first at the top
         /// and the rest clockwise. Where the cut crosses a lap, a bar line has two bars there, or three where a stock lap
         /// overlaps a size-change lap, and a bundle has two or three (#1501): all are drawn, side by side and touching. Each layer takes a role
-        /// (<see cref="PileRoles"/>). A bar type left out is not drawn (#1839). A type whose drawing stops
+        /// (<see cref="PileRoles"/>). A bar type left out is not drawn (#1839). In the middle, a type that bundles its bars
+        /// names its zone at the cut, and where no main bar reaches the cut the middle says NO MAIN BARS (#2278). A type whose drawing stops
         /// (<see cref="PileTypeSchedule.DrawingStops"/>) is not drawn at all: its caller skips it.
         /// </summary>
         /// <param name="type">The pile type's bars, as the core computed them.</param>
@@ -91,13 +92,12 @@ namespace mbi.rebarx.ui.drawing
                 number++;
             }
 
-            // Where the type bundles its bars, each section names its zone's, such as 13×2H32, inside the ring (the owner's
-            // decision, #1494 -7955087371): a cut across a lap has one dot more than the bundle has bars.
-            if (PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
+            // A type with bundles names the zone inside the ring (#1494). Below the last main bar there may be no zone to name.
+            if (held.Count == 0 || PileScenes.LongitudinalZones(type).Any(zone => zone.BarsPerBundle > 1))
                 layers.Add(new Layer("bar.bundles", PileRoles.Annotation, new Primitive[]
                 {
-                    new Label(pile, Axis, BarLabels.Zone(cut.Longitudinal, type.ShapeReference), RebarXSheet2.TextMm, SizeUnit.Paper,
-                              LabelAlignment.Centre, 0, PileRoles.Annotation),
+                    new Label(pile, Axis, held.Count == 0 ? "NO MAIN BARS" : BarLabels.Zone(cut.Longitudinal, type.ShapeReference),
+                              RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, 0, PileRoles.Annotation),
                 }, 3));
 
             return new Scene(Axis, layers, 1, version);
@@ -108,7 +108,7 @@ namespace mbi.rebarx.ui.drawing
         /// (<see cref="Dimensions"/>), bar names beside it and its title under it (#1412),
         /// «SECTION A–A» and its scale, as rev 7 writes them (s3:179-180, <see cref="SectionUnits"/>). The window's canvas has its
         /// own caption, and no scale on paper. Only the sheet lists the different marks of one complete bundle
-        /// a row below the zone name, using the bars at this cut.
+        /// a row below the zone name. Where a place holds more bars than a bundle has, the row says AT LAP (#2278).
         /// </summary>
         internal static Scene OnSheet(PileTypeSchedule type, SectionCut cut, double ratio, string version)
         {
@@ -126,32 +126,40 @@ namespace mbi.rebarx.ui.drawing
             var dimensions = new Layer("dimensions", PileRoles.Annotation, Dimensions(type.Mark, type.Row.Diameter, type.Cover, ratio).ToList<Primitive>(), 3);
             var callouts = new Layer("callouts", PileRoles.Annotation, Callouts(type, cut, drawn, paper).ToList(), 3);
             var layers = drawn.Layers.Concat(new[] { dimensions, callouts, title }).ToList();
-            string marks = BundleMarks(type, cut.At, cut.Longitudinal);
-            if (marks != null && Fits(drawn, marks, ratio))
-                layers.Add(new Layer("bundle.marks", PileRoles.Annotation, new Primitive[]
+            string marks = BundleMarks(type, cut.At, cut.Longitudinal, out bool atLap);
+            string row = atLap ? "AT LAP" : marks;
+            if (row != null && Fits(drawn, row, ratio))
+                layers.Add(new Layer(atLap ? "bundle.lap" : "bundle.marks", PileRoles.Annotation, new Primitive[]
                 {
-                    new Label(pile, paper.P(0, -DetailParts.RowMm), marks, RebarXSheet2.TextMm, SizeUnit.Paper,
+                    new Label(pile, paper.P(0, -DetailParts.RowMm), row, RebarXSheet2.TextMm, SizeUnit.Paper,
                               LabelAlignment.Centre, 0, PileRoles.Annotation),
                 }, 3));
             return new Scene(drawn.LocalOrigin, layers, 1, version);
         }
 
-        // Whether the marks' row stands clear of the ring and the bars: in a small pile they would run through its words. The
-        // elevation still names the pair there, and the names beside the section every mark.
-        private static bool Fits(Scene drawn, string marks, double ratio)
+        // Whether a row under the zone's name, a bundle's marks or AT LAP, stands clear of the ring and the bars: in a small pile
+        // it would run through its words. The elevation still names the pair there, and the names beside the section every mark.
+        private static bool Fits(Scene drawn, string words, double ratio)
         {
             double inside = drawn.Layers.Where(l => l.Id == "ring").SelectMany(l => l.Primitives).Select(p => p.Bounds.MaxX)
                 .Concat(drawn.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Marker>()
                              .Select(b => Math.Sqrt(b.Point.X * b.Point.X + b.Point.Y * b.Point.Y) - b.Size / 2)).DefaultIfEmpty(0).Min();
-            double x = DetailParts.Width(marks) / 2, y = DetailParts.RowMm + RebarXSheet2.TextMm / 2;      // the row's lower corner, mm of paper
+            double x = DetailParts.Width(words) / 2, y = DetailParts.RowMm + RebarXSheet2.TextMm / 2;      // the row's lower corner, mm of paper
             return Math.Sqrt(x * x + y * y) <= inside * 1000 / ratio;
         }
 
         /// <summary>The marks of one bundle, only where every place holds the same mix at this depth.</summary>
-        internal static string BundleMarks(PileTypeSchedule type, double at, LongitudinalZoneRow zone)
+        internal static string BundleMarks(PileTypeSchedule type, double at, LongitudinalZoneRow zone) =>
+            BundleMarks(type, at, zone, out _);
+
+        private static string BundleMarks(PileTypeSchedule type, double at, LongitudinalZoneRow zone, out bool atLap)
         {
+            atLap = false;
             if (zone == null || !(zone.BarsPerBundle > 1)) return null;
             var held = PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars).Where(b => Holds(b.From, b.To, at)));
+            // Check every place before an incomplete or single-mark bundle can end the search.
+            atLap = held.Any(place => place.Count > zone.BarsPerBundle);
+            if (atLap) return null;
             string[] marks = null;
             foreach (var place in held)
             {
@@ -203,6 +211,10 @@ namespace mbi.rebarx.ui.drawing
                 spaces.Add(middle);
                 if (turn * (a.R + b.R) / 2 >= a.Size + b.Size + 1) gaps.Add(middle);
             }
+            // With no main bar to stand between, the circles take 24 places of their own, at half steps of 1/24 of a turn, so none
+            // stands at the top, a side or the bottom (#2278). The search below chooses among them as it does between the bars.
+            if (bars.Length == 0)
+                for (int i = 0; i < 24; i++) spaces.Add((i + 0.5) * FullTurn / 24);
             foreach (var arc in drawn.Layers.Where(l => l.Id == "spiral" || l.Id == "ring").SelectMany(l => l.Primitives).OfType<Arc>())
             {
                 var bar = type.Bars.First(b => b.Mark == arc.Entity.Key);

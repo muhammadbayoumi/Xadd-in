@@ -435,6 +435,22 @@ namespace Modules.Tests
         }
 
         [Fact]
+        public void The_module_is_given_only_while_it_is_ready()
+        {
+            var module = new HealthyModule();
+            var runtime = Runtime(Self, NameOf<HealthyModule>(), new ScriptedLoader(() => ModuleLoadResult.Loaded(module)), new RecordingReporter());
+            Assert.Null(runtime.Module);
+            Assert.True(runtime.EnsureReady(() => new FakeHost()));
+            Assert.Same(module, runtime.Module);
+            runtime.Stop("excel-closing");
+            Assert.Null(runtime.Module);
+
+            var failed = Runtime(Self, NameOf<InitializeThrowsModule>(), new CountingLoader(), new RecordingReporter());
+            Assert.False(failed.EnsureReady(() => new FakeHost()));
+            Assert.Null(failed.Module);
+        }
+
+        [Fact]
         public void Stop_before_the_first_press_loads_nothing()
         {
             var loader = new CountingLoader();

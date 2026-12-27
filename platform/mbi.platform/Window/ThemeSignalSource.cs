@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Security;
+using mbi.window.core;
 
 namespace mbi.platform.window
 {
@@ -69,6 +70,17 @@ namespace mbi.platform.window
 
         /// <summary>The window's colours when it opens, from the three signals (<see cref="WindowTheme.ForStart"/>).</summary>
         public WindowTheme StartTheme() => WindowTheme.ForStart(HighContrast(), OfficeUiTheme(), AppsUseLightTheme());
+
+        /// <summary>
+        /// The window's colours by the user's choices, from the three signals as they are now (<see cref="WindowTheme.ForSettings"/>):
+        /// a contrast theme first, then the user's light or dark, then Office's, then Windows'.
+        /// </summary>
+        /// <exception cref="ArgumentNullException"><paramref name="settings"/> is null.</exception>
+        public WindowTheme ThemeFor(WindowSettings settings)
+        {
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            return WindowTheme.ForSettings(settings.Look, settings.Theme, HighContrast(), OfficeUiTheme(), AppsUseLightTheme());
+        }
 
         private object Read(string key, string name)
         {

@@ -20,7 +20,7 @@ namespace Window.Web.Tests
     public sealed class WindowTalkTests : IValidationScheduler, IModuleLog, IDisposable
     {
         private static readonly byte[] Font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-        private const string Look = @"{""t"":""theme"",""v"":1}";
+        private const string Look = @"{""t"":""theme"",""v"":1,""id"":""Clay System""}";
 
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
@@ -28,6 +28,7 @@ namespace Window.Web.Tests
         private readonly List<IDisposable> ends = new();
         private KeptParts parts = KeptParts.Install;
         private int kept, looks;
+        private WindowSettings choices;
         private SampleProject project;
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -38,24 +39,25 @@ namespace Window.Web.Tests
         public void Error(string message, Exception exception) => infos.Add("Error: " + message);
         public void Dispose() { foreach (IDisposable end in Enumerable.Reverse(ends)) end.Dispose(); }
 
-        private WindowTalk Talk(WindowSettings settings = null, FramePlaces places = null, string point = ".")
+        private WindowTalk Talk(WindowSettings settings = null, FramePlaces places = null, string point = ".", IWindowClipboard clipboard = null)
         {
             var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 700, settings ?? WindowSettings.Install, parts, change =>
             {
                 parts = change(parts);
                 kept++;
-            }, () => { looks++; return Look; }, new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places);
+            }, now => { looks++; return Look.Replace("Clay System", now.Look + " " + now.Theme); },
+                change => choices = change(choices ?? WindowSettings.Install), "DuctX", "1.2.3", new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places, clipboard);
             ends.Add(talk);
             return talk;
         }
 
-        private WindowTalk Ducts(WindowSettings settings = null, FramePlaces places = null, string point = ".")
+        private WindowTalk Ducts(WindowSettings settings = null, FramePlaces places = null, string point = ".", IWindowClipboard clipboard = null)
         {
             project = DuctX.Sample(this);
             ends.Add(project);
             IProductPages pages = new DuctX().CreatePages(project, project.Open);
             ends.Add(pages);
-            WindowTalk talk = Talk(settings, places, point);
+            WindowTalk talk = Talk(settings, places, point, clipboard);
             talk.Add(new FrameProject(project, pages, Array.Empty<string>()));
             return talk;
         }
@@ -87,6 +89,27 @@ namespace Window.Web.Tests
         }
 
         private static void Press(WindowTalk talk, int button) => Say(talk, "press", @",""button"":" + button + @",""confirmed"":false");
+
+        private sealed class Five : IWindowClipboard
+        {
+            public string ReadText() => "5";
+            public string ReadSpreadsheet(string text, out bool failed)
+            {
+                failed = false;
+                return null;
+            }
+        }
+
+        [Fact]
+        public void Paste_stores_the_windows_number_and_answers_once()
+        {
+            WindowTalk talk = Ducts(clipboard: new Five());
+            Ready(talk, Run);
+            Say(talk, "paste", @",""page"":""" + WindowFrame.PlaceOf(project.Key, "ducts") +
+                @""",""table"":""ducts"",""rows"":""1"",""columns"":""6:Length"",""edit"":1");
+            Assert.Equal(CellValue.FromNumber(5), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Single(Kinds(Run()), "answer");
+        }
 
         [Fact]
         public void A_ready_page_gets_its_look_its_places_and_then_what_stands_in_them()
@@ -196,9 +219,12 @@ namespace Window.Web.Tests
         [Fact]
         public void The_windows_own_places_and_the_users_separators_arrive()
         {
-            var account = new FrameAccount("Sample user", null, new[] { new[] { new FrameButton(new ButtonSlot(ButtonScope.Fixed, "out", null, new ButtonAction(() => { })), "Log out") } });
-            WindowTalk talk = Ducts(places: new FramePlaces(account: () => account), point: ",");
-            Assert.Contains(@"""account"":{""name"":""Sample user""", Ready(talk, Run)[2]);
+            FrameButton Slot(string label) => new FrameButton(new ButtonSlot(ButtonScope.Fixed, label, null, new ButtonAction(() => { })), label);
+            var account = new FrameAccount("Sample user", null, new[] { new[] { Slot("Log out") } });
+            WindowTalk talk = Ducts(places: new FramePlaces(() => new[] { Slot("New") }, key => new[] { new[] { Slot("Save") } }, () => account), point: ",");
+            string frame = Ready(talk, Run)[2];
+            Assert.Contains(@"""account"":{""name"":""Sample user""", frame);
+            foreach (string label in new[] { "New", "Save", "Settings", "Log out" }) Assert.Contains(@"""label"":""" + label + @"""", frame);
             Say(talk, "typed", @",""page"":""" + WindowFrame.PlaceOf(project.Key, "ducts") + @""",""table"":""ducts"",""row"":2,""column"":""Length"",""edit"":1,""text"":""3,1"",""back"":false");
             Run();
             Assert.Equal(CellValue.FromNumber(3.1), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-02")["Length"]);
@@ -252,6 +278,50 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void Settings_opens_and_a_choice_changes_the_look_alone()
+        {
+            WindowTalk talk = Ducts();
+            string frame = Ready(talk, Run)[2];
+            // With no account of the host's, the product's name holds the button.
+            Assert.Contains(@"""account"":{""name"":""DuctX""", frame);
+            Press(talk, Button(frame, "Settings"));
+            string open = Assert.Single(Run());
+            Assert.StartsWith(@"{""t"":""settings"",""v"":1,""open"":true", open);
+            Assert.Contains("Version 1.2.3", open);
+
+            Say(talk, "setting", @",""id"":""look"",""value"":""mint""");
+            string[] all = Run();
+            Assert.Equal(new[] { "theme", "settings" }, Kinds(all));
+            Assert.Contains("Mint System", all[0]);
+            Assert.Equal(WindowLook.Mint, choices.Look);
+            Assert.Contains("Mint System", Ready(talk, Run)[0]);
+            Assert.Empty(infos);
+        }
+
+        [Fact]
+        public void Colours_that_changed_round_the_window_go_once()
+        {
+            WindowTalk talk = Ducts();
+            Ready(talk, Run);
+            int before = looks;
+            talk.LookAgain();
+            Assert.Equal(before + 1, looks);
+            Assert.Empty(Run());
+        }
+
+        [Fact]
+        public void The_buttons_of_the_sidebar_and_the_pane_are_for_now_and_keep_no_setting()
+        {
+            WindowTalk talk = Ducts();
+            string frame = Ready(talk, Run)[2];
+            Press(talk, Button(frame, "Collapse navigation"));
+            Assert.Contains(@"""sidebar"":{""width"":0,", Run()[0]);
+            Press(talk, Button(frame, "Side pane"));
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
+            Assert.Null(choices);
+        }
+
+        [Fact]
         public void The_window_opens_as_its_settings_say()
         {
             WindowTalk talk = Ducts(WindowSettings.Install.WithSidebarAtStart(false).WithSidePaneAtStart(true));
@@ -275,6 +345,24 @@ namespace Window.Web.Tests
             ends.Add(next);
             early.Add(new FrameProject(next, new DuctX().CreatePages(next, next.Open), Array.Empty<string>()));
             Assert.Equal(new[] { "frame" }, Kinds(Run()));
+        }
+
+        [Fact]
+        public void The_host_shows_a_project_and_one_that_is_shown_stays_where_it_is()
+        {
+            WindowTalk talk = Ducts();
+            SampleProject next = DuctX.Sample(this);
+            ends.Add(next);
+            talk.Add(new FrameProject(next, new DuctX().CreatePages(next, next.Open), Array.Empty<string>()));
+            Ready(talk, Run);
+
+            Assert.True(talk.Show(next.Key));
+            string[] all = Run();
+            Assert.Equal(new[] { "frame", "table", "table" }, Kinds(all).Where(kind => kind != "words"));
+            Assert.Contains(@"""open"":{""project"":""" + next.Key, all[0]);
+            Assert.True(talk.Show(next.Key));
+            Assert.False(talk.Show("x"));
+            Assert.Empty(Run());
         }
 
         [Fact]
@@ -407,7 +495,7 @@ namespace Window.Web.Tests
             project.Edits.Submit(new EditBatch("Size").Set("ducts", new RowRef(row.Key, row.SheetRow), "Size", CellValue.Empty));
             talk.Resize(600, 700);
             int before = looks;
-            talk.SendLook();
+            talk.LookAgain();
             Assert.Equal(before, looks);
             Say(talk, "paste");
             Assert.False(talk.Remove(project.Key));

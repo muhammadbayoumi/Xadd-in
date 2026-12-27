@@ -624,7 +624,7 @@ namespace mbi.rebarx.ui.drawing
                 InvalidOperationException refusal = NoFit("The box \"" + viewport.Id + "\" " + Show(viewport.Paper) + " does not hold its drawing "
                             + Show(paper) + ": the pile type does not fit sheet "
                             + sheet.ToString(CultureInfo.InvariantCulture) + ".");
-                // The details' box is as wide as the pile or a ring's words make it (SectionUnits.DetailsWidth), so its diameter is the cause (#1608).
+                // SectionUnits.DetailsWidth allows for the pile and the words of both rings and spirals (#1608).
                 if (viewport.Id.StartsWith(Details, StringComparison.Ordinal)
                     && (paper.MinX < viewport.Paper.MinX - 1e-6 || paper.MaxX > viewport.Paper.MaxX + 1e-6)) refusal.Data[DetailsKey] = true;
                 throw refusal;
@@ -815,8 +815,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 case "title":
                     // blk:223-224: the title and the line under it, without a pile count where the one typed can't be used (#1839).
-                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Thousands(type.Row.Diameter)
-                                      + " · CAGE " + Thousands(type.Row.CageLength) + " · " + heading.Shows;
+                    string subtitle = (type.PilesKnown() ? PileCount(type.Piles) + " · " : "") + "DIA. " + Whole(type.Row.Diameter)
+                                      + " · CAGE " + Whole(type.Row.CageLength) + " · " + heading.Shows;
                     return SheetBlockContent.TitleBlock(box, heading.Title, subtitle,
                                                         titleBlock.DrawnBy, titleBlock.CheckedBy, titleBlock.ApprovedBy, IssueDate(revisions),
                                                         titleBlock.DrawingNumber(type.Mark, heading.Number), "AS SHOWN",       // blk:228, SCALE
@@ -907,7 +907,7 @@ namespace mbi.rebarx.ui.drawing
                 primitives.Add(new Label(default(EntityRef), new Point2(x, y), text, em * Label.CapHeightPerEm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, SheetRoles.Text));
         }
 
-        private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
+        private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         // ---- the places of one type's sheet ------------------------------------------------------------------------------
 
@@ -1043,16 +1043,38 @@ namespace mbi.rebarx.ui.drawing
 
             // A step with its middle column moved right where the frame's top centring mark would run through the cap's top level in
             // the pile head's detail, until the two are clear, if the column then still fits. The mark stands in the sheet's middle
-            // and reaches 10 mm into the drawing area (SheetFrame); 1.5 mm of clear paper is this session's own (#1772).
+            // and reaches 10 mm into the drawing area (SheetFrame); 1.5 mm of clear paper is this session's own (#1772). Then moved,
+            // to either side, by the least that takes that level and the sections' and the details' words off both marks (#2082). A step
+            // that fits only with a mark in its words keeps them there.
             private static Layout OffTheMark(PileTypeSchedule type, Bounds inside, Func<double, Layout> place)
             {
-                const double ClearMm = 1.5;
+                const double ClearMm = 1.5, MostMm = 60;       // the most: over a ring's label, the widest words at a mark, this session's own
+                double aside = 0;
                 Layout step = place(0);
-                Bounds? text = HeadDetailScene.CapTopText(type, step.HeadDetail, step.HeadPlan);
+                if (step.Refusal(inside) != null) return step;
+                Bounds? capTop = HeadDetailScene.CapTopText(type, step.HeadDetail, step.HeadPlan);
                 double mark = Size.Width / 2;
-                if (text == null || text.Value.MaxY <= inside.MaxY - SheetFrame.CentringMarkReachMm || text.Value.MaxX <= mark || text.Value.MinX >= mark + ClearMm) return step;
-                Layout moved = place(mark + ClearMm - text.Value.MinX);
-                return step.Refusal(inside) == null && moved.Refusal(inside) == null ? moved : step;
+                if (capTop != null && capTop.Value.MaxY > inside.MaxY - SheetFrame.CentringMarkReachMm && capTop.Value.MaxX > mark && capTop.Value.MinX < mark + ClearMm)
+                {
+                    double off = mark + ClearMm - capTop.Value.MinX;
+                    Layout moved = place(off);
+                    if (moved.Refusal(inside) == null) (step, aside) = (moved, off);
+                }
+
+                List<Bounds> Words(Layout layout)
+                {
+                    List<Bounds> words = layout.Sections.Viewports(type, "place").SelectMany(CentringMarks.Words).ToList();
+                    Bounds? level = HeadDetailScene.CapTopText(type, layout.HeadDetail, layout.HeadPlan);
+                    if (level != null) words.Add(level.Value);
+                    return words;
+                }
+                List<Bounds> stand = Words(step);
+                foreach (double move in new[] { CentringMarks.Move(stand, 0, MostMm), CentringMarks.Move(stand, MostMm, 0) }.Where(m => m != 0).OrderBy(Math.Abs))
+                {
+                    Layout moved = place(aside + move);
+                    if (moved.Refusal(inside) == null && CentringMarks.Move(Words(moved), MostMm, MostMm) == 0) return moved;
+                }
+                return step;
             }
 
             // One step of the ladder: the head and toe row at the column's top and under it each cut's unit at 1:ratio, its

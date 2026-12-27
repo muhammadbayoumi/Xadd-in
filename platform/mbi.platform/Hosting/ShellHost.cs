@@ -161,6 +161,8 @@ namespace mbi.platform.hosting
                     {
                         view = _createView(window);
                         if (view == null) throw new InvalidOperationException("The view factory made no view.");
+                        if (view is WindowView native && _services is IHostTableNumbers numbers)
+                            native.TableNumbers = numbers.TableNumbers;
                         // Before Mount: Show makes the first page's body, which may ask for a table (R4, #310).
                         context.View = view;
                         shownAccount = ReadAccount();

@@ -4,13 +4,16 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbi.samples;
 using mbi.window.core;
 using mbi.window.pages;
@@ -24,10 +27,9 @@ namespace Window.WebView.Tests
     [Collection(ActiveWindowTests.Name)]
     public sealed class ProductWindowTests : IDisposable, IValidationScheduler
     {
-        private const string Look = @"{""t"":""theme"",""v"":1}";
-
         private readonly FakeWindows _windows = new FakeWindows();
         private readonly RecordingLog _log = new RecordingLog();
+        private Func<WindowSettings, WindowTheme> _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 4, true);
         private readonly Store _store = new Store();
         private readonly List<FakeBrowser> _made = new List<FakeBrowser>();
         private readonly List<IDisposable> _ends = new List<IDisposable>();
@@ -60,6 +62,8 @@ namespace Window.WebView.Tests
             public KeptParts Parts;
             public readonly List<string> Asked = new List<string>();
             public int Written;
+            public bool Held;
+            public Action Keeping = () => { };
 
             public WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId)
             {
@@ -76,20 +80,24 @@ namespace Window.WebView.Tests
             public WindowSettings ReadWindowSettings() => Settings;
             public KeptParts ReadParts() => Parts;
             public void ChangeParts(Func<KeptParts, KeptParts> change) => Parts = change(Parts ?? KeptParts.Install);
-            public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change) => throw new NotSupportedException();
+            public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change)
+            {
+                Keeping();
+                if (!Held) Settings = change(Settings ?? WindowSettings.Install);
+            }
             public WindowPlacementRecord ReadPlacement(string moduleId, string layoutKey) => throw new NotSupportedException();
             public void WritePlacement(string moduleId, WindowPlacementRecord record) => throw new NotSupportedException();
         }
 
-        private ProductWindow Make()
+        private ProductWindow Make(IWindowClipboard clipboard = null)
         {
             var window = new ProductWindow(_windows, _windows, w => new WebPage(w, _log, () =>
             {
                 var made = new FakeBrowser(_windows);
                 _made.Add(made);
                 return made;
-            }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
-                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
             return window;
         }
@@ -135,6 +143,109 @@ namespace Window.WebView.Tests
             Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch(column).Set("ducts", new RowRef(row.Key, row.SheetRow), column, value)).Status);
         }
 
+        [Theory]
+        [InlineData(false, false, 12.123456, null)]
+        [InlineData(false, true, 12.12, "The numbers were pasted as Excel shows them")]
+        [InlineData(true, false, 4200, "Another program is using the clipboard, so nothing was pasted. Try again.")]
+        public void Paste_reads_on_the_window_thread_and_reports_failures(bool busy, bool failed, double expected, string words)
+        {
+            int thread = Environment.CurrentManagedThreadId;
+            string Text()
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                if (busy) throw new ExternalException();
+                return "12.12";
+            }
+            string Spreadsheet(string text, out bool readFailed)
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                Assert.Equal("12.12", text);
+                readFailed = failed;
+                const string ns = "urn:schemas-microsoft-com:office:spreadsheet";
+                return failed ? null : $"<Workbook xmlns=\"{ns}\" xmlns:ss=\"{ns}\"><Worksheet><Table><Row><Cell>" +
+                    "<Data ss:Type=\"Number\">12.123456</Data></Cell></Row></Table></Worksheet></Workbook>";
+            }
+
+            ProductWindow window = Make(new WindowClipboard(Text, Spreadsheet));
+            SampleProject project = Ducts(window);
+            window.Open();
+            Got(true);
+            string page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
+            _made[0].Send(new JsonText().Add("t", "paste").Add("v", 1).Add("page", page).Add("table", "ducts")
+                .Add("rows", "1").Add("columns", "6:Length").Add("edit", 1).ToString());
+            string answer = Assert.Single(Got(), m => m.Contains("\"t\":\"answer\""));
+            if (words != null) Assert.Contains(words, answer);
+            Assert.Equal(CellValue.FromNumber(expected), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Empty(_log.Errors);
+        }
+
+        // The program that copied is slow, and Windows goes on running what the window has posted to itself.
+        [Theory]
+        [InlineData("")]
+        [InlineData("the page loads again")]
+        [InlineData("a new browser")]
+        [InlineData("the user closes the window")]
+        public void What_the_page_sends_while_the_clipboard_is_slow_comes_after_the_paste(string then)
+        {
+            ProductWindow window = null;
+            string page = null;
+            void Say(JsonText message, int edit) => _made[0].Send(message.Add("page", page).Add("table", "ducts").Add("edit", edit).ToString());
+            JsonText Message(string name) => new JsonText().Add("t", name).Add("v", 1);
+            string Text()
+            {
+                Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "7").Add("back", false), 2);
+                Say(Message("typed").Add("row", 1).Add("column", "Length").Add("text", "8").Add("back", false), 3);
+                if (then == "the page loads again") _made[0].End(PageRepair.LoadAgain);
+                if (then == "a new browser") _made[0].End(PageRepair.NewBrowser);
+                if (then == "the user closes the window") SendMessage(window.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                // Long enough for some turns of the timer that closes the window.
+                for (int i = 0; i < 20; i++, Thread.Sleep(10)) Pump();
+                Assert.Equal(new[] { 1, 0 }, new[] { _made.Count, _made[0].Did.Count(done => done == "reload") });
+                Assert.False(window.Window.IsDisposed);
+                return "5";
+            }
+            string None(string text, out bool failed)
+            {
+                failed = false;
+                return null;
+            }
+
+            window = Make(new WindowClipboard(Text, None));
+            SampleProject project = Ducts(window);
+            window.Open();
+            Got(true);
+            page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
+            Say(Message("paste").Add("rows", "1").Add("columns", "6:Length"), 1);
+            Pump(() => then != "the user closes the window" || window.Window.IsDisposed);
+
+            Assert.Empty(_log.Errors);
+            Assert.Equal(CellValue.FromNumber(8), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Equal(then == "the user closes the window", window.Window.IsDisposed);
+            Assert.Equal(then == "a new browser" ? 2 : 1, _made.Count);
+            Assert.Equal(then == "the page loads again", _made[0].Did.Contains("reload"));
+            if (then == "")
+                Assert.Equal(new[] { 1, 2, 3 }, _made[0].Did.Where(m => m.Contains("\"t\":\"answer\"")).Select(m => int.Parse(Regex.Match(m, "\"edit\":(\\d+)").Groups[1].Value)));
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        // Only that it is there: reading it would read the clipboard of whoever runs the tests. Without it a paste does nothing and says nothing.
+        [Fact]
+        public void The_window_a_product_makes_has_Windows_own_clipboard()
+        {
+            var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
+            _ends.Add(engine);
+            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            _ends.Add(window.Window);
+            object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
+            var quiet = Assert.IsType<QuietClipboard>(Held(Held(Held(window, "_talk"), "_tables"), "clipboard"));
+            var clipboard = Assert.IsType<WindowClipboard>(Held(quiet, "_clipboard"));
+            Assert.Equal((Func<string>)ExcelClipboard.ReadText, Held(clipboard, "_text"));
+            Assert.Equal((WindowClipboard.SpreadsheetReader)ExcelClipboard.ReadSpreadsheet, Held(clipboard, "_spreadsheet"));
+        }
+
         [Fact]
         public void The_page_gets_everything_when_it_is_ready_and_again_in_a_new_browser()
         {
@@ -147,10 +258,142 @@ namespace Window.WebView.Tests
             Pump();
             Assert.Equal(2, _made.Count);
             Assert.Equal(all, Kinds(Got(true)));
-            window.SendLook();
-            Assert.Equal(new[] { Look }, Got());
             Assert.Empty(_log.Errors);
             Assert.Empty(_windows.Outside);
+        }
+
+        private void Choose(string id, string value) => _made.Last().Send(@"{""t"":""setting"",""v"":1,""id"":""" + id + @""",""value"":""" + value + @"""}");
+
+        private static string Theme(IEnumerable<string> messages) => messages.Where(m => m.StartsWith(@"{""t"":""theme""", StringComparison.Ordinal)).Select(m => m.Substring(0, m.IndexOf(@",""values""", StringComparison.Ordinal))).SingleOrDefault();
+
+        private static string Pack(string id, bool dark, bool contrast = false) => @"{""t"":""theme"",""v"":1,""id"":""" + id + @""",""dark"":" + (dark ? "true" : "false") + @",""contrast"":" + (contrast ? "true" : "false");
+
+        [Fact]
+        public void It_opens_in_the_kept_look_and_a_choice_changes_only_what_was_chosen()
+        {
+            _store.Settings = WindowSettings.Install.WithLook(WindowLook.Mint).WithTheme(WindowThemeChoice.Dark).WithSidebarAtStart(false);
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            string[] all = Got(true);
+            Assert.Equal(Pack("supabase.dark", true), Theme(all));
+            Assert.Contains(all, m => m.Contains(@"""sidebar"":{""width"":0,"));
+
+            // Another Excel's window has changed another row meanwhile.
+            _store.Settings = _store.Settings.WithSidebarAtStart(true);
+            // The file can keep its writer waiting, so the page has the look by then.
+            int shown = 0;
+            _store.Keeping = () => shown = _made[0].Did.Count;
+            Choose("look", "clay");
+            Assert.Equal(Pack("clay.dark", true), Theme(Got()));
+            Assert.Equal(2, shown);
+            _store.Keeping = () => { };
+            Choose("look", "clay");
+            Assert.Contains("Version 1.2.3", Assert.Single(Got()));
+            Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
+
+            // It cannot be kept, as where another program holds the file: the window shows the choice all the same.
+            _store.Held = true;
+            Choose("theme", "light");
+            Assert.Equal(Pack("clay.light", false), Theme(Got()));
+            Assert.Equal(WindowThemeChoice.Dark, _store.Settings.Theme);
+            Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void Offices_new_colours_come_when_the_user_is_back_in_the_window()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Assert.Equal(Pack("clay.dark", true), Theme(Got(true)));
+            _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
+            Assert.Empty(Got());
+            void Activate()
+            {
+                SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
+                SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            }
+            Activate();
+            string[] all = Got();
+            Assert.Equal(new[] { "theme" }, Kinds(all));
+            Assert.Equal(Pack("clay.light", false), Theme(all));
+            Activate();
+            Assert.Empty(Got());
+        }
+
+        private delegate bool EachWindow(IntPtr window, IntPtr state);
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EachWindow each, IntPtr state);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, System.Text.StringBuilder name, int length);
+
+        // As when the user changes Windows' colours, but told to this program's own listener alone: nothing of the computer changes.
+        private static void WindowsColoursChanged()
+        {
+            int here = System.Diagnostics.Process.GetCurrentProcess().Id;
+            var found = new List<IntPtr>();
+            EnumWindows((window, state) =>
+            {
+                var name = new System.Text.StringBuilder(256);
+                GetClassName(window, name, name.Capacity);
+                GetWindowThreadProcessId(window, out int process);
+                if (process == here && name.ToString().StartsWith(".NET-BroadcastEventWindow", StringComparison.Ordinal)) found.Add(window);
+                return true;
+            }, IntPtr.Zero);
+            Assert.NotEmpty(found);
+            foreach (IntPtr window in found) SendMessage(window, 0x001A, IntPtr.Zero, IntPtr.Zero);
+        }
+
+        [Fact]
+        public void A_contrast_theme_of_Windows_comes_at_once_and_a_closed_window_asks_no_more()
+        {
+            // The first look is asked for before the window listens: .NET's own listener, which forgets Windows' old answer, is put on by
+            // that and has to run first.
+            Func<WindowSettings, WindowTheme> usual = _theme;
+            int before = -1;
+            _theme = settings =>
+            {
+                if (before < 0) before = Listeners();
+                return usual(settings);
+            };
+            ProductWindow window = Make();
+            Assert.Equal(0, before);
+            Assert.Equal(1, Listeners());
+            Ducts(window);
+            window.Open();
+            Got(true);
+            int here = Thread.CurrentThread.ManagedThreadId;
+            var asked = new List<int>();
+            _theme = settings =>
+            {
+                lock (asked) asked.Add(Thread.CurrentThread.ManagedThreadId);
+                return WindowTheme.Contrast();
+            };
+            WindowsColoursChanged();
+            Pump(() => asked.Count > 0);
+            string[] all = Got();
+            Assert.Equal(Pack("contrast", false, true), Theme(all));
+            Assert.All(asked, thread => Assert.Equal(here, thread));
+
+            int listeners = Listeners();
+            window.Window.Close();
+            Assert.Equal(listeners - 1, Listeners());
+            asked.Clear();
+            WindowsColoursChanged();
+            Thread.Sleep(100);
+            Pump();
+            Assert.Empty(asked);
+            Assert.Empty(_log.Errors);
+        }
+
+        // How many of ProductWindow's own listeners the program's event holds: one left there would keep a closed window alive.
+        private static int Listeners()
+        {
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var handlers = (System.Collections.IDictionary)typeof(Microsoft.Win32.SystemEvents).GetField("_handlers", any).GetValue(null);
+            return handlers.Values.Cast<System.Collections.IEnumerable>().SelectMany(list => list.Cast<object>())
+                .Select(info => ((Delegate)info.GetType().GetField("_delegate", any).GetValue(info)).Target)
+                .Count(target => target != null && target.GetType().FullName.StartsWith("mbi.window.webview.ProductWindow", StringComparison.Ordinal));
         }
 
         [Fact]
@@ -232,17 +475,18 @@ namespace Window.WebView.Tests
             _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
             ProductWindow window = Make();
             Ducts(window);
+            // FakeWindows records placement without applying it. The default form can be below the minimum,
+            // so even applying the same bounds again after the first drawing can resize it (#2379).
+            window.Window.ClientSize = new Size(1000, 640);
             window.Open();
             string[] Read(bool ready = false) => Got(ready, window.Window);
 
-            // Drawn at the height it was made with: a hand on its edge that changes nothing draws nothing.
+            // A hand on the edge that changes nothing draws nothing.
             Assert.Contains("drawing", Kinds(Read(true)));
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
             Assert.Empty(Read());
 
-            window.Window.ClientSize = new Size(1000, 640);
-            Read();
             // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             window.Window.ClientSize = new Size(1000, 600);

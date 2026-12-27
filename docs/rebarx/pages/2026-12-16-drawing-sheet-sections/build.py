@@ -27,11 +27,12 @@ OUT = ARGS[1] if len(ARGS) > 1 else os.path.join(HERE, "index.html")
 STEP2 = os.path.join(REPO, "docs", "rebarx", "pages", "2026-12-16-drawing-sheet-elevation-full")
 
 _argv = sys.argv
-sys.argv = [os.path.join(STEP2, "build.py"), REPO, os.path.join(tempfile.gettempdir(), "rebarx-610-step2-index.html")]
-_spec = importlib.util.spec_from_file_location("step2", os.path.join(STEP2, "build.py"))
-s2 = importlib.util.module_from_spec(_spec)
-sys.modules["step2"] = s2
-_spec.loader.exec_module(s2)
+with tempfile.TemporaryDirectory() as scratch:
+    sys.argv = [os.path.join(STEP2, "build.py"), REPO, os.path.join(scratch, "rebarx-610-step2-index.html")]
+    _spec = importlib.util.spec_from_file_location("step2", os.path.join(STEP2, "build.py"))
+    s2 = importlib.util.module_from_spec(_spec)
+    sys.modules["step2"] = s2
+    _spec.loader.exec_module(s2)
 sys.argv = _argv
 s1, m = s2.s1, s2.m
 S, N, f, Out, width, plain = s2.S, s2.N, s2.f, s2.Out, s2.width, s2.plain

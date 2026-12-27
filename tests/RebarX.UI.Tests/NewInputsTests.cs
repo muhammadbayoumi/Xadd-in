@@ -1,6 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using mbi.platform;
+using mbi.platform.projects;
+using mbi.platform.validation;
+using mbi.project.file;
+using mbi.rebarx.project;
+using mbi.rebarx.ui.results;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -17,6 +24,103 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class NewInputsTests
     {
+        /// <summary>Case 01, including the schedule lines added per pile and the cell to correct.</summary>
+        [Theory]
+        [InlineData(false, null, 40, 0, 0, null)]
+        [InlineData(false, 500, 40, 0, 0, null)]
+        [InlineData(false, -5, 40, 0, 0, "V-01")]
+        [InlineData(true, null, 40, 2, 5650, null)]
+        [InlineData(true, 500, 40, 1, 8275, null)]
+        [InlineData(true, 1200, 40, 2, 5650, "C-06")]
+        [InlineData(true, -5, 40, 2, 5650, "V-01")]
+        [InlineData(true, null, 0, 0, 0, "C-06")]
+        public void Cap_steel_in_case_one(bool on, int? height, int projection, int stock, int cut, string rule)
+        {
+            const string box = "Spiral into the pile cap", length = "Spiral height in the pile cap";
+            using var host = new RebarXProductPagesTests();
+            using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now) },
+                new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                string file = Path.Combine(folder, "case.xlsx");
+                using (var source = GetType().Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
+                using (var target = File.Create(file)) source.CopyTo(target);
+                var project = projects.OpenAsync(file).Result.Project;
+                var original = project.Edits.Current;
+                var row = original.Tables[PileTables.Settings].Rows.Single();
+                object Cell(string header, bool enabled)
+                {
+                    if (header == box) return enabled;
+                    if (header == length) return height;
+                    if (header == "Bar projection") return projection;
+                    var value = row[header];
+                    if (value.Kind == CellKind.Number) return value.Number;
+                    if (value.Kind == CellKind.Boolean) return value.Boolean;
+                    return value.IsBlank ? null : value.Text;
+                }
+                WorkbookSnapshot WithSettings(bool enabled)
+                {
+                    var settings = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Cell(c.Header, enabled)).ToArray());
+                    return Sheet.Workbook(original.Tables.Values.Select(t => t.TableId == PileTables.Settings ? settings : t).ToArray());
+                }
+                var book = WithSettings(on);
+                var before = PileSchedule.Build(PileInput.Read(projection == 0 ? WithSettings(false) : original).Project).Types.Single().Bars;
+                var type = PileSchedule.Build(PileInput.Read(book).Project).Types.Single();
+                var extra = type.Placements.Where(p => p.InCap).Select(p => p.Bar).Distinct().ToArray();
+                Assert.Equal(before.Select(b => (b.Bar, b.Length, b.PerPile)), type.Bars.Except(extra).Select(b => (b.Bar, b.Length, b.PerPile)));
+                if (stock == 0) Assert.Empty(extra);
+                else
+                {
+                    Assert.Equal(3, extra.Length);
+                    Assert.Contains(extra, b => b.Bar == 12 && b.Length == 12000 && b.PerPile == stock);
+                    Assert.Contains(extra, b => b.Bar == 12 && b.Length == cut && b.PerPile == 1);
+                    Assert.Contains(extra, b => b.Bar == 20 && b.PerPile == 1);
+                }
+                var findings = RebarXFindings.Of(book, default).Findings;
+                if (rule == null) Assert.Empty(findings);
+                else
+                {
+                    var finding = Assert.Single(findings);
+                    Assert.Equal(rule, finding.RuleId);
+                    Assert.Contains(TableEntities.Cell(PileTables.Settings, "", projection == 0 ? box : length), finding.Subjects);
+                    if (rule == "V-01")
+                    {
+                        Assert.Equal(Severity.Warning, finding.Severity);
+                        Assert.Equal("Spiral height in the pile cap is −5 mm; " + (on ? "the default height is used, as for a blank cell." : "it is not used."), finding.Title);
+                        Assert.Equal(!on, finding.Detail.StartsWith("Spiral into the pile cap is off. It must be ", StringComparison.Ordinal));
+                    }
+                }
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        /// <summary>A new project saves both values in the project file.</summary>
+        [Fact]
+        public void Cap_settings_survive_reopening()
+        {
+            using var host = new RebarXProductPagesTests();
+            var product = new RebarXProduct(() => DateTimeOffset.Now);
+            using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                var project = projects.New(product);
+                var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
+                var at = new RowRef(row.Key, row.SheetRow);
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Cap")
+                    .Set(PileTables.Settings, at, "Spiral into the pile cap", CellValue.FromBoolean(true))
+                    .Set(PileTables.Settings, at, "Spiral height in the pile cap", CellValue.FromNumber(500))).Status);
+                string saved = Path.Combine(folder, "saved.xlsx");
+                Assert.Equal(FileProblem.None, projects.SaveAsAsync(project, saved, false).Result.Problem);
+                projects.Close(project);
+                var opened = PileInput.Read(projects.OpenAsync(saved).Result.Project.Edits.Current).Project.Preferences;
+                Assert.True(opened.SpiralIntoCap);
+                Assert.Equal(500, opened.SpiralIntoCapLength);
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
         // The 16 headers the switch covers, written here and not taken from the code under test.
         private static readonly string[] Covered =
         {
