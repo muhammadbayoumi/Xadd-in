@@ -40,25 +40,13 @@
    "Bar mark": "P1-04",
    "Type and size": "H20",
    "No. of members": 4,
-   "No. in each": 4,
-   "Total no.": 16,
+   "No. in each": 7,
+   "Total no.": 28,
    "Length": 3850,
    "Shape code": "75",
    "A": 925,
    "B": 960,
-   "Mass": 151.9
-  },
-  {
-   "Bar mark": "P1-05",
-   "Type and size": "H20",
-   "No. of members": 4,
-   "No. in each": 3,
-   "Total no.": 12,
-   "Length": 3850,
-   "Shape code": "75",
-   "A": 925,
-   "B": 960,
-   "Mass": 113.9
+   "Mass": 265.9
   }
  ]
 }

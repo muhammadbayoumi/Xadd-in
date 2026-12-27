@@ -208,7 +208,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (IGrouping<double, (CageBar Bar, double X)> size in ending.Concat(above).GroupBy(b => b.Bar.Bar))
             {
                 string role = PileRoles.Bar(type, size.Key);
-                layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3))).Select(b => b.First()).Select(b =>
+                layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3), b.Bar.From, b.Bar.To)).Select(b => b.First()).Select(b =>
                     (Primitive)new Polyline(new EntityRef(PileEntities.Bar, b.Bar.Mark),
                                             new[] { paper.M(b.X, -Math.Max(b.Bar.From, from)), paper.M(b.X, -b.Bar.To) }, false,
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
