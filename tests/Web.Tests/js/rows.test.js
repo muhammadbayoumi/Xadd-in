@@ -1,4 +1,4 @@
-import { test, equal, click, press, type, mouse, until } from './run.js';
+import { test, equal, until, browser, click, mouse, press, type } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 
@@ -551,4 +551,47 @@ test('The refusal sign precedes the first value', async () => {
   await click(cell);
   await press('F2');
   equal(edge <= get('.table-editor').getBoundingClientRect().left, true);
+
+test('A refresh leaves Add under the finger', async () => {
+  const { page, doc, get, sent, box } = await start();
+  const add = () => get('[data-kind=add]'), { left, top } = add().getBoundingClientRect(), at = [left + 10, top + 10];
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await type('42');
+  // The press takes the text of the open cell, and the answer to it can bring the whole table before the release.
+  await mouse('mousePressed', ...at, { button: 'left', buttons: 1, clickCount: 1 });
+  equal([sent().length, box()], [1, null]);
+  page.say({ ...ducts, last: 1 });
+  await mouse('mouseReleased', ...at, { button: 'left', clickCount: 1 });
+  equal(sent('add').length, 1);
+  add().focus();
+  page.say({ ...ducts, last: 1, head: { ...ducts.head, addOff: 'Excel is busy.' } });
+  equal([doc.activeElement === add(), add().getAttribute('aria-disabled'), add().getAttribute('aria-description')], [true, 'true', 'Excel is busy.']);
+  await press('Enter');
+  page.say({ ...ducts, last: 1 });
+  equal([doc.activeElement === add(), add().getAttribute('aria-disabled'), sent('add').length], [true, null, 1]);
+});
+
+test('A press outside the table ends a waiting go', async () => {
+  const { doc, get, sent, go } = await start();
+  const button = doc.createElement('button');
+  button.textContent = 'After';
+  doc.body.append(button);
+  button.style.cssText = 'position: fixed; right: 0; bottom: 0; z-index: 9';
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await type('42');
+  go(2);
+  await click(button);
+  const cursor = get('[data-cursor]');
+  equal([sent().length, cursor.parentElement.dataset.row, cursor.dataset.at, doc.activeElement === button], [1, '1', '2', true]);
+});
+
+test('Another program takes the keys without a word', async () => {
+  const { page, get, sent } = await start();
+  await click(get('[data-row="1"] [data-at="2"]'));
+  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  const before = sent('select').length;
+  await browser('Target.createTarget', { url: 'about:blank' });
+  await until(() => !page.document.hasFocus());
+  await pause();
+  equal([before > 0, sent('select').slice(before)], [true, []]);
 });
