@@ -170,13 +170,22 @@ namespace mbi.rebarx.ui.drawing
             double below = (heightMm - TopMm - FootMm - over) * ratio;   // mm of the model
             if (below < least - 1e-6 && !last) return null;
             // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
-            double drawn = least, callouts;
+            double drawn = least, previous = least, callouts = 0;
             for (int count = 0; ; )
             {
                 int now = CalloutLines(type, ratio, drawn, turns, barLines);
-                callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
+                double depth = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
+                // Extending to the last row can bring another whole ring zone into view. Keep the
+                // previous break if the new rows would run off the sheet.
+                if (count > 0 && depth * ratio > below && callouts * ratio <= below)
+                {
+                    drawn = previous;
+                    break;
+                }
+                callouts = depth;
                 if (now == count) break;
                 count = now;
+                previous = drawn;
                 drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
             }
             double foot = Math.Max(drawn / ratio, callouts) + FootMm;
@@ -190,8 +199,8 @@ namespace mbi.rebarx.ui.drawing
         {
             var paper = new DetailParts.Paper(ratio);
             double from = TieStart(type);
-            return DetailParts.Rings(type, paper, from, below).Callouts.Count + DetailParts.Spiral(type, paper, from, below, turns).Callouts.Sum(c => c.Words.Split('\n').Length)
-                   + barLines;
+            return barLines + DetailParts.Rings(type, paper, from, below).Callouts
+                .Concat(DetailParts.Spiral(type, paper, from, below, turns).Callouts).Sum(c => c.Words.Split('\n').Length);
         }
 
         /// <summary>Where the scene's origin, the pile's axis at the cut-off, stands in the slot: the detail at its left, its name on its foot.</summary>

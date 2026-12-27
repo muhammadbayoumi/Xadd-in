@@ -142,6 +142,22 @@ namespace mbi.rebarx.ui.drawing
                 plan.Cage = Math.Min(Math.Max(room, 1) * ratio, Math.Min(length, needed * ratio));
                 needed = Rows(type, plan, levels) + 2 * ClearMm;      // more of the cage may show one more bar to call out
             }
+            // With many short zones, drawing more cage can add rows faster than it makes room.
+            // Before giving up the scale, try breaking between the two rings of a short last gap.
+            // Keep both the gap and its note in the elevation, and recount only the rings still in view.
+            if (needed > room + 1e-6 && !turns && !stops)
+            {
+                double from = length - plan.Cage;
+                var breaks = type.RingZones.SelectMany(zone => DetailParts.CageRuns(type, zone))
+                    .Where(run => run.Last != null && run.Rings[run.Rings.Length - 2].At >= from)
+                    .Select(run => (run.Rings[run.Rings.Length - 2].At + run.Rings.Last().At) / 2);
+                foreach (double start in breaks.Where(at => at < length).OrderBy(at => at))
+                {
+                    plan.Cage = length - start;
+                    needed = Rows(type, plan, levels) + 2 * ClearMm;
+                    if (needed <= room + 1e-6) break;
+                }
+            }
             if (needed > room + 1e-6 && !always) return null;
             plan.Left = LeftOf(type, plan, !double.IsInfinity(widthMm));
             return plan;
