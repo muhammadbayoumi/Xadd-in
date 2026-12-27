@@ -217,48 +217,37 @@ namespace mbi.rebarx.ui.drawing
             double width = columns.Count * columnWidth + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
-            left -= OffTheMark(type, columns, heights, details, ratio, left + unitWidth + SectionUnits.DetailsGapMm, columnWidth, top, left - room.MinX);
-
-            var sections = new SectionsLayout(ratio, Number);
-            for (int m = 0; m < columns.Count; m++)
+            SectionsLayout Laid(double x0)
             {
-                double x = left + m * (columnWidth + SectionUnits.DetailsGapMm), y = top;
-                double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
-                foreach (int i in columns[m])
+                var laid = new SectionsLayout(ratio, Number);
+                for (int m = 0; m < columns.Count; m++)
                 {
-                    sections.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
+                    double x = x0 + m * (columnWidth + SectionUnits.DetailsGapMm), y = top;
+                    double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
+                    foreach (int i in columns[m])
+                    {
+                        laid.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
                                  details[i], new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
-                    y -= heights[i] + SectionUnits.GapMm;
+                        y -= heights[i] + SectionUnits.GapMm;
+                    }
                 }
+                return laid;
             }
 
             // The columns too wide for the room pass the frame or the blocks column: sheet 2's check says which box.
+            SectionsLayout sections = Laid(left);
             var boxes = sections.Drawn().Concat(sections.Slots().Select(slot => (slot.Id, slot.Paper))).ToList();
             boxes.Add((RebarXSheet2.BlocksBoxId, RebarXSheet2.BlocksColumn));
             refusal = RebarXSheet2.Conflict(boxes, RebarXSheet2.Inside);
-            if (refusal != null) refusal += " The sections at " + SectionUnits.Scale(ratio) + " do not fit the pile type's sections sheet.";
-            return refusal == null ? sections : null;
-        }
-
-        // How far left the group moves off the room's middle so that the frame's bottom centring mark, which ends 10 mm inside it
-        // (SheetFrame), does not stand in the words under a column's last details, where it read as a 1 (#1864): to 1 mm clear of
-        // the mark, the session's own. None where no words reach it, or where the room on the left does not hold the move.
-        private static double OffTheMark(PileTypeSchedule type, List<List<int>> columns, List<double> heights, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                         double ratio, double detailsX, double columnWidth, double top, double most)
-        {
-            const double clear = 1;
-            double mark = RebarXSheet2.Size.Width / 2, end = Room.MinY + SheetFrame.CentringMarkReachMm + clear, move = 0;
-            for (int m = 0; m < columns.Count; m++)
+            if (refusal != null)
             {
-                IReadOnlyList<DetailItem> last = details[columns[m][columns[m].Count - 1]];
-                if (last.Count == 0) continue;
-                double height = heights[columns[m][columns[m].Count - 1]];
-                double foot = top - columns[m].Sum(i => heights[i]) - (columns[m].Count - 1) * SectionUnits.GapMm
-                              + (height - DetailsScene.Height(type, last, ratio)) / 2;
-                double x = detailsX + m * (columnWidth + SectionUnits.DetailsGapMm), right = x + DetailsScene.WordsWidth(type, last, ratio);
-                if (foot < end && x < mark + clear && right > mark - clear) move = Math.Max(move, right - (mark - clear));
+                refusal += " The sections at " + SectionUnits.Scale(ratio) + " do not fit the pile type's sections sheet.";
+                return null;
             }
-            return move <= most ? move : 0;
+
+            // The group stands off the room's middle by the least that takes its words off the frame's centring marks, in the room there is.
+            double move = CentringMarks.Move(sections.Viewports(type, "place"), left - room.MinX, room.MaxX - left - width);
+            return move == 0 ? sections : Laid(left + move);
         }
 
         // What the sheet shows, after the type's numbers in the line under the title: its sections, and the kinds of detail it
