@@ -1,45 +1,6 @@
-# 16-bundled-bars: printed by RebarX at `3ca06d73`
+# 16-bundled-bars: printed by RebarX at `a000948d`
 
-**Against expected.json: 38 differences**
-
-- bar marks: expected ['TP1-01', 'TP1-02', 'TP1-03', 'TP1-04', 'TP1-05', 'TP1-06', 'TP1-07', 'TP1-08', 'TP1-09'], got ['TP1-01', 'TP1-02', 'TP1-03', 'TP1-04', 'TP1-05', 'TP1-06', 'TP1-07', 'TP1-08', 'TP1-09', 'TP1-10', 'TP1-11']
-- TP1-01 No. in each: expected 52, got 26
-- TP1-01 Total no.: expected 208, got 104
-- TP1-01 Mass: expected 15758.1, got 7879.1
-- TP1-03 Type and size: expected H16, got H32
-- TP1-03 No. in each: expected 15, got 13
-- TP1-03 Total no.: expected 60, got 52
-- TP1-03 Shape code: expected 77, got 00
-- TP1-03 A: expected 800, got 12000
-- TP1-03 B: expected 150, got None
-- TP1-03 Mass: expected 1136.4, got 3939.5
-- TP1-04 Type and size: expected H16, got H32
-- TP1-04 No. in each: expected 1, got 13
-- TP1-04 Total no.: expected 4, got 52
-- TP1-04 Length: expected 4725, got 12000
-- TP1-04 Shape code: expected 77, got 00
-- TP1-04 A: expected 800, got 12000
-- TP1-04 B: expected 150, got None
-- TP1-04 Mass: expected 29.8, got 3939.5
-- TP1-06 Length: expected 7200, got 4725
-- TP1-06 Mass: expected 45.5, got 29.8
-- TP1-07 Type and size: expected H12, got H16
-- TP1-07 No. in each: expected 6, got 15
-- TP1-07 Total no.: expected 24, got 60
-- TP1-07 A: expected 795, got 800
-- TP1-07 Mass: expected 255.7, got 1136.4
-- TP1-08 Type and size: expected H12, got H16
-- TP1-08 Length: expected 1025, got 7200
-- TP1-08 A: expected 795, got 800
-- TP1-08 Mass: expected 3.6, got 45.5
-- TP1-09 Type and size: expected H20, got H12
-- TP1-09 No. in each: expected 14, got 6
-- TP1-09 Total no.: expected 56, got 24
-- TP1-09 Length: expected 3125, got 12000
-- TP1-09 Shape code: expected 75, got 77
-- TP1-09 A: expected 700, got 795
-- TP1-09 B: expected 960, got 150
-- TP1-09 Mass: expected 431.6, got 255.7
+**Against expected.json: matches**
 
 ## Sheets
 
@@ -49,7 +10,7 @@
 
 - Warning S-01: TP1's main bars are 49.7 mm apart at the lap from 8,900 to 10,300 mm, under the least, 80 mm. Two cages meet there, so both bars of each bundle lap at one place, which its own warning explains. The bars are made as typed, but concrete may not flow between them. Correct Bars per bundle, Count or Bar in Longitudinal zones, or Minimum clear spacing in Settings.
 - Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm, and bars TP1-01 and TP1-02 from 19,500 to 20,900 mm. The H32 bars run 26,600 mm with 12,000 mm stock bars.
-- Info K-06: Bars TP1-03 and TP1-04 lap from 8,900 to 10,300 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
+- Info K-06: Bars TP1-01 lap each other from 8,900 to 10,300 mm. The H32 bars run 22,600 mm with 12,000 mm stock bars.
 - Info K-11: TP1 is made in 3 cages, 12,000, 12,000 and 5,400 mm long. With no usable Maximum lifted cage length in Settings, a cage is taken as no longer than a stock bar, 12,000 mm, and each has its own spiral. If the crane lifts a longer or a shorter one, type its length there.
 - Warning K-15: TP1's bundled bars lap at one place where two cages meet, from 8,900 to 10,300 mm. Each cage is made alone, so both bars of a bundle end level at its joint. The codes ask that laps in a bundle do not overlap (ACI 318-25 25.6.1.7), or stand 1.3 laps apart (EN 1992-1-1 8.9.3(3)). Correct Bars per bundle in Longitudinal zones, or for fewer joints Maximum lifted cage length in Settings.
 
@@ -59,17 +20,14 @@ Lengths in mm, masses in kg.
 
 | Member | Bar mark | Type and size | No. of members | No. in each | Total no. | Length | Shape code | A | B | C | Mass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| TP1 | TP1-01 | H32 | 4 | 26 | 104 | 12000 | 00 | 12000 |  |  | 7879.1 |
+| TP1 | TP1-01 | H32 | 4 | 52 | 208 | 12000 | 00 | 12000 |  |  | 15758.1 |
 | TP1 | TP1-02 | H32 | 4 | 13 | 52 | 5400 | 00 | 5400 |  |  | 1772.8 |
-| TP1 | TP1-03 | H32 | 4 | 13 | 52 | 12000 | 00 | 12000 |  |  | 3939.5 |
-| TP1 | TP1-04 | H32 | 4 | 13 | 52 | 12000 | 00 | 12000 |  |  | 3939.5 |
-| TP1 | TP1-05 | H16 | 4 | 15 | 60 | 12000 | 77 | 800 | 150 | 4.863079988 | 1136.4 |
-| TP1 | TP1-06 | H16 | 4 | 1 | 4 | 4725 | 77 | 800 | 150 | 1.914837745 | 29.8 |
-| TP1 | TP1-07 | H16 | 4 | 15 | 60 | 12000 | 77 | 800 | 150 | 4.863079988 | 1136.4 |
-| TP1 | TP1-08 | H16 | 4 | 1 | 4 | 7200 | 77 | 800 | 150 | 2.917847993 | 45.5 |
-| TP1 | TP1-09 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
-| TP1 | TP1-10 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
-| TP1 | TP1-11 | H20 | 4 | 14 | 56 | 3125 | 75 | 700 | 960 |  | 431.6 |
+| TP1 | TP1-03 | H16 | 4 | 30 | 120 | 12000 | 77 | 800 | 150 | 4.863079988 | 2272.8 |
+| TP1 | TP1-04 | H16 | 4 | 1 | 4 | 4725 | 77 | 800 | 150 | 1.914837745 | 29.8 |
+| TP1 | TP1-05 | H16 | 4 | 1 | 4 | 7200 | 77 | 800 | 150 | 2.917847993 | 45.5 |
+| TP1 | TP1-06 | H12 | 4 | 6 | 24 | 12000 | 77 | 795 | 150 | 4.869267824 | 255.7 |
+| TP1 | TP1-07 | H12 | 4 | 1 | 4 | 1025 | 77 | 795 | 150 | 0.4159166266 | 3.6 |
+| TP1 | TP1-08 | H20 | 4 | 14 | 56 | 3125 | 75 | 700 | 960 |  | 431.6 |
 
 ## Clauses
 

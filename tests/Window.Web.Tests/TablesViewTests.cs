@@ -329,7 +329,7 @@ namespace Window.Web.Tests
             public EditService Edits { get; }
             public IContentHasher Hasher => this;
             public IFindingsView Findings => null;
-            public string ReadOnlyReason => null;
+            public string ReadOnlyReason { get; set; }
             public void Check() { }
             public ReadResult ReadResults(TableSchema schema) => throw new NotSupportedException();
             public ResultSheetsWrite WriteResults(ResultSheetSet results, string inputFingerprint) => throw new NotSupportedException();
@@ -346,7 +346,7 @@ namespace Window.Web.Tests
             public PageData Body(string id)
             {
                 if (id != "ducts") return new StartBody("Nothing here");
-                if (body == null || anew) body = new TablesBody(new RowChoice("Pick", Choices.Select(c => new ChoiceRowItem(c)), Choices[0], Chosen.Add), new[] { DuctX.Ducts, DuctX.Sizes }.Where(s => Shown.Contains(s.TableId)).Select(s => new TablePart(s)).ToArray());
+                if (body == null || anew) body = new TablesBody(new RowChoice("Pick", Choices.Select(c => new ChoiceRowItem(c)), Choices[0], Chosen.Add), new[] { DuctX.Ducts, DuctX.Sizes }.Where(s => Shown.Contains(s.TableId)).Select(s => new TablePart(s).WithWords(new TablePartWords("Add", "New", "Empty"))).ToArray());
                 return body;
             }
 
@@ -408,6 +408,38 @@ namespace Window.Web.Tests
             Assert.Equal(1, view.Sessions);
             Assert.Empty(Run());
             Assert.Equal(0, view.Sessions);
+        }
+
+        [Fact]
+        public void A_page_is_kept_for_a_new_row_until_what_was_typed_in_it_later_is_written()
+        {
+            Gate gate = Open(new Gate());
+            gate.Store.Inner.FailNext(WriteOutcome.Busy);
+            Type(1, At(gate), -1, "Mark", "D-09");
+            Type(2, At(gate), -1, "Length", "42");
+            frame.Open(gate.Key, "start");
+            Run();
+            frame.Open(gate.Key, "more");
+            Run();
+            Assert.Equal(1, view.Sessions);
+
+            // The length goes on a later turn, after the row it stands in.
+            gate.Edits.RetryPending();
+            Assert.True(Length(gate, "D-09").IsBlank);
+            Run();
+            Assert.Equal(CellValue.FromNumber(42), Length(gate, "D-09"));
+            Assert.Equal(0, view.Sessions);
+        }
+
+        [Fact]
+        public void A_value_typed_in_a_read_only_project_is_refused_with_the_projects_own_words()
+        {
+            Gate gate = Open(new Gate());
+            gate.ReadOnlyReason = "Someone else has this file open.";
+            gate.Edits.ReadOnly = true;
+            Type(1, At(gate), 1, "Length", "42");
+            Assert.Contains(sent, text => text.Contains("Someone else has this file open."));
+            Assert.Equal(CellValue.FromNumber(1001), Length(gate, "D-01"));
         }
 
         [Fact]
