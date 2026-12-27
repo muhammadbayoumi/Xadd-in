@@ -10,6 +10,8 @@
 - **Rings:** 75 to 16,075 at 2 m, and 17,925: **10** of 3,850.
 - **Mass:** 5,585.4 kg for the four piles, against 5,593.0.
 
+The 32 full spiral bars of 12,000 share mark 03 across both cages.
+
 ## What the print shows
 
 RebarX gives this schedule exactly, and Z-06 says why the spiral and the rings end above the cage's end.

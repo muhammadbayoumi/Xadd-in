@@ -236,10 +236,17 @@ namespace mbi.rebarx.ui.drawing
         }
 
         // A spiral detail's title, and a mark's line under it.
-        private static string SpiralTitle(List<BarPlacement> bars, double ratio) => "SPIRAL " + BarLabels.Numbers(bars.Select(b => b.Mark)) + new Paper(ratio).Scale;
+        private static string SpiralTitle(List<BarPlacement> bars, double ratio) => "SPIRAL " + BarLabels.Numbers(bars.Select(b => b.Mark).Distinct()) + new Paper(ratio).Scale;
 
-        private static string SpiralLine(PileTypeSchedule type, BarPlacement bar)
-            => BarLabels.Of(bar.Mark, bar.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(bar.Bar.Bar, type.ShapeReference), bar.Bar.Length);
+        private static IEnumerable<(string Mark, string Text)> SpiralLines(PileTypeSchedule type, IEnumerable<BarPlacement> bars)
+        {
+            foreach (var group in bars.GroupBy(p => p.Bar))
+            {
+                ScheduleBar bar = group.Key;
+                string count = group.Sum(p => p.PerPile).ToString(CultureInfo.InvariantCulture);
+                yield return (bar.Mark, BarLabels.Of(bar.Mark, count + " " + BarLabels.Bar(bar.Bar, type.ShapeReference), bar.Length));
+            }
+        }
 
         // s2:738: from the detail's top to 2 mm over the line after its last label, its turns at the scale.
         private static double SpiralHeight(PileTypeSchedule type, DetailItem item, double ratio)
@@ -247,7 +254,7 @@ namespace mbi.rebarx.ui.drawing
             CageZone zone = ZoneOf(type, (SpiralZoneRow)item.Zone);
             List<BarPlacement> bars = Spirals(type, (SpiralZoneRow)item.Zone);
             double p = bars[0].Bar.B.Value / ratio;
-            int rows = bars.Count + Turns(type, bars, ratio).Length;
+            int rows = SpiralLines(type, bars).Count() + Turns(type, bars, ratio).Length;
             return BodyTopMm + Splice(zone, bars[0], ratio) + item.HalfTurns * p / 2 + ADownMm + LabelsUnderAMm + LabelStepMm * rows - SpiralFootMm;
         }
 
@@ -335,11 +342,11 @@ namespace mbi.rebarx.ui.drawing
                                    "B = " + b.ToString("g", CultureInfo.InvariantCulture), TextMm, SizeUnit.Paper, null,
                                    PileRoles.Annotation, DimensionTextSide.Below));
 
-            // s2:730-732, decision 4: one label a bar.
+            // s2:730-732, decision 4: one label per mark in this zone.
             double y = foot - ADownMm - LabelsUnderAMm;
-            foreach (BarPlacement bar in bars)
+            foreach (var line in SpiralLines(type, bars))
             {
-                texts.Add(new Label(new EntityRef(PileEntities.Bar, bar.Mark), paper.P(0, y), SpiralLine(type, bar), TextMm, SizeUnit.Paper,
+                texts.Add(new Label(new EntityRef(PileEntities.Bar, line.Mark), paper.P(0, y), line.Text, TextMm, SizeUnit.Paper,
                                     LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
                 y -= LabelStepMm;
             }
@@ -406,7 +413,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (List<BarPlacement> bars in type.SpiralZones.Select(z => PileSections.SpiralBars(type, z).ToList()).Where(bars => bars.Count > 0))
             {
                 if (bars[0].Bar.A.HasValue) body = Math.Max(body, SpiralShift(bars[0], ratio) + bars[0].Bar.A.Value / ratio);
-                words = bars.Select(b => DetailParts.Width(SpiralLine(type, b)))
+                words = SpiralLines(type, bars).Select(line => DetailParts.Width(line.Text))
                             .Concat(new[] { words, DetailParts.Width(SpiralTitle(bars, ratio)) * TitleMm / TextMm }).Max();
             }
             return (body, words);

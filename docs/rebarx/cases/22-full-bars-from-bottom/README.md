@@ -12,6 +12,8 @@
 - **Rings:** as in case 02, **10** of 3,850.
 - **Mass:** 5,591.0 kg for the four piles.
 
+The 32 full spiral bars of 12,000 share mark 03 across both cages.
+
 ## What the print shows
 
 RebarX gives this schedule exactly. On sheet 2 the lap is «LAP 1500 mm (60d), TOP −8.000, CAGE JOINT», and bar 02, the 8,500, stands on top of bar 01. The marks keep their order: the full bar is 01 either way.

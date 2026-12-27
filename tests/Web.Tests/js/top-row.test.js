@@ -1,0 +1,554 @@
+import { test, equal, until, click, mouse, press, hold, compose, browser } from './run.js';
+import { openPage, expectFailures } from './page.js';
+import { drag, resize } from './drawing.js';
+import { full } from './frame.data.js';
+
+// The top row of the built page, the shortcuts and the sidebar over the page. The test stands in for the window: it says the
+// widths and the frames, the sample's with a project's menu, an export and a main action made up.
+const button = (press, label, more = {}) => ({ id: `b${press}`, press, label, glyph: null, emphasis: 'secondary', on: true, why: null, confirm: null, key: null, ...more });
+const read = 'Read from the model';
+
+function made(main = null) {
+  const frame = structuredClone(full), [project] = frame.projects;
+  project.menu = [{ buttons: [button(21, 'Open in Excel', { from: 1000 }), button(7, 'Save', { from: 760, key: 'Ctrl+S' }), button(22, 'Save as…', { from: 0 })] },
+    { buttons: [button(8, 'Close project', { from: 0 })] }];
+  frame.page.export = { ...button(23, 'Export PDF'), others: [button(24, 'This sheet'), button(25, 'Export CAD')] };
+  frame.page.main = main === null ? null : button(1, main);
+  return frame;
+}
+
+async function openTop(frame = made(), width = 1100, side = 320, pane = 0, over = false) {
+  await browser('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const page = await openPage(width, 640);
+  const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
+  page.say({ t: 'theme', v: 1, id: 'clay.light', dark: false, contrast: false, values: { '--color-border': 'rgb(4, 4, 4)', '--window-side': 'rgb(9, 9, 9)' } });
+  const widths = (to, right = 0, lies = false) => page.say({ t: 'widths', v: 1, sidebar: { width: to, over: lies, edge: null }, pane: { width: right, left: false, expanded: false, edge: null } });
+  // Each is sent whole and new, so what a test changes after it changes nothing that is drawn.
+  const say = (next) => page.say(structuredClone(next));
+  widths(side, pane, over);
+  say(frame);
+  page.sent.length = 0;
+  const box = (what) => (typeof what === 'string' ? get(what) : what).getBoundingClientRect();
+  const name = (each) => each.getAttribute('aria-label') ?? each.textContent;
+  const inRow = () => all('.top-row button').filter((each) => each.closest('.menu') === null && each.checkVisibility());
+  const find = (label) => all('.top button').find((each) => each.closest('.menu') === null && name(each) === label);
+  // Nothing stands past the row's end, and the pane's button is 8 from the window's.
+  const seen = () => {
+    const row = inRow(), end = Math.max(...row.map((each) => box(each).right));
+    equal([end, box('.top-title').width >= 60], [page.innerWidth - 8, true]);
+    return row.map(name).filter((each) => each !== 'More for this page' && each !== 'Side pane' && each !== 'Export options');
+  };
+  const rows = (menu = '.top-more .menu') => [...get(menu).children].map((each) => (each.tagName === 'HR' ? '-' : each.querySelector('span').textContent));
+  const presses = () => page.sent.splice(0).map(({ t, button: number }) => (t === 'press' ? number : t));
+  const active = () => name(page.document.activeElement);
+  const cell = () => { const at = Object.assign(page.document.createElement('input'), { id: 'cell', value: '12' }); get('.page-body').append(at); at.focus(); return at; };
+  return { page, get, all, widths, say, box, inRow, find, seen, rows, presses, active, cell };
+}
+
+test('With no frame there is no row and no line', async () => {
+  const page = await openPage(1100, 640);
+  equal([page.document.querySelector('.top'), page.document.querySelector('.status')], [null, null]);
+  equal(page.document.querySelector('.page').getBoundingClientRect().height, 640);
+});
+
+test('The two parts stand over the sidebar and the page', async () => {
+  const { page, get, widths, box, find } = await openTop(made(read));
+  const first = () => { const at = box('.top-side'); return [at.x, at.y, at.right, at.height]; };
+  equal([first(), box('.side').right, box('.side').y, box('.page').y], [[0, 0, 320, 45], 320, 45, 45]);
+  const style = (name) => { const { borderRightWidth, borderBottomWidth, backgroundColor } = page.getComputedStyle(get(name)); return [borderRightWidth, borderBottomWidth, backgroundColor]; };
+  equal([style('.top-side'), style('.top-page')], [['1px', '1px', 'rgb(9, 9, 9)'].with(1, '0px'), ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
+  equal(get('.frame').firstElementChild.className, 'top');
+  equal([find(read), find('Save'), find('Collapse navigation'), get('.button-split')].map((each) => box(each).height), [26, 28, 28, 28]);
+  const [side, back, forward] = ['Collapse navigation', 'Back', 'Forward'].map((each) => box(find(each)));
+  equal([side.x, back.x - side.right, forward.x - back.right], [13, 4, 4]);
+  widths(0);
+  equal([box('.page').x, box('.top-side').x, box('.top-side').right < 110, box('.top-page').x, style('.top-side')], [0, 0, true, box('.top-side').right, ['0px', '1px', 'rgba(0, 0, 0, 0)']]);
+  // Over the page the sidebar has no part of the row.
+  widths(320, 0, true);
+  equal([box('.page').x, box('.top-side').right < 110, box('.side').y], [0, true, 45]);
+  // The row has the window's width, and the pane starts under it.
+  widths(320, 332);
+  equal([box('.top').width, box('.pane').y, box(find('Side pane')).right], [1100, 45, 1092]);
+});
+
+test('The title names the project and the page', async () => {
+  const { page, get, say, box } = await openTop();
+  const title = () => get('.top-title').innerText.replace(/\s+/g, ' ');
+  equal([get('.top-title').tagName, title(), get('.top-title').dataset.tip], ['H1', 'Level 3 ducts / Ducts', 'Level 3 ducts / Ducts']);
+  equal(get('.status-project').checkVisibility(), false);
+  await resize(page, 760, 640);
+  equal([title(), get('.status-project').checkVisibility()], ['Level 3 ducts / Ducts', false]);
+  await resize(page, 759, 640);
+  equal([title(), get('.status-project').innerText, get('.status-project').checkVisibility(), get('.status-project').tagName], ['Ducts', 'Level 3 ducts', true, 'SPAN']);
+  await resize(page, 1100, 640);
+  const frame = made(), name = 'A long name '.repeat(7).slice(0, 80);
+  const [own, slash, open] = ['.top-project', '.top-between', '.top-between + .cut'];
+  const cut = (part) => get(part).scrollWidth > get(part).clientWidth;
+  frame.projects[0].title = 'برج 2';
+  for (const words of ['Ducts', 'مجاري 3']) {
+    frame.projects[0].elements[0].pages[0].title = words;
+    say(frame);
+    equal([page.getComputedStyle(get(own)).direction, box(own).right <= box(slash).left, box(slash).right <= box(open).left], ['rtl', true, true]);
+    equal(page.getComputedStyle(get(open)).direction, words === 'Ducts' ? 'ltr' : 'rtl');
+  }
+  Object.assign(frame.projects[0], { title: name });
+  frame.projects[0].elements[0].pages[0].title = 'Ducts of this level';
+  say(frame);
+  await resize(page, 900, 640);
+  equal([cut(own), cut(open), get('.top-title').dataset.tip], [true, false, `${name} / Ducts of this level`]);
+});
+
+test('A window that narrows folds buttons into the menu', async () => {
+  const { page, seen, rows, get, say } = await openTop();
+  const sizes = { 1100: ['Open in Excel', 'Save', 'Export PDF'], 1000: ['Open in Excel', 'Save', 'Export PDF'], 999: ['Save', 'Export PDF'], 760: ['Save', 'Export PDF'], 759: ['Export PDF'] };
+  const menus = { 1000: ['Save as…', 'Add fitting', '-', 'Close project'], 999: ['Open in Excel', 'Save as…', 'Add fitting', '-', 'Close project'],
+    759: ['Open in Excel', 'Save', 'Save as…', 'Add fitting', '-', 'Close project'] };
+  for (const width of [1100, 1000, 999, 760, 759, 1100]) {
+    await resize(page, width, 640);
+    equal(seen(), sizes[width]);
+    if (menus[width]) equal(rows(), menus[width]);
+  }
+  const frame = made();
+  Object.assign(frame.projects[0], { menu: [] });
+  frame.page.more = [];
+  say(frame);
+  equal([get('.top-more').checkVisibility(), seen()], [false, ['Export PDF']]);
+  // One that has no room in the row brings the button back.
+  frame.projects[0].menu = [{ buttons: [button(21, 'Open in Excel', { from: 1000 })] }];
+  say(frame);
+  equal(get('.top-more').checkVisibility(), false);
+  await resize(page, 999, 640);
+  equal([get('.top-more').checkVisibility(), rows(), seen()], [true, ['Open in Excel'], ['Export PDF']]);
+});
+
+test('A row with no room folds more, in its order', async () => {
+  const { page, widths, say, seen, rows } = await openTop();
+  const project = ['Open in Excel', 'Save'], both = [...project, 'Export PDF'];
+  const table = [
+    [1000, 320, 332, both, [...project, read, 'Export PDF']],
+    [1000, 420, 0, both, ['Save', read, 'Export PDF']],
+    [760, 420, 0, ['Export PDF'], [read]],
+    [740, 420, 0, ['Export PDF'], []],
+    [600, 0, 280, ['Export PDF'], [read, 'Export PDF']],
+  ];
+  for (const [width, side, pane, none, main] of table) {
+    await resize(page, width, 640);
+    widths(side, pane);
+    for (const [frame, wanted] of [[made(), none], [made('Run'), null], [made(read), main]]) {
+      say(frame);
+      const row = seen();
+      if (wanted) equal([width, row], [width, wanted]);
+      const names = [...(frame.page.main ? [frame.page.main.label] : []), 'Export PDF'].filter((each) => !row.includes(each)).flatMap((each) => (each === 'Export PDF' ? [each, 'This sheet', 'Export CAD'] : [each]));
+      equal(rows(), [...names, ...project.filter((each) => !row.includes(each)), 'Save as…', 'Add fitting', '-', 'Close project']);
+    }
+  }
+  // The sidebar alone gets wider: no message about the row comes.
+  await resize(page, 1100, 640);
+  widths(320);
+  equal(seen(), [...project, read, 'Export PDF']);
+  widths(420, 332);
+  await resize(page, 780, 640);
+  equal(seen().length < 4, true);
+  await resize(page, 1100, 640);
+  equal(seen(), [...project, read, 'Export PDF']);
+});
+
+test('A button that folds gives its focus to the menu', async () => {
+  const { page, find, active, get, say, cell } = await openTop(made(), 760);
+  find('Save').focus();
+  await resize(page, 759, 640);
+  equal([active(), get('.menu:popover-open')], ['More for this page', null]);
+  await resize(page, 760, 640);
+  equal(active(), 'More for this page');
+  // Taken away, and with nothing for the menu to hold.
+  find('Save').focus();
+  const frame = made();
+  frame.projects[0].menu = [];
+  frame.page.more = [];
+  say(frame);
+  equal(active(), 'Collapse navigation');
+  // A focus that has left the row stays where it is.
+  say(made());
+  find('Save').focus();
+  const at = cell();
+  await resize(page, 759, 640);
+  equal(page.document.activeElement === at, true);
+});
+
+test('A menu whose button folds gives the focus on', async () => {
+  const { find, active, say, page } = await openTop(made(), 760, 300);
+  await click(find('Export options'));
+  await press('ArrowDown');
+  equal(page.document.activeElement.textContent, 'This sheet');
+  say(made('A main action with a very long name, far longer than most'));
+  equal([find('Export PDF').checkVisibility(), active()], [false, 'More for this page']);
+  // Its menu is closed: it holds no key back, and does not come back with its button.
+  say(made());
+  equal([find('Export options').checkVisibility(), page.document.querySelector('.menu:popover-open')], [true, null]);
+  page.sent.length = 0;
+  await press('Ctrl+s');
+  equal(page.sent.map(({ t }) => t), ['press']);
+});
+
+test('An open menu keeps its place and focus', async () => {
+  const { page, get, say, find, rows } = await openTop(made(), 759);
+  find('More for this page').focus();
+  await press('Enter');
+  await press('ArrowDown');
+  const held = page.document.activeElement, frame = made();
+  equal(held.querySelector('span').textContent, 'Save');
+  frame.page.more = [];
+  say(frame);
+  equal([page.document.activeElement === held, get('.menu:popover-open') !== null, rows()], [true, true, ['Open in Excel', 'Save', 'Save as…', '-', 'Close project']]);
+  // Its row goes. The menu keeps the focus, and the button never has it: a screen reader would say so.
+  let heard = 0;
+  find('More for this page').addEventListener('focus', () => { heard++; });
+  frame.projects[0].menu[0].buttons.splice(1, 1);
+  say(frame);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  equal([page.document.activeElement === get('.menu:popover-open'), heard], [true, 0]);
+});
+
+test('The project menu of the sidebar holds all its rows', async () => {
+  const { page, rows, get } = await openTop();
+  const menu = '.side [data-project] .menu';
+  equal(rows(menu), ['Open in Excel', 'Save', 'Save as…', '-', 'Close project']);
+  const save = [...get(menu).querySelectorAll('[role="menuitem"]')][1];
+  equal([save.querySelector('kbd').textContent, save.querySelector('kbd').ariaHidden, save.getAttribute('aria-keyshortcuts')], ['Ctrl+S', 'true', 'Control+S']);
+  await resize(page, 759, 640);
+  equal(rows(menu).length, 5);
+});
+
+test('Each button sends its own number once', async () => {
+  const { page, get, say, find, presses, widths, box, inRow } = await openTop(made(read));
+  const frame = made(read);
+  Object.assign(frame.back, { on: true, why: null });
+  Object.assign(frame.projects[0].menu[0].buttons[1], { on: false, why: 'Nothing to save.' });
+  say(frame);
+  equal(inRow().map((each) => each.getAttribute('aria-label') ?? each.textContent), ['More for this page', 'Open in Excel', 'Save', read, 'Export PDF', 'Export options', 'Side pane']);
+  for (const [label, number] of [['Collapse navigation', 5], ['Back', 3], ['Open in Excel', 21], [read, 1], ['Export PDF', 23], ['Side pane', 6]]) {
+    await click(find(label));
+    equal([label, presses()], [label, [number]]);
+  }
+  for (const [label, why] of [['Forward', 'No page after this one'], ['Save', 'Nothing to save.']]) {
+    await click(find(label));
+    equal([presses(), find(label).ariaDisabled, find(label).getAttribute('aria-description')], [[], 'true', why]);
+  }
+  await click(find('Export options'));
+  const menu = get('.menu:popover-open');
+  equal([[...menu.querySelectorAll('span')].map((each) => each.textContent), Math.round(box(menu).right - box('.button-split').right)], [['This sheet', 'Export CAD'], -1]);
+  await click(menu.lastElementChild);
+  equal([presses(), get('.menu:popover-open')], [[25], null]);
+  await click(find('More for this page'));
+  await click([...get('.top-more .menu').children].find((each) => each.textContent === 'Add fitting'));
+  equal(presses(), [2]);
+  equal(find('Side pane').ariaPressed, 'false');
+  widths(320, 332);
+  equal(find('Side pane').ariaPressed, 'true');
+  // With no other ways the export is one button, and a page with neither has nothing there.
+  frame.page.export.others = [];
+  say(frame);
+  equal([get('.button-split'), find('Export options') === undefined, box(find('Export PDF')).height], [null, true, 28]);
+  Object.assign(frame.page, { export: null, main: null });
+  Object.assign(frame, { sidePane: null });
+  say(frame);
+  equal(inRow().map((each) => each.getAttribute('aria-label') ?? each.textContent), ['More for this page', 'Open in Excel', 'Save']);
+  equal(page.sent.length, 0);
+});
+
+test('A shortcut presses its button, on any keyboard', async () => {
+  const { page, say, presses, cell, find } = await openTop();
+  const frame = made(), taken = [];
+  page.addEventListener('keydown', (event) => { if (event.key !== 'Control') taken.push(event.defaultPrevented); });
+  frame.account.menu[0].buttons[0].key = 'Ctrl+,';
+  frame.page.more[0].key = 'Ctrl+1';
+  frame.status[0].action = button(31, 'Calculate', { key: 'Ctrl+Shift+E' });
+  frame.projects.unshift({ ...structuredClone(frame.projects[0]), id: 'other', menu: [{ buttons: [button(77, 'Save', { from: 760, key: 'Ctrl+S' })] }] });
+  say(frame);
+  for (const inBox of [false, true]) {
+    if (inBox) cell();
+    for (const [keys, as, wanted] of [['Ctrl+s', undefined, 7], ['Ctrl+s', 'س', 7], ['Ctrl+n', undefined, 9], ['Ctrl+n', 'ى', 9], ['Ctrl+1', '&', 2], ['Ctrl+Shift+e', undefined, 31]]) {
+      await press(keys, { as });
+      equal([keys, as ?? '', presses()], [keys, as ?? '', [wanted]]);
+    }
+  }
+  // A letter that is typed counts and not its place: the key marked S on another layout.
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 's', code: 'KeyO', windowsVirtualKeyCode: 83 });
+  equal(presses(), [7]);
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'o', code: 'KeyS', windowsVirtualKeyCode: 79 });
+  equal(presses(), []);
+  // press() gives a sign no place, and each layout has another sign there.
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'و', code: 'Comma', windowsVirtualKeyCode: 188 });
+  equal([presses(), taken.at(-1)], [[11], true]);
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 6, key: 's', code: 'KeyS', windowsVirtualKeyCode: 83 });
+  equal(presses(), []);
+  taken.length = 0;
+  for (const keys of ['Ctrl+Shift+s', 'Ctrl+Alt+s', 's', 'Alt+s', 'Ctrl+e']) await press(keys);
+  equal([presses(), taken.includes(true)], [[], false]);
+  find('Back').focus();
+  taken.length = 0;
+  await press('Ctrl+s', { times: 3 });
+  equal([presses(), taken], [[7], [true, true, true]]);
+});
+
+test('A shortcut waits while something else has the keys', async () => {
+  const { page, get, say, find, presses, cell } = await openTop();
+  const taken = [];
+  page.addEventListener('keydown', (event) => { if (event.key !== 'Control') taken.push(event.defaultPrevented); });
+  await click(find('More for this page'));
+  await press('Ctrl+s');
+  equal([presses(), taken.at(-1), get('.menu:popover-open') !== null], [[], true, true]);
+  await press('Escape');
+  const card = page.document.createElement('dialog');
+  get('.page-body').append(card);
+  card.showModal();
+  await press('Ctrl+s');
+  equal([presses(), taken.at(-1)], [[], true]);
+  card.close();
+  const at = cell();
+  at.dispatchEvent(new page.KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true, bubbles: true, isComposing: true }));
+  equal(presses(), []);
+  await compose(['س']);
+  await press('Ctrl+s');
+  equal(presses(), [7]);
+  const frame = made();
+  Object.assign(frame.projects[0].menu[0].buttons[1], { on: false, why: 'Nothing to save.' });
+  say(frame);
+  await press('Ctrl+s');
+  equal([presses(), taken.at(-1)], [[], true]);
+});
+
+test('A key of a row is heard in its open menu alone', async () => {
+  const { find, say, presses, get } = await openTop();
+  const frame = made();
+  frame.page.more[0].key = 'R';
+  say(frame);
+  const row = [...get('.top-more .menu').children].find((each) => each.textContent.startsWith('Add fitting'));
+  equal([row.getAttribute('aria-keyshortcuts'), row.querySelector('kbd').textContent], ['R', 'R']);
+  await press('r');
+  equal(presses(), []);
+  await click(find('More for this page'));
+  await press('r');
+  equal([presses(), get('.menu:popover-open')], [[2], null]);
+});
+
+test('The sidebar over the page closes by Escape, once', async () => {
+  const { page, get, widths, presses, active } = await openTop(made(), 600, 320, 0, true);
+  get('.side .nav-row').focus();
+  await press('Escape');
+  await press('Escape');
+  equal(presses(), [5]);
+  widths(0);
+  equal([active(), page.document.activeElement.closest('.top-side') !== null], ['Collapse navigation', true]);
+  await press('Escape');
+  equal(presses(), []);
+  // Opened again it asks again.
+  widths(320, 0, true);
+  await press('Escape');
+  equal(presses(), [5]);
+  // Beside the page it stays.
+  widths(320);
+  await press('Escape');
+  equal(presses(), []);
+});
+
+test('A key on another button closes the sidebar too', async () => {
+  const { find, widths, presses } = await openTop(made(), 600, 320, 0, true);
+  find('Export PDF').focus();
+  await press('Enter');
+  equal(presses().sort(), [23, 5]);
+  widths(0);
+  // The sidebar's own button asks by itself, and nothing asks again before the answer.
+  widths(320, 0, true);
+  find('Collapse navigation').focus();
+  await press('Enter');
+  await press('Escape');
+  equal(presses(), [5]);
+});
+
+test('A press never ends on another project', async () => {
+  const { page, find, say, presses, box } = await openTop(made(read));
+  const next = made(read);
+  next.projects[0].id = next.open.project = 'project-2';
+  next.page.main.press = 41;
+  next.page.export.press = 42;
+  next.status = [{ id: 'state', text: 'Calculate', tone: 'neutral', opensPage: null, opensTab: null, action: button(43, 'Calculate') }];
+  const first = made(read);
+  first.status = [{ ...next.status[0], action: button(33, 'Calculate') }];
+  for (const target of [() => find(read), () => find('Export PDF'), () => page.document.querySelector('button.status-item')]) {
+    say(first);
+    const at = box(target()), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    await mouse('mouseMoved', x, y);
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+    say(next);
+    await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+    equal(presses(), []);
+  }
+});
+
+test('Dragging the sidebar edge closes an open menu', async () => {
+  const { page, get, find, box, cell } = await openTop(made(read), 1000, 300);
+  page.say({ t: 'widths', v: 1, sidebar: { width: 300, over: false, edge: { least: 216, most: 420 } }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  await click(find('Export options'));
+  equal(get('.menu:popover-open') !== null, true);
+  const x = box('.side > .edge').left + 4;
+  await drag([[x, 300], [x + 40, 300]]);
+  equal(get('.menu:popover-open'), null);
+  // And the focus stays in a cell.
+  const box2 = cell();
+  await drag([[x, 300], [x + 40, 300]]);
+  equal(page.document.activeElement === box2, true);
+});
+
+test('A press on the title gives the focus on too', async () => {
+  const { page, get, box, widths, presses, active } = await openTop(made(), 700, 320, 0, true);
+  for (const what of ['.top-title', '.top-drag']) {
+    widths(320, 0, true);
+    get('.side .nav-row').focus();
+    const at = box(what);
+    await mouse('mousePressed', at.left + 8, at.top + at.height / 2, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseReleased', at.left + 8, at.top + at.height / 2, { button: 'left', clickCount: 1 });
+    equal(presses(), [5]);
+    widths(0);
+    equal([active(), page.document.activeElement.closest('.top-side') !== null], ['Collapse navigation', true]);
+  }
+});
+
+test('Tab goes from the row to the sidebar over the page', async () => {
+  const { page, find } = await openTop(made(), 700, 320, 0, true);
+  find('Side pane').focus();
+  await press('Tab');
+  equal(page.document.activeElement.closest('.side') !== null, true);
+});
+
+test('The main action has a tooltip for its key alone', async () => {
+  const { get, find, say, box } = await openTop(made('Run'));
+  const rest = async () => {
+    const at = box(find('Run'));
+    await mouse('mouseMoved', 700, 400);
+    await mouse('mouseMoved', at.left + 8, at.top + 8);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  };
+  await rest();
+  equal(get('.tip'), null);
+  const frame = made('Run');
+  frame.page.main.key = 'F5';
+  say(frame);
+  await rest();
+  equal(get('.tip').textContent, 'RunF5');
+});
+
+test('A press outside the sidebar closes it alone', async () => {
+  const { page, get, widths, presses, active, cell, find } = await openTop(made(), 600, 320, 0, true);
+  const box = cell();
+  box.style.cssText = 'position: absolute; left: 400px; top: 100px; width: 100px';
+  const heard = [];
+  for (const type of ['mousedown', 'click', 'focus']) box.addEventListener(type, () => heard.push(type));
+  get('.side .nav-row').focus();
+  for (let time = 0; time < 2; time++) await click(box);
+  equal([presses(), heard, page.document.activeElement.closest('.side') !== null], [[5], [], true]);
+  widths(0);
+  equal([active(), get('.over-press')], ['Collapse navigation', null]);
+  await click(box);
+  equal([presses(), page.document.activeElement === box], [[], true]);
+  widths(320, 0, true);
+  // The status line lies under the layer too, and a press inside the sidebar is no press outside it.
+  equal(page.document.elementFromPoint(500, 620).className, 'over-press');
+  await click(get('.side .nav-row'));
+  equal(presses(), [9]);
+  // Another button of the row closes it and does its own work. The sidebar's own closes it by its press alone.
+  await click(find('Export PDF'));
+  equal(presses(), [5, 23]);
+  widths(320, 0, true);
+  await click(find('Collapse navigation'));
+  equal(presses(), [5]);
+});
+
+test('Hidden by anything, the sidebar gives its focus on', async () => {
+  const { page, all, say, widths, presses, active } = await openTop(made(), 600, 320, 0, true);
+  const row = all('.nav-row').find((each) => each.textContent === 'Fittings');
+  await click(row);
+  equal([presses(), page.document.activeElement === row], [['open'], true]);
+  const frame = made();
+  frame.open.page = 'fittings';
+  widths(0);
+  say(frame);
+  equal(active(), 'Collapse navigation');
+  // A narrower window takes a sidebar that stood beside the page.
+  widths(320);
+  all('.nav-row')[0].focus();
+  widths(0);
+  equal(active(), 'Collapse navigation');
+});
+
+test('Escape in a menu or a tooltip is not the sidebar', async () => {
+  const { get, presses, active, page } = await openTop(made(), 600, 320, 0, true);
+  get('.nav-foot').focus();
+  await press('Enter');
+  equal(get('.menu:popover-open') !== null, true);
+  await press('Escape');
+  equal([get('.menu:popover-open'), presses(), page.document.activeElement.className], [null, [], 'nav-foot']);
+  // By the keyboard, so that its tooltip comes.
+  await press('Tab');
+  await hold('Shift', () => press('Tab'));
+  get('.top-side > button').focus();
+  await until(() => get('.tip') !== null);
+  equal(active(), 'Collapse navigation');
+  await press('Escape');
+  equal([get('.tip'), presses()], [null, []]);
+  await press('Escape');
+  equal(presses(), [5]);
+});
+
+test('An Escape that something else took closes nothing', async () => {
+  const { page, get, say, presses, cell } = await openTop(made(), 600, 320, 0, true);
+  const card = page.document.createElement('dialog');
+  get('.page-body').append(card);
+  card.showModal();
+  await press('Escape');
+  equal([presses(), card.open], [[], false]);
+  const at = cell(), take = (event) => event.preventDefault();
+  at.addEventListener('keydown', take);
+  await press('Escape');
+  at.removeEventListener('keydown', take);
+  at.dispatchEvent(new page.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }));
+  equal(presses(), []);
+  const frame = made();
+  Object.assign(frame.sidebar, { on: false, why: 'Not now.' });
+  say(frame);
+  await press('Escape');
+  equal(presses(), []);
+  say(made());
+  await press('Escape');
+  equal(presses(), [5]);
+});
+
+test('A frame that fails takes one part away', async () => {
+  const { page, get, say, cell, all } = await openTop();
+  expectFailures(page);
+  const box = cell(), bad = made();
+  box.setSelectionRange(1, 1);
+  bad.status[0].text = { a: 1 };
+  say(bad);
+  const whole = () => [get('#cell') === box, page.document.activeElement === box, box.value, box.selectionStart];
+  equal([page.sent.filter(({ t }) => t === 'failed').length, get('.status'), all('.top').length, whole()], [1, null, 1, [true, true, '12', 1]]);
+  say(made());
+  equal([get('.status').textContent.includes('Calculate'), page.sent.length], [true, 1]);
+  bad.status[0].text = 'Calculate';
+  bad.page.export.label = { a: 1 };
+  say(bad);
+  equal([page.sent.length, get('.top'), get('.status') !== null, get('.nav-row') !== null, whole()], [2, null, true, true, [true, true, '12', 1]]);
+  say(made());
+  equal([get('.top') !== null, whole()], [true, [true, true, '12', 1]]);
+});
+
+test('A name in the row is text', async () => {
+  const { page, get, say, all } = await openTop(made(), 759);
+  const frame = made('x'), bad = '<img src=x onerror="window.ran = 1">';
+  frame.projects[0].title = frame.page.main.label = frame.page.more[0].label = frame.back.label = frame.status[0].text = bad;
+  frame.projects[0].elements[0].pages[0].title = bad;
+  say(frame);
+  await mouse('mouseMoved', 5, 300);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  equal([all('img').length, page.ran === undefined, get('.top-between + .cut').textContent], [0, true, bad]);
+});

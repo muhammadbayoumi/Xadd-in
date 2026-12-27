@@ -67,11 +67,11 @@ namespace RebarX.UI.Tests.Drawing
         /// <summary>The spiral details in the six workbook cases give turns only to the scheduled marks.</summary>
         [Theory]
         [InlineData(1, 9000, "+1.5 TURNS AT TOP AND TOE")]
-        [InlineData(2, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
-        [InlineData(7, 11500, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
-        [InlineData(16, 24900, "(05, 06) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
+        [InlineData(2, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(7, 11500, "(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(16, 24900, "(03, 04) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
         [InlineData(21, 24900, "(04, 05) \u00B7 +1.5 TURNS AT TOP +1.5 TURNS AT TOE")]
-        [InlineData(22, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (05, 06) \u00B7 +1.5 TURNS AT TOE")]
+        [InlineData(22, 18000, "(03, 04) \u00B7 +1.5 TURNS AT TOP (03, 05) \u00B7 +1.5 TURNS AT TOE")]
         public void Spiral_turns_by_mark(int number, double length, string expected)
         {
             bool bundled = number == 16 || number == 21;
@@ -653,9 +653,9 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        // The third bar zone's bars stand just clear of the figure over the head; a fourth's would run through it. Sheet 2 refuses
+        // With section places, an inner pattern crosses the figure over the head even with three zones. Sheet 2 refuses
         // four zones today (#1655), so the elevation is drawn on its own, at its scale across.
-        [InlineData(1200.0, 9000.0, 1500.0, 3, false)]
+        [InlineData(1200.0, 9000.0, 1500.0, 3, true)]
         [InlineData(1200.0, 9000.0, 1500.0, 4, true)]
         // Long piles are drawn narrow (ElevationRatioOf): the bars would pass behind the figure, and in the last the cap's top too.
         [InlineData(1000.0, 30000.0, 1000.0, 1, true)]
