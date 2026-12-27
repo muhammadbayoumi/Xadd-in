@@ -264,6 +264,34 @@ namespace mbi.Tests.Web
             await browser.DisposeAsync();
         }
 
+        [Fact]
+        public async Task A_tab_behind_another_keeps_its_share_of_the_computer()
+        {
+            var browser = new Browser();
+            await browser.InitializeAsync();
+            try
+            {
+                string[] sessions = new string[2];
+                for (int i = 0; i < sessions.Length; i++)
+                {
+                    JsonObject tab = await browser.Command("Target.createTarget", new JsonObject { ["url"] = "about:blank" });
+                    var attach = new JsonObject { ["targetId"] = (string)tab["targetId"], ["flatten"] = true };
+                    sessions[i] = (string)(await browser.Command("Target.attachToTarget", attach))["sessionId"];
+                }
+                JsonObject seen = await browser.Command("Runtime.evaluate", new JsonObject { ["expression"] = "document.visibilityState" }, sessions[0]);
+                Assert.Equal("hidden", (string)seen["result"]["value"]);
+
+                // An idle part runs only when nothing else wants the processor: on a busy computer its page then stands still.
+                ProcessPriorityClass[] parts = (await PartsOf(browser)).Where(part => !part.HasExited).Select(part => part.PriorityClass).ToArray();
+                Assert.InRange(parts.Length, 2, 100);
+                Assert.DoesNotContain(ProcessPriorityClass.Idle, parts);
+            }
+            finally
+            {
+                await browser.DisposeAsync();
+            }
+        }
+
         // Edge and its parts, as it names them itself. A part that has just gone is left out.
         private static async Task<Process[]> PartsOf(Browser browser)
         {
