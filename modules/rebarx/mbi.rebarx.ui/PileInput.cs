@@ -231,7 +231,8 @@ namespace mbi.rebarx.ui
                     Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)),
                     Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)),
                     Optional(cell(PileTables.Platform)))),
-                Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))));
+                Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))),
+                projectNameFits: drawing.SheetFont.ProjectNameFits(Text(setting(RebarXTables.ProjectName))));
 
             // Without a Settings row the cell is blank, which gives no notes.
             IReadOnlyList<string> notes = mbi.rebarx.core.ProjectNotes.Lines(Mark(setting(RebarXTables.Notes)));

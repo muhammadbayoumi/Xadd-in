@@ -39,6 +39,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, Add pile now starts with the last pile's values. Type its name and change what differs.
 - In RebarX, the Bar projection warning now shows the text you entered, such as 40d, and explains why it gives 0 mm. Only an empty cell uses the development length.
 - In RebarX's tables, the cursor stays in its place when the row it is on is cleared, renamed or deleted in Excel. Before, it jumped to the top of the table.
+- In RebarX's tables, whole rows you copy now paste into the right columns in Excel, with full numbers. Before, they started with an empty cell and held an ×.
 
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
@@ -96,14 +97,19 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheets 2 and 3, where the bars of a bundle have different marks, the bundle's name now says which marks make one, such as 12×2H25 · (01) + (03).
 - In RebarX, one setting now says which bar runs on where the bar size changes: Bar past size change, Larger or Smaller. It takes the place of Size change lap bar and Size change lap position. The bar you choose runs one lap past the change, down or up, wherever it stands, and the other stops at the change. The lap is always the larger bar's. With the default, Larger, only piles whose lower bars are the larger change: those bars now run up, where the smaller ones ran down. An older workbook does not have the new column: RebarX warns that it is missing and uses Larger. Add it to choose Smaller.
 - In RebarX, where two spiral zones of a pile meet, the schedule now includes the lap between them. Before, the two spirals met with no lap, so a little steel was missing. With the same bar, the lower zone's spiral starts early and runs one spiral lap beside the one above, measured along the bar. Where the bar size changes, the lap follows Settings' Bar past size change, as the main bars do: by default the larger bar runs on. Bar lengths, weights and the Cage page's Turns and Spiral length change for piles with more than one spiral zone. The sheets do not draw this lap yet.
+- A long project name now prints whole on RebarX's sheets, on up to three lines and then smaller. Before, it ran past the sheet's edge and was cut.
+- RebarX now warns you in Settings if the project name still prints past its block after fitting it on up to three lines in smaller type. You can still print the sheets.
 - RebarX's sheet notes now say that one spiral laps the other where its pitch or size changes inside a cage, and that the rings in a cage joint belong to the upper cage.
+- RebarX's sheet note on laps now gives only the main bar laps that the pile has. Where the bars change size it says that the lap is the larger bar's. Before, it also gave the smaller bar's own lap, which was shorter than the one drawn.
 - On RebarX sheet 2, a lap where only some of the bars lap now says how many, such as 13 OF 26 BARS, and each cage names all of its main bars.
+- On RebarX sheet 2, where a lap falls in the pile toe detail, the detail now draws the near half of the cage, so that only lapped bars stand side by side.
 - On RebarX sheet 2, where the main bars run past the cage or stop short of its bottom, the elevation and the pile toe detail now give the level where they end, such as BOTTOM −12.000.
 - When a main bar lap is half a stock bar or longer, RebarX now says in the same warning if bundled bars lap at one level because the selected stagger will not fit.
 - In RebarX's window, a pile type the Drawing pane can't draw, such as Not drawn: P4 (Error), is now a link: click it, or press Enter on it, to open the Issues tab on the error that stops it. Where no pile type is drawn, Export PDF now says so.
 - On RebarX sheet 2, where the rings have more than one size, each callout now names one size on its own rings, such as (05) · 4 H20 @2000 and (06) · 2 H20 @2000.
 - On RebarX sheet 2, each spiral that starts lower down the pile, in a lower cage or where the pitch changes, now gives the level it starts at, such as TOP −13.000.
 - On RebarX's sheets, each section now names its bars: every main bar mark, the spiral and the ring.
+- On RebarX sheet 2, each cage's rings now have their own count and spacing, and the level of the first ring in each lower cage, such as (07) · 4 H20 @2000, TOP −14.075.
 - RebarX: the first ring and the first spiral turn now sit 75 mm below the pile head. Before, they sat at the head itself. You still type your zones from 0. The other rings follow at their spacing, and the ring at the bottom stays where it was, unless you set the rings from the top only. The spiral is a little shorter, so its bars and its mass can change slightly (#1561).
 - In RebarX spiral details, extra turns now appear beside the marks that need them. For example, marks 03 and 04 can have 1.5 turns at the top and 05 and 06 at the toe. The bar schedule is unchanged.
 - On RebarX sheet 2, a short last bar's label in MAIN BARS stays inside its column when the run ends above the cage foot.

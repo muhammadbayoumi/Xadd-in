@@ -73,8 +73,6 @@ namespace mbi.rebarx.ui
         internal const string SavedItemId = "rebarx.saved";
         private const int SavedShownMs = 4000;
 
-        // The font the PDF is written in: Segoe UI from the Windows fonts folder (#1106's own writer and a Segoe subset).
-        private const string FontFile = "segoeui.ttf";
         private const string FontName = "Segoe UI";
 
         private readonly IShellContext _context;
@@ -749,15 +747,11 @@ namespace mbi.rebarx.ui
             TrueTypeFont font = null;
             if (!cad || !warnings.IsEmpty)
             {
-                string fontPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), FontFile);
-                try
-                {
-                    font = new TrueTypeFont(File.ReadAllBytes(fontPath));
-                }
-                catch (Exception ex)
+                font = SheetFont.Read(out Exception ex);
+                if (font == null)
                 {
                     _context?.Log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
-                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + fontPath + "). Nothing was written.");
+                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFont.FilePath + "). Nothing was written.");
                     return;
                 }
             }
