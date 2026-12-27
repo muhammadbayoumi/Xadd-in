@@ -98,6 +98,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, the elevation and head and toe details now show the last part of a spiral up to its scheduled end, even when it ends between half turns at a cage joint or pile end.
 - On RebarX sheet 2, where a cage stands on the pile toe or near it, the toe detail now gives how far its last ring and the end of its spiral stand above the toe, such as 75.
 - In RebarX's tables, a value in italics now says where it comes from when you rest the pointer on it. Before, it said "[words pending #296]".
+- On screens with different scaling, the window now keeps its size when you restore it after minimizing or maximizing it.
 - In RebarX, a main bar lap you leave blank is now 20 % longer where three bars stand in a bundle, as ACI 318-25 asks: 72 bar diameters instead of 60 for bars from 20 mm when Settings gives no grades. Some large bars in threes no longer fit the stock length, and RebarX says so. Pairs and single bars keep their lap, and so does a lap you type. If you type a lap and choose One lap for the stagger, RebarX now warns when it is shorter than ACI asks for a bundle of three, and says what to do. The laps note on sheet 2 gives both laps.
 - On RebarX sheet 2, the pile toe detail now shades a lap that falls in it, and gives the level where bars stop above the cage's bottom, such as BOTTOM −13.000.
 - On RebarX sheets 2 and 3, where the bars of a bundle have different marks, the bundle's name now says which marks make one, such as 12×2H25 · (01) + (03).
