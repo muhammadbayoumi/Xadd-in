@@ -348,10 +348,35 @@ test('A new size of the window leaves no error', async () => {
   }
 });
 
+// After the next picture is painted: a listener of sizes has been told by then, also of the size it found first.
+const painted = (page) => new Promise((resolve) => page.requestAnimationFrame(() => {
+  const { port1, port2 } = new page.MessageChannel();
+  port1.onmessage = () => { port1.close(); resolve(); };
+  port2.postMessage(null);
+}));
+
+test('No picture shows the columns of the size before', async () => {
+  const { page, grid, card } = await openTables(tableOf(500, 5), { width: 1100, height: 640 }), seen = [];
+  await painted(page);
+  // It is told right after the table is, before anything is painted.
+  new page.ResizeObserver(() => seen.push(grid.offsetWidth - card.clientWidth)).observe(page.document.querySelector('.tables'));
+  await until(() => seen.length === 1);
+  for (const width of [600, 1000, 500]) {
+    page.frameElement.style.width = `${width}px`;
+    const before = seen.length;
+    await until(() => seen.length > before);
+  }
+  equal(seen, [0, 0, 0, 0]);
+});
+
 test('The columns fit when a scrollbar comes with rows', async () => {
-  const { page, grid, card } = await openTables(tableOf(3, 4), { height: 300 }), wide = grid.offsetWidth;
+  const { page, grid, card } = await openTables(tableOf(3, 4), { height: 300 }), wide = grid.offsetWidth, seen = [];
+  page.addEventListener('error', (event) => { seen.push(event.message); event.preventDefault(); });
+  await painted(page);
+  await painted(page);
   const order = Array.from({ length: 40 }, (_, index) => index + 1);
   page.say(changed({ order, cells: order.slice(3).flatMap((row) => [0, 1, 2, 3].map((at) => ({ row, at, text: '1' }))) }));
   await until(() => grid.offsetWidth === card.clientWidth);
-  equal([grid.offsetWidth < wide, card.scrollWidth === card.clientWidth], [true, true]);
+  await painted(page);
+  equal([grid.offsetWidth < wide, card.scrollWidth === card.clientWidth, seen], [true, true, []]);
 });
