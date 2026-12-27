@@ -47,6 +47,10 @@ namespace mbi.platform.window
         /// <summary>A paste that reaches a column the window derives, when the column says nothing of its own.</summary>
         public string PasteOverDerived { get; set; } = "{0} is worked out, so nothing can be pasted in it. Paste the columns on each side of it separately.";
 
+        /// <summary>When the paste could use only Excel's displayed numbers.</summary>
+        public string PasteAsShown { get; set; } = "The numbers were pasted as Excel shows them, so decimals it does not show are missing. " +
+            "To keep them, show all the rows and columns you are copying, then copy again.";
+
         /// <summary>A paste Windows refused because another program holds the clipboard.</summary>
         public string ClipboardBusy { get; set; } = "Another program is using the clipboard, so nothing was pasted. Try again.";
 

@@ -31,6 +31,24 @@ namespace mbi.window.pages
     internal sealed class ExactNumbers : System.Collections.ObjectModel.ReadOnlyCollection<ExactNumber>
     {
         private readonly HashSet<(int Row, int Column)> _filled = new HashSet<(int, int)>();
+        private readonly HashSet<(int Row, int Column)> _unreadable = new HashSet<(int, int)>();
+
+        internal bool UnreadableNumber(int row, int column) => _unreadable.Contains((row, column));
+
+        // Each number once, in order.
+        private double[] _sorted;
+
+        /// <summary>
+        /// Whether a shown number is known to be whole, though the places do not match: the numbers copied that round to it are
+        /// that very number, so whichever of them it is, no decimal of it is hidden.
+        /// </summary>
+        internal bool KnownWhole(double shown, double tolerance)
+        {
+            if (_unreadable.Count > 0) return false;
+            _sorted = _sorted ?? this.Select(n => n.Value.Number).Distinct().OrderBy(n => n).ToArray();
+            int at = System.Array.BinarySearch(_sorted, shown);
+            return at >= 0 && (at == 0 || _sorted[at - 1] < shown - tolerance) && (at == _sorted.Length - 1 || _sorted[at + 1] > shown + tolerance);
+        }
 
         private ExactNumbers() : base(new List<ExactNumber>()) { }
 
@@ -74,10 +92,11 @@ namespace mbi.window.pages
                     if (data == null || data.Value.Length == 0) continue;
                     numbers._filled.Add((r, c));
                     // .NET Framework refuses a number too large for a double; .NET reads it as infinity, which CellValue refuses.
-                    if ((string)data.Attribute(Ss + "Type") == "Number"
-                        && double.TryParse(data.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                    if ((string)data.Attribute(Ss + "Type") != "Number") continue;
+                    if (double.TryParse(data.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
                         && !double.IsNaN(number) && !double.IsInfinity(number))
                         numbers.Items.Add(new ExactNumber(r, c, CellValue.FromNumber(number)));
+                    else numbers._unreadable.Add((r, c));
                 }
             }
             return numbers;

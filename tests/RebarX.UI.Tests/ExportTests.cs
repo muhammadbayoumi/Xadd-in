@@ -193,7 +193,9 @@ namespace RebarX.UI.Tests
                 string text = PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf"));
                 Assert.Contains(Squeezed("1. ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE. 2. THIS SCHEDULE COMPLIES WITH BS 8666:2005."
                                          + " 3. H: STEEL GRADE B500A, B500B OR B500C TO BS 4449."), text);
-                Assert.Contains(Squeezed("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS. 9. CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm."
+                Assert.Contains(Squeezed("8. WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER."
+                                         + " 9. RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
+                                         + " 10. CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm."
                                          + " PROJECT NOTES: " + Typed[4] + " " + Typed[5]), text);
                 Assert.Empty(context.Errors);
             }
@@ -557,8 +559,8 @@ namespace RebarX.UI.Tests
         [InlineData(200, 1, "the References table")]
         [InlineData(1, 200, "Project notes in Settings")]
         [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
-        // 31 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
-        [InlineData(31, 37, "the References table or Project notes in Settings")]
+        // 30 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
+        [InlineData(30, 37, "the References table or Project notes in Settings")]
         [InlineData(100, 100, "the References table and Project notes in Settings")]
         public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
         {

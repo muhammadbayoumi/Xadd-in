@@ -156,24 +156,80 @@ namespace RebarX.Core.Tests
                          zone.SpiralStretches.Select(s => (s.UpperTurns != null, s.LowerTurns != null)));
         }
 
+        /// <summary>Only a change inside a cage adds a lap note, even when another change falls at a joint.</summary>
+        [Theory]
+        [InlineData(9000, false, false)]
+        [InlineData(9000, true, false)]
+        [InlineData(18000, false, true)]
+        [InlineData(18000, true, true)]
+        public void Spiral_changes_inside_a_cage_and_at_a_joint_have_separate_notes(int length, bool inside, bool atJoint)
+        {
+            Input input = Pile(length);
+            // The first 12 m stock bar projects 40 x 25 mm above the head.
+            const int joint = 12000 - 40 * 25;
+            input.Spiral.Clear();
+            if (inside) input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 3000, 12, 100));
+            input.Spiral.Add(new SpiralZoneRow(input.Spiral.Count, "P1", inside ? 3000 : 0, atJoint ? joint : length, 12, 150));
+            if (atJoint) input.Spiral.Add(new SpiralZoneRow(input.Spiral.Count, "P1", joint, length, 10, 150));
+
+            PileSchedule schedule = input.Build();
+            PileTypeSchedule type = schedule.Types.Single();
+            Assert.Equal(atJoint ? 2 : 1, type.Cages.Count);
+            if (atJoint) Assert.Equal(joint, type.Cages[0].To);
+            var notes = SheetNotes.Lines(type, schedule.Preferences, Array.Empty<string>());
+            Assert.Equal(inside ? 1 : 0, notes.Count(line => line == "WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER."));
+            Assert.Equal(atJoint, notes.Any(line => line.Contains("JOINT BETWEEN TWO CAGES")));
+        }
+
+        /// <summary>A last spiral zone typed short of the cage is followed by no other, so no spiral laps another there.</summary>
+        [Fact]
+        public void A_last_spiral_zone_that_ends_short_of_the_cage_is_no_change()
+        {
+            Input input = Pile(9000);
+            input.Spiral.Clear();
+            input.Spiral.Add(new SpiralZoneRow(0, "P1", 0, 8000, 12, 150));
+            PileSchedule schedule = input.Build();
+            Assert.DoesNotContain(SheetNotes.Lines(schedule.Types.Single(), schedule.Preferences, Array.Empty<string>()),
+                                  line => line.Contains("ONE SPIRAL LAPS THE OTHER"));
+        }
+
+        /// <summary>Only a pile with rings and multiple cages needs the upper cage wording.</summary>
+        [Theory]
+        [InlineData(9000, true, "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.")]
+        [InlineData(18000, true, "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
+        [InlineData(18000, false, null)]
+        public void The_ring_note_names_the_upper_cage_only_at_a_joint(int length, bool rings, string expected)
+        {
+            Input input = Pile(length);
+            if (!rings) input.Rings.Clear();
+            PileSchedule schedule = input.Build();
+            var notes = SheetNotes.Lines(schedule.Types.Single(), schedule.Preferences, Array.Empty<string>());
+            Assert.Equal(expected, notes.SingleOrDefault(line => line.StartsWith("RINGS ARE FIXED", StringComparison.Ordinal)));
+        }
+
         /// <summary>Sheet 2's note on the spiral's end turns says what happens at the joint, and nothing of one in a single cage.</summary>
         [Theory]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH OR"
-                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.")]
+                    + "| A JOINT BETWEEN TWO CAGES IS NOT AN END. AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
+                    + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(9000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.")]
         [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.Lap,
-                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+                    "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| AT A JOINT THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S."
+                    + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(18000, SpiralEndTurns.None, SpiralAtCageJoint.ClosingTurns,
                     "THE SPIRAL TAKES NO EXTRA TURNS AT ITS TOP OR AT ITS BOTTOM.| THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
-                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP.")]
+                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP."
+                    + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.ClosingTurns,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
-                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP.")]
+                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, WITH NO LAP."
+                    + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(18000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
-                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND| THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S.")]
+                    + "| AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES 1.5 CLOSING TURNS, AND| THE UPPER CAGE'S SPIRAL LAPS THE LOWER ONE'S."
+                    + "|RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S.")]
         [InlineData(9000, SpiralEndTurns.OneAndAHalf, SpiralAtCageJoint.LapAndClosingTurns,
                     "THE SPIRAL TAKES 1.5 EXTRA TURNS AT ITS TOP AND AT ITS BOTTOM; A CHANGE OF PITCH IS NOT AN END.| THE EXTRA TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.")]
         public void The_note_on_end_turns_says_what_the_spirals_do_at_a_joint(double cage, SpiralEndTurns ends, SpiralAtCageJoint joint, string note)

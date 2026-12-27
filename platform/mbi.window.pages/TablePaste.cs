@@ -14,6 +14,7 @@ namespace mbi.platform.window
         internal List<CellEditedEventArgs> Edits { get; } = new List<CellEditedEventArgs>();
         internal List<Dictionary<string, CellValue>> Inserted { get; } = new List<Dictionary<string, CellValue>>();
         internal PasteRefusedEventArgs Refusal { get; private set; }
+        internal bool UsedShownNumbers { get; private set; }
 
         private static TablePaste Refuse(string header, TableEditorRow row, int line, string message) =>
             new TablePaste { Refusal = new PasteRefusedEventArgs(header, row, line, message) };
@@ -41,7 +42,8 @@ namespace mbi.platform.window
                 return Refuse(columns.Last(), first, 1, words.PastePastLastColumn.Replace("{0}", columns.Last()));
 
             var plan = new TablePaste();
-            var numbers = exact != null && exact.Count > 0 && exact.Matches(block)
+            bool mismatch = exact != null && !exact.Matches(block);
+            var numbers = exact != null && exact.Count > 0 && !mismatch
                 ? exact.ToDictionary(n => (n.Row, n.Column), n => n.Value) : null;
             for (int r = 0; r < height; r++)
             {
@@ -62,9 +64,16 @@ namespace mbi.platform.window
                         if (source >= block[line].Length) continue;
                         string text = block[line][source];
                         value = cells.Typed(text, schema.FindColumn(header));
-                        if (value.Kind == CellKind.Number && numbers != null && numbers.TryGetValue((line, source), out CellValue full)
-                            && RoundsTo(full.Number, value.Number, text.Trim(), cells.Numbers))
-                            value = full;
+                        if (value.Kind == CellKind.Number)
+                        {
+                            if (mismatch) plan.UsedShownNumbers = plan.UsedShownNumbers || !exact.KnownWhole(value.Number, Tolerance(text.Trim(), cells.Numbers));
+                            else if (exact?.UnreadableNumber(line, source) == true) plan.UsedShownNumbers = true;
+                            else if (numbers != null && numbers.TryGetValue((line, source), out CellValue full))
+                            {
+                                if (RoundsTo(full.Number, value.Number, text.Trim(), cells.Numbers)) value = full;
+                                else plan.UsedShownNumbers = true;
+                            }
+                        }
                     }
 
                     // A new row's missing values are checked with the whole batch.
@@ -83,19 +92,22 @@ namespace mbi.platform.window
             return plan;
         }
 
-        private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format)
+        private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format) => Math.Abs(full - shown) <= Tolerance(text, format);
+
+        // Half of the last decimal shown, and a hair; below 0 where the text's exponent cannot be read.
+        private static double Tolerance(string text, NumberFormatInfo format)
         {
             int exponent = 0;
             int e = text.IndexOfAny(new[] { 'e', 'E' });
             if (e >= 0)
             {
-                if (!int.TryParse(text.Substring(e + 1), NumberStyles.Integer, format, out exponent)) return false;
+                if (!int.TryParse(text.Substring(e + 1), NumberStyles.Integer, format, out exponent)) return -1;
                 text = text.Substring(0, e);
             }
             string point = format.NumberDecimalSeparator;
             int at = text.IndexOf(point, StringComparison.Ordinal);
             int decimals = at < 0 ? 0 : text.Length - at - point.Length;
-            return Math.Abs(full - shown) <= 0.500001 * Math.Pow(10, (double)exponent - decimals);
+            return 0.500001 * Math.Pow(10, (double)exponent - decimals);
         }
 
 
