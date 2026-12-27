@@ -110,6 +110,8 @@ Which columns name a row of another table is the product's list, never a guess f
 
 **A table that is gone from Excel** stays as the window has it, and the banner says so. **Excel's columns stand.** A value typed in the window under a column that is gone from Excel is named, and counts as a change of its row.
 
+A save knows only that the file is another one than it was, and not which program saved it. So there the banners say "the file" where these words say "Excel". A save that replaced a typed value stops a closing once, so that its banner is seen; a question does not, since the file keeps it.
+
 No value changes silently: the owner's rule (#1839). Both sides can change only if the user goes around the button, for example from the taskbar, so a conflict is rare. Two programs with the same project open, such as Excel and Civil 3D, meet the same rule at their next save.
 
 What a hand-over brings in is treated as `EditService` treats a change made by hand in Excel today: Undo in the window still undoes the window's own steps, and it refuses a step whose cells changed since.
@@ -308,6 +310,7 @@ public interface IProduct
     string Id { get; }                 // "rebarx"
     string Name { get; }
     string Glyph { get; }
+    string ResultsName { get; }        // "the bar schedule", for the sentences of 4.1; null where it makes nothing
     ProjectFormat Format { get; }      // the tables, their starting rows, the version; null where it keeps no file
     IReadOnlyList<KeyLink> Links { get; }                           // the columns that name a row of another table (4.1)
     string SectionOf(string tableId);                               // the page a table's own findings count in

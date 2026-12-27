@@ -33,8 +33,8 @@ namespace mbi.window.pages
             Title = (changed.Count == 0 ? "Save " : "Save the changes to ") + (isOne ? titleOf(projects[0]) : Counts.Of(projects.Count, "project")) + "?";
             Message = (isOne ? "" : Of(changed, " has changes that are not saved. ", " have changes that are not saved. "))
                     + Of(changed.Where(p => p.Path == null), " has no file yet, so you name it next. ", " have no file yet, so you name them next. ")
-                    + Of(projects.Except(changed), " is still being saved under another name. ", " are still being saved under other names. ")
-                    + (changed.Count == 0 ? "If you don't save, the new file may not be there." : "If you don't save them, they are lost.");
+                    + Of(projects.Except(changed), " is still being saved. ", " are still being saved. ")
+                    + (changed.Count == 0 ? "If you don't save, the file may be missing, or not have everything." : "If you don't save them, they are lost.");
             Save = isOne ? "Save" : projects.Count == 2 ? "Save both" : "Save all";
         }
 
@@ -55,6 +55,6 @@ namespace mbi.window.pages
 
         // "Tower A, Ramp and Bridge have changes that are not saved. ", or nothing where there are none.
         private static string Names(IReadOnlyList<string> names, string one, string several) =>
-            names.Count == 0 ? "" : names.Count == 1 ? names[0] + one : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[names.Count - 1] + several;
+            names.Count == 0 ? "" : JoinWords.All(names) + (names.Count == 1 ? one : several);
     }
 }

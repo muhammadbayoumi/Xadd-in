@@ -405,6 +405,32 @@ namespace mbi.platform.projects
             Tell();
         }
 
+        /// <summary>
+        /// Reads the file of a project that is open, for a project as the file has it. It is not in the list: <see cref="Replace"/> puts it there, on
+        /// the window's thread. The one that is open stays as it is, also where the file cannot be read.
+        /// </summary>
+        /// <exception cref="ArgumentException">The project is not one of this list's, or has no file.</exception>
+        internal Task<ProjectOpened> ReadAgainAsync(OpenProject project)
+        {
+            string path;
+            lock (_gate) path = project != null && _all.Contains(project) ? project.Path : null;
+            if (path == null) throw new ArgumentException("A project open here that has a file.", nameof(project));
+            return _scheduler.Background(() => Read(path));
+        }
+
+        /// <summary>Puts a project in the place of another one, which closes, and what is unsaved in it goes. Where that one is closed already, the new one closes.</summary>
+        internal void Replace(OpenProject project, OpenProject with)
+        {
+            lock (_gate)
+            {
+                int at = _all.IndexOf(project);
+                if (at >= 0) _all.Insert(at, with);
+                else project = with;
+            }
+            if (project == with) with.Close();
+            else Close(project);
+        }
+
         /// <summary>Closes every project. A file on its way in is not opened any more. The copies of unsaved work stay for the next time.</summary>
         public void Dispose()
         {

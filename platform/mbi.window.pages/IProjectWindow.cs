@@ -1,5 +1,6 @@
 using System;
 using mbi.platform.projects;
+using mbi.window.core;
 
 namespace mbi.window.pages
 {
@@ -30,6 +31,9 @@ namespace mbi.window.pages
 
         /// <summary>Asks before unsaved work goes. Cancel has the keys first and is what Esc gives, as in every card (#778).</summary>
         void Ask(ClosingQuestion question, Action<ClosingAnswer> answered);
+
+        /// <summary>Asks before the job of a button runs, on the window's confirm card.</summary>
+        void Confirm(ConfirmRequest question, Action<bool> answered);
 
         /// <summary>Brings a project to the front: something of it needs the user.</summary>
         void Show(OpenProject project);

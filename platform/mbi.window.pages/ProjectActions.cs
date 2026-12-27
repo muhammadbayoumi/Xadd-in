@@ -25,6 +25,12 @@ namespace mbi.window.pages
         /// <summary>The id of the banner that says what is amiss though the project is saved.</summary>
         public const string SavedButId = "project.saved-but";
 
+        /// <summary>The id of the banner that says why the project is read-only. It stays.</summary>
+        public const string ReadOnlyId = "project.read-only";
+
+        /// <summary>The id of the banner of unsaved work that came back.</summary>
+        public const string CameBackId = "project.came-back";
+
         // What only another name helps against.
         private static readonly FileProblem[] NewName = { FileProblem.NewerVersion, FileProblem.OpenHere, FileProblem.AlreadyThere, FileProblem.PathTooLong };
 
@@ -32,6 +38,12 @@ namespace mbi.window.pages
         private readonly IProjectWindow _window;
         private readonly Action _changed;
         private readonly List<PageBanner> _banners = new List<PageBanner>();
+        private readonly ProjectNotices _notices;
+        private readonly PageAction _discard;
+        private PageBanner _readOnly, _cameBack;
+
+        // Whether the unsaved work the project came back with is told still.
+        private bool _isBack;
 
         // Who waits for the save that runs: whoever began it, then those who came since. Null while none runs.
         private List<Action<bool>> _waiting;
@@ -54,6 +66,9 @@ namespace mbi.window.pages
             SaveAs = new PageAction("project.save-as", "Save as…", null, new ButtonAction(Work(ended => Begin(true, null, false, ended)), () => WhyBusy() == null, WhyBusy));
             Close = new PageAction("project.close", "Close project", null, new ButtonAction(() => close(_ => { }), () => !_isGone));
             State = new StatusItem("project.state", "Saved", action: save);
+            _discard = new PageAction("project.discard", "Discard…", null, new ButtonAction(Discard, () => WhyBusy() == null, WhyBusy));
+            _notices = new ProjectNotices(project, Edit);
+            _isBack = project.CameBackFrom != null;
             Read();
         }
 
@@ -82,12 +97,16 @@ namespace mbi.window.pages
         public StatusItem State { get; }
 
         /// <summary>The project's banners, above those of its open page, whichever that is.</summary>
-        public IReadOnlyList<PageBanner> Banners => _banners.ToList().AsReadOnly();
+        public IReadOnlyList<PageBanner> Banners => new[] { _readOnly }.Concat(_banners).Concat(new[] { _cameBack }).Concat(_notices.Banners).Where(b => b != null).ToList().AsReadOnly();
 
         /// <summary>The user closed a banner with its ×.</summary>
         public void Dismiss(string bannerId)
         {
-            if (_banners.RemoveAll(b => b.Id == bannerId) > 0) _changed();
+            if (bannerId == CameBackId) _isBack = false;
+            _banners.RemoveAll(b => b.Id == bannerId);
+            _notices.Dismiss(bannerId);
+            Read();
+            _changed();
         }
 
         /// <summary>Reads what the status line says again.</summary>
@@ -102,6 +121,58 @@ namespace mbi.window.pages
 
             // The change that could not be saved was undone.
             if (_failedAtHome && _waiting == null && !Project.HasUnsavedWork) _banners.RemoveAll(b => b.Id == NotSavedId);
+            _isBack &= Project.HasUnsavedWork;
+            _readOnly = !isReadOnly ? null : _readOnly ?? new PageBanner(ReadOnlyId, Project.ReadOnlyReason, BannerKind.StopsWork, stays: true);
+            _cameBack = !_isBack ? null : _cameBack ?? new PageBanner(CameBackId, Title + " has unsaved changes from " + At(Project.CameBackFrom.Value) + ".", BannerKind.Warning, new[] { Save, _discard });
+            _notices.Read();
+        }
+
+        // The day too, where it is not today's: a program can have ended on Friday.
+        private string At(DateTimeOffset time) => time.ToString(time.Date == Project.Clock.Date ? "HH:mm" : "d MMMM, HH:mm", CultureInfo.InvariantCulture);
+
+        // An answer in a banner changes the tables, so what is being typed is finished first.
+        private void Edit(Action answer) => EndTyping(isEnded =>
+        {
+            if (_isGone) return;
+            if (isEnded) answer();
+            Read();
+            _changed();
+        });
+
+        // Shows the project as its file has it, once the user said so. One with no file closes.
+        private void Discard() => _window.Confirm(new ConfirmRequest("Discard the changes to " + Title + "?", Project.Path == null ? "It has no file, so it closes." : "It goes back to what its file has.", "Discard"), isSure =>
+        {
+            if (!isSure || WhyBusy() != null) return;
+            if (Project.Path == null)
+            {
+                _projects.Close(Project);
+                return;
+            }
+            _waiting = new List<Action<bool>>();
+            Step(() =>
+            {
+                Task<ProjectOpened> read = _projects.ReadAgainAsync(Project);
+                read.ContinueWith(_ => _window.Post(() =>
+                {
+                    // Closed meanwhile: nobody takes the one that was read.
+                    if (_isGone && !read.IsFaulted) read.Result.Project?.Close();
+                    Step(() => Replace(read));
+                }), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            });
+        });
+
+        private void Replace(Task<ProjectOpened> read)
+        {
+            ProjectOpened file = read.IsFaulted ? null : read.Result;
+            if (file?.Project == null)
+            {
+                _banners.RemoveAll(b => b.Id == NotSavedId);
+                _banners.Add(new PageBanner(NotSavedId, (file == null ? read.Exception.GetBaseException().Message : file.Reason) + " So the changes are here still.", BannerKind.Warning));
+                End(false);
+                return;
+            }
+            _projects.Replace(Project, file.Project);
+            _window.Show(file.Project);
         }
 
         /// <summary>The project is closed: whoever waits for a save of it hears that there is none.</summary>
@@ -154,6 +225,7 @@ namespace mbi.window.pages
         private void Begin(bool isNew, string path, bool over, Action<bool> ended)
         {
             _waiting = new List<Action<bool>> { ended };
+            _notices.Begin();
             Step(() => EndTyping(isEnded => Step(() =>
             {
                 if (!isEnded) End(false);
@@ -180,8 +252,10 @@ namespace mbi.window.pages
                     : saved.Left != null ? Title + " was saved. Another program held '" + saved.Left.Substring(saved.Left.LastIndexOf('\\') + 1) + "', a copy beside it, so that copy is still there. You can delete it." : null;
                 if (but != null) _banners.Add(new PageBanner(SavedButId, but, BannerKind.Warning));
 
-                // A file without its results stops the closing once, or nobody would hear of it.
-                End(saved.ResultsReason == null);
+                // A file without its results, or a typed value that is another one now, stops the closing once: else nobody would hear of it.
+                _isBack = false;
+                Read();
+                End(saved.ResultsReason == null && !_notices.HasCome);
                 return;
             }
             _failedAtHome = path == null;

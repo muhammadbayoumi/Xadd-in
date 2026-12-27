@@ -60,6 +60,7 @@ namespace Window.Pages.Tests
                 else Waits = answered;
             }
 
+            public void Confirm(ConfirmRequest question, Action<bool> answered) => answered(true);
             public void Show(OpenProject project) => Shown = project;
 
             public void Post(Action action)
@@ -449,12 +450,12 @@ namespace Window.Pages.Tests
             Close(one);
             _timePasses();
             _window.Run();
-            Assert.Equal(("Save Tower A?", "Tower A is still being saved under another name. If you don't save, the new file may not be there."), (_window.Asked[0].Title, _window.Asked[0].Message));
+            Assert.Equal(("Save Tower A?", "Tower A is still being saved. If you don't save, the file may be missing, or not have everything."), (_window.Asked[0].Title, _window.Asked[0].Message));
             _window.Answers.Enqueue(ClosingAnswer.Cancel);
             Close(one, two);
             _timePasses();
             _window.Run();
-            Assert.Equal(("Save the changes to 2 projects?", "Ramp has changes that are not saved. Tower A is still being saved under another name. If you don't save them, they are lost."), (_window.Asked[1].Title, _window.Asked[1].Message));
+            Assert.Equal(("Save the changes to 2 projects?", "Ramp has changes that are not saved. Tower A is still being saved. If you don't save them, they are lost."), (_window.Asked[1].Title, _window.Asked[1].Message));
         }
 
         [Fact]
