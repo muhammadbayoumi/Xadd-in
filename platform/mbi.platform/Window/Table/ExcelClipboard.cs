@@ -12,10 +12,16 @@ namespace mbi.platform.window
     public static class ExcelClipboard
     {
         /// <summary>The clipboard text, or null when there is none. A busy clipboard throws ExternalException.</summary>
-        public static string ReadText()
+        public static string ReadText() => ReadText(Clipboard.GetText, Clipboard.ContainsText);
+
+        internal static string ReadText(Func<string> read, Func<bool> listed) => CheckFormat(read(), listed);
+
+        private static string CheckFormat(string text, Func<bool> listed)
         {
-            string text = Clipboard.GetText();
-            return text.Length == 0 ? null : text;
+            // WinForms can return nothing even when the clipboard still advertises the format.
+            if (!string.IsNullOrEmpty(text)) return text;
+            if (listed()) throw new ExternalException();
+            return null;
         }
 
         /// <summary>Excel's optional XML Spreadsheet for numeric text, or null if it cannot be read.</summary>
@@ -48,14 +54,21 @@ namespace mbi.platform.window
             return new CopiedText(text, xml, failed, false);
         }
 
-        internal static string ReadStream()
+        private const string Spreadsheet = "XML Spreadsheet";
+
+        internal static string ReadStream() => ReadStream(() => Clipboard.GetData(Spreadsheet) as Stream,
+            () => Clipboard.ContainsData(Spreadsheet));
+
+        internal static string ReadStream(Func<Stream> read, Func<bool> listed)
         {
-            using (var stream = Clipboard.GetData("XML Spreadsheet") as Stream)
+            string xml = null;
+            using (var stream = read())
             {
-                if (stream == null) return null;
-                using (var reader = new StreamReader(stream, Encoding.UTF8))
-                    return reader.ReadToEnd();
+                if (stream != null)
+                    using (var reader = new StreamReader(stream, Encoding.UTF8))
+                        xml = reader.ReadToEnd();
             }
+            return CheckFormat(xml, listed);
         }
     }
 }
