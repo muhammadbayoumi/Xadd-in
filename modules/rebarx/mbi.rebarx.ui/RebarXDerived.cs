@@ -41,7 +41,7 @@ namespace mbi.rebarx.ui
             {
                 // In its Length's unit, which the window's header shows after its words (#1377 Q2 A, task 3).
                 new DerivedColumn(SpanHeader, length, rows => spans(rows).Select(s => Span(s.From, s.To)).ToList(),
-                                  description: TableEditorWords.Pending, numeric: true, unit: zones.FindColumn(length).Unit),
+                                  description: RebarXColumnWords.Span, numeric: true, unit: zones.FindColumn(length).Unit),
             };
         }
 
@@ -68,12 +68,12 @@ namespace mbi.rebarx.ui
             string typeColumn = RebarXTables.HeaderOf(PileTables.Types, PileTables.Type);
             var fallbacks = new List<BlankFallback>
             {
-                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, CoverDescription),
+                new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.Cover), row => cover, RebarXColumnWords.Cover),
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.BottomCover), row => bottomCover,
-                                  TableEditorWords.Pending),
+                                  RebarXColumnWords.BottomCover),
                 // Piles' piles hold the count only where Piles names the type; a type it does not name shows nothing.
                 new BlankFallback(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), row => count(row[typeColumn]),
-                                  PileCountDescription, FallbackKind.Derived),
+                                  RebarXColumnWords.PileCount, FallbackKind.Derived),
             };
             if (!RebarXTables.IsLeftOut(PileTables.Types, PileTables.CslTubes))
             {
@@ -85,23 +85,10 @@ namespace mbi.rebarx.ui
                     return diameter.Kind == CellKind.Number && diameter.Number > 0 && diameter.Number <= PileTables.MaxDiameter
                         ? CellValue.FromNumber(CslTubes.Count(diameter.Number, null))
                         : CellValue.Empty;
-                }, TableEditorWords.Pending, FallbackKind.Derived));
+                }, RebarXColumnWords.CslTubes, FallbackKind.Derived));
             }
             return fallbacks;
         }
-
-        /// <summary>
-        /// What a pile type's blank Cover says of the cover it shows besides the value: where it comes from. Its cell says it
-        /// as its tooltip and to a screen reader (<see cref="BlankFallback.Description"/>), and Cage's type line says it after
-        /// the same value (#1299 stage 5 round 6), so both read it here. The words are #296's; until then the placeholder.
-        /// </summary>
-        internal const string CoverDescription = TableEditorWords.Pending;
-
-        /// <summary>
-        /// What a pile type's blank Pile count says of the count it shows besides the value, in its cell and on Cage's type
-        /// line, as <see cref="CoverDescription"/>.
-        /// </summary>
-        internal const string PileCountDescription = TableEditorWords.Pending;
 
         /// <summary>
         /// The Cover a type with a blank Cover takes: Settings' Cover where it holds a number, else none (an empty value). The
@@ -141,7 +128,7 @@ namespace mbi.rebarx.ui
         /// </summary>
         internal static IReadOnlyList<BlankFallback> SettingsFallbacks() =>
             RebarXTables.BlankChoices(PileTables.Settings)
-                        .Select(choice => new BlankFallback(choice.Key, row => choice.Value, TableEditorWords.Pending))
+                        .Select(choice => new BlankFallback(choice.Key, row => choice.Value, RebarXColumnWords.SettingsChoice))
                         .ToList();
 
         // A zone's span, «0–10000»: its From and To in the format the grid gives a number whose column gives none, Length's
