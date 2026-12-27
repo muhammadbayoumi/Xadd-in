@@ -22,6 +22,88 @@ namespace Gallery.Tests
         private const int HTCLIENT = 1, HTCAPTION = 2, HTTOP = 12;
 
         [RealBrowserFact]
+        public void Minimize_returns_while_the_browser_hangs() => WhileHung(8, FormWindowState.Minimized);
+
+        [RealBrowserFact]
+        public void Maximize_returns_while_the_browser_hangs() => WhileHung(9, FormWindowState.Maximized);
+
+        private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+        public WebTitleBarTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
+
+        private void WhileHung(int hit, FormWindowState state)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "mbi-webview-" + Guid.NewGuid().ToString("N"));
+            var log = new WebLog();
+            Sta.Run(() =>
+            {
+                try
+                {
+                    using (var engine = new WebEngine(root))
+                    using (WebWindow window = WebProduct.Open("clay.light", engine, new ShellSettingsFile(root, log), log).Window)
+                    {
+                        Until(() => Core(window) != null && Script(window, "!!document.querySelector('.tables table')") == "true");
+                        Control buttons = window.Controls.OfType<TitleBarButtons>().Single();
+                        void Press()
+                        {
+                            SendMessage(buttons.Handle, 0xA1, new IntPtr(hit), IntPtr.Zero);
+                            SendMessage(buttons.Handle, 0xA2, new IntPtr(hit), IntPtr.Zero);
+                            Application.DoEvents();
+                        }
+
+                        using (Process browser = Process.GetProcessById((int)Core(window).BrowserProcessId))
+                        using (var done = new System.Threading.ManualResetEventSlim())
+                        {
+                            // The engine has a fresh folder. Hold its process handle even if the id is reused.
+                            IntPtr handle = browser.Handle;
+                            Task rescue = null;
+                            Assert.Equal(0, NtSuspendProcess(handle));
+                            try
+                            {
+                                // Free a blocked window thread even on a regression.
+                                rescue = Task.Run(() =>
+                                {
+                                    try { done.Wait(TimeSpan.FromSeconds(10)); }
+                                    finally { Assert.Equal(0, NtResumeProcess(handle)); }
+                                });
+                                var clock = Stopwatch.StartNew();
+                                Until(() => clock.ElapsedMilliseconds > 3100);
+                                Assert.False(rescue.IsCompleted);
+                                clock.Restart();
+                                Press();
+                                clock.Stop();
+                                _output.WriteLine($"{state} press returned in {clock.ElapsedMilliseconds} ms");
+                                Assert.InRange(clock.ElapsedMilliseconds, 0, 500);
+                                Assert.False(rescue.IsCompleted);
+                                Assert.Equal(FormWindowState.Normal, window.WindowState);
+                            }
+                            finally
+                            {
+                                done.Set();
+                                if (rescue == null) Assert.Equal(0, NtResumeProcess(handle));
+                                else rescue.GetAwaiter().GetResult();
+                            }
+                        }
+
+                        Until(() => Script(window, "!!document.querySelector('.tables table')") == "true");
+                        Press();
+                        Until(() => window.WindowState == state);
+                        Assert.Empty(log.Lines);
+                    }
+                }
+                finally
+                {
+                    WebEngine.ReleaseAbandoned();
+                    Until(() =>
+                    {
+                        try { Directory.Delete(root, true); return true; }
+                        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return false; }
+                    });
+                }
+            }, TimeSpan.FromSeconds(200));
+        }
+
+        [RealBrowserFact]
         public void The_top_row_is_the_title_bar_and_its_buttons_are_where_the_page_draws_them()
         {
             string root = Path.Combine(Path.GetTempPath(), "mbi-webview-" + Guid.NewGuid().ToString("N"));
@@ -197,6 +279,9 @@ namespace Gallery.Tests
 
         [DllImport("ntdll.dll")]
         private static extern int NtSuspendProcess(IntPtr process);
+
+        [DllImport("ntdll.dll")]
+        private static extern int NtResumeProcess(IntPtr process);
 
         [DllImport("kernel32.dll")]
         private static extern uint GetCurrentThreadId();

@@ -19,7 +19,7 @@ namespace mbi.window.webview
         /// <summary>What the page calls each button, from left to right.</summary>
         internal static readonly string[] Names = { "minimize", "maximize", "close" };
 
-        private const int Minimize = 0, Maximize = 1, None = -1;
+        private const int Minimize = 0, Maximize = 1, Close = 2, None = -1;
         private const int LogicalWidth = 46;
 
         private const int HTCLIENT = 1, HTTOP = 12, HTTOPRIGHT = 14;
@@ -179,9 +179,13 @@ namespace mbi.window.webview
             if (was != Over || held != Held) ModuleGuard.Run(_log, "Telling the page the title bar's buttons", () => Changed?.Invoke());
         }
 
-        // Windows' own commands, as its own buttons send them. So close waits for the browser as before (WebWindow.PutOffClosing).
-        private void Press(int button) => _api.SystemCommand(_window.Handle,
-            button == Minimize ? SC_MINIMIZE : button != Maximize ? SC_CLOSE : _api.IsMaximized(_window.Handle) ? SC_RESTORE : SC_MAXIMIZE);
+        private void Press(int button)
+        {
+            // Windows waits for the browser during a size change. Close has its own wait (WebWindow.PutOffClosing).
+            if (button != Close && _window is WebWindow web && web.BrowserSilent?.Invoke() == true) return;
+            _api.SystemCommand(_window.Handle,
+                button == Minimize ? SC_MINIMIZE : button == Close ? SC_CLOSE : _api.IsMaximized(_window.Handle) ? SC_RESTORE : SC_MAXIMIZE);
+        }
 
         /// <inheritdoc/>
         protected override AccessibleObject CreateAccessibilityInstance() => new Bar(this);

@@ -86,6 +86,9 @@ namespace mbi.window.webview
         /// </summary>
         internal Func<bool> PutOffClosing { get; set; }
 
+        /// <summary>Whether the browser has missed a turn and still has not answered.</summary>
+        internal Func<bool> BrowserSilent { get; set; }
+
         /// <summary>
         /// The window has another DPI and its new bounds, or it read another text size of Windows as it became the active one.
         /// Its inside can be as many pixels as before, and then no event of the size comes. <c>DpiChanged</c> never comes here,
