@@ -31,6 +31,45 @@ namespace RebarX.Core.Tests
         private static List<CageLineLap> Laps(PileSchedule schedule) =>
             Expect.Type(schedule, "P1").Lines.SelectMany(l => l.Laps).OrderBy(l => l.From).ToList();
 
+        [Theory]
+        [InlineData(false, 4088, 10936)]
+        [InlineData(true, 4075, 10910)]
+        public void Threes_that_need_the_grid_leave_the_lower_pairs_their_whole_first_bar(bool round, int shortBar, int longBar)
+        {
+            PileSchedule Build(int upper)
+            {
+                Input input = Pile(70, BundleLapStagger.OnePointThreeLaps, 0, 5000, 13, 32, 1,
+                                   5000, 20900, 13 * upper, 32, upper, 20900, 34000, 13, 32, 1, 34000, 50000, 26, 32, 2);
+                input.Types = new List<PileTypeRow> { new PileTypeRow(0, "P1", 1600, 100, 50000, null) };
+                input.Preferences = Input.With(lapLong: 70, addedStart: AddedBarsStart.AtZoneTop, roundAsCode: round);
+                return input.Build();
+            }
+
+            double[] Firsts(PileSchedule schedule, int from) =>
+                Expect.Type(schedule, "P1").Lines.SelectMany(l => l.Bars).Where(b => b.From == from)
+                      .Select(b => b.To - b.From).OrderBy(length => length).ToArray();
+
+            PileSchedule together = Build(3);
+            Assert.Equal(Enumerable.Repeat(12000d, 13), Firsts(Build(1), 34000));
+            Assert.Equal(Enumerable.Repeat(12000d, 13), Firsts(together, 34000));
+            Assert.Equal(Enumerable.Repeat((double)shortBar, 13).Concat(Enumerable.Repeat((double)longBar, 13)), Firsts(together, 5000));
+            Assert.DoesNotContain(together.Issues, i => i.RuleId == PileRules.BundleStaggerShort);
+        }
+
+        [Fact]
+        public void A_joint_in_the_lower_threes_limits_the_upper_pairs_first_bar()
+        {
+            // The short runs extend 5 m into the gaps. The third line's joint at 14,625 rules out
+            // a whole first bar on the second line, whose lap would start at 13,220.
+            Input input = Pile(40, BundleLapStagger.OnePointThreeLaps, 0, 2500, 13, 32, 1,
+                               2500, 9525, 26, 32, 2, 9525, 9825, 13, 32, 1, 9825, 13525, 39, 32, 3,
+                               13525, 14625, 13, 32, 1, 14625, 36525, 39, 32, 3);
+            input.Preferences = Input.With(lapLong: 40, addedStart: AddedBarsStart.AtZoneTop, roundAsCode: true,
+                                           pastChange: BarsPastZoneChange.TypedLength, pastChangeLength: 5000);
+            var bars = Expect.Type(input.Build(), "P1").Lines.SelectMany(l => l.Bars).Where(b => b.From == 2500);
+            Assert.Equal(Enumerable.Repeat(7825d, 13), bars.Select(b => b.To - b.From));
+        }
+
         // #1846. The last two laps used to start at 35,660 and 38,272, only 2,612 mm apart.
         [Theory]
         [InlineData(1, 2, 3, false)]
