@@ -328,3 +328,30 @@ test('A contrast theme has lines and frames', async () => {
   equal([frame.backgroundColor, frame.borderTopWidth, frame.top, frame.opacity], ['rgba(0, 0, 0, 0)', '2px', '2px', '1']);
   equal([sign(cell(2, 0)), style(cell(2, 0)).boxShadow, style(cell(2, 0).querySelector('svg')).color], ['error', 'none', roles.foreground]);
 });
+
+test('A new size of the window leaves no error', async () => {
+  // Wide enough at 1100 and at 600 both, so that the columns of before bring a scrollbar only until they are fitted.
+  const long = tableOf(500, 5), short = tableOf(4, 5), made = { ...short, tables: ['a', 'b'] };
+  for (const messages of [[long], [short], [{ ...made, id: 'a' }, { ...made, id: 'b' }], [tableOf(6, 5, { name: () => 'A name of some length that fits a wide window only' })]]) {
+    const { page, grids } = await openTables(messages, { width: 1100, height: 640 }), seen = [];
+    page.addEventListener('error', (event) => { seen.push(event.message); event.preventDefault(); });
+    const picture = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+    for (const [width, height] of [[600, 400], [1100, 640], [600, 180], [1100, 640], [420, 400], [1100, 640]]) {
+      page.frameElement.style.width = `${width}px`;
+      page.frameElement.style.height = `${height}px`;
+      await picture();
+      await picture();
+      // The columns fill the card, or go on beside it.
+      equal([width, seen, grids().map((grid) => grid.offsetWidth >= grid.parentElement.clientWidth)], [width, [], grids().map(() => true)]);
+    }
+    equal(grids().map((grid) => grid.offsetWidth - grid.parentElement.clientWidth), grids().map(() => 0));
+  }
+});
+
+test('The columns fit when a scrollbar comes with rows', async () => {
+  const { page, grid, card } = await openTables(tableOf(3, 4), { height: 300 }), wide = grid.offsetWidth;
+  const order = Array.from({ length: 40 }, (_, index) => index + 1);
+  page.say(changed({ order, cells: order.slice(3).flatMap((row) => [0, 1, 2, 3].map((at) => ({ row, at, text: '1' }))) }));
+  await until(() => grid.offsetWidth === card.clientWidth);
+  equal([grid.offsetWidth < wide, card.scrollWidth === card.clientWidth], [true, true]);
+});

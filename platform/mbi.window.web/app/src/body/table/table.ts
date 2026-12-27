@@ -74,6 +74,7 @@ export class Table {
   private readonly caption: HTMLElement;
   private readonly card: HTMLElement;
   private readonly sizes: ResizeObserver;
+  private sizing = 0;
   private readonly pen = document.createElement('canvas').getContext('2d')!;
   private readonly widths = new Map<string, number>();
   private columns: Column[] = [];
@@ -119,18 +120,30 @@ export class Table {
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
     this.card.addEventListener('scroll', () => this.draw());
-    this.sizes = new ResizeObserver(() => {
-      if (!this.grid) return;
-      this.fit();
-      this.draw();
-      // A name can be cut now, or no longer.
-      this.speak();
+    // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
+    // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
+    // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
+    const pane = root.parentElement!;
+    this.sizes = new ResizeObserver((changes) => {
+      if (changes.some(({ target }) => target === pane)) return this.sized();
+      cancelAnimationFrame(this.sizing);
+      this.sizing = requestAnimationFrame(() => this.sized());
     });
+    this.sizes.observe(pane, { box: 'border-box' });
     this.sizes.observe(this.card);
+  }
+
+  private sized() {
+    if (!this.grid) return;
+    this.fit();
+    this.draw();
+    // A name can be cut now, or no longer.
+    this.speak();
   }
 
   close() {
     this.stopDrag();
+    cancelAnimationFrame(this.sizing);
     this.sizes.disconnect();
     this.root.replaceChildren();
   }
@@ -226,6 +239,7 @@ export class Table {
   private build(head: BodyToPage['table']['head']) {
     const grid = (this.grid = make('table', 'table-grid'));
     grid.setAttribute('role', 'grid');
+    grid.setAttribute('aria-multiselectable', 'true');
     // One table is one stop of Tab, and names its current cell: so no focus is lost with a row that leaves the view.
     grid.tabIndex = 0;
     grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
