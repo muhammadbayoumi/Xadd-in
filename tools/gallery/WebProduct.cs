@@ -39,7 +39,7 @@ namespace mbi.gallery
             IShellWindowApi api = NativeShellWindowApi.Instance;
             var places = new FramePlaces(account: () => Sample);
             var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Name, api.Foreground(), WebRun.PlaceId,
-                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Name, Application.ProductVersion,
+                                          settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;
             SampleProject sample = DuctX.Sample(new ValidationScheduler(fault => log.Error("Checking the project failed.", fault)));
