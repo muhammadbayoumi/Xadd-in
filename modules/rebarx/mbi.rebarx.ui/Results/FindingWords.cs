@@ -264,18 +264,19 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
+            string rule = "A lap must leave at least " + Number(PilePreferences.LeastLeftOfStock) + " mm of each stock bar";
             string level = data.Has("level")
                 ? " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
                 : "";
             if (data.Has(Used))
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
-                detail = "No bar could be cut with it, so the lap of a blank cell is used." + level + " Correct " + LapOf(data.Text("role")) + ".";
+                detail = rule + ", so the lap of a blank cell is used." + level + " Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {
                 title += ", too long for a " + stock + ".";
-                detail = Sentences(LeftOut(issue), "No bar could be cut with it. Correct " + LongerStock + ".");
+                detail = Sentences(LeftOut(issue), rule + ". Correct " + LongerStock + ".");
             }
             else
             {
