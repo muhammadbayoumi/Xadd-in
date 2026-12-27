@@ -5,9 +5,12 @@ using System.Globalization;
 namespace mbi.window.web
 {
     /// <summary>The window supplies the product name when nobody is signed in.</summary>
-    internal sealed class FrameAccount
+    public sealed class FrameAccount
     {
-        internal FrameAccount(string name, string plan, IEnumerable<IEnumerable<FrameButton>> menu)
+        /// <param name="name">The name shown.</param>
+        /// <param name="plan">The plan, or null.</param>
+        /// <param name="menu">The groups of its menu.</param>
+        public FrameAccount(string name, string plan, IEnumerable<IEnumerable<FrameButton>> menu)
         {
             if (string.IsNullOrWhiteSpace(name))
                 throw new ArgumentException("An account has a name.", nameof(name));

@@ -7,9 +7,13 @@ using mbi.window.pages;
 namespace mbi.window.web
 {
     /// <summary>An open project's frame data. The caller owns the project and its pages.</summary>
-    internal sealed class FrameProject
+    public sealed class FrameProject
     {
-        internal FrameProject(IProject project, IProductPages pages, IReadOnlyList<string> shapes, Func<string> title = null)
+        /// <param name="project">The project.</param>
+        /// <param name="pages">Its product's pages.</param>
+        /// <param name="shapes">The product's mark, as the icon family writes its shapes.</param>
+        /// <param name="title">Its title now; its name where this is null.</param>
+        public FrameProject(IProject project, IProductPages pages, IReadOnlyList<string> shapes, Func<string> title = null)
         {
             Project = project ?? throw new ArgumentNullException(nameof(project));
             Pages = pages ?? throw new ArgumentNullException(nameof(pages));

@@ -268,6 +268,38 @@ test('Backslash expands and returns the page focus', async () => {
   }
 });
 
+async function searchAfterNote(what) {
+  const page = await open();
+  const items = Array.from({ length: 12 }, (_, i) => ({ text: 'Size ' + (i + 1), error: null }));
+  const views = items.map(({ text }, i) => ({ id: 'v' + i, title: text }));
+  const message = { ...pane, choice: { ...choice, items, chosen: 'Size 1' }, views, view: 'v0' };
+  page.say(message);
+  const label = what === 'choice' ? 'Size' : 'View';
+  const drop = page.document.querySelector(`.pane .dropdown[aria-label="${label}"]`);
+  await until(() => drop.checkVisibility());
+  await click(drop);
+  const host = drop.parentElement, box = host.querySelector('.list-search input');
+  const options = () => [...host.querySelectorAll('[role=option]')];
+  equal(options().length, 12);
+  await press('1');
+  page.say(structuredClone({ ...message, notes: [{ text: 'Checked', go: false }] }));
+  equal([drop.ariaExpanded, box.value, page.document.activeElement === box], ['true', '1', true]);
+  equal(options().filter(item => !item.hidden).map(item => item.textContent), ['Size 1', 'Size 10', 'Size 11', 'Size 12']);
+  await click(options()[11]);
+  const value = what === 'choice' ? 'Size 12' : 'v11';
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, tab: pane.tab, what, value });
+
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  page.say(structuredClone({ ...message, tab: 'issues' }));
+  await click(drop);
+  await press('1');
+  await click(options()[11]);
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, tab: 'issues', what, value });
+}
+
+test('A new note keeps the pane choice search', async () => searchAfterNote('choice'));
+test('A new note keeps the pane view search', async () => searchAfterNote('view'));
+
 test('A status refresh leaves an open choice list alone', async () => {
   const page = await open();
   const items = Array.from({ length: 8 }, (_, i) => ({ text: 'Size ' + i, error: null }));

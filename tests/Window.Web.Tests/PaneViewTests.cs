@@ -87,6 +87,8 @@ namespace Window.Web.Tests
             Flush();
             Assert.StartsWith("{\"t\":\"drawing\"", Assert.Single(sent));
             pane.Ready();
+            frame.Ready();
+            Flush();
             Assert.Equal(3, sent.Count);
             Assert.Equal(sent[0], sent[2]);
         }

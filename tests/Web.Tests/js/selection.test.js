@@ -31,7 +31,7 @@ async function openTable({ count = 100, theme = 'clay.light', width = 800, messa
 
 test('The arrows move the cell and keep it in view', async () => {
   const { at, whole, all, style, cell, grid } = await openTable();
-  equal([at(), all('[data-current]').length], ['1/0', 1]);
+  equal([at(), all('[data-current]').length, grid().getAttribute('aria-multiselectable')], ['1/0', 1, 'true']);
   await press('ArrowDown', { times: 12 });
   equal([at(), whole(), all('[data-current]').length, grid().getAttribute('aria-activedescendant') === cell(13, 0).id], ['13/0', true, 1, true]);
   equal([style(cell(13, 0)).boxShadow.startsWith(roles['brand-link']), style(cell(13, 0)).outlineColor, style(cell(13, 2)).backgroundImage.includes(roles.tertiary)], [true, roles.ring, true]);
@@ -201,11 +201,11 @@ test('The window hears where the cursor is, once a frame', async () => {
 });
 
 test('Keys that are not the table are left alone', async () => {
-  const { page, at } = await openTable();
+  const { page, at } = await openTable({ count: 1 });
   const stopped = [];
   page.addEventListener('keydown', (event) => { if (event.key !== 'Alt') stopped.push(event.defaultPrevented); });
-  for (const key of ['Alt+ArrowLeft', 'x', 'Enter', 'F2', 'Delete', 'Escape', 'ArrowDown', 'Tab']) await press(key);
-  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, false, false, false, false, false, true, false], '2/0', null]);
+  for (const key of ['Alt+ArrowLeft', 'Delete', 'Escape', 'Backspace', 'End', 'ArrowDown', 'Tab']) await press(key);
+  equal([stopped, at(), page.document.activeElement.closest('.table')], [[false, false, false, false, true, true, false], '0/4', null]);
 });
 
 test('The words of a fault stand under the table', async () => {

@@ -3,8 +3,10 @@
 export interface BodyToWindow {
   /** Where the cursor is: the page as `table` gave it, the table, the row (0 on the new-row line) and the column's name, empty when there is no cell. */
   select: { page: string; table: string; row: number; column: string };
-  draft: Record<string, never>;
-  typed: Record<string, never>;
+  /** The text of a cell that is still open. `open` false: it was closed and nothing was taken, and the other fields say nothing. */
+  draft: { page: string; table: string; row: number; column: string; text: string; open: boolean };
+  /** A text that was taken, with the page's number for it. `back`: a refused text is taken back, and the cell has the project's value again. */
+  typed: { edit: number; page: string; table: string; row: number; column: string; text: string; back: boolean };
   delete: Record<string, never>;
   paste: Record<string, never>;
   clear: Record<string, never>;
@@ -71,6 +73,8 @@ export interface BodyToPage {
     tables: string[];
     id: string;
     last: number;
+    /** A cell that was open, with the text the window heard last. Only a page that starts anew takes it. */
+    draft?: { row: number; at: number; text: string };
     head: TableHead;
     rows: ({ id: number; texts: string[]; more?: ({ at: number } & More)[] } & Marked)[];
   };
@@ -82,6 +86,16 @@ export interface BodyToPage {
     marks?: ({ row: number } & Marked)[];
     cells: ChangedCell[];
   };
-  answer: Record<string, never>;
+  /** What became of an edit: written where there is no state. One that waits is answered again when it has ended. */
+  answer: {
+    id: string;
+    edit: number;
+    state?: 'waiting' | 'refused';
+    /** Also where no cell can say it: the row is gone. */
+    reason?: string;
+    order?: number[];
+    marks?: ({ row: number } & Marked)[];
+    cells: ChangedCell[];
+  };
   go: Record<string, never>;
 }
