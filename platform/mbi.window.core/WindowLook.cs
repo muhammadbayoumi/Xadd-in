@@ -3,8 +3,7 @@ namespace mbi.window.core
     /// <summary>
     /// Which of Oxygen's pack families the window is drawn in: the Look row of its Settings sheet (F), F3.3 on the
     /// stage-4 reference sheet (W-S6 part 5b, #961). Clay is the <c>clay</c> family and Mint the <c>supabase</c> one.
-    /// <see cref="WindowSettings"/> keeps the choice. Nothing draws by it yet, as the theme the settings give is a
-    /// later task's.
+    /// <see cref="WindowSettings"/> keeps the choice, and the platform's <c>WindowTheme.ForSettings</c> gives its colours.
     /// </summary>
     public enum WindowLook
     {

@@ -78,10 +78,10 @@ export function open(address, width = 800, height = 600) {
 let nextId = 0;
 
 // Browser.cs evaluates this once it has done what was asked. refusal is null, or the message of Edge's error.
-globalThis.fromBrowser = (id, refusal) => {
+globalThis.fromBrowser = (id, refusal, result) => {
   const { resolve, reject } = asked.get(id);
   asked.delete(id);
-  if (refusal === null) resolve();
+  if (refusal === null) resolve(result);
   else reject(new Error(refusal));
 };
 
