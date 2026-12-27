@@ -1,17 +1,29 @@
 import { useLayoutEffect, useRef } from 'react';
-import { post } from './host';
 import type { ToPage } from './host';
 import { DrawingView } from './drawing/drawing-view';
 import './drawing/drawing.css';
 
-export function DrawingPane({ caption, svg, hidden, drawn }: ToPage['drawing']['parts'][number] & { drawn: boolean }) {
+interface Group {
+  several: boolean;
+  views: Set<DrawingView>;
+  pick: (entity: string) => void;
+  fit: (view: DrawingView, fitted: boolean) => void;
+}
+
+export function DrawingPane({ caption, svg, hidden, height, group }: ToPage['drawing']['parts'][number] & { group: Group }) {
   const status = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<DrawingView | null>(null);
 
   useLayoutEffect(() => {
-    view.current = new DrawingView(box.current!, status.current!, entity => post('picked', { entity }));
-  }, []);
+    const current = new DrawingView(box.current!, status.current!, group.pick, fitted => group.fit(current, fitted), group.several);
+    view.current = current;
+    group.views.add(current);
+    return () => {
+      group.views.delete(current);
+      group.fit(current, true);
+    };
+  }, [group]);
 
   useLayoutEffect(() => {
     try {
@@ -21,8 +33,8 @@ export function DrawingPane({ caption, svg, hidden, drawn }: ToPage['drawing']['
     }
   }, [caption, svg, hidden]);
 
-  return <>
-    <div ref={box} className="drawing" hidden={!drawn} />
-    <div ref={status} className="drawing-count" role="status" hidden={!drawn} />
-  </>;
+  return <div className="drawing-part" style={height ? { height } : { flex: 1 }}>
+    <div ref={box} className="drawing" />
+    <div ref={status} className="drawing-count" role="status" />
+  </div>;
 }

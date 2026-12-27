@@ -1,0 +1,38 @@
+/* A standalone sheet has the whole page until the window supplies a pane. */
+.pane[hidden]:has(> [data-alone]:not([hidden])) {
+  display: flex;
+  grid-area: page;
+  width: auto;
+  border: 0;
+}
+
+.pane-content:not([hidden]), .drawings, .drawing-column {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pane-content { container-type: inline-size; }
+.pane-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 44px;
+  padding: 0 8px;
+}
+
+.pane-notes { max-height: 60px; overflow: auto; padding: 0 8px; }
+.pane-none { margin: auto; text-align: center; }
+.drawings { overflow: auto; background: var(--drawing-paper); }
+.drawing-column { display: contents; }
+.drawing-part { position: relative; flex: none; min-width: 0; }
+
+@container (min-width: 700px) {
+  .frame[data-expanded] .drawings:has(.drawing-column) { flex-direction: row; }
+  .frame[data-expanded] .drawing-column { display: flex; }
+  .frame[data-expanded] .drawings:has(.drawing-column) > * { flex: 1; }
+}
