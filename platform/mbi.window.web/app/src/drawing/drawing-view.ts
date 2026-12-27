@@ -133,6 +133,7 @@ export class DrawingView {
   private waits: (() => void) | null = null; // Puts in a drawing that is read. Until then all else here is of the one before it.
   // What the window marked meanwhile, which can be in the new one alone. It counts as picked until the user picks.
   private asked: string[] | null = null;
+  private looks = false; // For room, in the next frame.
 
   constructor(private readonly box: HTMLElement, private readonly status: HTMLElement, private readonly onPick: (entity: string) => void,
               private readonly onFit: (fitted: boolean) => void, private readonly several: boolean) {
@@ -190,6 +191,8 @@ export class DrawingView {
   private change(pieces: string[]): boolean {
     const { pieces: before, originals } = this, svg = this.svg!;
     if (pieces[0] !== before[0] || pieces.at(-1) !== before.at(-1) || before.length !== originals.length + 2) return false;
+    // A group inside another one is read with what that one says of it.
+    if (originals.some(({ group }) => group.parentNode !== svg)) return false;
     const places = new Map(before.map((piece, i) => [piece, i - 1]));
     const stay = new Set<Fixed>(), fresh: string[] = [];
     let last = -1;
@@ -333,9 +336,11 @@ export class DrawingView {
     if (!this.svg) return;
     if (!this.room) {
       // The browser tells when there is some, but not of a pane that was hidden and shown again within one frame.
-      requestAnimationFrame(() => {
+      if (!this.looks) requestAnimationFrame(() => {
+        this.looks = false;
         if (this.room) this.again();
       });
+      this.looks = true;
       return;
     }
     const fit = this.fit();

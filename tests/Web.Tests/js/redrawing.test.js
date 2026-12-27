@@ -112,6 +112,15 @@ test('A shape between two groups is drawn anew', async () => {
   }
 });
 
+test('A group inside a group is read with all the others', async () => {
+  const name = (x) => `<g data-anchor="${x} 20"><text x="${x}" y="20" font-size="5" textLength="9">b</text></g>`;
+  const within = (...names) => flat(ring(10, 'a'), `<g>${names.join('')}</g>`);
+  const page = await shown(within(name(30), name(60))), before = svgOf(page);
+  draw(page, within(name(30), name(45), name(60)));
+  equal(svgOf(page) === before, false);
+  equal(look(page), look(await shown(within(name(30), name(45), name(60)))));
+});
+
 test('A new group is refused as in the whole drawing', async () => {
   // What stands before the <svg> makes each text one of another namespace. A group that is read by itself does not know that.
   const first = '<!DOCTYPE svg [<!ATTLIST text xmlns CDATA "urn:other">]>', name = '<text x="30" y="20" font-size="5" textLength="9">b</text>';
@@ -288,6 +297,21 @@ test('A pane shown again at once draws what came', async () => {
     await frames(page, 2);
     equal(look(page), look(await shown(svg, 'P-214')));
   }
+});
+
+test('A pane shown again at once draws once', async () => {
+  const page = await shown(old, 'P-213'), part = page.document.querySelector('.drawing-part');
+  await frames(page, 2);
+  const { calls } = costs(page);
+  part.style.display = 'none';
+  draw(page, old, 'Other');
+  marked(page, 'P-214');
+  part.style.display = '';
+  const hidden = calls.getComputedStyle;
+  await frames(page, 2);
+  const again = calls.getComputedStyle - hidden;
+  marked(page, 'P-214');
+  equal([again > 0, calls.getComputedStyle - hidden], [true, 2 * again]);
 });
 
 test('A pane that opens marks its pile whole', async () => {
