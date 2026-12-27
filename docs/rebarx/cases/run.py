@@ -11,7 +11,6 @@ Exit code 1 when a case does not match its expected.json.
 import argparse
 import datetime
 import filecmp
-import hashlib
 import importlib.util
 import json
 import os
@@ -22,6 +21,10 @@ import sys
 import tempfile
 
 from openpyxl import load_workbook
+
+# Page scripts load this file from their own folders, where its neighbour is not on the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_folder import build_folder  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -179,12 +182,6 @@ def run(exe, name, freeze, commit, why):
         shutil.copytree(now, before)
     print("%s: %s" % (name, "matches" if not wrong else "\n  ".join(["DIFFERS"] + wrong)))
     return not wrong
-
-
-def build_folder(repo):
-    path = os.path.normcase(os.path.realpath(repo))
-    key = hashlib.sha256(os.fsencode(path)).hexdigest()[:16]
-    return os.path.join(tempfile.gettempdir(), "rebarx-cases-bin-" + key)
 
 
 def main():
