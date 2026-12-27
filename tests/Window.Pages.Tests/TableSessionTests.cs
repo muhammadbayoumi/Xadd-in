@@ -53,6 +53,7 @@ namespace Window.Pages.Tests
             public bool Unread;
             public string UnreadTable;
             public Action AfterWrite = () => { };
+            public Action AfterMove = () => { };
 
             public ShyStore(ITableStore inner) => _inner = inner;
 
@@ -65,8 +66,18 @@ namespace Window.Pages.Tests
                 return result;
             }
 
-            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) => _inner.InsertRows(schema, position, rows);
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _inner.DeleteRows(schema, rows);
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+            {
+                WriteResult result = _inner.InsertRows(schema, position, rows);
+                AfterMove();
+                return result;
+            }
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
+            {
+                WriteResult result = _inner.DeleteRows(schema, rows);
+                AfterMove();
+                return result;
+            }
         }
 
         /// <summary>The project's findings, as a test sets them.</summary>
