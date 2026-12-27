@@ -32,7 +32,7 @@ namespace Platform.Tests.Drawing.Pdf
             Assert.InRange(Math.Abs(width - one.Width), 0, 0.01);
             Assert.Equal(one.Width, two.Width);
             Assert.Equal(2 * one.Height, two.Height);
-            Assert.Equal(measure(Name("P \uFFFD"), 10.5).Height, measure(Name("P \uD83D"), 10.5).Height);
+            Assert.Equal(measure(Name("P \u4E2D"), 10.5), measure(Name("P \uD83D"), 10.5));   // Neither is in the font.
         }
     }
 }
