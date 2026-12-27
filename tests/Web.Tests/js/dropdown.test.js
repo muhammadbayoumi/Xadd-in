@@ -425,3 +425,14 @@ test('The box takes any text, and its chevron opens', async () => {
   await click(get('chevron'));
   equal(isOpen(), false);
 });
+
+test('The list opens on its text, whatever its case', async () => {
+  const { get, putListOnBox } = await openForms();
+  const box = get('box'), popup = get('box-list');
+  const list = putListOnBox(box, get('chevron'), popup, { read: () => [' P9 ', 'P9', 'p9'], pick() {} });
+  for (const value of ['p9', ' P9 ']) {
+    box.value = value;
+    list.show();
+    equal([list.current(), box.value], [1, value]);
+  }
+});
