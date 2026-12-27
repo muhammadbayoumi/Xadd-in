@@ -70,7 +70,7 @@ namespace mbiXaddin.PlatformBridge
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(TextSizeKey, false))
                     return TextSizeOf(key?.GetValue(TextSizeName));
             }
-            catch (Exception problem) when (problem is IOException || problem is SecurityException)
+            catch (Exception problem) when (problem is IOException || problem is SecurityException || problem is UnauthorizedAccessException)
             {
                 return TextSizeLeast;
             }
