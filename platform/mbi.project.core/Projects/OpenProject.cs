@@ -600,7 +600,7 @@ namespace mbi.platform.projects
             var told = new List<Joined>();
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names;
             SaveJoin join = Again(kept, new SaveSide(_now.Values.ToList(), _questions), NamesOf, told, out names);
-            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(NamesOf(_book), join.Joined) });
+            PutIn(new Incoming(join.Side, names, told) { BookNames = _book == null ? null : Through(_book, join.Joined) });
         }
 
         // Tables joined with another program's come into the window's.
@@ -615,6 +615,9 @@ namespace mbi.platform.projects
 
             // Where every table reads as it did, nobody was told.
             if (_incoming != null) Settle();
+
+            // What came is the project's work too, also where nothing is typed after it.
+            _recovery?.Changed();
             _changed();
         }
 
