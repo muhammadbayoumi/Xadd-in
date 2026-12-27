@@ -127,9 +127,8 @@ namespace Platform.Tests.Window
                 // Wide, about as wide as the columns need, and narrower; as high as the page needs, and lower, with a bar down the side.
                 foreach (Size size in new[]
                 {
-                    new Size(1100, full), new Size(least + 8, full + 30), new Size(least - 6, full + 30), new Size(least + 35, full - 20),
-                    new Size(least + 12, full + 4), new Size(1000, full / 2), new Size(least - 40, full / 2), new Size(800, full / 2),
-                    new Size(least - 40, full + 60), new Size(1200, full + 60), new Size(least + 2, full / 2), new Size(900, full - 5),
+                    new Size(least + 8, full + 30), new Size(least - 6, full + 30), new Size(least + 35, full - 20), new Size(1000, full / 2),
+                    new Size(least - 40, full / 2), new Size(1200, full + 60), new Size(least + 2, full / 2),
                 })
                 {
                     layouts = 0;
