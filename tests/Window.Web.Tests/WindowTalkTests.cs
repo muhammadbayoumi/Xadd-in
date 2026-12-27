@@ -38,24 +38,24 @@ namespace Window.Web.Tests
         public void Error(string message, Exception exception) => infos.Add("Error: " + message);
         public void Dispose() { foreach (IDisposable end in Enumerable.Reverse(ends)) end.Dispose(); }
 
-        private WindowTalk Talk(WindowSettings settings = null, FramePlaces places = null, string point = ".")
+        private WindowTalk Talk(WindowSettings settings = null, FramePlaces places = null, string point = ".", IWindowClipboard clipboard = null)
         {
             var talk = new WindowTalk(sent.Add, later.Enqueue, this, 1100, 700, settings ?? WindowSettings.Install, parts, change =>
             {
                 parts = change(parts);
                 kept++;
-            }, () => { looks++; return Look; }, new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places);
+            }, () => { looks++; return Look; }, new NumberFormatInfo { NumberDecimalSeparator = point, NumberGroupSeparator = point == "." ? "," : "." }, Font, places, clipboard);
             ends.Add(talk);
             return talk;
         }
 
-        private WindowTalk Ducts(WindowSettings settings = null, FramePlaces places = null, string point = ".")
+        private WindowTalk Ducts(WindowSettings settings = null, FramePlaces places = null, string point = ".", IWindowClipboard clipboard = null)
         {
             project = DuctX.Sample(this);
             ends.Add(project);
             IProductPages pages = new DuctX().CreatePages(project, project.Open);
             ends.Add(pages);
-            WindowTalk talk = Talk(settings, places, point);
+            WindowTalk talk = Talk(settings, places, point, clipboard);
             talk.Add(new FrameProject(project, pages, Array.Empty<string>()));
             return talk;
         }
@@ -87,6 +87,27 @@ namespace Window.Web.Tests
         }
 
         private static void Press(WindowTalk talk, int button) => Say(talk, "press", @",""button"":" + button + @",""confirmed"":false");
+
+        private sealed class Five : IWindowClipboard
+        {
+            public string ReadText() => "5";
+            public string ReadSpreadsheet(string text, out bool failed)
+            {
+                failed = false;
+                return null;
+            }
+        }
+
+        [Fact]
+        public void Paste_stores_the_windows_number_and_answers_once()
+        {
+            WindowTalk talk = Ducts(clipboard: new Five());
+            Ready(talk, Run);
+            Say(talk, "paste", @",""page"":""" + WindowFrame.PlaceOf(project.Key, "ducts") +
+                @""",""table"":""ducts"",""rows"":""1"",""columns"":""6:Length"",""edit"":1");
+            Assert.Equal(CellValue.FromNumber(5), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Single(Kinds(Run()), "answer");
+        }
 
         [Fact]
         public void A_ready_page_gets_its_look_its_places_and_then_what_stands_in_them()

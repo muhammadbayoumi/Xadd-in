@@ -81,7 +81,7 @@ namespace Window.WebView.Tests
             public void WritePlacement(string moduleId, WindowPlacementRecord record) => throw new NotSupportedException();
         }
 
-        private ProductWindow Make()
+        private ProductWindow Make(IWindowClipboard clipboard = null)
         {
             var window = new ProductWindow(_windows, _windows, w => new WebPage(w, _log, () =>
             {
@@ -89,7 +89,7 @@ namespace Window.WebView.Tests
                 _made.Add(made);
                 return made;
             }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", () => Look, CultureInfo.InvariantCulture.NumberFormat,
-                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+                File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
             return window;
         }
@@ -133,6 +133,42 @@ namespace Window.WebView.Tests
         {
             RowSnapshot row = project.Edits.Current.Tables["ducts"].Rows.First();
             Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch(column).Set("ducts", new RowRef(row.Key, row.SheetRow), column, value)).Status);
+        }
+
+        [Theory]
+        [InlineData(false, false, 12.123456, null)]
+        [InlineData(false, true, 12.12, "The numbers were pasted as Excel shows them")]
+        [InlineData(true, false, 4200, "Another program is using the clipboard, so nothing was pasted. Try again.")]
+        public void Paste_reads_on_the_window_thread_and_reports_failures(bool busy, bool failed, double expected, string words)
+        {
+            int thread = Environment.CurrentManagedThreadId;
+            string Text()
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                if (busy) throw new ExternalException();
+                return "12.12";
+            }
+            string Spreadsheet(string text, out bool readFailed)
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                Assert.Equal("12.12", text);
+                readFailed = failed;
+                const string ns = "urn:schemas-microsoft-com:office:spreadsheet";
+                return failed ? null : $"<Workbook xmlns=\"{ns}\" xmlns:ss=\"{ns}\"><Worksheet><Table><Row><Cell>" +
+                    "<Data ss:Type=\"Number\">12.123456</Data></Cell></Row></Table></Worksheet></Workbook>";
+            }
+
+            ProductWindow window = Make(new WindowClipboard(Text, Spreadsheet));
+            SampleProject project = Ducts(window);
+            window.Open();
+            Got(true);
+            string page = FormattableString.Invariant($"{project.Key.Length}:{project.Key}ducts");
+            _made[0].Send(new JsonText().Add("t", "paste").Add("v", 1).Add("page", page).Add("table", "ducts")
+                .Add("rows", "1").Add("columns", "6:Length").Add("edit", 1).ToString());
+            string answer = Assert.Single(Got(), m => m.Contains("\"t\":\"answer\""));
+            if (words != null) Assert.Contains(words, answer);
+            Assert.Equal(CellValue.FromNumber(expected), project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01")["Length"]);
+            Assert.Empty(_log.Errors);
         }
 
         [Fact]
