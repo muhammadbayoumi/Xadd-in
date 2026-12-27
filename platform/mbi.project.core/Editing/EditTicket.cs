@@ -249,14 +249,21 @@ namespace mbi.platform.editing
     /// <summary>A row whose key changed, so selection, an open editor and findings follow it (design 3.6.5).</summary>
     public sealed class KeyChange
     {
-        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow, int comparison)
+        internal KeyChange(string tableId, string oldKey, string newKey, int sheetRow, int comparison, bool written = false)
         {
             TableId = tableId;
             OldKey = oldKey;
             NewKey = newKey;
             SheetRow = sheetRow;
             Comparison = comparison;
+            IsWritten = written;
         }
+
+        /// <summary>
+        /// Whether the window wrote the new key itself. Otherwise a read found it by comparing two states of the table, which is a
+        /// guess: a row deleted and another typed in its place look the same (#1956, section 4.1).
+        /// </summary>
+        internal bool IsWritten { get; }
 
         /// <summary>
         /// Which comparison found it: one window write to a table, or one read of a table against what came before. The
@@ -281,12 +288,26 @@ namespace mbi.platform.editing
     /// <summary>The tables changed; <see cref="EditService.Current"/> already shows it.</summary>
     public sealed class ModelChange : EventArgs
     {
-        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed)
+        internal ModelChange(ChangeOrigin origin, IReadOnlyList<string> tables, IReadOnlyList<KeyChange> rekeyed, bool last = true, bool written = false)
         {
+            IsWritten = written;
+            IsLast = last;
             Origin = origin;
             Tables = new ReadOnlyCollection<string>(new List<string>(tables));
             Rekeyed = new ReadOnlyCollection<KeyChange>(new List<KeyChange>(rekeyed));
         }
+
+        /// <summary>
+        /// Whether no other change is told after this one for the same call. The tables already stand as they are after the last
+        /// one, so who follows rows by <see cref="Rekeyed"/> takes every change's first, and reads the tables at the last.
+        /// </summary>
+        internal bool IsLast { get; }
+
+        /// <summary>
+        /// Whether the window wrote in this call. A change of the window's own (<see cref="Origin"/>) is not where a table it wrote
+        /// before is only now read back.
+        /// </summary>
+        public bool IsWritten { get; }
 
         /// <summary>Who changed them.</summary>
         public ChangeOrigin Origin { get; }
@@ -302,8 +323,9 @@ namespace mbi.platform.editing
     public sealed class PendingEdit
     {
         internal PendingEdit(EditBatch batch, WaitReason waitingFor, IReadOnlyList<CellSet> sets, IReadOnlyList<RowInsert> inserts,
-                             IReadOnlyList<RowDelete> deletes)
+                             IReadOnlyList<RowDelete> deletes, IReadOnlyDictionary<RowInsert, RowRef> insertedAt)
         {
+            InsertedAt = insertedAt;
             Batch = batch;
             WaitingFor = waitingFor;
             Sets = sets;
@@ -322,6 +344,9 @@ namespace mbi.platform.editing
 
         /// <summary>The rows still to insert.</summary>
         public IReadOnlyList<RowInsert> Inserts { get; }
+
+        /// <summary>Where each row it has inserted stands now: a row with a key is where that key is, if the table still has it.</summary>
+        internal IReadOnlyDictionary<RowInsert, RowRef> InsertedAt { get; }
 
         /// <summary>The rows still to delete.</summary>
         public IReadOnlyList<RowDelete> Deletes { get; }

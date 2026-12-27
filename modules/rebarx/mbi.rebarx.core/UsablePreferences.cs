@@ -32,6 +32,11 @@ namespace mbi.rebarx.core
                 used.RoundAsCode = PilePreferences.DefaultRoundAsCode;
                 read.Refuse(PileTables.RoundAsCode, -1, 0, 1, PilePreferences.DefaultRoundAsCode ? 1 : 0, whole: true);
             }
+            if (!typed.TransverseBelowHead.HasValue)
+            {
+                used.TransverseBelowHead = PilePreferences.DefaultTransverseBelowHead;
+                read.Refuse(PileTables.TransverseBelowHead, -1, 0, 1, PilePreferences.DefaultTransverseBelowHead ? 1 : 0, whole: true);
+            }
             used.StockLength = read.Stock(typed.StockLength, used.CutLengthStep);
             used.LapLongitudinal = read.Lap(PileTables.LapLongitudinal, typed.LapLongitudinal, project.Longitudinal, used);
             used.LapSpiral = read.Lap(PileTables.LapSpiral, typed.LapSpiral, project.Spiral, used);
@@ -48,6 +53,10 @@ namespace mbi.rebarx.core
                             millimetres: used.ProjectionUnit == ProjectionUnit.Millimetres);
                 used.Projection = 0;
             }
+            // While the box is off nothing uses the height, so a wrong one is told of and changes nothing (#2416).
+            used.SpiralIntoCapLength = read.Blankable(PileTables.SpiralIntoCapLength, typed.SpiralIntoCapLength,
+                                                      PileScheduleBuilder.MaxProjection * PileTables.MaxBar, positive: true,
+                                                      unused: !typed.SpiralIntoCap);
             used.MaxLiftedCageLength = read.Blankable(PileTables.MaxLiftedCageLength, typed.MaxLiftedCageLength, PileTables.MaxCageLength);
             used.Embedment = read.Blankable(PileTables.Embedment, typed.Embedment, PileScheduleBuilder.MaxEmbedment);
             used.BarPastSizeChange = read.Option(PileTables.BarPastSizeChange, typed.BarPastSizeChange, BarPastSizeChange.Larger);
@@ -59,6 +68,7 @@ namespace mbi.rebarx.core
             used.SpiralEndTurns = read.Option(PileTables.SpiralEndTurns, typed.SpiralEndTurns, SpiralEndTurns.OneAndAHalf);
             used.SpiralAtCageJoint = read.Option(PileTables.SpiralAtCageJoint, typed.SpiralAtCageJoint, SpiralAtCageJoint.Lap);
             used.FullStockBars = read.Option(PileTables.FullStockBars, typed.FullStockBars, FullStockBars.FromTop);
+            used.DetailingReference = read.Option(PileTables.DetailingReference, typed.DetailingReference, DetailingReference.Aci318Of2025);
             used.KeyPlanPiles = read.Option(PileTables.KeyPlanPiles, typed.KeyPlanPiles, KeyPlanPiles.Type);
             // Read only when the bars that stop run a typed length: a blank one then runs none, as does one refused.
             bool runs = used.BarsPastZoneChange == BarsPastZoneChange.TypedLength;
@@ -107,10 +117,10 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>A number from 0 that a blank leaves out.</summary>
-        private double Blankable(string column, double typed, double max, bool millimetres = false)
+        private double Blankable(string column, double typed, double max, bool millimetres = false, bool positive = false, bool unused = false)
         {
-            if (double.IsNaN(typed) || (typed >= 0 && typed <= max)) return typed;
-            Refuse(column, typed, 0, max, double.NaN, millimetres: millimetres);
+            if (double.IsNaN(typed) || ((positive ? typed > 0 : typed >= 0) && typed <= max)) return typed;
+            Refuse(column, typed, 0, max, double.NaN, millimetres: millimetres, positive: positive, unused: unused);
             return double.NaN;
         }
 
@@ -131,14 +141,15 @@ namespace mbi.rebarx.core
             return otherwise;
         }
 
-        private void Refuse(string column, double typed, double min, double max, double used, bool whole = false, bool millimetres = false)
+        private void Refuse(string column, double typed, double min, double max, double used, bool whole = false, bool millimetres = false, bool positive = false, bool unused = false)
         {
             var data = new List<KeyValuePair<string, string>>
             {
                 IssueText.Pair("value", typed), IssueText.Pair("min", min), IssueText.Pair("max", max),
                 // What a blank takes is not always one number: a lap goes by the bar and the grades.
-                double.IsNaN(used) ? IssueText.Pair(UsedKey, Blank) : IssueText.Pair(UsedKey, used),
+                unused ? IssueText.Pair(UsedKey, Unused) : double.IsNaN(used) ? IssueText.Pair(UsedKey, Blank) : IssueText.Pair(UsedKey, used),
             };
+            if (positive) data.Add(IssueText.Pair("above", "true"));
             if (whole) data.Add(IssueText.Pair("whole", "true"));
             if (millimetres) data.Add(IssueText.Pair("unit", "mm"));
             Add(column, data.ToArray());
@@ -155,5 +166,8 @@ namespace mbi.rebarx.core
 
         /// <summary><see cref="UsedKey"/> where the setting is read as blank.</summary>
         internal const string Blank = "blank";
+
+        /// <summary><see cref="UsedKey"/> where nothing takes the setting as it stands: no bar is missing for it.</summary>
+        internal const string Unused = "unused";
     }
 }

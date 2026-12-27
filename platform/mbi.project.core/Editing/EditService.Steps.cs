@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -22,11 +23,15 @@ namespace mbi.platform.editing
         /// <summary>One gesture to undo or redo: what its batch wrote in each table.</summary>
         private sealed class Step
         {
-            public Step(string description, List<TableStep> tables)
+            public Step(string description, List<TableStep> tables, Action<bool> mark = null)
             {
                 Description = description;
                 Tables = tables;
+                Mark = mark;
             }
+
+            /// <summary>For a step that changed no cell: what does it (true) and what takes it back (false). Null for every other.</summary>
+            public Action<bool> Mark { get; }
 
             /// <summary>The gesture, as its batch named it.</summary>
             public string Description { get; }

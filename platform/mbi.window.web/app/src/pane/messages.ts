@@ -1,0 +1,28 @@
+// The fields of the side pane, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
+// the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
+export interface PaneToWindow {
+  picked: { entity: string };
+  /** With an empty `tab` it is the row over the page's tables, and `page` names that page. */
+  choose: { project: string; tab: string; what: string; value: string; page?: string };
+}
+
+/** A row of choices, over the pane or over the page's tables. */
+export interface Choice {
+  label: string;
+  chosen: string;
+  items: { text: string; error: string | null }[];
+  line: { words: string; value: string; kind: 'typed' | 'derived' | 'inherited'; says: string | null }[];
+}
+
+export interface PaneToPage {
+  drawing: { parts: { caption: string; svg: string; height: number; hidden: string }[] };
+  pane: {
+    tab: string;
+    choice: Choice | null;
+    views: { id: string; title: string }[];
+    view: string;
+    notes: { text: string; go: boolean }[];
+    none: string | null;
+  };
+  marked: { entities: string[] };
+}

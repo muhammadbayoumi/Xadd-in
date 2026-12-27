@@ -26,10 +26,12 @@ namespace mbi.window.core
     /// closes its open pane to its compact one in <c>Left</c> mode (#807, settled by the source on #181 -7741202976). A
     /// sidebar that is on and has no room hides, as the owner approved it on 2026-12-09, beside a side pane too.
     /// The page takes the rest, so it and the parts beside it add up to the window's width, and it keeps its floor at
-    /// the window's minimum width and wider. Under the minimum width, which the window does not narrow to, the floor gives
-    /// way and no part goes below 0. A part that hides or narrows keeps the width the user gave it, and takes it again
-    /// when the window widens. The side pane and the Activity panel take turns, as Supabase's panels do, until Claude
-    /// is measured with both open. StationX's design shares the width another way (docs/stationx/STATIONX-DESIGN.md 3.4.2
+    /// the window's minimum width and wider. Under the minimum width, which today's window does not narrow to, the
+    /// floor gives way and no part goes below 0. The web window is under it where its screen is too small for its
+    /// smallest window, as where Windows' text is big (#2336): with the pane open, it then has the page's room
+    /// (<see cref="Expanded"/>). A part that hides or narrows keeps the width the user gave it, and takes it again
+    /// when the window widens. The side pane and the Activity panel take turns, as Supabase's panels do, until Claude is
+    /// measured with both open. StationX's design shares the width another way (docs/stationx/STATIONX-DESIGN.md 3.4.2
     /// and 3.4.4, which win over their long form, design-shell.md 5.3 and 5.5); #275 records which one governs. Not
     /// thread-safe: the window uses it on its UI thread.
     /// </para>
@@ -147,7 +149,7 @@ namespace mbi.window.core
         public bool SidebarCompact => !_sidebarOn && _collapse == SidebarCollapse.Icons && _width > WindowSizes.SidebarHiddenUpTo;
 
         /// <summary>The page's width: what the parts beside it leave; 0 while the pane is expanded (G6.2).</summary>
-        public int PageWidth => _expanded ? 0 : _width - SidebarBeside() - SidePane() - ActivityPanel();
+        public int PageWidth => Expanded ? 0 : _width - SidebarBeside() - SidePane() - ActivityPanel();
 
         /// <summary>
         /// Whether the side pane sits on the page's left, between the sidebar and the page (G6.1, the owner's
@@ -158,9 +160,11 @@ namespace mbi.window.core
         /// <summary>
         /// Whether the side pane is expanded (G6.2, #306 -7749688133): it takes the window beside the sidebar and the page
         /// is hidden, the one place the page goes under <see cref="WindowSizes.PageFloor"/>. Pressed again, or the pane
-        /// closed, the three parts come back at the widths the user had.
+        /// closed, the three parts come back at the widths the user had. The web window's is so by itself under
+        /// <see cref="WindowSizes.MinimumWidth"/> with the pane open (#2336), whatever the user chose: the page's floor
+        /// would squeeze it out of a window the screen has no more room for.
         /// </summary>
-        public bool Expanded => _expanded;
+        public bool Expanded => _expanded || TooNarrowForThePage();
 
         /// <summary>Puts the side pane on the page's left or right (G6.1).</summary>
         public void PlacePane(bool left)
@@ -169,12 +173,17 @@ namespace mbi.window.core
             Settle();
         }
 
-        /// <summary>Expands the open side pane, or restores the three parts (G6.2, Ctrl+Shift+\).</summary>
+        /// <summary>
+        /// Expands the open side pane, or restores the three parts (G6.2, Ctrl+Shift+\). Under the minimum width, where the
+        /// pane has the page's room whatever the user chose, it changes nothing: the choice comes back as it was once the
+        /// window is wider.
+        /// </summary>
         /// <exception cref="InvalidOperationException">The side pane is closed.</exception>
         public void ToggleExpand()
         {
             if (!_sidePaneOpen)
                 throw new InvalidOperationException("The side pane is closed, so it has nothing to expand.");
+            if (TooNarrowForThePage()) return;
             _expanded = !_expanded;
             Settle();
         }
@@ -190,7 +199,7 @@ namespace mbi.window.core
         public int SidebarDragLimit => !_edgesDragged || !SidebarOpenBeside()
             ? SidebarWidth
             : Math.Min(WindowSizes.SidebarWidest,
-                _width - WindowSizes.PageFloor - (_expanded ? SidePaneLeast() : SidePane()) - ActivityPanel());
+                _width - WindowSizes.PageFloor - (Expanded ? SidePaneLeast() : SidePane()) - ActivityPanel());
 
         /// <summary>
         /// The widest the side pane's edge is dragged now: where the page is at its floor beside the sidebar as drawn. Where
@@ -273,7 +282,7 @@ namespace mbi.window.core
             int to = Math.Max(WindowSizes.SidebarNarrowest, Math.Min(width, SidebarDragLimit));
             if (to == SidebarBeside())
                 return;
-            if (_sidePaneOpen && !_expanded)
+            if (_sidePaneOpen && !Expanded)
                 _sidePaneWidth = SidePane();
             _sidebarWidth = to;
         }
@@ -355,10 +364,15 @@ namespace mbi.window.core
 
         private int SidePaneLeast() => _edgesDragged ? WindowSizes.DraggedSidePaneNarrowest : _sidePaneWidth;
 
+        // Whether the window is under its minimum width with the pane open, which only the web window can be: its screen is too
+        // small for the smallest window where Windows' text is big (#2336). The pane then has the page's room, as an expanded
+        // one does, and the user's own choice is left as it was.
+        private bool TooNarrowForThePage() => _edgesDragged && _sidePaneOpen && _width < WindowSizes.MinimumWidth;
+
         // Whether the side pane's edge is dragged now: it is beside the page, and the window has room for it at its
         // narrowest or wider.
         private bool SidePaneIsDragged()
-            => _edgesDragged && _sidePaneOpen && !_expanded && SidePane() >= WindowSizes.DraggedSidePaneNarrowest;
+            => _edgesDragged && _sidePaneOpen && !Expanded && SidePane() >= WindowSizes.DraggedSidePaneNarrowest;
 
         private void RequireDraggedEdges()
         {
@@ -414,7 +428,7 @@ namespace mbi.window.core
         {
             if (!_sidePaneOpen)
                 return 0;
-            if (_expanded)
+            if (Expanded)
                 return Math.Max(0, _width - SidebarBeside());
             int pane = Math.Max(WindowSizes.SidePaneNarrowest,
                 Math.Min(_sidePaneWidth, _width - SidebarBeside() - WindowSizes.PageFloor));

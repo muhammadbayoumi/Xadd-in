@@ -128,6 +128,9 @@ namespace mbi.rebarx.core
         /// <summary>Column: the end of the pile its full stock bars start from (<see cref="mbi.rebarx.core.FullStockBars"/>, #1222).</summary>
         public const string FullStockBars = "FullStockBars";
 
+        /// <summary>Column: the code a pile's cage is checked against (<see cref="mbi.rebarx.core.DetailingReference"/>, #1522).</summary>
+        public const string DetailingReference = "DetailingReference";
+
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
 
@@ -136,6 +139,15 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the spiral's extra turns at its ends (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).</summary>
         public const string SpiralEndTurns = "SpiralEndTurns";
+
+        /// <summary>Whether to continue the spiral and rings into the cap.</summary>
+        public const string SpiralIntoCap = "SpiralIntoCap";
+
+        /// <summary>Height of the loose spiral and rings above cut-off, mm.</summary>
+        public const string SpiralIntoCapLength = "SpiralIntoCapLength";
+
+        /// <summary>Whether the first spiral turn and ring start below the pile head.</summary>
+        public const string TransverseBelowHead = "TransverseBelowHead";
 
         /// <summary>
         /// Column: whether the schedule rounds as its bar-shapes reference says, or rounds its cut lengths up to the whole mm
@@ -218,6 +230,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the reinforcement's steel grade, text, in the preferences (#1132).</summary>
         public const string SteelGrade = "SteelGrade";
+
+        /// <summary>The Settings cell holding the project name printed on the sheets.</summary>
+        public const string ProjectName = "Project";
 
         /// <summary>Column: how a test pile type's sheet is titled (<see cref="mbi.rebarx.core.TestPileTitle"/>), in the preferences (#1132).</summary>
         public const string TestPileTitle = "TestPileTitle";
@@ -670,12 +685,18 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double MinimumLap = 300;
 
+        /// <summary>The least length of stock beyond a lap, in mm (#1903).</summary>
+        public const double LeastLeftOfStock = 300;
+
         /// <summary>
-        /// How far below the pile head the first ring and the first spiral turn sit, mm, a fixed rule and no setting (#1561,
-        /// the owner's answer issuecomment-7965409129): ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
+        /// Default depth of the first ring and spiral turn, mm, when TransverseBelowHead is ticked.
+        /// ACI MNL-66(20), FND-150 item 9, the first transverse tie not less than
         /// 3 in. (75 mm) from the top. The zones stay typed from the head, and Z-01 checks them from there.
         /// </summary>
         public const double FirstTransverseBelowHead = 75;
+
+        /// <summary>How far above the pile's toe the last ring and the last spiral turn stand at the least, mm: the owner's same rule for the bottom (#1561).</summary>
+        public const double LastTransverseAboveToe = 75;
 
         /// <summary>
         /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420
@@ -792,9 +813,13 @@ namespace mbi.rebarx.core
         /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
         /// <param name="fullStockBars">The end the full stock bars start from (#1222); a value outside the enum is refused.</param>
+        /// <param name="detailingReference">The code the cage is checked against (#1522); a value outside the enum is refused.</param>
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
         /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
+        /// <param name="transverseBelowHead">Start the spiral and rings below the pile head. Null denotes an invalid cell.</param>
+        /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
+        /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -821,7 +846,10 @@ namespace mbi.rebarx.core
                                SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
                                ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
                                bool showLapSections = DefaultShowLapSections,
-                               FullStockBars fullStockBars = FullStockBars.FromTop)
+                               FullStockBars fullStockBars = FullStockBars.FromTop,
+                               DetailingReference detailingReference = DetailingReference.Aci318Of2025,
+                               bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN,
+                               bool? transverseBelowHead = DefaultTransverseBelowHead)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -835,6 +863,9 @@ namespace mbi.rebarx.core
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
+            TransverseBelowHead = transverseBelowHead;
+            SpiralIntoCap = spiralIntoCap;
+            SpiralIntoCapLength = spiralIntoCapLength;
             RoundAsCode = roundAsCode;
             BarShapeReference = barShapeReference;
             KeyPlanPiles = keyPlanPiles;
@@ -865,6 +896,7 @@ namespace mbi.rebarx.core
             MaxLiftedCageLength = maxLiftedCageLength;
             SpiralAtCageJoint = spiralAtCageJoint;
             FullStockBars = fullStockBars;
+            DetailingReference = detailingReference;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -920,6 +952,21 @@ namespace mbi.rebarx.core
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
         public SpiralEndTurns SpiralEndTurns { get; internal set; }
+
+        /// <summary>Continue the head spiral and rings as separate bars in the cap.</summary>
+        public bool SpiralIntoCap { get; internal set; }
+
+        /// <summary>A new project or a blank cell starts the first ring and turn below the head.</summary>
+        public const bool DefaultTransverseBelowHead = true;
+
+        /// <summary>Whether to start below the head. Null denotes a refused value.</summary>
+        public bool? TransverseBelowHead { get; internal set; }
+
+        /// <summary>Minimum depth of the first ring and spiral turn below the pile head, mm.</summary>
+        internal double FirstTransverseDepth => TransverseBelowHead == false ? 0 : FirstTransverseBelowHead;
+
+        /// <summary>Height above cut-off in mm. A blank (NaN) leaves 75 mm below the shortest projecting bar.</summary>
+        public double SpiralIntoCapLength { get; internal set; }
 
         /// <summary>
         /// Whether the schedule rounds as its bar-shapes reference says (#1556: the owner's check box beside the code,
@@ -1009,7 +1056,7 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The settings a bar's lap is read from: these; or, where a typed lap is as long as the stock bar and so cannot be cut,
+        /// The settings a bar's lap is read from: these; or, where a typed lap leaves too little of the stock bar (<see cref="Cuts"/>),
         /// these with that lap blank (K-01, #1839). The schedule and the sheet's notes both read it here.
         /// </summary>
         internal PilePreferences LapSource(BarRole role, double bar)
@@ -1022,12 +1069,11 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// Whether a stock bar is longer than a lap by one step of the cut lengths or more, so that each bar of a run reaches
-        /// further than the one above it.
+        /// Whether the lap leaves at least <see cref="PilePreferences.LeastLeftOfStock"/> mm of each stock bar.
         /// </summary>
         internal bool Cuts(double lap)
         {
-            return lap < StockLength && BarCutting.RoundDown(StockLength - lap, CutLengthStep) >= CutLengthStep;
+            return StockLength - lap >= LeastLeftOfStock - BarCutting.Tolerance;
         }
 
         /// <summary>The bar type's lap as typed, in bar diameters; NaN when blank.</summary>
@@ -1187,6 +1233,9 @@ namespace mbi.rebarx.core
 
         /// <summary>The end of the pile the main bars' full stock bars start from (#1222).</summary>
         public FullStockBars FullStockBars { get; internal set; }
+
+        /// <summary>The one code a pile's cage is checked against, D-01 to D-08 (#1522, the owner's «A مرجع واحد»).</summary>
+        public DetailingReference DetailingReference { get; internal set; }
 
         /// <summary>Whether the upper of two cages' spirals laps the lower one's.</summary>
         internal bool SpiralLapsAtJoint => SpiralAtCageJoint != SpiralAtCageJoint.ClosingTurns;
@@ -1473,7 +1522,7 @@ namespace mbi.rebarx.core
         /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one
         /// alone places no pile, and a cell that holds no number reaches the core as NaN.
         /// </summary>
-        internal bool HasCoordinates
+        public bool HasCoordinates
         {
             get
             {
@@ -1526,9 +1575,11 @@ namespace mbi.rebarx.core
         /// <param name="rings">The ring zones.</param>
         /// <param name="piles">The piles.</param>
         /// <param name="caps">The pile caps; null, as a project without the table, is none.</param>
+        /// <param name="projectNameFits">Whether the name fits its sheet block. Omit when unknown.</param>
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
-                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null)
+                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null,
+                           bool projectNameFits = true)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -1538,7 +1589,11 @@ namespace mbi.rebarx.core
             Rings = Copy(rings);
             Piles = Copy(piles);
             Caps = Copy(caps);
+            ProjectNameFits = projectNameFits;
         }
+
+        /// <summary>Whether the name fits its sheet block. True when the interface cannot measure it.</summary>
+        public bool ProjectNameFits { get; }
 
         /// <summary>The project's values.</summary>
         public PilePreferences Preferences { get; }

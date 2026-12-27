@@ -108,6 +108,7 @@ namespace mbi.platform.window
             _editor.CellEdited += (s, e) => KeepNewRowLineSoon();
             _editor.EditsCommitted += (s, e) => KeepNewRowLineSoon();
             _editor.DeleteRequested += (s, e) => KeepNewRowLineSoon();
+            _editor.CellEndEdit += (s, e) => TakeNumbersSoon();
             _editor.CurrentCellChanged += (s, e) =>
             {
                 CursorMoved?.Invoke(this, EventArgs.Empty);
@@ -140,12 +141,46 @@ namespace mbi.platform.window
         /// </summary>
         internal TableEditor Editor => _editor;
 
-        /// <summary>The separators numbers are shown with: Excel's (<see cref="TableEditor.NumberFormat"/>).</summary>
+        // Excel's new separators, which wait while a cell is open; null for none.
+        private NumberFormatInfo _nextNumbers;
+
+        /// <summary>
+        /// The separators numbers are read and shown with: Excel's (<see cref="TableEditor.NumberFormat"/>). New ones wait while a
+        /// cell or a record's value is open, and are taken once it closes: a text typed as "1.234" is never read as 1234 because
+        /// Excel's signs changed meanwhile.
+        /// </summary>
         /// <exception cref="ArgumentNullException">The value is null.</exception>
         public NumberFormatInfo NumberFormat
         {
             get => _editor.NumberFormat;
-            set => _editor.NumberFormat = value;
+            set
+            {
+                if (value == null) throw new ArgumentNullException(nameof(value));
+                // The window sets them each time it comes forward: the same ones change nothing, and end a wait.
+                _nextNumbers = TableNumberFormat.Same(value, _editor.NumberFormat) ? null : value;
+                _editor.PasteNumbers = _nextNumbers;
+                TakeNumbers();
+            }
+        }
+
+        /// <summary>Raised when the table takes new separators, after any open edit has closed.</summary>
+        public event EventHandler NumberFormatChanged;
+
+        private void TakeNumbers()
+        {
+            if (_nextNumbers == null || _editor.IsCurrentCellInEditMode || _record?.Typing == true) return;
+            _editor.NumberFormat = _nextNumbers;
+            _nextNumbers = null;
+            _editor.PasteNumbers = null;
+            _record?.ShowNumbers();
+            NumberFormatChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        // From the next turn of the message loop: a cell closes before its text is stored, and a read opens it again.
+        private void TakeNumbersSoon()
+        {
+            if (_nextNumbers == null || !IsHandleCreated) return;
+            BeginInvoke((MethodInvoker)(() => { if (!IsDisposed) TakeNumbers(); }));
         }
 
         /// <summary>Sets a column's description, the header's tooltip (<see cref="TableEditor.SetTip"/>).</summary>
@@ -514,6 +549,7 @@ namespace mbi.platform.window
                 }
             }
             _record = new TableRecord(_editor, sections, _theme, _dpi, _themeApi) { Dock = DockStyle.Fill };
+            _record.TypingEnded += (s, e) => TakeNumbersSoon();
             _editor.Visible = false;
             // Before the caption, so the caption docks first, at the top, and the record fills what is left.
             Controls.Add(_record);
@@ -602,7 +638,9 @@ namespace mbi.platform.window
         /// <see cref="TableGoTo.Gone"/>. An edit open in the table ends first. The page scrolls the cell into
         /// view and the grid takes the keys. Where the cursor cannot go, nothing moves and the result says why. UI thread only.
         /// </summary>
-        public TableGoTo GoTo(EntityRef entity)
+        /// <param name="entity">The table, column, row or cell to go to.</param>
+        /// <param name="at">The very row, where it is known: rows with no name, or with the same, are then told apart.</param>
+        public TableGoTo GoTo(EntityRef entity, RowRef at = null)
         {
             string tableId, key, header;
             if (!TableEntities.TryRead(entity, out tableId, out key, out header)
@@ -612,7 +650,12 @@ namespace mbi.platform.window
             if (_editor.IsCurrentCellInEditMode && !_editor.EndEdit()) return TableGoTo.EditOpen;
             if (key == null) return GoToColumn(header);
             TableEditorRow row;
-            if (key.Length > 0)
+            if (at != null)
+            {
+                row = RowAt(at);
+                if (row == null) return TableGoTo.Gone;
+            }
+            else if (key.Length > 0)
             {
                 row = _editor.FindRow(key);
                 if (row == null) return TableGoTo.Gone;
@@ -633,6 +676,32 @@ namespace mbi.platform.window
             Reveal(_editor, column.Index, line.Index);
             return TableGoTo.Shown;
         }
+
+        /// <summary>
+        /// Takes a row off that left the workbook in a change not read back yet, as its × does: the read that comes would take away what
+        /// is typed in it meanwhile. Nothing where the table does not show the row. UI thread only.
+        /// </summary>
+        public void TakeOff(RowRef gone)
+        {
+            // ShowOnly binds this read again until the next one arrives. Keep the old sheet coordinates for the other rows.
+            if (_snapshot != null && _snapshot.Rows.Any(r => r.SheetRow == gone.SheetRow && TableReading.KeyComparer.Equals(r.Key, gone.Key)))
+            {
+                _snapshot = new TableSnapshot(_snapshot.TableId, _snapshot.ExcelName, _snapshot.Headers,
+                    _snapshot.Rows.Where(r => r.SheetRow != gone.SheetRow).ToList(),
+                    _snapshot.Problems.Where(p => p.SheetRow != gone.SheetRow).ToList(),
+                    _snapshot.HasFormulas, _snapshot.Fingerprint, _snapshot.HeaderRow, _snapshot.BodyRowCount);
+            }
+            TableEditorRow row = RowAt(gone);
+            if (row == null) return;
+            _editor.EndRowDeleted(row);
+            KeepNewRowLineSoon();
+        }
+
+        /// <summary>Keeps the position of a row being edited across an undo whose insert has yet to be read back.</summary>
+        public void FollowInsert(EditService edits) => _editor.AfterInsert = edits.AfterInsert(_editor.Schema.TableId);
+
+        private TableEditorRow RowAt(RowRef at) =>
+            _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
 
         // An entity with no row to find: its column, where the grid shows it, in the current row, else in the first; else the
         // cursor stays. The table is in view either way.
@@ -700,14 +769,16 @@ namespace mbi.platform.window
 
         /// <summary>
         /// Adds one row the window made at the end (the editor's <see cref="TableEditor.InsertRow"/>, #1277), before the «*»
-        /// row where there is one (<see cref="ShowNewRowLine"/>): blank, the window's until a value is sent for it
+        /// row where there is one (<see cref="ShowNewRowLine"/>): blank, or with the values <see cref="AddedRow"/> gives, the
+        /// window's until a value is typed in it, and with the values it holds then
         /// (<see cref="TableEdits"/>), with the cursor in its first cell that takes input, and the grid the control the keys
         /// go to. The empty state goes, as the table now holds a row.
         /// </summary>
         /// <exception cref="InvalidOperationException">The table is still being read, or cannot be changed now.</exception>
         public void AddRow()
         {
-            TableEditorRow row = _editor.InsertRow(new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
+            IReadOnlyDictionary<string, CellValue> values = AddedRow?.Invoke(_editor.LastValues());
+            TableEditorRow row = _editor.InsertRow(values ?? new Dictionary<string, CellValue>(TableHeaders.Comparer), _editor.AddedRowPosition());
             DataGridViewRow gridRow = _editor.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Tag == row);
             DataGridViewColumn first = _editor.Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && !c.ReadOnly)
                                               .OrderBy(c => c.DisplayIndex).FirstOrDefault();
@@ -722,6 +793,12 @@ namespace mbi.platform.window
             Parent?.PerformLayout();
             ScrollPageTo(_editor);
         }
+
+        /// <summary>
+        /// The values an added row (<see cref="AddRow"/>) starts with, from those of the last row shown that holds any, or from
+        /// null where none does (<see cref="mbi.window.pages.TablePart.AddedRow"/>). Null, the default, starts it blank.
+        /// </summary>
+        public Func<IReadOnlyDictionary<string, CellValue>, IReadOnlyDictionary<string, CellValue>> AddedRow { get; set; }
 
         // The cursor went from the table to another control of the window.
         private bool _cursorLeft;

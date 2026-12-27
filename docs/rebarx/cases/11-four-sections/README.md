@@ -22,16 +22,15 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head, and the laps where the spirals meet (#1214).
 
-RebarX gives this schedule exactly, with no finding. The sections move to sheet 3, and sheet 2 says «SECTIONS A TO D: SEE SHEET 3». The bars in the four sections are 12, 12, 6 and 6, as they should be.
+RebarX gives this schedule exactly, with no finding. Mark 03 covers 16 full spiral bars, eight at the top and eight at the bottom. The five at the middle pitch have mark 05. The sections move to sheet 3, and sheet 2 says «SECTIONS A TO D: SEE SHEET 3». The bars in the four sections are 12, 12, 6 and 6, as they should be.
 
-**Sheet 3 is where the missing section titles hurt most (#1412):** it has four circles and nothing says which is A, B, C or D.
+Sheet 3 names its four sections A to D, each with its scale and its details beside it (#1412).
 
 | On the sheet | Issue |
 |---|---|
 | The schedule holds the laps of the spirals at 3 m and 6 m, but the sheets do not show them | #1214 |
-| 03 and 07 are the same spiral bars, 8 of 12,000, under two marks; asked there | #1459 |
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 

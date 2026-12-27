@@ -31,6 +31,8 @@
     <ProjectReference Include="..\..\platform\mbi.platform\mbi.platform.csproj" />
     <ProjectReference Include="..\..\platform\mbi.cad\mbi.cad.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.core\mbi.rebarx.core.csproj" />
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.project\mbi.rebarx.project.csproj" />
+    <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.pages\mbi.rebarx.pages.csproj" />
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.core\mbi.stationx.core.csproj" />
     <ProjectReference Include="..\..\modules\stationx\mbi.stationx.ui\mbi.stationx.ui.csproj" />
@@ -50,6 +52,8 @@
     <!-- Pure host enum and bridge map, linked so guard G8 holds both enums and every mapping. -->
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleStatus.cs" Link="Host\ModuleStatus.cs" />
     <Compile Include="..\..\mbiXaddin\Core\Modules\ModuleFailureDialog.cs" Link="Host\ModuleFailureDialog.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\Identity.cs" Link="Host\Identity.cs" />
+    <Compile Include="..\..\mbiXaddin\Core\UI\ModuleFailureCopy.cs" Link="Host\ModuleFailureCopy.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ModuleRuntimeMap.cs" Link="Host\ModuleRuntimeMap.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ExcelResultWriteResult.cs" Link="Host\ExcelResultWriteResult.cs" />
     <Compile Include="..\..\mbiXaddin\PlatformBridge\ResultSheetsMap.cs" Link="Host\ResultSheetsMap.cs" />

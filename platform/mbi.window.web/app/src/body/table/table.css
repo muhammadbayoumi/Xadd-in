@@ -1,0 +1,498 @@
+/* A table of the page, which table.ts draws. Sizes are the content's floor, concept v26 as measured on Xadd-in issue 1698, and other
+   lines name their source. A role that lies over another is a layer of one colour, since no page file mixes colours. */
+.tables {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--room-top, 14px) 14px 14px;
+  overflow: auto;
+}
+
+.table {
+  --table-corner: 12px;                      /* Clay, and 8 in Mint: the drawn frame's cards */
+  --table-warning-words: var(--color-warning-600);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+}
+
+:root[data-theme^="supabase."] .table {
+  --table-corner: 8px;
+}
+
+/* There warning-600 is 3.1:1 on the card, and words need 4.5. */
+:root[data-theme="supabase.light"] .table {
+  --table-warning-words: var(--color-foreground);
+}
+
+.table-caption {
+  flex: none;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.table-caption:has(.button) {
+  display: flex;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.table-caption .button {
+  margin-left: auto;
+}
+
+.table-card {
+  --cell: 8px;                               /* the free room at each side of a cell */
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;                     /* table.ts keeps the row in view, and two would correct it twice */
+  border: 1px solid var(--color-border);
+  border-radius: var(--table-corner);
+  background: var(--color-card);
+}
+
+/* The columns lack a little room. It comes from the cells, so that no scrollbar comes for it. */
+.table-card[data-tight] { --cell: 6px; }
+
+.table-none,
+.table-empty > td {
+  color: var(--color-muted-foreground);
+}
+
+.table-none {
+  margin: 0;
+  padding: 7px 8px;
+}
+
+.table-grid {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-grid :is(th, td) {
+  position: relative;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 var(--cell);
+  text-align: left;
+  white-space: nowrap;
+  background-color: var(--color-card);
+}
+
+.table-grid [data-side="middle"] {
+  text-align: center;
+}
+
+.table-grid [data-side="right"] {
+  text-align: right;
+}
+
+.table-grid [data-room] {
+  padding-right: calc(20px + var(--cell));   /* 16 of the sign, 4 before it and the cell's own */
+}
+
+.table-grid td[data-leading] { padding-left: calc(20px + var(--cell)); }
+.table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
+
+.table-grid [data-choice] { padding-right: calc(28px + var(--cell)); }
+.table-grid [data-choice][data-room] { padding-right: calc(48px + var(--cell)); }
+.table-grid [data-choice] svg[data-sign] { right: 36px; }
+
+.table-card .dropdown-chevron {
+  position: absolute;
+  inset: 0 0 0 auto;
+}
+
+.table-grid td > .dropdown-chevron {
+  inset: 3px 3px 3px auto;
+}
+
+.table-grid :is(th, td) > span {
+  display: block;
+  overflow: clip;
+}
+
+.table-grid th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-image: linear-gradient(light-dark(var(--color-muted), var(--color-background)), light-dark(var(--color-muted), var(--color-background)));
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  box-shadow: 0 1px var(--color-border);
+}
+
+.table-grid td {
+  isolation: isolate;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table-grid tr:last-child > td,
+.table-grid tr:has(+ .table-empty[hidden]) > td,
+.table-grid tr:has(+ .table-gap[hidden]:last-child) > td {
+  border-bottom: 0;
+}
+
+.table-gap > td {
+  padding: 0;
+  border: 0;
+}
+
+/* The first column stays while the others scroll, and the narrow one before it. */
+.table-grid :is(.table-left, .table-first) {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+
+.table-grid[data-numbered] .table-first {
+  left: 34px;
+}
+
+.table-grid th:is(.table-left, .table-first) {
+  z-index: 3;
+}
+
+.table-grid .table-first::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 1px;
+}
+
+.table-grid[data-sideways] .table-first::after {
+  background: var(--color-border);
+}
+
+.table-grid .table-left {
+  padding: 0;
+  text-align: center;
+}
+
+.table-new > td {
+  color: var(--color-tertiary-foreground);
+}
+
+/* Its words run on over the blank cells beside it. */
+.table-new > .table-first {
+  overflow: visible;
+}
+
+.table-new > td:not(.table-left, .table-first) {
+  background: none;
+}
+
+/* Where a value comes from: today's window, ValueLook. */
+.table-grid td[data-kind] {
+  color: var(--color-muted-foreground);
+  font-style: italic;
+}
+
+.table-grid td[data-kind="inherited"] {
+  color: var(--color-tertiary-foreground);
+}
+
+/* A value on its way to the project. */
+.table-grid tr:is([data-state="new"], [data-state="adding"]) > td::before,
+.table-grid td[data-state="waiting"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-warning-300);
+  opacity: .75;
+}
+
+.table-grid svg[data-sign] {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  width: 16px;
+  height: 16px;
+}
+
+.table-grid [data-sign="error"] {
+  color: var(--color-destructive-600);
+}
+
+.table-grid [data-sign="warning"] {
+  color: var(--color-warning-600);
+}
+
+/* A row's words take the colour of its gravest fault, and an edge at its left, with 2 px of the card after it. */
+.table-grid tr[data-fault] {
+  --row-fault: var(--color-warning-600);
+}
+
+.table-grid tr[data-fault="error"] {
+  --row-fault: var(--color-destructive-600);
+}
+
+.table-grid tr[data-fault="warning"] > td {
+  color: var(--table-warning-words);
+}
+
+.table-grid tr[data-fault="error"] > td {
+  color: var(--color-destructive-600);
+}
+
+.table-grid tr[data-fault] > td:first-child {
+  --edge: inset 2px 0 var(--row-fault), inset 4px 0 var(--color-card);
+}
+
+/* A cell's one shadow: the edge here, and the range's ring over it below. */
+.table-grid td {
+  box-shadow: var(--edge, none);
+}
+
+/* What waits in the first cell leaves both as they are. */
+:root:not([data-theme="contrast"]) .table-grid tr[data-fault] > td:first-child[data-state="waiting"]::before {
+  left: 4px;
+}
+
+/* The cursor and the selection. The shade is the current row's, and on a page with several tables only of the one with the keys.
+   No other word than foreground holds 4.5:1 on them, so a fault's words and warning's sign take it there. */
+.table-grid {
+  outline: none;
+  user-select: none;
+  cursor: default;
+}
+
+.table-new b {
+  font-weight: inherit;
+}
+
+.table-grid:focus .table-new[data-over] b {
+  visibility: hidden;
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td:not(.table-left) {
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td:not(.table-left, [data-picked]:not([data-cursor])):is([data-kind="inherited"], .table-new > *) {
+  color: var(--color-muted-foreground);
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current]:not([data-fault]) > td[data-at="0"] {
+  --edge: inset 3px 0 var(--color-brand-link);
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current][data-fault] > td:not(.table-left),
+.table-grid tr > td[data-picked]:not([data-cursor]) {
+  color: var(--color-foreground);
+}
+
+:root[data-theme="supabase.light"] .table-grid tr[data-current] [data-sign="warning"],
+.table-grid td[data-picked]:not([data-cursor]) svg[data-sign] {
+  color: var(--color-foreground);
+}
+
+.table-grid td[data-picked]:not([data-cursor]) {
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary));
+}
+
+.table:is(:only-child, :focus-within) .table-grid tr[data-current] > td[data-picked]:not(.table-left, [data-cursor]) {
+  background-image: linear-gradient(var(--color-tertiary), var(--color-tertiary)), linear-gradient(var(--color-tertiary), var(--color-tertiary));
+}
+
+/* A ring lies over all of the cell, and takes no room in it. The current cell's shows while the table has the keys. */
+.table-card:focus-within .table-grid td[data-cursor] {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+
+.table-grid td[data-sides] {
+  --none: 0 0 transparent;                   /* a side of no width would still leave a hair of its colour */
+  box-shadow: var(--top, var(--none)), var(--right, var(--none)), var(--bottom, var(--none)), var(--left, var(--none)), var(--edge, var(--none));
+  /* The line under a row does not cut the ring's sides. */
+  border-image: linear-gradient(to right, var(--from, var(--color-border)) 2px, var(--color-border) 2px calc(100% - 2px), var(--to, var(--color-border)) calc(100% - 2px)) 0 0 1;
+}
+
+.table-grid td[data-sides*="t"] { --top: inset 0 2px var(--color-ring); }
+.table-grid td[data-sides*="b"] { --bottom: inset 0 -2px var(--color-ring); }
+.table-grid td[data-sides*="l"] { --left: inset 2px 0 var(--color-ring); --from: var(--color-ring); }
+.table-grid td[data-sides*="r"] { --right: inset -2px 0 var(--color-ring); --to: var(--color-ring); }
+
+.table-status {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.table-card > .input.table-editor {
+  --input-height: 28px;
+  --input-ring: 0;
+  --input-corner: 0;
+  position: absolute;
+  padding: 0 calc(var(--cell) - 3px);        /* the cell's own, less 3 inside the ring */
+  border: 0;
+}
+
+.table-card > .table-editor:has(> input[aria-invalid]) {
+  box-shadow: none;
+}
+
+.table-editor[hidden] {
+  display: none;
+}
+
+.table-editor[data-first] {
+  z-index: 1;
+}
+
+.table-card:has(.table-editor:not([hidden])) td[data-cursor] > span {
+  visibility: hidden;
+}
+
+.table-card .table-editor > input {
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.table-card .table-editor[data-side="right"] > input { text-align: right; }
+.table-card .table-editor[data-side="middle"] > input { text-align: center; }
+
+:root[data-theme="contrast"] .table-card > .table-editor {
+  --editor-end: calc(var(--cell) - 2px);
+  padding-right: var(--editor-end);
+}
+
+/* The label spans the sign and chevron so both belong to the popup anchor. Leave the sign visible underneath. */
+.table-card > .input.table-editor:has(.dropdown-chevron) {
+  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 28px);
+  background: none;
+}
+
+.table-card > .input.table-editor[data-room]:has(.dropdown-chevron) {
+  padding-right: calc(var(--editor-end, var(--cell) - 3px) + 48px);
+}
+
+.table-words {
+  flex: none;
+  box-sizing: border-box;
+  max-height: calc(6 * 20px);                /* six lines, then it scrolls */
+  margin-top: 8px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A Windows contrast theme, as today's window draws it: lines on every side, no corner, a frame for what waits and no edge. */
+:root[data-theme="contrast"] .table {
+  --table-corner: 0;
+}
+
+:root[data-theme="contrast"] .table-grid :is(th, td):not(.table-gap > td) {
+  border: 0 solid var(--color-border);
+  border-width: 0 1px 1px 0;
+}
+
+:root[data-theme="contrast"] .table-grid td[data-state="waiting"]::before {
+  inset: 2px;
+  z-index: 0;
+  border: 2px solid var(--color-foreground);
+  background: none;
+  opacity: 1;
+}
+
+:root[data-theme="contrast"] .table-grid tr[data-fault] > td:first-child {
+  box-shadow: none;
+}
+
+:root[data-theme="contrast"] .table-grid svg[data-sign] {
+  color: var(--color-foreground);
+}
+
+/* There Windows promises no other colour on Highlight: no shade, no edge, and no ring round the range. */
+:root[data-theme="contrast"] .table .table-grid tr[data-current][data-current] > td:not([data-picked]),
+:root[data-theme="contrast"] .table .table-grid tr[data-current][data-current] > td[data-cursor] {
+  background-image: none;
+  box-shadow: none;
+  border-image: none;
+}
+
+:root[data-theme="contrast"] .table .table-grid tr > td[data-picked][data-picked]:not([data-cursor]) {
+  background: var(--color-tertiary);
+  color: HighlightText;
+  box-shadow: none;
+  border-image: none;
+}
+
+:root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg[data-sign] {
+  color: HighlightText;
+}
+
+.table-grid .table-action {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  padding: 0;
+  text-align: center;
+}
+
+.table-grid th.table-action { z-index: 3; }
+.table-grid .table-new > td.table-action { background-color: var(--color-card); }
+.table-action .button { vertical-align: middle; }
+.table-grid tr:not(:hover, [data-current]) .table-action button:not(:focus) { opacity: 0; }
+
+.table-grid tr[data-state="deleting"] > td[data-at] {
+  text-decoration-line: line-through;
+}
+
+:root:not([data-theme="contrast"]) .table-grid tr[data-state="deleting"]:not([data-current]) > td[data-at]:not([data-picked]) {
+  color: var(--color-muted-foreground);
+}
+
+:root[data-theme="contrast"] .table-grid tr:is([data-state="new"], [data-state="adding"]) > td::before {
+  inset: 2px 0;
+  z-index: 0;
+  pointer-events: none;
+  border-block: 2px solid currentColor;
+  border-inline: 0;
+  background: none;
+  opacity: 1;
+}
+
+:root[data-theme="contrast"] .table-grid tr:is([data-state="new"], [data-state="adding"]) > td:first-child::before {
+  left: 2px;
+  border-left: 2px solid currentColor;
+}
+
+:root[data-theme="contrast"] .table-grid tr:is([data-state="new"], [data-state="adding"]) > td:last-child::before {
+  right: 2px;
+  border-right: 2px solid currentColor;
+}
+
+.table-problems {
+  flex: none;
+  max-height: calc(6 * 20px);
+  overflow: auto;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.table-problems > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.table-problems svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--color-destructive-600);
+}

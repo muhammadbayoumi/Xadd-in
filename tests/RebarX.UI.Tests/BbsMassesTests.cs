@@ -84,7 +84,7 @@ namespace RebarX.UI.Tests
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500), new RingZoneRow(1, "P2", 0, 12000, 0, 2500) });
             PileTypeSchedule p1 = schedule.Types.Single(t => t.Mark == "P1"), p2 = schedule.Types.Single(t => t.Mark == "P2");
             Assert.Equal(new[] { BarRole.Longitudinal, BarRole.Spiral }, p2.Bars.Select(b => b.Role).Distinct());
-            Assert.Equal(6000, p2.Bars.Where(b => b.Role == BarRole.Spiral).Max(b => b.To));
+            Assert.Equal(6000, p2.Placements.Where(b => b.Role == BarRole.Spiral).Max(b => b.To));
 
             ResultTable table = BbsMasses.Of(BbsSchedule.Of(schedule)).ByType;
 
@@ -131,14 +131,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_of_no_pile_shows_no_mass_per_pile_beside_its_mass_of_zero()
         {
-            // P1 types a count of 0, and no pile stands for it: an Info alone, so its bars are written, 0 kg in all, while one
+            // P1 types a count of 0, and no pile stands for it: Warnings only, so its bars are written, 0 kg in all, while one
             // pile of it would weigh more. With no pile to share the Mass among, Mass per pile is an empty cell, the owner's (–) (#1449).
             PileSchedule schedule = Schedule(0,
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 0) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
+            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Warning", PileRules.TransverseAboveToe + " Warning" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
             PileTypeSchedule type = schedule.Types.Single();
             Assert.True(type.KgPerPile > 0);
 
@@ -239,7 +239,7 @@ namespace RebarX.UI.Tests
         {
             // No pile names P1, and it types 2.5: 0 piles, which nobody typed.
             PileSchedule schedule = Schedule(0,
-                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5) },
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 2.5, 75) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new RingZoneRow[0]);
@@ -282,8 +282,8 @@ namespace RebarX.UI.Tests
             // Two piles share the mark A1: the platform's repeated key is an Error, though the core's P-01 is a Warning and
             // every type is written.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5),
-                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.5));
+                Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575),
+                Sheet.Row("A1", "P1", 1003.6, 2000, -2.5, -20.575));
             BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(Example.Workbook(piles)));
             Assert.True(bbs.Schedule.IsComplete);
 
@@ -301,7 +301,7 @@ namespace RebarX.UI.Tests
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 20) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) },
-                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.5) });
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2.5, -14.575) });
             PileSchedule schedule = PileSchedule.Build(project);
 
             BbsMasses masses = BbsMasses.Of(BbsSchedule.Of(schedule));
@@ -411,15 +411,15 @@ namespace RebarX.UI.Tests
         public void The_masses_the_A1_sheet_prints_for_CS_09_type_C_are_the_page_s()
         {
             // The figures are those the owner agreed on #788's
-            // page, rev 4, which ran before #1500: the bars that stop run one lap past their zone; C-06 and the sums
-            // are since #1561, whose first turn sits 75 mm below the head; C-08, the lower spiral's last bar, is 575 mm longer
+            // page, rev 4, which ran before #1500: the bars that stop run one lap past their zone; C-05 and the sums
+            // are since #1561, whose first turn sits 75 mm below the head; C-07, the lower spiral's last bar, is 575 mm longer
             // since #1214, for the 576 mm lap it runs up past the change.
             PileTypeSchedule type = Cs09C(BarsPastZoneChange.OneLap);
 
             Assert.Equal(new[]
             {
-                "C-01 46.24 554.9", "C-02 40.46 485.5", "C-03 46.24 277.4", "C-04 15.41 92.5", "C-05 10.65 117.2",
-                "C-06 6.48 6.5", "C-07 10.65 319.6", "C-08 9.74 9.7", "C-09 9.86 108.5",
+                "C-01 46.24 832.3", "C-02 40.46 485.5", "C-03 15.41 92.5", "C-04 10.65 117.2",
+                "C-05 6.48 6.5", "C-06 10.65 319.6", "C-07 9.74 9.7", "C-08 9.86 108.5",
             }, type.Bars.Select(b => b.Mark + " " + Text(BbsMasses.BarKg(b)) + " " + Text(BbsMasses.BarsKgPerPile(b))));
             Assert.Equal(new[] { "H12 453 3624.2", "H20 108.5 868.1", "H25 1410.3 11282.6", "Total 1971.8 15774.9" }, Summary(type));
         }
@@ -427,7 +427,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_summary_s_mass_per_pile_is_the_printed_rows_sum_and_not_the_unrounded_mass()
         {
-            // CS-09's type C with the bars that stop ending at their zone, today's default: C-04 is shorter. The nine printed rows add
+            // CS-09's type C with the bars that stop ending at their zone, today's default: C-03 is shorter. The eight printed rows add
             // to 1937.1, while one pile's unrounded mass, and the type's Mass over its 8 piles, print 1937.2.
             PileTypeSchedule type = Cs09C(BarsPastZoneChange.None);
             Assert.Equal(new double?[] { 1937.2, 1937.2 }, new[] { BbsSchedule.Kg(type.KgPerPile), BbsMasses.KgPerPile(type) });
@@ -438,12 +438,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_mark_s_mass_per_pile_is_rounded_once_from_its_unrounded_mass()
         {
-            // CS-09's type C on 2 piles: C-03 is 554.884 kg in both and C-08 is 19.487 kg, 277.442 and 9.744 kg a pile. Their printed
-            // masses, 554.9 and 19.5, over 2 would print 277.5 and 9.8.
+            // The 18 full bars share C-01. Dividing the printed two-pile masses by two
+            // would round these to 832.4 and 9.8 instead of 832.3 and 9.7.
             Dictionary<string, ScheduleBar> bars = Cs09C(BarsPastZoneChange.None, 2).Bars.ToDictionary(b => b.Mark);
 
-            Assert.Equal(new[] { 554.9, 19.5 }, new[] { BbsSchedule.Kg(bars["C-03"].KgTotal), BbsSchedule.Kg(bars["C-08"].KgTotal) });
-            Assert.Equal(new double?[] { 277.4, 9.7 }, new[] { BbsMasses.BarsKgPerPile(bars["C-03"]), BbsMasses.BarsKgPerPile(bars["C-08"]) });
+            Assert.Equal(new[] { 1664.7, 19.5 }, new[] { BbsSchedule.Kg(bars["C-01"].KgTotal), BbsSchedule.Kg(bars["C-07"].KgTotal) });
+            Assert.Equal(new double?[] { 832.3, 9.7 }, new[] { BbsMasses.BarsKgPerPile(bars["C-01"]), BbsMasses.BarsKgPerPile(bars["C-07"]) });
         }
 
         /// <summary>#1513's case CS-09, its type C alone, under BS 8666:2020; 8 piles, as the case has, unless given. Its laps
@@ -573,7 +573,7 @@ namespace RebarX.UI.Tests
             foreach (PileTypeRow type in types)
             {
                 for (int i = 0; i < piles; i++)
-                    rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.5));
+                    rows.Add(new PileRow(rows.Count, "A" + (rows.Count + 1), type.Mark, 1000.0 + 3.6 * rows.Count, 2000.0, -2.5, -14.575));
             }
             // BS 8666:2005, the edition the cases were chosen under (#1449): under 2020 the rings' 25 mm more (#1555) makes the
             // Mass over two and three piles print as one pile's unrounded mass, and the cases no longer tell the rules apart.

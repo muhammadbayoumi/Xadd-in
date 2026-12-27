@@ -1,6 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using mbi.platform;
+using mbi.platform.projects;
+using mbi.platform.validation;
+using mbi.project.file;
+using mbi.rebarx.project;
+using mbi.rebarx.ui.results;
 using mbi.platform.editing;
 using mbi.platform.window;
 using mbi.rebarx.core;
@@ -17,6 +24,112 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class NewInputsTests
     {
+        /// <summary>Case 01, including the schedule lines added per pile and the cell to correct.</summary>
+        [Theory]
+        [InlineData(false, null, 40, 0, 0, null)]
+        [InlineData(false, 500, 40, 0, 0, null)]
+        [InlineData(false, -5, 40, 0, 0, "V-01")]
+        [InlineData(true, null, 40, 2, 5650, null)]
+        [InlineData(true, 500, 40, 1, 8275, null)]
+        [InlineData(true, 1200, 40, 2, 5650, "C-06")]
+        [InlineData(true, -5, 40, 2, 5650, "V-01")]
+        [InlineData(true, null, 0, 0, 0, "C-06")]
+        public void Cap_steel_in_case_one(bool on, int? height, int projection, int stock, int cut, string rule)
+        {
+            const string box = "Spiral into the pile cap", length = "Spiral height in the pile cap";
+            var host = new NoHost();
+            using var projects = new Projects(new[] { new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read) },
+                new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                string file = Path.Combine(folder, "case.xlsx");
+                using (var source = GetType().Assembly.GetManifestResourceStream("Cases/01-simple-pile.xlsx"))
+                using (var target = File.Create(file)) source.CopyTo(target);
+                var project = projects.OpenAsync(file).Result.Project;
+                var original = project.Edits.Current;
+                Assert.True(PileInput.Read(original).Project.Preferences.TransverseBelowHead);
+                var row = original.Tables[PileTables.Settings].Rows.Single();
+                object Cell(string header, bool enabled)
+                {
+                    if (header == box) return enabled;
+                    if (header == length) return height;
+                    if (header == "Bar projection") return projection;
+                    var value = row[header];
+                    if (value.Kind == CellKind.Number) return value.Number;
+                    if (value.Kind == CellKind.Boolean) return value.Boolean;
+                    return value.IsBlank ? null : value.Text;
+                }
+                WorkbookSnapshot WithSettings(bool enabled)
+                {
+                    var settings = Sheet.Read(RebarXTables.Settings, RebarXTables.Settings.Columns.Select(c => Cell(c.Header, enabled)).ToArray());
+                    return Sheet.Workbook(original.Tables.Values.Select(t => t.TableId == PileTables.Settings ? settings : t).ToArray());
+                }
+                var book = WithSettings(on);
+                var legacy = PileSchedule.Build(PileInput.Read(original).Project);
+                Assert.Equal(75, legacy.Types.Single().Rings.First().At);
+                Assert.Equal(75, legacy.Types.Single().Placements.First(p => p.Role == BarRole.Spiral).From);
+                Assert.DoesNotContain(legacy.Issues, i => i.RuleId == PileRules.TransverseAtHead);
+                var before = PileSchedule.Build(PileInput.Read(projection == 0 ? WithSettings(false) : original).Project).Types.Single().Bars;
+                var type = PileSchedule.Build(PileInput.Read(book).Project).Types.Single();
+                var extra = type.Placements.Where(p => p.InCap).Select(p => p.Bar).Distinct().ToArray();
+                Assert.Equal(before.Select(b => (b.Bar, b.Length, b.PerPile)), type.Bars.Except(extra).Select(b => (b.Bar, b.Length, b.PerPile)));
+                if (stock == 0) Assert.Empty(extra);
+                else
+                {
+                    Assert.Equal(3, extra.Length);
+                    Assert.Contains(extra, b => b.Bar == 12 && b.Length == 12000 && b.PerPile == stock);
+                    Assert.Contains(extra, b => b.Bar == 12 && b.Length == cut && b.PerPile == 1);
+                    Assert.Contains(extra, b => b.Bar == 20 && b.PerPile == 1);
+                }
+                var findings = RebarXFindings.Of(book, default).Findings;
+                if (rule == null) Assert.Empty(findings);
+                else
+                {
+                    var finding = Assert.Single(findings);
+                    Assert.Equal(rule, finding.RuleId);
+                    Assert.Contains(TableEntities.Cell(PileTables.Settings, "", projection == 0 ? box : length), finding.Subjects);
+                    if (rule == "V-01")
+                    {
+                        Assert.Equal(Severity.Warning, finding.Severity);
+                        Assert.Equal("Spiral height in the pile cap is −5 mm; " + (on ? "the default height is used, as for a blank cell." : "it is not used."), finding.Title);
+                        Assert.Equal(!on, finding.Detail.StartsWith("Spiral into the pile cap is off. It must be ", StringComparison.Ordinal));
+                    }
+                }
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
+        /// <summary>A new project saves both values in the project file.</summary>
+        [Fact]
+        public void Cap_settings_survive_reopening()
+        {
+            var host = new NoHost();
+            var product = new RebarXProduct(() => DateTimeOffset.Now, SheetFontFile.Read);
+            using var projects = new Projects(new[] { product }, new ProjectFiles(), TextHasher.Instance, host, host, () => DateTimeOffset.Now, TimeSpan.Zero);
+            string folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+            try
+            {
+                var project = projects.New(product);
+                var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
+                const string head = "Spiral and rings 75 mm from head";
+                Assert.True(row[head].Boolean);
+                var at = new RowRef(row.Key, row.SheetRow);
+                Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Cap")
+                    .Set(PileTables.Settings, at, head, CellValue.FromBoolean(false))
+                    .Set(PileTables.Settings, at, "Spiral into the pile cap", CellValue.FromBoolean(true))
+                    .Set(PileTables.Settings, at, "Spiral height in the pile cap", CellValue.FromNumber(500))).Status);
+                string saved = Path.Combine(folder, "saved.xlsx");
+                Assert.Equal(FileProblem.None, projects.SaveAsAsync(project, saved, false).Result.Problem);
+                projects.Close(project);
+                var opened = PileInput.Read(projects.OpenAsync(saved).Result.Project.Edits.Current).Project.Preferences;
+                Assert.False(opened.TransverseBelowHead);
+                Assert.True(opened.SpiralIntoCap);
+                Assert.Equal(500, opened.SpiralIntoCapLength);
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
         // The 16 headers the switch covers, written here and not taken from the code under test.
         private static readonly string[] Covered =
         {
@@ -95,7 +208,7 @@ namespace RebarX.UI.Tests
             PileProject project = PileInput.Read(Sheet.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, 18000, null, null, 6, "Yes"), Sheet.Row("P2", 900, null, 14000),
                            Sheet.Row("P3", 900, null, 14000, null, null, 0, "perhaps")),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 0, 0, -2.5, -20.5, 0.5), Sheet.Row("A2", "P1", 0, 5, -2.5, -20.5)))).Project;
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 0, 0, -2.5, -20.575, 0.5), Sheet.Row("A2", "P1", 0, 5, -2.5, -20.575)))).Project;
 
             Assert.Equal(new double?[] { 6, null, 0 }, project.Types.Select(t => t.CslTubes));
             Assert.Equal(new[] { TestPile.Yes, TestPile.No }, project.Types.Take(2).Select(t => t.TestPile));
@@ -223,10 +336,10 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot developers = Example.Workbook(
                 Sheet.ReadUnder(RebarXTables.Settings, settingsHeaders, settingsRow),
                 Sheet.ReadUnder(RebarXTables.PileTypes, TypeHeaders, Sheet.Row("P1", 1200, 75, 18000, null, null, "wrong", "wrong")),
-                Sheet.ReadUnder(RebarXTables.Piles, PileHeaders, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, "wrong", null, "PC1")));
+                Sheet.ReadUnder(RebarXTables.Piles, PileHeaders, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, "wrong", null, "PC1")));
             WorkbookSnapshot own = Example.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000)),
-                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, "PC1")));
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, "PC1")));
 
             PileInput read = PileInput.Read(developers);
             Assert.All(read.Tables.Values, table => Assert.Empty(table.Problems));

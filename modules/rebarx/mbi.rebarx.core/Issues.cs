@@ -173,6 +173,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string CageShorterThanDiameter = "V-06";
 
+        /// <summary>V-07, Warning: the project name prints past the sheet block's edges. Stops nothing.</summary>
+        public const string ProjectNameTooLong = "V-07";
+
         /// <summary>
         /// Z-01 warns when a role's zones end short of or past the cage. Keep the entered lengths (#1839).
         /// Data gives the interval (from, to), problem = uncovered or beyond, and pastToe in mm where known.
@@ -192,16 +195,39 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string BundleChange = "Z-03";
 
-        /// <summary>Z-04, Info: same-size bars continue through a short zone (#1618, #1716).
-        /// Data: type, from, to, typed count and actual count. The source is the zone's Count.</summary>
+        /// <summary>Z-04, Warning, for the bars laid are not those typed (#2470): main bars continue through a short zone (#1618, #1716, #1822).
+        /// Data: type, from, to, typed and actual counts. When the size changes, typedBar and bar give the two sizes
+        /// and the source is the zone's Bar. Otherwise the source is Count.</summary>
         public const string BarsContinue = "Z-04";
 
         /// <summary>
         /// Z-05, Warning: a ring zone places no ring, while others of its type do (#1594). Data: type; from, to; spacing; first, the
         /// level its first ring would stand at; problem = shared, the zone above has a ring there and the next is past this
-        /// zone's end, or head, the zone ends above that level. The cells are its spacing and its end, or its end alone.
+        /// zone's end, head, the zone ends above that level, or toe, its rings would stand lower than 75 above the toe, first then giving that level (#1561). The cells are its spacing and its end, or its end alone.
         /// </summary>
         public const string EmptyRingZone = "Z-05";
+
+        /// <summary>
+        /// Z-06, Warning: the spiral and the rings end 75 mm above the pile's toe, higher than the cage, whose main bars go on to its end
+        /// (#1561). Data: type; gap, the cage's end above the toe, mm; last, the lowest level they may stand at; cage, its length; by, levels where the
+        /// piles' toes decide and cover where none is given; part, spiral, rings or both, those that moved. The cells are the shortest piles' Toe, or the bottom cover's, then the cage length.
+        /// </summary>
+        public const string TransverseAboveToe = "Z-06";
+
+        /// <summary>
+        /// Z-07, Warning: a spiral pitch rounded down. One per type on the affected Pitch cells.
+        /// Data: type, step, zones, then fromN, toN, pitchN and usedN for each zone, numbered from 1.
+        /// </summary>
+        public const string SpiralPitchRounded = "Z-07";
+
+        /// <summary>
+        /// Z-08, Warning: a spiral zone makes no turn while another does. One per type and end on the affected To cells.
+        /// Data: type, problem (head or toe), first (the limiting level), zones, then fromN and toN, numbered from 1.
+        /// </summary>
+        public const string EmptySpiralZone = "Z-08";
+
+        /// <summary>Z-11, Warning on Settings when ties start at the pile head. Data: type, part (spiral, rings or both), first (recommended depth).</summary>
+        public const string TransverseAtHead = "Z-11";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -210,8 +236,8 @@ namespace mbi.rebarx.core
         public const string NoRoom = "F-01";
 
         /// <summary>
-        /// K-01, Warning: a lap takes half a stock bar or more; it is used as typed, or, where it is as long as the stock bar, a
-        /// blank's is (data: type, role, lap, stock, used; #1839). The bars are left out only where that cannot be cut. Or, in
+        /// K-01, Warning: a lap takes half a stock bar or more; it is used as typed, or, where it leaves under 300 mm of the stock
+        /// bar (#1903), a blank's is (data: type, role, lap, stock, used; #1839). The bars are left out only where that cannot be cut. Or, in
         /// a zone that bundles its bars, the last bar of a bundle starts its first stock bar too short to keep each of its
         /// next laps a stagger or more below the lap of the bundle's first bar above it (data: bundle; stagger, the laps'
         /// stagger, mm; #1501), so the bars are cut without staggering. K-14 reports any actual shortfall.
@@ -241,7 +267,7 @@ namespace mbi.rebarx.core
         /// <summary>
         /// K-05, Info: a longitudinal run's last bar's lap with the bar above it in its run has a third bar beside it, so the
         /// bar laps two bars at once (data: type; mark; lapped, the bar above; beside, the third bar; from, to, where the
-        /// third bar overlaps the lap). Once a run, over every bar line: the overlap that starts highest, then the shorter,
+        /// third bar overlaps the lap). Any of the three may share a mark. Once a run, over every bar line: the overlap that starts highest, then the shorter,
         /// then the third bar first in mark order. It cites as K-04 does, the zone of the run the mark is cut from. A full
         /// bar's lap gets none, as #1447's row B is a run's last bar; where any lap crowds the bars, S-01 warns on the same
         /// stretch (#1447).
@@ -273,7 +299,7 @@ namespace mbi.rebarx.core
         public const string ConcreteGradeUnusable = "K-08";
 
         /// <summary>
-        /// K-09, Info: a lap or projection is blank and the concrete grade is one number, which may be a cylinder's or a
+        /// K-09, Warning: a lap or projection is blank and the concrete grade is one number, which may be a cylinder's or a
         /// cube's strength: it is read as a cube's, the lower (data: grade, as typed; concrete, the cylinder strength used,
         /// MPa; the owner's answer on #1800).
         /// </summary>
@@ -366,7 +392,7 @@ namespace mbi.rebarx.core
         public const string PileWithoutMark = "P-02";
 
         /// <summary>
-        /// P-03, Info: a pile type's number of piles is 0; its bars are listed for one pile, with totals of zero.
+        /// P-03, Warning: a pile type's number of piles is 0; its bars are listed for one pile, with totals of zero.
         /// </summary>
         public const string TypeWithoutPiles = "P-03";
 
@@ -418,6 +444,13 @@ namespace mbi.rebarx.core
         public const string CountedAsTyped = "P-08";
 
         /// <summary>
+        /// P-09, Warning, once for a type: some of its piles have no cut-off or no toe, so the schedule has no toe and no length
+        /// below the cage for it, and sheet 2 does not write them (data: type; count, the piles with a blank; piles, the type's;
+        /// cutOffs and toes, how many of each are blank). The cells are the blanks, pile by pile. Silent if the type has no levels.
+        /// </summary>
+        public const string MissingPileLevels = "P-09";
+
+        /// <summary>
         /// C-01, Warning: a row of the pile caps table has no name; the row is left out, its thickness unread, and no pile can
         /// stand under it. The cell is the row's Cap. The pile caps are the owner's table (#788 issuecomment-7836615841).
         /// </summary>
@@ -440,7 +473,7 @@ namespace mbi.rebarx.core
         /// C-04, Warning: a pile type's piles stand under caps of different thickness, so one elevation does not suit them
         /// all; it draws the thickness most of them have, and of two as common the one whose first pile comes first (the
         /// owner's answer, #788 issuecomment-7836615841). Raised once per type, as P-07 is (data: type; thicknesses, how
-        /// many; thickness1, piles1, thickness2, piles2 …, from the thinnest, each with its number of piles). Only thicknesses
+        /// many; thickness1, piles1, thickness2, piles2 …, from the thinnest, each with its number of piles, then drawn in mm). Only thicknesses
         /// within the core's tolerance (1e-6 mm) are one, each the thinnest of its kind. A pile that stands under no cap, or
         /// under one whose thickness V-01 refused, is in no kind. The cells are the piles' Cap, the piles of thickness1 in
         /// the order of their rows, then those of thickness2, and so on.
@@ -456,6 +489,9 @@ namespace mbi.rebarx.core
         /// then those piles' Cap.
         /// </summary>
         public const string BarsPassCap = "C-05";
+
+        /// <summary>The requested cap steel exceeds the projection, lacks room or has no working spiral at the head.</summary>
+        public const string CapTies = "C-06";
     }
 
     /// <summary>The data keys of K-10 (<see cref="PileRules.BundleLapShort"/>), which the core writes and the window's words read.</summary>
@@ -592,7 +628,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string Full = "full";
 
-        /// <summary>K-06: the last bar's mark.</summary>
+        /// <summary>K-06: the last bar's mark, also first or full when the cuts match.</summary>
         public const string Last = "last";
 
         /// <summary>K-06: how many laps the run has.</summary>

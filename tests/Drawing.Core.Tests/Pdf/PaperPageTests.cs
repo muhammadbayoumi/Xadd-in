@@ -153,7 +153,7 @@ namespace Platform.Tests.Drawing.Pdf
         public void A_dimension_s_lines_and_text_take_its_role()
         {
             var entity = new EntityRef("bar", "P1-02");
-            // Each writes its text over its halo first, then its five strokes: two extension lines, its line or its arc, and two ticks.
+            // Each strokes its five lines first, two extension lines, its line or its arc, and two ticks, then its text over its halo.
             Sheet[] sheets =
             {
                 SheetOf(new Dimension(entity, new Point2(-1, 0), new Point2(1, 0), -0.5, "2000", 3.5, SizeUnit.Paper, null, Annotation)),
@@ -168,6 +168,7 @@ namespace Platform.Tests.Drawing.Pdf
                 Assert.Equal(new[] { "fill role (paper)", "fill role " + Annotation }, StartingWith(page, "fill role "));
                 Assert.Equal(Enumerable.Repeat("stroke role " + Annotation, 5).ToArray(), StartingWith(page, "stroke role "));
                 Assert.Equal(5, page.Calls.Count(call => call == "stroke"));
+                Assert.True(page.Calls.LastIndexOf("stroke") < page.Calls.IndexOf("fill role (paper)"), "A line is stroked over the text.");
             }
         }
 
@@ -273,6 +274,8 @@ namespace Platform.Tests.Drawing.Pdf
             public void StartFixedSize(double x, double y) { }
 
             public void EndFixedSize() { }
+
+            public void HitPriority(int priority) { }
         }
     }
 }

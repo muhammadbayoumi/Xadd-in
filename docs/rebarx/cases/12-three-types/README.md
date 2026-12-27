@@ -20,13 +20,9 @@
 
 RebarX gives this schedule exactly, with no finding. Marks start again at 01 in each type, each sheet has its own number, and each key plan shows its own piles: P-01 to P-04, P-05 to P-08, and P-09 and P-10.
 
-**P2's ring detail is spoiled:** the lap's dimension runs through the title and through the label.
+In [before/](before/) the lap's dimension of P2's ring runs through the title and the label (#1745). That is fixed, and the print of 2026-12-27 shows it clear of both.
 
-| On the sheet | Issue |
-|---|---|
-| On P2, Ø900, the ring's lap dimension crosses «RING 04 1:10» and «L = 2,900». **New, found by this case** | #1745 |
-
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 

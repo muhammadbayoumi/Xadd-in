@@ -183,18 +183,19 @@ namespace mbiXaddin.PlatformBridge
 
         /// <summary>
         /// The window's colours when it opens, in Excel's light or dark (Oxygen decision 0027; the owner's answer,
-        /// #306 -7806971430): <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForStart"/> hold the rules and
-        /// their sources; this gives them the read of the user's hive, read only, and the log. A change of Office's theme
-        /// while the window is open, and the user's own choice in Settings › Appearance, are #717.
+        /// #306 -7806971430), or as the user chose in the web window's Settings, which keeps its choice in the same file (#2333):
+        /// <see cref="ThemeSignalSource"/> and <see cref="WindowTheme.ForSettings"/> hold the rules and
+        /// their sources; this gives them the read of the user's hive, read only, and the log. This window follows no
+        /// change while it is open: the web window does (#717).
         /// </summary>
-        private static WindowTheme WindowThemeFor(ILoggerService logger)
-        {
-            var signals = new ThemeSignalSource(
-                ReadUserValue,
-                () => System.Windows.Forms.SystemInformation.HighContrast,
-                (message, ex) => logger?.LogWarning(message, SourceName));
-            return signals.StartTheme();
-        }
+        private static WindowTheme WindowThemeFor(ILoggerService logger) =>
+            // A card can come before the first window, and there is no store then.
+            ThemeSignals(logger).ThemeFor(_shellServices?.Settings.ReadWindowSettings() ?? WindowSettings.Install);
+
+        private static ThemeSignalSource ThemeSignals(ILoggerService logger) => new ThemeSignalSource(
+            ReadUserValue,
+            () => System.Windows.Forms.SystemInformation.HighContrast,
+            (message, ex) => logger?.LogWarning(message, SourceName));
 
         private static object ReadUserValue(string keyPath, string valueName)
         {
@@ -204,10 +205,58 @@ namespace mbiXaddin.PlatformBridge
             }
         }
 
+        /// <summary>
+        /// Opens the web window on the workbook in front, in a Developer build only (#2029). Null when it is open, and else why
+        /// it is not, in words for the user. No Excel window (zero) means that Excel would not say. A release build holds none of it.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string OpenWebWindow(IntPtr excelWindow)
+        {
+#if DEBUG
+            // Excel did not answer the press, which logged it.
+            if (excelWindow == IntPtr.Zero) return WebWindowRun.Unreadable;
+            ILoggerService logger = Resolve<ILoggerService>();
+            Shell();
+            WorkbookRef front;
+            try
+            {
+                front = _anchors.ForActiveWorkbook();
+            }
+            catch (Exception failure) when (failure is COMException || failure is InvalidComObjectException)
+            {
+                logger?.LogWarning($"The press's workbook could not be read ({failure.GetType().Name}).", SourceName);
+                return WebWindowRun.Unreadable;
+            }
+            ModuleDescriptor rebarX = ModuleCatalog.RebarX;
+            ModuleEntry entry = GetOrCreateEntry(rebarX, logger);
+            // The reporter speaks only on the first permanent failure. Cover the pending retry and later presses here.
+            bool told = entry.Runtime.State == ModuleRuntimeState.Failed && !entry.Runtime.RetryPending;
+            if (!entry.Runtime.EnsureReady(() => entry.Adapter))
+            {
+                return ModuleRuntimeMap.WebStartProblem(entry.Runtime, told, rebarX.DisplayName);
+            }
+
+            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, () => ThemeSignals(logger));
+#else
+            return null;
+#endif
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void ShutdownAll(string reasonCode)
         {
             ILoggerService logger = Resolve<ILoggerService>();
+#if DEBUG
+            // Before the shell, whose services the window's end uses.
+            try
+            {
+                WebWindowRun.Close();
+            }
+            catch (Exception ex)
+            {
+                logger?.LogError("The web window did not close.", ex, SourceName);
+            }
+#endif
 
             // First: the shell closes its windows itself, since the add-in shuts down before Excel destroys them (SP-S).
             if (_shell != null)

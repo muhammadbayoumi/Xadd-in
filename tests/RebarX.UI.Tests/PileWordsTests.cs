@@ -27,7 +27,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("Row 6 of Piles has no Pile name. | A pile with no name is still counted, but the key plan can't name it. Correct Pile in Piles.",
                          Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Pile(null))));
             Assert.Equal("Row 6 of Piles has no Pile name. | Correct Pile in Piles.",
-                         Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Sheet.Row(null, "P9", 1000, 2000, -2.5, -20.5))));
+                         Of(TableRuleIds.MissingKey, Piles(Pile("A1"), Sheet.Row(null, "P9", 1000, 2000, -2.5, -20.575))));
         }
 
         [Fact]
@@ -40,9 +40,9 @@ namespace RebarX.UI.Tests
         {
             const string detail = " | A pile without both is counted, but left off the key plan. Correct Easting and Northing in Piles.";
             Assert.Equal("P1 has 3 piles, but only 2 have an Easting and a Northing." + detail,
-                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Pile("A2"), Sheet.Row("A3", "P1", 1000, null, -2.5, -20.5))));
+                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Pile("A2"), Sheet.Row("A3", "P1", 1000, null, -2.5, -20.575))));
             Assert.Equal("P1 has 2 piles, but only 1 has an Easting and a Northing." + detail,
-                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.5))));
+                         Of(PileRules.PileCountDiffers, Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.575))));
         }
 
         [Fact]
@@ -76,7 +76,26 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_counted_from_its_typed_count_beside_piles_of_other_types()
             => Assert.Equal("P1 is counted from its typed Pile count, 24. | No pile in Piles is of type P1.",
-                            Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))));
+                            Of(PileRules.CountedAsTyped, Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))));
+
+        /// <summary>One line for a type: it names the piles and the blank column, and what sheet 2 shows in their place.</summary>
+        [Fact]
+        public void Missing_levels_explain_the_omitted_toe()
+        {
+            object[] P(string mark, object cutOff, object toe) => Sheet.Row(mark, "P1", 1003, 2000, cutOff, toe);
+            const string Rule = "Sheet 2 writes a toe and draws the shaft below the cage only where every pile of a type has both levels. For P1 it draws no more than"
+                                + " the bottom cover there.";
+            const string Foot = " Enter ";
+            Assert.Equal("1 of P1's 2 piles, A2, has no Toe level. | " + Rule + Foot + "Toe in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(Pile("A1"), P("A2", -2.5, null))));
+            Assert.Equal("1 of P1's 2 piles, A2, has no Cut-off level. | " + Rule + " Its other levels are given as depths below cut-off." + Foot + "Cut-off in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(Pile("A1"), P("A2", null, -20.5))));
+            Assert.Equal("3 of P1's 4 piles, A2, A3 and 1 with no name, have no Cut-off or Toe level. | " + Rule + " Its other levels are given as depths below cut-off." + Foot
+                         + "Cut-off or Toe in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(Pile("A1"), P("A2", null, null), P("A3", -2.5, null), P(null, null, -20.5))));
+            Assert.Equal("No pile of P1 has a Toe level. | " + Rule + Foot + "Toe in Piles.",
+                         Of(PileRules.MissingPileLevels, Piles(P("A1", -2.5, null), P("A2", -2.5, null))));
+        }
 
         [Fact]
         public void Piles_of_more_than_one_length()
@@ -109,11 +128,11 @@ namespace RebarX.UI.Tests
         [Fact]
         public void What_is_left_out_is_not_said_to_be_used()
         {
-            object[] unknown = Sheet.Row("B", "P9", 1000, 2000, -2.5, -20.5);
+            object[] unknown = Sheet.Row("B", "P9", 1000, 2000, -2.5, -20.575);
             Assert.Equal("Pile B is on rows 6, 7 of Piles. | Correct Pile in Piles, or delete the extra rows.",
                          Of(TableRuleIds.DuplicateKey, Piles(Pile("A1"), unknown, unknown)));
             Assert.EndsWith(" | Correct Cap in Piles, or add the cap to Pile caps.",
-                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.5, null, null, "PC9"))));
+                            Of(PileRules.UnknownCap, Piles(Pile("A1"), Sheet.Row("A2", "P9", 1000, 2000, -2.5, -20.575, null, null, "PC9"))));
             Assert.EndsWith(" | Only the first row counts, and its Thickness can't be used. Correct Cap in Pile caps, or delete the extra rows.",
                             Of(TableRuleIds.DuplicateKey, Caps(Sheet.Row("PC1", null), Sheet.Row("PC1", 1800))));
         }
@@ -140,8 +159,137 @@ namespace RebarX.UI.Tests
                          + " | The drawings show 1,800 mm, the thickness most of them have." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"), Pile("A3", cap: "PC2"))));
             Assert.Equal("P1's piles stand under caps of different thickness: A2 is under 1,500 mm; A1 is under 1,800 mm."
-                         + " | The drawings show one of them, the one that comes first in Piles." + advice,
+                         + " | The drawings show 1,800 mm, the thickness that comes first in Piles." + advice,
                          Of(PileRules.CapThicknessesDiffer, caps, Piles(Pile("A1", cap: "PC2"), Pile("A2", cap: "PC1"))));
+        }
+
+        [Fact]
+        public void The_warning_names_the_cleared_box_and_how_to_restore_the_depth()
+        {
+            var issue = Assert.Single(PileSchedule.Build(RingZones(3000, 6000, below: false)).Issues, i => i.RuleId == "Z-11");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's spiral and rings start at the pile head, 0 mm.", title);
+            Assert.Equal("Spiral and rings 75 mm from head is cleared in Settings. "
+                         + "ACI MNL-66 asks for the first one 75 mm or more below the head. Tick the box to start them there.", detail);
+        }
+
+        [Theory]
+        [InlineData(PileTables.Spiral, "P1's rings start at the pile head, 0 mm.")]
+        [InlineData(PileTables.Rings, "P1's spiral starts at the pile head, 0 mm.")]
+        public void The_warning_names_only_what_the_type_has(string left, string words)
+        {
+            PileProject p = RingZones(3000, 6000, below: false);
+            var issue = Assert.Single(PileSchedule.Build(new PileProject(p.Preferences, p.Types, p.Longitudinal, left == PileTables.Spiral ? new SpiralZoneRow[0] : p.Spiral,
+                                                                         left == PileTables.Rings ? new RingZoneRow[0] : p.Rings, p.Piles)).Issues, i => i.RuleId == "Z-11");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out _));
+            Assert.Equal(words, title);
+        }
+
+        private static PileProject SpiralChange(double end) =>
+            Caged(20000, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
+                  new[] { new SpiralZoneRow(0, "P1", 0, end, 12, 148), new SpiralZoneRow(1, "P1", end, 20000, 12, 154.9) });
+
+        /// <summary>Each changed pitch and each omitted zone is named in the warning.</summary>
+        [Fact]
+        public void Spiral_warnings_name_the_zones_and_the_correction()
+        {
+            Issue rounded = PileSchedule.Build(SpiralChange(10000)).Issues.Single(i => i.RuleId == PileRules.SpiralPitchRounded);
+            Assert.True(IssueWords.TryWord(rounded, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains("145 mm from 0 to 10,000 mm", title);
+            Assert.Contains("148 mm", title);
+            Assert.Contains("150 mm from 10,000 to 20,000 mm", title);
+            Assert.Contains("154.9 mm", title);
+            Assert.Contains("Round as the code says", detail);
+            Assert.Contains("multiple of 5 mm", detail);
+
+            Issue head = PileSchedule.Build(SpiralChange(60)).Issues.Single(i => i.RuleId == PileRules.EmptySpiralZone);
+            Assert.True(IssueWords.TryWord(head, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.Equal("P1's spiral zone from 0 to 60 mm has no turn of its own.", title);
+            Assert.Equal("It ends before the first turn's level, 75 mm down. The other zones' spiral is made. Correct Length in Spiral zones.", detail);
+
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 0),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 20000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 19950, 12, 150), new SpiralZoneRow(1, "P1", 19950, 20000, 12, 148) },
+                new RingZoneRow[0], new PileRow[0]);
+            Issue toe = PileSchedule.Build(project).Issues.Single(i => i.RuleId == PileRules.EmptySpiralZone);
+            Assert.True(IssueWords.TryWord(toe, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.Equal("P1's spiral zone from 19,950 to 20,000 mm has no turn of its own.", title);
+            Assert.Equal("No turn fits below 19,925 mm, the lowest a turn may stand, 75 mm above the pile's toe. The other zones' spiral is made. "
+                         + "Correct the Length of the zones above it in Spiral zones, so that it starts higher.", detail);
+        }
+
+        /// <summary>One zone and several each read right, and a pitch typed to two decimals never reads as the pitch made (#2470).</summary>
+        [Fact]
+        public void Spiral_warnings_read_right_for_one_zone_and_for_several()
+        {
+            const string why = "Dimensions go down to a multiple of 5 mm because Round as the code says is ticked in Settings. "
+                               + "Enter a Pitch that is a multiple of 5 mm, or untick that box to keep ";
+            Assert.Equal("P1's spiral is wound at 145 mm from 0 to 20,000 mm. You entered 145.04 mm. | " + why + "145.04 mm.",
+                         SpiralWords(PileRules.SpiralPitchRounded, 0, 20000, 145.04));
+            Assert.Equal("P1's spiral is wound at 145 mm from 0 to 10,000 mm instead of 148 mm and 150 mm from 10,000 to 20,000 mm instead of 154.96 mm. | "
+                         + why + "the pitches you entered.",
+                         SpiralWords(PileRules.SpiralPitchRounded, 0, 10000, 148, 10000, 20000, 154.96));
+            Assert.Equal("P1's spiral zones from 0 to 40 mm and from 40 to 60 mm have no turns of their own. | They end before the first turn's level, 75 mm down."
+                         + " The other zones' spiral is made. Correct Length in Spiral zones.",
+                         SpiralWords(PileRules.EmptySpiralZone, 0, 40, 150, 40, 60, 150, 60, 20000, 150));
+            Assert.Equal("P1's spiral zones from 19,950 to 19,970 mm and from 19,970 to 20,000 mm have no turns of their own. | No turn fits below 19,925 mm,"
+                         + " the lowest a turn may stand, 75 mm above the pile's toe. The other zones' spiral is made."
+                         + " Correct the Length of the zones above them in Spiral zones, so that they start higher.",
+                         SpiralWords(PileRules.EmptySpiralZone, 0, 19950, 150, 19950, 19970, 150, 19970, 20000, 150));
+        }
+
+        // The words of the one finding of the rule on a 20 m cage that stands on its toe, its spiral zones given as from, to and pitch.
+        private static string SpiralWords(string rule, params double[] zones)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 0),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 20000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 20000, 16, 25) },
+                Enumerable.Range(0, zones.Length / 3).Select(i => new SpiralZoneRow(i, "P1", zones[3 * i], zones[3 * i + 1], 12, zones[3 * i + 2])).ToArray(),
+                new RingZoneRow[0], new PileRow[0]);
+            Issue issue = PileSchedule.Build(project).Issues.Single(i => i.RuleId == rule);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            return title + " | " + detail;
+        }
+
+        // A 9 m cage with the bottom cover given and no levels (#1561).
+        private static PileProject OnToe(double bottomCover)
+            => OnToe(bottomCover, null, new RingZoneRow(0, "P1", 0, 9000, 20, 2000));
+
+        private static PileProject OnToe(double bottomCover, double? toe, params RingZoneRow[] rings)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: bottomCover), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                               new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                               rings, toe == null ? new PileRow[0] : new[] { new PileRow(0, "A1", "P1", null, null, 0, toe) });
+
+        [Fact]
+        public void The_spiral_and_the_rings_end_above_the_toe_and_say_so()
+        {
+            Issue issue = PileSchedule.Build(OnToe(50)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Equal("P1's last ring and spiral turn stand no lower than 8,975 mm, 75 mm above the pile's toe.", title);
+            Assert.Equal("The cage ends 50 mm above the toe, and its main bars go on to its end, at 9,000 mm. To take the spiral and the rings to it, leave 75 mm or"
+                         + " more below the cage: correct Bottom cover or Cage length in Pile types.", detail);
+            // With levels the bottom cover changes nothing: the pile's toe does.
+            issue = PileSchedule.Build(OnToe(75, -9.05, new RingZoneRow(0, "P1", 0, 9000, 20, 2000))).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.EndsWith("leave 75 mm or more below the cage: correct Toe in Piles, or Cage length in Pile types.", detail);
+            issue = PileSchedule.Build(OnToe(50, null)).Issues.Single(i => i.RuleId == PileRules.TransverseAboveToe);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out title, out detail));
+            Assert.Equal("P1's last spiral turn stands no lower than 8,975 mm, 75 mm above the pile's toe.", title);
+            Assert.Contains(" To take the spiral to it, leave", detail);
+        }
+
+        /// <summary>
+        /// The section of a last spiral zone the toe shortens (ChatGPT's review of #2156): 8,900 to 9,000 is wound to 8,925, so it is cut at 8,912.5, not
+        /// 8,950. A spiral typed short of its cage, to 6,000, moves no section: the stretch below it is cut at its middle, 7,500.
+        /// </summary>
+        [Theory]
+        [InlineData(8900, 9000, 8912.5)]
+        [InlineData(3000, 6000, 7500)]
+        public void The_lowest_section_stands_where_its_spiral_is(double change, double end, double lowest)
+        {
+            var project = new PileProject(new PilePreferences(12000, 60, 48, 48, 100, bottomCover: 0), new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                               new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                               new[] { new SpiralZoneRow(0, "P1", 0, change, 12, 150), new SpiralZoneRow(1, "P1", change, end, 12, 100) }, new RingZoneRow[0], new PileRow[0]);
+            Assert.Equal(lowest, mbi.rebarx.ui.drawing.PileSections.CutsOf(PileSchedule.Build(project).Types.Single()).Last().At, 6);
         }
 
         [Fact]
@@ -158,6 +306,20 @@ namespace RebarX.UI.Tests
                          + " further, is past this zone's end. The other zones' rings are made. Correct Spacing or Length in Ring zones.", Says(RingZones(6075, 7000)));
             Assert.Equal("P1's ring zone from 0 to 40 mm has no ring of its own. | It ends before the first ring's level, 75 mm down. The other zones' rings are made."
                          + " Correct Length in Ring zones.", Says(RingZones(40, 7000)));
+            Assert.Equal("P1's ring zone from 8,950 to 9,000 mm has no ring of its own. | No ring of its own fits above 8,925 mm, the lowest a ring may stand, 75 mm above"
+                         + " the pile's toe. The other zones' rings are made. Correct Spacing or the Length of the zones above it in Ring zones, so that it starts higher.",
+                         Says(OnToe(0, null, new RingZoneRow(0, "P1", 0, 8950, 20, 2000), new RingZoneRow(1, "P1", 8950, 9000, 20, 2000))));
+        }
+
+        [Fact]
+        public void Short_zone_reports_the_actual_size_and_how_to_keep_the_smaller_bars()
+        {
+            var rows = Zones(Sheet.Row("P1", 1, 6000, 12, 25), Sheet.Row("P1", 2, 500, 12, 20), Sheet.Row("P1", 3, 11500, 12, 25));
+            Assert.Equal("P1 has 12 main bars of 25 mm from 6,000 to 6,500 mm. You entered 12 of 20 mm."
+                         + " | This zone is shorter than one lap, so the larger bars above and below run through it: smaller bars here would only lie beside them. "
+                         + "The schedule and drawing use the actual bars. Your entries are unchanged. "
+                         + "To keep the smaller bars, make the zone at least one lap long: correct Length in Longitudinal zones.",
+                         Of(PileRules.BarsContinue, rows));
         }
 
         [Fact]
@@ -291,6 +453,29 @@ namespace RebarX.UI.Tests
                           + " away from the joint: correct Length in Spiral zones."), Says(SpiralSizes(), PileRules.SpiralLapPastJoint));
         }
 
+        /// <summary>One K-01 explains both the long lap and the lost stagger, even at exactly half stock.</summary>
+        [Theory]
+        [InlineData(32, 100, "3,200")]
+        [InlineData(50, double.NaN, "3,000")]
+        [InlineData(32, 200, "6,400")]
+        public void A_long_bundle_lap_explains_the_lost_stagger(int bar, double lap, string length)
+        {
+            var project = new PileProject(
+                new PilePreferences(6000, lap, 48, 48, 100, maxLiftedCageLength: Example.AnyCage),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 18000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 12, bar, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, new RingZoneRow[0], new PileRow[0]);
+            Issue issue = Assert.Single(PileSchedule.Build(project).Issues, i => i.RuleId == PileRules.LapTooLong);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
+            Assert.Empty(issue.Blocks);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains(length + " mm", title);
+            Assert.Contains(lap == 200 ? "1,920 mm is used" : "half a 6,000 mm stock bar or more", title);
+            Assert.Contains("at one level", detail);
+            Assert.Contains("selected stagger", detail);
+            Assert.Contains("Longitudinal lap in Settings", detail);
+        }
+
         [Fact]
         public void A_short_bundle_stagger_names_both_bars_and_distinguishes_actual_from_required()
         {
@@ -312,7 +497,7 @@ namespace RebarX.UI.Tests
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Contains("820 mm apart", title);
             Assert.Contains("at least 2,995.2 mm", title);
-            Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
+            Assert.Contains("P1-02 and P1-03 at 33,736 and 34,556 mm", detail);
             Assert.Contains("This warning alone does not prevent scheduling or drawing", detail);
         }
 
@@ -367,7 +552,7 @@ namespace RebarX.UI.Tests
                 Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail),
                             rule + " has no words for " + string.Join(", ", issue.Data.Select(d => d.Key + " " + d.Value)));
                 Assert.EndsWith(".", title);
-                Assert.DoesNotMatch(@"[A-Z]-\d\d|\d\.\d{4}", title + " " + detail);
+                Assert.DoesNotMatch(@"\b[A-Z]-\d\d|\d\.\d{4}", title + " " + detail);
             }
         }
 
@@ -380,13 +565,18 @@ namespace RebarX.UI.Tests
             [PileRules.ValueImpossible] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 11.5)),
             [PileRules.TypeWithoutMark] = () => With(Table(PileTables.Types, Sheet.Row(null, 1200, 75, 18000, 1))),
             [PileRules.TypeMarkRepeated] = () => With(Table(PileTables.Types, Sheet.Row("P1", 1200, 75, 18000, 1), Sheet.Row("P1", 1200, 75, 18000, 1))),
-            [PileRules.UnknownType] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))),
+            [PileRules.UnknownType] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))),
             [PileRules.TypeMarkTooLong] = () => With(Table(PileTables.Types, Sheet.Row(new string('P', PileMarks.MaxLength + 1), 1200, 75, 18000, 1))),
+            [PileRules.ProjectNameTooLong] = () => With(Put(PileTables.Settings, 0, RebarXTables.ProjectName, new string('W', 100))),
             [PileRules.CageShorterThanDiameter] = () => With(Put(PileTables.Types, 0, PileTables.CageLength, 900)),
             [PileRules.ZonesDoNotCover] = () => With(Put(PileTables.Spiral, 1, RebarXTables.Length, 16000)),
             [PileRules.NoZones] = () => With(Table(PileTables.Spiral)),
             [PileRules.BundleChange] = () => With(Zones(Sheet.Row("P1", 1, 10000, 20, 25, 2), Sheet.Row("P1", 2, 8000, 12, 25))),
             [PileRules.EmptyRingZone] = () => RingZones(6075, 7000),
+            [PileRules.SpiralPitchRounded] = () => With(Put(PileTables.Spiral, 0, PileTables.Pitch, 148)),
+            [PileRules.TransverseAtHead] = () => RingZones(3000, 6000, below: false),
+            [PileRules.EmptySpiralZone] = () => SpiralChange(60),
+            [PileRules.TransverseAboveToe] = () => OnToe(50),
             [PileRules.BarsContinue] = () => With(Zones(Sheet.Row("P1", 1, 6000, 20, 25), Sheet.Row("P1", 2, 500, 10, 25),
                                                        Sheet.Row("P1", 3, 11500, 20, 25))),
             [PileRules.NoRoom] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 500), Put(PileTables.Types, 0, PileTables.Diameter, 1000)),
@@ -395,7 +585,7 @@ namespace RebarX.UI.Tests
             [PileRules.DetailingTopLength] = () => With(Put(PileTables.Types, 0, PileTables.CageLength, 3000), Zones(Sheet.Row("P1", 1, 3000, 20, 25))),
             [PileRules.DetailingTieSize] = () => With(Put(PileTables.Spiral, 0, PileTables.Bar, 8)),
             [PileRules.DetailingEndTurns] = () => With(Put(PileTables.Settings, 0, PileTables.SpiralEndTurns, "None")),
-            [PileRules.DetailingTieLap] = () => With(Put(PileTables.Settings, 0, PileTables.LapSpiral, 40)),
+            [PileRules.DetailingTieLap] = () => With(Put(PileTables.Settings, 0, PileTables.LapSpiral, 30)),
             [PileRules.DetailingCover] = () => With(Put(PileTables.Types, 0, PileTables.Cover, 60)),
             [PileRules.DetailingPitch] = () => With(Put(PileTables.Longitudinal, 0, PileTables.Count, 30), Put(PileTables.Spiral, 0, PileTables.Pitch, 450)),
             [PileRules.LapTooLong] = () => With(Put(PileTables.Settings, 0, PileTables.StockLength, 3000)),
@@ -424,23 +614,47 @@ namespace RebarX.UI.Tests
             [PileRules.PileMarkRepeated] = () => With(Piles(Pile("A1"), Pile("A1"))),
             [PileRules.PileWithoutMark] = () => With(Piles(Pile(null))),
             [PileRules.TypeWithoutPiles] = () => With(Types(0), Piles()),
-            [PileRules.PileCountDiffers] = () => With(Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.5))),
+            [PileRules.PileCountDiffers] = () => With(Types(null), Piles(Pile("A1"), Sheet.Row("A2", "P1", null, null, -2.5, -20.575))),
             [PileRules.LevelsDoNotHoldCage] = () => With(Piles(Pile("A1", -20), Pile("A2", -2))),
             [PileRules.TypedCountDiffers] = () => With(Piles(Pile("A1"))),
-            [PileRules.CountedAsTyped] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.5))),
+            [PileRules.MissingPileLevels] = () => With(Piles(Pile("A1"), Sheet.Row("A2", "P1", 1003, 2000, -2.5, null))),
+            [PileRules.CountedAsTyped] = () => With(Piles(Sheet.Row("A1", "P9", 1000, 2000, -2.5, -20.575))),
             [PileRules.PileLengthsDiffer] = () => With(Piles(Pile("A1"), Pile("A2", -22.5))),
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),
             [PileRules.UnknownCap] = () => With(Piles(Pile("A1", cap: "PC9"))),
+            [PileRules.CapTies] = () => ThinCap(600, ties: true),
             [PileRules.BarsPassCap] = () => ThinCap(600),
             [PileRules.CapThicknessesDiffer] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800)), Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"))),
         };
 
         // Case 14's 12 H25 in a 9 m cage, 40 diameters or mm typed above the cut-off, one pile under each cap (#1747).
-        private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75)
-            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: projection, projectionUnit: unit, embedment: embedment, bottomCover: 75),
+        /// <summary>C-06 explains the limit and what was made.</summary>
+        [Theory]
+        [InlineData(40, 0, "past", "1,200", "925 mm", "Shorten Spiral height in the pile cap in Settings")]
+        [InlineData(0, 0, "room", "75 mm", "No spiral or rings", "Correct Bar projection in Settings")]
+        [InlineData(60, 500, "zone", "spiral zone", "No spiral", "Correct P1's rows in Spiral zones")]
+        public void Cap_tie_words(int projection, int start, string problem, string reason, string action, string correct)
+        {
+            var issue = PileSchedule.Build(ThinCap(2000, projection: projection, ties: true, start: start))
+                                    .Issues.Single(i => i.RuleId == PileRules.CapTies);
+            Assert.Equal(problem, issue.Data["problem"]);
+            var cell = PileInput.Read(Example.Workbook()).Find(Assert.Single(issue.Cells));
+            Assert.Equal(PileTables.Settings, cell.TableId);
+            Assert.Equal(problem == "past" ? "Spiral height in the pile cap" : "Spiral into the pile cap", cell.Header);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains("P1", title);
+            Assert.Contains(reason, title + detail);
+            Assert.Contains(action, detail);
+            Assert.Contains(correct, detail);
+        }
+
+        private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75,
+                                           bool ties = false, double start = 0)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, spiralIntoCap: ties, spiralIntoCapLength: 1200,
+                                                    projection: projection, projectionUnit: unit, embedment: embedment, bottomCover: 75),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, null) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
-                               new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new RingZoneRow[0],
+                               new[] { new SpiralZoneRow(0, "P1", start, 9000, 12, 150) }, new RingZoneRow[0],
                                new[] { new PileRow(0, "A1", "P1", null, null, null, null, cap: "PC1"), new PileRow(1, "A2", "P1", null, null, null, null, cap: second == null ? "PC1" : "PC2") },
                                new[] { new PileCapRow(0, "PC1", thickness), new PileCapRow(1, "PC2", second ?? 5000) });
 
@@ -463,8 +677,8 @@ namespace RebarX.UI.Tests
                                new[] { new PileTypeRow(0, "P1", diameter, 100, length, 1) }, main, spiral, new RingZoneRow[0], new PileRow[0]);
 
         // Rings at 2,000 from the top alone, in three zones: the second from `first` to `second` (#1594).
-        private static PileProject RingZones(double first, double second)
-            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, ringDistribution: RingDistribution.FromTop, bottomCover: 75),
+        private static PileProject RingZones(double first, double second, bool below = true)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, ringDistribution: RingDistribution.FromTop, bottomCover: 75, transverseBelowHead: below),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
                                new[] { new RingZoneRow(0, "P1", 0, first, 20, 2000), new RingZoneRow(1, "P1", first, second, 20, 2000), new RingZoneRow(2, "P1", second, 9000, 20, 2000) },

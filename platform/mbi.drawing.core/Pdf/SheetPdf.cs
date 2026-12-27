@@ -24,8 +24,9 @@ namespace mbi.platform.drawing.pdf
     /// <see cref="Polygon.FillOpacity"/>, as on screen, so what is under it shows; a white fill is not written. A hatch
     /// is <see cref="Hatching.Lines"/> in the viewport's <see cref="PaperTransform.View"/>.</item>
     /// <item>Text is written through <see cref="IPaperPage.ShowText"/> in the sheet's font subset, a line at a time, its box
-    /// laid out from the font's ascent, descent and advances; a halo is a white box round it. Each line is first put in
-    /// display order with its Arabic letters shaped (<see cref="VisualText.Of"/>, #1265).</item>
+    /// laid out from the font's ascent, descent and advances. A halo is a white box round its letters: what is behind the
+    /// text never shows between two of them, and a dimension's line beside the text prints whole (#1344). Each line is first
+    /// put in display order with its Arabic letters shaped (<see cref="VisualText.Of"/>, #1265).</item>
     /// </list>
     /// </summary>
     public static class SheetPdf
@@ -115,10 +116,10 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>
         /// Draws one scene on <paramref name="page"/> by the walk that draws a sheet's viewport (<see cref="Draw"/>), for a
-        /// pane that is panned and zoomed. It differs from a viewport in three things only: the scene is drawn whole, not
+        /// pane that is panned and zoomed. It differs from a viewport in four things only: the scene is drawn whole, not
         /// clipped to the transform's rectangle; an area whose role prints white is washed too, since a screen's palette has
         /// a colour for it; and a label sized on the screen or on paper, and a marker sized on the screen, are marked
-        /// (<see cref="IPaperPage.StartFixedSize"/>).
+        /// (<see cref="IPaperPage.StartFixedSize"/>); and each layer says its priority for a press.
         /// </summary>
         /// <param name="scene">The scene.</param>
         /// <param name="paper">Where the scene falls, in millimetres; it draws y as many times x as the scene.</param>
@@ -196,12 +197,15 @@ namespace mbi.platform.drawing.pdf
             private void Shapes(Scene scene, PaperTransform paper, Bounds window)
             {
                 foreach (Layer layer in scene.Layers)
+                {
+                    if (alone) content.HitPriority(layer.HitPriority);
                     foreach (Primitive primitive in layer.Primitives)
                     {
                         // Once for each shape, before it is drawn: the parts of a dimension belong to the dimension.
                         content.Entity(primitive.Entity);
                         Shape(primitive, paper, window);
                     }
+                }
             }
 
             private void Shape(Primitive primitive, PaperTransform paper, Bounds window)
@@ -222,12 +226,11 @@ namespace mbi.platform.drawing.pdf
                         return;
                     case Dimension dimension:
                         if (Shows(dimension, paper, window))
-                            Measure(dimension.TextAt.HasValue ? dimension.Parts(paper.View) : TextFirst(dimension.Parts(paper.View)),
-                                    dimension.Entity, dimension.Role, paper);
+                            Measure(dimension.Parts(paper.View), dimension.TextAt.HasValue, dimension.Role, paper);
                         return;
                     case ArcDimension arcDimension:
                         if (Shows(arcDimension, paper, window))
-                            Measure(TextFirst(arcDimension.Parts(paper.View)), arcDimension.Entity, arcDimension.Role, paper);
+                            Measure(arcDimension.Parts(paper.View), false, arcDimension.Role, paper);
                         return;
                     case Marker marker:
                         if (Shows(marker, paper, window)) Mark(marker, paper);
@@ -337,18 +340,19 @@ namespace mbi.platform.drawing.pdf
             // A dimension, straight or an arc's: the parts the screen draws, laid out on the viewport's paper view, its
             // lines and its arc thin, the arc as any arc is written and whole as its lines are, in its own rectangle as
             // its window, which holds it always. No part is cut at the viewport's frame before the page's own clip, which
-            // cuts them all alike (#1338 gate, round 1). A text that stands beside its line or outside its arc (no TextAt)
-            // is written first, by TextFirst: its halo, the box grown by Label.HaloDip, reaches the line it stands
-            // HaloDip off, so written last it would paint over half the line's width under the text. Written first, it
-            // still masks what earlier drawings put under the text, and the dimension's own lines print whole (#1335). A
-            // text placed away keeps the parts' order, its leader under its halo.
-            private void Measure(IEnumerable<Primitive> parts, EntityRef entity, string role, PaperTransform paper)
+            // cuts them all alike (#1338 gate, round 1). They keep their order, the text last, so its halo hides behind the
+            // letters what a short dimension's extension lines or a leader bring there. Its margin stops at `clear`, so that
+            // the dimension's own lines print whole (#1335, #1344): a text placed away stands on the end of its leader, half
+            // the pen thick, and any other stands Label.HaloDip off the line or the arc, whose ticks reach past that by the rest
+            // of DimensionLayout.TickDip and half the pen.
+            private void Measure(IReadOnlyList<Primitive> parts, bool placedAway, string role, PaperTransform paper)
             {
+                double clear = PrintPalette.ThinMm / 2 + (placedAway ? 0 : (DimensionLayout.TickDip - Label.HaloDip) * MmPerDip);
                 foreach (Primitive part in parts)
                 {
                     if (part is Label label)
                     {
-                        Text(label, paper);
+                        Text(label, paper, clear);
                     }
                     else if (part is Polyline line)
                     {
@@ -362,10 +366,6 @@ namespace mbi.platform.drawing.pdf
                     }
                 }
             }
-
-            // A dimension's parts with its text first and every other part after it, in their order.
-            private static IEnumerable<Primitive> TextFirst(IReadOnlyList<Primitive> parts)
-                => parts.Where(part => part is Label).Concat(parts.Where(part => !(part is Label)));
 
             // A marker, and for a scene on its own the mark of one sized on the screen, which keeps its size at every zoom
             // (Marker's own promise): so two that lie over each other part as the user zooms in.
@@ -436,23 +436,28 @@ namespace mbi.platform.drawing.pdf
 
             // A label at its anchor on paper, its em in millimetres (Label.Em) and its direction steepened by the exaggeration.
             // On a screen a label sized in metres alone grows with the zoom (ViewTransform.DeviceLength): any other is marked.
-            private void Text(Label label, PaperTransform paper)
+            private void Text(Label label, PaperTransform paper, double? clear = null)
             {
                 Point2 at = paper.ToPaper(label.Anchor);
                 bool keepsItsSize = alone && label.Unit != SizeUnit.World;
-                if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
+                if (keepsItsSize && content is IScenePage scene) scene.StartFixedSize(at.X, at.Y, label.Short);
+                else if (keepsItsSize) content.StartFixedSize(at.X, at.Y);
                 double unit = paper.PaperLength(1, label.Unit);   // the offset can be under 0, which PaperLength refuses
                 Words(label.Text, at, paper.PaperLength(label.Em, label.Unit), paper.ToPaperAngle(label.Angle), label.Alignment,
-                      label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role);
+                      label.OffsetAcross * unit, label.OffsetUp * unit, label.Halo, label.Role, clear);
                 if (keepsItsSize) content.EndFixedSize();
             }
 
             // Text in a box whose `alignment` point sits on `at`, moved `offsetAcross` and `offsetUp` millimetres as the text
             // reads, turned `angle` radians: each line the font's ascent plus descent tall, as wide as its glyphs' advances,
-            // aligned in the box as the screen aligns it. A halo is the box grown by Label.HaloDip on every side, filled in
-            // the paper's colour under the text.
+            // aligned in the box as the screen aligns it. A halo is filled in the paper's colour under the text: as wide as
+            // the lines that have letters, and as tall as those letters, from the highest point of any to the lowest, grown by
+            // Label.HaloDip on every side. It is one box, so nothing behind the text shows between two letters or two lines
+            // (#1344). A dimension's lines reach `clear` millimetres into the font's box, from the edge the text stands on: there
+            // the halo gives up its margin and stops short of them. It still covers every letter whole, since hiding what is
+            // behind the letters comes first.
             private void Words(string text, Point2 at, double em, double angle, LabelAlignment alignment, double offsetAcross, double offsetUp,
-                               bool halo, string role)
+                               bool halo, string role, double? clear = null)
             {
                 // A carriage return alone breaks the line too: ShowText refuses one inside a line. Each line is written in
                 // display order, its Arabic letters shaped, as ShowText lays its glyphs left to right (#1265).
@@ -473,14 +478,19 @@ namespace mbi.platform.drawing.pdf
                 double top = -down, cos = Math.Cos(angle), sin = Math.Sin(angle);
                 Point2 Local(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
 
-                if (halo)
+                // Each line starts within the box: at its left edge, its middle or its right edge, as the box sits on the anchor.
+                double[] starts = widths.Select(width => left + (boxWidth - width) * -across).ToArray();
+                Bounds letters = halo ? Letters(lines, starts, widths, top - up, em, pitch) : Bounds.Empty;
+                if (!letters.IsEmpty)
                 {
-                    double h = Label.HaloDip * MmPerDip;
+                    double h = Label.HaloDip * MmPerDip, low = letters.MinY - h, high = letters.MaxY + h;
+                    if (clear.HasValue && alignment == LabelAlignment.TopCentre) high = Math.Max(letters.MaxY, Math.Min(high, top - clear.Value));
+                    else if (clear.HasValue) low = Math.Min(letters.MinY, Math.Max(low, top - boxHeight + clear.Value));
                     Ink(null);
                     Trace(new[]
                     {
-                        Local(left - h, top + h), Local(left + boxWidth + h, top + h),
-                        Local(left + boxWidth + h, top - boxHeight - h), Local(left - h, top - boxHeight - h),
+                        Local(letters.MinX - h, high), Local(letters.MaxX + h, high),
+                        Local(letters.MaxX + h, low), Local(letters.MinX - h, low),
                     }, true);
                     content.Fill();
                 }
@@ -489,10 +499,29 @@ namespace mbi.platform.drawing.pdf
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (string.IsNullOrWhiteSpace(lines[i])) continue;
-                    // Within the box: from its left edge, its middle or its right edge, as the box sits on the anchor.
-                    Point2 start = Local(left + (boxWidth - widths[i]) * -across, top - up - i * pitch);
+                    Point2 start = Local(starts[i], top - up - i * pitch);
                     content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
                 }
+            }
+
+            // The box of the lines that have letters, in millimetres: each from its start by its advance across, and from its
+            // lowest letter's foot to its highest one's head, on its baseline, the first at `baseline` and each other `pitch`
+            // below the one before. A line of spaces adds nothing; empty where no letter has an outline.
+            private Bounds Letters(IReadOnlyList<string> lines, IReadOnlyList<double> starts, IReadOnlyList<double> widths, double baseline, double em, double pitch)
+            {
+                Bounds letters = Bounds.Empty;
+                for (int i = 0; i < lines.Count; i++, baseline -= pitch)
+                {
+                    foreach (int codePoint in CodePoints(lines[i]))
+                    {
+                        (int Lowest, int Highest)? letter = font.VerticalExtent(font.GlyphOf(codePoint));
+                        if (letter.HasValue)
+                            letters = letters.Union(new Bounds(starts[i], baseline + letter.Value.Lowest * em / font.UnitsPerEm,
+                                                               starts[i] + widths[i], baseline + letter.Value.Highest * em / font.UnitsPerEm));
+                    }
+                }
+
+                return letters;
             }
 
             // A line's advance in thousandths of an em, from the subset's widths, as a reader lays its glyphs out. A code
@@ -500,15 +529,19 @@ namespace mbi.platform.drawing.pdf
             private double Advance(string line)
             {
                 double advance = 0;
-                for (int i = 0; i < line.Length; i++)
-                {
-                    int codePoint = line[i];
-                    if (char.IsHighSurrogate(line[i]) && i + 1 < line.Length && char.IsLowSurrogate(line[i + 1]))
-                        codePoint = char.ConvertToUtf32(line[i], line[++i]);
+                foreach (int codePoint in CodePoints(line))
                     if (subset.GlyphOf.TryGetValue(codePoint, out int glyph)) advance += subset.Width(glyph);
-                }
 
                 return advance;
+            }
+
+            // A line's code points, a surrogate pair as the one it is.
+            private static IEnumerable<int> CodePoints(string line)
+            {
+                for (int i = 0; i < line.Length; i++)
+                    yield return char.IsHighSurrogate(line[i]) && i + 1 < line.Length && char.IsLowSurrogate(line[i + 1])
+                        ? char.ConvertToUtf32(line[i], line[++i])
+                        : line[i];
             }
 
             // An arc of `radius` round `centre` on paper as cubic Béziers of at most a quarter turn each, from its start.

@@ -23,6 +23,304 @@ namespace RebarX.UI.Tests
         private const string Bar2 = "drawing.bar.2";
         private const string Bar3 = "drawing.bar.3";
 
+        internal static PileTypeSchedule BarEnd(double end, double change = 5000, bool shared = true)
+            => Drawing.PileBottomTests.Type(new double?[] { 100, 100 }, cutOffs: new[] { -2.0, shared ? -2 : -3 },
+                runs: new[] { new LongitudinalZoneRow(0, "P1", 0, change, 12, 25), new LongitudinalZoneRow(1, "P1", change, end, 12, 20) });
+
+        /// <summary>Only the lower mark gives its end, as a depth where the cut-offs differ.</summary>
+        [Theory]
+        [InlineData(10000, true, "\u221212.000")]
+        [InlineData(8000, true, "\u221210.000")]
+        [InlineData(9150, true, "\u221211.150")]
+        [InlineData(10000, false, "10.000")]
+        public void Bar_bottom_names_only_the_lowest_mark(double end, bool shared, string level)
+        {
+            string[] words = PaperCallouts(BarEnd(end, shared: shared));
+            Assert.Contains("(01) \u00B7 12 H25", words);
+            Assert.Contains("(02) \u00B7 12 H20 / BOTTOM " + level, words);
+        }
+
+        /// <summary>The H25 lap runs 60 diameters past 8,500 mm, ending with the H20 at 10,000 mm.</summary>
+        [Fact]
+        public void Bar_bottom_names_both_marks_that_end_together()
+        {
+            string[] words = PaperCallouts(BarEnd(10000, 8500));
+            Assert.Contains("(01) \u00B7 12 H25 / BOTTOM \u221212.000", words);
+            Assert.Contains("(02) \u00B7 12 H20 / BOTTOM \u221212.000", words);
+        }
+
+        /// <summary>Where the lowest bars reach the cage bottom, a zone stop and a lap both keep one-line bar labels.</summary>
+        [Theory]
+        [InlineData(20)]
+        [InlineData(25)]
+        public void Bar_bottom_keeps_the_normal_bar_callouts(double lower)
+        {
+            var type = Drawing.PileBottomTests.Type(new double?[] { 100 }, runs: new[]
+            {
+                new LongitudinalZoneRow(0, "P1", 0, 5000, 24, 25),
+                new LongitudinalZoneRow(1, "P1", 5000, 9000, 12, lower)
+            });
+            double across = RebarXSheet2.ElevationRatioOf(type) / 1000;
+            var marks = type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.Mark).ToArray();
+            var bars = Callouts(BundlePaper(type)).Where(c => marks.Contains(c.Dot.Entity.Key)).ToArray();
+            Assert.Equal(marks.OrderBy(m => m), bars.Select(c => c.Dot.Entity.Key).OrderBy(m => m));
+            foreach (var bar in bars)
+            {
+                Assert.Single(bar.Lines);
+                AssertCalloutForm(bar.Dot, bar.Leader, bar.Lines, 0.6, across, across / RebarXSheet2.ElevationExaggeration(type));
+            }
+        }
+
+        /// <summary>The lower spiral starts at the upper cage's foot, 1.5 m below the lap's top.</summary>
+        [Fact]
+        public void Lower_spiral_names_its_level_between_pitch_and_turns()
+        {
+            // Case 02 splits 33 stock bars at 11 m. Each tail comes before the level or turns.
+            var type = Dotted(18000, 150, 2000);
+            var spirals = PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray();
+            Assert.Equal(new[] { "(03) \u00B7 20 H12 @150 / (04) \u00B7 1 H12 / +1.5 TURNS AT TOP",
+                                 "(03) \u00B7 13 H12 @150 / (05) \u00B7 1 H12 / TOP \u221213.000 / +1.5 TURNS AT TOE" }, spirals);
+            Assert.Equal(type.Bars.Single(b => b.Mark == "P1-03").PerPile,
+                         spirals.Sum(line => int.Parse(line.Split(' ')[2], CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>A last bar that rounds up to the stock length is one more stock bar, so its mark has one line.</summary>
+        [Fact]
+        public void A_last_bar_cut_at_the_stock_length_counts_with_the_stock_bars()
+        {
+            // The lower cage takes 16 stock bars and 11,987.9 mm, cut at 12,000 by the 25 mm step.
+            var type = Dotted(18650, 125, 2000);
+            var spirals = PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray();
+            Assert.Equal(new[] { "(03) \u00B7 24 H12 @125 / (04) \u00B7 1 H12 / +1.5 TURNS AT TOP",
+                                 "(03) \u00B7 17 H12 @125 / TOP \u221213.000 / +1.5 TURNS AT TOE" }, spirals);
+            Assert.Equal(type.Bars.Single(b => b.Mark == "P1-03").PerPile, 24 + 17);
+        }
+
+        /// <summary>Case 11 shares stock only between the outer stretches of one cage.</summary>
+        [Fact]
+        public void One_cage_counts_a_pitch_that_returns_after_another_pitch()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 4500, 12, 25), new LongitudinalZoneRow(1, "P1", 4500, 9000, 6, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 6000, 12, 150),
+                        new SpiralZoneRow(2, "P1", 6000, 9000, 12, 100) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 0, 0, -2, -11.1) }, null)).Types.Single();
+            Assert.Single(type.Cages);
+            Assert.Equal(new[] { "(03) \u00B7 8 H12 @100 / (04) \u00B7 1 H12 / +1.5 TURNS AT TOP",
+                                 "(05, 06) \u00B7 H12 @150 / TOP \u22125.000",
+                                 "(03) \u00B7 8 H12 @100 / (07) \u00B7 1 H12 / TOP \u22128.000 / +1.5 TURNS AT TOE" },
+                         PaperCallouts(type).Where(text => text.Contains(" H12 @")));
+        }
+
+        /// <summary>Drop ring levels, then spiral counts, then the split between ring runs.</summary>
+        [Theory]
+        [InlineData(90, true, true)]
+        [InlineData(95, false, true)]
+        [InlineData(110, false, false)]
+        public void Full_column_keeps_cage_ring_counts_longer_than_spiral_counts(double ratio, bool counted, bool split)
+        {
+            // Case 07 has six rings above the joint and one at the foot. Increasing the scale
+            // denominator first costs the lower ring's TOP, then two tail rows, then the split.
+            var type = Dotted(11500, 150, 2000);
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, ratio));
+            var rings = calls.Where(c => c.Lines[0].Text.Contains(" H20")).SelectMany(c => c.Lines).Select(l => l.Text);
+            Assert.Equal(split ? new[] { "(06) \u00B7 6 H20 @2000", "(06) \u00B7 1 H20" }
+                               : new[] { "(06) \u00B7 7 H20 @2000,", "LAST 1425" }, rings);
+            var spirals = calls.Where(c => c.Lines[0].Text.Contains(" H12 @")).SelectMany(c => c.Lines).Select(l => l.Text);
+            Assert.Equal(counted ? new[] { "(03) \u00B7 20 H12 @150", "(04) \u00B7 1 H12", "+1.5 TURNS AT TOP",
+                                           "(03) \u00B7 1 H12 @150", "(05) \u00B7 1 H12", "TOP \u221213.000", "+1.5 TURNS AT TOE" }
+                                 : new[] { "(03, 04) \u00B7 H12 @150", "+1.5 TURNS AT TOP",
+                                           "(03, 05) \u00B7 H12 @150", "TOP \u221213.000", "+1.5 TURNS AT TOE" }, spirals);
+        }
+
+        /// <summary>A pitch change inside one cage gives a level or, without a shared cut-off, a depth.</summary>
+        [Theory]
+        [InlineData(-2.5, "\u22125.500")]
+        [InlineData(-3, "3.000")]
+        public void Lower_spiral_at_a_pitch_change_gives_its_start(double second, string top)
+        {
+            PileTypeSchedule type = TwoPatterns(cutOff2: second);
+            Assert.Single(type.Cages);
+            Assert.Contains("(05, 06) \u00B7 H12 @150 / TOP " + top + " / +1.5 TURNS AT TOE", PaperCallouts(type));
+        }
+
+        /// <summary>The first spiral keeps every dot, leader and line of the single-spiral column.</summary>
+        [Fact]
+        public void One_spiral_keeps_the_callout_primitives()
+        {
+            var type = Dotted(9000, 150, 2000);
+            Assert.Single(type.Cages);
+            Assert.Empty(type.Laps);
+            var calls = Callouts(BundlePaper(type));
+            string At(Point2 p) => FormattableString.Invariant($"{p.X:F6},{p.Y:F6}");
+            Assert.Equal(new[]
+            {
+                "0.475500,-3.827691", "0.475500,-3.827691 0.763400,-3.827691", "0.779400,-3.827691 (01) \u00B7 12 H25",
+                "0.452500,-4.075000", "0.452500,-4.075000 0.763400,-4.075000", "0.779400,-4.075000 (04) \u00B7 6 H20 @2000,", "0.779400,-4.176936 LAST 925",
+                "0.000000,-4.615191", "0.000000,-4.615191 0.763400,-4.615191", "0.779400,-4.615191 (02, 03) \u00B7 H12 @150",
+                "0.779400,-4.717127 +1.5 TURNS", "0.779400,-4.819063 AT TOP AND TOE",
+                "0.600000,-9.050000", "0.600000,-9.050000 0.763400,-9.050000", "0.779400,-9.050000 BOTTOM COVER 100",
+                "0.600000,-8.250000", "0.600000,-8.250000 0.763400,-8.250000", "0.779400,-8.250000 COVER 100"
+            }, calls.SelectMany(c => new[] { At(c.Dot.Point), string.Join(" ", c.Leader.Points.Select(At)) }
+                .Concat(c.Lines.Select(l => At(l.Anchor) + " " + l.Text))));
+        }
+
+        /// <summary>A joint keeps its level even when the toe leaves no room for extra turns.</summary>
+        [Fact]
+        public void Lower_spiral_keeps_a_crowded_joint()
+        {
+            var type = Dotted(11500, 150, 2000);
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 200));
+            Assert.Equal(new[] { "(03, 05) \u00B7 H12 @150", "TOP \u221213.000" },
+                         calls.Single(c => c.Dot.Entity.Key == "P1-03" && c.Dot.Point.Y < -11).Lines.Select(l => l.Text));
+        }
+
+        /// <summary>Case 21 leaves a line's pitch between every pair of rows, including both bundle names.</summary>
+        [Fact]
+        public void Lower_spirals_leave_room_for_bundles_rings_and_cover()
+        {
+            var type = PairedPile();
+            var calls = Callouts(BundlePaper(type));
+            string[] expected =
+            {
+                "(01) \u00B7 26 H32", "(01) \u00B7 26 H32", "(02) \u00B7 26 H32", "(03) \u00B7 26 H25", "13\u00D72H32", "13\u00D72H25",
+                // Only the first two cages share (04), 15 of the 30 H16 bars each. The last uses H12.
+                "(04) \u00B7 15 H16 @150 / (05) \u00B7 1 H16 / +1.5 TURNS AT TOP",
+                "(04) \u00B7 15 H16 @150 / (06) \u00B7 1 H16 / TOP \u221212.300",
+                "(07, 08) \u00B7 H12 @150 / TOP \u221222.900 / +1.5 TURNS AT TOE",
+                "(09) \u00B7 6 H20 @2000", "(09) \u00B7 5 H20 @2000", "(09) \u00B7 1 H20", "(10) \u00B7 2 H20 @825",
+                "LAP 1400 mm (43.75d) / TOP \u221210.900 / CAGE JOINT", "LAP 1400 mm (43.75d) / TOP \u221221.500 / CAGE JOINT",
+                "LAP 1400 mm (43.75d) / TOP \u221222.900", "COVER 100", "BOTTOM COVER 100"
+            };
+            Assert.Equal(expected.OrderBy(t => t), calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).OrderBy(t => t));
+            AssertCalloutsClear(calls, type, 0.075, RebarXSheet2.ElevationRatioOf(type) / RebarXSheet2.ElevationExaggeration(type) / 1000);
+        }
+
+        /// <summary>A full column gives up the rings' levels, not their counts: the head's and the toe's details name the cage's rings too.</summary>
+        [Fact]
+        public void A_full_column_counts_the_rings_as_the_details_do()
+        {
+            var type = PairedPile();
+            string[] Rings(Scene scene) => scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text)
+                                                .Where(t => t.Contains(" H20")).ToArray();
+            string[] elevation = Rings(BundlePaper(type));
+            string[] details = Rings(HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1"))
+                       .Concat(Rings(ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1"))).ToArray();
+            Assert.Equal(new[] { "(09) \u00B7 6 H20 @2000", "(10) \u00B7 2 H20 @825" }, details);
+            Assert.All(details, words => Assert.Contains(words, elevation));
+        }
+
+        /// <summary>Only the second joint of case 16 loses half the bars.</summary>
+        [Fact]
+        public void Only_a_partial_lap_names_the_lines_that_lap()
+        {
+            Assert.Equal(new[]
+            {
+                "LAP 1400 mm (43.75d) / TOP \u221210.900 / CAGE JOINT",
+                "LAP 1400 mm (43.75d) / 13 OF 26 BARS / TOP \u221221.500 / CAGE JOINT"
+            }, LapCallouts(PairedPile(fewer: true)));
+        }
+
+        /// <summary>Case 22's lower stock bars start 12 m above the foot. All twelve lines lap.</summary>
+        [Fact]
+        public void A_full_lap_from_the_bottom_keeps_its_three_lines()
+        {
+            var type = Dotted(18000, 150, 2000, FullStockBars.FromBottom);
+            Assert.Equal("LAP 1500 mm (60d) / TOP \u22128.000 / CAGE JOINT", Assert.Single(LapCallouts(type)));
+        }
+
+        /// <summary>Case 16's two full lengths have the same mark on different tracks.</summary>
+        [Fact]
+        public void Each_cage_points_to_its_own_bar_of_a_repeated_mark()
+        {
+            var paper = BundlePaper(PairedPile(fewer: true));
+            var calls = Callouts(paper).Where(c => c.Dot.Entity.Key == "P1-01").OrderByDescending(c => c.Dot.Point.Y).ToArray();
+            Assert.Equal(2, calls.Length);
+            var bars = Lines(paper, "bar.1").Where(b => b.Entity.Key == "P1-01" && b.Points[0].X > 0)
+                .OrderByDescending(b => b.Points[0].Y).ToArray();
+            Assert.Equal(4, bars.Length);
+            for (int i = 0; i < calls.Length; i++)
+            {
+                Assert.Equal("(01) \u00B7 26 H32", Assert.Single(calls[i].Lines).Text);
+                Assert.Contains(bars, b => OnOutline(b, calls[i].Dot.Point));
+                Assert.InRange(-calls[i].Dot.Point.Y, i == 0 ? 0 : 10.3, i == 0 ? 8.9 : 19.5);
+            }
+        }
+
+        /// <summary>Identical stock lengths can share a mark even when fewer lines carry it below.</summary>
+        [Fact]
+        public void A_mark_counts_only_the_lines_in_its_cage()
+        {
+            var type = PairedPile(fewer: true, change: 10300);
+            Assert.Equal(new[] { "(01) \u00B7 26 H32", "(01) \u00B7 13 H32" },
+                         PaperCallouts(type).Where(text => text.StartsWith("(01)", StringComparison.Ordinal)));
+        }
+
+        /// <summary>A short column drops both additions before dropping spiral information.</summary>
+        [Fact]
+        public void Crowded_column_keeps_the_shared_marks_and_laps()
+        {
+            var type = PairedPile(fewer: true);
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 200));
+            Assert.Equal(new[] { "(01) \u00B7 26 H32", "(02) \u00B7 13 H32" },
+                         calls.Select(c => c.Lines[0].Text).Where(text => text.EndsWith(" H32", StringComparison.Ordinal)).OrderBy(text => text));
+            Assert.Equal(new[] { "LAP 1400 mm (43.75d)", "TOP \u221221.500", "CAGE JOINT" },
+                         calls.Last(c => c.Lines[0].Text.StartsWith("LAP ", StringComparison.Ordinal)).Lines.Select(l => l.Text));
+        }
+
+        /// <summary>
+        /// Whole bars from the bottom, in one cage of 30 m whose zone runs 500 mm past it: the lower two pieces are both whole
+        /// 12 m bars, so they have one mark. The lower one still says where it ends, with its dot on it.
+        /// </summary>
+        [Fact]
+        public void The_lower_of_two_pieces_of_one_mark_says_where_it_ends()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 60, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: Example.AnyCage, fullStockBars: FullStockBars.FromBottom),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 30000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 30500, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 30000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 30000, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -32.1, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+            Assert.Single(type.Cages);
+            Assert.Equal("P1-02 -1000 9500, P1-01 8000 20000, P1-01 18500 30500", string.Join(", ", type.Lines[0].Bars.Select(b => FormattableString.Invariant($"{b.Mark} {b.From} {b.To}"))));
+            var call = Assert.Single(Callouts(BundlePaper(type)), c => c.Lines.Any(l => l.Text == "BOTTOM \u221232.500"));
+            Assert.Equal("(01) \u00B7 12 H25", call.Lines[0].Text);
+            Assert.InRange(-1000 * call.Dot.Point.Y, 20000, 30500);
+        }
+
+        /// <summary>
+        /// The second joint's lap runs from 19500 to 20900. Where the other 13 bars stop inside it, high or low, they still
+        /// stand there and do not lap.
+        /// </summary>
+        [Theory]
+        [InlineData(20100)]
+        [InlineData(20300)]
+        public void Bars_that_stop_inside_a_lap_are_counted_among_those_there(double change)
+            => Assert.Contains("LAP 1400 mm (43.75d) / 13 OF 26 BARS / TOP \u221221.500 / CAGE JOINT", LapCallouts(PairedPile(true, change)));
+
+        /// <summary>Twelve more bars start under the joint's lap. They do not stand there, so all twelve that do lap.</summary>
+        [Fact]
+        public void Bars_that_start_under_a_lap_are_not_counted_there()
+        {
+            var type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) },
+                                     runs: new[] { new LongitudinalZoneRow(0, "P1", 0, 14000, 12, 25), new LongitudinalZoneRow(1, "P1", 14000, 18000, 24, 25) });
+            Assert.Contains(type.Lines, line => line.Bars.All(b => type.Laps.All(lap => b.From >= lap.To)));
+            Assert.NotEmpty(LapCallouts(type));
+            Assert.DoesNotContain(LapCallouts(type), text => text.Contains(" OF "));
+        }
+
+        internal static PileTypeSchedule PairedPile(bool fewer = false, double change = 20900)
+            => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1000, 100, 24900, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, change, 26, 32, 2),
+                        fewer ? new LongitudinalZoneRow(1, "P1", change, 24900, 13, 32) : new LongitudinalZoneRow(1, "P1", 20900, 24900, 26, 25, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 20900, 16, 150), new SpiralZoneRow(1, "P1", 20900, 24900, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 24900, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -27, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
+
         [Fact]
         public void An_elevation_draws_the_concrete_rings_and_bars_from_the_core()
         {
@@ -123,12 +421,13 @@ namespace RebarX.UI.Tests
                 ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
             // The T25 takes drawing.bar.1 though the T20 comes first top down. Of its two patterns, the one that spans the
-            // cage comes first and stands at the full radius; the other spans 7 m of 12, at half the radius.
+            // cage takes the full radius. At 5.001 m the added lines at 15 degrees are too close to it,
+            // so the 75-degree places give the next share.
             AssertBars(scene, "bar.1",
                 (Bar1, "P1-02", -((830 - 25) / 2000.0 - 1.6 * 0.025), -5, -12),        // track 1
                 (Bar1, "P1-02", (830 - 25) / 2000.0 - 1.6 * 0.025, -5, -12),
-                (Bar1, "P1-02", -(830 - 25) / 2000.0 * (1 - 1.0 / 2), -5, -12),
-                (Bar1, "P1-02", (830 - 25) / 2000.0 * (1 - 1.0 / 2), -5, -12));
+                (Bar1, "P1-02", -(830 - 25) / 2000.0 * Math.Sin(Math.PI / 12), -5, -12),
+                (Bar1, "P1-02", (830 - 25) / 2000.0 * Math.Sin(Math.PI / 12), -5, -12));
             AssertBars(scene, "bar.2",
                 (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -6),
                 (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -6));
@@ -142,12 +441,106 @@ namespace RebarX.UI.Tests
                 AssertRing(rings[i], "P1-08", at[i], 764 / 2000.0);             // inside the T25
         }
 
+        private static PileTypeSchedule SixStop()
+            => One(Schedule(new PileTypeRow(0, "P1", 1200, 100, 9000, 2), "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 5000, 12, 25), new LongitudinalZoneRow(1, "P1", 5000, 9000, 6, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                toe: -11.6, projection: 40, embedment: 75, capThickness: 1500));
+
+        private static Marker[] UpperBars(PileTypeSchedule type)
+            => Layer(SectionScene.Draw(type, Cuts(type).First(), "v1"), "bar.1").Primitives.Cast<Marker>().ToArray();
+
+        /// <summary>Each of the two runs reaches as far across as its outermost dot in the upper section.</summary>
         [Fact]
-        public void Bar_lines_that_stop_stand_inside_the_longer_ones()
+        public void Six_of_twelve_stop_at_the_sides_of_the_section()
+        {
+            var type = SixStop();
+            var dots = UpperBars(type);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1");
+            Assert.Equal(12, dots.Length);
+            Assert.Equal(4, lines.Length);
+            foreach (var line in lines)
+                Assert.Equal(dots.Where(d => d.Entity == line.Entity).Max(d => Math.Abs(d.Point.X)), Math.Abs(line.Points[0].X), 9);
+        }
+
+        /// <summary>Nearby singles each have their own leader above the change, without a bundle name.</summary>
+        [Fact]
+        public void Six_stopping_bars_and_six_continuing_bars_are_named_separately()
+        {
+            var type = SixStop();
+            var paper = BundlePaper(type);
+            var calls = Callouts(paper);
+            Assert.DoesNotContain(calls.SelectMany(c => c.Lines), l => l.Text.Contains("\u00D7"));
+            var bars = type.Placements.Where(p => p.Role == BarRole.Longitudinal).ToArray();
+            Assert.Equal(2, bars.Length);
+            Assert.All(bars, p => Assert.Equal(6, p.PerPile));
+            var lines = Layer(paper, "bar.1").Primitives.OfType<Polyline>().Where(l => l.Points[0].X > 0).ToArray();
+            foreach (var bar in bars)
+            {
+                var call = Assert.Single(calls, c => c.Dot.Entity.Key == bar.Mark);
+                Assert.Equal("(" + bar.Mark.Substring(3) + ") \u00B7 " + bar.PerPile + " H25", call.Lines[0].Text);
+                var point = call.Dot.Point;
+                Assert.InRange(-1000 * point.Y, bars.Max(p => p.From), bars.Min(p => p.To) - 1e-6);
+                Assert.True(OnOutline(Assert.Single(lines, l => l.Entity == call.Dot.Entity), point));
+                var other = Assert.Single(lines, l => l.Entity != call.Dot.Entity);
+                Assert.True(Math.Abs(point.X - other.Points[0].X) * 1000 >= 2.4 * 25);
+            }
+            AssertDotsClear(type);
+        }
+
+        /// <summary>Every fourth bar stops. With a further reduction, the third pattern also needs its own room.</summary>
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        public void Separate_patterns_take_the_widest_clear_section_place_or_the_widest_gap_midpoint(int count)
+        {
+            var zones = Enumerable.Range(0, count).Select(i => new LongitudinalZoneRow(i, "P1", 4000 * i,
+                i == count - 1 ? 12000 : 4000 * (i + 1), 16 - 4 * i, 20)).ToArray();
+            var type = One(Schedule(Pile, "P1", zones, Spiral, Rings));
+            var dots = UpperBars(type);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Where(l => l.Points[0].X > 0).ToArray();
+            Assert.Equal(count, lines.Length);
+            for (int i = 0; i < count; i++)
+            {
+                var previous = lines.Take(i).Select(l => l.Points[0].X);
+                bool Clear(double x) => previous.All(p => Math.Abs(x - p) >= 2.4 * 0.020);
+                var places = dots.Where(d => d.Entity == lines[i].Entity).Select(d => Math.Abs(d.Point.X));
+                // The only fallback here is the third line, midway between the two already drawn.
+                double expected = places.Where(x => x > 0.2 * 0.405 && Clear(x)).DefaultIfEmpty(previous.DefaultIfEmpty().Average()).Max();
+                Assert.Equal(expected, lines[i].Points[0].X, 9);
+                Assert.True(Clear(lines[i].Points[0].X), "Expected at least 48 mm between H20 patterns at " + string.Join(", ", lines.Select(l => l.Points[0].X * 1000)));
+            }
+        }
+
+        /// <summary>The axis bounds the innermost gap. Equal gaps favour the one farther from the axis.</summary>
+        [Theory]
+        [InlineData(10, 8, 6, 18, 54, false)]
+        [InlineData(12, 9, 8, 0, 60, true)]
+        public void A_pattern_without_a_clear_place_uses_the_widest_gap(int top, int middle, int bottom,
+                                                                          int outerAngle, int innerAngle, bool outerGap)
+        {
+            var zones = new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, top, 20),
+                                new LongitudinalZoneRow(1, "P1", 4000, 8000, middle, 20),
+                                new LongitudinalZoneRow(2, "P1", 8000, 12000, bottom, 20) };
+            var type = Assert.Single(Schedule(Pile, "P1", zones, Spiral, Rings).Types);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Select(l => l.Points[0].X).Where(x => x > 0).ToArray();
+            // Ten places give shares 0.951 and 0.588, leaving more room to the axis.
+            // Twelve give 1 and 0.5, leaving equal gaps. The outer midpoint is 0.75.
+            double outer = 0.405 * Math.Cos(outerAngle * Math.PI / 180);
+            double inner = 0.405 * Math.Cos(innerAngle * Math.PI / 180);
+            Assert.Equal(3, lines.Length);
+            Assert.Equal(outer, lines[0], 9);
+            Assert.Equal(inner, lines[1], 9);
+            Assert.Equal((inner + (outerGap ? outer : 0)) / 2, lines[2], 9);
+        }
+
+        [Fact]
+        public void Bar_lines_that_stop_take_their_section_places_or_the_widest_gap_midpoint()
         {
             // 16T20, then 12, then 8: four lines stop at 8.00 m, four at 4.00 m, each at its zone's end (#1494), and eight
-            // run the whole cage. The core lists the lines that stop first; here the pattern that spans the most of the cage
-            // stands outermost.
+            // run the whole cage. The longest takes the full radius. Of the diagonal places at 22.5 and 67.5 degrees,
+            // only 67.5 clears the full radius by 48 mm. The last pattern has neither place free.
+            // The gap from 155 to 405 is wider than the 155 to the axis, so it takes their midpoint, 280 mm.
             PileTypeSchedule three = One(Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 8, 20) },
                 Spiral, Rings));
@@ -158,14 +551,14 @@ namespace RebarX.UI.Tests
             AssertBars(scene, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
-                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8),
-                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 3), 0, -8),
-                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4),
-                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 2.0 / 3), 0, -4));
+                (Bar1, "P1-02", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -8),
+                (Bar1, "P1-02", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -8),
+                (Bar1, "P1-03", -(830 - 20) / 2000.0 * ((1 + Math.Sin(Math.PI / 8)) / 2), 0, -4),
+                (Bar1, "P1-03", (830 - 20) / 2000.0 * ((1 + Math.Sin(Math.PI / 8)) / 2), 0, -4));
 
             // 16T20, then 12, then 16 again: four lines stop at 4.00 m and start again a lap above 8 m, at 7.20 m. Both
             // patterns span the cage, so they keep the core's order; the two bars of such a line do not overlap, so both
-            // take track 0.
+            // take track 0 at the same 67.5-degree place as the second pattern above.
             var returning = Schedule(Pile, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 4000, 16, 20), new LongitudinalZoneRow(1, "P1", 4000, 8000, 12, 20), new LongitudinalZoneRow(2, "P1", 8000, 12000, 16, 20) },
                 Spiral, Rings);
@@ -182,10 +575,10 @@ namespace RebarX.UI.Tests
             AssertBars(sameSpan, "bar.1",
                 (Bar1, "P1-01", -(830 - 20) / 2000.0, 0, -12),
                 (Bar1, "P1-01", (830 - 20) / 2000.0, 0, -12),
-                (Bar1, "P1-02", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4),
-                (Bar1, "P1-03", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), -7.2, -12),
-                (Bar1, "P1-02", (830 - 20) / 2000.0 * (1 - 1.0 / 2), 0, -4),
-                (Bar1, "P1-03", (830 - 20) / 2000.0 * (1 - 1.0 / 2), -7.2, -12));
+                (Bar1, "P1-02", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -4),
+                (Bar1, "P1-03", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -7.2, -12),
+                (Bar1, "P1-02", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), 0, -4),
+                (Bar1, "P1-03", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -7.2, -12));
         }
 
         [Fact]
@@ -215,7 +608,7 @@ namespace RebarX.UI.Tests
             // from 12.00 m, where P1-01 ends. P1-04 only touches P1-01, so it takes track 0 again.
             PileTypeSchedule touching = One(Schedule(EighteenMetres, "P1",
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 12000, 12, 20), new LongitudinalZoneRow(2, "P1", 12000, 18000, 12, 16) },
-                SpiralTo12000, RingsTo18000, toe: -20.5));
+                SpiralTo12000, RingsTo18000, toe: -20.575));
             Scene touches = ElevationScene.Draw(touching, "v1");
             AssertBars(touches, "bar.2",
                 (Bar2, "P1-03", -((830 - 20) / 2000.0 - 2 * 1.6 * 0.02), -11.5, -12.8),     // track 2
@@ -243,18 +636,19 @@ namespace RebarX.UI.Tests
                 ("lap", PileRoles.Lap, 0), ("ring", PileRoles.Ring, 1), ("bar.1", Bar1, 2), ("bar.2", Bar2, 2),
                 ("section-cut", "drawing.section-cut", 1), ("annotation", "drawing.annotation", 1));
 
-            // The eight lines that run the whole cage are one pattern, at the full radius; the four added are the other, at half.
+            // The eight lines that run the whole cage are one pattern, at the full radius; the four added take the 67.5-degree
+            // places at 5.201 m, since 22.5 degrees leaves less than 2.4 times 32 mm beside the first pattern.
             // Each laps, so its T32, P1-02, is on track 1.
             AssertBars(scene, "bar.2",                                                     // the T20
                 (Bar2, "P1-01", -(830 - 20) / 2000.0, 0, -6.3),
                 (Bar2, "P1-01", (830 - 20) / 2000.0, 0, -6.3),
-                (Bar2, "P1-03", -(830 - 20) / 2000.0 * (1 - 1.0 / 2), -5.2, -6.3),
-                (Bar2, "P1-03", (830 - 20) / 2000.0 * (1 - 1.0 / 2), -5.2, -6.3));
+                (Bar2, "P1-03", -(830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -5.2, -6.3),
+                (Bar2, "P1-03", (830 - 20) / 2000.0 * Math.Sin(Math.PI / 8), -5.2, -6.3));
             AssertBars(scene, "bar.1",                                                     // the T32
                 (Bar1, "P1-02", -((830 - 32) / 2000.0 - 1.6 * 0.032), -5.02, -12),                  // track 1
                 (Bar1, "P1-02", (830 - 32) / 2000.0 - 1.6 * 0.032, -5.02, -12),
-                (Bar1, "P1-02", -((830 - 32) / 2000.0 * (1 - 1.0 / 2) - 1.6 * 0.032), -5.02, -12),  // track 1, though it starts above P1-03
-                (Bar1, "P1-02", (830 - 32) / 2000.0 * (1 - 1.0 / 2) - 1.6 * 0.032, -5.02, -12));
+                (Bar1, "P1-02", -((830 - 32) / 2000.0 * Math.Sin(Math.PI / 8) - 1.6 * 0.032), -5.02, -12),  // track 1, though it starts above P1-03
+                (Bar1, "P1-02", (830 - 32) / 2000.0 * Math.Sin(Math.PI / 8) - 1.6 * 0.032, -5.02, -12));
         }
 
         [Fact]
@@ -335,7 +729,7 @@ namespace RebarX.UI.Tests
             PileTypeSchedule type = Uniform();
             Assert.Equal(830.0, type.SpiralInsideDiameter);
             Assert.Equal(new[] { ("P1-02", 75.0, 12000.0, 10.0, 150.0), ("P1-03", 75.0, 12000.0, 10.0, 150.0) },
-                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar, bar.B.Value)));
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar.Bar, bar.Bar.B.Value)));
 
             Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
 
@@ -355,19 +749,20 @@ namespace RebarX.UI.Tests
         public void Each_cage_s_spiral_is_drawn_and_named_by_its_own_marks()
         {
             // 18 m with a blank crane limit is two cages, of 12,000 and 6,800, that lap 800: the upper one's spiral is wound to
-            // its bars' foot, 12.00 m, and the lower one's starts there (#1222). The turns above it are P1-03's, the rest P1-05's.
+            // its bars' foot, 12.00 m, and the lower one's starts there (#1222). Both stretches use P1-03.
             PileTypeSchedule type = One(Schedule(EighteenMetres, "P1", new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 16, 20) },
-                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) }, RingsTo18000, toe: -20.5, lifted: double.NaN));
-            Assert.Equal(new[] { ("P1-03", 75.0, 12000.0), ("P1-04", 75.0, 12000.0), ("P1-05", 12000.0, 18000.0), ("P1-06", 12000.0, 18000.0) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 18000, 10, 150) }, RingsTo18000, toe: -20.575, lifted: double.NaN));
+            Assert.Equal(new[] { ("P1-03", 75.0, 12000.0), ("P1-04", 75.0, 12000.0), ("P1-03", 12000.0, 18000.0), ("P1-05", 12000.0, 18000.0) },
                 SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To)));
 
             // Three flat half turns at the pile's head and three at its foot, none where the cages meet (#1892).
             Polyline[] turns = Lines(ElevationScene.Draw(type, "v1"), "spiral");
-            Assert.Equal(new[] { ("P1-03", -0.075, 160), ("P1-05", -12.0, 81) },
-                turns.GroupBy(turn => turn.Entity.Key).Select(g => (g.Key, Math.Round(g.First().Points.First().Y, 6), g.Count())));
+            // From 75 to 12000 mm, three flat halves of 37.5 mm leave 157 full halves of 75 mm and a final 37.5 mm arc.
+            Assert.Equal(new[] { ("P1-03", -0.075, 161), ("P1-03", -12.0, 81) },
+                turns.GroupBy(turn => turn.Points.First().Y > -12).Select(g => (Assert.Single(g.Select(l => l.Entity.Key).Distinct()), Math.Round(g.First().Points.First().Y, 6), g.Count())));
 
             var paper = new DetailParts.Paper(50);
-            Assert.Equal(new[] { "(03, 04)", "(05, 06)" },
+            Assert.Equal(new[] { "(03, 04)", "(03, 05)" },
                 DetailParts.Spiral(type, paper, 0, 18000).Callouts.Select(callout => callout.Words.Substring(0, 8)));
         }
 
@@ -383,7 +778,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(826.0, type.SpiralInsideDiameter);
             Assert.Equal(new[] { ("P1-02", 75.0, 3000.0, 12.0, 100.0), ("P1-03", 75.0, 3000.0, 12.0, 100.0),
                                  ("P1-04", 3000.0, 12000.0, 10.0, 175.0), ("P1-05", 3000.0, 12000.0, 10.0, 175.0) },
-                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar, bar.B.Value)));
+                SpiralBars(type).Select(bar => (bar.Mark, bar.From, bar.To, bar.Bar.Bar, bar.Bar.B.Value)));
 
             // From 75 mm three flat half turns of 25 mm (#1892), then 57 at a half pitch of 50 to 3000. The last zone ends in three of
             // 43.75; 100 at 87.5 stand over them, and the turn that starts the zone takes the 118.75 mm left.
@@ -680,7 +1075,7 @@ namespace RebarX.UI.Tests
         {
             // #1361: sheet 2 names the elevation «ELEVATION P1 · NTS», as step 2's elevation block writes it and rev 7 keeps it
             // (docs/rebarx/pages/2026-12-16-drawing-sheet-elevation-full/build.py:427): 5 mm of paper, centred on the pile's
-            // axis, its line 13 mm of paper under the cage's foot. The capped P1 is printed at 1:29.66 across under a vertical
+            // axis, its line 18.5 mm below the foot to clear the diameter. The capped P1 is printed at 1:29.66 across under a vertical
             // exaggeration of 0.8 (#1329), so a millimetre of paper down is 29.66 / 0.8 of the model's.
             PileTypeSchedule type = Capped();
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
@@ -689,44 +1084,41 @@ namespace RebarX.UI.Tests
             Scene screen = ElevationScene.Draw(type, "v1", exaggeration);
             IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
 
-            // The screen's levels and the cuts' letters (14) come first on both, alike. On the screen the zones' four texts
-            // follow. On paper the callouts take their place (#1328 b3a, tested above): nine, each a dot, a leader and its
-            // lines, 31 primitives in all with the cover's line. Then the name stands in place of the title and the note on the cage's proportion,
-            // and the cap's texts follow, alike.
             Assert.Equal(24, shown.Count);
-            Assert.Equal(51, named.Count);
-            // Alike in what they say: on paper they are the sheet's text height, not 11 px (#1458).
+            Assert.Equal(63, named.Count);
+            // Levels, chains, extensions, cut letters, callouts, title, soffit and diameter.
+            Assert.Equal("PPLPPLPPLDLDLDLDLDLPPPPLLLLLLMPLLMPLMPLLMPLLMPLLLMPLMPLMPLPLPLD",
+                string.Concat(named.Select(p => p is Polyline ? "P" : p is Marker ? "M" : p is Dimension ? "D" : "L")));
+            Assert.Equal(shown.Take(14).OfType<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)),
+                         named.Skip(23).Take(6).Cast<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)));
+            Assert.Equal(new[] { 1.425, 0, -18.0 }, new[] { 1, 4, 7 }.Select(i => Math.Round(((Polyline)named[i]).Points[0].Y, 6)));
+            Assert.Equal("SOFFIT \u22122.575", ((Label)named[61]).Text);
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
-            Assert.All(named.Take(14).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
-            Assert.Equal(shown.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)), named.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)));
-            AssertSamePrimitives(shown.Take(14).Where(p => !(p is Label)).ToList(), named.Take(14).Where(p => !(p is Label)).ToList());
-            string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
-            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
-            Assert.Equal(9, named.Skip(14).Take(31).OfType<Marker>().Count());
-            Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
-            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(46).Take(4).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
-            Assert.All(named.Skip(46).Take(4).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
-            // The cap's level marks stand at the same depths, and the same way up; only the cap's edge they stand at moves out.
-            (Type, EntityRef, double, double, double)[] Marks(IEnumerable<Primitive> all) => all.Where(p => !(p is Label))
-                .Select(p => (p.GetType(), p.Entity, Math.Round(p.Bounds.MinY, 9), Math.Round(p.Bounds.MaxY, 9), Math.Round(p.Bounds.MaxX - p.Bounds.MinX, 9))).ToArray();
-            Assert.NotEmpty(Marks(shown.Skip(20)));
-            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(46).Take(4)));
-            // Last, the pile's diameter over its top (#1412).
-            Assert.IsType<Dimension>(named[50]);
-            Label name = Assert.IsType<Label>(named[45]);
+            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
+            Assert.Equal(8, named.OfType<Marker>().Count());
+            Assert.Equal(5, named.OfType<Dimension>().Count(d => d.From.X == d.To.X));
+            foreach (Label cap in shown.Skip(20).OfType<Label>())
+            {
+                var words = Assert.Single(named.OfType<Label>(), l => l.Text == cap.Text);
+                Assert.Equal(RebarXSheet2.TextMm, words.Size);
+            }
+            foreach (Polygon mark in shown.Skip(20).OfType<Polygon>())
+                Assert.Contains(named.OfType<Polyline>(), l => l.Closed && l.Points.Count == 3 && Math.Abs(l.Points[0].Y - mark.Outer[0].Y) < 1e-9);
+            Assert.Equal(-18.0, Assert.Single(named.OfType<Dimension>(), d => d.From.Y == d.To.Y).From.Y, 9);
+            Label name = Assert.IsType<Label>(named[59]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
-            Assert.Equal(-(18000 + 13 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
+            Assert.Equal(-(18000 + 18.5 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
             Assert.Equal((5.0, SizeUnit.Paper, LabelAlignment.BottomCentre, 0.0, "drawing.annotation"),
                          (name.Size, name.Unit, name.Alignment, name.Angle, name.Role));
             Assert.Equal(new EntityRef("type", "P1"), name.Entity);
             Assert.DoesNotContain(named.OfType<Label>(), label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
                                                                   || label.Text.StartsWith("P1 \u00B7 rings", StringComparison.Ordinal));
 
-            // Nothing else changes on paper but the cap, which is as wide as its larger words need: every other layer is the screen's.
+            // All concrete and steel outside the cap still match the screen.
             Assert.Equal(screen.Layers.Select(layer => layer.Id), paper.Layers.Select(layer => layer.Id));
             Assert.Equal(screen.VerticalExaggeration, paper.VerticalExaggeration);
-            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation" && layer.Id != "cap"))
+            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation" && layer.Id != "cap" && layer.Id != "section-cut"))
                 AssertSameLayer(layer, Layer(paper, layer.Id));
             Assert.True(Layer(paper, "cap").Primitives[0].Bounds.MaxX >= 0.6 + (14 * 1.2 / 110) + 44 * ratio / 1000 - 1e-9);
         }
@@ -739,7 +1131,7 @@ namespace RebarX.UI.Tests
             // out to one column right of the pile, and its words in the one label form. TwoPatterns' P1 prints at 1:20 across
             // under a vertical exaggeration of 0.5395 (RebarXSheet2's own), so a millimetre of paper is 20 mm of the model
             // across and 37.07 mm down. A line's pitch, 1.45 × 3.5 mm, is 188.1 mm.
-            PileTypeSchedule type = TwoPatterns();
+            PileTypeSchedule type = TwoPatterns(toe: -20.5);
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
             Assert.Equal(20, ratio, 9);
             double down = ratio / exaggeration / 1000;                              // m of the model a mm of paper down
@@ -748,29 +1140,33 @@ namespace RebarX.UI.Tests
 
             // Each longitudinal mark, spiral stretch, ring zone and lap is called out once, in the order of the depths they
             // stand at, each with its dot on the layer of what it names:
-            // - 04, 05 would stand at its stretch's middle, 1.5375 m, too near cut A's level, 1.5 m. It stands at the front half
-            //   ending nearest it that is a line's pitch from the level or more, 1.75 m: three flat half turns of 25 mm, then 50 mm each (#1892), on the helix's right edge, 519 mm out.
-            // - 03, the second pattern, stands 0.3 of the way down its bar (s2e:192), at 3.6 m, 250.25 mm out (AddBars).
-            // - 01 stands at its bar's middle, 6 m. 08 stands at the ring nearest its zone's middle, 9 m,
-            //   at 8.075 m.
-            // - 06, 07 stands nearest its stretch's middle, 10.5 m: at the first of two front halves ending 37.5 mm from it,
-            //   10.4625 m.
-            // - The lap stands at its middle, 11.5 m, on its box's right edge, 513 mm out. Its length is counted in its lower
-            //   bar's diameter, 1000 / 25 = 40Ø. Its TOP is a level, though the type has no cap: its piles share
+            // Each dot stands clear of the rest (#1987): a bar's and the lap's where a turn is at the cage's left, a line's pitch,
+            // 188.1 mm, from every ring; a spiral's where a front half crosses the axis; a ring's 1 mm of paper, 37 mm, from every
+            // turn at the right.
+            // - 03, 04 would stand at its stretch's middle, 1.5375 m, too near cut A's level, 1.5 m. It stands on the front half
+            //   nearest it that is a line's pitch from the level or more, 1.7 to 1.75 m: at its middle, 1.725 m, on the axis.
+            // - 01 would stand at its bar's middle, 6 m. A ring is at 6.075 m, and the turn at 5.9625 m is 112.5 mm from it, so it
+            //   stands at the one before, 5.8125 m.
+            // - 07 would stand at its zone's middle, 9 m. The ring nearest is at 8.075 m, 62.5 mm from the nearest turn at the
+            //   right, so it stands there.
+            // - 05, 06 would stand at its stretch's middle, 10.4625 m, as the spiral ends 75 over the toe (#1561), between front halves
+            //   with their middles at 10.35 and 10.5 m: at the nearer.
+            // - The lap would stand at its middle, 11.5 m: at 11.5125 m, on its box's right edge, 513 mm out. Its length is counted in its lower
+            //   bar's diameter, 1000 / 25 = 40Ø. Ten more lines reach 12 m without lapping. Its TOP is a level, though the type has no cap: its piles share
             //   the cut-off −2.5, and −2.5 − 11 = −13.500 (#1544).
-            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands a line's pitch above it.
+            // - 02 would stand at its bar's middle, 14.5 m, which is cut C's level. It stands at the turn at the left nearest it that
+            //   is a line's pitch away and from every ring, 14.8125 m: the one at 14.2125 m is 137.5 mm from the ring at 14.075 m.
             // - The cover stands 750 mm over the cage's foot, on the pile's face (#1412).
             Assert.Equal(1500, Cuts(type)[0].At, 9);
             Assert.Equal(14500, Cuts(type)[2].At, 9);
             var expected = new[]
             {
-                ("bar:P1-04", "spiral", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", 0.519, -1.75),
-                ("bar:P1-03", "bar.", "(03) \u00B7 10 H25", 0.25025, -3.6),
-                ("bar:P1-01", "bar.", "(01) \u00B7 10 H25", 0.5005, -6.0),
-                ("bar:P1-08", "ring", "(08) \u00B7 10 H16 @2000", 0.48, -8.075),
-                ("bar:P1-06", "spiral", "(06, 07) \u00B7 H12 @150 / +1.5 TURNS AT TOE", 0.519, -10.4625),
-                ("type:P1", "lap", "LAP 1000 mm (40d) / TOP \u221213.500", 0.513, -11.5),
-                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.4605, -(14.5 - 1.45 * 3.5 * down)),
+                ("bar:P1-03", "spiral", "(03, 04) \u00B7 H12 @100 / +1.5 TURNS AT TOP", 0.0, -1.725),
+                ("bar:P1-01", "bar.", "(01) \u00B7 20 H25", 0.5005 * Math.Cos(Math.PI / 10), -5.8125),
+                ("bar:P1-07", "ring", "(07) \u00B7 10 H16 @2000, / LAST 1850", 0.48, -8.075),
+                ("bar:P1-05", "spiral", "(05, 06) \u00B7 H12 @150 / TOP \u22125.500 / +1.5 TURNS AT TOE", 0.0, -10.5),
+                ("type:P1", "lap", "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP \u221213.500", 0.513, -11.5125),
+                ("bar:P1-02", "bar.", "(02) \u00B7 10 H25", 0.5005 * Math.Cos(Math.PI / 10) - 0.040, -14.8125),
                 ("type:P1", "concrete", "COVER 75", 0.6, -17.25),
             };
             Assert.Equal(expected.Select(e => (e.Item1, e.Item3)),
@@ -797,49 +1193,602 @@ namespace RebarX.UI.Tests
                          shown.OfType<Label>().Select(l => l.Text).Where(t => t.Contains("H") && !t.Contains(" ")));
         }
 
+        // #2070, A to F. A and B differ only in where the cage is lifted.
+        internal static PileTypeSchedule BundleTrialType(string row, double? pileDiameter = null)
+        {
+            double diameter = pileDiameter ?? (row == "D" ? 1500 : 1200);
+            double cage = row == "E" ? 9000 : row == "D" || row == "F" || row == "H" || row == "I" ? 24000 : 24900;
+            double lift = row == "B" || row == "F" ? Example.AnyCage : double.NaN;
+            var zones = new List<LongitudinalZoneRow>();
+            void Zone(double from, double to, int count, int size, int bundle = 1)
+                => zones.Add(new LongitudinalZoneRow(zones.Count, "P1", from, to, count, size, bundle));
+            switch (row)
+            {
+                case "A":
+                case "B": Zone(0, 20900, 26, 32, 2); Zone(20900, cage, 13, 32); break;
+                case "C": Zone(0, 20900, 26, 32, 2); Zone(20900, cage, 26, 25, 2); break;
+                case "D": Zone(0, 12000, 36, 32, 3); Zone(12000, cage, 12, 32); break;
+                case "E": Zone(0, cage, 24, 32, 2); break;
+                case "I": Zone(0, 15000, 16, 32); Zone(15000, 20000, 12, 32); Zone(20000, cage, 8, 32); break;
+                case "H": Zone(0, 15000, 24, 32, 2); Zone(15000, cage, 6, 32); break;
+                case "F": Zone(0, 12000, 20, 32); Zone(12000, cage, 10, 32); break;
+                // One short bundled zone after A's first. Its name cannot fit there and must clear the whole column.
+                case "G": Zone(0, 20900, 26, 32, 2); Zone(20900, 21000, 26, 32, 2); Zone(21000, cage, 13, 32); break;
+                default: throw new ArgumentOutOfRangeException(nameof(row));
+            }
+            return PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: lift),
+                new[] { new PileTypeRow(0, "P1", diameter, 100, cage, 1) }, zones.ToArray(),
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+        }
+
+        /// <summary>Every lap track stays clear of the other pattern, including the fourth track of a pair.</summary>
+        [Theory]
+        [InlineData("H", 1700, 529.3, 625.3, 265.0, 361.0)]
+        [InlineData("F", 1400, 492.8, 544.0, 125.6, 176.8)]
+        public void Lapped_patterns_keep_their_whole_bands_apart(string row, double diameter, double firstInner,
+            double firstOuter, double secondInner, double secondOuter)
+        {
+            var type = BundleTrialType(row, diameter);
+            var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Select(l => l.Points[0].X * 1000).Where(x => x > 0).ToArray();
+            // H continues one member of a pair. Its five pieces use four tracks inwards from 625.3 mm, its place at 30 degrees.
+            // The other four tracks start from 361 mm, the 60-degree place. F has three single pieces followed by two.
+            int split = row == "H" ? 5 : 3;
+            var first = xs.Take(split).ToArray();
+            var second = xs.Skip(split).ToArray();
+            Assert.Equal(row == "H" ? 9 : 5, xs.Length);
+            Assert.True(first.Min() - second.Max() >= 2.4 * 32, string.Join(", ", xs));
+            Assert.Equal(firstInner, first.Min(), 1);
+            Assert.Equal(firstOuter, first.Max(), 1);
+            Assert.Equal(secondInner, second.Min(), 1);
+            Assert.Equal(secondOuter, second.Max(), 1);
+        }
+
+        /// <summary>
+        /// On the Ø1700 pile the bars that go on are paired with bars that stop, and other places hold two that stop. Each pair
+        /// stands where a section has that very pair, not where it has another pair with one bar alike.
+        /// </summary>
+        [Fact]
+        public void A_bundle_stands_where_the_section_has_that_bundle()
+        {
+            var type = BundleTrialType("H", 1700);
+            var held = SectionScene.PlacesAt(type, 1, type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= 1 && 1 <= b.To));
+            var going = type.Lines.Where(l => l.Bars.Max(b => b.To) > 15001).SelectMany(l => l.Bars).ToHashSet();
+            double Place(bool goesOn) => held.Select((here, i) => (here, x: 722 * Math.Abs(Math.Cos(type.Layout.AngleAt(1, i, held.Count)))))
+                .Where(h => h.here.Any(going.Contains) == goesOn).Max(h => h.x);
+            Assert.Equal(722 * Math.Cos(Math.PI / 6), Place(true), 6);
+            Assert.Equal(722, Place(false), 6);
+            string mark = going.First(b => b.From < 0).Mark;
+            var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Where(l => l.Points[0].X > 0).Select(l => (l.Entity.Key, X: l.Points[0].X * 1000)).ToArray();
+            Assert.Equal(Place(true), xs.Take(5).Max(l => l.X), 6);
+            Assert.Contains(xs.Take(5), l => l.Key == mark);
+        }
+
+        /// <summary>
+        /// Both groups that stop lap, and stand at the same places seen from the side. The second one's band, not its first
+        /// track, is in the middle of the gap.
+        /// </summary>
+        [Fact]
+        public void A_lapped_pattern_in_the_gap_leaves_the_same_room_on_both_sides()
+        {
+            var xs = Lines(ElevationScene.Draw(BundleTrialType("I", 1700), "v1"), "bar.1").Select(l => Math.Round(l.Points[0].X * 1000, 6)).Where(x => x > 0)
+                .Distinct().OrderBy(x => x).ToArray();
+            Assert.Equal(6, xs.Length);                 // three bands of two tracks, 1.6 x 32 mm apart
+            Assert.All(new[] { 0, 2, 4 }, i => Assert.Equal(51.2, xs[i + 1] - xs[i], 4));
+            Assert.Equal(722, xs[5], 4);
+            Assert.Equal(722 * Math.Sin(Math.PI / 8), xs[1], 4);
+            Assert.Equal(xs[2] - xs[1], xs[4] - xs[3], 4);
+        }
+
+        /// <summary>
+        /// In a small pile the 72-degree place is over 0.2 of the radius, but its lap would end 32.8 mm from the axis, nearer
+        /// its mirror image than two patterns may stand.
+        /// </summary>
+        [Fact]
+        public void A_band_that_would_reach_the_axis_uses_the_gap()
+        {
+            const double radius = (800 - 2 * 100 - 2 * 12 - 32) / 2.0;
+            Assert.InRange(radius * Math.Cos(2 * Math.PI / 5) - 51.2, 0, 1.2 * 32);
+            var xs = Lines(ElevationScene.Draw(BundleTrialType("F", 800), "v1"), "bar.1").Select(l => l.Points[0].X * 1000).Where(x => x > 0).Skip(3).ToArray();
+            Assert.Equal(2, xs.Length);
+            double first = radius * Math.Cos(Math.PI / 10) - 51.2;
+            Assert.Equal(first / 2, xs.Average(), 4);
+        }
+
+        /// <summary>A lone stopping bar one slot from the axis clears the other pattern but lies inside 0.2 R.</summary>
+        [Fact]
+        public void A_section_place_inside_one_fifth_of_the_radius_uses_the_gap()
+        {
+            var zones = new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 32, 20),
+                                new LongitudinalZoneRow(1, "P1", 6000, 12000, 31, 20) };
+            var type = Assert.Single(Schedule(new PileTypeRow(0, "P1", 1700, 75, 12000, 2), "P1", zones, Spiral, Rings).Types);
+            var dot = Assert.Single(UpperBars(type), d => d.Entity.Key == "P1-02");
+            double radius = 0.755;
+            Assert.Equal(radius * Math.Sin(Math.PI / 16), Math.Abs(dot.Point.X), 9);
+            var lines = Lines(ElevationScene.Draw(type, "v1"), "bar.1");
+            Assert.Equal(radius / 2, Assert.Single(lines, l => l.Entity == dot.Entity && l.Points[0].X > 0).Points[0].X, 9);
+        }
+
+        private static Scene BundlePaper(PileTypeSchedule type)
+            => ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+
+        [Theory]
+        [InlineData("A", "01 472 -1700 10300,01 440 -1700 10300,01 408 8900 20900,01 376 8900 20900,02 472 19500 24900")]
+        [InlineData("B", "03 472 -1700 8475,01 440 -1700 10300,01 408 7075 19075,01 472 8900 20900,04 440 17675 20900,02 408 19500 24900")]
+        [InlineData("C", "01 472 -1700 10300,01 440 -1700 10300,01 408 8900 20900,01 376 8900 20900,02 472 19500 22300,02 440 19500 22300,03 411.5 20900 24900,03 379.5 20900 24900")]
+        [InlineData("D", "01 622 -1700 10300,01 590 -1700 10300,01 558 -1700 10300,03 526 8900 12000,03 494 8900 12000,01 462 8900 20900,02 622 19500 24000")]
+        [InlineData("E", "01 472 -1700 9000,01 440 -1700 9000")]
+        // F has singles. At radius 472, 18 degrees leaves only 23 mm to the side, so the second pattern takes
+        // 72 degrees (36 leaves only 67 mm of the required 76.8). Each second track is 1.6 times 32 mm inside its first.
+        [InlineData("F", "01 448.899 -1700 10300,01 397.699 8900 20900,02 448.899 19500 24000,01 145.856 -1700 10300,03 94.656 8900 12000")]
+        public void Bundle_bars_stand_side_by_side_and_mirror_one_another(string row, string expected)
+        {
+            PileTypeSchedule type = BundleTrialType(row);
+            string[] bars = expected.Split(',');
+            foreach (Scene scene in new[] { BundlePaper(type), ElevationScene.Draw(type, "v1") })
+            {
+                var lines = scene.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal))
+                                 .SelectMany(l => l.Primitives.OfType<Polyline>()).ToList();
+                Assert.Equal(2 * bars.Length, lines.Count);
+                foreach (string bar in bars)
+                {
+                    string[] parts = bar.Split(' ');
+                    double x = double.Parse(parts[1], CultureInfo.InvariantCulture);
+                    double from = double.Parse(parts[2], CultureInfo.InvariantCulture), to = double.Parse(parts[3], CultureInfo.InvariantCulture);
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        Polyline line = Assert.Single(lines, l => l.Entity.Key == "P1-" + parts[0] && Math.Abs(l.Points[0].X * 1000 - side * x) <= 0.01
+                                                                  && Math.Abs(l.Points[0].Y * 1000 + from) <= 0.01);
+                        Assert.InRange(Math.Abs(line.Points[1].X * 1000 - side * x), 0, 0.01);
+                        Assert.InRange(Math.Abs(line.Points[1].Y * 1000 + to), 0, 0.01);
+                    }
+                }
+            }
+        }
+
+        private static PileTypeSchedule Case24() => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, maxLiftedCageLength: 24000),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 27400, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 20500, 21900, 12, 25),
+                        new LongitudinalZoneRow(2, "P1", 21900, 27400, 24, 25, 2) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 27400, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 27400, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 0, 0, -2, -29.5) }, null)).Types.Single();
+
+        /// <summary>
+        /// Where two runs share a mark at different depths, each has its own callout with its own count (#1459): in case 24 the 12,000 bars
+        /// stand 12 from the head and 12 lower down. The schedule alone adds them to 24.
+        /// </summary>
+        [Fact]
+        public void Runs_that_share_a_mark_are_counted_where_they_stand()
+        {
+            PileTypeSchedule type = Case24();
+            Assert.Equal(new[] { 24, 24, 24 }, type.Bars.Where(b => b.Role == BarRole.Longitudinal).Select(b => b.PerPile));
+            Assert.Equal(new[] { "(01) \u00B7 12 H25", "(01) \u00B7 12 H25", "(02) \u00B7 12 H25", "(02) \u00B7 12 H25", "(03) \u00B7 24 H25" },
+                         MainBarCallouts(type).Select(c => c.Lines[0].Text).OrderBy(t => t, StringComparer.Ordinal));
+        }
+
+        private static PileTypeSchedule Added(double cage, AddedBarsStart start, params (double From, double To, int Count)[] zones) => PileSchedule.Build(new PileProject(
+            new PilePreferences(12000, 40, 40, 40, 100, cover: 75, addedBarsStart: start, spiralEndTurns: SpiralEndTurns.None, maxLiftedCageLength: Example.AnyCage),
+            new[] { new PileTypeRow(0, "P1", 1200, 75, cage, 1) }, zones.Select((z, i) => new LongitudinalZoneRow(i, "P1", z.From, z.To, z.Count, 25)).ToArray(),
+            new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2500) }, new PileRow[0], null)).Types.Single();
+
+        /// <summary>Bars that stop and start again lower down on the same lines, cut alike, are named at both places (ChatGPT's review of #2319).</summary>
+        [Fact]
+        public void A_run_that_starts_again_on_its_lines_is_named_again()
+        {
+            PileTypeSchedule type = Added(14000, AddedBarsStart.OneLapAbove, (0, 6000, 20), (6000, 9000, 10), (9000, 14000, 20));
+            string mark = type.Lines[19].Bars[0].Mark;
+            Assert.Equal(new[] { (mark, 0.0, 6000.0), (mark, 8000.0, 14000.0) }, type.Lines[19].Bars.Select(b => (b.Mark, b.From, b.To)));
+            var named = MainBarCallouts(type).Where(c => c.Dot.Entity.Key == mark).OrderByDescending(c => c.Dot.Point.Y).ToArray();
+            Assert.Equal(new[] { "10 H25", "10 H25" }, named.Select(c => c.Lines[0].Text.Substring(7)));
+            Assert.True(named[0].Dot.Point.Y > -6 && named[1].Dot.Point.Y < -8);
+        }
+
+        /// <summary>Two runs beside each other but for 100 mm have one callout, with the level where the lower one ends (ChatGPT's review of #2319).</summary>
+        [Fact]
+        public void Runs_that_stand_together_are_named_once()
+        {
+            var type = Added(12000, AddedBarsStart.AtZoneTop, (0, 100, 10), (100, 12100, 20));
+            var named = Assert.Single(MainBarCallouts(type), c => c.Dot.Entity.Key == "P1-01");
+            Assert.Equal(new[] { "(01) \u00B7 20 H25", "BOTTOM 12.100" }, named.Lines.Select(l => l.Text));
+        }
+
+        /// <summary>A main bar's callout counts the bar lines that hold its mark where its dot stands, whatever shares the mark elsewhere.</summary>
+        [Fact]
+        public void Every_main_bar_callout_counts_the_bars_at_its_dot()
+        {
+            // ChatGPT's review of #2319: ten bars from the head, and ten identical ones that start lower down, at a turn for one of these depths.
+            // The last two share a mark over all but 100 and 10 mm.
+            var types = new[] { "A", "B", "C", "D", "E", "F", "G" }.Select(row => BundleTrialType(row)).Concat(new[] { Case24(), PairedPile(fewer: true), PairedPile(fewer: true, change: 10300),
+                Added(12000, AddedBarsStart.AtZoneTop, (0, 100, 10), (100, 12100, 20)), Added(20000, AddedBarsStart.AtZoneTop, (0, 19900, 10), (19900, 19910, 16), (19910, 20000, 20)) })
+                .Concat(Enumerable.Range(0, 8).Select(i => 5925.0 + 25 * i).Select(at => Added(at + 12000, AddedBarsStart.AtZoneTop, (0, at, 10), (at, at + 12000, 20))));
+            foreach (PileTypeSchedule type in types)
+                foreach (var callout in MainBarCallouts(type))
+                {
+                    double at = -1000 * callout.Dot.Point.Y;
+                    int there = type.Lines.Count(line => line.Bars.Any(b => b.Mark == callout.Dot.Entity.Key && b.From <= at && at <= b.To));
+                    Assert.StartsWith("(" + callout.Dot.Entity.Key.Substring(3) + ") \u00B7 " + there + " H", callout.Lines[0].Text);
+                }
+        }
+
+        private static IEnumerable<(Marker Dot, Polyline Leader, Label[] Lines)> MainBarCallouts(PileTypeSchedule type) => Callouts(BundlePaper(type)).Where(c =>
+            type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == c.Dot.Entity.Key));
+
+        /// <summary>Case 24 names the two staggered lines together only above their first lap.</summary>
+        [Fact]
+        public void Bundle_name_identifies_the_pair_above_the_first_lap()
+        {
+            var type = Case24();
+            var scene = BundlePaper(type);
+            var calls = Callouts(scene).Where(c => c.Lines[0].Text.Contains("\u00D7")).OrderByDescending(c => c.Dot.Point.Y).ToArray();
+            Assert.Equal(new[] { "12\u00D72H25 \u00B7 (01) + (02)", "12\u00D72H25", "12\u00D72H25" },
+                         calls.Select(c => Assert.Single(c.Lines).Text));
+            var dot = calls[0].Dot.Point;
+            // (02) starts 1000 above the head and runs 10050. Its lap starts 1500 before its end.
+            Assert.True(-1000 * dot.Y > 0 && -1000 * dot.Y < 10050 - 1000 - 1500);
+            Assert.Contains(scene.Layers.Where(l => l.Id.StartsWith("bar.")).SelectMany(l => l.Primitives.OfType<Polyline>()),
+                b => (b.Entity.Key == "P1-01" || b.Entity.Key == "P1-02") && Math.Abs(b.Points[0].X - dot.X) < 1e-8
+                     && b.Points[0].Y >= dot.Y && b.Points[1].Y <= dot.Y);
+        }
+
+        // In A, C and D the first lap stands at a cage joint, where a bundle's laps are level: every bar of it runs from -1700 to 10300, one mark (#1459).
+        // The name then stands for the whole zone, nearest its middle: 10450 in A and C, 6000 in D. A and C have the same bars there, so the same place.
+        [Theory]
+        [InlineData("A", "13\u00D72H32", 472, 8790)]
+        [InlineData("C", "13\u00D72H32", 472, 8790)]
+        [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
+        // D's ring text moves below the 6000 cut to 6247.21. One pitch later is 6494.42,
+        // so the first clear turn for the bundle moves from 6372 to 6522.
+        [InlineData("D", "12\u00D73H32", 622, 6522)]
+        [InlineData("E", "12\u00D72H32", 472, 5027.7)]
+        public void Bundle_name_points_to_its_own_zone(string row, string name, double x, double at)
+        {
+            var callout = Assert.Single(Callouts(BundlePaper(BundleTrialType(row))), c => c.Lines[0].Text == name);
+            Assert.Equal(new EntityRef("type", "P1"), callout.Dot.Entity);
+            Assert.Equal(2, callout.Leader.Points.Count);
+            Assert.InRange(Math.Abs(1000 * callout.Dot.Point.X - x), 0, 0.01);
+            Assert.InRange(-1000 * callout.Dot.Point.Y, at - 5, at + 5);
+        }
+
+        [Theory]
+        [InlineData("A", 1)]
+        [InlineData("B", 1)]
+        [InlineData("C", 2)]
+        [InlineData("D", 1)]
+        [InlineData("E", 1)]
+        [InlineData("F", 0)]
+        [InlineData("G", 2)]
+        public void Bundle_names_leave_a_line_between_callouts(string row, int names)
+        {
+            PileTypeSchedule type = BundleTrialType(row);
+            var calls = Callouts(BundlePaper(type));
+            double mm = RebarXSheet2.ElevationRatioOf(type) / RebarXSheet2.ElevationExaggeration(type);
+            double[] depths = calls.SelectMany(c => c.Lines).Select(l => -l.Anchor.Y * 1000 / mm).OrderBy(d => d).ToArray();
+            for (int i = 1; i < depths.Length; i++)
+                Assert.True(depths[i] - depths[i - 1] >= 1.45 * 3.5 - 0.01, $"Callout lines at {depths[i - 1]} and {depths[i]} mm on paper.");
+            Assert.Equal(names, calls.Count(c => c.Lines[0].Text.Contains("\u00D7")));
+        }
+
+        // Only the cover may move for bundle names. The second (01) starts at 8900 and runs 12000.
+        // In D it wants 8900 + 0.3 x 12000 = 12500, in A and C its middle at 14900.
+        // A and D split at 10300 and 20900. At the first middle (5075), 4075 is too close to a turn.
+        // In A the ring at 6075 leaves the spiral its first clear midpoint at 5227.5 + 8 x 150.
+        // The turn at 16075 rules that ring out. A's middle spiral precedes the ring, leaving 18075.
+        // D's cuts at 6000 and 18000 favour ordering by nearest dot, putting 14075 before the spiral.
+        // D can now use 10300 + 15 pitches for the bar. A's fourth lap line leaves the next dot at
+        // least 20350 + 4 x 255.929 down, past 21360. The last ring clear of a turn is 24075 in A
+        // and 22075 in D. In D its TOP leaves the next spiral at least 22075 + 2 x 247.21 down.
+        [Theory]
+        [InlineData("A", new double[] { 4440, 6075, 6427.5, 9540, 14950, 15587.5, 18075, 20350, 21510, 23197.5, 24075, 24950 })]
+        [InlineData("C", new double[] { 4440, 6075, 6427.5, 9540, 14950, 15587.5, 18075, 20350, 21210, 21660, 22075, 23160, 23497.5, 24075, 24950 })]
+        [InlineData("D", new double[] { 4422, 5209.5, 6075, 9672, 10450, 12550, 14075, 15587.5, 20350, 21228, 22075, 22615.5, 24050 })]
+        [InlineData("E", new double[] { 3677.69, 4075, 4615.19, 9050 })]
+        public void Bundle_names_leave_the_other_callouts_in_place(string row, double[] expected)
+        {
+            var others = Callouts(BundlePaper(BundleTrialType(row))).Where(c => !c.Lines[0].Text.Contains("\u00D7")
+                && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal)).ToArray();
+            // In A and C the last spiral now takes four rows. Its ring keeps its dot at 24075,
+            // but the words must follow all four rows. In A three ring rows push the cover down too.
+            double[] text = (double[])expected.Clone();
+            const double pitch = 5.075 * 26425 / 524;
+            if (row == "A")
+            {
+                text[10] = 23197.5 + 4 * pitch;
+                text[11] = text[10] + 3 * pitch;
+            }
+            if (row == "C")
+            {
+                // No ring TOPs fit. The lone ring at 22075 follows the lap's two rows.
+                text[10] = 21660 + 2 * pitch;
+                text[13] = 23497.5 + 4 * pitch;
+            }
+            // D's third spiral row leaves less than a pitch above the cut, so the ring
+            // takes the first row below it while its dot stays on the ring at 6075.
+            if (row == "D") text[2] = 6000 + 5.075 * 25525 / 524;
+            Assert.Equal(expected.Length, others.Length);
+            for (int i = 0; i < others.Length; i++)
+            {
+                Assert.InRange(Math.Abs(-1000 * others[i].Dot.Point.Y - expected[i]), 0, 0.01);
+                Assert.InRange(Math.Abs(-1000 * others[i].Lines[0].Anchor.Y - text[i]), 0, 0.01);
+            }
+        }
+
+        // The single bar run, rings and cuts are the same either way. A dense column may have reserved a row for the cover.
+        [Theory]
+        [InlineData(40, 83)]
+        [InlineData(52, 64)]
+        [InlineData(54, 61)]
+        public void Bundle_name_leaves_a_dense_ring_column_in_place(int zones, int spacing)
+        {
+            int height = 9000 / zones;
+            double[] Column(int bundle)
+            {
+                var project = new PileProject(
+                    new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                    new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                    new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 24, 25, bundle) },
+                    new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                    Enumerable.Range(0, zones).Select(i => new RingZoneRow(i, "P1", i * height, (i + 1) * height, 20, spacing)),
+                    new[] { new PileRow(0, "P1", "P1", 1000, 2000, -2, -11.1, cap: "PC1") },
+                    new[] { new PileCapRow(0, "PC1", 1500) });
+                var calls = Callouts(BundlePaper(PileSchedule.Build(project).Types.Single()));
+                Assert.Equal(bundle - 1, calls.Count(c => c.Lines[0].Text.Contains("\u00D7")));
+                return calls.Where(c => !c.Lines[0].Text.Contains("\u00D7") && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal))
+                    .SelectMany(c => c.Lines).Select(l => l.Anchor.Y).ToArray();
+            }
+            Assert.Equal(Column(1), Column(2));
+        }
+
+        [Fact]
+        public void Bundle_name_is_already_on_the_screen()
+        {
+            var labels = ElevationScene.Draw(BundleTrialType("A"), "v1").Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            Assert.Equal(16, labels.Length);
+            Assert.Single(labels, l => l.Text == "13\u00D72H32");
+        }
+
+        // A pile of #1987's cases: one zone of each, its cage under a 1500 mm cap.
+
+        private static PileTypeSchedule Dotted(double cage, double pitch, double rings, FullStockBars stock = FullStockBars.FromTop)
+            => PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100, fullStockBars: stock),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, cage, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, pitch) },
+                rings > 0 ? new[] { new RingZoneRow(0, "P1", 0, cage, 20, rings) } : new RingZoneRow[0],
+                new[] { new PileRow(0, "P1-1", "P1", 1000, 2000, -2, -2 - (cage + 100) / 1000, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 1500) })).Types.Single();
+
+        // The depths of the callouts' dots on sheet 2's elevation, mm, by their words' start: a bar's, a spiral's, a ring's or a lap's.
+        private static (string Kind, double Dot, double Text, double X)[] Dots(PileTypeSchedule type)
+            => Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type)))
+                .Select(c => (Kind(c.Lines[0].Text), -1000 * c.Dot.Point.Y, -1000 * c.Lines[0].Anchor.Y, 1000 * c.Dot.Point.X)).ToArray();
+
+        private static string Kind(string words) => words.StartsWith("LAP", StringComparison.Ordinal) ? "lap" : words.Contains(" H25") ? "bar" : words.Contains(" H12 @") ? "spiral"
+            : words.Contains(" H20") ? "ring" : words.StartsWith("COVER", StringComparison.Ordinal) ? "cover" : "bottom";
+
+        // Each bar's and lap's dot is a line's pitch from every ring and touches no turn at the cage's right, where any place on it is so;
+        // and each spiral's is on a front half of a spiral, on the axis.
+        private static void AssertDotsClear(PileTypeSchedule type)
+        {
+            double exaggeration = RebarXSheet2.ElevationExaggeration(type), down = RebarXSheet2.ElevationRatioOf(type) / exaggeration;    // mm
+            SpiralHalf[] halves = PileScenes.SpiralStretches(type).SelectMany(s => SpiralWinding.Of(type, s.Bar, 1 / exaggeration)).ToArray();
+            double[] right = halves.Select(h => h.Front ? h.To : h.From).ToArray(), left = halves.Select(h => h.Front ? h.From : h.To).ToArray();
+            double Off(double at, double[] marks) => marks.Length == 0 ? double.MaxValue : marks.Min(m => Math.Abs(m - at));
+            bool Clear(double at) => Off(at, type.Rings.Select(r => r.At).ToArray()) >= 1.45 * 3.5 * down - 1e-6 && Off(at, right) >= 0.5 * down - 1e-6;
+            double top = (type.Cap == null ? 0 : type.Cap.Embedment) + 1.45 * 3.5 * down;
+            int seen = 0;
+            foreach ((Marker dot, Polyline _, Label[] lines) in Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, RebarXSheet2.ElevationRatioOf(type))))
+            {
+                double at = -1000 * dot.Point.Y;
+                string words = lines[0].Text;
+                (double From, double To)[] on = words.StartsWith("LAP", StringComparison.Ordinal) ? MainBarsScene.Laps(type).Where(l => l.From <= at && at <= l.To).Select(l => (l.From, l.To)).ToArray()
+                    : type.Lines.SelectMany(l => l.Bars).Where(b => "bar:" + b.Mark == dot.Entity.ToString()).Select(b => (b.From, b.To)).ToArray();
+                if (on.Length > 0)
+                {
+                    seen++;
+                    Assert.True(Clear(at) || !on.Any(s => left.Any(l => l >= Math.Max(s.From, top) && l <= s.To && Clear(l))), words + " at " + at);
+                }
+                else if (type.Bars.Any(b => b.Role == BarRole.Spiral && "bar:" + b.Mark == dot.Entity.ToString()))
+                {
+                    seen++;
+                    Assert.Equal(0, dot.Point.X, 9);
+                    // Its own stretch's.
+                    BarPlacement own = PileScenes.SpiralStretches(type).Select(s => s.Bar).Single(b => "bar:" + b.Mark == dot.Entity.ToString() && b.From <= at && at <= b.To);
+                    Assert.Contains(SpiralWinding.Of(type, own, 1 / exaggeration), h => h.Front && Math.Abs((h.From + h.To) / 2 - at) < 1e-6);
+                }
+            }
+            Assert.True(seen >= 2);
+        }
+
+        [Fact]
+        public void On_paper_the_dots_stand_clear_on_piles_of_several_zones_and_cages()
+        {
+            foreach (PileTypeSchedule type in new[] { TwoPatterns(), TwoRingZones(), TwoRingZones(projection: 40, embedment: 75, capThickness: 1500), StockLap(), SizeChange(), ThirtyMetres(), Capped() })
+                AssertDotsClear(type);
+        }
+
+        [Fact]
+        public void On_paper_a_spiral_drawn_as_part_of_a_half_turn_alone_keeps_its_dot_on_it()
+        {
+            // The last zone holds only the start of a front half, which runs past the cage's foot and ends short of the right: its middle is not
+            // on the axis, so the dot stays at its end, as before (#1987, rule 6; ChatGPT's read of #2157).
+            var drawn = new[]
+            {
+                new SpiralHalf(true, 8970, 9030, false, Helix.LastPart(500, 8970, 9030, 160, true)),
+            };
+            var places = ElevationScene.SpiralDots(drawn, new double[0], 25);
+            (double First, double Last, double X) only = Assert.Single(places);
+            Assert.Equal((9030.0, 9030.0), (only.First, only.Last));
+            Assert.Equal(drawn[0].Points.Last().X, only.X, 9);
+        }
+
+        [Fact]
+        public void On_paper_a_ring_that_is_clear_is_taken_before_one_that_is_nearly_so()
+        {
+            // At 50 mm of the model a mm of paper, rings 50 and 49.5 mm from a turn at the right: the 0.02 mm the farthest are told
+            // to is for when none is clear.
+            Assert.Equal(new[] { 1050.0 }, ElevationScene.FarEnough(new[] { 1050.0, 2049.5 }, new[] { 1000.0, 2000.0 }, 1, 50));
+            Assert.Equal(new[] { 1049.0, 2048.5 }, ElevationScene.FarEnough(new[] { 1049.0, 2048.5, 2040.0 }, new[] { 1000.0, 2000.0 }, 1, 50));
+        }
+
+        [Theory]
+        [InlineData(9000, 150, 2000, "bar 3827.7, spiral 4615.2, ring 4075")]
+        // Split at 11000. Around 5075 the 150 pitch passes 10 from 4075 and 60 from 6075.
+        // Around 15037.5 it passes 10 from 14075 and 40 from 16075. At pitch 50 the regular
+        // rings tie at 12.5 clearance. The bars and spirals already occupy the rows above each
+        // run's middle. The upper ring follows the bar, the lower follows the spiral and its TOP.
+        // After 6075 the first clear front midpoint is 5527.5 + 5 x 150 or 5550 + 15 x 50.
+        [InlineData(18000, 150, 2000, "bar 5040, ring 6075, spiral 6277.5, lap 10290, bar 13710, spiral 14497.5, ring 16075")]
+        // Above bottom cover at 11550 reserve two ring rows and four spiral rows at 126.15.
+        // The spiral starts at 10793.1, above its first full midpoint at 11148. The bar takes
+        // its middle (9500 + 11500) / 2. Its dot stays below the lap, whose three rows move
+        // back three turns from 10289.5 to leave room for the cover and bar.
+        [InlineData(11500, 150, 2000, "bar 5039.5, ring 6075, spiral 6277, lap 9839.5, bar 11110.5 > 10500, spiral 11148 > 10793.1, ring 11500 > 11297.7")]
+        [InlineData(18000, 50, 2000, "bar 4987.5, ring 6075, spiral 6300, lap 10287.5, bar 13762.5, spiral 14475, ring 16075")]
+        [InlineData(9000, 150, 150, "bar 4164, spiral 4615.2, ring 4275")]
+        [InlineData(9000, 150, 0, "bar 3977.7, spiral 4615.2")]
+        public void On_paper_each_dot_stands_clear_of_the_rings_the_spiral_and_the_laps(double cage, double pitch, double rings, string depths)
+        {
+            // The owner on #1735: «A نقطة في مكان فاضي», and a spiral's dot at the middle of its turn. The depths are #1987's trial.
+            AssertDotsClear(Dotted(cage, pitch, rings));
+            var dots = Dots(Dotted(cage, pitch, rings)).Where(d => d.Kind != "cover" && d.Kind != "bottom").ToArray();
+            string got = string.Join(", ", dots.Select(d => FormattableString.Invariant($"{d.Kind} {d.Dot:0.0}") + (Math.Abs(d.Dot - d.Text) > 0.5 ? FormattableString.Invariant($" > {d.Text:0.0}") : "")));
+            var expected = depths.Split(new[] { ", " }, StringSplitOptions.None).Select(e => e.Split(' ')).ToArray();
+            Assert.True(expected.Length == dots.Length, got);
+            Assert.Equal(expected.Select(e => e[0]).OrderBy(k => k), dots.Select(d => d.Kind).OrderBy(k => k));
+            foreach (string kind in dots.Select(d => d.Kind).Distinct())
+            {
+                string[][] of = expected.Where(e => e[0] == kind).ToArray();
+                var at = dots.Where(d => d.Kind == kind).OrderBy(d => d.Dot).ToArray();
+                for (int i = 0; i < of.Length; i++)
+                {
+                    double dot = double.Parse(of[i][1], System.Globalization.CultureInfo.InvariantCulture);
+                    Assert.True(Math.Abs(dot - at[i].Dot) <= 0.5, got);
+                    Assert.True(Math.Abs((of[i].Length > 2 ? double.Parse(of[i][3], System.Globalization.CultureInfo.InvariantCulture) : dot) - at[i].Text) <= 0.5, got);
+                    if (kind == "spiral") Assert.Equal(0, at[i].X, 6);
+                }
+            }
+        }
+
+        [Fact]
+        public void On_paper_a_bundles_name_points_at_a_bar_of_its_own_size()
+        {
+            // docs/rebarx/cases/21: the H32 bars run one lap down into the zone of H25, and «13×2H25» had its dot on one of them.
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 43.75, 50, 48, 80, cover: 100, projection: 53.125, embedment: 75, bottomCover: 100, maxLiftedCageLength: 12000),
+                new[] { new PileTypeRow(0, "TP1", 1000, 100, 24900, 1) },
+                new[] { new LongitudinalZoneRow(0, "TP1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "TP1", 20900, 24900, 26, 25, 2) },
+                new[] { new SpiralZoneRow(0, "TP1", 0, 20900, 16, 150), new SpiralZoneRow(1, "TP1", 20900, 24900, 12, 150) },
+                new[] { new RingZoneRow(0, "TP1", 0, 24900, 20, 2000) },
+                new[] { new PileRow(0, "P1", "TP1", 0, 0, -2, -27, cap: "PC1") }, new[] { new PileCapRow(0, "PC1", 2500) })).Types.Single();
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            foreach (LongitudinalZoneRow zone in PileScenes.LongitudinalZones(type))
+            {
+                Point2 dot = Assert.Single(Callouts(paper), c => c.Lines[0].Text == BarLabels.Zone(zone, type.ShapeReference)).Dot.Point;
+                Polyline[] under = paper.Layers.Where(l => l.Id.StartsWith("bar.", StringComparison.Ordinal)).SelectMany(l => l.Primitives).OfType<Polyline>()
+                                        .Where(p => OnOutline(p, dot)).ToArray();
+                Assert.NotEmpty(under);
+                Assert.All(under, bar => Assert.Equal(zone.Bar, type.Bars.First(b => "bar:" + b.Mark == bar.Entity.ToString()).Bar));
+            }
+        }
+
+        [Fact]
+        public void Even_ring_callouts_match_the_five_drawn_gaps_on_paper()
+        {
+            PileTypeSchedule type = NineMetreRings(RingDistribution.EvenWithBothEnds);
+            Scene paper = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            var depths = Lines(paper, "ring").Select(line => -1000 * line.Points[0].Y).OrderBy(y => y).ToArray();
+            Assert.Equal(6, depths.Length);
+            Assert.Equal(75, depths.First(), 6);
+            Assert.Equal(9000, depths.Last(), 6);
+            var gaps = depths.Zip(depths.Skip(1), (a, b) => b - a).ToArray();
+            Assert.All(gaps, gap => Assert.Equal(1785, gap, 6));
+            var ring = Assert.Single(Callouts(paper), c => c.Lines[0].Text.Contains("6 H20 @"));
+            Assert.EndsWith("6 H20 @1785", Assert.Single(ring.Lines).Text);
+        }
+
+        [Fact]
+        public void The_elevation_gives_the_even_spacing_and_the_ring_detail_keeps_the_mark_and_length()
+        {
+            PileTypeSchedule type = NineMetreRings(RingDistribution.EvenWithBothEnds);
+            var item = new DetailItem(DetailKind.Ring, type.RingZones[0], 4500);
+            Scene detail = DetailsScene.Draw(type, new[] { item }, 10, "v1");
+            var labels = detail.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            // The standalone ring detail lists each mark and its length (#1976). The elevation gives the gap.
+            Assert.Equal("(04) \u00B7 6 H20 \u00B7 L = 3829", Assert.Single(labels, l => l.Text.Contains("6 H20")).Text);
+            Assert.Contains(PaperCallouts(type), text => text.EndsWith("6 H20 @1785", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void A_short_final_ring_gap_has_its_own_line()
+        {
+            var type = NineMetreRings(RingDistribution.FromTopWithBottomRing);
+            var callout = Assert.Single(PaperCallouts(type), text => text.Contains("6 H20 @"));
+            Assert.EndsWith("6 H20 @2000, / LAST 925", callout);
+        }
+
+        [Fact]
+        public void An_exact_half_millimetre_difference_needs_no_last_line_for_fractional_spacing()
+        {
+            // The last interval is 445.775 mm. Its difference from 446.275 mm is exactly the threshold.
+            var type = NineMetreRings(RingDistribution.FromTopWithBottomRing, 446.275);
+            var callout = Assert.Single(PaperCallouts(type), text => text.Contains("21 H20 @"));
+            Assert.EndsWith("21 H20 @446", callout);
+        }
+
+        private static PileTypeSchedule NineMetreRings(RingDistribution distribution, double spacing = 2000)
+        {
+            return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 9000, 2), "P1",
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, spacing) }, toe: -11.575, ringDistribution: distribution));
+        }
+
         [Fact]
         public void On_paper_every_ring_zone_is_called_out_two_of_one_bar_too_and_a_leader_slopes_where_none_can_run_level()
         {
             // The coordinator's ruling on #1328 (-7958417386): b3 lists every ring zone on every sheet. Here the H16 rings stand
-            // 2 m apart in the top 100 mm and 3 m apart below. The core gives each zone its own mark: the first zone's two rings
+            // 2 m apart in the top 100 mm and 3 m apart below. Both zones share a mark: the first zone's two rings
             // stand at 0.075 and 0.1 m, and the second zone's six from 3.1 m down. Each zone is called out with its own count and
-            // spacing.
+            // spacing. The next run starts at -2.5 - 3.1 = -5.600. The spiral pitch changes 3 m below -2.5, at -5.500.
             PileTypeSchedule type = TwoRingZones();
             double ratio = RebarXSheet2.ElevationRatioOf(type), exaggeration = RebarXSheet2.ElevationExaggeration(type);
             double down = ratio / exaggeration / 1000;
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             Assert.Equal(new[]
             {
-                "(08) \u00B7 2 H16 @2000", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(09) \u00B7 6 H16 @3000",
-                "(06, 07) \u00B7 H12 @150 / +1.5 TURNS AT TOE", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25", "COVER 75",
+                "(08) \u00B7 2 H16 @25", "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(03) \u00B7 10 H25", "(01) \u00B7 10 H25", "(08) \u00B7 6 H16 @3000, / LAST 2825 / TOP \u22125.600",
+                "(06, 07) \u00B7 H12 @150 / TOP \u22125.500 / +1.5 TURNS AT TOE", "LAP 1000 mm (40d) / TOP \u221213.500", "(02) \u00B7 10 H25", "COVER 75",
             }, callouts.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
             foreach ((Marker dot, Polyline leader, Label[] lines) in callouts) AssertCalloutForm(dot, leader, lines, 0.6, ratio / 1000, down);
             AssertCalloutsClear(callouts, type, 0, down);
 
             // The first zone's rings stand above the column's top, a line's pitch under the cage's top, so no leader to them can
             // run level. Its text stands at the nearest depth that keeps the rest: a line's pitch under cut A, which stands
-            // at 0.05 m. Its leader slopes from the ring nearest the text, at 0.1 m, to 0.8 mm into the callouts' band, and then
-            // runs level (s2e:421).
+            // at 0.05 m. Its leader slopes to 0.8 mm into the callouts' band, and then runs level (s2e:421). It starts at the ring
+            // at 0.075 m: the spiral's first turn is at the right at 0.1 m, on the other ring (#1987).
             Assert.Equal(50, Cuts(type)[0].At, 9);
-            AssertSloped(callouts[0], "P1-08", 0.1, -(0.05 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
+            AssertSloped(callouts[0], "P1-08", 0.075, -(0.05 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
 
             // The ten bars that stop end where their zone ends, at 11 m, as RebarX draws them by default since #1500 (Bars past
-            // zone change None). So 03's callout follows the bar's new end: it stands 0.3 of the way down the bar, at 3.3 m.
+            // zone change None). So 03's callout follows the bar's new end: it would stand 0.3 of the way down the bar, at
+            // 3.3 m, and stands at the turn at the left nearest that and a line's pitch from the ring at 3.1 m, 3.4125 m (#1987).
             (Marker Dot, Polyline Leader, Label[] Lines) stopping = Assert.Single(callouts, c => c.Lines[0].Text == "(03) \u00B7 10 H25");
-            Assert.Equal(0.25025, stopping.Dot.Point.X, 9);
-            Assert.Equal(-3.3, stopping.Dot.Point.Y, 9);
-            Assert.Equal(-3.3, stopping.Lines[0].Anchor.Y, 9);
+            // As in TwoPatterns, the lap leaves less than 60 mm to the 36-degree place, so 03 takes 72 degrees.
+            Assert.Equal(0.5005 * Math.Cos(2 * Math.PI / 5), stopping.Dot.Point.X, 9);
+            Assert.Equal(-3.4125, stopping.Dot.Point.Y, 9);
+            Assert.Equal(-3.4125, stopping.Lines[0].Anchor.Y, 9);
 
             // Under a cap, the column's top is the cap's soffit, 75 mm down, so the text stands a line's pitch under the soffit,
             // lower than cut A alone would put it. The lap's TOP is a level from the same cut-off, −2.5:
-            // −2.5 − 10 = −12.500.
+            // −2.5 − 10 = −12.500. The projection moves the lap to 10-11 m, so the ten lines ending at 11 m cross its middle.
             PileTypeSchedule capped = TwoRingZones(projection: 40, embedment: 75, capThickness: 1500);
             ratio = RebarXSheet2.ElevationRatioOf(capped);
             exaggeration = RebarXSheet2.ElevationExaggeration(capped);
             down = ratio / exaggeration / 1000;
             callouts = Callouts(ElevationScene.Draw(capped, "v1", exaggeration, null, ratio));
-            AssertSloped(callouts[0], "P1-08", 0.1, -(0.075 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
-            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40d)", "TOP \u221212.500" }));
+            AssertSloped(callouts[0], "P1-07", 0.075, -(0.075 + 1.45 * 3.5 * down), 0.6, ratio / 1000);
+            Assert.Single(callouts, c => c.Lines.Select(l => l.Text).SequenceEqual(new[] { "LAP 1000 mm (40d)", "10 OF 20 BARS", "TOP \u221212.500" }));
             AssertCalloutsClear(callouts, capped, 0.075, down);
         }
 
@@ -854,14 +1803,15 @@ namespace RebarX.UI.Tests
             //   depths, and is the second's.
             // - Rings 1.975 m apart to 6 m, 2 m apart to 7 m, then 2.5 m apart: the first zone places four, 75 mm to 6 m; the
             //   second none, since the ring at 6 m is the first's and its next would stand at 8 m; the third five, at 7, 9.5,
-            //   12, 14.5 and 17 m. The second has no callout.
-            Assert.Equal(new[] { "(08) \u00B7 1 H16 @2000", "(09) \u00B7 6 H16 @3000" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
+            //   12, 14.5 and 17 m. The second has no callout. The lower runs start 0.1 and 7 m below -2.5 respectively.
+            Assert.Equal(new[] { "(08) \u00B7 1 H16", "(08) \u00B7 6 H16 @3000 / TOP \u22122.600" }, RingCallouts(TwoRingZones(ringDistribution: RingDistribution.FromTop)));
 
             PileTypeSchedule three = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
                                                    new[] { new RingZoneRow(0, "P1", 0, 6000, 16, 1975), new RingZoneRow(1, "P1", 6000, 7000, 16, 2000),
                                                            new RingZoneRow(2, "P1", 7000, 18000, 16, 2500) }, RingDistribution.FromTop);
+            Assert.Empty(DetailParts.RingRuns(three, three.RingZones[1]));
             Assert.Empty(three.Zones.Single(zone => zone.Table == PileTables.Rings && zone.Row == 1).Marks);
-            Assert.Equal(new[] { "(08) \u00B7 4 H16 @1975", "(09) \u00B7 5 H16 @2500" }, RingCallouts(three));
+            Assert.Equal(new[] { "(08) \u00B7 4 H16 @1975", "(08) \u00B7 5 H16 @2500 / TOP \u22129.500" }, RingCallouts(three));
         }
 
         [Fact]
@@ -899,8 +1849,8 @@ namespace RebarX.UI.Tests
             // #1544: the shared cut-off is the type's, so its cap changes nothing. The lap starts 11 m down the cage.
             PileTypeSchedule shared = TwoPatterns(capThickness: capThickness), differ = TwoPatterns(cutOff2: -3.0, capThickness: capThickness);
             Assert.Equal(capThickness == null, shared.Cap == null);
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP \u221213.500" }, LapCallouts(shared));
-            Assert.Equal(new[] { "LAP 1000 mm (40d) / TOP 11.000" }, LapCallouts(differ));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP \u221213.500" }, LapCallouts(shared));
+            Assert.Equal(new[] { "LAP 1000 mm (40d) / 10 OF 20 BARS / TOP 11.000" }, LapCallouts(differ));
         }
 
         [Fact]
@@ -926,40 +1876,95 @@ namespace RebarX.UI.Tests
             // Where 03 stops at the zone change, 6 m, it does not reach 04, and there is no lap.
             string lap = "LAP 1000 mm (40d)";
             PileTypeSchedule restart = Restart(BarsPastZoneChange.TypedLength, 3000);
-            Assert.Equal(new[] { "LAP 1000 mm / TOP \u221210.500", lap + " / TOP \u221213.500" }, LapCallouts(restart));
+            Assert.Equal(new[] { "LAP 1000 mm / 10 OF 20 BARS / TOP \u221210.500", lap + " / 10 OF 20 BARS / TOP \u221213.500" }, LapCallouts(restart));
             Scene beside = MainBarsScene.Draw(restart, "v1", RebarXSheet2.ElevationExaggeration(restart));
             Assert.Equal(new[] { lap, "LAP 1000 mm" }, beside.Layers.Single(layer => layer.Id == "main-bars.texts").Primitives.OfType<Label>()
                                               .Where(label => label.Text.StartsWith("LAP ", StringComparison.Ordinal)).Select(label => label.Text));
-            Assert.Equal(new[] { lap + " / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
+            // Even without an extension, the added lines start at 8 m and cross the 11.5 m lap midpoint.
+            Assert.Equal(new[] { lap + " / 10 OF 20 BARS / TOP \u221213.500" }, LapCallouts(Restart(BarsPastZoneChange.None, double.NaN)));
         }
 
-        [Fact]
-        public void On_paper_a_ring_zone_across_a_change_of_bar_size_names_counts_and_may_dot_each_of_its_marks()
+        /// <summary>Cases 02, 04 and 07. Each dot lands on the right end of a ring in its own part of the zone.</summary>
+        [Theory]
+        [InlineData(18000, 6, "(06) \u00B7 6 H20 @2000", "(06) \u00B7 4 H20 @2000, / LAST 1925 / TOP \u221214.075")]
+        [InlineData(9000, 4, "(05) \u00B7 4 H20 @2000", "(06) \u00B7 2 H20 @925 / TOP \u221210.075")]
+        [InlineData(11500, 6, "(06) \u00B7 6 H20 @2000", "(06) \u00B7 1 H20 / TOP \u221213.500")]
+        public void Each_ring_run_names_its_own_gaps_and_start(int length, int upper, string first, string second)
         {
-            // #1546's tests re-review, SHOULD-1: the core gives a ring zone one mark for each bar size it lies in. Its callout names
-            // them all and counts all their rings: SizeChange's zone holds 07 and 08, FourBars' 09, 10 and
-            // 11: its ring at 12.575 m sits inside the T20 bars, which end at 12.7. In a third, the size
-            // changes at 2 m, so the zone's middle, 6 m, lies among the second mark's rings, and the dot stands on one of them.
-            Assert.Equal(new[] { "(07, 08) \u00B7 6 H16 @2500" }, RingCallouts(SizeChange()));
-            Assert.Equal(new[] { "(09, 10, 11) \u00B7 9 H16 @2500" }, RingCallouts(FourBars()));
+            var type = length == 9000 ? Drawing.RingRunsTests.Pile(length, 25, 20) : Drawing.RingRunsTests.Pile(length, 25);
+            var calls = Callouts(BundlePaper(type)).Where(c => type.Rings.Any(r => r.Mark == c.Dot.Entity.Key)).ToArray();
+            Assert.Equal(new[] { first, second }, calls.Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))));
+            for (int i = 0; i < calls.Length; i++)
+            {
+                var dot = calls[i].Dot;
+                Assert.Contains(i == 0 ? type.Rings.Take(upper) : type.Rings.Skip(upper),
+                    r => r.Mark == dot.Entity.Key && Math.Abs(r.At + dot.Point.Y * 1000) < 1e-6
+                        && Math.Abs(r.Diameter / 2 - dot.Point.X * 1000) < 1e-6);
+            }
+        }
 
+        /// <summary>Each ring run has its own count and spacing.</summary>
+        [Fact]
+        public void On_paper_a_ring_zone_across_a_change_of_bar_size_names_and_counts_each_run()
+        {
+            // Below -2.5 the new marks start at 75 + 3, 5 and 6 pitches of 2500. Mark 10 stands alone.
+            Assert.Equal(new[] { "(07) \u00B7 3 H16 @2500", "(08) \u00B7 3 H16 @2500, / LAST 1925 / TOP \u221210.075" }, RingCallouts(SizeChange()));
+            Assert.Equal(new[] { "(09) \u00B7 5 H16 @2500", "(10) \u00B7 1 H16 / TOP \u221215.075", "(11) \u00B7 3 H16 @2500, / LAST 425 / TOP \u221217.575" }, RingCallouts(FourBars()));
+        }
+
+        /// <summary>Each mark points to its own ring even near the head.</summary>
+        [Fact]
+        public void On_paper_a_ring_zone_across_an_early_change_dots_each_marks_own_ring()
+        {
             PileTypeSchedule early = One(Schedule(Pile, "P1",
                                                   new[] { new LongitudinalZoneRow(0, "P1", 0, 2000, 16, 25), new LongitudinalZoneRow(1, "P1", 2000, 12000, 16, 20) },
                                                   new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) }, Rings));
             IReadOnlyList<string> marks = early.Zones.Single(zone => zone.Table == PileTables.Rings).Marks;
             Assert.Equal(2, marks.Count);
             Scene paper = ElevationScene.Draw(early, "v1", RebarXSheet2.ElevationExaggeration(early), null, RebarXSheet2.ElevationRatioOf(early));
-            double[] seconds = paper.Layers.Single(layer => layer.Id == "ring").Primitives.OfType<Polyline>()
-                                    .Where(ring => ring.Entity.Key == marks[1]).Select(ring => ring.Points[0].Y).ToArray();
-            (Marker Dot, Polyline Leader, Label[] Lines) callout = Assert.Single(Callouts(paper), c => c.Lines[0].Text.Contains(" H16 @"));
-            Assert.Contains(seconds, y => Math.Abs(y - callout.Dot.Point.Y) < 1e-9);
+            var rings = Layer(paper, "ring").Primitives.OfType<Polyline>();
+            foreach (string mark in marks)
+            {
+                var call = Assert.Single(Callouts(paper), c => c.Dot.Entity.Key == mark);
+                Assert.StartsWith("(" + BarLabels.Number(mark) + ")", call.Lines[0].Text);
+                Assert.Contains(rings, r => r.Entity.Key == mark && r.Points.Last().Equals(call.Dot.Point));
+            }
+        }
+
+        /// <summary>Case 01 retains its dots, leaders and labels in elevation, head and toe order.</summary>
+        [Fact]
+        public void One_size_ring_callouts_keep_their_primitives()
+        {
+            var type = Drawing.RingRunsTests.Pile(9000, 25);
+            var elevation = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, RebarXSheet2.ElevationRatioOf(type));
+            var head = HeadDetailScene.Draw(type, HeadDetailScene.PlanOf(type, 200, 125), "v1");
+            var toe = ToeDetailScene.Draw(type, ToeDetailScene.PlanOf(type, 200, 125), "v1");
+            string At(Point2 p) => FormattableString.Invariant($"{p.X:F6},{p.Y:F6}");
+            string Describe(Primitive p) => p is Marker dot ? At(dot.Point) :
+                p is Polyline line ? string.Join(" ", line.Points.Select(At)) : At(((Label)p).Anchor) + " " + ((Label)p).Text;
+            var calls = new[] { elevation, head, toe }.SelectMany(scene => scene.Layers.SelectMany(l => l.Primitives)
+                .SkipWhile(p => !(p is Marker && p.Entity.Key == type.Rings[0].Mark)).TakeWhile(p => p.Entity.Key == type.Rings[0].Mark).Select(Describe));
+            Assert.Equal(new[]
+            {
+                "0.452500,-4.075000",
+                "0.452500,-4.075000 0.763400,-4.075000",
+                "0.779400,-4.075000 (04) \u00B7 6 H20 @2000,",
+                "0.779400,-4.176936 LAST 925",
+                "0.452500,-0.075000",
+                "0.452500,-0.075000 0.680000,-0.265000 0.724000,-0.265000",
+                "0.740000,-0.265000 (04) \u00B7 6 H20 @2000",
+                "0.452500,-8.075000",
+                "0.452500,-8.075000 0.680000,-7.480971 0.724000,-7.480971",
+                "0.740000,-7.480971 (04) \u00B7 6 H20 @2000",
+                "0.740000,-7.584971 LAST 925"
+            }, calls);
         }
 
         [Fact]
         public void On_paper_each_line_of_a_callout_keeps_clear_of_the_cuts_not_only_its_first()
         {
-            // The 11.75 m midpoint is inside the lap. The cut moves to 12.20 m, leaving room for both lines
-            // of the callout at the lap's middle without any shift.
+            // The lap's middle, 11.5 m, is not where a turn is at the cage's left: 11.55 m is (#1987). The cut at 12.20 m leaves
+            // both lines of the callout room there.
             PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 12500, 12, 150),
                                                           new SpiralZoneRow(2, "P1", 12500, 18000, 12, 100) },
                                                   new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
@@ -968,22 +1973,45 @@ namespace RebarX.UI.Tests
             Assert.Contains(Cuts(type), cut => cut.At == 12200);
             List<(Marker Dot, Polyline Leader, Label[] Lines)> callouts = Callouts(ElevationScene.Draw(type, "v1", exaggeration, null, ratio));
             (Marker Dot, Polyline Leader, Label[] Lines) lap = Assert.Single(callouts, c => c.Lines[0].Text.StartsWith("LAP ", StringComparison.Ordinal));
-            Assert.Equal(-11.5, lap.Lines[0].Anchor.Y, 9);
+            Assert.Equal(-11.55, lap.Lines[0].Anchor.Y, 9);
             Assert.Equal(lap.Dot.Point.Y, lap.Lines[0].Anchor.Y, 9);
             AssertCalloutsClear(callouts, type, 0, down);
         }
 
-        [Fact]
-        public void On_paper_a_spiral_stretch_too_short_for_a_whole_front_half_has_no_callout()
+        /// <summary>A short front arc can carry a dot only if it clears the rings by a line pitch.</summary>
+        [Theory]
+        [InlineData(50, 2000, true)]
+        [InlineData(10, 1500, false)]
+        public void On_paper_a_partial_spiral_has_a_callout_only_where_its_dot_clears_the_rings(double length, double spacing, bool named)
         {
-            // #1546's tests pass, SHOULD-1: a 50 mm spiral zone between two others, at a 150 mm pitch, holds no whole front half turn
-            // (75 mm), so no callout points at it. The zone made its bars all the same, and the other stretches keep theirs.
-            PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 3050, 12, 150),
-                                                          new SpiralZoneRow(2, "P1", 3050, 18000, 12, 150) },
-                                                  new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) });
-            Assert.NotEmpty(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 1).Marks);
-            Assert.Equal(new[] { "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(07, 08) \u00B7 H12 @150 / +1.5 TURNS AT TOE" },
-                         PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray());
+            // The short arc starts 3 m below -2.5. The final stretch starts another 10 or 50 mm down.
+            double end = 3000 + length;
+            PileTypeSchedule type = TwelveHundred(new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, end, 12, 150),
+                                                          new SpiralZoneRow(2, "P1", end, 18000, 12, 150) },
+                                                  new[] { new RingZoneRow(0, "P1", 0, 18000, 16, spacing) });
+            string mark = Assert.Single(type.Zones.Single(zone => zone.Table == PileTables.Spiral && zone.Row == 1).Marks);
+            double exaggeration = RebarXSheet2.ElevationExaggeration(type), ratio = RebarXSheet2.ElevationRatioOf(type);
+            Scene paper = ElevationScene.Draw(type, "v1", exaggeration, null, ratio);
+            Polyline arc = Assert.Single(Lines(paper, "spiral"), line => line.Entity.Key == mark);
+            Assert.Equal(-end / 1000, arc.Points.Last().Y, 9);
+            double clear = 1.45 * 3.5 * ratio / exaggeration;
+            var calls = Callouts(paper).Where(c => c.Dot.Entity.Key == mark).ToArray();
+            if (named)
+            {
+                var call = Assert.Single(calls);
+                Assert.Equal(new[] { "(06) \u00B7 H12 @150", "TOP \u22125.500" }, call.Lines.Select(l => l.Text));
+                Assert.Equal(arc.Points.Last().X, call.Dot.Point.X, 9);
+                Assert.Equal(arc.Points.Last().Y, call.Dot.Point.Y, 9);
+                Assert.All(type.Rings, r => Assert.True(Math.Abs(r.At + 1000 * call.Dot.Point.Y) >= clear - 1e-6));
+            }
+            else
+            {
+                // The ring at 3075 mm is within one line pitch of the entire 10 mm arc.
+                Assert.Contains(type.Rings, r => Math.Max(Math.Abs(r.At - 3000), Math.Abs(r.At - end)) < clear);
+                Assert.Empty(calls);
+            }
+            Assert.Equal(new[] { "(04, 05) \u00B7 H12 @100 / +1.5 TURNS AT TOP", "(07, 08) \u00B7 H12 @150 / TOP " + ElevationScene.Level(type, end) + " / +1.5 TURNS AT TOE" },
+                         PaperCallouts(type).Where(text => text.Contains(" H12 @") && !text.StartsWith("(06)", StringComparison.Ordinal)).ToArray());
         }
 
         [Fact]
@@ -1252,7 +2280,8 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_elevations_match_their_pictures()
         {
-            AssertPicture("rebarx-elevation-cap", Capped(), "P1's elevation under a 1500 mm cap, its bars 40\u00D8 into it");
+            // Only the capped and two-pattern pictures move: 18 and 72 degrees replace full and half radius.
+            AssertPicture("rebarx-elevation-cap", Capped(-20.575), "P1's elevation under a 1500 mm cap, its bars 40\u00D8 into it");
             AssertPicture("rebarx-elevation-default", Uniform(), "P1's elevation: a 12.000 m cage of 16H20");
             AssertPicture("rebarx-elevation-two-patterns", TwoPatterns(), "P1's elevation: 20H25, ten of them stopping at 12.000 m");
             AssertPicture("rebarx-elevation-size-change", SizeChange(), "P1's elevation: 16H25 lapping 16H20 at 6.000 m");
@@ -1285,7 +2314,7 @@ namespace RebarX.UI.Tests
         /// <summary>An 18 m cage of 16T20, cut from 12 m stock: each line is P1-01 from 0 to 12.00 m, then P1-02 from 11.20 m.</summary>
         private static PileTypeSchedule StockLap()
         {
-            return One(Schedule(EighteenMetres, "P1", SixteenT20To18000, SpiralTo4800, RingsTo18000, toe: -20.5));
+            return One(Schedule(EighteenMetres, "P1", SixteenT20To18000, SpiralTo4800, RingsTo18000, toe: -20.575));
         }
 
         /// <summary>
@@ -1308,7 +2337,7 @@ namespace RebarX.UI.Tests
         {
             return One(Schedule(EighteenMetres, "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11500, 12, 25), new LongitudinalZoneRow(1, "P1", 11500, 11900, 12, 20), new LongitudinalZoneRow(2, "P1", 11900, 18000, 12, 16) },
-                               SpiralTo12000, RingsTo18000, toe: -20.5));
+                               SpiralTo12000, RingsTo18000, toe: -20.575));
         }
 
         /// <summary>
@@ -1317,12 +2346,12 @@ namespace RebarX.UI.Tests
         /// to 3.00 m and T12@150 below; T16 rings at 2 m.
         /// </summary>
         private static PileTypeSchedule TwoPatterns(double projection = 0, double embedment = double.NaN, double? capThickness = null,
-                                                    double cutOff1 = -2.5, double cutOff2 = -2.5)
+                                                    double cutOff1 = -2.5, double cutOff2 = -2.5, double toe = -20.575)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) },
-                               new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: -20.5,
+                               new[] { new RingZoneRow(0, "P1", 0, 18000, 16, 2000) }, toe: toe,
                                projection: projection, embedment: embedment, capThickness: capThickness, cutOff1: cutOff1, cutOff2: cutOff2,
                                past: BarsPastZoneChange.OneLap));
         }
@@ -1332,9 +2361,9 @@ namespace RebarX.UI.Tests
         /// the bars projecting 40Ø, 1000 mm, into a 1500 mm cap that the pile's head enters 75 mm. The cap's top is 1425 mm
         /// above the cut-off.
         /// </summary>
-        private static PileTypeSchedule Capped()
+        private static PileTypeSchedule Capped(double toe = -20.5)
         {
-            return TwoPatterns(projection: 40, embedment: 75, capThickness: 1500);
+            return TwoPatterns(projection: 40, embedment: 75, capThickness: 1500, toe: toe);        // the cage on its toe, or 75 above it
         }
 
         /// <summary>
@@ -1357,10 +2386,10 @@ namespace RebarX.UI.Tests
         /// given, under the ring distribution given.
         /// </summary>
         private static PileTypeSchedule TwelveHundred(SpiralZoneRow[] spiral, RingZoneRow[] rings,
-                                                      RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing)
+                                                      RingDistribution ringDistribution = RingDistribution.FromTopWithBottomRing, LongitudinalZoneRow[] runs = null)
         {
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
-                               new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
+                               runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, 11000, 20, 25), new LongitudinalZoneRow(1, "P1", 11000, 18000, 10, 25) },
                                spiral, rings, toe: -20.5, ringDistribution: ringDistribution));
         }
 
@@ -1387,7 +2416,7 @@ namespace RebarX.UI.Tests
             return One(Schedule(new PileTypeRow(0, "P1", 1200, 75, 18000, 2), "P1",
                                new[] { new LongitudinalZoneRow(0, "P1", 0, 6000, 20, 25), new LongitudinalZoneRow(1, "P1", 6000, 9000, 10, 25),
                                        new LongitudinalZoneRow(2, "P1", 9000, 18000, 20, 25) },
-                               SpiralTo12000, RingsTo18000, toe: -20.5, past: past, pastLength: pastLength));
+                               SpiralTo12000, RingsTo18000, toe: -20.575, past: past, pastLength: pastLength));
         }
 
         /// <summary>The texts of a type's callouts on paper, at its sheet's ratio and exaggeration, in drawing order.</summary>
@@ -1403,10 +2432,11 @@ namespace RebarX.UI.Tests
             return PaperCallouts(type).Where(text => text.StartsWith("LAP ", StringComparison.Ordinal)).ToArray();
         }
 
-        /// <summary>The texts of a type's H16 ring callouts on paper, in drawing order.</summary>
+        /// <summary>The texts of a type's ring callouts on paper, in drawing order.</summary>
         private static string[] RingCallouts(PileTypeSchedule type)
         {
-            return PaperCallouts(type).Where(text => text.Contains(" H16 @")).ToArray();
+            return Callouts(BundlePaper(type)).Where(c => type.Rings.Any(r => r.Mark == c.Dot.Entity.Key))
+                .Select(c => string.Join(" / ", c.Lines.Select(l => l.Text))).ToArray();
         }
 
         /// <summary>The paper's callouts in drawing order, each a dot, its leader and its lines (ElevationScene.Placed).</summary>
@@ -1514,7 +2544,7 @@ namespace RebarX.UI.Tests
         /// </summary>
         /// <param name="pastLength">How far past a zone change a bar that stops there runs, mm, where <paramref name="past"/> is a typed length.</param>
         private static PileSchedule Schedule(PileTypeRow type, string mark, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spiral,
-                                             RingZoneRow[] rings, double toe = -14.5,
+                                             RingZoneRow[] rings, double toe = -14.575,
                                              double projection = 0, double embedment = double.NaN, double? capThickness = null,
                                              double cutOff1 = -2.5, double cutOff2 = -2.5,
                                              BarsPastZoneChange past = BarsPastZoneChange.None,
@@ -1534,10 +2564,10 @@ namespace RebarX.UI.Tests
             return PileSchedule.Build(project);
         }
 
-        /// <summary>The schedule's one type; the schedule holds no issue but its cutting notices and a ring zone's with no ring (#1594), which stop nothing.</summary>
+        /// <summary>The schedule's one type; the schedule holds no issue but its cutting notices a ring zone's with no ring (#1594), and the line on a cage that reaches its toe (#1561), which stop nothing.</summary>
         private static PileTypeSchedule One(PileSchedule schedule)
         {
-            Assert.Empty(Cutting.ButNotices(schedule.Issues).Where(i => i.RuleId != PileRules.EmptyRingZone).Select(Show.Issue));
+            Assert.Empty(Cutting.ButNotices(schedule.Issues).Where(i => i.RuleId != PileRules.EmptyRingZone && i.RuleId != PileRules.TransverseAboveToe).Select(Show.Issue));
             return Assert.Single(schedule.Types);
         }
 
@@ -1554,7 +2584,7 @@ namespace RebarX.UI.Tests
         private static Layer Layer(Scene scene, string id) => scene.Layers.Single(layer => layer.Id == id);
 
         /// <summary>The type's spiral bars, in mark order.</summary>
-        private static IEnumerable<ScheduleBar> SpiralBars(PileTypeSchedule type) => type.Bars.Where(bar => bar.Role == BarRole.Spiral);
+        private static IEnumerable<BarPlacement> SpiralBars(PileTypeSchedule type) => type.Placements.Where(bar => bar.Role == BarRole.Spiral);
 
         /// <summary>Where the type's cross-sections are cut (R2c), each with its letter.</summary>
         private static IReadOnlyList<SectionCut> Cuts(PileTypeSchedule type)

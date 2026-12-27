@@ -114,5 +114,17 @@ namespace mbi.platform.drawing.pdf
 
         /// <summary>Ends what <see cref="StartFixedSize"/> started.</summary>
         void EndFixedSize();
+
+        /// <summary>
+        /// Says which layer the shapes drawn from now on are in, by its <see cref="Layer.HitPriority"/>, so that a press on the
+        /// page finds what <see cref="HitTesting.Pick"/> finds. For a scene drawn on its own and never for a sheet.
+        /// </summary>
+        void HitPriority(int priority);
+    }
+
+    // Only a scene on screen can use a shorter label. Printed pages need no second form.
+    internal interface IScenePage : IPaperPage
+    {
+        void StartFixedSize(double x, double y, string shortText);
     }
 }

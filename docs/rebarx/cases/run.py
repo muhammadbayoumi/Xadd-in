@@ -22,6 +22,10 @@ import tempfile
 
 from openpyxl import load_workbook
 
+# Page scripts load this file from their own folders, where its neighbour is not on the path.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_folder import build_folder  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 REVIEW = os.path.join(REPO, "docs", "rebarx", "pages", "2026-12-22-pile-case-studies", "review.py")
@@ -188,7 +192,19 @@ def main():
     args = ap.parse_args()
     names = args.cases or sorted(d for d in os.listdir(HERE) if d[:2].isdigit() and os.path.isdir(os.path.join(HERE, d)))
     names = [n.strip("/\\") for n in names]
-    bin_dir = os.path.join(tempfile.gettempdir(), "rebarx-cases-bin")
+    bin_dir = build_folder(REPO)
+    os.makedirs(bin_dir, exist_ok=True)
+    # Hold the Windows lock through the writes to now/ and the shared PDF revision log.
+    import msvcrt
+    with open(os.path.join(bin_dir, "run.lock"), "a+b") as lock:
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            sys.exit(f"Cannot lock this checkout. Is run.py already running? {error}")
+        print_cases(args, names, bin_dir)
+
+
+def print_cases(args, names, bin_dir):
     subprocess.run(["dotnet", "build", os.path.join(HERE, "harness", "Cases.csproj"), "-p:REPO=" + REPO, "-o", bin_dir,
                     "-v", "q", "-nologo", "-clp:ErrorsOnly"], check=True)
     git = lambda *a: subprocess.run(["git", "-C", REPO, *a], check=True, capture_output=True, text=True).stdout.strip()

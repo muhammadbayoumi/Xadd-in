@@ -23,7 +23,7 @@ RebarX gives this schedule exactly. It warns that the main bars are 0.19 % of th
 
 No new problem on the sheet.
 
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 

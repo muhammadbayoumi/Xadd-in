@@ -3,7 +3,9 @@
   <!--
     mbi.window.web: JSON messages between the page and its host, and the page's own embedded files.
 
-    - Base library only today. The table in tests/Modules.Tests/DependencyRuleTests.cs lists the allowed references.
+    - Base library, mbi.window.core, mbi.project.core, mbi.drawing.core and mbi.window.pages. It writes a product's pages as
+      messages, and a page's table and drawing are types of those three. It is the interface part, and none of them knows
+      it. The table in tests/Modules.Tests/DependencyRuleTests.cs holds this.
     - net48 for the add-in, net8.0 so the net8.0 tests can reference this project.
     - C# 7.3 because the add-in's legacy project uses 7.3 and CI never builds it (risk RK16).
     - The version comes from Directory.Build.props.
@@ -23,6 +25,13 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DefaultItemExcludes>$(DefaultItemExcludes);app\**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mbi.window.core\mbi.window.core.csproj" />
+    <ProjectReference Include="..\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\mbi.drawing.core\mbi.drawing.core.csproj" />
+    <ProjectReference Include="..\mbi.window.pages\mbi.window.pages.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <None Remove="page\**" />

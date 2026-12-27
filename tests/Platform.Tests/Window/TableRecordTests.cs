@@ -496,7 +496,9 @@ namespace Platform.Tests.Window
                 table.ShowAsRecord(Sections);
                 Made(table);
                 table.Bind(OneRow());
-                table.Parent.ClientSize = new Size(900, 70);
+                // At the end of the page the two Bars rows should fill the viewport, even without a horizontal bar.
+                DataGridView bars = table.Record.Grids[1];
+                table.Parent.ClientSize = new Size(900, bars.Rows[0].Height + bars.Rows[1].Height);
                 table.Parent.PerformLayout();
                 TableRecord record = table.Record;
                 // The page scrolled to its end (a page never shown does not scroll, so CellTarget is asked as if it were).
@@ -510,7 +512,6 @@ namespace Platform.Tests.Window
                 Assert.True(rowTop < now);
                 Assert.Equal(rowTop, record.CellTarget(code, now));
                 // The last section's first row, at the page's top and so in view itself, brings its heading, above it.
-                DataGridView bars = record.Grids[1];
                 bars.CurrentCell = bars.Rows[0].Cells[TableRecord.ValueName];
                 int barsTop = bars.Top + bars.ColumnHeadersHeight;
                 Assert.True(bars.Rows[0].Height <= record.ClientSize.Height && barsTop <= now);

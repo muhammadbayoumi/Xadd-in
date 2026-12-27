@@ -25,9 +25,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\mbiXaddin\PlatformBridge\WebWindowRun.cs" Link="WebWindowRun.cs" />
+    <EmbeddedResource Include="..\Project.File.Tests\Cases\01-simple-pile.xlsx" LogicalName="Cases/01-simple-pile.xlsx" />
     <ProjectReference Include="..\..\tools\gallery\mbi.gallery.csproj" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
   </ItemGroup>
 
   <!-- The owner's no-window rule (#879, #1316): on the interactive desktop no test of this project runs; each fails with

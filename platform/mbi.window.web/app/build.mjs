@@ -1,5 +1,10 @@
 // Builds the window's page into three files: its script and its style sheet from the sources, and the document beside
 // them. The three files are committed, so nothing that shows the page, and no build of the add-in, needs this build.
+// They are built in batches: a task on the page changes the sources alone and leaves the folder page as it is, so that two
+// tasks do not meet there. Its tests build the page by themselves. A pull request of its own brings the three files up to the
+// sources after a few merges, before Excel is refreshed with a new page, and before a release, where the test
+// The_committed_page_is_what_its_sources_build_where_it_ships fails otherwise. main.js and main.css are never merged by hand:
+// run npm ci --ignore-scripts when the lock file changed, then npm run build, and commit what it wrote.
 import { build } from 'esbuild';
 import { copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

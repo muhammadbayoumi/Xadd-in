@@ -15,6 +15,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 import zlib
 
@@ -23,14 +24,15 @@ COLOUR = False
 
 def load_sheets(repo):
     argv, stdout = sys.argv, sys.stdout
-    sys.argv = [argv[0], repo, os.path.join(os.environ.get("TEMP", "."), "s11-probe.html")]
-    sys.stdout = open(os.devnull, "w", encoding="utf-8")
-    p = os.path.join(repo, "docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py")
-    spec = importlib.util.spec_from_file_location("s11probe", p)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    sys.stdout.close()
-    sys.argv, sys.stdout = argv, stdout
+    with tempfile.TemporaryDirectory() as scratch:
+        sys.argv = [argv[0], repo, os.path.join(scratch, "s11-probe.html")]
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        p = os.path.join(repo, "docs/rebarx/pages/2026-12-18-drawing-sheet-arranged/build.py")
+        spec = importlib.util.spec_from_file_location("s11probe", p)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        sys.stdout.close()
+        sys.argv, sys.stdout = argv, stdout
     sheets, _ = m.BUILT[("Q1", "B")]
     return [s.svg(f"sheet {s.no}") for s in sheets]
 

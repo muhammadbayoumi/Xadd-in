@@ -191,6 +191,33 @@ namespace mbi.platform.window
             PerformLayout();
         }
 
+        /// <summary>Whether a value or a unit is open. A box stays in its edit while it is current, and holds no text.</summary>
+        internal bool Typing => _parts.Any(p => p.Grid.IsCurrentCellInEditMode && !(p.Grid.CurrentCell is RecordBoxCell));
+
+        /// <summary>Raised when a value or a unit has closed, after the table took it.</summary>
+        internal event EventHandler TypingEnded;
+
+        /// <summary>
+        /// Writes every value again with the table's new separators, as its editor opens with the text shown. Each keeps what is
+        /// said of it, a refusal too, which <see cref="Fill"/> would take away.
+        /// </summary>
+        internal void ShowNumbers()
+        {
+            int row = RowShown();
+            foreach (Part part in _parts)
+            {
+                for (int i = 0; i < part.Section.Rows.Count; i++)
+                {
+                    RecordRow record = part.Section.Rows[i];
+                    DataGridViewRow line = part.Grid.Rows[i];
+                    if (record.IsFixed || line.Cells[ValueName] is RecordBoxCell) continue;
+                    ShowValue(line, _editor.Schema.FindColumn(record.Header), line.Tag as List<TableProblem> ?? new List<TableProblem>(), row);
+                }
+            }
+            ColourProblems();
+            FitColumns();
+        }
+
         /// <summary>
         /// What the Unit cell says: a number's unit; for a choice column, the choices other than the one shown, so the row
         /// says what else it could be; otherwise nothing.
@@ -336,27 +363,52 @@ namespace mbi.platform.window
         /// <inheritdoc />
         protected override void OnLayout(LayoutEventArgs levent)
         {
+            if (_problems == null)
+            {
+                base.OnLayout(levent);
+                return;
+            }
+            // AutoScroll measures the children's bounds in base.OnLayout.
+            int width = ClientSize.Width, least = LeastWidth();
+            LayoutSections();
             base.OnLayout(levent);
-            // AutoScroll lays the panel out as it is set, before its parts are made.
-            if (_problems == null) return;
+            // A vertical bar that comes or goes changes the space the grids can use, and the columns take it at once (FitColumns), while
+            // Windows starts no layout inside another. It settles: a narrower page never makes the columns need more room. Three times
+            // is more than it was ever seen to take.
+            for (int again = 0; again < 3 && (ClientSize.Width != width || LeastWidth() != least); again++)
+            {
+                width = ClientSize.Width;
+                least = LeastWidth();
+                LayoutSections();
+                AdjustFormScrollbars(AutoScroll);
+            }
+        }
+
+        // What the columns need. Source fills spare space, so only its minimum counts towards genuine overflow.
+        private int LeastWidth() => _parts.Count == 0 ? 0 : _parts.Max(part =>
+            part.Grid.Columns[ColumnName].Width + part.Grid.Columns[ValueName].Width + part.Grid.Columns[UnitName].Width + part.Grid.Columns[SourceName].MinimumWidth);
+
+        private void LayoutSections()
+        {
             int width = Math.Max(0, ClientSize.Width - _edgeRoom);
-            int y = AutoScrollPosition.Y;
+            // All of them where the page is scrolled to: one left at 0 would reach past the page by as much, and keep the bar.
+            int x = AutoScrollPosition.X, y = AutoScrollPosition.Y, least = LeastWidth();
             int problems = ProblemsHeight(width);
-            _problems.Bounds = new Rectangle(0, y, width, problems);
+            _problems.Bounds = new Rectangle(x, y, width, problems);
             y += problems;
             bool first = problems == 0;
             foreach (Part part in _parts)
             {
                 y += first ? 0 : Scaled(SectionGap);
-                part.Heading.Bounds = new Rectangle(0, y, width, part.Heading.Font.Height);
+                part.Heading.Bounds = new Rectangle(x, y, width, part.Heading.Font.Height);
                 y += part.Heading.Height + Scaled(LineGap);
                 if (part.Line != null)
                 {
-                    part.Line.Bounds = new Rectangle(0, y, width, part.Line.Font.Height);
+                    part.Line.Bounds = new Rectangle(x, y, width, part.Line.Font.Height);
                     y += part.Line.Height;
                 }
                 y += Scaled(GridGap);
-                part.Grid.Bounds = new Rectangle(0, y, width, GridHeight(part.Grid));
+                part.Grid.Bounds = new Rectangle(x, y, Math.Max(width, least), GridHeight(part.Grid));
                 y += part.Grid.Height;
                 first = false;
             }
@@ -603,6 +655,7 @@ namespace mbi.platform.window
             {
                 if (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit) ShowUnit(unit, RowShown());
                 else EndTyping(grid, e.RowIndex);
+                TypingEnded?.Invoke(this, EventArgs.Empty);
             };
             // A box takes its click or Space at once: the grid commits it, and the table takes TRUE or FALSE (Tick).
             grid.CurrentCellDirtyStateChanged += (s, e) =>
@@ -713,7 +766,7 @@ namespace mbi.platform.window
                 PasteReader reader;
                 if (!_pastes.TryGetValue(box, out reader))
                 {
-                    _pastes[box] = reader = new PasteReader(box, () => ReadClipboard(), refused => { if (refused) RefusePaste(grid); else ClearPasteRefusal(); },
+                    _pastes[box] = reader = new PasteReader(_editor, box, () => ReadClipboard(), why => { if (why != null) RefusePaste(grid, why); else ClearPasteRefusal(); },
                                                                 () => ShowCaret(box));
                     box.Disposed += (s, args) => _pastes.Remove(box);
                     box.TextChanged += (s, args) =>
@@ -732,6 +785,7 @@ namespace mbi.platform.window
                 ColumnSpec spec = grid.CurrentCell == null ? null
                                   : TypedSpec(grid, grid.CurrentCell.RowIndex, grid.CurrentCell.ColumnIndex);
                 reader.Lines = spec != null && spec.Lines;
+                reader.Header = spec?.Header;
             }
         }
 
@@ -823,10 +877,10 @@ namespace mbi.platform.window
         private DataGridViewRow _pasteRefused;
         private string _pasteValueTip, _pasteColumnTip;
 
-        // A paste Windows refused because another program holds the clipboard, shown as
+        // A paste refused, as another program holds the clipboard or the new signs refuse the number, shown as
         // CheckTyping shows a refusal: the row in the error's colour, the grid's words on its tooltip (TableEditor's
         // PasteFromClipboard, #932), the editor open and its text as it was.
-        private void RefusePaste(DataGridView grid)
+        private void RefusePaste(DataGridView grid, string why)
         {
             if (grid.CurrentCell == null) return;
             DataGridViewRow line = grid.Rows[grid.CurrentCell.RowIndex];
@@ -838,7 +892,7 @@ namespace mbi.platform.window
             }
             _pasteRefused = line;
             line.Cells[ValueName].ToolTipText = line.Cells[ColumnName].ToolTipText =
-                _editor.Words.Prefixed(Severity.Error, _editor.Words.ClipboardBusy);
+                _editor.Words.Prefixed(Severity.Error, why);
             ColourProblems();
         }
 
@@ -1232,16 +1286,20 @@ namespace mbi.platform.window
                         string text = UnitOf(choice, line.Cells[ValueName].Value as string, c => Piece(cell, c) <= unit);
                         if (!Equals(cell.Value, text)) cell.Value = text;
                     }
+            // The page is laid out by the columns' widths (LayoutSections), so again where one is another now.
+            bool resized = false;
             foreach (Part part in _parts)
                 foreach (KeyValuePair<string, int> width in widths)
                 {
                     DataGridViewColumn column = part.Grid.Columns[width.Key];
-                    column.Width = Math.Max(column.MinimumWidth, Math.Min(TableEditor.MostWidth, width.Value));
+                    int now = Math.Max(column.MinimumWidth, Math.Min(TableEditor.MostWidth, width.Value));
+                    if (column.Width == now) continue;
+                    column.Width = now;
+                    resized = true;
                 }
             // Each cell's wrap follows what it holds now; a row grows when
             // a cell's wrap makes it taller than the row on one line, measured on the row itself, and keeps the template's
             // spare height, so its label and its value both sit in its middle.
-            bool resized = false;
             foreach (Part part in _parts)
             {
                 List<DataGridViewRow> lines = part.Grid.Rows.Cast<DataGridViewRow>().ToList();
@@ -1349,7 +1407,7 @@ namespace mbi.platform.window
 
         /// <summary>
         /// The text a paste puts in the record's editor, read as the grid reads Excel's
-        /// clipboard (<see cref="TableEditor.ClipboardBlock"/>): each cell unquoted, a row's cells apart by a tab, without
+        /// clipboard (<see cref="TablePaste.ClipboardBlock"/>): each cell unquoted, a row's cells apart by a tab, without
         /// the line break that ends the copy. A
         /// text of lines (<see cref="ColumnSpec.Lines"/>, such as notes) takes every line, as a text from another program
         /// brings them; any other text keeps no line break, as main's one-line box stopped at the first. The box's lines end
@@ -1358,7 +1416,7 @@ namespace mbi.platform.window
         internal static string Pasted(string clipboard, bool lines)
         {
             if (string.IsNullOrEmpty(clipboard)) return string.Empty;
-            List<string[]> block = TableEditor.ClipboardBlock(clipboard);
+            List<string[]> block = TablePaste.ClipboardBlock(clipboard);
             // Any other value takes the block's first row whole, its cells apart by a tab
             // as Excel keeps them in a cell it edits, so no cell copied is dropped unseen.
             string text = lines ? string.Join("\n", block.Select(cells => string.Join("\t", cells))) : string.Join("\t", block[0]);
@@ -1381,14 +1439,17 @@ namespace mbi.platform.window
             private const int VkInsert = 0x2D;
             private readonly TextBox _box;
             private readonly Func<string> _clipboard;
-            private readonly Action<bool> _read;
+            private readonly Action<string> _read;
             private readonly Action _pressed;
             internal bool Lines;
+            internal string Header;
+            private readonly TableEditor _editor;
 
-            // read: told whether each read was refused (true) or worked (false). pressed: told of each key the box has taken.
-            internal PasteReader(TextBox box, Func<string> clipboard, Action<bool> read, Action pressed)
+            // read: told of each read why it was refused, or null where it worked. pressed: told of each key the box has taken.
+            internal PasteReader(TableEditor editor, TextBox box, Func<string> clipboard, Action<string> read, Action pressed)
             {
                 _box = box;
+                _editor = editor;
                 _clipboard = clipboard;
                 _read = read;
                 _pressed = pressed;
@@ -1413,12 +1474,13 @@ namespace mbi.platform.window
                     }
                     catch (ExternalException)
                     {
-                        _read(true);
+                        _read(_editor.Words.ClipboardBusy);
                         return;
                     }
+                    string shown = Pasted(text, Lines), value = _editor.OpenCellPaste(shown, Header);
                     // A read that works clears an earlier refusal.
-                    _read(false);
-                    if (text.Length > 0) _box.Paste(Pasted(text, Lines));
+                    _read(value == null ? _editor.OpenCellRefusal(shown, Header) : null);
+                    if (!string.IsNullOrEmpty(value)) _box.Paste(value);
                     return;
                 }
                 base.WndProc(ref m);

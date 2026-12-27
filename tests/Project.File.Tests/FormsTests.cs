@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using mbi.platform.editing;
 using mbi.platform.hosting;
+using mbi.platform.projects;
 using mbi.project.file;
 using Xunit;
 

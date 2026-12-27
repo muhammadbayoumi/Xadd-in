@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using mbi.platform.editing;
+using mbi.platform.projects;
 
 namespace mbi.project.file
 {

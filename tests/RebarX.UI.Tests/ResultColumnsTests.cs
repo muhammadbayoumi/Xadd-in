@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -23,6 +24,74 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class ResultColumnsTests
     {
+        /// <summary>Only affected lists appear, with agreement for one missing item.</summary>
+        [Theory]
+        [InlineData(16, 0, "16 of 38 documents don't fit there. The whole list is on Sheet 5.")]
+        [InlineData(0, 3, "3 of 8 project notes don't fit there. The whole list is on Sheet 5.")]
+        [InlineData(16, 3, "16 of 38 documents and 3 of 8 project notes don't fit there. Both lists are whole on Sheet 5.")]
+        [InlineData(1, 0, "1 of 38 documents doesn't fit there. The whole list is on Sheet 5.")]
+        [InlineData(0, 1, "1 of 8 project notes doesn't fit there. The whole list is on Sheet 5.")]
+        [InlineData(1, 1, "1 of 38 documents and 1 of 8 project notes don't fit there. Both lists are whole on Sheet 5.")]
+        public void ListWarningWords(int documents, int notes, string expected)
+        {
+            Assert.Equal(expected, ProjectWarnings.ListDetail(documents, 38, notes, 8, 5, 0, 0));
+        }
+
+        /// <summary>The warning names both kinds of missing item when the last sheet fills.</summary>
+        [Fact]
+        public void ListsOnNoSheet()
+        {
+            Assert.EndsWith("1 document and 2 project notes are on no sheet. Shorten the References table and Project notes in Settings.",
+                ProjectWarnings.ListDetail(38, 38, 8, 8, 5, 1, 2));
+        }
+
+        /// <summary>The results and drawing of each zone use that zone's count in cases 06 and 11.</summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Shared_marks_keep_zone_counts(bool rings)
+        {
+            var columns = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            var settings = new object[columns.Count];
+            Array.Copy(Example.SettingsRow(), settings, Example.SettingsRow().Length);
+            settings[columns.IndexOf(PileTables.BarShapeReference)] = "BS 8666:2020";
+            settings[columns.IndexOf(PileTables.Projection)] = 40;
+            settings[columns.IndexOf(PileTables.BottomCover)] = 100;
+            settings[columns.IndexOf(PileTables.LapSpiral)] = 48;
+            settings[columns.IndexOf(PileTables.LapRing)] = 48;
+            var reads = Reads(Example.Settings(settings), Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 100, 9000, 4)),
+                rings ? Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 9000, 12, 25))
+                      : Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 4500, 12, 25), Sheet.Row("P1", 2, 4500, 6, 25)),
+                rings ? Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 9000, 12, 150))
+                      : Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 3000, 12, 100), Sheet.Row("P1", 2, 3000, 12, 150), Sheet.Row("P1", 3, 3000, 12, 100)),
+                rings ? Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 3000, 20, 1000), Sheet.Row("P1", 2, 6000, 20, 2000))
+                      : Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 9000, 20, 2000)));
+            var type = Assert.Single(Schedule(reads).Types);
+            if (rings)
+            {
+                Assert.Equal(new[] { CellValue.FromNumber(4), CellValue.FromNumber(3) }, Values(Results(reads), PileTables.Rings, RebarXResults.Rings, reads));
+                var row = Assert.Single(type.Bars, b => b.Role == BarRole.Ring);
+                Assert.Equal(("P1-04", 3850, 7), (row.Mark, row.Length, row.PerPile));
+                Assert.Equal(new[] { 4, 3 }, type.Placements.Where(p => p.Bar == row).Select(p => p.PerPile));
+                var scene = ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, 100);
+                var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
+                Assert.Contains("(04) \u00B7 4 H20 @1000,", texts);
+                Assert.Contains("LAST 925", texts);
+                Assert.Contains("(04) \u00B7 3 H20 @2000", texts);
+                return;
+            }
+            Assert.Equal(new[] { CellValue.FromText("9 (last 4125)"), CellValue.FromText("6 (last 5625)"), CellValue.FromText("9 (last 7025)") },
+                         Values(Results(reads), PileTables.Spiral, RebarXResults.Bars, reads));
+            Assert.Equal(16, Assert.Single(type.Bars, b => b.Mark == "P1-03").PerPile);
+            for (int i = 0; i < 3; i++)
+            {
+                var zone = type.SpiralZones[i];
+                var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, zone, zone.From) }, 10, "v1");
+                var texts = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text);
+                Assert.Contains((i == 1 ? "(05) \u00B7 5" : "(03) \u00B7 8") + " H12 \u00B7 L = 12000", texts);
+            }
+        }
+
         private static readonly CellValue Dash = CellValue.FromText("–");
 
         [Fact]
@@ -39,7 +108,6 @@ namespace RebarX.UI.Tests
             Assert.Contains("masses in " + columns[0].Unit, RebarXBbs.Units);
             // Right after Pile count, as the study's map placed them (row 11, -7943814720) and concept v26 draws them.
             Assert.All(columns, c => Assert.Equal(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), c.After));
-            Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
         }
 
         [Theory]
@@ -72,7 +140,7 @@ namespace RebarX.UI.Tests
             Assert.Throws<ArgumentException>(() => results.ZoneColumns(RebarXTables.Piles));
             Assert.Throws<ArgumentNullException>(() => results.TypeColumns(null));
             Assert.Throws<ArgumentNullException>(() => results.ZoneColumns(null));
-            Assert.Throws<ArgumentNullException>(() => new RebarXResults(TextHasher.Instance, null, null));
+            Assert.Throws<ArgumentNullException>(() => new RebarXResults(new RebarXReads(TextHasher.Instance, null, null)));
         }
 
         // The example's P1 (Fixtures.Example), whose numbers the study's page shows from the core (#1378 stage 3,
@@ -165,23 +233,23 @@ namespace RebarX.UI.Tests
             Assert.Equal(words, RebarXResults.ChecksWords(errors, warnings));
         }
 
-        // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, an
-        // Info (P-03) that is not counted. With P2's diameter 0, a Warning (V-01) leaves out P2's
+        // P1 is typed 23 piles where Piles has 24 rows (P-06, a Warning naming P1). P2 has the same zones and no piles, a
+        // Warning (P-03). With P2's diameter 0, a Warning (V-01) leaves out P2's
         // bars and is counted on P2 alone.
         [Fact]
         public void A_types_Checks_are_the_issues_that_name_it_or_leave_its_bars_out()
         {
             TableSnapshot[] p2 = WithP2(23, 0);
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads(p2);
-            Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Info);
+            Assert.Contains(Schedule(reads).Issues, i => i.RuleId == PileRules.TypeWithoutPiles && i.Severity == IssueSeverity.Warning);
 
-            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.Empty },
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("2 warnings") },
                          Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
 
             p2[p2.Length - 1] = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 23), Sheet.Row("P2", 0, 75, 18000, 0));
             IReadOnlyDictionary<TableSchema, ReadResult> stopped = Reads(p2);
             Assert.Single(Schedule(stopped).Issues, i => i.RuleId == PileRules.ValueImpossible && i.Severity == IssueSeverity.Warning);
-            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("1 warning") },
+            Assert.Equal(new[] { CellValue.FromText("1 warning"), CellValue.FromText("2 warnings") },
                          Values(Results(stopped), PileTables.Types, RebarXResults.Checks, stopped));
         }
 
@@ -211,9 +279,12 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> before = Reads(type, Sheet.Read(RebarXTables.Piles)),
                 other = Reads(type, Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P9")));
 
-            Assert.Equal((0, 0), Counted(before));
+            Assert.Equal((0, 1), Counted(before));
             ProjectWarnings page = Warnings(before);
-            Finding told = Assert.Single(Assert.Single(page.Types).Findings);
+            var findings = Assert.Single(page.Types).Findings;
+            Assert.Equal(2, findings.Count);
+            Assert.Single(findings, f => f.RuleId == PileRules.TransverseAboveToe && f.Severity == Severity.Warning);
+            Finding told = Assert.Single(findings, f => f.Severity == Severity.Info);
             Assert.Equal((Severity.Info, "P1's number of piles isn't known, so it has no totals.", "Add its piles in Piles, or type its Pile count in Pile types."),
                          (told.Severity, told.Title, told.Detail));
             Assert.StartsWith("1 pile type with no totals", page.Count);
@@ -243,6 +314,18 @@ namespace RebarX.UI.Tests
             Assert.Equal(new[] { CellValue.FromText("1 warning") }, Values(Results(reads), PileTables.Types, RebarXResults.Checks, reads));
             Assert.Equal((0, 1), Counted(reads));
             Assert.Equal(1, Warnings(reads).Warnings);
+        }
+
+        /// <summary>A rounded pitch and an omitted zone count once each and travel with the exported drawings.</summary>
+        [Fact]
+        public void Spiral_changes_are_counted_and_exported()
+        {
+            var reads = Reads(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 60, 12, 148), Sheet.Row("P1", 2, 17940, 12, 148)));
+            Assert.Equal((0, 2), Counted(reads));
+            var findings = Assert.Single(Warnings(reads).Types).Findings;
+            Assert.Equal(2, findings.Count);
+            Assert.Single(findings, f => f.RuleId == PileRules.EmptySpiralZone && f.Severity == Severity.Warning);
+            Assert.Single(findings, f => f.RuleId == PileRules.SpiralPitchRounded && f.Severity == Severity.Warning);
         }
 
         // Two issues of one rule on one cell, no turn and no ring in a cage of 50 mm, are one finding.
@@ -308,7 +391,7 @@ namespace RebarX.UI.Tests
                 .Concat(new[] { Sheet.Read(RebarXTables.PileTypes, type) }).ToArray();
 
         private static WorkbookSnapshot Book(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
+            RebarXInputs.SnapshotOf(reads, 0, TextHasher.Instance);
 
         private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
             ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
@@ -417,7 +500,7 @@ namespace RebarX.UI.Tests
             IReadOnlyDictionary<TableSchema, ReadResult> reads = BoundaryRings();
             PileTypeSchedule p1 = Schedule(reads).Types.Single();
             Assert.Equal(new[] { (6, 0.0, 11920.0), (1, 11920.0, 11920.0), (3, 11920.0, 18000.0) },
-                         p1.Bars.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
+                         p1.Placements.Where(b => b.Role == BarRole.Ring).Select(b => (b.PerPile, b.From, b.To)));
             RebarXResults results = Results(reads);
 
             Assert.Equal(new[] { CellValue.FromNumber(6), CellValue.FromNumber(4) }, Values(results, PileTables.Rings, RebarXResults.Rings, reads));
@@ -525,7 +608,7 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             RebarXResults read = Results(reads);
-            Assert.True(read.Current.Complete);
+            Assert.True(read.Core.Current.Complete);
             List<TableSchema> blocks = RebarXTables.All.Except(RebarXTables.BbsTables).ToList();
             Assert.Equal(new[] { RebarXTables.Parties, RebarXTables.Revisions, RebarXTables.References }, blocks);
 
@@ -533,10 +616,10 @@ namespace RebarX.UI.Tests
             {
                 Dictionary<TableSchema, ReadResult> refused = reads.ToDictionary(p => p.Key, p => p.Value);
                 refused[block] = ReadResult.Fail(WriteOutcome.Busy, null);
-                Assert.True(RebarXCalculate.Usable(RebarXCalculate.BbsReads(refused)), "Calculate runs without " + block.TableId);
+                Assert.True(RebarXInputs.Usable(RebarXInputs.BbsReads(refused)), "Calculate runs without " + block.TableId);
                 RebarXResults results = Results(refused);
 
-                Assert.False(results.Current.Complete);
+                Assert.False(results.Core.Current.Complete);
                 foreach (string header in new[] { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks })
                     Assert.Equal(Values(read, PileTables.Types, header, reads), Values(results, PileTables.Types, header, refused));
                 Assert.Equal(Values(read, PileTables.Spiral, RebarXResults.Bars, reads), Values(results, PileTables.Spiral, RebarXResults.Bars, refused));
@@ -567,13 +650,13 @@ namespace RebarX.UI.Tests
 
             var none = new[]
             {
-                new RebarXResults(TextHasher.Instance, null, () => null),
-                new RebarXResults(null, null, () => reads),
-                new RebarXResults(TextHasher.Instance, null, () => refused),
+                new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => null)),
+                new RebarXResults(new RebarXReads(null, null, () => reads)),
+                new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => refused)),
             };
             foreach (RebarXResults results in none)
             {
-                Assert.Null(results.Current);
+                Assert.Null(results.Core.Current);
                 foreach (DerivedColumn column in results.ZoneColumns(spiral))
                     Assert.Equal(new[] { Dash, Dash }, column.Values(rows));
             }
@@ -584,14 +667,14 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             int made = 0;
-            var results = new RebarXResults(TextHasher.Instance, null, () => reads)
+            var results = new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => reads)
             {
                 Make = (r, h) =>
                 {
                     made++;
                     return RebarXRead.Of(r, h);
                 },
-            };
+            });
             foreach (string table in new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings })
             {
                 TableSchema schema = RebarXTables.Find(table);
@@ -600,13 +683,13 @@ namespace RebarX.UI.Tests
             }
             Assert.Equal(1, made);
             // The Drawing tab asks for the same reads (ReadOf) and is given the same read (#1377 task 5, -7961871097).
-            Assert.Same(results.Current, results.ReadOf(reads));
+            Assert.Same(results.Core.Current, results.Core.ReadOf(reads));
             Assert.Equal(1, made);
 
             reads = Reads();
-            Assert.NotNull(results.Current);
+            Assert.NotNull(results.Core.Current);
             Assert.Equal(2, made);
-            Assert.Null(results.ReadOf(null));
+            Assert.Null(results.Core.ReadOf(null));
             Assert.Equal(2, made);
         }
 
@@ -616,10 +699,10 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             var log = new Log();
-            var results = new RebarXResults(TextHasher.Instance, log, () => reads)
+            var results = new RebarXResults(new RebarXReads(TextHasher.Instance, log, () => reads)
             {
                 Make = (r, h) => throw new InvalidOperationException(@"C:\Users\someone\secret.xlsx"),
-            };
+            });
             TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
             IReadOnlyList<TableEditorRow> rows = Rows(spiral, reads[spiral].Snapshot);
 
@@ -635,16 +718,16 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             bool fail = false;
-            var results = new RebarXResults(TextHasher.Instance, new Log(), () => reads)
+            var results = new RebarXResults(new RebarXReads(TextHasher.Instance, new Log(), () => reads)
             {
                 Make = (r, h) => fail ? throw new InvalidOperationException("core") : RebarXRead.Of(r, h),
-            };
-            Assert.NotNull(results.Current);
+            });
+            Assert.NotNull(results.Core.Current);
 
             reads = Reads();
             fail = true;
 
-            Assert.Null(results.Current);
+            Assert.Null(results.Core.Current);
             TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
             IReadOnlyList<TableEditorRow> rows = Rows(spiral, reads[spiral].Snapshot);
             foreach (DerivedColumn column in results.ZoneColumns(spiral))
@@ -687,11 +770,11 @@ namespace RebarX.UI.Tests
         }
 
         private static RebarXResults Results(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            new RebarXResults(TextHasher.Instance, null, () => reads);
+            new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => reads));
 
         // The core's own schedule of the reads, as Calculate makes it.
         private static PileSchedule Schedule(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            PileSchedule.Build(PileInput.Read(RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance)).Project);
+            PileSchedule.Build(PileInput.Read(RebarXInputs.SnapshotOf(reads, 0, TextHasher.Instance)).Project);
 
         // A result column's values for the rows of its table's read, as the window's grid holds them.
         private static IReadOnlyList<CellValue> Values(RebarXResults results, string table, string header,

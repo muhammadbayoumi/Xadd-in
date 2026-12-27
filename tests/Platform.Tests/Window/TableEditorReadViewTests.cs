@@ -18,6 +18,8 @@ namespace Platform.Tests.Window
     /// numbers in the column's format, derived and italic values, a choice cell, the ×'s request and words, the skeleton,
     /// and the contrast-theme path. The scrolling and selection tests need a laid-out grid.
     /// </summary>
+    // Table rows that were copied are remembered once for the whole process, so the classes that copy take turns (#2515).
+    [Collection("Copies table rows")]
     public class TableEditorReadViewTests
     {
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
@@ -509,6 +511,86 @@ namespace Platform.Tests.Window
                     new[] { T("A-03"), T("P1"), N(3), N(3) }));
                 Assert.Equal(1, editor.CurrentCell.RowIndex);
                 Assert.Equal(editor.Columns["Length"].Index, editor.CurrentCell.ColumnIndex);
+            });
+        }
+
+        private static TableSnapshot Rows(params (string Key, double Easting, double Length)[] rows) => Read(Piles,
+            rows.Select(r => new[] { r.Key == null ? CellValue.Empty : T(r.Key), T("P1"), N(r.Easting), N(r.Length) }).ToArray());
+
+        private static void HalfTyped(TestEditor editor, int row, string text)
+        {
+            editor.CurrentCell = editor.Rows[row].Cells["Length"];
+            Assert.True(editor.BeginEdit(true));
+            editor.EditingControl.Text = text;
+            editor.NotifyCurrentCellDirty(true);
+        }
+
+        [Fact]
+        public void A_row_whose_key_was_cleared_in_the_workbook_stays_the_current_one()
+        {
+            With(Piles, editor =>
+            {
+                editor.Bind(Rows(("A", 1, 1), ("B", 2, 1), ("C", 3, 1), ("D", 4, 1)));
+                HalfTyped(editor, 1, "9");
+                editor.Bind(Rows(("A", 1, 1), (null, 2, 1), ("C", 3, 1), ("D", 4, 1)));
+                Assert.Same(editor.Rows[1].Cells["Length"], editor.CurrentCell);
+                Assert.True(editor.IsCurrentCellInEditMode);
+                Assert.Equal("9", editor.EditingControl.Text);
+            });
+        }
+
+        [Theory]
+        [InlineData(1, 1)]
+        [InlineData(3, 2)]
+        public void A_row_that_left_the_table_gives_the_cursor_to_the_nearest_one(int left, int goes)
+        {
+            With(Piles, editor =>
+            {
+                var edits = 0;
+                editor.CellEdited += (s, e) => edits++;
+                var rows = new List<(string, double, double)> { ("A", 1, 1), ("B", 2, 1), ("C", 3, 1), ("D", 4, 1) };
+                editor.Bind(Rows(rows.ToArray()));
+                HalfTyped(editor, left, "9");
+                rows.RemoveAt(left);
+                editor.Bind(Rows(rows.ToArray()));
+                Assert.Same(editor.Rows[goes].Cells["Length"], editor.CurrentCell);
+                Assert.False(editor.IsCurrentCellInEditMode);
+                Assert.Equal(N(1), editor.Rows[goes].Cells["Length"].Value);
+                Assert.Equal(0, edits);
+            });
+        }
+
+        [Fact]
+        public void A_wait_stays_with_its_own_row_when_a_row_without_a_key_moves()
+        {
+            With(Piles, editor =>
+            {
+                editor.Bind(Rows(("A", 1, 1), (null, 2, 1), (null, 3, 1), ("D", 4, 1)));
+                HalfTyped(editor, 1, "77");
+                Assert.True(editor.EndEdit());
+                editor.SetPending((TableEditorRow)editor.Rows[1].Tag, "Length", true);
+                editor.Bind(Rows(("A", 1, 1), ("N", 8, 1), (null, 2, 1), (null, 3, 1), ("D", 4, 1)));
+                Assert.Equal(new[] { 2 }, Enumerable.Range(0, 5).Where(r => editor.Rows[r].Cells["Length"].ToolTipText == "Waiting for Excel"));
+                Assert.Equal(N(77), editor.Rows[2].Cells["Length"].Value);
+                Assert.Same(editor.Rows[2].Cells["Length"], editor.CurrentCell);
+            });
+        }
+
+        [Fact]
+        public void A_name_two_rows_share_and_Excel_changed_in_one_of_them_moves_no_wait()
+        {
+            With(Piles, editor =>
+            {
+                editor.Bind(Rows(("A", 1, 1), ("B", 2, 1), ("B", 3, 1), ("D", 4, 1)));
+                var waits = (TableEditorRow)editor.Rows[2].Tag;
+                editor.SetPending(waits, "Length", true);
+                // A row N inserted above the first B is told as that B's new name, since it stands in its place.
+                Assert.Equal(0, editor.Rekey(new[] { new KeyChange("piles", "B", "N", waits.SheetRow - 1, 1) }));
+                editor.Bind(Rows(("A", 1, 1), ("N", 8, 1), ("B", 2, 1), ("B", 3, 1), ("D", 4, 1)));
+                Assert.Same(waits, editor.Rows[3].Tag);
+                // The window's own new name goes to the row it was written in.
+                Assert.Equal(1, editor.Rekey(new[] { new KeyChange("piles", "B", "E", waits.SheetRow, 2, true) }));
+                Assert.Equal("E", waits.Key);
             });
         }
 

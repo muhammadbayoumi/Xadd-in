@@ -1,0 +1,153 @@
+/* The window's settings: a card over the whole window. Sizes are the drawn frame's of 2026-12-26 and Xadd-in issue
+   2332's. The card is the browser's own dialog; its rows come from the window, and nothing here knows one. */
+.settings[open] {
+  --settings-room: 32px;
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template: 45px minmax(0, 1fr) / 212px minmax(0, 1fr);
+  width: min(1026px, 100vw - 2 * var(--settings-room));
+  max-width: none;
+  height: calc(100vh - 2 * var(--settings-room));
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  outline: none;
+  background: var(--color-background);
+  color: var(--color-foreground);
+}
+
+.settings::backdrop {
+  background: var(--window-dim);              /* the top row too: the owner, Xadd-in issue 2332, 2026-12-27 */
+}
+
+.settings > header {
+  grid-area: 1 / 1 / 2 / -1;                 /* written last, for Tab */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.settings h2,
+.settings h3 {
+  margin: 0;
+  font: 600 16px/20px "Segoe UI Semibold", "Segoe UI", sans-serif;
+}
+
+.settings-sections {
+  grid-area: 2 / 1;
+  padding: 8px;
+  overflow: auto;
+  border-inline-end: 1px solid var(--color-border);
+}
+
+.settings-rows {
+  grid-area: 2 / 2;
+  overflow: auto;
+}
+
+.settings h3 {
+  padding: 16px 16px 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.settings-note {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+:root[data-theme="contrast"] .settings-note {
+  display: flex;
+}
+
+.settings-note > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.settings-row {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 68px;
+  margin: 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.settings-words {
+  flex: 1 1 200px;                           /* narrower than this beside its control, and the control goes under it */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-help {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-tertiary-foreground);
+}
+
+.settings-row > .button {
+  max-width: 100%;
+}
+
+/* As a card's answers: words wider than the row take more lines. */
+.settings-row > .button:not(.dropdown) {
+  --button-height: auto;
+  min-height: 28px;
+  padding-block: 3px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.settings-value {
+  overflow-wrap: anywhere;
+}
+
+@media (width < 760px) {
+  .settings[open] {
+    --settings-room: 16px;
+    grid-template: 45px auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .settings-sections {
+    display: flex;
+    gap: 4px;
+    overflow: auto hidden;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .settings-sections > .nav-row {
+    flex: none;
+    width: auto;
+    margin: 0;
+  }
+
+  .settings-rows {
+    grid-area: 3 / 1;
+  }
+}
+
+:root[data-theme="contrast"] .settings[open] {
+  border-color: CanvasText;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings[open] {
+    animation: var(--card-move, card-grow) var(--card-time, .25s) var(--card-curve, cubic-bezier(0, 0, 0, 1));
+  }
+}

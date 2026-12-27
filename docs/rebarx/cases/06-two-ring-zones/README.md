@@ -18,14 +18,9 @@
 
 [before/](before/) was printed on 2026-12-23 with the product code of main `57431699`, and [now/](now/) after #1561's first piece, which moved the first ring and the first turn to 75 mm below the head.
 
-RebarX gives this schedule exactly, with no finding. The elevation draws the seven rings where they belong and names both marks. Two things are open:
+RebarX gives this schedule exactly, with no finding. All seven rings share mark 04. The elevation names four at 1,000 in the upper zone and three at 2,000 in the lower zone.
 
-| On the sheet | Issue |
-|---|---|
-| Only ring 04 has a detail; mark 05 has none. **New, found by this case and case 04** | #1744 |
-| 04 and 05 are the same ring, H20 of 3,850, under two marks. The owner chose one mark for identical main bars; rings and spirals are asked there | #1459 |
-
-The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
+The problems that case 01's sheet has are here too: #1557 · #1560.
 
 ## Clauses that fail
 

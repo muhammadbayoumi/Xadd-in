@@ -77,12 +77,12 @@ namespace RebarX.UI.Tests
         private static TableSnapshot References(int count)
             => Sheet.Read(RebarXTables.References, Enumerable.Range(1, count).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray());
 
-        // WithP5's tables at 2700 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
-        // leave it out. P5's sheet 2 fits at 2700 mm, and its sheet 3 does not.
+        // WithP5's tables at 3500 mm, with two more types typed: P2 has no zone yet, and P4 has no cage length, so the drawings
+        // leave it out. P5's sheet 2 fits at 3500 mm, and its sheet 3 does not.
         private static TableSnapshot[] FourTypes()
         {
-            TableSnapshot[] tables = WithP5(2700);
-            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", 2700, 75, 18000, 1));
+            TableSnapshot[] tables = WithP5(3500);
+            tables[0] = Types(P1, Sheet.Row("P2", 1200, 75, 18000, 4), Sheet.Row("P4", 1200, 75, null, 4), Sheet.Row("P5", 3500, 75, 18000, 1));
             return tables;
         }
 
@@ -238,29 +238,69 @@ namespace RebarX.UI.Tests
             Assert.Null(noSheet);
         }
 
-        [Fact]
-        public void SheetOf_WhereTheListsAreTooLong_NamesTheOneToShorten()
+        /// <summary>Overflowing documents have a continuation and a single warning.</summary>
+        [Theory]
+        [InlineData(200, false)]
+        [InlineData(500, true)]
+        public void LongListsKeepBothSheets(int documents, bool omitted)
         {
-            RebarXSheets sheets = Of(References(200));
+            RebarXSheets sheets = Of(References(documents));
+            Assert.NotNull(sheets.SheetOf("P1", out string why));
+            Assert.Null(why);
+            Assert.True(sheets.NeedsListsSheet("P1"));
+            var extra = sheets.ListsSheetOf("P1", out why);
+            Assert.Null(why);
+            Assert.NotNull(extra);
+            Assert.Same(extra, sheets.ListsSheetOf("P1", out _));
+            Assert.Empty(sheets.NoSheets());
+            string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
+            if (omitted) Assert.EndsWith("documents are on no sheet. Shorten the References table.", detail);
+            else Assert.EndsWith("The whole list is on Sheet 4.", detail);
+            Assert.False(sheets.NeedsListsSheet(null));
+            Assert.False(sheets.NeedsListsSheet("missing"));
+            Assert.Null(Of().ListsSheetOf("P1", out why));
+            Assert.Null(why);
+        }
 
-            Assert.Null(sheets.SheetOf("P1", out string noSheet));
-            Assert.Equal("P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten the References table.", noSheet);
+        /// <summary>Project notes that even the lists' sheet has no room for are counted in the warning, beside the documents.</summary>
+        [Theory]
+        [InlineData(0, "are on no sheet. Shorten Project notes in Settings.")]
+        [InlineData(500, "are on no sheet. Shorten the References table and Project notes in Settings.")]
+        public void NotesOnNoSheet_AreInTheWarning(int documents, string end)
+        {
+            const int typed = 600;
+            RebarXSheets sheets = Of(References(documents), Example.Settings(Example.SettingsRow().Concat(new object[]
+            {
+                "Bridge", null, null, null, string.Join("\n", Enumerable.Range(1, typed).Select(i => "Note " + i)),
+            }).ToArray()));
+            Assert.NotNull(sheets.ListsSheetOf("P1", out string why));
+            Assert.Null(why);
+
+            string detail = Assert.Single(sheets.ListWarnings).Value.Detail;
+            Assert.EndsWith(end, detail);
+            PileTypeSchedule type = sheets.Schedule.Types.Single();
+            var own = SheetNotes.Lines(type, sheets.Schedule.Preferences, new string[0]);
+            var fit = mbi.rebarx.ui.drawing.RebarXListsSheet.Fit(type, SheetNotes.Lines(type, sheets.Schedule.Preferences, sheets.Notes), own,
+                                           sheets.Revisions, sheets.References, sheets.Schedule.KeyPlan(type));
+            int left = mbi.rebarx.ui.drawing.RebarXListsSheet.Of(fit, sheets.Title, sheets.Parties, sheets.Version).UnprintedNotes;
+            Assert.InRange(left, 1, typed - 1);
+            Assert.Contains(left + " project notes are on no sheet", detail);
         }
 
         [Fact]
-        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheTypeAlone_Once()
+        public void SheetOf_ATypeThatDoesNotFit_SaysSo_AndLogsTheRow_Once()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 2500, 75, 18000, 24)));
+            RebarXSheets sheets = Of(log, Types(Sheet.Row("P1", 3100, 75, 18000, 24)));
 
             Assert.Null(sheets.SheetOf("P1", out string noSheet));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
             Assert.Null(sheets.SheetOf("P1", out noSheet));
             Assert.Equal("P1 has no Sheet 2: its drawings don't fit on the sheet.", noSheet);
 
-            // The refusal is logged once, in all, and names the type alone.
+            // The refusal is logged once, in all, and names the row alone.
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 2 of pile type P1 (", warning);
+            Assert.StartsWith("RebarX has no sheet 2 for Pile types, row 1 (", warning);
         }
 
         [Fact]
@@ -283,7 +323,7 @@ namespace RebarX.UI.Tests
         public void SectionsSheetOf_ATypeThatDoesNotFit_SaysSoOfSheet3Alone()
         {
             var log = new Log();
-            RebarXSheets sheets = Of(log, WithP5(2700));
+            RebarXSheets sheets = Of(log, WithP5(3500));
 
             Assert.NotNull(sheets.SheetOf("P5", out string noSheet));
             Assert.Null(noSheet);
@@ -293,7 +333,7 @@ namespace RebarX.UI.Tests
             Assert.Equal("P5 has no Sheet 3: its drawings don't fit on the sheet.", noSheet);
 
             string warning = Assert.Single(log.Warnings);
-            Assert.StartsWith("RebarX has no sheet 3 of pile type P5 (", warning);
+            Assert.StartsWith("RebarX has no sheet 3 for Pile types, row 2 (", warning);
         }
 
         [Fact]
@@ -343,7 +383,7 @@ namespace RebarX.UI.Tests
             KeyValuePair<string, string> warning = Assert.Single(sheets.ScaleWarnings);
             Assert.Equal("P1", warning.Key);
             Assert.Contains("head detail at 1:25", warning.Value);
-            Assert.Equal(new[] { "Pile types, P1, Diameter. " + warning.Value }, log.Warnings);
+            Assert.Equal(new[] { "Pile types, row 1, Diameter. " + warning.Value }, log.Warnings);
         }
     }
 }

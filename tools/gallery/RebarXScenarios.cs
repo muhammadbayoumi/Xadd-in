@@ -12,6 +12,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
@@ -34,6 +35,9 @@ namespace mbi.gallery
     /// </summary>
     public static class RebarXScenarios
     {
+        // The gallery is a host: it gives the sheets' font before the first of these is asked for, whichever that is (#2486).
+        static RebarXScenarios() => SheetFont.From(SheetFontFile.Read);
+
         public const string Surface = "RebarX";
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };
@@ -786,12 +790,12 @@ namespace mbi.gallery
 
         /// <summary>
         /// The samples' sheets for the web window. P1's cage isn't entered yet, so it has no sheet and a reason in its place;
-        /// P4 is a copy of P1 with its cage.
+        /// P4 is a copy of P1 with its cage; a test can give it another mark (<paramref name="last"/>).
         /// </summary>
-        internal static WebSheets SampleSheets(string look, string type, mbi.platform.modules.IModuleLog log)
+        internal static WebSheets SampleSheets(string look, string type, mbi.platform.modules.IModuleLog log, string last = "P4")
         {
             IReadOnlyList<CellValue[]> samples = TableEditorSamples.PileTypesRows();
-            InMemoryTableStore tables = Tables(samples.Concat(new[] { Marked(samples[0], "P4") }).ToList(), noZones: new[] { "P1" });
+            InMemoryTableStore tables = Tables(samples.Concat(new[] { Marked(samples[0], last) }).ToList(), noZones: new[] { "P1" });
             var reads = RebarXTables.All.ToDictionary(schema => schema, schema => tables.Read(schema));
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             return new WebSheets(RebarXSheets.Of(RebarXRead.Of(reads, TableEditorSamples.Hasher.Instance), log), font, look, type);
@@ -900,7 +904,7 @@ namespace mbi.gallery
 
         /// <summary>
         /// The tables, with one of them refused to every read as Excel refuses it while a cell is being edited (Busy): RebarX
-        /// then draws nothing, as Calculate does not run (RebarXCalculate.Usable). Writes go to the tables as they are.
+        /// then draws nothing, as Calculate does not run (RebarXInputs.Usable). Writes go to the tables as they are.
         /// </summary>
         private sealed class Refusing : ITableStore
         {

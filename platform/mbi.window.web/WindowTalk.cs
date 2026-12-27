@@ -1,0 +1,161 @@
+using System;
+using System.Globalization;
+using mbi.platform.drawing.pdf;
+using mbi.platform.modules;
+using mbi.window.core;
+
+namespace mbi.window.web
+{
+    /// <summary>
+    /// All that one window and its page say to each other (#2217): the settings, the frame, the regions, the tables and the side pane,
+    /// and which of them a message is for. It knows no window. Every member is called on the window's thread, where the projects' signals and
+    /// their findings' must come too.
+    /// </summary>
+    public sealed class WindowTalk : IDisposable
+    {
+        // The rows over the side pane's drawing: the window's top row, the pane's tabs, 45, and its choices, 44, in pane.css. The page
+        // fits the drawing again, so this need not be exact.
+        private const int RowsOverTheDrawing = WindowSizes.TopRowHeight + 45 + 44;
+
+        private readonly Action<string> _send;
+        private readonly Action<Action> _later;
+        private readonly IModuleLog _log;
+        private readonly WindowRegions _regions;
+        private readonly SettingsView _settings;
+        private readonly WindowFrame _frame;
+        private readonly PaneView _pane;
+        private readonly TablesView _tables;
+        private int _height;
+        private bool _openPane, _ready, _disposed;
+
+        /// <summary>A window that has no project yet.</summary>
+        /// <param name="send">Sends a message to the page. What is sent while the page is not ready is lost, and its next <c>ready</c> asks for all.</param>
+        /// <param name="later">Runs something on the window's thread after what runs now. What it runs can throw what a product throws, so it is guarded there.</param>
+        /// <param name="log">Takes a line for a message that nobody takes.</param>
+        /// <param name="width">The inside of the window in logical pixels.</param>
+        /// <param name="height">The same, its height.</param>
+        /// <param name="settings">The user's choices as they were kept.</param>
+        /// <param name="parts">The widths and the pane's side as they were kept.</param>
+        /// <param name="keep">Keeps them.</param>
+        /// <param name="theme">Gives the message of the look, <see cref="WebMessages.Theme"/>, for the user's choices and the colours round the window as they are now.</param>
+        /// <param name="change">Changes the kept choices: it gets what is kept now, so another window's choice stays.</param>
+        /// <param name="product">The product's name, for Settings.</param>
+        /// <param name="version">Its version, for Settings.</param>
+        /// <param name="separators">The user's separators.</param>
+        /// <param name="font">A TrueType font's file, which the drawings are measured in.</param>
+        /// <param name="places">The window's own buttons; null for none.</param>
+        /// <param name="clipboard">The window's clipboard for paste, or null when unavailable.</param>
+        /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+        public WindowTalk(Action<string> send, Action<Action> later, IModuleLog log, int width, int height, WindowSettings settings, KeptParts parts,
+                          Action<Func<KeptParts, KeptParts>> keep, Func<WindowSettings, string> theme,
+                          Action<Func<WindowSettings, WindowSettings>> change, string product, string version, NumberFormatInfo separators, byte[] font, FramePlaces places = null,
+                          IWindowClipboard clipboard = null)
+        {
+            if (send == null) throw new ArgumentNullException(nameof(send));
+            if (later == null) throw new ArgumentNullException(nameof(later));
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (separators == null) throw new ArgumentNullException(nameof(separators));
+            if (font == null) throw new ArgumentNullException(nameof(font));
+            _log = log ?? throw new ArgumentNullException(nameof(log));
+            // An action that another thread posted while the window closed can still run after its end.
+            // And what is said before the first ready would reach the page before its look, where the ready is already on its way.
+            _send = message => { if (_ready && !_disposed) send(message); };
+            _later = action => later(() => { if (!_disposed) action(); });
+
+            _height = height;
+            _openPane = settings.SidePaneAtStart;
+            _regions = new WindowRegions(width, settings.SidebarAtStart, parts, keep);
+            // Before the others listen: the page has a width before what is drawn at it.
+            _regions.Changed += SendWidths;
+            _settings = new SettingsView(_send, settings, _regions, theme, change, product, version);
+            places = places ?? new FramePlaces();
+            _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
+            _tables = new TablesView(_frame, _send, _later, separators, clipboard);
+            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing), _tables.SessionOf);
+        }
+
+        /// <summary>Adds an open project. The first one is shown.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
+        /// <exception cref="ArgumentException">It is open already.</exception>
+        public void Add(FrameProject project)
+        {
+            if (_disposed) return;
+            _frame.Add(project);
+            // Not before there is a project: with no tab to show the frame closes the pane.
+            if (!_openPane) return;
+            _openPane = false;
+            _frame.ShowPane(true);
+        }
+
+        /// <summary>Shows an open project at its first page, as a press on it in the sidebar; nothing where it is shown already. False where it is not open.</summary>
+        public bool Show(string key) => _frame.Show(key);
+
+        /// <summary>Takes a project out. Whoever made it closes it after this. False where it is not open.</summary>
+        public bool Remove(string key)
+        {
+            if (_disposed) return false;
+            _tables.Remove(key);
+            return _frame.Remove(key);
+        }
+
+        /// <summary>The inside of the window in logical pixels, when it changes. Never while the window is minimized: it has none then.</summary>
+        /// <param name="width">Its width.</param>
+        /// <param name="height">Its height.</param>
+        /// <param name="moving">Whether the user is dragging the window's edge: the page gets the widths alone. It is told once more at the end.</param>
+        public void Resize(int width, int height, bool moving = false)
+        {
+            if (_disposed) return;
+            _height = height;
+            _pane.Resize(width, moving);
+        }
+
+        /// <summary>Office's or Windows' colours may have changed: sends the look alone, when it is another one.</summary>
+        public void LookAgain()
+        {
+            if (!_disposed) _settings.LookAgain();
+        }
+
+        private void SendWidths() => _send(_regions.Message());
+
+        /// <summary>Takes a message of the page.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="message"/> is null.</exception>
+        /// <exception cref="PageMessageException">A field is missing or invalid. The next message is taken as before.</exception>
+        public void Receive(PageMessage message)
+        {
+            if (message == null) throw new ArgumentNullException(nameof(message));
+            if (_disposed) return;
+            if (message.Name == WebMessages.Ready) Ready();
+            else if (message.Name == WebMessages.Drag) _pane.Drag(message);
+            else
+            {
+                FrameAnswer answer = _frame.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _settings.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _pane.Receive(message);
+                if (answer == FrameAnswer.NotMine) answer = _tables.Receive(message);
+                answer.Log(message, _log.Info);
+            }
+        }
+
+        // The page has lost everything. Its colours and its places first, then what is drawn in them.
+        private void Ready()
+        {
+            _ready = true;
+            _settings.Ready();
+            SendWidths();
+            _tables.Ready();
+            _pane.Ready();
+            _frame.Ready();
+        }
+
+        /// <summary>Lets go of everything, and does nothing from then on. It disposes no project.</summary>
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _regions.Changed -= SendWidths;
+            _pane.Dispose();
+            _tables.Dispose();
+            _frame.Dispose();
+        }
+    }
+}

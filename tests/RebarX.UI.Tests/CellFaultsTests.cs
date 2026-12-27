@@ -67,6 +67,7 @@ namespace RebarX.UI.Tests
             new object[] { PileTables.LapRing, "; 48d is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.Embedment, "; none is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.MaxLiftedCageLength, "; the stock length is used.", "It is what a blank cell takes. " },
+            new object[] { PileTables.SpiralIntoCapLength, "; it is not used.", "Spiral into the pile cap is off. " },
             new object[] { PileTables.MaxAggregateSize, "; none is used.", "It is what a blank cell takes. " },
             new object[] { PileTables.Cover, "; it is not used.", "No pile type takes it now; one with no Cover of its own would be left out. " },
             new object[] { PileTables.BottomCover, "; a pile type with none of its own takes 75 mm.", "It is what a blank cell takes. " },
@@ -100,6 +101,23 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>Text in Bar projection gives zero even when it looks like a length with a unit.</summary>
+        [Theory]
+        [InlineData("40d")]
+        [InlineData("750 mm")]
+        public void Projection_text_names_the_entry_and_explains_zero_once(string typed)
+        {
+            WorkbookSnapshot workbook = FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, PileTables.Projection, typed));
+            string title = "Bar projection needs a number. The text '" + typed + "' gives no projection (0 mm).";
+            const string detail = "Only an empty cell takes the development length. Enter a number in Bar projection and choose d or mm in Bar projection unit in Settings.";
+            Finding one = Assert.Single(Shown(workbook), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Bar projection")) && CellFaults.IsOnAValue(f));
+            Assert.Equal((Severity.Warning, title, detail), (one.Severity, one.Title, one.Detail));
+            Assert.Empty(one.Blocks);
+            BbsSchedule bbs = BbsSchedule.Of(PileInput.Read(workbook));
+            Assert.EndsWith(": " + title + " " + detail.TrimEnd('.'), Assert.Single(BbsSummary.Lines(bbs), l => l.Contains("no projection (0 mm)")));
+            Assert.Equal(0, bbs.Schedule.Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From));
+        }
+
         // An error in Bar projection is read as 0, and not as a blank, which takes the development length.
         [Fact]
         public void A_projection_that_holds_an_error_does_not_pass_for_a_blank()
@@ -109,7 +127,7 @@ namespace RebarX.UI.Tests
             Assert.Equal(("Bar projection holds the error #N/A; no projection (0 mm) is used.",
                           "Only an empty cell takes the development length. Correct it in Settings."), (one.Title, one.Detail));
 
-            Func<object, double> top = typed => PileSchedule.Build(PileInput.Read(with(typed)).Project).Types.Single().Bars.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From);
+            Func<object, double> top = typed => PileSchedule.Build(PileInput.Read(with(typed)).Project).Types.Single().Placements.Where(b => b.Role == BarRole.Longitudinal).Min(b => b.From);
             Assert.Equal(0, top(Sheet.Error(2042)));
             Assert.True(top(null) < 0);
         }
@@ -192,6 +210,38 @@ namespace RebarX.UI.Tests
                 Assert.Contains(two, f => f.RuleId == TableRuleIds.MissingValue);
                 Assert.Contains(two, f => (f.Title + f.Detail).Contains("5,000"));
             }
+        }
+
+        /// <summary>The default height is used for text when cap steel is enabled.</summary>
+        [Fact]
+        public void Cap_height_text_when_enabled()
+        {
+            var fields = RebarXTables.CoreColumns(PileTables.Settings).ToList();
+            var row = Example.SettingsRow();
+            Array.Resize(ref row, fields.Count);
+            row[fields.IndexOf(PileTables.BottomCover)] = 0;
+            row[fields.IndexOf(PileTables.Projection)] = 40;
+            row[fields.IndexOf(PileTables.SpiralIntoCap)] = true;
+            row[fields.IndexOf(PileTables.SpiralIntoCapLength)] = "500 mm";
+            var book = Example.Workbook(Example.Settings(row));
+            var finding = Assert.Single(Shown(book), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Spiral height in the pile cap")));
+            Assert.Contains("the default height is used", finding.Title);
+            Assert.True(double.IsNaN(PileInput.Read(book).Project.Preferences.SpiralIntoCapLength));
+
+            var noZone = Example.Workbook(Example.Settings(row), Sheet.Read(RebarXTables.SpiralZones));
+            var zone = Assert.Single(Shown(noZone), f => f.RuleId == PileRules.CapTies);
+            Assert.Contains("No spiral is made", zone.Detail);
+            Assert.Contains(TableEntities.Cell(PileTables.Settings, "", "Spiral into the pile cap"), zone.Subjects);
+        }
+
+        /// <summary>A malformed box leaves cap steel off and identifies the cell.</summary>
+        [Fact]
+        public void Cap_box_rejects_text()
+        {
+            var book = FindingWordsTests.Workbook(FindingWordsTests.Put(PileTables.Settings, 0, PileTables.SpiralIntoCap, "maybe"));
+            Assert.False(PileInput.Read(book).Project.Preferences.SpiralIntoCap);
+            var finding = Assert.Single(Shown(book), f => f.Subjects.Contains(TableEntities.Cell(PileTables.Settings, "", "Spiral into the pile cap")));
+            Assert.Contains("maybe", finding.Title);
         }
 
         // As the validator joins them: RebarX's finding takes the place of the table's own of the same key.

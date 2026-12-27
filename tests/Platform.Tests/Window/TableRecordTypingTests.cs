@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.editing;
@@ -324,6 +325,128 @@ namespace Platform.Tests.Window
                 // The read that ends the load shows the row again, unchanged.
                 view.Bind(edits.Current.Tables[Settings.TableId]);
                 Assert.Equal(Shown(view, "Cover"), Value(view, Bars, Cover));
+                Assert.Equal(0, store.Calls);
+            });
+        }
+
+        private static readonly NumberFormatInfo English = CultureInfo.InvariantCulture.NumberFormat;
+        private static readonly NumberFormatInfo German = CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+
+        [Fact]
+        public void Excel_signs_at_paste_apply_to_an_open_record_value()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "9.87");
+                view.NumberFormat = German;
+                view.Record.ReadClipboard = () => "1,234";
+                var box = Assert.IsAssignableFrom<TextBox>(grid.EditingControl);
+                box.SelectAll();
+                Paste(box);
+                Assert.True(MoveTo(grid, Stock));
+                Assert.Equal(CellValue.FromNumber(1.234), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+            });
+        }
+
+        [Fact]
+        public void A_number_the_new_signs_refuse_in_an_open_record_value_says_why()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "9.87");
+                view.NumberFormat = German;
+                view.Record.ReadClipboard = () => "1.23";
+                var box = Assert.IsAssignableFrom<TextBox>(grid.EditingControl);
+                DataGridViewCell value = grid.CurrentCell;
+                string tip = value.ToolTipText;
+                Paste(box);
+                Assert.Equal("9.87", box.Text);
+                Assert.Equal("Error: 'Cover' needs a number, not the text '1.23'.", value.ToolTipText);
+                view.Record.ReadClipboard = () => "1,5";
+                box.SelectAll();
+                Paste(box);
+                Assert.Equal("1.5", box.Text);
+                Assert.Equal(tip, value.ToolTipText);
+            });
+        }
+
+        // Excel's signs change while the window is behind it, and the window takes them as the user comes back (#2076).
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_value_being_typed_when_Excel_s_signs_change_is_read_with_the_signs_it_was_typed_in(bool read)
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                Assert.True(Type(view, Bars, Stock, "12000.5"));
+                Application.DoEvents();
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "1.234");
+
+                view.NumberFormat = German;
+                // A read that comes meanwhile leaves the value being typed as it is.
+                if (read) view.Bind(edits.Current.Tables[Settings.TableId]);
+                Application.DoEvents();
+                Assert.Equal("1.234", grid.EditingControl.Text);
+                Assert.True(MoveTo(grid, Stock));
+                Assert.Equal(CellValue.FromNumber(1.234), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+
+                // The value is closed: the record takes Excel's new signs, and shows every number with them.
+                Application.DoEvents();
+                Assert.Same(German, view.NumberFormat);
+                Assert.Equal("1,234", Value(view, Bars, Cover));
+                Assert.Equal("12000,5", Value(view, Bars, Stock));
+            });
+        }
+
+        [Fact]
+        public void A_value_opened_after_Excel_s_signs_changed_opens_with_the_new_signs()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                Assert.True(Type(view, Bars, Cover, "1.234"));
+                Application.DoEvents();
+                Assert.Equal("1.234", Value(view, Bars, Cover));
+
+                view.NumberFormat = German;
+                // The user changes the last digit of what the field shows.
+                DataGridView grid = view.Record.Grids[Bars];
+                string shown = Value(view, Bars, Cover);
+                Open(grid, Cover, shown.Substring(0, shown.Length - 1) + "5");
+                Assert.True(grid.EndEdit());
+                Assert.Equal(CellValue.FromNumber(1.235), store.Read(Settings).Snapshot.Rows[0]["Cover"]);
+                Assert.Equal("1,234", shown);
+            });
+        }
+
+        [Fact]
+        public void A_value_the_check_refused_is_still_refused_after_Excel_s_signs_change()
+        {
+            With((store, edits, view) =>
+            {
+                view.NumberFormat = English;
+                DataGridView grid = view.Record.Grids[Bars];
+                Open(grid, Cover, "1,23");
+                Assert.False(MoveTo(grid, Stock));
+
+                view.NumberFormat = German;
+                Assert.False(MoveTo(grid, Stock));
+                Assert.Equal(0, store.Calls);
+
+                // Focus leaves: the value goes back, and taking the new signs leaves the words that say why.
+                Assert.True(grid.EndEdit());
+                string why = grid.Rows[Cover].Cells[TableRecord.ValueName].ToolTipText;
+                Assert.NotEqual(string.Empty, why);
+                Application.DoEvents();
+                Assert.Same(German, view.NumberFormat);
+                Assert.Equal(why, grid.Rows[Cover].Cells[TableRecord.ValueName].ToolTipText);
+                Assert.NotNull(grid.Rows[Cover].Tag);
                 Assert.Equal(0, store.Calls);
             });
         }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.rebarx.core;
@@ -16,7 +17,7 @@ namespace RebarX.UI.Tests
     {
         private static readonly object[] Type = { "P1", 1200, 75, 18000, null }, NoType = { null, 1200, 75, 18000, null };
 
-        private static object[] Pile(string name) => Sheet.Row(name, "P1", 1000, 2000, -2.5, -20.5);
+        private static object[] Pile(string name) => Sheet.Row(name, "P1", 1000, 2000, -2.5, -20.575);
 
         // Each fault, the table it is in, and the one title that tells it.
         public static IEnumerable<object[]> Faults() => new[]
@@ -69,7 +70,7 @@ namespace RebarX.UI.Tests
             Assert.Contains(BbsSummary.Lines(BbsSchedule.Of(PileInput.Read(zones))), l => l.Contains("The key 'P1 / 1' is also on row 6"));
 
             WorkbookSnapshot error = FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles,
-                new[] { Pile("A1"), Sheet.Row(CellValue.FromError(2042), "P1", 1000, 2000, -2.5, -20.5) }));
+                new[] { Pile("A1"), Sheet.Row(CellValue.FromError(2042), "P1", 1000, 2000, -2.5, -20.575) }));
             Assert.Contains(RebarXFindings.Of(error, CancellationToken.None).Findings, f => f.RuleId == PileRules.PileWithoutMark && f.Severity == Severity.Warning);
         }
 
@@ -79,7 +80,7 @@ namespace RebarX.UI.Tests
         [InlineData(3000)]
         public void Many_piles_with_no_name_say_it_once(int count)
         {
-            object[][] rows = Enumerable.Range(0, count).Select(i => Sheet.Row(null, i % 2 == 0 ? "P1" : "P2", 1000, 2000, -2.5, -20.5)).ToArray();
+            object[][] rows = Enumerable.Range(0, count).Select(i => Sheet.Row(null, i % 2 == 0 ? "P1" : "P2", 1000, 2000, -2.5, -20.575)).ToArray();
             WorkbookSnapshot workbook = FindingWordsTests.Workbook(
                 new KeyValuePair<string, object[][]>(PileTables.Types, new[] { Type, new object[] { "P2", 1200, 75, 18000, null } }),
                 new KeyValuePair<string, object[][]>(PileTables.Piles, rows));
@@ -98,7 +99,7 @@ namespace RebarX.UI.Tests
         public void Piles_with_no_name_that_are_not_all_counted(string first, string second)
         {
             WorkbookSnapshot workbook = FindingWordsTests.Workbook(new KeyValuePair<string, object[][]>(PileTables.Piles,
-                new[] { first, second }.Select(type => Sheet.Row(null, type, 1000, 2000, -2.5, -20.5)).ToArray()));
+                new[] { first, second }.Select(type => Sheet.Row(null, type, 1000, 2000, -2.5, -20.575)).ToArray()));
 
             Assert.Equal("Correct Pile in Piles.", Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == TableRuleIds.MissingKey).Detail);
         }
@@ -125,6 +126,56 @@ namespace RebarX.UI.Tests
             Finding one = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == "P-05");
             Assert.EndsWith("The same is wrong on 35 more.", one.Detail);
             Assert.True(one.Detail.Length < 1200, one.Detail);
+        }
+
+        // Include a different rule on the very same name cell, even when the table has no repeats.
+        private static List<(Finding Finding, Issue Issue)> NameFindings(PileInput input)
+        {
+            var findings = new List<(Finding, Issue)>();
+            foreach (Issue issue in PileSchedule.Build(input.Project).Issues.Where(i => TellsAName(i.RuleId)))
+            {
+                InputCell cell = input.Find(issue.Cells[0]);
+                var subjects = new[] { TableEntities.Cell(cell.TableId, cell.Key, cell.Header) };
+                findings.Add((new Finding(issue.RuleId, Severity.Warning, "Name", "Detail", null, subjects, null, null), issue));
+            }
+            var first = input.Tables[PileTables.Piles].Rows[0];
+            var other = TableEntities.Cell(PileTables.Piles, first.Key, PileTables.Pile);
+            findings.Insert(0, (new Finding("other", Severity.Warning, "Other", null, null, new[] { other }, null, null), null));
+            return findings;
+        }
+
+        [Fact]
+        public void Many_repeated_names_read_the_problems_only_twice()
+        {
+            var rows = Enumerable.Range(0, 120).Select(i => Pile("A" + (i / 2))).ToArray();
+            var table = Sheet.Read(RebarXTables.Find(PileTables.Piles), rows);
+            var problems = new CountedProblems(table.Problems);
+            var input = PileInput.Read(Example.Workbook(WithProblems(table, problems)));
+            var findings = NameFindings(input);
+            int before = problems.Reads;
+            KeyFaults.Join(findings, input, _ => null);
+            Assert.Equal(60, findings.Count(f => f.Finding.RuleId == TableRuleIds.DuplicateKey));
+            // Once for TableFindings and once for the sheet rows.
+            Assert.InRange(problems.Reads - before, 1, 2 * problems.Count);
+        }
+
+        // The platform's internal With keeps the snapshot and substitutes only its list of problems.
+        private static TableSnapshot WithProblems(TableSnapshot table, IReadOnlyList<TableProblem> problems)
+        {
+            var method = typeof(TableSnapshot).GetMethod("With", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            return (TableSnapshot)method.Invoke(table, new object[] { problems });
+        }
+
+        private sealed class CountedProblems(IReadOnlyList<TableProblem> source) : IReadOnlyList<TableProblem>
+        {
+            public int Reads { get; private set; }
+            public int Count => source.Count;
+            public TableProblem this[int i] { get { Reads++; return source[i]; } }
+            public IEnumerator<TableProblem> GetEnumerator()
+            {
+                for (int i = 0; i < Count; i++) yield return this[i];
+            }
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private static bool TellsAName(string rule) => new[]

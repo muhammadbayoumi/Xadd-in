@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.window;
 using mbi.window.core;
 
 namespace mbi.window.webview
@@ -18,27 +20,35 @@ namespace mbi.window.webview
     /// its <c>Disposed</c> event.
     /// </para>
     /// </summary>
-    public sealed class WebWindow : Form, IShellDispatcher
+    public sealed class WebWindow : PlacementForm, IShellDispatcher
     {
+        private const int WM_SYSCOLORCHANGE = 0x0015;
+        private const int WM_SETTINGCHANGE = 0x001A;
         private const int WM_GETMINMAXINFO = 0x0024;
-        private const int WM_WINDOWPOSCHANGING = 0x0046;
-        private const int WM_WINDOWPOSCHANGED = 0x0047;
+        private const int WM_SETICON = 0x0080;
+        private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
-        private const int SWP_NOSIZE = 0x0001;
-        private const int SWP_NOMOVE = 0x0002;
+        private const int SC_CLOSE = 0xF060;
 
         private readonly IShellWindowApi _api;
         private readonly IDpiApi _dpiApi;
+        private readonly IModuleLog _log;
         private readonly int _threadId;
         private Control _content;
         private Size _frame;
+        private int _textSize;
+        // Where the window is being sent, while it goes there: Windows can still have it on the screen it leaves.
+        private Rectangle _coming;
+        // The window's own size as the text grew under it, or empty. It is the smallest size then, until another DPI.
+        private Size _kept;
         private bool _opened;
-        private bool _placed;
+        private WindowMark _mark;
 
-        private WebWindow(IShellWindowApi api, IDpiApi dpiApi, string title)
+        private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
         {
             _api = api;
             _dpiApi = dpiApi;
+            _log = log;
             _threadId = Thread.CurrentThread.ManagedThreadId;
 
             Text = title;
@@ -50,8 +60,30 @@ namespace mbi.window.webview
         /// <summary>The window's DPI as Windows last gave it, never <c>DeviceDpi</c>, which stays 96 here.</summary>
         public int Dpi { get; private set; }
 
-        /// <summary>The smallest inside of the window, in device pixels at <see cref="Dpi"/>.</summary>
+        /// <summary>
+        /// The scale the page is drawn at (#2336): <see cref="Dpi"/> times Windows' text size, rounded. WebView2 draws at both
+        /// in a Per Monitor v2 window, so the page has as many more pixels in an inside of the same size. Its inside is counted in
+        /// logical pixels by it, and its smallest size is; the kept place is measured by <see cref="Dpi"/> alone.
+        /// </summary>
+        public int PageDpi { get; private set; }
+
+        /// <summary>
+        /// The smallest inside of the window, in device pixels at <see cref="PageDpi"/>. Windows is never given more of it than
+        /// the work area of the screen the window is on holds.
+        /// </summary>
         public Size MinimumPixels { get; private set; }
+
+        /// <summary>
+        /// Asked when the user closes the window. Where it says yes the window is only made invisible, and whoever said so closes it soon.
+        /// </summary>
+        internal Func<bool> PutOffClosing { get; set; }
+
+        /// <summary>
+        /// The window has another DPI and its new bounds, or it read another text size of Windows as it became the active one.
+        /// Its inside can be as many pixels as before, and then no event of the size comes. <c>DpiChanged</c> never comes here,
+        /// since the message is kept from WinForms. A listener guards itself.
+        /// </summary>
+        internal event Action DpiTaken;
 
         /// <summary>Whether the caller is on the thread that made the window.</summary>
         public bool IsUiThread => Thread.CurrentThread.ManagedThreadId == _threadId;
@@ -77,7 +109,7 @@ namespace mbi.window.webview
             using (DpiContext block = DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi))
             {
                 if (!block.Entered) log.Warning("Windows refused the Per Monitor v2 block, so the window can look blurred.");
-                var window = new WebWindow(api, dpiApi, title);
+                var window = new WebWindow(api, dpiApi, log, title);
                 window.CreateHandle();
                 window.Place(near, saved);
                 return window;
@@ -91,6 +123,26 @@ namespace mbi.window.webview
             if (_opened) throw new InvalidOperationException("A web window is opened once.");
             _opened = true;
             using (Block()) Show();
+        }
+
+        /// <summary>Shows a product's mark in the title bar and on the taskbar, once. Without one of that name nothing changes.</summary>
+        /// <param name="glyph">The mark's name among <see cref="LucideIcons"/>.</param>
+        /// <exception cref="InvalidOperationException">The window shows a mark already.</exception>
+        public void ShowMark(string glyph)
+        {
+            if (_mark != null) throw new InvalidOperationException("A web window shows one mark.");
+            if (LucideIcons.ShapesOf(glyph).Count == 0) return;
+            _mark = new WindowMark(this, _log, glyph, WindowMark.OnTitle, WindowMark.OnTaskbar);
+            Disposed += (s, e) => _mark.Dispose();
+            DpiTaken += _mark.Draw;
+            _mark.Draw();
+        }
+
+        /// <summary>Gives Windows one icon of the window's: 0 is the title bar's, 1 the taskbar's. <c>Icon</c> would give both the same picture.</summary>
+        internal void TakeIcon(int which, Icon icon)
+        {
+            Message message = Message.Create(Handle, WM_SETICON, new IntPtr(which), icon.Handle);
+            DefWndProc(ref message);
         }
 
         /// <summary>
@@ -152,6 +204,23 @@ namespace mbi.window.webview
         {
             base.OnHandleCreated(e);
             TakeDpi(_api.DpiOf(Handle));
+            // A handle made again gets WinForms' own icons after this.
+            if (_mark != null) Post(_mark.Draw);
+        }
+
+        /// <inheritdoc/>
+        protected override void OnActivated(EventArgs e)
+        {
+            base.OnActivated(e);
+            // The user leaves the window to change Windows' text size in Settings, so it is read again each time the window is
+            // the active one. The window stays as it is: its smallest size follows, and the page is told its inside anew.
+            int text = _dpiApi.TextSize();
+            if (text == _textSize) return;
+            // Windows gives a window its smallest size at the next restore, from its corner. One that the text has outgrown would
+            // grow past the screen there, and be kept so. It is raised as it opens next, where it is brought inside.
+            using (Block()) _kept = _api.TryGetPlacement(Handle, out Rectangle normal, out _) ? normal.Size : Size.Empty;
+            TakeText(text);
+            DpiTaken?.Invoke();
         }
 
         /// <inheritdoc/>
@@ -159,42 +228,48 @@ namespace mbi.window.webview
         {
             switch (m.Msg)
             {
+                // The user's own close. A program's Close() does not come this way, and is never put off.
+                case WM_SYSCOMMAND when ((long)m.WParam & 0xFFF0) == SC_CLOSE && PutOffClosing != null && PutOffClosing():
+                    // Not Hide: it tells the browser's control, which waits for the browser, and one that hangs never answers.
+                    Opacity = 0;
+                    m.Result = IntPtr.Zero;
+                    return;
+
+                // Windows' colours, or its light and dark.
+                case WM_SYSCOLORCHANGE:
+                case WM_SETTINGCHANGE:
+                    base.WndProc(ref m);
+                    _mark?.Draw();
+                    return;
+
                 case WM_GETMINMAXINFO:
                     base.WndProc(ref m);
                     // A minimized window has no inside, so the frame is read only while the window is normal.
                     if (WindowState == FormWindowState.Normal) _frame = Size - ClientSize;
-                    Marshal.WriteInt32(m.LParam, 24, MinimumPixels.Width + _frame.Width);
-                    Marshal.WriteInt32(m.LParam, 28, MinimumPixels.Height + _frame.Height);
+                    // Out of the block the screen has another size.
+                    Size room, least = MinimumPixels + _frame;
+                    using (Block())
+                    {
+                        MonitorInfo here = _api.MonitorOf(m.HWnd);
+                        room = (_coming.IsEmpty ? here : ScreenOf(_coming, _api.Monitors(), here)).WorkArea.Size;
+                    }
+
+                    // Never more than the screen holds (#2336): at Windows' text of 225 % the smallest inside is 1350 × 900, and
+                    // on a screen of 768 the status line would stay out of reach.
+                    if (!_kept.IsEmpty) least = new Size(Math.Min(least.Width, _kept.Width), Math.Min(least.Height, _kept.Height));
+                    Marshal.WriteInt32(m.LParam, 24, Math.Min(least.Width, room.Width));
+                    Marshal.WriteInt32(m.LParam, 28, Math.Min(least.Height, room.Height));
                     return;
 
                 case WM_DPICHANGED:
                     // The smallest size first: setting the bounds asks for it.
                     TakeDpi((int)((long)m.WParam & 0xFFFF));
-                    _api.SetBounds(Handle, Rectangle.FromLTRB(Marshal.ReadInt32(m.LParam, 0), Marshal.ReadInt32(m.LParam, 4),
-                                                              Marshal.ReadInt32(m.LParam, 8), Marshal.ReadInt32(m.LParam, 12)));
+                    Rectangle suggested = Rectangle.FromLTRB(Marshal.ReadInt32(m.LParam, 0), Marshal.ReadInt32(m.LParam, 4),
+                                                             Marshal.ReadInt32(m.LParam, 8), Marshal.ReadInt32(m.LParam, 12));
+                    Send(suggested, () => _api.SetBounds(Handle, suggested));
+                    DpiTaken?.Invoke();
                     m.Result = IntPtr.Zero;
                     return;
-
-                // Back from minimized or maximized, WinForms sets the window's size again, with the frame of the main screen's
-                // scale, and on another scale the window grew each time. Windows has already set the right size by then, so what
-                // WinForms asks for meanwhile is refused.
-                case WM_WINDOWPOSCHANGED:
-                    bool before = _placed;
-                    _placed = true;
-                    try
-                    {
-                        base.WndProc(ref m);
-                    }
-                    finally
-                    {
-                        _placed = before;
-                    }
-                    return;
-
-                case WM_WINDOWPOSCHANGING when _placed:
-                    int flags = 2 * IntPtr.Size + 16;
-                    Marshal.WriteInt32(m.LParam, flags, Marshal.ReadInt32(m.LParam, flags) | SWP_NOSIZE | SWP_NOMOVE);
-                    break;
             }
 
             base.WndProc(ref m);
@@ -202,20 +277,98 @@ namespace mbi.window.webview
 
         private void Place(IntPtr near, WindowPlacementRecord saved)
         {
-            OpenPlacement place = PlacementRules.ForOpen(saved, MonitorLayout.KeyOf(_api.Monitors()), _api.MonitorOf(near),
-                                                         _api.PrimaryWorkAreaOrigin(), WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
-            int before = _api.DpiOf(Handle);
-            _api.SetPlacement(Handle, place.Normal);
-            // The window is made with the main screen's scale, and going to another screen scales a size that was already right.
-            // The second call finds it on its own screen.
-            if (_api.DpiOf(Handle) != before) _api.SetPlacement(Handle, place.Normal);
-            if (place.Maximized) WindowState = FormWindowState.Maximized;
+            IReadOnlyList<MonitorInfo> screens = _api.Monitors();
+            MonitorInfo owners = _api.MonitorOf(near);
+            Point origin = _api.PrimaryWorkAreaOrigin();
+            OpenPlacement place = PlacementRules.ForOpen(saved, MonitorLayout.KeyOf(screens), owners, origin,
+                                                         WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
+            var raised = new OpenPlacement(Raised(place, saved, screens, owners, origin), place.Maximized, place.Remembered);
+            Send(new Rectangle(raised.Normal.X + origin.X, raised.Normal.Y + origin.Y, raised.Normal.Width, raised.Normal.Height),
+                 () => ApplyOpenPlacement(_api, raised));
+        }
+
+        // Moves the window, and tells WM_GETMINMAXINFO where to meanwhile. A move to another scale has a second one inside it.
+        private void Send(Rectangle to, Action move)
+        {
+            Rectangle before = _coming;
+            _coming = to;
+            try
+            {
+                move();
+            }
+            finally
+            {
+                _coming = before;
+            }
+        }
+
+        // Where the window opens, in workspace coordinates, raised to the smallest inside at the scale its page is drawn at and
+        // the frame round it (#2336), which is never more than its screen's work area holds. The first opening stays in the middle of its screen. A
+        // remembered place is grown at its corner as PlacementRules grows it, and brought inside the work area where it grew past
+        // the edge; one that is large enough is left as it is.
+        private Rectangle Raised(OpenPlacement place, WindowPlacementRecord saved, IReadOnlyList<MonitorInfo> screens, MonitorInfo owners, Point origin)
+        {
+            // As it was saved: PlacementRules has raised it already, by the DPI alone and past a small work area.
+            Rectangle from = place.Remembered ? saved.Normal : place.Normal;
+            MonitorInfo screen = place.Remembered ? ScreenOf(new Rectangle(from.X + origin.X, from.Y + origin.Y, from.Width, from.Height), screens, owners) : owners;
+            var area = new Rectangle(screen.WorkArea.X - origin.X, screen.WorkArea.Y - origin.Y,
+                                     screen.WorkArea.Width, screen.WorkArea.Height);
+            int dpi = place.Remembered ? saved.Dpi : screen.Dpi;
+            // The frame as it is there: the window is still made at the first screen's scale.
+            Size frame = Size - ClientSize, least = Least(PageScale(dpi, _textSize)) + new Size(Scaled(frame.Width, dpi), Scaled(frame.Height, dpi));
+            int width = Math.Max(from.Width, Math.Min(least.Width, area.Width));
+            int height = Math.Max(from.Height, Math.Min(least.Height, area.Height));
+            if (width == from.Width && height == from.Height) return from;
+            if (!place.Remembered)
+                return new Rectangle(area.Left + (area.Width - width) / 2, area.Top + (area.Height - height) / 2, width, height);
+            return new Rectangle(Math.Max(area.Left, Math.Min(from.X, area.Right - width)),
+                                 Math.Max(area.Top, Math.Min(from.Y, area.Bottom - height)), width, height);
+        }
+
+        // The screen that holds the most of a window, as Windows has it; the one given where none holds any.
+        private static MonitorInfo ScreenOf(Rectangle window, IReadOnlyList<MonitorInfo> screens, MonitorInfo otherwise)
+        {
+            MonitorInfo best = otherwise;
+            long most = 0;
+            foreach (MonitorInfo screen in screens)
+            {
+                Rectangle part = Rectangle.Intersect(window, screen.Bounds);
+                if ((long)part.Width * part.Height <= most) continue;
+                most = (long)part.Width * part.Height;
+                best = screen;
+            }
+
+            return best;
         }
 
         private void TakeDpi(int dpi)
         {
             Dpi = dpi;
-            MinimumPixels = new Size(DpiScale.ToPixels(WindowSizes.MinimumWidth, dpi), DpiScale.ToPixels(WindowSizes.MinimumHeight, dpi));
+            _kept = Size.Empty;
+            // Read when the window is made, and at a new DPI.
+            TakeText(_dpiApi.TextSize());
         }
+
+        // The page's scale follows, and the smallest inside with it.
+        private void TakeText(int text)
+        {
+            _textSize = text;
+            PageDpi = PageScale(Dpi, text);
+            MinimumPixels = Least(PageDpi);
+        }
+
+        private static Size Least(int pageDpi) => new Size(Whole(WindowSizes.MinimumWidth, pageDpi), Whole(WindowSizes.MinimumHeight, pageDpi));
+
+        // As many pixels as the page counts at least so much in: at an uneven scale a rounded 600 came back as 599, and the page
+        // was then under its smallest width.
+        private static int Whole(int logical, int pageDpi)
+        {
+            int pixels = DpiScale.ToPixels(logical, pageDpi);
+            return DpiScale.ToLogical(pixels, pageDpi) < logical ? pixels + 1 : pixels;
+        }
+
+        private int Scaled(int pixels, int dpi) => (int)Math.Ceiling((double)pixels * dpi / Dpi);
+
+        private static int PageScale(int dpi, int text) => (int)Math.Round(dpi * text / 100.0, MidpointRounding.AwayFromZero);
     }
 }

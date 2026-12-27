@@ -107,6 +107,10 @@ namespace RebarX.UI.Tests
                     "Maximum lifted cage length | Number | optional | mm",
                     "Spiral at a cage joint | Choice | optional |  | Lap; Closing turns; Lap and closing turns",
                     "Full stock bars | Choice | optional |  | From top; From bottom",
+                    "Detailing reference | Choice | optional |  | ACI 318-25",
+                    "Spiral into the pile cap | Boolean | optional | ",
+                    "Spiral height in the pile cap | Number | optional | mm",
+                    "Spiral and rings 75 mm from head | Boolean | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -286,7 +290,7 @@ namespace RebarX.UI.Tests
                 Assert.Equal(table.KeyHeaders.Count, table.KeyHeaders.Distinct().Count());
                 used.UnionWith(core.Except(new[]
                 {
-                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.ProjectName, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
+                    RebarXTables.Zone, RebarXTables.Length, RebarXTables.DrawnBy, RebarXTables.CheckedBy,
                     RebarXTables.ApprovedBy, RebarXTables.Notes, RebarXTables.BarSizes,
                 }));
             }
@@ -368,6 +372,8 @@ namespace RebarX.UI.Tests
                 CellValue.FromBoolean(true),   // Show lap sections
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
+                CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
+                CellValue.FromBoolean(false), CellValue.Empty, CellValue.FromBoolean(true),
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);

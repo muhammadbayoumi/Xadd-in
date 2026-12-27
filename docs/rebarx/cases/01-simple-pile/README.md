@@ -32,14 +32,11 @@ The plainest pile RebarX covers. Every other case is this one with something cha
 
 - The spiral and the first ring started at the pile head. They now start 75 mm below it (#1561). `before/` gives the schedule of that time: 17 spiral bars of 12,000 and one of 1,575, 2,807.6 kg.
 - The «MAIN BARS» heading and its note were cut off, and now print in full (#1707, found by this case, fixed by #1715). The note takes two lines, and the elevation, the section and the details stand a little further right to make room.
-- The bar mark stood in a circle beside the main bars and again in their label. The circle is gone, and every bar label now gives the mark in brackets: «(01) · 12 H25 · L = 10,000» (#1734, fixed by #1743). The elevation's callouts start 2.2 mm nearer the pile, so that the longer words fit.
+- The bar mark stood in a circle beside the main bars and again in their label. The circle is gone, and every bar label now gives the mark in brackets: «(01) · 12 H25 · L = 10000» (#1734, fixed by #1743). The elevation's callouts start 2.2 mm nearer the pile, so that the longer words fit.
 
-The sheet still has these problems, all visible in [now/](now/):
+The sheet's sections have their titles and scales, the pile's head and toe have their details, and the elevation has its real levels and each zone's length (#1412, #1359, #1411). It still has these problems, visible in [now/](now/):
 
 | On the sheet | Issue |
 |---|---|
-| The section has no title, scale, diameter or bar names, and the elevation gives 0.00 and 9.00 as depths beside the cap's real levels | #1412 |
-| «SEE DETAIL 1» points to a pile head detail that is not drawn | #1359 |
-| The pile toe detail is not drawn | #1411 |
 | The title says «AND BAR SCHEDULE», but this sheet has none | #1557 |
-| Lengths have a comma in one place and none in another (12,000 and @2000), and there is no legend | #1560 |
+| There is no legend | #1560 |

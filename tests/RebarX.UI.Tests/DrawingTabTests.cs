@@ -264,7 +264,7 @@ namespace RebarX.UI.Tests
             using (Panel body = Body(content))
             {
                 AssertNothingDrawn(body);
-                // The hasher's failure is the core read's, which the results catch and log themselves (RebarXResults.ReadOf):
+                // The hasher's failure is the core read's, which the results catch and log themselves (RebarXReads.ReadOf):
                 // the tab shares that read, and draws nothing.
                 Assert.Equal(new[] { "RebarX could not work out the results (InvalidOperationException)." }, context.Warnings);
             }
@@ -773,7 +773,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_failed_paint_logs_one_warning_with_the_types_mark_and_the_exceptions_type()
+        public void A_failed_paint_logs_one_warning_with_the_types_row_and_the_exceptions_type()
         {
             var context = new Context();
             using (var content = Content(context, Reader.Of(TwoTypes())))
@@ -785,7 +785,7 @@ namespace RebarX.UI.Tests
                 RaiseDrawFailed(Canvases(body)[0]);
 
                 string warning = Assert.Single(context.Warnings);
-                Assert.Equal("RebarX could not draw pile type P2 (InvalidOperationException).", warning);
+                Assert.Equal("RebarX could not draw Pile types, row 2 (InvalidOperationException).", warning);
                 Assert.DoesNotContain("paint", warning);
             }
         }
@@ -867,8 +867,8 @@ namespace RebarX.UI.Tests
             yield return Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P2", 1, p2CageLength, 16, p2RingSpacing) }).ToArray());
             yield return Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
             {
-                Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, null, "PC1"),
-                Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, null, "PC1"),
+                Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.575, null, null, "PC1"),
+                Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.575, null, null, "PC1"),
             }).ToArray());
             yield return Example.Table(PileTables.Settings);
             yield return Example.Table(PileTables.Caps);

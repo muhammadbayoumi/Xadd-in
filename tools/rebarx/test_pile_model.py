@@ -5,6 +5,35 @@ import unittest
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule
 
 
+class StockLapTests(unittest.TestCase):
+    def test_h25_lap_must_leave_300_mm(self):
+        from pile_model import cuts
+        stock = preferences(stock=12000)
+        for left, accepted in [(299, False), (300, True), (301, True)]:
+            with self.subTest(left=left):
+                self.assertEqual(accepted, cuts(stock, 12000 - left))
+
+
+class CapTiesTests(unittest.TestCase):
+    def test_cap_cuts(self):
+        from pile_model import warned_pile
+        for length, last in [(None, 5650), (500, 8275), (1000, 7200), (1200, 5650), (0, 5650), (-5, 5650)]:
+            case = warned_pile()
+            case["preferences"].update(spiralIntoCap=True, spiralIntoCapLength=length)
+            result = schedule(case)
+            pile = result["types"][0]
+            self.assertEqual([12000, last, 3850], [b["length"] for b in pile["bars"]
+                             if any(p.get("inCap") and p["mark"] == b["mark"] for p in pile["placements"])])
+            self.assertEqual(length in (0, -5), any(i["rule"] == "V-01" for i in result["issues"]))
+
+    def test_gap_to_first_ring(self):
+        from pile_model import warned_pile
+        for spacing, levels in [(900, [-925, -25]), (950, [-925, 0]), (2000, [-925])]:
+            case = warned_pile(spacing=spacing)
+            case["preferences"]["spiralIntoCap"] = True
+            self.assertEqual(levels, schedule(case)["types"][0]["capRings"])
+
+
 class LapSpacingTests(unittest.TestCase):
     def setUp(self):
         self.pile = dict(
@@ -15,6 +44,15 @@ class LapSpacingTests(unittest.TestCase):
             spiral=[{"type": "P1", "from": 0, "to": 20100, "bar": 16, "pitch": 150},
                     {"type": "P1", "from": 20100, "to": 25000, "bar": 12, "pitch": 150}],
             ring=[], piles=[])
+
+    def test_project_name_only_adds_a_warning(self):
+        normal = schedule(self.pile)
+        self.assertEqual(normal, schedule(dict(self.pile, projectNameFits=True)))
+        overflow = schedule(dict(self.pile, projectNameFits=False))
+        warning, = [i for i in overflow["issues"] if i["rule"] == "V-07"]
+        self.assertEqual("Warning", warning["severity"])
+        overflow["issues"].remove(warning)
+        self.assertEqual(normal, overflow)
 
     def test_26_to_13_alternates_lapped_pairs_and_stopping_singles(self):
         result = schedule(self.pile)
@@ -61,6 +99,12 @@ class PlaceLayoutTests(unittest.TestCase):
     def test_equal_distance_to_the_next_target_favours_the_lower_angle(self):
         _, _, bottom = place_layouts([(set(range(n)), True) for n in (10, 8, 4)])
         self.assertEqual([0, .2, .5, .7], bottom)
+
+    def test_lap_names_the_larger_count_when_a_place_returns_at_the_same_gap(self):
+        chains = [[(0, 5000, 20, k, None), (3000, 9000, 20, k, None)] for k in range(7)]
+        chains += [[(0, 2000, 20, 7, None)], [(4000, 9000, 20, 7, None)]]
+        warning, = lap_spacing(chains, 500, 12000, MainLaps(preferences(), []), 200, "PairAsOneBar", "P1")
+        self.assertEqual(8, warning["data"]["count"])
 
     def test_middle_keys_can_join_and_leave_without_moving_the_outer_keys(self):
         sparse = [*range(12), *range(14, 18)]

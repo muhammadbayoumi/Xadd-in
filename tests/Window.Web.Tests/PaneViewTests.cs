@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using mbi.platform.editing;
+using mbi.platform.validation;
+using mbi.platform.window;
+using mbi.samples;
+using mbi.window.core;
+using mbi.window.pages;
+using mbi.window.web;
+using Xunit;
+
+namespace Window.Web.Tests
+{
+    public sealed partial class PaneViewTests : IProductPages, IValidationScheduler
+    {
+        private readonly SampleProject project;
+        private readonly IProductPages ducts;
+        private readonly WindowRegions regions = new(1600, true, KeptParts.Install, _ => { });
+        private readonly WindowFrame frame;
+        private readonly PaneView pane;
+        private readonly TablesView tables;
+        private readonly List<string> tabled = new();
+        private readonly Queue<Action> later = new();
+        private readonly List<string> sent = new();
+        private readonly List<string> framed = new();
+        private static readonly TrueTypeFont Font = new(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+        private DrawingBody drawing;
+
+        public PaneViewTests()
+        {
+            project = DuctX.Sample(this);
+            ducts = new DuctX().CreatePages(project, project.Open);
+            frame = new WindowFrame(framed.Add, later.Enqueue, regions);
+            tables = new TablesView(frame, tabled.Add, later.Enqueue, NumberFormatInfo.InvariantInfo);
+            pane = new PaneView(frame, regions, Font, sent.Add, () => 600, tables.SessionOf);
+        }
+
+        public IDisposable After(TimeSpan delay, Action action) => new Idle();
+        private sealed class Idle : IDisposable { public void Dispose() { } }
+        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        public void Dispose() { pane.Dispose(); tables.Dispose(); frame.Dispose(); ducts.Dispose(); project.Dispose(); }
+        private WindowContent replacement;
+        public WindowContent Content => replacement ?? ducts.Content;
+        public event Action ContentChanged;
+        public event Action StatusChanged { add { } remove { } }
+        public event Action<PagePlace> Going;
+        public event Action<string> BodyChanged;
+        private Action reading;
+        public PageData Body(string id)
+        {
+            if (id != "drawing") return ducts.Body(id);
+            reading?.Invoke();
+            return drawing ?? throw new InvalidOperationException("No drawing");
+        }
+
+        void IProductPages.Typing(TypedRow row) { }
+
+        private void Flush() { while (later.Count > 0) later.Dequeue()(); }
+
+        [Fact]
+        public void A_drawing_note_takes_the_keys_to_the_missing_length()
+        {
+            Open();
+            Edit(new EditBatch("Clear").Set("ducts", Row("D-02"), "Length", CellValue.Empty));
+            frame.Open(project.Key, "fittings");
+            Flush();
+            sent.Clear();
+            Assert.Equal(FrameAnswer.Done, Choose("note", "Not drawn: D-02 (no length)"));
+            Flush();
+            Assert.Equal("ducts", frame.PageId);
+            Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", sent.Last());
+        }
+        private void Open(DrawingBody body = null)
+        {
+            drawing = body;
+            frame.Add(new FrameProject(project, body == null ? ducts : this, Array.Empty<string>()));
+            frame.ShowTab("drawing");
+            Flush();
+            Assert.Equal(2, sent.Count);
+            Assert.StartsWith("{\"t\":\"pane\"", sent[0]);
+            Assert.StartsWith("{\"t\":\"drawing\"", sent[1]);
+        }
+
+        private FrameAnswer Choose(string what, string value, string tab = "drawing", string key = null) =>
+            pane.Receive(PageMessage.Read(new JsonText().Add("t", "choose").Add("v", 1).Add("project", key ?? project.Key)
+                .Add("tab", tab).Add("what", what).Add("value", value).ToString()));
+
+        private void Drag(string state, int width) => pane.Drag(PageMessage.Read(new JsonText().Add("t", "drag").Add("v", 1)
+            .Add("edge", "pane").Add("state", state).Add("width", width).ToString()));
+
+        [Fact]
+        public void An_edit_replaces_only_the_drawing_and_ready_repeats_both()
+        {
+            Open();
+            sent.Clear();
+            var row = project.Edits.Current.Tables["ducts"].Rows.Single(r => r.Key == "D-01");
+            var batch = new EditBatch("Length").Set("ducts", new RowRef(row.Key, row.SheetRow), "Length", CellValue.FromNumber(5600));
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(batch).Status);
+            Flush();
+            Assert.StartsWith("{\"t\":\"drawing\"", Assert.Single(sent));
+            pane.Ready();
+            frame.Ready();
+            Flush();
+            Assert.Equal(3, sent.Count);
+            Assert.Equal(sent[0], sent[2]);
+        }
+
+        [Fact]
+        public void Only_the_final_width_changes_the_fit_and_sheets_keep_their_size()
+        {
+            Open();
+            string first = sent[1];
+            Assert.Contains("viewBox=\\\"0 0 79.375 ", first);
+            sent.Clear();
+            Drag("moving", 500);
+            Assert.Empty(sent);
+            Drag("done", 500);
+            Assert.Contains("viewBox=\\\"0 0 123.825 ", Assert.Single(sent));
+            Drag("restored", 0);
+            Assert.Equal(first, sent[1]);
+            regions.Change(s => s.ToggleExpand());
+            Assert.Equal(3, sent.Count);
+            regions.Change(s => s.ToggleExpand());
+            Assert.Equal(first, sent[3]);
+            Assert.Equal(FrameAnswer.Done, Choose("view", "sheet"));
+            Flush();
+            Assert.DoesNotContain("data-at", sent.Last());
+            Assert.Contains("viewBox=\\\"0 0 297 210", sent.Last());
+            sent.Clear();
+            regions.Change(s => s.ToggleExpand());
+            Assert.Empty(sent);
+        }
+
+        [Fact]
+        public void Parts_fit_separately_and_picks_keep_the_whole_key()
+        {
+            var entity = new EntityRef("row", "t/a:b/c");
+            var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
+                new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Device));
+            var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
+            var view = DrawingView.Of("v", "View", new[] { new DrawingPart("One", scene, 480, "{shown}/{all}"), new DrawingPart("Two", scene, 240), new DrawingPart("Rest", scene, 0) });
+            var picks = new List<EntityRef>();
+            Open(new DrawingBody(new[] { view }, "v", picked: e => { picks.Add(e); return PagePlace.Of("settings"); }));
+            Assert.Contains(" 118.533\\\"", sent[1]);
+            Assert.Contains(" 55.033\\\"", sent[1]);
+            Assert.Contains(" 150.283\\\"", sent[1]);   // All the 600 px there are.
+            Assert.Contains("\"height\":480,\"hidden\":\"{shown}/{all}\"", sent[1]);
+            Assert.Contains("\"height\":240,\"hidden\":\"\"", sent[1]);
+            FrameAnswer Pick(string key) => pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("entity", key).ToString()));
+            Assert.Equal(FrameAnswer.Done, Pick("row:t/a:b/c"));
+            Flush();
+            Assert.Contains("\"page\":\"settings\"", framed.Last());
+            Assert.Equal(FrameAnswer.Dropped, Pick("row:missing"));
+            Pick("");
+            Assert.Equal(entity, Assert.Single(picks));
+            sent.Clear();
+            drawing = new DrawingBody(new[] { view }, "v", notes: new[] { new BodyNote("New") }, picked: drawing.Picked);
+            BodyChanged("drawing");
+            Flush();
+            Assert.Contains("New", Assert.Single(sent));
+
+            // The same scene under another caption, or with other words for what it hides, is another drawing.
+            foreach (var part in new[] { new DrawingPart("Other", scene, 480, "{shown}/{all}"), new DrawingPart("Other", scene, 480, "{all}"), new DrawingPart("Third", scene, 480, "{all}") })
+            {
+                sent.Clear();
+                drawing = new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v", notes: drawing.Notes, picked: drawing.Picked);
+                BodyChanged("drawing");
+                Flush();
+                Assert.StartsWith("{\"t\":\"drawing\"", Assert.Single(sent));
+            }
+
+            sent.Clear();
+            frame.ShowPane(false);
+            Flush();
+            Assert.Empty(sent);
+            Assert.Equal(FrameAnswer.Dropped, Pick("row:t/a:b/c"));
+        }
+
+        [Fact]
+        public void A_drawing_hears_nothing_once_it_could_not_be_read_again()
+        {
+            var heard = new List<string>();
+            var body = new DrawingBody(new[] { DrawingView.None("v", "View", "No data") }, "v",
+                choice: new RowChoice("Type", new[] { new ChoiceRowItem("A") }, "A", heard.Add));
+            Open(body);
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            drawing = null;
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            Assert.Throws<InvalidOperationException>(Flush);
+
+            drawing = body;
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            reading = () => frame.Remove(project.Key);
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            Assert.Equal(2, heard.Count);
+        }
+
+        [Fact]
+        public void A_shape_of_a_sheet_can_be_picked()
+        {
+            var entity = new EntityRef("row", "D-01");
+            var line = new Polyline(entity, new[] { new Point2(0, 0), new Point2(1, 8) }, false,
+                new StrokeStyle("drawing.structure", LineKind.Solid, 1, SizeUnit.Paper));
+            var scene = new Scene(default, new[] { new Layer("a", "drawing.structure", new[] { line }, 0) }, 1, "v");
+            var sheet = new Sheet(SheetSize.A4, new[] { new Viewport("one", scene, PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 100, 1, default)) });
+            var picks = new List<EntityRef>();
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "Sheet", sheet) }, "v", picked: e => { picks.Add(e); return null; }));
+            Assert.Equal(FrameAnswer.Done, pane.Receive(PageMessage.Read(new JsonText().Add("t", "picked").Add("v", 1).Add("entity", "row:D-01").ToString())));
+            Assert.Equal(entity, Assert.Single(picks));
+        }
+
+        [Fact]
+        public void A_project_that_was_left_hears_nothing_when_the_next_one_cannot_draw()
+        {
+            Open();
+            using var next = DuctX.Sample(this);
+            frame.Add(new FrameProject(next, this, Array.Empty<string>()));
+            Assert.True(frame.Open(next.Key, "ducts"));
+            Assert.Throws<InvalidOperationException>(Flush);
+            Assert.Equal(FrameAnswer.Dropped, Choose("view", "sheet"));
+        }
+
+        [Fact]
+        public void Only_the_current_body_hears_a_choice()
+        {
+            var heard = new List<string>();
+            DrawingBody BodyFor(string name) => new(new[] { DrawingView.None("v", "View", "No data"), DrawingView.NotMade("w", "Other") },
+                "v", heard.Add, new RowChoice("Type", new[] { new ChoiceRowItem("A") }, "A", _ => heard.Add(name)),
+                new[] { new BodyNote(name, () => { heard.Add("note"); return PagePlace.Of("settings"); }) });
+            Open(BodyFor("old"));
+            Assert.Contains("\"none\":\"No data\"", sent[0]);
+            Assert.Equal("""{"t":"drawing","v":1,"parts":[]}""", sent[1]);
+            drawing = BodyFor("new");
+            BodyChanged("drawing");
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            Assert.Contains("new", sent.Last());
+            Assert.Equal(FrameAnswer.Done, Choose("view", "w"));
+            Assert.Equal(FrameAnswer.Done, Choose("note", "new"));
+            Flush();
+            Assert.Contains("\"page\":\"settings\"", framed.Last());
+            foreach (string what in new[] { "choice", "view", "note" })
+                Assert.Equal(FrameAnswer.Dropped, Choose(what, "old"));
+            Assert.Equal(FrameAnswer.NotMine, Choose("choice", "A", ""));
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A", key: "other"));
+            frame.ShowTab("issues");
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            frame.ShowTab("drawing");
+            Assert.Equal(FrameAnswer.Done, Choose("choice", "A"));
+            frame.Dispose();
+            Assert.Equal(FrameAnswer.Dropped, Choose("choice", "A"));
+            Assert.Equal(new[] { "new", "w", "note", "new" }, heard);
+        }
+    }
+}

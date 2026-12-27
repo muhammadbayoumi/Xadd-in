@@ -18,12 +18,12 @@ namespace RebarX.UI.Tests.Drawing
 
         // One type of a 1,200 mm pile and a 9 m cage, or the size given, its bottom cover 100 mm; each pile's shaft below the cage, mm.
         internal static PileTypeSchedule Type(double?[] below, double diameter = 1200, double cage = 9000, double? cap = null, double[] cutOffs = null, double bottomCover = 100,
-                                              LongitudinalZoneRow[] runs = null)
+                                              LongitudinalZoneRow[] runs = null, double pitch = 150)
         {
             var project = new PileProject(
                 new PilePreferences(12000, 60, 60, 30, 100, cover: 75, projection: 40, embedment: 75, bottomCover: bottomCover),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, below.Length) },
-                runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) },
+                runs ?? new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 12, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, pitch) },
                 new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 below.Select((b, i) =>
                 {
@@ -45,8 +45,13 @@ namespace RebarX.UI.Tests.Drawing
         private static Polygon[] Concrete(Viewport view) => view.Scene.Layers.Single(l => l.Id == "concrete").Primitives.Cast<Polygon>().ToArray();
 
         // The words that tell of the bottom, in the drawing's order.
-        private static string[] Words(Viewport view) => All(view).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
-            .Where(t => t != null && new[] { "TOE ", "TO ", "CAGE BOTTOM", "BOTTOM COVER", "UNREINFORCED" }.Any(w => t.StartsWith(w, StringComparison.Ordinal))).OrderBy(t => t, StringComparer.Ordinal).ToArray();
+        private static string[] Words(Viewport view)
+        {
+            var labels = All(view).OfType<Label>().ToList();
+            return All(view).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
+                .Select(t => t == "TOE" ? t + " " + labels[labels.FindIndex(l => l.Text == t) + 1].Text : t)
+                .Where(t => t != null && new[] { "TOE ", "TO ", "CAGE BOTTOM", "BOTTOM COVER", "UNREINFORCED" }.Any(w => t.StartsWith(w, StringComparison.Ordinal))).OrderBy(t => t, StringComparer.Ordinal).ToArray();
+        }
 
         private static double Lowest(IEnumerable<Point2> points) => points.Min(p => p.Y);
 
@@ -56,10 +61,10 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(499.0, -9.499, "TOE \u221211.499|UNREINFORCED 499")]
         // Nearer the toe than the cover (P-05): drawn as typed, and no cover written that is not there.
         [InlineData(50.0, -9.05, "TOE \u221211.050")]
-        [InlineData(0.0, -9.0, "")]
-        [InlineData(-500.0, -9.0, "")]
+        [InlineData(0.0, -9.0, "TOE \u221211.000")]
+        [InlineData(-500.0, -9.0, "CAGE BOTTOM")]
         // The levels not known: the type's bottom cover, and no level of the toe.
-        [InlineData(null, -9.1, "BOTTOM COVER 100")]
+        [InlineData(null, -9.1, "BOTTOM COVER 100|CAGE BOTTOM")]
         public void AShortShaft_IsDrawnUnderTheCage_AtItsOwnLength(double? below, double toe, string words)
         {
             Viewport view = Elevation(Type(new[] { below }));
@@ -96,11 +101,12 @@ namespace RebarX.UI.Tests.Drawing
             double toe = Lowest(Concrete(view).SelectMany(c => c.Outer));
             foreach (double at in new[] { -9.0, toe })
             {
-                // Its line runs from the pile's left face out past its mark, whose point is on the line, 4 mm out, the rest under it.
+                // The hollow point stands on the level, in the same column as the cut-off.
+                var mark = Assert.Single(All(view).OfType<Polyline>(), l => l.Closed && l.Points.Count == 3 && Math.Abs(l.Points[0].Y - at) < 1e-9);
+                Assert.Equal(-0.6 - 31.2 * 20 / 1000, mark.Points[0].X, 8);
+                Assert.All(mark.Points.Skip(1), p => Assert.True(p.Y > at));
                 Assert.Contains(All(view).OfType<Polyline>(), l => l.Points.All(p => Math.Abs(p.Y - at) < 1e-9)
-                    && Math.Abs(l.Points.Max(p => p.X) + 0.6) < 1e-9 && l.Points.Min(p => p.X) < -0.6 - 6.5 * 20 / 1000);
-                Assert.Contains(All(view).OfType<Polygon>(), m => m.Outer.Count == 3 && Math.Abs(m.Outer.Max(p => p.Y) - at) < 1e-9
-                    && m.Outer.Count(p => Math.Abs(p.Y - at) < 1e-9) == 1 && Math.Abs(m.Outer.Single(p => Math.Abs(p.Y - at) < 1e-9).X + 0.6 + 4 * 20 / 1000.0) < 1e-9);
+                    && l.Bounds.MinX < mark.Points[0].X && l.Bounds.MaxX >= mark.Points[0].X);
             }
             Dimension length = All(view).OfType<Dimension>().Single(d => d.Text == "UNREINFORCED 4000");
             Assert.Equal(new[] { 0.6, 0.6, 0.08 }, new[] { length.From.X, length.To.X, length.Offset }.Select(v => Math.Round(v, 9)));
@@ -142,10 +148,10 @@ namespace RebarX.UI.Tests.Drawing
             PileTypeSchedule type = Type(new double?[] { 4000 });
             Viewport view = Elevation(type), deeper = Elevation(Type(new double?[] { 21000 }));
             Assert.Equal(new[] { "CAGE BOTTOM", "TOE \u221215.000", "UNREINFORCED 4000" }, Words(view));
-            Assert.Equal(new[] { "CAGE BOTTOM", "TOE \u221232.000", "UNREINFORCED" }, Words(deeper));
-            Assert.Single(All(deeper).OfType<Dimension>(), d => d.Text == "21000");
+            Assert.Equal(new[] { "CAGE BOTTOM", "TOE \u221232.000", "UNREINFORCED 21000" }, Words(deeper));
+            Assert.Single(All(deeper).OfType<Dimension>(), d => d.Text == "UNREINFORCED 21000");
             Assert.Single(All(view).OfType<Label>(), l => l.Text == "\u221211.000");      // the cage's level on its second line: the pile is wide
-            Assert.Contains("CAGE BOTTOM \u22128.000", Words(Elevation(Type(new double?[] { 4000 }, 600, 6000))));
+            Assert.Contains(All(Elevation(Type(new double?[] { 4000 }, 600, 6000))).OfType<Label>(), l => l.Text.EndsWith("\u22128.000"));
             AssertNoBarUnderTheCage(view, 9000);
 
             // 44 mm of paper under the cage, whatever the length, in two pieces 3 mm apart.
@@ -177,11 +183,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void TheLongestShaftDecidesTheBreak_AndTheRangesRunFromTheHighestToe()
         {
-            // No room for a range beside the pile, so each takes two lines; the top one says what it is.
-            Assert.Equal(new[] { "100 TO 4000", "CAGE BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
+            // At this width the cage level uses three lines and the toe range uses two.
+            var levels = All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).OfType<Label>().Select(l => l.Text).ToList();
+            Assert.Equal(new[] { "CAGE", "BOTTOM", "\u221211.000" }, levels.Skip(levels.IndexOf("CAGE")).Take(3));
+            Assert.Equal(new[] { "100 TO 4000", "BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
                          All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
                              .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal) && !t.StartsWith("DETAIL", StringComparison.Ordinal) && !t.StartsWith("+", StringComparison.Ordinal) && !t.StartsWith("AT ", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
-            Viewport words = Elevation(Type(new double?[] { 100, 499 }));
+            Assert.Contains("UNREINFORCED 100 TO 499", Words(Elevation(Type(new double?[] { 100, 499 }))));
+            Viewport words = Elevation(Type(new double?[] { 100, 499 }, 1800));
             Assert.Single(Concrete(words));
             // On two lines where the pile leaves its words no room for one, on the callout's own pitch.
             Label[] range = All(words).OfType<Label>().Where(l => l.Text == "UNREINFORCED" || l.Text == "100 TO 499").ToArray();
@@ -192,10 +201,11 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Fact]
-        public void DifferentCutOffs_LeaveOutTheCagesLevel_AndKeepTheToesAndTheLength()
+        public void DifferentCutOffs_ShowDepths_AndKeepTheLength()
         {
-            string[] words = Words(Elevation(Type(new double?[] { 4000, 4000 }, 600, cutOffs: new[] { -2.0, -3.0 })));
-            Assert.Equal(new[] { "TOE \u221215.000 TO \u221216.000", "UNREINFORCED 4000" }, words);
+            var view = Elevation(Type(new double?[] { 4000, 4000 }, 600, cutOffs: new[] { -2.0, -3.0 }));
+            Assert.Equal(new[] { "CAGE BOTTOM", "TOE 13.000", "UNREINFORCED 4000" }, Words(view));
+            Assert.Contains(All(view).OfType<Label>(), l => l.Text == "9.000");
         }
 
         [Fact]
@@ -229,6 +239,7 @@ namespace RebarX.UI.Tests.Drawing
                 {
                     var d = p as Dimension;
                     if (d != null && !d.TextAt.HasValue && d.From.Y == 0) return null;
+                    if (d != null && d.From.X == d.To.X && d.From.X < 0) return d.Parts(view.Transform.View).OfType<Label>().Single();
                     return p as Label ?? (d == null ? null : new Label(d.Entity, d.TextAt ?? new Point2(0, d.From.Y + d.Offset), d.Text, 3.5, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, d.Role));
                 }).Where(l => l != null).Select(l =>
                 {

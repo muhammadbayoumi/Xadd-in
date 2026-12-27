@@ -26,6 +26,13 @@ namespace Sync.Tests
             "{if(!Activations.HasActivations)return;"
             + "ModuleBridge.ShutdownAll(ModuleActivations.ShutdownReason(reasonCode));}";
 
+        // #2029: the web window of a Developer build shows RebarX's sheets, so its press is recorded as RebarX's before the
+        // bridge opens it: the audit expects the assemblies, and Excel's exit reaches the bridge, which closes the window.
+        private const string WebWindowSignature = "publicstaticstringOpenWebWindow(IntPtrexcelWindow)";
+
+        private const string WebWindowBody =
+            "{Activations.Record(ModuleCatalog.RebarX.Id);returnModuleBridge.OpenWebWindow(excelWindow);}";
+
         // #995 part 2a: the dialog family reaches the mbi window's card through the session (DialogHelper may not name a
         // bridge type, G1c): each call records that the platform is loaded for dialogs (the start-up audit expects it),
         // then hands over to the bridge with its arguments as given.
@@ -62,6 +69,9 @@ namespace Sync.Tests
 
         private const string BridgeShutdown =
             "[MethodImpl(MethodImplOptions.NoInlining)]publicstaticvoidShutdownAll(";
+
+        // #2029: Excel's end closes the web window first, before the shell whose services that uses.
+        private const string ShutdownClosesWebWindow = "WebWindowRun.Close();";
 
         private const string AdapterArguments =
             "descriptor.Id,descriptor.DisplayName,logger,Bootstrapper.UiContext,Thread.CurrentThread.ManagedThreadId,"
@@ -118,7 +128,23 @@ namespace Sync.Tests
 
         private static string Session() => DenseSource("mbiXaddin", "UI", "Modules", "ModuleSession.cs");
 
+        [Fact]
+        public void The_web_press_answers_a_pending_retry_and_reads_the_workbook_without_swallowing_a_refusal()
+        {
+            string press = SourceTextGuard.Body(Bridge(), WebWindowSignature);
+            Assert.Contains("returnModuleRuntimeMap.WebStartProblem(entry.Runtime,told,rebarX.DisplayName);", press);
+            Assert.Contains("_anchors.ForActiveWorkbook()", press);
+            Assert.Contains("SourceName);returnWebWindowRun.Unreadable;", press);
+            // Excel can refuse the first question already, its active window: that is the same reason, not a raw COM message.
+            Assert.Contains("if(excelWindow==IntPtr.Zero)returnWebWindowRun.Unreadable;", press);
+            string click = SourceTextGuard.Body(DenseSource("mbiXaddin", "mbiXRibbon.cs"),
+                "privatevoidbtnWebWindow_Click(objectsender,RibbonControlEventArgse)");
+            Assert.Matches("excel=newIntPtr\\(window[^}]*}catch\\(COMExceptionex\\){[^}]*}", click);
+        }
+
         private static string Bridge() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
+
+        private static string WebWindowSource() => DenseSource("mbiXaddin", "PlatformBridge", "WebWindowRun.cs");
 
         private static string Adapter() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleHostAdapter.cs");
 
@@ -145,7 +171,8 @@ namespace Sync.Tests
             Assert.EndsWith(OpenTail, SourceTextGuard.Body(session, OpenSignature), StringComparison.Ordinal);
             Assert.Equal(ShutdownBody, SourceTextGuard.Body(session, ShutdownSignature));
             foreach (var (signature, body) in SessionCards) Assert.Equal(body, SourceTextGuard.Body(session, signature));
-            Assert.Equal(6, Count(session, "ModuleBridge."));
+            Assert.Equal(WebWindowBody, SourceTextGuard.Body(session, WebWindowSignature));
+            Assert.Equal(7, Count(session, "ModuleBridge."));
         }
 
         /// <summary>The card's entry points keep NoInlining, so mbi.platform loads only when a dialog runs, and only dispatch.</summary>
@@ -198,6 +225,47 @@ namespace Sync.Tests
             Assert.Equal(new[] { AdapterArguments }, adapters);
 
             Assert.Contains(StatusStatement, SourceTextGuard.Body(bridge, PublishSignature), StringComparison.Ordinal);
+
+            string shutdown = SourceTextGuard.Body(bridge, ShutdownAllSignature);
+            int closes = shutdown.IndexOf(ShutdownClosesWebWindow, StringComparison.Ordinal);
+            Assert.True(closes >= 0 && closes < shutdown.IndexOf("_shell.Shutdown();", StringComparison.Ordinal),
+                "Excel's end closes the web window before the shell.");
+        }
+
+        // #2391: at Excel's end the window goes before the projects it shows, and AssertBridge holds both before the shell.
+        private static void AssertWebWindowEnd(string run)
+        {
+            string close = SourceTextGuard.Body(run, "publicstaticvoidClose()");
+            int window = close.IndexOf("_shown?.Window.Close();", StringComparison.Ordinal);
+            int projects = close.IndexOf("_projects.Dispose();", StringComparison.Ordinal);
+            Assert.True(close.StartsWith("{_ended=true;", StringComparison.Ordinal) && window >= 0 && projects > window,
+                "Excel's end closes the web window, and then its projects.");
+        }
+
+        [Fact]
+        public void Excels_end_closes_the_web_window_before_its_projects()
+        {
+            string run = WebWindowSource();
+            AssertWebWindowEnd(run);
+            string close = SourceTextGuard.Body(run, "publicstaticvoidClose()");
+            string swapped = close.Replace("_shown?.Window.Close();", "@").Replace("_projects.Dispose();", "_shown?.Window.Close();").Replace("@", "_projects.Dispose();");
+            Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, swapped)));
+            Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, close.Replace("_projects.Dispose();", ""))));
+        }
+
+        // #2391: the banner says "Your file does not change". The task that brings Save changes this on purpose.
+        private static void AssertSavesNothing(string source) =>
+            Assert.All(new[] { "Save(", "SaveAs", "SaveAsync(", "SaveCopyAs" }, call => Assert.DoesNotContain(call, source, StringComparison.Ordinal));
+
+        [Fact]
+        public void The_web_window_from_Excel_saves_nothing_and_tells_two_files_of_one_name_apart()
+        {
+            string run = WebWindowSource();
+            AssertSavesNothing(run);
+            AssertSavesNothing(DenseSource("tools", "gallery", "ProjectCopy.cs"));
+            Assert.Contains("()=>projects.TitleOf(project)", run, StringComparison.Ordinal);
+            foreach (string planted in new[] { "book.Save();", "book.SaveAs(path);", "_projects.SaveAsync(project);" })
+                Assert.ThrowsAny<XunitException>(() => AssertSavesNothing(Mutated(run, "_ended=true;", "_ended=true;" + planted)));
         }
 
         /// <summary>
@@ -342,6 +410,7 @@ namespace Sync.Tests
             var mutants = new[]
             {
                 Mutated(session, "Activations.Record(moduleId);", ""),
+                Mutated(session, "Activations.Record(ModuleCatalog.RebarX.Id);", ""),
                 Mutated(session, "if(!Activations.HasActivations)return;", ""),
                 Mutated(session, "ModuleActivations.ShutdownReason(reasonCode)", "reasonCode"),
                 Mutated(session, "(stringreasonCode=null)", "(stringreasonCode=null,boolforce=false)"),
@@ -368,6 +437,7 @@ namespace Sync.Tests
                 Mutated(bridge, "ForModule(descriptor.Id,descriptor.DisplayName)", "ForModule(descriptor.Id,descriptor.Id)"),
                 Mutated(bridge, "runtime.Failure,runtime.RetryPending,current", "runtime.Failure,false,current"),
                 Mutated(bridge, BridgeShutdown, "publicstaticvoidShutdownAll("),
+                Mutated(bridge, ShutdownClosesWebWindow, ""),
             };
 
             foreach (string mutant in mutants)

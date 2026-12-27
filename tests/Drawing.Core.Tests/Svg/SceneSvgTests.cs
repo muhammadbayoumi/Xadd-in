@@ -18,7 +18,7 @@ namespace Platform.Tests.Drawing.Svg
     /// </summary>
     public class SceneSvgTests
     {
-        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
+        private const string Root = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 60 100\" data-most=\"1000\" data-at=\"-1.5 -2.5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"Segoe UI\">";
         private const string Annotation = "drawing.annotation";
 
         private static readonly EntityRef Bar = new EntityRef("bar", "P1-02");
@@ -51,7 +51,13 @@ namespace Platform.Tests.Drawing.Svg
         // The one group the drawing holds, right inside its svg.
         private static XElement TheGroup(XElement svg) => Assert.Single(svg.Elements(), e => e.Name.LocalName == "g");
 
-        // ---------- the drawing ----------
+        [Fact]
+        public void The_corner_is_in_metres_along_the_papers_axes()
+        {
+            var scene = SceneOf(2, new Polyline(Bar, new[] { new Point2(-4.000123, 3), new Point2(1, 7.000002) }, false,
+                new StrokeStyle(Annotation, LineKind.Solid, 1, SizeUnit.Device)));
+            Assert.Equal("-4.000123 -14.000004", At(XElement.Parse(SceneSvg.Write(scene, SceneSvg.PaperOf(scene, 10), SegoeUI)), "data-at"));
+        }
 
         [Fact]
         public void A_scene_with_no_layer_is_an_empty_svg_of_its_rectangle()
@@ -150,10 +156,27 @@ namespace Platform.Tests.Drawing.Svg
         {
             XElement svg = Read(new Dimension(default(EntityRef), Origin, new Point2(1, 0), -0.5, "2000", 3.5, SizeUnit.Paper, null, Annotation));
 
-            XElement group = svg.Elements().First();
+            // The lines come first, so the figure's halo hides those that run behind it.
+            XElement group = svg.Elements().Last();
             Assert.Equal("40 59.471", At(group, "data-anchor"));
             Assert.Equal(new[] { "path", "text" }, group.Elements().Select(e => e.Name.LocalName));
-            Assert.Equal(Enumerable.Repeat("path", 5), svg.Elements().Skip(1).Select(e => e.Name.LocalName));
+            Assert.Equal(Enumerable.Repeat("path", 5), svg.Elements().Take(5).Select(e => e.Name.LocalName));
+        }
+
+        [Theory]
+        [InlineData("2000")]
+        [InlineData("(100 kg)")]
+        public void A_dimensions_halo_stays_on_its_side_of_its_point_so_no_zoom_takes_it_over_the_line(string text)
+        {
+            // The page scales the group about its point, which stands off the line: what is on the text's side of the point
+            // stays there at every zoom. y runs down.
+            XElement svg = Read(new Dimension(default(EntityRef), Origin, new Point2(1, 0), -0.5, text, 3.5, SizeUnit.Paper, null, Annotation));
+
+            XElement group = TheGroup(svg);
+            double point = double.Parse(At(group, "data-anchor").Split(' ')[1], CultureInfo.InvariantCulture);
+            string[] corners = At(Assert.Single(Of(group, "path")), "d").TrimEnd('Z').Split('M', 'L').Skip(1).ToArray();
+            Assert.Equal(4, corners.Length);
+            Assert.All(corners, corner => Assert.True(double.Parse(corner.Split(' ')[1], CultureInfo.InvariantCulture) < point, corner));
         }
 
         [Theory]
@@ -203,10 +226,66 @@ namespace Platform.Tests.Drawing.Svg
         {
             var sheet = new Sheet(SheetSize.A4, new[]
             {
-                new Viewport("model", SceneOf(1, KindSamples.All(unit, Origin).ToArray()), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
+                new Viewport("model", new Scene(Origin, new[] { new Layer("layer", "drawing.structure", KindSamples.All(unit, Origin).Concat(new[] { TheLabel("Long", 4, unit).WithShort("L") }).ToArray(), 3) }, 1, "model"), PaperTransform.AtRatio(new Bounds(20, 20, 120, 120), 50, 1, Origin)),
             });
 
-            Assert.DoesNotContain("data-anchor", SheetSvg.Write(sheet, SegoeUI, "p"));
+            string svg = SheetSvg.Write(sheet, SegoeUI, "p");
+            Assert.DoesNotContain("data-anchor", svg);
+            Assert.DoesNotContain("data-short", svg);
+            Assert.DoesNotContain("data-most", svg);
+            Assert.DoesNotContain("data-hit", svg);
+        }
+
+        [Fact]
+        public void Only_the_new_label_offers_escaped_short_text()
+        {
+            Label whole = TheLabel("Long", 11 * Label.CapHeightPerEm, SizeUnit.Device);
+            Label copy = whole.WithShort("A<&\"");
+            Assert.Null(whole.Short);
+            Assert.Equal(whole.Text, copy.Text);
+            XElement group = TheGroup(Read(copy));
+            Assert.Equal(new[] { "data-anchor", "data-short" }, group.Attributes().Select(a => a.Name.LocalName));
+            Assert.Equal("A<&\"", At(group, "data-short"));
+            Assert.Throws<ArgumentException>(() => whole.WithShort(""));
+            Assert.Throws<ArgumentException>(() => whole.WithShort("  "));
+        }
+
+        // ---------- what the page is told ----------
+
+        [Fact]
+        public void A_shape_and_a_label_say_their_layers_priority_when_it_is_not_0()
+        {
+            var line = new Polyline(Bar, new[] { Origin, new Point2(1, 0) }, false, new StrokeStyle("drawing.bar.1", LineKind.Solid, 1, SizeUnit.Device));
+            Label label = TheLabel("P1", 3.5, SizeUnit.Paper);
+            var scene = new Scene(Origin, new[]
+            {
+                new Layer("low", "drawing.structure", new Primitive[] { line, label }, 0),
+                new Layer("high", "drawing.structure", new Primitive[] { line, label, Line(1) }, 2),
+                new Layer("low again", "drawing.structure", new Primitive[] { line }, 0),
+            }, 1, "model");
+
+            XElement svg = XDocument.Parse(SceneSvg.Write(scene, Pane, SegoeUI)).Root;
+
+            Assert.Equal(new[] { null, "2", null, null }, Of(svg, "path").Select(p => At(p, "data-hit")));   // the third stands for nothing
+            Assert.Equal(new[] { null, "2" }, Of(svg, "text").Select(t => At(t, "data-hit")));
+        }
+
+        [Fact]
+        public void The_paper_of_a_scene_is_its_extents_and_1_mm_at_least()
+        {
+            // The site plan's five piles, with the room round them: 8.16 by 4.56 m.
+            Scene plan = SceneOf(1, new Polyline(Bar, new[] { new Point2(-0.48, -0.48), new Point2(7.68, 4.08) }, false, new StrokeStyle("r", LineKind.Solid, 1, SizeUnit.Device)));
+            PaperTransform paper = SceneSvg.PaperOf(plan, 40);
+            Assert.Equal((0.0, 0.0), (paper.Paper.MinX, paper.Paper.MinY));
+            Assert.Equal(326.4, paper.Paper.Width, 9);
+            Assert.Equal(182.4, paper.Paper.Height, 9);
+            Assert.Equal(0, paper.ToPaper(new Point2(-0.48, -0.48)).X, 9);
+            Assert.Equal(182.4, paper.ToPaper(new Point2(7.68, 4.08)).Y, 9);
+
+            Assert.Equal(91.2, SceneSvg.PaperOf(SceneOf(0.5, plan.Layers[0].Primitives.ToArray()), 40).Paper.Height, 9);
+            Assert.Equal((400.0, 1.0), (SceneSvg.PaperOf(SceneOf(1, Line(10)), 40).Paper.Width, SceneSvg.PaperOf(SceneOf(1, Line(10)), 40).Paper.Height));
+            Assert.Equal((1.0, 1.0), (SceneSvg.PaperOf(new Scene(Origin, new Layer[0], 1, "model"), 40).Paper.Width, SceneSvg.PaperOf(new Scene(Origin, new Layer[0], 1, "model"), 40).Paper.Height));
+            Assert.Equal("scene", Assert.Throws<ArgumentNullException>(() => SceneSvg.PaperOf(null, 40)).ParamName);
         }
 
         // ---------- what it is given ----------

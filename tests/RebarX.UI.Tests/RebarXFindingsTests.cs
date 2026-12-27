@@ -18,6 +18,23 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class RebarXFindingsTests
     {
+        /// <summary>Only a name that still overflows at the smallest size needs a warning.</summary>
+        [Fact]
+        public void ProjectName_WarnsOnceOnSettingsWithoutBlocking()
+        {
+            FindingSet Read(string name) => RebarXFindings.Of(FindingWordsTests.Workbook(
+                FindingWordsTests.Put(PileTables.Settings, 0, RebarXTables.ProjectName, name)), CancellationToken.None);
+
+            Assert.DoesNotContain(Read(Drawing.ProjectNameTests.Long).Findings, f => f.RuleId == "V-07");
+            string overflow = string.Join(" ", Enumerable.Repeat("FOUNDATIONS", 30));
+            Finding warning = Assert.Single(Read(overflow).Findings, f => f.RuleId == "V-07");
+            Assert.Equal(Severity.Warning, warning.Severity);
+            Assert.Empty(warning.Blocks);
+            Assert.Equal(new[] { TableEntities.Cell(PileTables.Settings, "", "Project") }, warning.Subjects);
+            Assert.Equal("The project's name is too long for its block on the sheets.", warning.Title);
+            Assert.Equal("It prints past the block's edges. Shorten it in Settings.", warning.Detail);
+        }
+
         [Fact]
         public void Example_HasNoErrors()
         {
@@ -139,7 +156,7 @@ namespace RebarX.UI.Tests
         {
             // Both cite the Pile cell of a row with no key, so both have one key, and the set would refuse the second.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles,
-                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.5, null, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.5, null, null, "PC1"));
+                Sheet.Row(null, "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"), Sheet.Row(null, "P1", 3000, 2000, -2.5, -20.575, null, null, "PC1"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Assert.Equal(2, PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Count(i => i.RuleId == PileRules.PileWithoutMark));
 
@@ -180,7 +197,7 @@ namespace RebarX.UI.Tests
         public void Severities_Map()
         {
             // A pile under a cap Pile caps does not hold: the core's Warning, which blocks nothing.
-            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.5, null, null, "PC9"));
+            TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC9"));
             WorkbookSnapshot workbook = Example.Workbook(piles);
             Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.UnknownCap);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
@@ -193,17 +210,17 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Info_MapsToInfo_AndBlocksNothing()
+        public void ZeroPiles_MapsToWarning_AndBlocksNothing()
         {
-            // A pile type with no pile in Piles and 0 typed: the core's P-03, an Info, on the type's Pile count cell.
+            // A pile type with no pile in Piles and 0 typed: the core's P-03, a Warning, on the type's Pile count cell.
             WorkbookSnapshot workbook = Example.Workbook(
                 Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)), Sheet.Read(RebarXTables.Piles));
             Issue issue = PileSchedule.Build(PileInput.Read(workbook).Project).Issues.Single(i => i.RuleId == PileRules.TypeWithoutPiles);
-            Assert.Equal(IssueSeverity.Info, issue.Severity);
+            Assert.Equal(IssueSeverity.Warning, issue.Severity);
 
             Finding finding = Assert.Single(RebarXFindings.Of(workbook, CancellationToken.None).Findings, f => f.RuleId == issue.RuleId);
 
-            Assert.Equal(Severity.Info, finding.Severity);
+            Assert.Equal(Severity.Warning, finding.Severity);
             Assert.Empty(finding.Blocks);
             Assert.Equal(new[] { TableEntities.Cell(PileTables.Types, "P1", "Pile count") }, finding.Subjects);
         }

@@ -17,3 +17,5 @@ By the owner's answer on #1839, the bars are drawn as the table says, with a War
 ## What the print shows
 
 [before/](before/), at main `45462443`: Z-01 is an Error, and there is no schedule and no sheet. With #1839 the sheet shows the unreinforced gap in the main bars. The spiral and rings continue to 9,000 mm.
+
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the elevation says «(02) · 12 H20, BOTTOM −10.000» (#2240). Section C–C, below the bars' end, says «NO MAIN BARS» and names the spiral and the ring (#2278).
