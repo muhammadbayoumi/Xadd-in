@@ -23,8 +23,6 @@ export function Edge({ edge, name, width, limits, grows }: Props) {
   const ask = (state: 'moving' | 'done', to: number) => post('drag', { edge, state, width: to });
 
   function press(event: PointerEvent<HTMLDivElement>) {
-    // The focus stays in the cell where the user was, and no text is selected.
-    if (event.button === 0) event.preventDefault();
     // One pointer drags at a time: a mouse pressed while a pen holds the edge takes nothing over.
     if (event.button !== 0 || held.current !== null) return;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -71,6 +69,9 @@ export function Edge({ edge, name, width, limits, grows }: Props) {
 
   return <div className="edge" hidden={still} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={name}
     aria-valuemin={limits?.least} aria-valuemax={limits?.most} aria-valuenow={width}
+    // The focus stays in the cell where the user was, and no text is selected. Not at the pointer's own event: no mousedown would
+    // come after it, and an open menu closes by that.
+    onMouseDown={(event) => { if (event.button === 0) event.preventDefault(); }}
     onPointerDown={press} onPointerMove={move} onLostPointerCapture={release} onDoubleClick={() => post('drag', { edge, state: 'restored' })}
     onKeyDown={key} onKeyUp={(event) => letGo(event.key)} onBlur={() => letGo()} />;
 }
