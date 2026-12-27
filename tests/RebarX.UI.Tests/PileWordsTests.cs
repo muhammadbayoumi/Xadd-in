@@ -169,7 +169,7 @@ namespace RebarX.UI.Tests
             var issue = Assert.Single(PileSchedule.Build(RingZones(3000, 6000, below: false)).Issues, i => i.RuleId == "Z-11");
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Equal("P1's spiral and rings start at the pile head, 0 mm.", title);
-            Assert.Equal("Start the spiral and rings 75 mm below the pile head is cleared in Settings. "
+            Assert.Equal("Spiral and rings 75 mm from head is cleared in Settings. "
                          + "ACI MNL-66 asks for the first one 75 mm or more below the head. Tick the box to start them there.", detail);
         }
 

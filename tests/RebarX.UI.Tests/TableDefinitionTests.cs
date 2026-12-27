@@ -110,7 +110,7 @@ namespace RebarX.UI.Tests
                     "Detailing reference | Choice | optional |  | ACI 318-25",
                     "Spiral into the pile cap | Boolean | optional | ",
                     "Spiral height in the pile cap | Number | optional | mm",
-                    "Start the spiral and rings 75 mm below the pile head | Boolean | optional | ",
+                    "Spiral and rings 75 mm from head | Boolean | optional | ",
                 },
                 [PileTables.Types] = new[]
                 {

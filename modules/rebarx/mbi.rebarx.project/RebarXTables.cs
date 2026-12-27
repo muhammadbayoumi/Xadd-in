@@ -167,7 +167,7 @@ namespace mbi.rebarx.ui
                 [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
                 [PileTables.ShowLapSections] = ("Show lap sections", null),
                 [PileTables.SpiralIntoCap] = ("Spiral into the pile cap", null),
-                [PileTables.TransverseBelowHead] = ("Start the spiral and rings 75 mm below the pile head", null),
+                [PileTables.TransverseBelowHead] = ("Spiral and rings 75 mm from head", null),
                 [PileTables.SpiralIntoCapLength] = ("Spiral height in the pile cap", Millimetres),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),

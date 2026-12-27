@@ -112,7 +112,7 @@ namespace RebarX.UI.Tests
             {
                 var project = projects.New(product);
                 var row = project.Edits.Current.Tables[PileTables.Settings].Rows.Single();
-                const string head = "Start the spiral and rings 75 mm below the pile head";
+                const string head = "Spiral and rings 75 mm from head";
                 Assert.True(row[head].Boolean);
                 var at = new RowRef(row.Key, row.SheetRow);
                 Assert.Equal(EditStatus.Written, project.Edits.Submit(new EditBatch("Cap")

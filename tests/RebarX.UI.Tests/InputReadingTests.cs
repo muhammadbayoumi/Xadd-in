@@ -1150,7 +1150,7 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
-                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Start the spiral and rings 75 mm below the pile head" },
+                                        "Spiral into the pile cap", "Spiral height in the pile cap", "Spiral and rings 75 mm from head" },
                          headers.Skip(embedment + 1));
             Assert.Equal(35, settings.Problems.Count);
             Assert.True(input.Project.Preferences.TransverseBelowHead);
