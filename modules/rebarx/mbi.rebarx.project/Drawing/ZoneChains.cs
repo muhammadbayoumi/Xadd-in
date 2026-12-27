@@ -15,6 +15,8 @@ namespace mbi.rebarx.ui.drawing
         private readonly List<(string Name, string Value, double Depth)> _levels = new List<(string, string, double)>();
         private readonly double _face, _ratio, _down, _mark, _room, _past;
         private readonly bool _compact;
+        private static string Mode => Environment.GetEnvironmentVariable("ZC") ?? "";
+        private static double Wide(bool compact) => Mode == "B" ? 15.3 - (compact ? 8.5 : 10.3) : 0;
         private readonly Func<string, double> _width;
 
         internal ZoneChains(PileTypeSchedule type, double ratio, double down, double toe, double reach)
@@ -46,8 +48,8 @@ namespace mbi.rebarx.ui.drawing
             _past = type.Cap == null ? 0 : ElevationScene.ZigzagMm(type, ratio);
             // Leave the same end allowance as the other sheet words, even when the font is unavailable.
             double full = _levels.Max(l => Math.Max(Width(l.Name + " " + l.Value), _width(l.Name + " " + l.Value)));
-            _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm + _past > reach / ratio;
-            _mark = _compact ? 31.2 : 34.9;
+            _compact = _face + 34.9 + 2 * Wide(false) + 1.8 + full + PileBottom.CapitalsMm + _past > reach / ratio;
+            _mark = (_compact ? 31.2 : 34.9) + 2 * Wide(_compact);
             _room = reach / ratio - _face - _mark - 1.8 - (type.Cap == null ? 0 : PileBottom.CapitalsMm + _past);
         }
 
@@ -115,17 +117,28 @@ namespace mbi.rebarx.ui.drawing
                     double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
                     string figure = Length(zone.To - zone.From);
+                    string steel = bar(zone);
+                    if (Mode == "A" || Mode == "C")
+                        foreach (string words in new[] { kind + " " + steel + " \u00B7 " + figure, steel + " \u00B7 " + figure })
+                            if (_width(words) <= to - from - 2) { figure = words; break; }
                     double wide = _width(figure);
                     bool level = wide > to - from - 2;
                     // Consecutive short zones can put the centres less than one capital apart.
                     double size = level ? 2.5 : Height;
                     if (level) lastLevel = Math.Max(mid, lastLevel + 3.2);
                     Point2? text = level ? P(x + 1 + wide * size / Height / 2, lastLevel) : (Point2?)null;
+                    if (Mode == "C" && !level)
+                    {
+                        notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, ".", 0.01, SizeUnit.Paper, null, PileRoles.Annotation));
+                        notes.Add(new Label(pile, P(x, mid), figure, size, SizeUnit.Paper, LabelAlignment.Centre, Math.PI / 2, PileRoles.Annotation, true));
+                    }
+                    else
                     notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation));
                     ink.Add(level ? (x, lastLevel - size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
+                    if (Mode == "C" && !level) ink.Add((x - 2.3, mid - wide / 2, mid + wide / 2));
                     current.Add((ink.Last().Top, ink.Last().Bottom, level));
-                    string steel = bar(zone);
+                    if (Mode == "A" || Mode == "C") continue;
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
                         double half = _width(words) / 2;
@@ -148,7 +161,7 @@ namespace mbi.rebarx.ui.drawing
                 }
                 if (current.Count == 0) return;
                 figures = current;
-                x += _compact ? 8.5 : 10.3;
+                x += (_compact ? 8.5 : 10.3) + Wide(_compact);
             }
 
             string Bar(PileZoneRow z) => BarLabels.Bar(z.Bar, type.ShapeReference);
