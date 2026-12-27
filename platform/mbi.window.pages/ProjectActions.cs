@@ -86,7 +86,7 @@ namespace mbi.window.pages
 
         /// <summary>
         /// Closes the project, with a question where it has unsaved work. It can be pressed again while a save is waited for, which may never
-        /// end (<see cref="ProjectPlaces.Close"/>), so it is no work that runs.
+        /// end (<see cref="ProjectPlaces.Close(IEnumerable{OpenProject}, Action{bool})"/>), so it is no work that runs.
         /// </summary>
         public PageAction Close { get; }
 

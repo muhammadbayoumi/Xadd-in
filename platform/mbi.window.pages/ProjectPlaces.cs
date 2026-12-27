@@ -107,7 +107,7 @@ namespace mbi.window.pages
         {
             if (!_isBeginning || _all.Count == 0) return;
             _isBeginning = false;
-            if (_all.All(a => a.Project.CameBackFrom != null)) _window.Show(_all[0].Project);
+            if (_all.All(a => a.Project.CameBackFrom != null)) Front(_all[0].Project);
         }
 
         private PageAction Make(ButtonEmphasis emphasis, ButtonShortcut key) => new PageAction("projects.new", "New project", "plus", new ButtonAction(() =>
@@ -157,12 +157,15 @@ namespace mbi.window.pages
                 _banners.RemoveAll(b => b.Id == id);
                 _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
             }
-
-            // Two were on their way, and the other one failed just now: the page that says why stays, and the project is in its list. One that was closed
-            // meanwhile is not shown.
-            if (_banners.Any(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal))) _window.ShowProjects();
-            else if (_all.Any(a => a.Project == opened.Project)) _window.Show(opened.Project);
+            Front(opened.Project);
             Tell();
+        }
+
+        // Shows a project that is open still. Where a file was not opened meanwhile, the page that says why stays in front, and the project is in its list.
+        private void Front(OpenProject project)
+        {
+            if (_banners.Any(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal))) _window.ShowProjects();
+            else if (_all.Any(a => a.Project == project)) _window.Show(project);
         }
 
         // With the file's name: several can be on their way.
@@ -201,8 +204,21 @@ namespace mbi.window.pages
         public void Close(IEnumerable<OpenProject> projects, Action<bool> ended)
         {
             if (projects == null) throw new ArgumentNullException(nameof(projects));
+            List<OpenProject> these = projects.ToList();
+            Close(() => these, ended);
+        }
+
+        /// <summary>
+        /// Closes every project, as the window closes (<see cref="Close(IEnumerable{OpenProject}, Action{bool})"/>). One that was opened, or came
+        /// back, while the question stood is one of them: it is asked about with the others, before any closes.
+        /// </summary>
+        public void CloseAll(Action<bool> ended) => Close(() => _projects.All, ended);
+
+        // projects: those to close, asked for anew each time.
+        private void Close(Func<IReadOnlyList<OpenProject>> projects, Action<bool> ended)
+        {
             if (ended == null) throw new ArgumentNullException(nameof(ended));
-            List<ProjectActions> which = projects.Select(Of).Where(a => a != null).ToList();
+            var which = new List<ProjectActions>();
             if (_isDisposed || (_closing != null && _closing.IsAsking))
             {
                 ended(false);
@@ -218,6 +234,7 @@ namespace mbi.window.pages
 
             void WaitForSaves()
             {
+                which = projects().Select(Of).Where(a => a != null).ToList();
                 bool isOver = false;
                 int left = which.Count;
                 failed.Clear();
@@ -250,7 +267,7 @@ namespace mbi.window.pages
                 List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.IsWriting).ToList();
                 if (unsaved.Count == 0)
                 {
-                    CloseAll();
+                    CloseThem();
                     return;
                 }
                 bool isAnswered = false;
@@ -261,7 +278,7 @@ namespace mbi.window.pages
                     isAnswered = true;
                     mine.IsAsking = false;
                     if (answer == ClosingAnswer.Cancel) End(false);
-                    else if (answer == ClosingAnswer.DontSave) CloseAll();
+                    else if (answer == ClosingAnswer.DontSave) CloseThem();
                     else if (failed.Count > 0) Stop(failed[0]);
                     else Each(unsaved, Save, WaitForSaves);   // Something may be typed meanwhile.
                 }));
@@ -270,8 +287,13 @@ namespace mbi.window.pages
             // After the save on its way, and not once another closing took the place of this one.
             void Save(ProjectActions one, Action<bool> then) => one.WhenQuiet(isSaved => Step(() => { if (isSaved) one.SaveNow(then); else then(false); }));
 
-            void CloseAll()
+            void CloseThem()
             {
+                if (projects().Any(p => which.All(a => a.Project != p)))
+                {
+                    WaitForSaves();
+                    return;
+                }
                 foreach (ProjectActions one in which) _projects.Close(one.Project);
                 Follow();
                 End(true);
@@ -315,14 +337,7 @@ namespace mbi.window.pages
             }
         }
 
-        /// <summary>Closes every project, as the window closes (<see cref="Close"/>): also one that was opened, or came back, while the question stood.</summary>
-        public void CloseAll(Action<bool> ended) => Close(_projects.All, isClosed =>
-        {
-            if (isClosed && _projects.All.Count > 0) CloseAll(ended);
-            else ended(isClosed);
-        });
-
-        /// <summary>Stops following the list. The projects stay as they are: closing them is the list's, or <see cref="Close"/>'s.</summary>
+        /// <summary>Stops following the list. The projects stay as they are: closing them is the list's, or <see cref="CloseAll"/>'s.</summary>
         public void Dispose()
         {
             _isDisposed = true;

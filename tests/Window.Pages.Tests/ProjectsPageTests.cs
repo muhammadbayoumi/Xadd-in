@@ -242,6 +242,15 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void The_page_that_says_why_a_file_was_not_opened_stays_as_work_comes_back()
+        {
+            ProgramEnds(Rig.TowerA);
+            Open(@"C:\Jobs\Budget.xlsx");
+            _window.RunAfter(_places.Begin, 2);
+            Assert.Equal((0, 2, 1), (_window.Shows, _window.ShownProjects, _places.Rows.Count));
+        }
+
+        [Fact]
         public void With_nothing_to_come_back_the_page_stays()
         {
             _window.RunAfter(_places.Begin, 1);
@@ -252,8 +261,11 @@ namespace Window.Pages.Tests
             Assert.Null(_window.Shown);
         }
 
-        [Fact]
-        public void One_that_came_while_the_question_stood_closes_too_with_its_own()
+        // The first one said "Don't save" for is there still, until every one has its answer.
+        [Theory]
+        [InlineData(ClosingAnswer.DontSave, 0)]
+        [InlineData(ClosingAnswer.Cancel, 2)]
+        public void One_that_came_while_the_question_stood_is_asked_about_before_any_closes(ClosingAnswer answer, int left)
         {
             Press(_places.New);
             _places.All[0].Project.Add("P1");
@@ -261,11 +273,10 @@ namespace Window.Pages.Tests
             _places.CloseAll(isClosed => closed = isClosed);
             _rig.Projects.New(_rig.PileX).Add("P1");
             _window.Waits(ClosingAnswer.DontSave);
-            Assert.Null(closed);
-            Assert.Equal(new[] { "Save the changes to Project 1?", "Save the changes to Project 2?" }, _window.Asked.Select(a => a.Title));
-            _window.Waits(ClosingAnswer.DontSave);
-            Assert.True(closed);
-            Assert.Empty(_rig.Projects.All);
+            Assert.Equal((null, 2), (closed, _rig.Projects.All.Count));
+            Assert.Equal(new[] { "Save the changes to Project 1?", "Save the changes to 2 projects?" }, _window.Asked.Select(a => a.Title));
+            _window.Waits(answer);
+            Assert.Equal((left == 0, left), (closed, _rig.Projects.All.Count));
         }
 
         [Fact]
