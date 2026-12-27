@@ -47,6 +47,9 @@ namespace mbi.rebarx.project
         /// <inheritdoc/>
         public string Glyph => "rebarx";
 
+        /// <inheritdoc/>
+        public string ResultsName => "the bar schedule";
+
         // One for the product's life: the files keep a store for each format.
         /// <inheritdoc/>
         public ProjectFormat Format { get; } = new ProjectFormat("RebarX", 1, RebarXTables.All, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>>(StringComparer.Ordinal)

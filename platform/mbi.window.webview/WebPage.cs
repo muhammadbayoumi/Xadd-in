@@ -288,6 +288,8 @@ namespace mbi.window.webview
             }
 
             _starts++;
+            // The page is gone until it is ready again, and with it its title bar.
+            _window.GiveTitleBarBack();
             // The wait first: where the reload throws, it still gives the page up with words.
             Wait();
             _browser.Reload();

@@ -462,24 +462,17 @@ namespace mbi.platform.drawing.pdf
                 // A carriage return alone breaks the line too: ShowText refuses one inside a line. Each line is written in
                 // display order, its Arabic letters shaped, as ShowText lays its glyphs left to right (#1265).
                 // Each line as it was typed is kept too, beside the one written, for a page that orders and shapes text itself.
-                string[] typed = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-                string[] lines = typed.Select(VisualText.Of).ToArray();
+                string[] lines = FontMeasure.Lines(text, out string[] typed);
                 if (font == null)
                 {
                     foreach (string line in lines.Where(line => !string.IsNullOrWhiteSpace(line))) Texts.Append(line);
                     return;
                 }
 
-                double up = font.Ascent * em / font.UnitsPerEm, pitch = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
-                double[] widths = lines.Select(line => Advance(line) * em / 1000).ToArray();
-                double boxWidth = widths.Max(), boxHeight = pitch * lines.Length;
-                double across = Label.BoxOffset(alignment).Across;
-                (double left, double down) = Label.BoxCorner(alignment, boxWidth, boxHeight, offsetAcross, offsetUp);
-                double top = -down, cos = Math.Cos(angle), sin = Math.Sin(angle);
-                Point2 Local(double x, double y) => new Point2(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
-
-                // Each line starts within the box: at its left edge, its middle or its right edge, as the box sits on the anchor.
-                double[] starts = widths.Select(width => left + (boxWidth - width) * -across).ToArray();
+                var box = new FontMeasure.Layout(lines, font, subset, em, alignment, offsetAcross, offsetUp);
+                double up = box.Up, pitch = box.Pitch, boxHeight = box.Height, top = box.Top;
+                double[] widths = box.Widths, starts = box.Starts;
+                var local = FontMeasure.At(at, angle);
                 Bounds letters = halo ? Letters(lines, starts, widths, top - up, em, pitch) : Bounds.Empty;
                 if (!letters.IsEmpty)
                 {
@@ -489,8 +482,8 @@ namespace mbi.platform.drawing.pdf
                     Ink(null);
                     Trace(new[]
                     {
-                        Local(letters.MinX - h, high), Local(letters.MaxX + h, high),
-                        Local(letters.MaxX + h, low), Local(letters.MinX - h, low),
+                        local(letters.MinX - h, high), local(letters.MaxX + h, high),
+                        local(letters.MaxX + h, low), local(letters.MinX - h, low),
                     }, true);
                     content.Fill();
                 }
@@ -499,7 +492,7 @@ namespace mbi.platform.drawing.pdf
                 for (int i = 0; i < lines.Length; i++)
                 {
                     if (string.IsNullOrWhiteSpace(lines[i])) continue;
-                    Point2 start = Local(starts[i], top - up - i * pitch);
+                    Point2 start = local(starts[i], top - up - i * pitch);
                     content.ShowText(start.X, start.Y, em, angle, widths[i], lines[i], typed[i]);
                 }
             }
@@ -522,17 +515,6 @@ namespace mbi.platform.drawing.pdf
                 }
 
                 return letters;
-            }
-
-            // A line's advance in thousandths of an em, from the subset's widths, as a reader lays its glyphs out. A code
-            // point the subset lacks adds nothing here, and ShowText refuses it.
-            private double Advance(string line)
-            {
-                double advance = 0;
-                foreach (int codePoint in CodePoints(line))
-                    if (subset.GlyphOf.TryGetValue(codePoint, out int glyph)) advance += subset.Width(glyph);
-
-                return advance;
             }
 
             // A line's code points, a surrogate pair as the one it is.

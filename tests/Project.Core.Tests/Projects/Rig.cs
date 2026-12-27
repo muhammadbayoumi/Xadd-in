@@ -43,6 +43,7 @@ namespace Platform.Tests.ProjectList
         public string Id => Name.ToLowerInvariant();
         public string Name { get; }
         public string Glyph => "pile";
+        public string ResultsName => "the count";
         public ProjectFormat Format { get; }
         public string SectionOf(string tableId) => tableId + "-page";
 

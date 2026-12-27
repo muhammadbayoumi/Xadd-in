@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.projects;
+using mbi.window.core;
+
+namespace mbi.window.pages
+{
+    /// <summary>
+    /// The places of a window that are about its projects and no page of theirs, as data and with their rules (#1956, task 10): the start
+    /// page and the list of projects, New and Open, what it offers for each open project (<see cref="ProjectActions"/>), and the closing
+    /// of some or all of them. Any window draws them.
+    /// <para>Made, used and disposed on the window's thread. It follows the list of projects, whose signals come on any thread.</para>
+    /// </summary>
+    public sealed class ProjectPlaces : IDisposable
+    {
+        // How long closing waits for a save on its way before it asks. Nearly every save ends within one second (section 4.3); one to a network
+        // place that does not answer never does.
+        internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
+
+        private readonly Projects _projects;
+        private readonly IProjectWindow _window;
+        private readonly List<ProjectActions> _all = new List<ProjectActions>();
+
+        // The files on their way in that take long, and why the last one was not opened.
+        private readonly List<PageBanner> _banners = new List<PageBanner>();
+        private readonly PageAction _start;
+
+        // Whether the work of a program that ended is waited for, and nothing else was opened yet.
+        private bool _isBeginning;
+        private bool _isDisposed;
+
+        // The closing that runs, or null. What an earlier one was waiting for finds another here, and does nothing.
+        private Closing _closing;
+
+        private sealed class Closing
+        {
+            // Whether its question stands.
+            internal bool IsAsking;
+            internal Action<bool> Ended;
+        }
+
+        /// <summary>Follows the projects of a list from now on.</summary>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public ProjectPlaces(Projects projects, IProjectWindow window)
+        {
+            _projects = projects ?? throw new ArgumentNullException(nameof(projects));
+            _window = window ?? throw new ArgumentNullException(nameof(window));
+            _start = Make(ButtonEmphasis.Primary, null);
+            New = Make(ButtonEmphasis.Secondary, new ButtonShortcut(ConsoleKey.N, ConsoleModifiers.Control));
+            Open = new PageAction("projects.open", "Open…", null, new ButtonAction(AskAndOpen, shortcut: new ButtonShortcut(ConsoleKey.O, ConsoleModifiers.Control)));
+            _projects.Changed += OnChanged;
+            Follow();
+        }
+
+        /// <summary>The title of the page of the projects.</summary>
+        public const string Title = "Projects";
+
+        /// <summary>How the id of a banner begins that says why a file was not opened, or a project not made. The file's path follows, so each has its own.</summary>
+        public const string NotOpenedId = "projects.not-opened.";
+
+        /// <summary>Makes a new project and shows it.</summary>
+        public PageAction New { get; }
+
+        /// <summary>
+        /// Asks for a file, and opens it as a project: one that is open here already is shown. It can be pressed again while a file is on its way,
+        /// which may never come from a network place, so it is no work that runs.
+        /// </summary>
+        public PageAction Open { get; }
+
+        /// <summary>What the page of the projects says while none is open: how to begin (pictures 01 and 03). Null while there are some.</summary>
+        public StartBody Start => _all.Count > 0 ? null
+            : new StartBody("Start or open a project", null, new[] { _start, Open }, "Each project is saved as one .xlsx file. Anything else you add to that file is not kept.");
+
+        /// <summary>The rows of the page of the projects, in the order they came, under <see cref="ProjectRow.Headers"/>. <see cref="New"/> stands over them.</summary>
+        public IReadOnlyList<ProjectRow> Rows => _all.Select(a => new ProjectRow(a.Project.Key, new[] { a.Title, a.Project.Product.Name, a.Project.Path ?? "", a.State.Text }, () => _window.Show(a.Project), a.Close)).ToList().AsReadOnly();
+
+        /// <summary>The banners over that page.</summary>
+        public IReadOnlyList<PageBanner> Banners => _banners.ToList().AsReadOnly();
+
+        /// <summary>The user closed one of them with its ×.</summary>
+        public void Dismiss(string bannerId)
+        {
+            if (_banners.RemoveAll(b => b.Id == bannerId) > 0) Tell();
+        }
+
+        /// <summary>The top row's words for a page of a project: "Tower A / Pile types".</summary>
+        public string TitleOf(OpenProject project, string pageTitle) => _projects.TitleOf(project) + " / " + pageTitle;
+
+        /// <summary>
+        /// The window begins: the unsaved work of a program that ended comes back by itself, and the first of it is shown, unless something else
+        /// was opened before. Asked once.
+        /// </summary>
+        public void Begin()
+        {
+            _isBeginning = true;
+            Task<IReadOnlyList<OpenProject>> back = _projects.BringBackAsync();
+            back.ContinueWith(_ => _window.Post(() =>
+            {
+                OnBack();
+                _isBeginning = false;
+            }), TaskScheduler.Default);
+        }
+
+        private void OnBack()
+        {
+            if (!_isBeginning || _all.Count == 0) return;
+            _isBeginning = false;
+            if (_all.All(a => a.Project.CameBackFrom != null)) Front(_all[0].Project);
+        }
+
+        private PageAction Make(ButtonEmphasis emphasis, ButtonShortcut key) => new PageAction("projects.new", "New project", "plus", new ButtonAction(() =>
+        {
+            Begun();
+
+            // With a second product here, the window will ask which.
+            Told(_projects.Make(_projects.Products.First(p => p.Format != null)), "");
+        }, () => _projects.Products.Any(p => p.Format != null), null, emphasis, null, key));
+
+        // The user goes on, and has seen why the last one was not opened.
+        private void Begun() => _banners.RemoveAll(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal));
+
+        private void AskAndOpen() => _window.AskWhatToOpen(path =>
+        {
+            if (path == null || _isDisposed) return;
+            Begun();
+            Task<ProjectOpened> opening = _projects.OpenAsync(path);
+            var slow = new PageBanner("projects.opening." + path.ToUpperInvariant(), "'" + FileOf(path) + "' takes long to open. You can go on meanwhile.");
+            if (!opening.IsCompleted)
+            {
+                Later(Patience, () => _window.Post(() =>
+                {
+                    if (opening.IsCompleted || _isDisposed || _banners.Any(b => b.Id == slow.Id)) return;
+                    _banners.Add(slow);
+                    _window.ShowProjects();
+                    Tell();
+                }));
+            }
+            opening.ContinueWith(_ => _window.Post(() =>
+            {
+                if (_isDisposed) return;
+                _banners.RemoveAll(b => b.Id == slow.Id);
+                Told(opening.Result, path);
+            }), TaskScheduler.Default);
+        });
+
+        private static string FileOf(string path) => path.Substring(path.LastIndexOf('\\') + 1);
+
+        // A project to show, or why there is none. path: its file's, or blank for a new one.
+        private void Told(ProjectOpened opened, string path)
+        {
+            Follow();
+            if (opened.Project == null)
+            {
+                string id = NotOpenedId + path.ToUpperInvariant();
+                _banners.RemoveAll(b => b.Id == id);
+                _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
+            }
+            Front(opened.Project);
+            Tell();
+        }
+
+        // Shows a project that is open still. Where a file was not opened meanwhile, the page that says why stays in front, and the project is in its list.
+        private void Front(OpenProject project)
+        {
+            if (_banners.Any(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal))) _window.ShowProjects();
+            else if (_all.Any(a => a.Project == project)) _window.Show(project);
+        }
+
+        // With the file's name: several can be on their way.
+        private string WhyNot(ProjectOpened opened, string path)
+        {
+            string file = FileOf(path);
+            if (opened.Problem == FileProblem.NoTables)
+                return "'" + file + "' holds no " + string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name)) + " tables, so there is no project to open in it.";
+            return opened.Reason.Contains(file) ? opened.Reason : "'" + file + "' was not opened. " + opened.Reason;
+        }
+
+        // A test says when the time has passed.
+        internal Action<TimeSpan, Action> Later { get; set; } = (time, action) => Task.Delay(time).ContinueWith(_ => action(), TaskScheduler.Default);
+
+        /// <summary>What there is for each open project, in the order they came.</summary>
+        public IReadOnlyList<ProjectActions> All => _all.ToList().AsReadOnly();
+
+        /// <summary>What there is for a project, or null for one that is not open.</summary>
+        public ProjectActions Of(OpenProject project)
+        {
+            Follow();
+            return _all.FirstOrDefault(a => a.Project == project);
+        }
+
+        /// <summary>A project came or went, or something of one changed: its name, its state, its banners, or whether a button can act.</summary>
+        public event Action Changed;
+
+        /// <summary>
+        /// Closes projects, all or none. A save on its way is waited for, a short while, and what is being typed is finished. Where
+        /// something is unsaved then, the user is asked, once for all. Saving goes one by one, and stops where one is not saved. A save
+        /// may never end, so closing again while one is waited for takes the place of the closing before it, and asks.
+        /// </summary>
+        /// <param name="projects">Those to close: one, or all as the window closes.</param>
+        /// <param name="ended">Whether they are closed. Not where the user cancelled, a save failed, or the question of another closing stands.</param>
+        /// <exception cref="ArgumentNullException">An argument is null.</exception>
+        public void Close(IEnumerable<OpenProject> projects, Action<bool> ended)
+        {
+            if (projects == null) throw new ArgumentNullException(nameof(projects));
+            List<OpenProject> these = projects.ToList();
+            Close(() => these, ended);
+        }
+
+        /// <summary>
+        /// Closes every project, as the window closes (<see cref="Close(IEnumerable{OpenProject}, Action{bool})"/>). One that was opened, or came
+        /// back, while the question stood is one of them: it is asked about with the others, before any closes.
+        /// </summary>
+        public void CloseAll(Action<bool> ended) => Close(() => _projects.All, ended);
+
+        // projects: those to close, asked for anew each time.
+        private void Close(Func<IReadOnlyList<OpenProject>> projects, Action<bool> ended)
+        {
+            if (ended == null) throw new ArgumentNullException(nameof(ended));
+            var which = new List<ProjectActions>();
+            if (_isDisposed || (_closing != null && _closing.IsAsking))
+            {
+                ended(false);
+                return;
+            }
+            Closing before = _closing, mine = new Closing { Ended = ended };
+            _closing = mine;
+            before?.Ended(false);
+
+            // Those of which a save failed since this closing began to wait: also while its question stands.
+            var failed = new List<ProjectActions>();
+            Step(WaitForSaves);
+
+            void WaitForSaves()
+            {
+                which = projects().Select(Of).Where(a => a != null).ToList();
+                bool isOver = false;
+                int left = which.Count;
+                failed.Clear();
+                void Go()
+                {
+                    if (isOver) return;
+                    isOver = true;
+                    Each(which, (one, then) => one.EndTyping(then), Ask);
+                }
+                foreach (ProjectActions one in which)
+                {
+                    one.WhenQuiet(isSaved => Step(() =>
+                    {
+                        if (!isSaved) failed.Add(one);
+                        if (--left == 0 || !isSaved) Go();
+                    }));
+                }
+                if (which.Count == 0) Go();
+                if (!isOver) Later(Patience, () => _window.Post(() => Step(Go)));
+            }
+
+            void Ask()
+            {
+                // One can fail while the typing is finished, too.
+                if (failed.Count > 0)
+                {
+                    Stop(failed[0]);
+                    return;
+                }
+                List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.IsWriting).ToList();
+                if (unsaved.Count == 0)
+                {
+                    CloseThem();
+                    return;
+                }
+                bool isAnswered = false;
+                mine.IsAsking = true;
+                _window.Ask(new ClosingQuestion(unsaved.Select(a => a.Project).ToList(), _projects.TitleOf), answer => Step(() =>
+                {
+                    if (isAnswered) return;
+                    isAnswered = true;
+                    mine.IsAsking = false;
+                    if (answer == ClosingAnswer.Cancel) End(false);
+                    else if (answer == ClosingAnswer.DontSave) CloseThem();
+                    else if (failed.Count > 0) Stop(failed[0]);
+                    else Each(unsaved, Save, WaitForSaves);   // Something may be typed meanwhile.
+                }));
+            }
+
+            // After the save on its way, and not once another closing took the place of this one.
+            void Save(ProjectActions one, Action<bool> then) => one.WhenQuiet(isSaved => Step(() => { if (isSaved) one.SaveNow(then); else then(false); }));
+
+            void CloseThem()
+            {
+                // One that came meanwhile, and not one that was closed before or has closed since.
+                IReadOnlyList<OpenProject> all = projects(), open = _projects.All;
+                if (all.Any(p => open.Contains(p) && which.All(a => a.Project != p)))
+                {
+                    WaitForSaves();
+                    return;
+                }
+                foreach (ProjectActions one in which) _projects.Close(one.Project);
+                Follow();
+                End(true);
+            }
+
+            // One after another, as long as each goes well.
+            void Each(IReadOnlyList<ProjectActions> all, Action<ProjectActions, Action<bool>> job, Action then, int from = 0)
+            {
+                if (from == all.Count) then();
+                else job(all[from], isDone => Step(() => { if (isDone) Each(all, job, then, from + 1); else Stop(all[from]); }));
+            }
+
+            // Its banner says why, so the user sees that project.
+            void Stop(ProjectActions one)
+            {
+                // Not one that its own file took the place of meanwhile (Discard).
+                if (_projects.All.Contains(one.Project)) _window.Show(one.Project);
+                End(false);
+            }
+
+            void Step(Action step)
+            {
+                if (_closing != mine) return;
+                try
+                {
+                    step();
+                }
+                catch
+                {
+                    End(false);
+                    throw;
+                }
+            }
+
+            void End(bool isClosed)
+            {
+                if (_closing != mine) return;
+                _closing = null;
+                ended(isClosed);
+                Tell();
+            }
+        }
+
+        /// <summary>Stops following the list. The projects stay as they are: closing them is the list's, or <see cref="CloseAll"/>'s.</summary>
+        public void Dispose()
+        {
+            _isDisposed = true;
+            _closing = null;
+            _projects.Changed -= OnChanged;
+            foreach (ProjectActions one in _all) one.Gone();
+            _all.Clear();
+        }
+
+        private void OnChanged() => _window.Post(() =>
+        {
+            if (_isDisposed) return;
+            Follow();
+            foreach (ProjectActions one in _all) one.Read();
+            OnBack();
+            Tell();
+        });
+
+        // The projects of the list as they are now: its signal of one that was just made comes later.
+        private void Follow()
+        {
+            if (_isDisposed) return;
+            IReadOnlyList<OpenProject> now = _projects.All;
+            foreach (ProjectActions gone in _all.Where(a => !now.Contains(a.Project)).ToList())
+            {
+                _all.Remove(gone);
+                gone.Gone();
+            }
+            foreach (OpenProject project in now.Where(p => _all.All(a => a.Project != p)))
+                _all.Add(new ProjectActions(_projects, project, _window, ended => Close(new[] { project }, ended), Tell));
+        }
+
+        private void Tell()
+        {
+            if (!_isDisposed) Changed?.Invoke();
+        }
+    }
+}

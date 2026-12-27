@@ -110,6 +110,8 @@ Which columns name a row of another table is the product's list, never a guess f
 
 **A table that is gone from Excel** stays as the window has it, and the banner says so. **Excel's columns stand.** A value typed in the window under a column that is gone from Excel is named, and counts as a change of its row.
 
+A save knows only that the file is another one than it was, and not which program saved it. So there the banners say "the file" where these words say "Excel". A save that replaced a typed value stops a closing once, so that its banner is seen; a question does not, since the file keeps it.
+
 No value changes silently: the owner's rule (#1839). Both sides can change only if the user goes around the button, for example from the taskbar, so a conflict is rare. Two programs with the same project open, such as Excel and Civil 3D, meet the same rule at their next save.
 
 What a hand-over brings in is treated as `EditService` treats a change made by hand in Excel today: Undo in the window still undoes the window's own steps, and it refuses a step whose cells changed since.
@@ -223,7 +225,7 @@ The window puts back only what it minimized, in the state it was in: at **Open i
 - **No owner.** Windows hides an owned window when its owner is minimized, and destroys it with its owner ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features)).
 - **Its own taskbar button.** `ShowInTaskbar` with `WS_EX_APPWINDOW`, and an application id of the window's own, or Windows groups it under Excel's button ([Microsoft](https://learn.microsoft.com/en-us/windows/win32/shell/appids)). Pinning is prevented, because a pinned button would start Excel and not RebarX. That property is set before the id, and all of them are cleared before the window closes.
 - **One window in each running host.** A second press brings it to the front.
-- **Names.** Two files with one name show their folder too: "Tower A (Zone 2)". A long name is cut at its end, with the whole in the tooltip, as a page title is today. Excel cannot open two workbooks with one name, so Open in Excel then says: "Excel can't open two files named Tower A.xlsx. Close the other one first."
+- **Names.** Two files with one name show their folder too: "Tower A (Zone 2)". Two in one folder show their endings: "Tower A.xlsm". A long name is cut at its end, with the whole in the tooltip, as a page title is today. Excel cannot open two workbooks with one name, so Open in Excel then says: "Excel can't open two files named Tower A.xlsx. Close the other one first."
 
 **Keys.** Ctrl+S saves, Ctrl+N makes a project, Ctrl+O opens one. On the Projects page Enter opens the row and Delete closes it, with its question. Tab goes through the top row in the order it is drawn: Open in Excel, Save, the page's action. Excel takes every key on its thread for itself, and the shipped `NativeKeyRoute` already gives the window its own keys while it is in front, so Excel's Ctrl+S does not change. None of the three is used in the window today.
 
@@ -308,6 +310,7 @@ public interface IProduct
     string Id { get; }                 // "rebarx"
     string Name { get; }
     string Glyph { get; }
+    string ResultsName { get; }        // "the bar schedule", for the sentences of 4.1; null where it makes nothing
     ProjectFormat Format { get; }      // the tables, their starting rows, the version; null where it keeps no file
     IReadOnlyList<KeyLink> Links { get; }                           // the columns that name a row of another table (4.1)
     string SectionOf(string tableId);                               // the page a table's own findings count in
@@ -503,6 +506,7 @@ States without a picture, and what happens in each:
 
 - **A cell is being edited in Excel when the window comes back.** Excel refuses the read. The window shows its last data and the shipped "Excel is busy" banner with Read again. Nothing is lost.
 - **The workbook was closed in Excel meanwhile.** The file is read, and compared with what the file last held (4.1). If it was closed without saving, the window keeps what it has.
+- **A file that takes long to open,** from a network place that does not answer. After two seconds the Projects page says "'Tower A.xlsx' takes long to open. You can go on meanwhile.", and another file can be opened.
 - **A newer version's file, and Open in Excel.** It opens as it is. Nothing is saved over it.
 - **Protected View.** Such a workbook is not in the Open menu. Its file can be opened from the disk.
 - **Read-only file.** Save says so, and offers Save as….
