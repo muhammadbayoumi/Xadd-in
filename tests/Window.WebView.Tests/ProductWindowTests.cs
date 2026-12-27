@@ -61,6 +61,7 @@ namespace Window.WebView.Tests
             public readonly List<string> Asked = new List<string>();
             public int Written;
             public bool Held;
+            public Action Keeping = () => { };
 
             public WindowPlacementRecord ReadWindowPlacement(string layoutKey, string oldModuleId)
             {
@@ -79,6 +80,7 @@ namespace Window.WebView.Tests
             public void ChangeParts(Func<KeptParts, KeptParts> change) => Parts = change(Parts ?? KeptParts.Install);
             public void ChangeWindowSettings(Func<WindowSettings, WindowSettings> change)
             {
+                Keeping();
                 if (!Held) Settings = change(Settings ?? WindowSettings.Install);
             }
             public WindowPlacementRecord ReadPlacement(string moduleId, string layoutKey) => throw new NotSupportedException();
@@ -172,8 +174,12 @@ namespace Window.WebView.Tests
 
             // Another Excel's window has changed another row meanwhile.
             _store.Settings = _store.Settings.WithSidebarAtStart(true);
+            // The file can keep its writer waiting, so the page has the look by then.
+            int shown = 0;
+            _store.Keeping = () => shown = _made[0].Did.Count;
             Choose("look", "clay");
             Assert.Equal(Pack("clay.dark", true), Theme(Got()));
+            Assert.Equal(2, shown);
             Assert.Equal(WindowSettings.Install.WithTheme(WindowThemeChoice.Dark), _store.Settings);
 
             // It cannot be kept, as where another program holds the file: the window shows the choice all the same.

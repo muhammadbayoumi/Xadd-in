@@ -289,11 +289,14 @@ namespace Window.Web.Tests
         }
 
         [Fact]
-        public void The_sidebars_button_is_for_now_and_keeps_no_setting()
+        public void The_buttons_of_the_sidebar_and_the_pane_are_for_now_and_keep_no_setting()
         {
             WindowTalk talk = Ducts();
-            Press(talk, Button(Ready(talk, Run)[2], "Collapse navigation"));
+            string frame = Ready(talk, Run)[2];
+            Press(talk, Button(frame, "Collapse navigation"));
             Assert.Contains(@"""sidebar"":{""width"":0,", Run()[0]);
+            Press(talk, Button(frame, "Side pane"));
+            Assert.Contains(@"""pane"":{""width"":332,", Run()[0]);
             Assert.Null(choices);
         }
 

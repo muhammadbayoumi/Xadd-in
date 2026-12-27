@@ -36,6 +36,8 @@ namespace Gallery.Tests
                     using (var engine = new WebEngine(root))
                     {
                         Rectangle place;
+                        // On a computer with a contrast theme no choice changes that.
+                        string chosen = SystemInformation.HighContrast ? "\"contrast\"" : "\"supabase.light\"";
                         using (WebWindow window = Open(engine, root, log))
                         {
                             Assert.Equal("DuctX", window.Text);
@@ -53,8 +55,8 @@ namespace Gallery.Tests
                             string before = Script(window, Colour);
                             Script(window, "got.length = 0");
                             Script(window, "chrome.webview.postMessage({ t: 'setting', v: 1, id: 'look', value: 'mint' }); chrome.webview.postMessage({ t: 'setting', v: 1, id: 'theme', value: 'light' }); 0");
-                            Until(() => Script(window, Look) == "\"supabase.light\"");
-                            Assert.NotEqual(before, Script(window, Colour));
+                            Until(() => Script(window, Look) == chosen);
+                            if (!SystemInformation.HighContrast) Assert.NotEqual(before, Script(window, Colour));
                             // The project's check ends in its own time, and its rows can come between the two.
                             // How many of each depends on this computer's Office: the same look is not sent again.
                             Assert.Equal("\"\"", Script(window, "got.filter(name => name !== 'rows' && name !== 'theme' && name !== 'settings').join()"));
@@ -78,7 +80,7 @@ namespace Gallery.Tests
                         using (WebWindow window = Open(engine, root, log))
                         {
                             Assert.Equal(place, window.Bounds);
-                            Until(() => Core(window) != null && Script(window, Look) == "\"supabase.light\"");
+                            Until(() => Core(window) != null && Script(window, Look) == chosen);
                         }
                     }
                 }

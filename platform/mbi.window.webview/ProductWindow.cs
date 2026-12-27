@@ -64,8 +64,9 @@ namespace mbi.window.webview
                 // Windows' contrast flag is kept by .NET and read anew only after its own listener to the event below, which its first
                 // read puts on. So the first read stands before the listener here.
                 theme(settings);
+                // A choice is kept after the page has got its look: the file can keep its writer waiting.
                 _talk = new WindowTalk(_page.Send, Later, log, inside.Width, inside.Height, settings, store.ReadParts() ?? KeptParts.Install, store.ChangeParts,
-                                       now => Message(theme(now)), store.ChangeWindowSettings, product, version, separators, font, places);
+                                       now => Message(theme(now)), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places);
                 later = Later;
             }
             catch
