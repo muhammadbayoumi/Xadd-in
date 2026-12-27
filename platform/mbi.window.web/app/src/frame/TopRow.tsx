@@ -98,16 +98,18 @@ function Row({ frame, widths }: Shown) {
         {project && title !== undefined && <h1 className="top-title" data-tip={`${project.title} / ${title}`}>
           <bdi className="cut top-project">{project.title}</bdi><span className="top-between"> / </span><span className="cut" dir="auto">{title}</span>
         </h1>}
+        {/* A menu whose button folds is made new, and so closed: hidden while it is open, it would come back with its button. */}
         <span className="top-more" hidden={groups.length === 0}>
-          <WithMenu name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
+          <WithMenu key={String(groups.length === 0)} name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
         </span>
         <span className="top-drag" />
         {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
-        {page?.main && <span className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
-        {page?.export && <span data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
+        {/* By its number: another project's is another button, and a press that began on this one never ends on that. */}
+        {page?.main && <span key={page.main.press} className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
+        {page?.export && <span key={page.export.press} data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
           : <span className="button-split">
             <RowButton button={page.export} kind="plain" />
-            <WithMenu name="Export options" label="Export options" groups={[{ buttons: page.export.others }]} className="button" kind="plain"
+            <WithMenu key={String(away(page.export))} name="Export options" label="Export options" groups={[{ buttons: page.export.others }]} className="button" kind="plain"
               placing={() => ({ line: 'end' })}><Icon name="chevron-down" /></WithMenu>
           </span>}</span>}
         {frame.sidePane && <RowButton button={frame.sidePane} kind="icon" pressed={(widths?.pane.width ?? 0) > 0} />}

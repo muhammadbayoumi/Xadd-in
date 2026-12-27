@@ -182,7 +182,9 @@ test('A menu whose button folds gives the focus on', async () => {
   equal(page.document.activeElement.textContent, 'This sheet');
   say(made('A main action with a very long name, far longer than most'));
   equal([find('Export PDF').checkVisibility(), active()], [false, 'More for this page']);
-  // Its menu is open and out of sight, and holds no key back.
+  // Its menu is closed: it holds no key back, and does not come back with its button.
+  say(made());
+  equal([find('Export options').checkVisibility(), page.document.querySelector('.menu:popover-open')], [true, null]);
   page.sent.length = 0;
   await press('Ctrl+s');
   equal(page.sent.map(({ t }) => t), ['press']);
@@ -348,6 +350,40 @@ test('The sidebar over the page closes by Escape, once', async () => {
   widths(320);
   await press('Escape');
   equal(presses(), []);
+});
+
+test('A key on another button closes the sidebar too', async () => {
+  const { find, widths, presses } = await openTop(made(), 600, 320, 0, true);
+  find('Export PDF').focus();
+  await press('Enter');
+  equal(presses().sort(), [23, 5]);
+  widths(0);
+  // The sidebar's own button asks by itself, and nothing asks again before the answer.
+  widths(320, 0, true);
+  find('Collapse navigation').focus();
+  await press('Enter');
+  await press('Escape');
+  equal(presses(), [5]);
+});
+
+test('A press never ends on another project', async () => {
+  const { page, find, say, presses, box } = await openTop(made(read));
+  const next = made(read);
+  next.projects[0].id = next.open.project = 'project-2';
+  next.page.main.press = 41;
+  next.page.export.press = 42;
+  next.status = [{ id: 'state', text: 'Calculate', tone: 'neutral', opensPage: null, opensTab: null, action: button(43, 'Calculate') }];
+  const first = made(read);
+  first.status = [{ ...next.status[0], action: button(33, 'Calculate') }];
+  for (const target of [() => find(read), () => find('Export PDF'), () => page.document.querySelector('button.status-item')]) {
+    say(first);
+    const at = box(target()), x = at.x + at.width / 2, y = at.y + at.height / 2;
+    await mouse('mouseMoved', x, y);
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount: 1 });
+    say(next);
+    await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
+    equal(presses(), []);
+  }
 });
 
 test('A press outside the sidebar closes it alone', async () => {

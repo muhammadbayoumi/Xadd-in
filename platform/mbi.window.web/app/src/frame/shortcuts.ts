@@ -38,7 +38,6 @@ export function hearShortcuts(page: Document, last: () => FrameToPage['frame'] |
     if (!button) return;
     event.preventDefault();
     if (event.repeat || event.isComposing || !button.on) return;
-    // A menu whose button left the row is still open, and nobody sees it.
-    if (![...page.querySelectorAll('.menu:popover-open, dialog[open]')].some((box) => box.checkVisibility())) pressButton(button);
+    if (page.querySelector('.menu:popover-open, dialog[open]') === null) pressButton(button);
   }, { capture: true });
 }
