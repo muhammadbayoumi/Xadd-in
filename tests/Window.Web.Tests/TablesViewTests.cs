@@ -26,6 +26,8 @@ namespace Window.Web.Tests
         private readonly WindowRegions regions = new(1100, true, KeptParts.Install, _ => { });
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
+        // What the listener of a message does with it, besides keeping it.
+        private Action<string> hears = _ => { };
         private readonly List<IDisposable> ends = new();
         private readonly WindowFrame frame;
         private readonly TablesView view;
@@ -33,7 +35,7 @@ namespace Window.Web.Tests
         public TablesViewTests()
         {
             frame = new WindowFrame(sent.Add, later.Enqueue, regions);
-            view = new TablesView(frame, sent.Add, later.Enqueue, English, clipboard);
+            view = new TablesView(frame, text => { sent.Add(text); hears(text); }, later.Enqueue, English, clipboard);
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -746,6 +748,69 @@ namespace Window.Web.Tests
         }
 
         [Theory]
+        [InlineData("paste", "1", true)]
+        [InlineData("paste", "1", false)]
+        [InlineData("fill", "2", true)]
+        [InlineData("fill", "2", false)]
+        public void A_late_block_that_needs_a_row_it_does_not_name_is_refused(string name, string rows, bool page)
+        {
+            Gate gate = Open(new Gate(3));
+            string ducts = At(gate);
+            if (page) frame.Open(gate.Key, "start");
+            else gate.Change("sizes");
+            // The rows change places meanwhile, and the page that asked never hears of it.
+            string[] headers = { "Mark", "Size", "Length" };
+            var read = gate.Edits.Current.Tables["ducts"].Rows.Select(row => headers.Select(h => row[h]).ToArray()).ToArray();
+            gate.Store.Inner.Remove("ducts");
+            gate.Store.Inner.Add("ducts", "DuctX_Ducts", 1, headers, new[] { read[0], read[2], read[1] });
+            gate.Edits.Reload();
+            Run();
+
+            clipboard.Text = "5\n6";
+            Assert.Equal(FrameAnswer.Done, Block(ducts, name, rows));
+            Assert.Equal(new[] { 1001d, 1003, 1002 }, gate.Edits.Current.Tables["ducts"].Rows.Select(row => row["Length"].Number));
+            string words = name == "paste" ? "The page changed before the paste arrived, so nothing was pasted. Paste it again."
+                : "The page changed before the fill arrived, so nothing was filled. Fill it again.";
+            Assert.Equal(new JsonText().Add("t", "answer").Add("v", 1).Add("edit", 1).Add("page", page ? At(gate, "start") : ducts)
+                .Add("state", "refused").Add("says", words).ToString(), Assert.Single(Run()));
+        }
+
+        [Theory]
+        [InlineData("1,2", "5\n6", 2)]
+        [InlineData("1", "5", 2)]
+        [InlineData("-1", "5\n6", 4)]
+        public void A_late_paste_that_names_all_its_rows_is_done(string rows, string text, int count)
+        {
+            Gate gate = Open(new Gate());
+            string ducts = At(gate);
+            frame.Open(gate.Key, "start");
+            Run();
+            clipboard.Text = text;
+            Block(ducts, "paste", rows, rows == "-1" ? "4:Mark" : "6:Length");
+            Assert.Empty(Run());
+            TableSnapshot table = gate.Edits.Current.Tables["ducts"];
+            Assert.Equal(count, table.Rows.Count);
+            if (rows == "-1") Assert.Equal(new[] { "5", "6" }, table.Rows.Skip(2).Select(row => row.Key));
+            else Assert.Equal(CellValue.FromNumber(5), Length(gate, "D-01"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void A_restart_ends_what_was_on_its_way_before_it(bool page)
+        {
+            Gate gate = Open(new Gate());
+            string ducts = At(gate);
+            if (page) frame.Open(gate.Key, "start");
+            else gate.Change("sizes");
+            Run();
+            view.Ready();
+            Assert.Equal(FrameAnswer.Dropped, Block(ducts));
+            Assert.Equal(0, clipboard.Reads);
+            Assert.Equal(CellValue.FromNumber(1001), Length(gate, "D-01"));
+        }
+
+        [Theory]
         [InlineData("2", "6:Length", "5\n6", 3, 6)]
         [InlineData("-1", "4:Mark", "D-03\tA\t9", -1, 9)]
         public void Paste_writes_a_new_row(string rows, string columns, string text, int id, int length)
@@ -1055,6 +1120,43 @@ namespace Window.Web.Tests
                     Assert.DoesNotContain("refused", rows);
                 },
                 answer => Assert.Equal(Answer(page, 2), answer));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_listener_can_close_the_project_or_the_window_inside_an_undo(bool window)
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Type(1, page, 1, "Length", "5");
+            clipboard.Text = "x";
+            Block(page, edit: 2);
+            Run();
+            hears = _ =>
+            {
+                if (window) view.Dispose();
+                else view.Remove(gate.Key);
+            };
+            Step(page, 3);
+            // Only the sign's going was told, and what is closed takes nothing back.
+            Assert.StartsWith("{\"t\":\"rows\"", Assert.Single(Run()));
+            Assert.Equal(CellValue.FromNumber(5), Length(gate, "D-01"));
+        }
+
+        [Fact]
+        public void The_cursor_goes_nowhere_when_the_answer_closed_the_project()
+        {
+            Gate gate = Open(new Gate());
+            string page = At(gate);
+            Type(1, page, 1, "Length", "5");
+            Run();
+            hears = text =>
+            {
+                if (text.StartsWith("{\"t\":\"answer\"")) view.Remove(gate.Key);
+            };
+            Step(page);
+            Assert.Collection(Run(), rows => Assert.StartsWith("{\"t\":\"rows\"", rows), answer => Assert.Equal(Answer(page, 2), answer));
         }
 
         [Theory]

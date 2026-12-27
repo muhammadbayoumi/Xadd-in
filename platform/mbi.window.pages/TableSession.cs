@@ -18,6 +18,8 @@ namespace mbi.window.pages
         private const string RowGone = "This row was deleted, so the value was not saved.";
         private const string NothingTyped = "This column is worked out, so nothing can be typed in it.";
         private const string NotSaved = "The change could not be saved.";
+        private const string LatePaste = "The page changed before the paste arrived, so nothing was pasted. Paste it again.";
+        private const string LateFill = "The page changed before the fill arrived, so nothing was filled. Fill it again.";
 
         /// <summary>One step on its way to the project, and the numbers of the edits that sent it: a value typed again waits with it.</summary>
         private sealed class Edit
@@ -492,14 +494,24 @@ namespace mbi.window.pages
         }
 
         /// <summary>Pastes the host's clipboard at the selected rows and columns, in display order.</summary>
-        public void Paste(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied) =>
-            ApplyBlock(number, rows, headers, copied ?? throw new ArgumentNullException(nameof(copied)));
+        /// <param name="number">The edit's number, above every one before it.</param>
+        /// <param name="rows">The selected rows.</param>
+        /// <param name="headers">The selected columns.</param>
+        /// <param name="copied">What the clipboard holds.</param>
+        /// <param name="late">Whether the page that asked no longer hears of the table: its rows can have changed places since, so a
+        /// paste that goes on below the selected rows is refused.</param>
+        public void Paste(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied, bool late = false) =>
+            ApplyBlock(number, rows, headers, copied ?? throw new ArgumentNullException(nameof(copied)), late);
 
         /// <summary>Fills from the first selected row, or from the row above a single selection.</summary>
-        public void Fill(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers) =>
-            ApplyBlock(number, rows, headers, null);
+        /// <param name="number">The edit's number, above every one before it.</param>
+        /// <param name="rows">The selected rows.</param>
+        /// <param name="headers">The selected columns.</param>
+        /// <param name="late">As for <see cref="Paste"/>: the row above a single selection can be another one now, so that is refused.</param>
+        public void Fill(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, bool late = false) =>
+            ApplyBlock(number, rows, headers, null, late);
 
-        private void ApplyBlock(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied)
+        private void ApplyBlock(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied, bool late)
         {
             var columns = headers.Select(ColumnOf).ToList();
             var ids = rows.ToList();
@@ -519,6 +531,14 @@ namespace mbi.window.pages
             if (run.First == null && !begin) { Tell(number, CellState.Refused, RowGone, Nothing); return; }
             string off = ReadOnlyWords;
             if (off != null) { RejectBlock(run, off); return; }
+
+            List<string[]> block = copied == null ? null : TablePaste.ClipboardBlock(copied.Text);
+            // A block that starts a new row goes below the table, whatever the order.
+            if (late && !begin && (copied == null ? ids.Count == 1 : block.Count > ids.Count))
+            {
+                RejectBlock(run, copied == null ? LateFill : LatePaste);
+                return;
+            }
 
             TableEditorRow source = null;
             if (copied == null)
@@ -544,7 +564,7 @@ namespace mbi.window.pages
             if (begin) targets.Clear();
             else targets.AddRange(Rows.SkipWhile(id => id != ids.Last()).Skip(1).Except(ids).Select(id => shown[id].Row));
             var plan = TablePaste.Plan(Part.Schema, _cells, columns, targets, height, width,
-                copied == null ? null : TablePaste.ClipboardBlock(copied.Text), copied?.Exact, _words, source, canAdd: Part.Words != null);
+                block, copied?.Exact, _words, source, canAdd: Part.Words != null);
             var lines = shown.Values.ToDictionary(l => l.Row);
             if (plan.Refusal != null)
             {
@@ -637,7 +657,7 @@ namespace mbi.window.pages
         /// </summary>
         public void ForgetRefusedBlock()
         {
-            if (_rejected == null) return;
+            if (_disposed || _rejected == null) return;
             ForgetRejected();
             TellChange();
         }
