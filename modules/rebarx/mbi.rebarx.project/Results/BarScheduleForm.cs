@@ -41,6 +41,17 @@ namespace mbi.rebarx.ui.results
         internal IReadOnlyList<string> Notes { get; }
         internal IReadOnlyList<string> StatusLegend { get; } = Array.AsReadOnly(new[] { "P PRELIMINARY", "T TENDER", "C CONSTRUCTION" });
 
+        /// <summary>
+        /// The type's pages in order; none for a type with no bar, which <see cref="BbsSchedule.LeftOut"/> names with its reason.
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <param name="preferences">
+        /// The settings the schedule was built with (<see cref="PileSchedule.Preferences"/>), never the ones typed: a rounding that is
+        /// neither TRUE nor FALSE is the default there, and the form must say what the lengths were rounded to.
+        /// </param>
+        /// <param name="title">The project's title block.</param>
+        /// <param name="revisions">The type's revisions, the newest last.</param>
+        /// <param name="sheet">The number of the A1 sheet that has the type's bar schedule.</param>
         internal static IReadOnlyList<BarScheduleForm> Of(PileTypeSchedule type, PilePreferences preferences, TitleBlock title,
                                                          IReadOnlyList<Revision> revisions, int sheet)
         {
@@ -88,9 +99,22 @@ namespace mbi.rebarx.ui.results
             Total = known ? total.ToString(BbsSchedule.Columns[Mass].NumberFormat, CultureInfo.InvariantCulture) : "";
             Conformity = (round ? "THIS SCHEDULE COMPLIES WITH " : "SHAPE CODES AND STEEL NOTATION TO ")
                         + BarShapes.Name(type.ShapeReference) + ".";
-            Notes = Array.AsReadOnly(round
-                ? new[] { "* SPECIFIED IN MULTIPLES OF 5 mm", "\u2020 SPECIFIED IN MULTIPLES OF 25 mm" }
-                : Array.Empty<string>());
+            var notes = new List<string>();
+            if (LeftOut(type) is string leftOut) notes.Add(leftOut);
+            if (round) notes.AddRange(new[] { "* SPECIFIED IN MULTIPLES OF 5 mm", "\u2020 SPECIFIED IN MULTIPLES OF 25 mm" });
+            Notes = notes.AsReadOnly();
+        }
+
+        /// <summary>
+        /// The line that names the bar types a finding left out of the schedule (<see cref="PileTypeSchedule.Blocked"/>), so that nobody
+        /// orders from it as if it were whole (#1839); null when it has them all.
+        /// </summary>
+        internal static string LeftOut(PileTypeSchedule type)
+        {
+            if (type.Blocked.Count == 0) return null;
+            var names = type.Blocked.OrderBy(role => role)
+                            .Select(role => role == BarRole.Longitudinal ? "LONGITUDINAL" : role == BarRole.Spiral ? "SPIRAL" : "RINGS");
+            return "NOT IN THIS SCHEDULE: " + string.Join(", ", names) + ". SEE THE WARNINGS.";
         }
 
         private static string Number(int column, double? value) =>

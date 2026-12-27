@@ -45,7 +45,7 @@ namespace RebarX.UI.Tests
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 foreach (var type in schedule.Types)
                 {
-                    var page = Assert.Single(BarScheduleForm.Of(type, project.Preferences, Title, Array.Empty<Revision>(), 3));
+                    var page = Assert.Single(BarScheduleForm.Of(type, schedule.Preferences, Title, Array.Empty<Revision>(), 3));
                     Assert.Equal(type.Bars.Count, page.Rows.Count);
                     Assert.All(page.Rows, row => Assert.Equal(17, row.Count));
                     Assert.All(page.Rows.Skip(1), row => Assert.Empty(row[0]));
@@ -127,7 +127,7 @@ namespace RebarX.UI.Tests
         public void Foot(BarShapeReference edition, bool round, string line)
         {
             var preferences = new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: round, barShapeReference: edition);
-            var page = BarScheduleForm.Of(Type(preferences), preferences, Title, Array.Empty<Revision>(), 3).Single();
+            var page = BarScheduleForm.Of(Type(preferences, 2), preferences, Title, Array.Empty<Revision>(), 3).Single();
             Assert.Equal(line, page.Conformity);
             Assert.Equal(round ? new[] { "* SPECIFIED IN MULTIPLES OF 5 mm", "\u2020 SPECIFIED IN MULTIPLES OF 25 mm" } : Array.Empty<string>(), page.Notes);
             Assert.Equal(new[] { "P PRELIMINARY", "T TENDER", "C CONSTRUCTION" }, page.StatusLegend);
@@ -143,6 +143,31 @@ namespace RebarX.UI.Tests
             var page = BarScheduleForm.Of(Type(preferences, piles: piles), preferences, Title, Array.Empty<Revision>(), 3).Single();
             var row = Assert.Single(page.Rows);
             Assert.Equal(("00", members, "12", total, weight), (row[7], row[3], row[4], row[5], row[15]));
+            Assert.Equal("NOT IN THIS SCHEDULE: SPIRAL. SEE THE WARNINGS.", page.Notes[0]);
+            Assert.Equal(3, page.Notes.Count);
+        }
+
+        /// <summary>A type with every bar left out has no page, and one with every bar in it no word of any left out.</summary>
+        [Fact]
+        public void No_bar_and_all_bars()
+        {
+            var preferences = new PilePreferences(12000, 40, 60, 40, 100);
+            var none = PileSchedule.Build(new PileProject(preferences, new[] { new PileTypeRow(0, "P1", 1000, 75, 400, 1) },
+                Array.Empty<LongitudinalZoneRow>(), Array.Empty<SpiralZoneRow>(), Array.Empty<RingZoneRow>(), Array.Empty<PileRow>())).Types.Single();
+            Assert.Empty(none.Bars);
+            Assert.Empty(BarScheduleForm.Of(none, preferences, Title, Array.Empty<Revision>(), 3));
+            Assert.Null(BarScheduleForm.LeftOut(Type(preferences, 2)));
+        }
+
+        /// <summary>A rounding that is neither TRUE nor FALSE is the schedule's default, and the form says so.</summary>
+        [Fact]
+        public void Rounding_not_readable()
+        {
+            var schedule = PileSchedule.Build(new PileProject(new PilePreferences(12000, 40, 60, 40, 100, roundAsCode: null),
+                new[] { new PileTypeRow(0, "P1", 1000, 75, 400, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 400, 12, 20) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 400, 10, 250) }, Array.Empty<RingZoneRow>(), Array.Empty<PileRow>()));
+            var page = Assert.Single(BarScheduleForm.Of(schedule.Types.Single(), schedule.Preferences, Title, Array.Empty<Revision>(), 3));
+            Assert.Equal("THIS SCHEDULE COMPLIES WITH BS 8666:2020.", page.Conformity);
         }
 
         /// <summary>Figure 1 has seventeen columns across 199 mm.</summary>
@@ -151,6 +176,9 @@ namespace RebarX.UI.Tests
         {
             Assert.Equal(new[] { 25, 9, 9, 9, 9, 9, 13, 13, 12, 12, 12, 12, 12, 12, 12, 13, 6 }, BarScheduleForm.Columns.Select(c => c.WidthMm));
             Assert.Equal(199, BarScheduleForm.Columns.Sum(c => c.WidthMm));
+            Assert.Equal("MEMBER|BAR MARK|TYPE AND SIZE|NO OF MBRS|NO IN EACH|TOTAL NO|LENGTH OF EACH BAR \u2020 mm|SHAPE CODE|"
+                         + "A* mm|B* mm|C* mm|D* mm|E* mm|F* mm|R* mm|WEIGHT (kg)|REV",
+                         string.Join("|", BarScheduleForm.Columns.Select(c => c.Header.Replace('\n', ' '))));
         }
     }
 }
