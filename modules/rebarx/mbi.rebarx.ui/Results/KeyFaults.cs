@@ -39,7 +39,7 @@ namespace mbi.rebarx.ui.results
         /// </summary>
         internal static void Join(List<(Finding Finding, Issue Issue)> findings, PileInput input, Func<int, IEnumerable<string>> detailsOf)
         {
-            var ownOf = new Dictionary<string, IReadOnlyList<Finding>>(StringComparer.Ordinal);
+            var ownOf = new Dictionary<string, TableFaults>(StringComparer.Ordinal);
             for (int i = 0; i < findings.Count; i++)
             {
                 Finding core = findings[i].Finding;
@@ -49,11 +49,11 @@ namespace mbi.rebarx.ui.results
                     || !TableEntities.TryRead(core.Subjects[0], out tableId, out key, out header) || key == null
                     || !input.Tables.TryGetValue(tableId, out table)) continue;
                 EntityRef row = TableEntities.Row(tableId, key);
-                IReadOnlyList<Finding> all;
-                if (!ownOf.TryGetValue(tableId, out all)) ownOf.Add(tableId, all = TableFindings.Of(table, RebarXPages.SectionOf(tableId)));
-                Finding own = all.FirstOrDefault(f => f.RuleId == rule && f.Subjects.Contains(row));
+                TableFaults all;
+                if (!ownOf.TryGetValue(tableId, out all)) ownOf.Add(tableId, all = new TableFaults(table));
+                Finding own = all.Findings[(rule, row)].FirstOrDefault();
                 if (own == null) continue;
-                string title = Title(findings[i].Issue, Rows(table, rule, key)) ?? core.Title;
+                string title = Title(findings[i].Issue, all.Rows(rule, key)) ?? core.Title;
                 Severity severity = own.Severity > core.Severity ? own.Severity : core.Severity;
                 IEnumerable<string> details = detailsOf(i);
                 string detail = details == null ? core.Detail ?? "" : details.OrderBy(d => d.Length).FirstOrDefault() ?? "";
@@ -108,9 +108,24 @@ namespace mbi.rebarx.ui.results
                                   + RebarXTables.Words(table.TableId) + ". Type another name.";
         }
 
-        private static List<int> Rows(TableSnapshot table, string rule, string key) =>
-            table.Problems.Where(p => p.RuleId == rule && p.Key != null && TableReading.KeyComparer.Equals(p.Key, key))
-                          .Select(p => p.SheetRow).Distinct().OrderBy(r => r).ToList();
+        // Index once per affected table. A cell finding also names its row, and the first match still wins.
+        private sealed class TableFaults
+        {
+            internal readonly ILookup<(string Rule, EntityRef Subject), Finding> Findings;
+            private readonly ILookup<string, TableProblem> _problems;
+
+            internal TableFaults(TableSnapshot table)
+            {
+                Findings = TableFindings.Of(table, RebarXPages.SectionOf(table.TableId))
+                    .Where(f => f.RuleId == TableRuleIds.DuplicateKey || f.RuleId == TableRuleIds.MissingKey)
+                    .SelectMany(f => f.Subjects, (f, subject) => (Finding: f, Subject: subject))
+                    .ToLookup(pair => (pair.Finding.RuleId, pair.Subject), pair => pair.Finding);
+                _problems = table.Problems.Where(p => p.Key != null).ToLookup(p => p.Key, TableReading.KeyComparer);
+            }
+
+            internal List<int> Rows(string rule, string key) =>
+                _problems[key].Where(p => p.RuleId == rule).Select(p => p.SheetRow).Distinct().OrderBy(r => r).ToList();
+        }
 
         // Null where a row is not on the sheet yet, which has no number to name.
         private static string Title(Issue issue, IReadOnlyList<int> rows)
