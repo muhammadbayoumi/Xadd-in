@@ -212,6 +212,21 @@ namespace mbi.platform.drawing.pdf
         }
 
         /// <summary>
+        /// The lowest and the highest point of a glyph's outline, in font units above the baseline, so that a letter that
+        /// goes below it has a lowest point under 0: yMin and yMax of the glyph's header in glyf. Null for a glyph with no
+        /// outline, such as a space's: no bytes, or a header of no contours.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="glyph"/> is below 0 or at <see cref="GlyphCount"/>.</exception>
+        /// <exception cref="ArgumentException">loca gives the glyph a range that runs backwards or passes the end of glyf.</exception>
+        public (int Lowest, int Highest)? VerticalExtent(int glyph)
+        {
+            // The header is ten bytes: numberOfContours, below 0 for a composite, then xMin, yMin, xMax and yMax.
+            byte[] bytes = GlyphData(glyph);
+            if (bytes.Length < 10 || At16(bytes, 0) == 0) return null;
+            return (unchecked((short)At16(bytes, 4)), unchecked((short)At16(bytes, 8)));
+        }
+
+        /// <summary>
         /// The glyph index of each component of a composite glyph, in the glyph's order; empty for a glyph that is not
         /// composite. A component may name any of the font's glyphs, the glyph itself included, so a caller that walks
         /// the components of components must guard against a cycle.

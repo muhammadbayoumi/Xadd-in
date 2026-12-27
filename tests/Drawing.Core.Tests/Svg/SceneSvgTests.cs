@@ -156,10 +156,27 @@ namespace Platform.Tests.Drawing.Svg
         {
             XElement svg = Read(new Dimension(default(EntityRef), Origin, new Point2(1, 0), -0.5, "2000", 3.5, SizeUnit.Paper, null, Annotation));
 
-            XElement group = svg.Elements().First();
+            // The lines come first, so the figure's halo hides those that run behind it.
+            XElement group = svg.Elements().Last();
             Assert.Equal("40 59.471", At(group, "data-anchor"));
             Assert.Equal(new[] { "path", "text" }, group.Elements().Select(e => e.Name.LocalName));
-            Assert.Equal(Enumerable.Repeat("path", 5), svg.Elements().Skip(1).Select(e => e.Name.LocalName));
+            Assert.Equal(Enumerable.Repeat("path", 5), svg.Elements().Take(5).Select(e => e.Name.LocalName));
+        }
+
+        [Theory]
+        [InlineData("2000")]
+        [InlineData("(100 kg)")]
+        public void A_dimensions_halo_stays_on_its_side_of_its_point_so_no_zoom_takes_it_over_the_line(string text)
+        {
+            // The page scales the group about its point, which stands off the line: what is on the text's side of the point
+            // stays there at every zoom. y runs down.
+            XElement svg = Read(new Dimension(default(EntityRef), Origin, new Point2(1, 0), -0.5, text, 3.5, SizeUnit.Paper, null, Annotation));
+
+            XElement group = TheGroup(svg);
+            double point = double.Parse(At(group, "data-anchor").Split(' ')[1], CultureInfo.InvariantCulture);
+            string[] corners = At(Assert.Single(Of(group, "path")), "d").TrimEnd('Z').Split('M', 'L').Skip(1).ToArray();
+            Assert.Equal(4, corners.Length);
+            Assert.All(corners, corner => Assert.True(double.Parse(corner.Split(' ')[1], CultureInfo.InvariantCulture) < point, corner));
         }
 
         [Theory]
