@@ -1178,15 +1178,15 @@ namespace RebarX.UI.Tests
 
         /// <summary>Every lap track stays clear of the other pattern, including the fourth track of a pair.</summary>
         [Theory]
-        [InlineData("H", 1700, 626.0, 722.0, 265.0, 361.0)]
+        [InlineData("H", 1700, 529.3, 625.3, 265.0, 361.0)]
         [InlineData("F", 1400, 492.8, 544.0, 125.6, 176.8)]
         public void Lapped_patterns_keep_their_whole_bands_apart(string row, double diameter, double firstInner,
             double firstOuter, double secondInner, double secondOuter)
         {
             var type = BundleTrialType(row, diameter);
             var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Select(l => l.Points[0].X * 1000).Where(x => x > 0).ToArray();
-            // H continues one member of a pair. Its five pieces use four tracks from 722 to 626 mm.
-            // Centre the other four tracks on 313 mm. F has three single pieces followed by two.
+            // H continues one member of a pair. Its five pieces use four tracks inwards from 625.3 mm, its place at 30 degrees.
+            // The other four tracks start from 361 mm, the 60-degree place. F has three single pieces followed by two.
             int split = row == "H" ? 5 : 3;
             var first = xs.Take(split).ToArray();
             var second = xs.Skip(split).ToArray();
@@ -1196,6 +1196,26 @@ namespace RebarX.UI.Tests
             Assert.Equal(firstOuter, first.Max(), 1);
             Assert.Equal(secondInner, second.Min(), 1);
             Assert.Equal(secondOuter, second.Max(), 1);
+        }
+
+        /// <summary>
+        /// On the Ø1700 pile the bars that go on are paired with bars that stop, and other places hold two that stop. Each pair
+        /// stands where a section has that very pair, not where it has another pair with one bar alike.
+        /// </summary>
+        [Fact]
+        public void A_bundle_stands_where_the_section_has_that_bundle()
+        {
+            var type = BundleTrialType("H", 1700);
+            var held = SectionScene.PlacesAt(type, 1, type.Lines.SelectMany(l => l.Bars).Where(b => b.From <= 1 && 1 <= b.To));
+            var going = type.Lines.Where(l => l.Bars.Max(b => b.To) > 15001).SelectMany(l => l.Bars).ToHashSet();
+            double Place(bool goesOn) => held.Select((here, i) => (here, x: 722 * Math.Abs(Math.Cos(type.Layout.AngleAt(1, i, held.Count)))))
+                .Where(h => h.here.Any(going.Contains) == goesOn).Max(h => h.x);
+            Assert.Equal(722 * Math.Cos(Math.PI / 6), Place(true), 6);
+            Assert.Equal(722, Place(false), 6);
+            string mark = going.First(b => b.From < 0).Mark;
+            var xs = Lines(ElevationScene.Draw(type, "v1"), "bar.1").Where(l => l.Points[0].X > 0).Select(l => (l.Entity.Key, X: l.Points[0].X * 1000)).ToArray();
+            Assert.Equal(Place(true), xs.Take(5).Max(l => l.X), 6);
+            Assert.Contains(xs.Take(5), l => l.Key == mark);
         }
 
         /// <summary>A lone stopping bar one slot from the axis clears the other pattern but lies inside 0.2 R.</summary>

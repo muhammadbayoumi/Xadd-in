@@ -271,7 +271,8 @@ namespace mbi.rebarx.ui.drawing
                                                                         IReadOnlyDictionary<double, string> rolesBySize, double inside)
         {
             var drawn = new List<(CageBar Bar, double X, bool First)>();
-            var patterns = Patterns(type);
+            var bundles = Bundles(type);
+            var patterns = Patterns(bundles);
             var positions = patterns.Count > 1 ? SectionPositions(type) : null;
             var bands = new List<(double Inner, double Outer)>();
             for (int p = 0; p < patterns.Count; p++)
@@ -301,7 +302,8 @@ namespace mbi.rebarx.ui.drawing
                         candidate.Inner - b.Outer >= 2.4 * diameter || b.Inner - candidate.Outer >= 2.4 * diameter);
                 }
                 double share = patterns.Count == 1 ? 1 : positions
-                    .Where(pair => lines.Any(line => RunAlike(line.Bars, pair.Key.Bars)))
+                    // A whole bundle alike, not one bar of it: a pair that goes on shares a bar's run with a pair that stops.
+                    .Where(pair => bundles.Any(bundle => bundle.Contains(pair.Key) && SameRuns(lines, bundle)))
                     .Select(pair => pair.Value)
                     .Where(x => x > 0.2 && Clear(x))
                     .DefaultIfEmpty().Max();
@@ -401,7 +403,16 @@ namespace mbi.rebarx.ui.drawing
         /// Draw each set of runs once, regardless of order but keeping repeated runs. Longest spans come first,
         /// with the core's order breaking ties.
         /// </summary>
-        private static List<CageLine[]> Patterns(PileTypeSchedule type)
+        private static List<CageLine[]> Patterns(List<CageLine[]> bundles)
+        {
+            var patterns = new List<CageLine[]>();
+            foreach (var bundle in bundles)
+                if (!patterns.Any(pattern => SameRuns(pattern, bundle))) patterns.Add(bundle);
+            return patterns.OrderByDescending(group => group.Max(l => l.Bars.Max(b => b.To)) - group.Min(l => l.Bars.Min(b => b.From))).ToList();
+        }
+
+        /// <summary>The bar lines, each bundle's together and each single line alone, in the core's order.</summary>
+        private static List<CageLine[]> Bundles(PileTypeSchedule type)
         {
             var lines = type.Lines;
             int[] parent = Enumerable.Range(0, lines.Count).ToArray();
@@ -431,13 +442,7 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            var patterns = new List<CageLine[]>();
-            foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(Root))
-            {
-                var bundle = group.Select(i => lines[i]).ToArray();
-                if (!patterns.Any(pattern => SameRuns(pattern, bundle))) patterns.Add(bundle);
-            }
-            return patterns.OrderByDescending(group => group.Max(l => l.Bars.Max(b => b.To)) - group.Min(l => l.Bars.Min(b => b.From))).ToList();
+            return Enumerable.Range(0, lines.Count).GroupBy(Root).Select(group => group.Select(i => lines[i]).ToArray()).ToList();
         }
 
         private static bool SameRuns(CageLine[] one, CageLine[] other)
