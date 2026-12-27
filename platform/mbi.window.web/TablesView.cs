@@ -181,7 +181,6 @@ namespace mbi.window.web
         private void Answer(History history, UndoAnswer answer)
         {
             JsonText message = WebMessages.Message(WebMessages.Answer).Add("edit", answer.Number.Value).Add("page", open.Name);
-            if (answer.Became == CellState.Waiting) message.Add("state", "waiting");
             if (answer.Became == CellState.Refused) message.Add("state", "refused");
             string words = answer.Words;
             string go = null;

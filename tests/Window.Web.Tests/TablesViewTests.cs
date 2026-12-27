@@ -852,45 +852,80 @@ namespace Window.Web.Tests
         }
 
         [Theory]
-        [InlineData("same")]
-        [InlineData("other")]
-        [InlineData("refused")]
-        public void Retry_belongs_to_its_project_and_answers_the_current_page(string where)
+        [InlineData(WriteOutcome.Busy)]
+        [InlineData(WriteOutcome.Locked)]
+        public void Undo_and_redo_need_another_key_press_when_the_write_is_refused(WriteOutcome why)
+        {
+            var gate = Open(new Gate());
+            string page = At(gate);
+            Type(1, page, 1, "Length", "5");
+            Run();
+
+            void TryStep(string name, int edit, int before, int after, string words)
+            {
+                gate.Store.Inner.FailNext(why);
+                Step(page, edit, name);
+                Assert.Equal(new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page)
+                    .Add("state", "refused").Add("says", "Excel is busy, or the sheet is protected. " + words).ToString(),
+                    Assert.Single(Sent()));
+                Assert.Equal(CellValue.FromNumber(before), Length(gate, "D-01"));
+                Assert.Empty(gate.Edits.Pending);
+                gate.Edits.RetryPending();
+                Assert.Empty(Run());
+                Assert.Equal(CellValue.FromNumber(before), Length(gate, "D-01"));
+
+                Step(page, edit + 1, name);
+                Assert.Collection(Run(),
+                    rows =>
+                    {
+                        Assert.StartsWith("{\"t\":\"rows\"", rows);
+                        Assert.Contains("\"text\":\"" + after + "\"", rows);
+                    },
+                    answer => Assert.Equal(Answer(page, edit + 1), answer),
+                    go => Assert.Equal(new JsonText().Add("t", "go").Add("v", 1).Add("page", page)
+                        .Add("table", "ducts").Add("row", 1).Add("column", "Length").ToString(), go));
+                Assert.Equal(CellValue.FromNumber(after), Length(gate, "D-01"));
+            }
+
+            TryStep("undo", 2, 5, 1001, "Nothing was undone. Press Ctrl+Z again.");
+            TryStep("redo", 4, 1001, 5, "Nothing was brought back. Press Ctrl+Y again.");
+        }
+
+        [Fact]
+        public void A_busy_undo_never_runs_in_either_project_after_switching()
         {
             var gate = Open(new Gate());
             Type(1, At(gate), 1, "Length", "5");
             Run();
-            gate.Store.WritesBeforeFail = 0;
+            gate.Store.Inner.FailNext(WriteOutcome.Busy);
             Step(At(gate));
-            Assert.Contains("\"state\":\"waiting\"", Assert.Single(Sent()));
-            if (where == "other") Ducts("ducts");
-            if (where == "refused")
-            {
-                frame.Open(gate.Key, "more");
-                gate.Store.Inner.SetCell("ducts", 2, "Length", CellValue.FromNumber(9));
-            }
+            string answer = Assert.Single(Sent());
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains("Press Ctrl+Z again.", answer);
+
+            var other = Ducts("ducts");
             Run();
             gate.Edits.RetryPending();
-            string[] messages = Run();
-            if (where == "same")
-            {
-                Assert.Contains("\"1001\"", messages[0]);
-                Assert.Equal(Answer(At(gate), 2), messages[1]);
-                Assert.StartsWith("{\"t\":\"go\"", messages[2]);
-            }
-            else if (where == "other")
-            {
-                Assert.Empty(messages);
-                frame.Open(gate.Key, "ducts");
-                Assert.Contains("\"1001\"", Run()[1]);
-            }
-            else
-            {
-                string answer = Assert.Single(messages);
-                Assert.Contains(At(gate, "more"), answer);
-                Assert.Contains("\"state\":\"refused\"", answer);
-                Assert.Contains("changed by hand", answer);
-            }
+            other.Edits.RetryPending();
+            Assert.Empty(Run());
+            Assert.Equal(CellValue.FromNumber(5), Length(gate, "D-01"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(other, "D-01"));
+        }
+
+        [Fact]
+        public void Undo_refuses_a_hand_change_without_moving_the_cursor()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.Store.Inner.SetCell("ducts", 2, "Length", CellValue.FromNumber(9));
+            gate.Edits.Reload();
+            Run();
+            Step(At(gate));
+            string answer = Assert.Single(Run());
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains("changed by hand", answer);
+            Assert.Equal(CellValue.FromNumber(9), Length(gate, "D-01"));
         }
 
         [Theory]

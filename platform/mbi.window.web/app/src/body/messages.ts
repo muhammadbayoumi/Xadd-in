@@ -27,7 +27,7 @@ export type Answer = BodyToPage['answer'] | StepAnswer;
 export interface StepAnswer {
   edit: number;
   page: string;
-  state?: 'waiting' | 'refused';
+  state?: 'refused';
   says?: string;
 }
 
