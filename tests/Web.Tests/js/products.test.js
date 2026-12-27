@@ -40,7 +40,7 @@ test('A press names its own project', async () => {
   const { press, show } = await open();
   equal((await press()).page, '9:project-1ducts');
   show('pumps');
-  equal(await press(), { t: 'select', v: 1, page: '9:project-2pumps', table: 'sizes', row: 1, column: 'Pump' });
+  equal(await press(), { t: 'select', v: 1, page: '9:project-2pumps', table: 'sizes', row: 1, column: 'Pump', here: false });
 });
 
 test('The two elements called station fold separately', async () => {
