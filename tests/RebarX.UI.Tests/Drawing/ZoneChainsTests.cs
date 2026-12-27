@@ -104,6 +104,19 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(cuts, cut => Assert.Contains(Labels(SectionScene.OnSheet(type, cut, 10, "v1")), text => text.EndsWith("H12 @145")));
         }
 
+        /// <summary>A spiral zone that makes no turn has no bar to read a pitch from, and no place in the chain.</summary>
+        [Fact]
+        public void EmptySpiralZone()
+        {
+            var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 30, 100, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 75, 9000, 1) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 60, 12, 100), new SpiralZoneRow(1, "P1", 60, 9000, 12, 150) },
+                new RingZoneRow[0], new PileRow[0])).Types.Single();
+            var texts = Notes(PileBottomTests.Sheet(type).Find("elevation")).OfType<Label>().Select(l => l.Text).ToList();
+            Assert.Contains("SPIRAL H12 @150", texts);
+            Assert.DoesNotContain(texts, text => text.Contains("H12 @100"));
+        }
+
         /// <summary>The elevation title keeps the ring spacing in metres with at least two decimals.</summary>
         [Theory]
         [InlineData(2000, "2.00")]

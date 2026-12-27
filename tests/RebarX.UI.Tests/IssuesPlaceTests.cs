@@ -46,8 +46,12 @@ namespace RebarX.UI.Tests
             Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones)), PileRules.NoZones));
             Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.Piles,
                 Sheet.Row("A1", "P1", 1000, 2000, -2.5, -20.575, null, null, "PC1"))), PileRules.TypedCountDiffers));
-            Assert.Equal("For information", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
-                                                                Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
+            Assert.Equal("Reported; the outputs are still made", Of(Example.Workbook(Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0)),
+                                                                                     Sheet.Read(RebarXTables.Piles)), PileRules.TypeWithoutPiles));
+            Assert.Null(Of(Example.Workbook(Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, 18000, 12, 148))), PileRules.SpiralPitchRounded));
+            foreach (string rule in new[] { PileRules.EmptyRingZone, PileRules.TransverseAboveToe, PileRules.EmptySpiralZone })
+                Assert.Null(RebarXIssuesTab.IfItStands(new Finding(rule, Severity.Warning, "T", null, null, null, null, null)));
+            Assert.Equal("For information", RebarXIssuesTab.IfItStands(new Finding("X", Severity.Info, "T", null, null, null, null, null)));
         }
 
         [Fact]

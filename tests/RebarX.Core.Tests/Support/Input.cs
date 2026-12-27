@@ -223,6 +223,18 @@ namespace RebarX.Core.Tests.Support
                                              : zone.Turns.Value == 0 && zone.SpiralLength.Value == 0 && zone.Marks.Count == 0),
                             where + ": turns " + zone.Turns + ", length " + zone.SpiralLength + ".");
             }
+            // The model gives each affected spiral zone's typed bounds. Check the source cells against those same rows.
+            foreach (Issue issue in schedule.Issues.Where(i => (i.RuleId == PileRules.SpiralPitchRounded || i.RuleId == PileRules.EmptySpiralZone)
+                                                               && i.Data["type"] == type.Mark))
+            {
+                Assert.Equal(Number(issue, "zones"), (double)issue.Cells.Count);
+                for (int i = 0; i < issue.Cells.Count; i++)
+                {
+                    string n = (i + 1).ToString(CultureInfo.InvariantCulture);
+                    SpiralZoneRow row = type.SpiralZones.Single(z => z.From == Number(issue, "from" + n) && z.To == Number(issue, "to" + n));
+                    Cell(issue.Cells[i], PileTables.Spiral, row.Row, issue.RuleId == PileRules.SpiralPitchRounded ? PileTables.Pitch : PileTables.To);
+                }
+            }
             if (type.IsBlocked(BarRole.Longitudinal)) return;
             foreach (Issue issue in schedule.Issues.Where(i => i.RuleId == PileRules.ClearSpacing && !i.Data.ContainsKey("lap")
                                                                && i.Data["type"] == type.Mark))

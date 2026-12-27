@@ -828,7 +828,7 @@ def grade_issues(s):
     elif strength < 17.0:
         found.append(issue("K-08", "Warning", grade=typed, problem="low", concrete=strength, least=17.0, cube=str(how == "cube").lower()))
     elif how == "cube":
-        found.append(issue("K-09", "Info", grade=typed, concrete=strength))
+        found.append(issue("K-09", "Warning", grade=typed, concrete=strength))
     return found
 
 
@@ -1837,6 +1837,36 @@ def spiral_ends(zone, bar, top, toe, lap):
             "toe": [toe, b - deep(toe), b] if toe else None, "lap": lap}
 
 
+def wound(z):
+    return z["to"] > FIRST_TRANSVERSE + TOL and max(z["from"], FIRST_TRANSVERSE) < z["to"] - TOL
+
+
+def spiral_pitch(z, dim):
+    down = float(floor_mm(z["pitch"], dim)) if dim else z["pitch"]
+    return down if down > z["bar"] else z["pitch"]
+
+
+def spiral_findings(mark, zones, last, dim):
+    """Report the typed zones before cage joints split them into stretches."""
+    made = [z for z in zones if wound(z)]
+    if not made:
+        return
+    rounded = [z for z in made if abs(spiral_pitch(z, dim) - z["pitch"]) > TOL]
+    if rounded:
+        data = dict(type=mark, step=dim, zones=len(rounded))
+        for i, z in enumerate(rounded, 1):
+            data[f"from{i}"], data[f"to{i}"] = z["from"], z["typedTo"]
+            data[f"pitch{i}"], data[f"used{i}"] = z["pitch"], spiral_pitch(z, dim)
+        yield issue("Z-07", "Warning", **data)
+    for problem, level in (("head", FIRST_TRANSVERSE), ("toe", last)):
+        empty = [z for z in zones if not wound(z) and (z["typedTo"] <= FIRST_TRANSVERSE + TOL) == (problem == "head")]
+        if empty:
+            data = dict(type=mark, problem=problem, first=level, zones=len(empty))
+            for i, z in enumerate(empty, 1):
+                data[f"from{i}"], data[f"to{i}"] = z["from"], z["typedTo"]
+            yield issue("Z-08", "Warning", **data)
+
+
 def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=None):
     """Each zone is its own run; the top zone and the bottom zone take the extra turns of the spiral's two ends. With a
     dimension step `dim`, A goes up to it and the pitch down, but not to the bar or below (#1556). Where two
@@ -1852,7 +1882,7 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
     closing = 0.0 if option == "Lap" else 1.5
     bars = []
     zones = [dict(z, **{"from": max(z["from"], FIRST_TRANSVERSE)}) for z in zones
-             if z["to"] > FIRST_TRANSVERSE + TOL and max(z["from"], FIRST_TRANSVERSE) < z["to"] - TOL]
+             if wound(z)]
     whole, zones = zones, []
     for z in whole:
         for at in joints:
@@ -1868,12 +1898,10 @@ def spiral_bars(zones, Di, stock, s, step, dim, joints=(), out=None, crossing=No
         if mine[-1] + 1 < len(zones) and option != "ClosingTurns":
             on[mine[-1]] += lap_mm(s, "spiral", max(zones[mine[-1]]["bar"], zones[mine[-1] + 1]["bar"]))
     for i, z in enumerate(zones):
-        ds, pitch = z["bar"], z["pitch"]
+        ds, pitch = z["bar"], spiral_pitch(z, dim)
         A = Di + 2 * ds
         if dim:
             A = float(ceil_mm(A, dim))
-            if floor_mm(pitch, dim) > ds:
-                pitch = float(floor_mm(pitch, dim))
         dc = A - ds
         around = math.pi * dc
         per_turn = math.sqrt(around * around + pitch * pitch)
@@ -2185,7 +2213,7 @@ def schedule(case, suggest=True, rise=None):
         if cage < D - TOL:              # V-06: likely typed in metres; the session's own limit (#1839)
             issues.append(issue("V-06", "Warning", type=mark, cage=cage, diameter=D))
         if piles == 0:
-            issues.append(issue("P-03", "Info", type=mark))
+            issues.append(issue("P-03", "Warning", type=mark))
         n_coordinates = coordinates.get(key(mark), 0)
         if n_coordinates and n_coordinates != piles:
             issues.append(issue("P-04", "Warning", type=mark, count=piles, coordinates=n_coordinates))
@@ -2202,9 +2230,9 @@ def schedule(case, suggest=True, rise=None):
         if len(lengths_found) > 1:
             issues.append(issue("P-07", "Warning", **kinds_data(mark, "lengths", "length", lengths_found)))
         caps_found = kinds(under.get(key(mark), []))          # C-04, from the thinnest
-        if len(caps_found) > 1:
-            issues.append(issue("C-04", "Warning", **kinds_data(mark, "thicknesses", "thickness", caps_found)))
         drawn = min(caps_found, key=lambda k: (-k[1], k[2])) if caps_found else None
+        if len(caps_found) > 1:
+            issues.append(issue("C-04", "Warning", **kinds_data(mark, "thicknesses", "thickness", caps_found), drawn=drawn[0]))
         shared = cut_offs.get(key(mark), [])           # the owner's «Real levels» (#788 issuecomment-7864135860)
         shared = shared[0] if shared and None not in shared and len(set(shared)) == 1 else None
         shaft = shafts.get(key(mark), [])              # the toes, m, and what is left below the cage, mm (#1523)
@@ -2318,6 +2346,7 @@ def schedule(case, suggest=True, rise=None):
         spirals, ring_zones = within(zones["spiral"], last, cage), within(zones["ring"], last, cage)
         turn, ring = "spiral" not in blocked and any(z["typedTo"] > z["to"] + TOL for z in spirals), False
         if "spiral" not in blocked:
+            issues.extend(spiral_findings(mark, spirals, last, dim))
             bars += spiral_bars(spirals, Di, stock, s, step, dim, [to for _, to in cages[:-1]], spiral_out, crossing)
             issues += [issue("K-16", "Warning", type=mark, at=at, joint=joint) for at, joint in crossing]
         if "ring" not in blocked:
@@ -2342,7 +2371,7 @@ def schedule(case, suggest=True, rise=None):
                     issues.append(issue("K-02", "Warning", type=mark, length=length, stock=stock))
 
         if turn or ring:
-            issues.append(issue("Z-06", "Info", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
+            issues.append(issue("Z-06", "Warning", type=mark, gap=max(0.0, last + LAST_TRANSVERSE - cage), last=last, cage=cage,
                                 by="levels" if any(p and p[0] > p[1] for p in shafts.get(key(mark), [])) else "cover",
                                 part="both" if turn and ring else "spiral" if turn else "rings"))
 
@@ -2626,6 +2655,7 @@ def cases():
     yield past("fits", "1,125 takes them: nothing said.", 25.0, (1125.0,))
     yield past("h16", "An H16 keeps 40 of cover: 755 takes it and 754 does not.", 16.0, (754.0,))
     yield past("no-room", "A cap of 100 has 25 less than none.", 25.0, (100.0,))
+    yield past("tied-caps", "C-04 draws the first pile's thicker cap.", 25.0, (1800.0, 1500.0), ("PC1", "PC2"))
     yield past("two-caps", "One pile of three under the thin cap: C-04, and C-05 with that pile alone.", 25.0, (1500.0, 900.0), ("PC1", "PC2", "PC1"))
     yield past("mm", "800 mm typed under a cap of 900: 775 fits.", 25.0, (900.0,), projection=800.0, unit="Millimetres")
     yield past("two-sizes", "H16 to 500 and H32 that laps up to the cut-off: the H32 allows less.", 16.0, (700.0,), size=32.0)
@@ -3349,6 +3379,21 @@ def rounding_cases():
         note="#1556's pile with the box not ticked: cut lengths up to the whole mm, and A 1592 and 1518, B 152 and 768 "
              "as worked out.",
         input=rounding_input(False))
+
+    for name, note, rows in (
+            ("near-bar", "Pitch 14 stays above the 12 mm bar, no Z-07.", [(20000, 14)]),
+            ("formula", "A formula's 110.00000000000001 is 110 as typed, no Z-07.", [(20000, 110.00000000000001)]),
+            ("two-cages", "One Z-07 for one zone across two cages.", [(20000, 148)]),
+            ("two-zones", "One Z-07 names both pitches.", [(10000, 148), (20000, 154.9)]),
+            ("toe", "Z-08 and Z-06 at the toe, no Z-07 for the omitted zone.", [(19950, 150), (20000, 148)])):
+        given = rounding_input(True)
+        given["types"][0]["cageLength"] = given["longitudinal"][0]["to"] = 20000.0
+        given["piles"], given["ring"], given["spiral"] = [], [], []
+        start = 0.0
+        for end, pitch in rows:
+            given["spiral"].append({"type": "R1", "from": start, "to": end, "bar": 12.0, "pitch": pitch})
+            start = end
+        yield dict(id="round-" + name, note=note, input=given)
 
 
 def bundled(inp, zones):

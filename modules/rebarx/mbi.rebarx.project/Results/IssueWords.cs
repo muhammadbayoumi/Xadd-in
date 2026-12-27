@@ -324,6 +324,13 @@ namespace mbi.rebarx.ui.results
                 return Failed ? "" : value.ToString("#,0.#", CultureInfo.InvariantCulture);
             }
 
+            /// <summary>A length as typed, to six decimals: one of 145.04 never reads as the 145 made in its place.</summary>
+            internal string Typed(string key)
+            {
+                double value = Number(key);
+                return Failed ? "" : value.ToString("#,0.######", CultureInfo.InvariantCulture);
+            }
+
             /// <summary>A strength, MPa, to two places: a cube of 21.2 is f'c 16.96, not 17.</summary>
             internal string Strength(string key)
             {
