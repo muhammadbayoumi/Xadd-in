@@ -147,6 +147,78 @@ namespace Window.WebView.Tests
             Assert.Empty(_log.Errors);
         }
 
+        private void InFront(ProductWindow window)
+        {
+            SendMessage(window.Window.Handle, 0x0006, IntPtr.Zero, null);
+            SendMessage(window.Window.Handle, 0x0006, new IntPtr(1), null);
+            Pump();
+        }
+
+        [Fact]
+        public void Brought_in_front_before_its_page_is_ready_it_keeps_Windows_title_bar()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            InFront(window);
+            Assert.Null(window.Window.Caption);
+        }
+
+        [Fact]
+        public void A_bad_message_of_a_page_that_is_there_leaves_it_the_title_bar()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            _made.Last().Send(@"{""t"":""drag"",""v"":1}");
+            Pump();
+            Assert.NotEmpty(_log.Errors.Concat(_log.Warnings));
+            Assert.NotNull(window.Window.Caption);
+        }
+
+        [Fact]
+        public void A_window_at_its_smallest_is_as_high_with_its_page_as_without()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            window.Window.Size = new Size(10, 10);
+            int opening = window.Window.Height;
+            Got(true);
+            window.Window.Size = new Size(10, 10);
+            Assert.Equal(opening, window.Window.Height);
+        }
+
+        [Fact]
+        public void The_page_is_told_what_is_under_the_pointer_and_that_it_is_maximized()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            SendMessage(window.Window.Controls.OfType<TitleBarButtons>().Single().Handle, 0xA0, new IntPtr(20), IntPtr.Zero);
+            Assert.Contains(Got(), m => m.Contains(@"""over"":""close"""));
+            SendMessage(window.Window.Controls.OfType<TitleBarButtons>().Single().Handle, 0x2A2, IntPtr.Zero, IntPtr.Zero);
+            Got();
+            _frame.Maximized = true;
+            window.Window.Height += 10;
+            Assert.Contains(Got(), m => m.Contains(@"""maximized"":true"));
+        }
+
+        [Fact]
+        public void The_edge_follows_a_new_look()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Got(true);
+            _frame.Edges.Clear();
+            _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 5, true);
+            InFront(window);
+            Assert.Equal(_theme(WindowSettings.Install).Edge, _frame.Edges.Last());
+        }
+
         [Fact]
         public void A_page_that_cannot_be_told_its_look_leaves_Windows_its_title_bar()
         {
