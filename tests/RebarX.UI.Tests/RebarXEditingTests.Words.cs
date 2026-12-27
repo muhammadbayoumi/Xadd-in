@@ -14,7 +14,7 @@ namespace RebarX.UI.Tests
         {
             var rows = TwoTypesRows();
             rows[PileTables.Types][0] = Sheet.Row("P1", 1200, null, 18000, null);
-            var missing = ColumnWordsTests.Columns().ToList();
+            var missing = ColumnWords.Columns().ToList();
             void Check(Rig rig, string page)
             {
                 foreach (var view in rig.Open(page))

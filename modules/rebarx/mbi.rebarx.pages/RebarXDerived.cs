@@ -136,7 +136,7 @@ namespace mbi.rebarx.ui
         // does (#1395). Blank where the reading gives no To. A From always has a value: 0, or the To of a zone placed above.
         private static CellValue Span(double from, double to, NumberFormatInfo numbers) =>
             double.IsNaN(to) ? CellValue.Empty
-            : CellValue.FromText(from.ToString(TableEditor.GeneralNumberFormat, numbers) + "\u2013"
-                                 + to.ToString(TableEditor.GeneralNumberFormat, numbers));
+            : CellValue.FromText(from.ToString(TableNumbers.General, numbers) + "\u2013"
+                                 + to.ToString(TableNumbers.General, numbers));
     }
 }

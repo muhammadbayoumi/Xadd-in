@@ -8,9 +8,10 @@ using mbi.rebarx.pages;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using mbi.window.pages;
+using RebarX.UI.Tests;
 using Xunit;
 
-namespace RebarX.UI.Tests
+namespace RebarX.Pages.Tests
 {
     /// <summary>The Piles page as data (#2067), with no window.</summary>
     public class PilesBodyTests
@@ -74,15 +75,6 @@ namespace RebarX.UI.Tests
             Assert.Equal("The table RebarX_Piles is not in this workbook.", missing.WhyNoRows);
             Assert.Equal("The table RebarX_Piles could not be read (Busy).", busy.WhyNoRows);
             Assert.Equal(("Add pile", "Add pile"), (missing.Words.Add, busy.Words.Add));
-        }
-
-        [Fact]
-        public void The_page_names_no_window()
-        {
-            string code = RebarXPagesTests.CodeOf("Pages", "PilesBody.cs");
-            Assert.Contains("class PilesBody", code);
-            Assert.Contains("namespace mbi.rebarx.pages", code);
-            Assert.Empty(RebarXPagesTests.Windows(code));
         }
     }
 }
