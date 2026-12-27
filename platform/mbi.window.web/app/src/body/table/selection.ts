@@ -44,6 +44,17 @@ export class Selection {
     return this.cursor ? this.names.indexOf(this.cursor.column) : -1;
   }
 
+  /** A change of order does not change membership, but does change the order on the clipboard. */
+  selected() {
+    return { rows: this.order.filter(row => this.rows.has(row)), columns: this.names.filter(name => this.columns.has(name)) };
+  }
+
+  /** A paste takes the old id without drawing or selecting any of the rows it may add. */
+  renewLine(line: number) {
+    this.line = line;
+    this.go(this.order.length, this.at);
+  }
+
   private get last() {
     return this.order.length - 1 + (this.line ? 1 : 0);
   }

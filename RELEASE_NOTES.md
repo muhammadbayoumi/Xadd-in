@@ -26,6 +26,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's tables, a paste from Excel keeps every decimal, and one copied value fills all the cells you selected. Ctrl+D copies the first row's values down. A paste that is refused now says why and what to do.
 - On RebarX's sheet 2, a ring callout now gives the spacing the rings are drawn at, and the last gap where it is shorter, such as @2000, LAST 925.
 - RebarX now checks each pile's cage against ACI 318-25: the number of main bars, their steel and how far down they go, the spiral's size, pitch, lap and end turns, and the cover. Each is a warning that names the clause, says why, and which cell to correct. No bar or drawing changes. Settings names the code, Detailing reference; ACI 318-25 is the one RebarX has so far.
+- In RebarX Settings, the bottom scroll bar now appears only when the columns need more room, even after you narrow or restore the window.
 - In RebarX, text or an Excel error in a Settings cell that needs a number, such as a lap or the embedment, now says what RebarX used in its place and why. Before, it said only that the cell was wrong.
 - The window no longer opens maximized after you closed it at its normal size. This happened when you had maximized it, minimized it, brought it back and then restored it down.
 - In RebarX, an Arabic note with ≥ or ≤ now prints the sign facing the right way on the sheet. Before, an Arabic note that asked for a cover of at least 75 mm printed as if it said at most 75 mm.
@@ -106,6 +107,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - On RebarX sheet 2, the elevation and head and toe details now show the last part of a spiral up to its scheduled end, even when it ends between half turns at a cage joint or pile end.
 - On RebarX sheet 2, where a cage stands on the pile toe or near it, the toe detail now gives how far its last ring and the end of its spiral stand above the toe, such as 75.
 - In RebarX's tables, a value in italics now says where it comes from when you rest the pointer on it. Before, it said "[words pending #296]".
+- RebarX's window now keeps its size when you bring it back from minimized or maximized. Before, it grew taller each time.
 - In RebarX, a main bar lap you leave blank is now 20 % longer where three bars stand in a bundle, as ACI 318-25 asks: 72 bar diameters instead of 60 for bars from 20 mm when Settings gives no grades. Some large bars in threes no longer fit the stock length, and RebarX says so. Pairs and single bars keep their lap, and so does a lap you type. If you type a lap and choose One lap for the stagger, RebarX now warns when it is shorter than ACI asks for a bundle of three, and says what to do. The laps note on sheet 2 gives both laps.
 - On RebarX sheet 2, the pile toe detail now shades a lap that falls in it, and gives the level where bars stop above the cage's bottom, such as BOTTOM −13.000.
 - On RebarX sheets 2 and 3, where the bars of a bundle have different marks, the bundle's name now says which marks make one, such as 12×2H25 · (01) + (03).
@@ -200,6 +202,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX's window, you can now fill in a new row in any order. Before, typing a row's name after another of its values sent the cursor back to the name, and the next value you typed replaced it.
 - On RebarX's sheet 2, the ring detail now names every ring mark of one bar size, each with its own count, A and length.
 - On RebarX's sheet 2, the dot of each callout on the elevation now stands clear of the rings, the spiral and the laps, so it points at its own bar only.
+- In RebarX, if Excel refuses to put a deleted zone back, the other zones keep their numbers. A late read after Undo keeps your typing in the right pile, leaves removed zones off the page and shows the formula notice alongside the refusal.
 - On RebarX's sheet 2, where two laps of the main bars are close together, each length now stands beside its own bracket.
 - RebarX now draws sheet 2 for small piles, 300 to 740 mm across, which it refused where a ring's lap was long for the ring.
 - On RebarX's sheet 2, the elevation now draws the bars of a bundle side by side, and names the bundle, such as 13×2H32.

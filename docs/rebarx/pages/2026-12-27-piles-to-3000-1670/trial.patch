@@ -1,0 +1,171 @@
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs
+index c1f33e63..524e7017 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet2.cs
+@@ -73,6 +73,17 @@ namespace mbi.rebarx.ui.drawing
+         /// <summary>The sections' scale, 1:10 (s11:129, SEC_SCALE).</summary>
+         public const double SectionRatio = 10;
+ 
++        // TRIAL of #1670, B: whether the type's sections fit sheet 2 itself, asked with Needed switched off.
++        [ThreadStatic] internal static bool Here;
++
++        internal static bool FitsHere(PileTypeSchedule type)
++        {
++            Here = true;
++            try { Layout.Of(type); return true; }
++            catch (InvalidOperationException ex) when (IsNoFit(ex)) { return false; }
++            finally { Here = false; }
++        }
++
+         /// <summary>
+         /// The width sheet 2 prints its elevation's helix at, in paper millimetres, front and back alike. This is the
+         /// owner's choice D on #1518 (issuecomment-7963469031), «light in the elevation». The elevation is not to scale: its
+@@ -1003,6 +1014,16 @@ namespace mbi.rebarx.ui.drawing
+                             return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
+                     }
+ 
++                    // TRIAL of #1670, A: at 1:25 the details in one column beside the sections, each as near its own section as the others let it.
++                    if (ratio == 25 || SectionUnits.Trial == "AD")
++                        foreach (int halves in DetailItem.HalfTurnSteps)
++                        {
++                            var one = With(details, halves);
++                            Layout beside = OffTheMark(type, inside, aside => Place(type, cuts, one, ratio, inside, heading: heading, aside: aside, oneColumn: true));
++                            if (beside.Refusal(inside) == null)
++                                return Roomier(beside, type, inside, (head, aside) => Place(type, cuts, one, ratio, inside, heading: heading, aside: aside, head: head, oneColumn: true));
++                        }
++
+                     // The details make the column overflow: the sections at this scale with each details box reserved and
+                     // empty, and the reason kept: their height one under another, as there is no room to the right either.
+                     Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
+@@ -1082,7 +1103,7 @@ namespace mbi.rebarx.ui.drawing
+             // With see, the row has no unit under it but that line, the views' title size (TitleMm), as far under it. Without heading,
+             // the main bars' column keeps no room for the heading, which is then not drawn (#1707). The middle column stands aside mm further right.
+             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
+-                                        double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0, (double Width, double Height)? head = null)
++                                        double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0, (double Width, double Height)? head = null, bool oneColumn = false)
+             {
+                 (double headWidth, double rowHeight) = head ?? (HeadWidth, HeadHeight);
+                 double h = Size.Height;
+@@ -1100,7 +1121,7 @@ namespace mbi.rebarx.ui.drawing
+ 
+                 // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need
+                 // more room (the owner's answer 2 on #1373).
+-                List<double> units = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
++                List<double> units = details.Select(items => oneColumn ? SectionUnits.Height(type, ratio) : SectionUnits.HeightWith(type, items, ratio)).ToList();
+                 double stack = rowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
+                 // The names of the head's and the toe's details stand clear of the title under them where the column keeps 10 mm free at
+                 // each end, as the frame's centring marks reach so far: the session's own.
+@@ -1142,11 +1163,25 @@ namespace mbi.rebarx.ui.drawing
+                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
+                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
+                 y += rowHeight + clear;
++                double[] tall = details.Select(items => items.Count == 0 ? 0 : DetailsScene.Height(type, items, ratio) + 6).ToArray(), at = new double[cuts.Count];
++                if (oneColumn)
++                {
++                    double foot = y;
++                    for (int i = 0; i < cuts.Count; i++)
++                    {
++                        double middle = y + SectionUnits.GapMm + units[0] / 2 + i * (units[0] + SectionUnits.GapMm);
++                        at[i] = Math.Max(foot, middle - tall[i] / 2);
++                        foot = at[i] + tall[i];
++                    }
++                    double end = y + units.Sum(u => u + SectionUnits.GapMm);
++                    for (int i = cuts.Count - 1; i >= 0; i--) { at[i] = Math.Min(at[i], end - tall[i]); end = at[i]; }
++                }
+                 for (int i = 0; i < cuts.Count; i++)
+                 {
+                     y += SectionUnits.GapMm;
+                     layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)),
+-                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
++                                        details[i], oneColumn && tall[i] > 0 ? new Bounds(detailsX, Up(at[i] + tall[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(at[i]))
++                                                : new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
+                     y += units[i];
+                 }
+                 layout.Slots.AddRange(layout.Sections.Slots());
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet3.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet3.cs
+index 05cd951f..1ad8e859 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet3.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/RebarXSheet3.cs
+@@ -49,7 +49,8 @@ namespace mbi.rebarx.ui.drawing
+         public static bool Needed(PileTypeSchedule type)
+         {
+             if (type == null) throw new ArgumentNullException(nameof(type));
+-            return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections;
++            if (RebarXSheet2.Here) return false;
++            return PileSections.CutsOf(type).Count > RebarXSheet2.MostSections || SectionUnits.Trial == "B" && !RebarXSheet2.FitsHere(type);
+         }
+ 
+         /// <summary>
+@@ -174,9 +175,46 @@ namespace mbi.rebarx.ui.drawing
+                     if (refusal == null) return sections;
+                 }
+             }
++            if (SectionUnits.Trial == "B")
++                foreach (int halves in DetailItem.HalfTurnSteps)
++                {
++                    SectionsLayout packed = Packed(type, cuts, RebarXSheet2.With(details, halves), RebarXSheet2.CoarserSectionRatio);
++                    if (packed != null) return packed;
++                }
+             throw RebarXSheet2.NoFit(refusal);
+         }
+ 
++        // TRIAL of #1670, B: the sections one under another in columns, then the details in columns of their own right of them.
++        private static SectionsLayout Packed(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details, double ratio)
++        {
++            Bounds room = Room;
++            double w = SectionUnits.Width(type, ratio), h = SectionUnits.Height(type, ratio), dw = SectionUnits.DetailsWidth(type, ratio);
++            int per = (int)Math.Floor((room.Height + SectionUnits.GapMm + 1e-6) / (h + SectionUnits.GapMm));
++            if (per == 0) return null;
++            int columns = (cuts.Count + per - 1) / per;
++            double at = columns * (w + SectionUnits.DetailsGapMm), down = 0;
++            var places = new List<(double X, double Y, double H)>();
++            foreach (IReadOnlyList<DetailItem> items in details)
++            {
++                double tall = items.Count == 0 ? 0 : DetailsScene.Height(type, items, ratio) + 6;
++                if (tall > room.Height) return null;
++                if (tall > 0 && down + tall > room.Height) { at += dw + SectionUnits.DetailsGapMm; down = 0; }
++                places.Add((at, down, tall));
++                if (tall > 0) down += tall;
++            }
++            double width = at + dw;
++            if (width > room.Width) return null;
++            double x0 = room.MinX + (room.Width - width) / 2;
++            var laid = new SectionsLayout(ratio, Number);
++            for (int i = 0; i < cuts.Count; i++)
++            {
++                double x = x0 + i / per * (w + SectionUnits.DetailsGapMm), y = room.MaxY - i % per * (h + SectionUnits.GapMm);
++                laid.Add(cuts[i], new Bounds(x, y - h, x + w, y), details[i],
++                         new Bounds(x0 + places[i].X, room.MaxY - places[i].Y - Math.Max(1, places[i].H), x0 + places[i].X + dw, room.MaxY - places[i].Y));
++            }
++            return laid;
++        }
++
+         // One step of the ladder (the page's PlaceSheet): the units down a column, 2 mm apart, a new column 6 mm to the right
+         // where the next unit would pass the room's height; every column as wide as a unit and its details' box; the group
+         // centred in the room both ways, the columns' tops level. The reason it does not fit, or null.
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
+index 9c5dcfe5..c16829bb 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/SectionUnits.cs
+@@ -51,7 +51,11 @@ namespace mbi.rebarx.ui.drawing
+         /// The scales the sections and their details are tried at, as 1:this, finest first: 1:10, else 1:20 (#1521, the
+         /// coordinator's ruling on its Q2). Sheet 2's middle column and the sections sheet both step down them.
+         /// </summary>
+-        internal static readonly IReadOnlyList<double> Ratios = new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio };
++        internal static readonly IReadOnlyList<double> Ratios = Trial == "A" || Trial == "AD" ? new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio, 25 }
++            : new[] { RebarXSheet2.SectionRatio, RebarXSheet2.CoarserSectionRatio };
++
++        // TRIAL of #1670, never merged: A adds 1:25; AD also gives the details back to a pile that prints without them; B keeps 1:20 and stands the details in columns of their own on sheet 3.
++        internal static string Trial => Environment.GetEnvironmentVariable("R1670") ?? "";
+ 
+         /// <summary>A scale as the sheets write it, "1:20", in a detail's title or a refusal's words.</summary>
+         internal static string Scale(double ratio) => "1:" + ratio.ToString("g", CultureInfo.InvariantCulture);
+@@ -73,7 +77,7 @@ namespace mbi.rebarx.ui.drawing
+         internal static double Width(PileTypeSchedule type, double ratio)
+         {
+             double body = 2 * Edge + LeastLeft + 2 * Radius(type, ratio) + Lead;
+-            return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : CallOutRoom);
++            return body + (ratio == RebarXSheet2.SectionRatio ? Math.Max(CallOutRoom, Math.Min(41.25, 167.04 - body)) : ratio == 25 ? 38 : CallOutRoom);
+         }
+ 
+         // The right edge of the names, from the axis, allowing for the cover figure on the left.

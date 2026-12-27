@@ -352,6 +352,9 @@ namespace mbi.window.webview
             _browser = null;
             _ready = false;
             _patience.Stop();
+            // Closed by the program, as at Excel's end, while the user's own close still waits: a browser that has not answered is not
+            // waited for any more, or it would hold the thread.
+            if (_leaving.Enabled) old?.TakeAsHung();
             old?.Dispose();
         }
 

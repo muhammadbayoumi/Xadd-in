@@ -22,6 +22,7 @@ namespace mbi.window.core
         /// <param name="actions">
         /// The banner's buttons, in the order the window draws them, or null where it has none.
         /// </param>
+        /// <param name="stays">Whether the user cannot close it: the web window draws no × then.</param>
         /// <exception cref="ArgumentNullException">
         /// <paramref name="id"/> or <paramref name="text"/> is null.
         /// </exception>
@@ -37,7 +38,8 @@ namespace mbi.window.core
             string id,
             string text,
             BannerKind kind = BannerKind.Info,
-            IEnumerable<PageAction> actions = null)
+            IEnumerable<PageAction> actions = null,
+            bool stays = false)
         {
             CoreText.Require(id, nameof(id), "A banner needs an id that is not empty.");
             CoreText.Require(text, nameof(text), "A banner needs words that are not empty.");
@@ -77,6 +79,7 @@ namespace mbi.window.core
             Id = id;
             Text = text;
             Kind = kind;
+            Stays = stays;
             Actions = copy.AsReadOnly();
         }
 
@@ -94,6 +97,9 @@ namespace mbi.window.core
 
         /// <summary>How much the banner holds back the user's work.</summary>
         public BannerKind Kind { get; }
+
+        /// <summary>Whether the user cannot close it, whatever its kind.</summary>
+        public bool Stays { get; }
 
         /// <summary>The banner's buttons, in the order the window draws them: none, one or two.</summary>
         public IReadOnlyList<PageAction> Actions { get; }
