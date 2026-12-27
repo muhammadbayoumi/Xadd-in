@@ -1,4 +1,4 @@
-import { test, equal, press, clipboardText, setClipboard, mouse } from './run.js';
+import { test, equal, press, click, clipboardText, setClipboard, mouse } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 
@@ -283,4 +283,18 @@ test('Read only permits copy and undo', async () => {
   }
   await press('Ctrl+z');
   equal(edits(p).map(m => m.t), ['undo']);
+});
+
+test('A held key pastes and fills once', async () => {
+  const p = await start(data());
+  await put('D-03\r\n');
+  await click(get(p, '.table-new [data-at="0"]'));
+  for (const key of ['Ctrl+v', 'Shift+Insert']) await press(key, { times: 5 });
+  equal(details(p).map(([name, , rows]) => [name, rows]), [['paste', '-1'], ['paste', '-3']]);
+  await click(get(p, '[data-row="2"] [data-at="2"]'));
+  for (const key of ['Ctrl+d', 'Ctrl+0', 'Delete']) await press(key, { times: 5 });
+  equal(details(p).slice(2).map(([name, , rows]) => [name, rows]), [['fill', '2'], ['clear', '2'], ['clear', '2']]);
+  // Undo goes on while its key is held, as in Excel.
+  await press('Ctrl+z', { times: 3 });
+  equal(details(p).slice(5).map(([name]) => name), ['undo', 'undo', 'undo']);
 });

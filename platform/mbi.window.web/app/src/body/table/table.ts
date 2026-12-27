@@ -924,11 +924,15 @@ export class Table {
 
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
+    // A held key pastes once: on the new-row line each paste goes to a line of its own, and the rows would come many times.
+    if (event.repeat && !this.editing && !event.altKey && (event.ctrlKey ? event.keyCode === 86 : event.shiftKey && event.key === 'Insert')) {
+      return event.preventDefault();
+    }
     if (event.ctrlKey && !event.shiftKey && !event.altKey) {
       const zero = event.code === 'Digit0' || event.code === 'Numpad0';
       if (event.keyCode === 68 || (zero && !this.editing)) {
         event.preventDefault();
-        if (!this.editing) this.range(zero ? 'clear' : 'fill', zero);
+        if (!this.editing && !event.repeat) this.range(zero ? 'clear' : 'fill', zero);
         return;
       }
     }
