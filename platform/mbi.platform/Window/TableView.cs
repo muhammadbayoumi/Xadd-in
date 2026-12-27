@@ -616,7 +616,7 @@ namespace mbi.platform.window
             TableEditorRow row;
             if (at != null)
             {
-                row = _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
+                row = RowAt(at);
                 if (row == null) return TableGoTo.Gone;
             }
             else if (key.Length > 0)
@@ -640,6 +640,21 @@ namespace mbi.platform.window
             Reveal(_editor, column.Index, line.Index);
             return TableGoTo.Shown;
         }
+
+        /// <summary>
+        /// Takes a row off that left the workbook in a change not read back yet, as its × does: the read that comes would take away what
+        /// is typed in it meanwhile. Nothing where the table does not show the row. UI thread only.
+        /// </summary>
+        public void TakeOff(RowRef gone)
+        {
+            TableEditorRow row = RowAt(gone);
+            if (row == null) return;
+            _editor.EndRowDeleted(row);
+            KeepNewRowLineSoon();
+        }
+
+        private TableEditorRow RowAt(RowRef at) =>
+            _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
 
         // An entity with no row to find: its column, where the grid shows it, in the current row, else in the first; else the
         // cursor stays. The table is in view either way.

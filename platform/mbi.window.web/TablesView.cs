@@ -66,6 +66,8 @@ namespace mbi.window.web
         private bool drawn;
         // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
         private Table taking;
+        // Whether that is a paste, fill or clear for a table the page no longer shows.
+        private bool late;
         private readonly HashSet<int> visited = new HashSet<int>();
         private Table typing;
         private int cursor, told;
@@ -148,7 +150,7 @@ namespace mbi.window.web
                 pair.Value.InBody = ids.Contains(pair.Key);
                 if (!pair.Value.InBody && typing == pair.Value) EndTyping();
                 // Each message names all the page's tables.
-                if (other) Anew(place, pair.Value);
+                if (other && pair.Value.InBody) Anew(place, pair.Value);
             }
             Follow(project.Project);
             foreach (TablePart part in body.Tables)
@@ -174,8 +176,8 @@ namespace mbi.window.web
 
         private void Answer(EditService edits, UndoAnswer answer)
         {
-            JsonText message = WebMessages.Message(WebMessages.Answer).Add("edit", answer.Number.Value).Add("page", open.Name);
-            if (answer.Became == CellState.Refused) message.Add("state", "refused");
+            Place place = open;
+            JsonText message = PageAnswer(answer.Number.Value, answer.Became);
             string words = answer.Words;
             string go = null;
             if (answer.Place.HasValue && TableEntities.TryRead(answer.Place.Value, out string id, out string key, out string header))
@@ -198,7 +200,15 @@ namespace mbi.window.web
             }
             if (words != null) message.Add("says", words);
             send(message.ToString());
-            if (go != null) send(go);
+            // Told of the answer, a listener can close the project.
+            if (go != null && open == place) send(go);
+        }
+
+        // An answer for the page itself, whatever tables it shows.
+        private JsonText PageAnswer(int edit, CellState? became)
+        {
+            JsonText message = WebMessages.Message(WebMessages.Answer).Add("edit", edit).Add("page", open.Name);
+            return became == CellState.Refused ? message.Add("state", "refused") : message;
         }
 
         private Table Create(FrameProject project, Place place, TablePart part)
@@ -212,6 +222,9 @@ namespace mbi.window.web
                 CheckLater(table);
                 if (place == open && table.InBody)
                     foreach (string text in table.Messages.Texts(answer)) Send(table, text);
+                else if (late && taking == table && open != null && answer.Number.HasValue && answer.Became == CellState.Refused)
+                    // Its cell is not on the page any more, and nothing was done: only the page can say so.
+                    send(PageAnswer(answer.Number.Value, answer.Became).Add("says", answer.Reason).ToString());
                 else if (place != open && place != left) Sweep();
             };
             place.Tables.Add(part.Schema.TableId, table);
@@ -287,8 +300,9 @@ namespace mbi.window.web
             {
                 if (open?.Name != name || !histories.TryGetValue(open.Project, out UndoSteps steps)) return FrameAnswer.Dropped;
                 int edit = message.Number("edit");
-                foreach (Place shown in places.Where(p => p.Project == open.Project))
-                    foreach (Table each in shown.Tables.Values) each.Session.ForgetRefusedBlock();
+                // Told of a sign, a listener can close the project or the window: the lists change then, and the step does nothing.
+                foreach (Table each in places.Where(p => p.Project == open.Project).SelectMany(p => p.Tables.Values).ToList())
+                    each.Session.ForgetRefusedBlock();
                 if (message.Name == WebMessages.Undo) steps.Undo(edit);
                 else steps.Redo(edit);
                 CheckTyping();
@@ -298,7 +312,7 @@ namespace mbi.window.web
             if (place == null || !place.Tables.TryGetValue(message.Text("table"), out Table table)) return FrameAnswer.Dropped;
             // The page has yet to get this table whole, so it cannot have asked for this. One that left it had the rows and cells it
             // names: what was on its way then is done, as for a typed value.
-            if (block && place == open && table.InBody && table.Due) return FrameAnswer.Dropped;
+            if (block && place == open && table.Due) return FrameAnswer.Dropped;
             if (cursor)
             {
                 int row = message.Number("row");
@@ -312,6 +326,7 @@ namespace mbi.window.web
             }
 
             // A value is taken also while a job runs, unlike a press: it would be lost.
+            late = block && (place != open || !table.InBody);
             if (!Take(table, message, out int added)) return FrameAnswer.Dropped;
             if (added != 0 && place == open && table.InBody)
             {
@@ -377,7 +392,7 @@ namespace mbi.window.web
             taking = table;
             try
             {
-                return table.Messages.Take(message, out added, clipboard);
+                return table.Messages.Take(message, out added, clipboard, late);
             }
             finally
             {
@@ -392,6 +407,10 @@ namespace mbi.window.web
         internal void Ready()
         {
             drawn = false;
+            // The page before the restart is gone, and all it sent has come by now.
+            Place before = left;
+            left = null;
+            LetGo(before);
             foreach (Table table in open?.Tables.Values ?? Enumerable.Empty<Table>()) Anew(open, table);
         }
 

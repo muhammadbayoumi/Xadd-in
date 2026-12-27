@@ -196,7 +196,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
             // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
             bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
-            List<Primitive> texts = Texts(pile, type, drawn, stretches, cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under);
+            List<Primitive> texts = Texts(pile, type, drawn, stretches.Where(s => !s.Bar.InCap).ToArray(), cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under);
             texts.AddRange(bottom);
             var layers = new List<Layer>
             {
@@ -249,7 +249,7 @@ namespace mbi.rebarx.ui.drawing
             double reach = Metres(wide / 2 * paperRatio);
             bool fits = wide + 1 <= room;
             double box = HeadDetailScene.BoxTop(type, paperRatio, exaggeration);      // the pile head's dashed box, which sheet 2 adds
-            bool crossed = !fits || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
+            bool crossed = !fits || type.Placements.Any(b => b.InCap) || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
                            || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down
                            || box > DiameterOverMm - 1 && box < DiameterOverMm + FigureRoomMm;
             double at = crossed ? toe : 0;
@@ -678,7 +678,7 @@ namespace mbi.rebarx.ui.drawing
         /// mark's own count on a separate line, the pitch on the first. Its TOP below the first stretch and any extra turns follow.
         /// Its dot stands on the front half nearest the middle where it crosses the axis clear of rings, or at the end
         /// of a partial half if clear. Without a place for the dot there is no callout.</item>
-        /// <item>each run of one ring mark in a zone and cage names its mark, count and own gaps, with TOP except for the
+        /// <item>each run of one ring mark in a zone and cage names its mark, count and gaps between drawn rings, with TOP except for the
         /// highest ring's run. A crowded column gives up the TOPs, then the spiral counts, then keeps the zone's runs by mark alone. The dot stands on the right
         /// end of one of its rings, clear of the spiral's turns, nearest the run's middle or, for a single run, the zone's
         /// middle. A zone that placed no rings has no callout (#1581).</item>
@@ -784,10 +784,11 @@ namespace mbi.rebarx.ui.drawing
             }
 
             bool hasLastGap = false;
-            double highestRing = type.Rings.Count == 0 ? 0 : type.Rings.Min(r => r.At);
+            double highestRing = type.Rings.Where(r => !r.Placement.InCap).Select(r => r.At).DefaultIfEmpty().Min();
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).ToArray();
+                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(DetailParts.RingZone(type, zone).Rings.Where(r => !r.Placement.InCap), zone.Spacing))
+                    .Where(run => !run.Rings[0].Placement.InCap).ToArray();
                 foreach (var (mark, rings, firstGap, lastGap) in runs)
                 {
                     hasLastGap |= lastGap != null;
@@ -846,9 +847,16 @@ namespace mbi.rebarx.ui.drawing
             // Only where the column would run into what stands under the toe, the diameter, the toe detail's leader or the elevation's name, do its
             // callouts leave one another room over the foot: that can slope a leader that would run level (the review of #1874).
             double bottomLimit = toe + (nameDown ? OverDiameterMm : OverLeaderMm) * down;
-            bool tight = false, dense = false, byPlace = false;
+            // After the usual reductions, check the shaft note above the break's midpoint, including a second line.
+            if (!turns && PileBottom.Broken(type))
+            {
+                double top = PileBottom.Texts(pile, type, toe, reach, across, down).OfType<Label>()
+                    .Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => -1000 * l.Anchor.Y).DefaultIfEmpty((type.Row.CageLength + toe) / 2).Min();
+                bottomLimit = top - 2 * CalloutMm * down;
+            }
+            bool tight = false, dense = false, byPlace = false, compact = false;
             List<Primitive> Ordered(bool nearest)
-                => Placed(callouts, type.Row.Diameter / 2, cuts, above, type.Row.CageLength, foot, bottomLimit, across, down, tight, dense, nearest);
+                => Placed(callouts, type.Row.Diameter / 2, cuts, above, type.Row.CageLength, foot, bottomLimit, across, down, tight, dense, nearest, compact);
             List<Primitive> Column()
             {
                 // Choose the order with fewer sloping leaders before adding any bundle names.
@@ -882,6 +890,13 @@ namespace mbi.rebarx.ui.drawing
             if (turns && PastFoot())
                 return Callouts(type, drawn, stretches, cuts, toe, reach, across, down, nameDown,
                                 ringTops: false, spiralCounts: false, cageRings: false, byCage: false, insideTops: byCage, turns: insideTops);
+
+            // Only if the finished column still overruns, share the remaining space between all its lines.
+            if (dense && PastToe())
+            {
+                compact = true;
+                column = Column();
+            }
 
             // Keep the column's order and pitch even if a short zone has to put its name below the column.
             int before = callouts.Count;
@@ -934,8 +949,9 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="tight">Whether each callout leaves the ones after it their room over the foot.</param>
         /// <param name="dense">Reserve a row for the cover and use a shorter pitch for crowded ring zones.</param>
         /// <param name="byPlace">Whether the callouts are placed in the order of their dots' places nearest the depths they would stand at.</param>
+        /// <param name="compact">Whether to allow half a leader width between lines as a last resort.</param>
         private static List<Primitive> Placed(IEnumerable<Callout> callouts, double face, IReadOnlyList<double> cuts, double above,
-                                              double length, double foot, double bottomLimit, double across, double down, bool tight, bool dense, bool byPlace)
+                                              double length, double foot, double bottomLimit, double across, double down, bool tight, bool dense, bool byPlace, bool compact)
         {
             double pitch = (dense ? 1.2 * CalloutMm : CalloutPitchMm) * down, clear = ClearMm * down;                     // mm down
             double bend = face + (CutBandMm + CalloutBendInMm) * across, text = face + (CutBandMm + CalloutTextInMm) * across;
@@ -976,8 +992,8 @@ namespace mbi.rebarx.ui.drawing
             {
                 // A deeper cap shortens the cage on paper. Fit the pitch to the room above the toe,
                 // including the cut letters, without changing the font or dropping a LAST line.
-                // Keep at least a leader's width between the full text heights.
-                double lower = (CalloutMm + LeaderMm) * down, upper = pitch;
+                // Normally keep a leader's width between the full text heights.
+                double lower = (CalloutMm + (compact ? LeaderMm / 2 : LeaderMm)) * down, upper = pitch;
                 while (upper - lower > 0.01 * down)
                 {
                     pitch = (lower + upper) / 2;

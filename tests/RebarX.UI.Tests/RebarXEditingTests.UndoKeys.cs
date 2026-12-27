@@ -88,6 +88,74 @@ namespace RebarX.UI.Tests
             });
 
             [Fact]
+            public void A_refusal_stays_as_an_earlier_change_is_read_and_goes_with_the_next_one() => Shown((window, store) =>
+            {
+                TableEditor grid = window.TypeEasting();
+                Type(grid, 1, "Easting", "78");
+                Pump();
+                store.Counted.AfterWrite = () => store.Counted.Refused.Add(PileTables.Piles);
+                Press(Keys.Z, true);
+                Press(Keys.Z, true);
+                Assert.Contains("Excel has not let the window read", window.Said());
+                store.Counted.AfterWrite = null;
+                store.Counted.Refused.Clear();
+                store.Changed(PileTables.Piles);
+                Pump();
+                Assert.Equal("1003.6", Convert.ToString(grid.Rows[1].Cells["Easting"].Value));
+                Assert.Contains("Excel has not let the window read", window.Said());
+                Type(grid, 2, "Easting", "79");
+                Pump();
+                Assert.Null(window.Said());
+            });
+
+            [Fact]
+            public void A_new_pile_taken_out_takes_no_typing_before_Excel_lets_the_table_be_read() => Shown((window, store) =>
+            {
+                TableEditor grid = window.Table(PileTables.Piles);
+                Type(grid, grid.RowCount - 1, "Pile", "P99");
+                Pump();
+                grid.CurrentCell = grid.Rows[24].Cells["Easting"];
+                store.Counted.AfterWrite = () => store.Counted.Refused.Add(PileTables.Piles);
+                Press(Keys.Z, true);
+                Assert.Equal(25, grid.RowCount);
+                Keyed("1");
+                store.Counted.AfterWrite = null;
+                store.Counted.Refused.Clear();
+                store.Changed(PileTables.Piles);
+                Pump();
+                Keyed("23");
+                Press(Keys.Tab);
+                // In the blank row, which came in the place of the one taken out, and in no other pile.
+                Assert.Equal(("1018", "123"), (Held(store, 23, "Easting"), Held(store, 24, "Easting")));
+            });
+
+            [Theory]
+            [InlineData(0, RebarXWords.UndoNoticeId)]
+            [InlineData(1, RebarXWords.UndoSaidId)]
+            public void The_x_of_one_banner_gives_the_keys_to_the_table_not_to_the_other_banner(int place, string id) => Shown((window, store) =>
+            {
+                TableEditor grid = window.TypeEasting();
+                store.Tables.FailNext(WriteOutcome.Busy);
+                Press(Keys.Z, true);
+                // By the keyboard: the × takes no focus from the mouse.
+                Descendants(window.Form).Where(c => c.Name == "C1.close").OrderBy(c => c.Parent.Top).ElementAt(place).Focus();
+                Press(Keys.Enter);
+                Assert.DoesNotContain(id, window.Content.Content.Page(RebarXContent.PilesPage).Banners.Select(b => b.Id));
+                Assert.True(grid.Focused);
+                Press(Keys.Z, true);
+                Assert.Equal("1000", Held(store, 0, "Easting"));
+            });
+
+            [Fact]
+            public void The_first_edit_still_waiting_is_the_reason_that_nothing_is_undone() => Shown((window, store) =>
+            {
+                store.Tables.FailNext(WriteOutcome.Busy);
+                window.TypeEasting();
+                Press(Keys.Z, true);
+                Assert.Equal("An edit is still waiting for Excel; undo waits until it is written or discarded.", window.Said());
+            });
+
+            [Fact]
             public void Got_it_on_either_banner_leaves_the_keys_in_the_table() => Shown((window, store) =>
             {
                 TableEditor grid = window.TypeEasting();
@@ -222,6 +290,26 @@ namespace RebarX.UI.Tests
                 Assert.Equal(new[] { "10|", "11|", "12|5" }, Enumerable.Range(24, 3).Select(row => Held(store, row, "Easting") + "|" + Held(store, row, "Northing")));
             });
 
+            [Fact]
+            public void The_cursor_waits_for_the_row_that_comes_back_to_be_shown() => Shown((window, store) =>
+            {
+                TableEditor grid = window.Table(PileTables.Piles);
+                for (int i = 0; i < 2; i++)
+                {
+                    Type(grid, grid.RowCount - 1, "Easting", (10 + i).ToString());
+                    Pump();
+                }
+                DeleteZone((TableView)grid.Parent, 24);
+                Pump();
+                // Something the window has to do already, such as counting the row typed last.
+                store.Counted.AfterWrite = () => window.Context.Dispatcher.Post(() => { });
+                grid.CurrentCell = grid.Rows[3].Cells["Easting"];
+                Press(Keys.Z, true);
+                Keyed("5");
+                Press(Keys.Tab);
+                Assert.Equal(new[] { "5|10", "|11" }, Enumerable.Range(24, 2).Select(row => Held(store, row, "Pile") + "|" + Held(store, row, "Easting")));
+            });
+
             // ---- The window ----
 
             private sealed class Window
@@ -246,12 +334,13 @@ namespace RebarX.UI.Tests
                 public string Said() => Content.Content.Groups.SelectMany(g => g.Elements).SelectMany(e => e.Pages).SelectMany(p => p.Banners)
                                                .SingleOrDefault(b => b.Id == RebarXWords.UndoSaidId)?.Text;
 
+                // As the mouse does it: the press gives the button the focus. No mouse message, which Windows Forms takes as a click
+                // only where no other window lies over the button, and on GitHub's runner one can.
                 public void Click(string text)
                 {
                     Button button = Descendants(Form).OfType<Button>().Single(b => b.Text == text && b.Visible);
-                    var at = (IntPtr)((button.Height / 2 << 16) | (button.Width / 2));
-                    FirstPile.PostMessage(button.Handle, 0x0201, (IntPtr)1, at);
-                    FirstPile.PostMessage(button.Handle, 0x0202, IntPtr.Zero, at);
+                    Assert.True(button.Focus());
+                    button.PerformClick();
                     Pump();
                 }
             }

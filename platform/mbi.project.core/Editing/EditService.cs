@@ -1092,6 +1092,7 @@ namespace mbi.platform.editing
         private ReadResult ReadAgain(TableSchema schema, ChangeOrigin origin, bool quiet = false)
         {
             string tableId = schema.TableId;
+            if (origin == ChangeOrigin.Window) _notes.Wrote = true;
             ReadResult read = _store.Read(schema);
             TableSnapshot before;
             _tables.TryGetValue(tableId, out before);
@@ -1166,7 +1167,7 @@ namespace mbi.platform.editing
             }
             List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
             foreach (Notes notes in changes)
-                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1], notes.Wrote));
             foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
@@ -1203,6 +1204,7 @@ namespace mbi.platform.editing
             public readonly List<KeyChange> Rekeyed = new List<KeyChange>();
             public readonly List<EditTicket> Ended = new List<EditTicket>();
             public ChangeOrigin? Origin;
+            public bool Wrote;
 
             /// <summary>The window's own write names the change; otherwise the first origin noted does.</summary>
             public void Changed(ChangeOrigin origin, string tableId)

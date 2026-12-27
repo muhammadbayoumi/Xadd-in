@@ -36,6 +36,16 @@
   font-weight: 600;
 }
 
+.table-caption:has(.button) {
+  display: flex;
+  align-items: center;
+  margin-bottom: 0;
+}
+
+.table-caption .button {
+  margin-left: auto;
+}
+
 .table-card {
   position: relative;
   min-height: 0;
@@ -85,6 +95,9 @@
 .table-grid [data-room] {
   padding-right: 28px;                       /* 16 of the sign, 4 before it and the cell's own 8 */
 }
+
+.table-grid td[data-leading] { padding-left: 28px; }
+.table-grid td[data-leading] svg[data-sign] { left: 7px; right: auto; }
 
 .table-grid [data-choice] { padding-right: 36px; }
 .table-grid [data-choice][data-room] { padding-right: 56px; }
@@ -187,6 +200,7 @@
 }
 
 /* A value on its way to the project. */
+.table-grid tr:is([data-state="new"], [data-state="adding"]) > td::before,
 .table-grid td[data-state="waiting"]::before {
   content: "";
   position: absolute;
@@ -413,4 +427,68 @@
 
 :root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg[data-sign] {
   color: HighlightText;
+}
+
+.table-grid .table-action {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  padding: 0;
+  text-align: center;
+}
+
+.table-grid th.table-action { z-index: 3; }
+.table-grid .table-new > td.table-action { background-color: var(--color-card); }
+.table-action .button { vertical-align: middle; }
+.table-grid tr:not(:hover, [data-current]) .table-action button:not(:focus) { opacity: 0; }
+
+.table-grid tr[data-state="deleting"] > td[data-at] {
+  text-decoration-line: line-through;
+}
+
+:root:not([data-theme="contrast"]) .table-grid tr[data-state="deleting"]:not([data-current]) > td[data-at]:not([data-picked]) {
+  color: var(--color-muted-foreground);
+}
+
+:root[data-theme="contrast"] .table-grid tr:is([data-state="new"], [data-state="adding"]) > td::before {
+  inset: 2px 0;
+  z-index: 0;
+  pointer-events: none;
+  border-block: 2px solid currentColor;
+  border-inline: 0;
+  background: none;
+  opacity: 1;
+}
+
+:root[data-theme="contrast"] .table-grid tr:is([data-state="new"], [data-state="adding"]) > td:first-child::before {
+  left: 2px;
+  border-left: 2px solid currentColor;
+}
+
+:root[data-theme="contrast"] .table-grid tr:is([data-state="new"], [data-state="adding"]) > td:last-child::before {
+  right: 2px;
+  border-right: 2px solid currentColor;
+}
+
+.table-problems {
+  flex: none;
+  max-height: calc(6 * 20px);
+  overflow: auto;
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.table-problems > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.table-problems svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--color-destructive-600);
 }

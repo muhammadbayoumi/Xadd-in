@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using mbi.platform.editing;
+using mbi.platform.hosting;
+using mbi.platform.modules;
+using mbi.platform.projects;
+using mbi.platform.validation;
+using mbi.project.file;
+using mbi.rebarx.pages;
+using mbi.rebarx.project;
+using mbi.window.pages;
+using Xunit;
+
+namespace RebarX.UI.Tests
+{
+    public sealed class RebarXProductPagesTests : IDisposable, IModuleLog, IValidationScheduler
+    {
+        private readonly string _folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
+        private readonly IPagedProduct _owner;
+        private readonly Projects _projects;
+        private OpenProject _project;
+        private IProductPages _pages;
+        private readonly List<string> _events = new List<string>();
+
+        public RebarXProductPagesTests()
+        {
+            _owner = new RebarXPaged(this);
+            _projects = new Projects(new[] { _owner.Product }, new ProjectFiles(), TextHasher.Instance, this, this, () => DateTimeOffset.Now, TimeSpan.Zero);
+        }
+
+        private void Open(string name = "01-simple-pile")
+        {
+            if (name == null) _project = _projects.New(_owner.Product);
+            else
+            {
+                string path = Path.Combine(_folder, name + ".xlsx");
+                using (var from = GetType().Assembly.GetManifestResourceStream("Cases/" + name + ".xlsx"))
+                using (var to = File.Create(path)) from.CopyTo(to);
+                _project = _projects.OpenAsync(path).Result.Project;
+            }
+            _pages = _owner.CreatePages(_project, _project.Work);
+            _pages.StatusChanged += () => _events.Add("count " + _pages.Content.Page("piles").Count);
+            _pages.BodyChanged += _events.Add;
+        }
+
+        private DrawingBody Plan => Assert.IsType<DrawingBody>(_pages.Body("rebarx.plan"));
+        private DrawingBody Drawing => Assert.IsType<DrawingBody>(_pages.Body("rebarx.drawing"));
+        private TableSnapshot Piles => _project.Edits.Current.Tables["Piles"];
+        private void Edit(string column = "Easting")
+        {
+            var row = Piles.Rows.First();
+            Assert.Equal(EditStatus.Written, _project.Edits.Submit(new EditBatch("Type").Set("Piles",
+                new RowRef(row.Key, row.SheetRow), column, CellValue.FromNumber(1005))).Status);
+        }
+
+        [Fact]
+        public void Only_piles_and_its_two_tabs_are_offered()
+        {
+            Open();
+            var group = Assert.Single(_pages.Content.Groups);
+            Assert.Equal(("RebarX", "rebarx"), (group.Title, group.Glyph));
+            var page = Assert.Single(Assert.Single(group.Elements).Pages);
+            Assert.Equal(("piles", "Input", (int?)4, "rebarx.plan"), (page.Id, page.Section, page.Count, page.OpensWithTab));
+            Assert.Equal(new[] { "Drawing", "Plan" }, _pages.Content.Tabs.Select(t => t.Title));
+            Assert.Single(Assert.IsType<TablesBody>(_pages.Body("piles")).Tables);
+            Assert.Single(Plan.Shown.Parts);
+            Assert.StartsWith("Elevation", Drawing.Shown.Parts.First().Caption);
+            Assert.True(Drawing.Shown.Parts.Count >= 2);
+            Assert.Throws<ArgumentException>(() => _pages.Body("cage"));
+        }
+
+        [Fact]
+        public void Only_a_move_replaces_the_plan()
+        {
+            Open();
+            var before = Plan.Shown.Parts.Single().Scene;
+            Edit();
+            Assert.Equal(new[] { "count 4", "rebarx.plan", "rebarx.drawing" }, _events);
+            var moved = Plan.Shown.Parts.Single().Scene;
+            Assert.NotSame(before, moved);
+            Edit("Cut-off");
+            Assert.Same(moved, Plan.Shown.Parts.Single().Scene);
+        }
+
+        [Fact]
+        public void Status_has_the_new_count()
+        {
+            Open();
+            _project.Edits.Submit(new EditBatch("Add").InsertRow("Piles", Piles.BodyRowCount,
+                new Dictionary<string, CellValue> { [Piles.Headers[0]] = CellValue.FromText("P-99") }));
+            Assert.Equal("count 5", _events.First());
+        }
+
+        [Fact]
+        public void The_choice_survives_an_edit()
+        {
+            Open("12-three-types");
+            Assert.Equal("P1", Drawing.Choice.Chosen);
+            Drawing.Choice.Choose("P3");
+            Assert.Equal("rebarx.drawing", Assert.Single(_events));
+            Edit();
+            Assert.Equal("P3", Drawing.Choice.Chosen);
+        }
+
+        [Fact]
+        public void Empty_project()
+        {
+            Open(null);
+            Assert.Equal("No piles yet.", Plan.Shown.WhyNone);
+            Assert.Equal("Nothing to draw yet.", Drawing.Shown.WhyNone);
+        }
+
+        [Fact]
+        public void Failed_core()
+        {
+            Open();
+            ((RebarXProject)_project.Work).Results.Make = (_, _) => throw new InvalidOperationException();
+            Edit();
+            Assert.Equal("Nothing to draw yet.", Plan.Shown.WhyNone);
+            Assert.Equal("Nothing to draw yet.", Drawing.Shown.WhyNone);
+        }
+
+        [Fact]
+        public void Typing_sets_and_clears_the_row()
+        {
+            Open();
+            var work = (RebarXProject)_project.Work;
+            _pages.Typing(new TypedRow("Piles", 3));
+            Assert.Equal(("Piles", 3), (work.Typed.TableId, work.Typed.SheetRow));
+            _pages.Typing(null);
+            Assert.Null(work.Typed);
+        }
+
+        [Fact]
+        public void Disposal_stops_notifications()
+        {
+            Open();
+            _pages.Dispose();
+            Edit();
+            Assert.Empty(_events);
+        }
+
+        public void Dispose()
+        {
+            _pages?.Dispose();
+            _projects.Dispose();
+            Directory.Delete(_folder, true);
+        }
+
+        public IDisposable After(TimeSpan delay, Action action) => null;
+        public Task<T> Background<T>(Func<Task<T>> work) => work();
+        public void Info(string message) { }
+        public void Warning(string message) { }
+        public void Error(string message, Exception exception) { }
+    }
+}

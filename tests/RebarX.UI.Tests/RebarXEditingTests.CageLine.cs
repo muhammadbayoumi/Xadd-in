@@ -297,8 +297,8 @@ namespace RebarX.UI.Tests
             // round 6, reviewer 2's S1; #1377 Q1 A: «UI Automation's description keeps saying where a blank's value comes
             // from»). P1's Cover and Pile count are blank: their cells in Pile types show Settings' cover and the counted piles
             // in italics, and say where each comes from, as their tooltips. The line says the same words after the same values.
-            // Its mass per pile, worked out, says what its cell in Pile types' Mass per pile column says of it (#1378 part 2),
-            // the placeholder until #296. P2 types its values and says nothing more of them, as a typed cell says nothing.
+            // Its mass per pile, worked out, says what its cell in Pile types' Mass per pile column says of it (#1378 part 2).
+            // P2 types its values and says nothing more of them, as a typed cell says nothing.
             Dictionary<string, object[][]> rows = TwoTypesRows();
             rows[PileTables.Types] = new[] { Sheet.Row("P1", 1200, null, 18000, null), rows[PileTables.Types][1] };
             With(new Store(rows), rig =>

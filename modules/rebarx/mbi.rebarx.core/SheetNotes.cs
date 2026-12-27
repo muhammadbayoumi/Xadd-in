@@ -102,12 +102,17 @@ namespace mbi.rebarx.core
             lines.AddRange(BundleLaps(type, reference));
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
             if (Has(type, BarRole.Spiral))
-            {
                 lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
-                if (type.SpiralZones.Take(type.SpiralZones.Count - 1).Any(zone =>
-                    type.Cages.All(cage => Math.Abs(zone.To - cage.To) > BarCutting.Tolerance)))
-                    lines.Add("WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
+            bool spiralInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Spiral);
+            bool ringsInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Ring);
+            if (spiralInCap || ringsInCap)
+            {
+                string bars = spiralInCap ? (ringsInCap ? "SPIRAL AND RINGS" : "SPIRAL") : "RINGS";
+                lines.Add("THE " + bars + " IN THE PILE CAP " + (ringsInCap ? "ARE" : "IS") + " FIXED ON SITE, AFTER THE PILE HEAD IS CUT DOWN.");
             }
+            if (Has(type, BarRole.Spiral) && type.SpiralZones.Take(type.SpiralZones.Count - 1).Any(zone =>
+                    type.Cages.All(cage => Math.Abs(zone.To - cage.To) > BarCutting.Tolerance)))
+                lines.Add("WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
             if (Has(type, BarRole.Ring)) lines.Add(type.Cages.Count > 1
                 ? "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
                 : "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");

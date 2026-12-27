@@ -43,7 +43,7 @@ namespace mbi.window.web
 
         internal static bool IsBlock(string name) => name == WebMessages.Paste || name == WebMessages.Fill || name == WebMessages.Clear;
 
-        internal bool Take(PageMessage message, out int added, IWindowClipboard clipboard = null)
+        internal bool Take(PageMessage message, out int added, IWindowClipboard clipboard = null, bool late = false)
         {
             added = 0;
             if (message == null) throw new ArgumentNullException(nameof(message));
@@ -74,10 +74,10 @@ namespace mbi.window.web
                         throw new PageMessageException("An edit needs a new number.");
                     if (rows.Distinct().Count() != rows.Count || columns.Distinct().Count() != columns.Count)
                         throw new PageMessageException("Select distinct rows and columns.");
-                    if (message.Name == WebMessages.Fill) _session.Fill(edit, rows, columns);
+                    if (message.Name == WebMessages.Fill) _session.Fill(edit, rows, columns, late);
                     else if (message.Name == WebMessages.Clear)
                         _session.Clear(edit, rows.SelectMany(id => columns.Select(header => (id, header))));
-                    else _session.Paste(edit, rows, columns, Read(clipboard));
+                    else _session.Paste(edit, rows, columns, Read(clipboard), late);
                 }
                 return true;
             }

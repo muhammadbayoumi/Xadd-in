@@ -808,8 +808,7 @@ namespace mbi.rebarx.ui
             // would put the number in another pile.
             if (table != null && _stepPage != null)
             {
-                // Wait for the tables' posted binds, especially for a row that has just come back.
-                _context.Dispatcher.Post(() =>
+                AfterBinds(table, () =>
                 {
                     if (_disposed) return;
                     GoToRow(answer.Place.Value, answer.Row);
@@ -818,6 +817,8 @@ namespace mbi.rebarx.ui
                     if (page != null && _bodies.TryGetValue(page, out Panel body) && !body.ContainsFocus) FocusTable(page, table);
                 });
             }
+            foreach (RowDelete gone in answer.Gone)
+                AfterBinds(gone.TableId, () => _views.FirstOrDefault(v => v.Schema.TableId == gone.TableId).View?.TakeOff(gone.Row));
             if (answer.Words == null) return;
             _answerPage = table != null ? SectionOf(table) : _stepPage;
             _undoAnswer = new PageBanner(RebarXWords.UndoSaidId, answer.Words,
@@ -827,9 +828,21 @@ namespace mbi.rebarx.ui
                     string page = _answerPage;
                     CloseUndoAnswer();
                     FocusTable(page);
-                })) });
+                })) })
+            {
+                TakeKeys = () => FocusTable(_answerPage),
+            };
             Content.Page(_answerPage)?.Show(_undoAnswer);
             _context.Redraw();
+        }
+
+        // Runs once the tables' posted binds are done, for a row that has just come back or is still in the last read. A post of the
+        // window itself can run with an earlier one of its own, before the table's: the page's body posts nothing else.
+        private void AfterBinds(string tableId, Action run)
+        {
+            string page = SectionOf(tableId);
+            if (page != null && _bodies.TryGetValue(page, out Panel body) && body.IsHandleCreated) body.BeginInvoke(run);
+            else _context.Dispatcher.Post(run);
         }
 
         private void CloseUndoAnswer()
@@ -1143,7 +1156,8 @@ namespace mbi.rebarx.ui
         private void OnModelChanged(object sender, ModelChange change)
         {
             if (_disposed || _recognizing) return;
-            if (change.Origin == ChangeOrigin.Window) CloseUndoAnswer();
+            // Not as an earlier change is only read back: the user may not have read a refusal that came since.
+            if (change.IsWritten) CloseUndoAnswer();
             // Cage as it was, where Pile types is among the tables about to change (#1299 part b): whether no type was chosen.
             bool typesChanged = change.Tables.Contains(RebarXTables.PileTypes.TableId, StringComparer.Ordinal);
             bool choseNone = typesChanged && _cageType == null;
@@ -1269,7 +1283,7 @@ namespace mbi.rebarx.ui
 
         private PageBanner UndoNotice() =>
             new PageBanner(RebarXWords.UndoNoticeId, RebarXWords.UndoNoticeText, BannerKind.Info,
-                new[] { new PageAction(RebarXWords.UndoNoticeCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoNotice)) });
+                new[] { new PageAction(RebarXWords.UndoNoticeCloseId, RebarXWords.UndoNoticeCloseText, null, new ButtonAction(CloseUndoNotice)) }) { TakeKeys = () => FocusTable(_noticePage) };
 
         // The window's × closes the notice without the content (PageArea.CloseBanner): a notice no longer on its page counts as
         // seen, as Got it does, so the pages a Recognize makes do not show it again (rule 9, #1318's gate, requirements S1).
@@ -1716,7 +1730,7 @@ namespace mbi.rebarx.ui
         // type's Mass per pile (MassPerPile), and why the type is not drawn, where it is not. Each value nobody typed says
         // what its cell says of it, so a screen reader hears where it comes from on the line as in the table (#1299 stage 5
         // round 6, reviewer 2's S1): Cover's and Pile count's words are read where their fallbacks read them
-        // (RebarXDerived), and the mass's as MassPerPileDescription says. A typed one says nothing more, as a typed cell.
+        // (RebarXDerived), and the mass's as RebarXColumnWords.MassPerPile says. A typed one says nothing more, as a typed cell.
         private IReadOnlyList<ChoiceRowRun> LineOf(string type, string notDrawn)
         {
             if (type == null) return null;
@@ -1727,14 +1741,14 @@ namespace mbi.rebarx.ui
                 AddLength(runs, "\u00d8", row, PileTables.Diameter, string.Empty);
                 AddLength(runs, "cover ", row, PileTables.Cover, Millimetres,
                           RebarXDerived.SettingsCover(SnapshotOf(RebarXTables.Settings)),
-                          FallbackKind.Inherited, RebarXDerived.CoverDescription);
+                          FallbackKind.Inherited, RebarXColumnWords.Cover);
                 AddLength(runs, "cage ", row, PileTables.CageLength, Millimetres);
                 CellValue typed = row[TypeHeader(PileTables.PileCount)];
                 bool counted = IsBlank(typed);
                 CellValue count = counted ? RebarXDerived.TypeCount(SnapshotOf(RebarXTables.Piles))(row[TypeHeader(PileTables.Type)]) : typed;
                 if (!IsBlank(count))
                     runs.Add(new ChoiceRowRun(string.Empty, Piles(count), counted ? FallbackKind.Derived : (FallbackKind?)null,
-                                              counted ? RebarXDerived.PileCountDescription : null));
+                                              counted ? RebarXColumnWords.PileCount : null));
                 runs.Add(MassPerPile(type));
             }
             if (notDrawn != null) runs.Add(new ChoiceRowRun(notDrawn));
@@ -1743,12 +1757,6 @@ namespace mbi.rebarx.ui
 
         // The words of the sheet's by-type column the line's last value is (BbsMasses.ByTypeColumns), Pile types' column's.
         private const string MassPerPileHeader = RebarXResults.MassPerPile;
-
-        // What the line's Mass per pile says of its value: what Pile types' Mass per pile column says of each type's
-        // (RebarXResults.TypeColumns, #1378 part 2; the placeholder until #296), read from the column once.
-        private string MassPerPileDescription => _massPerPileDescription ?? (_massPerPileDescription =
-            _results.TypeColumns(RebarXTables.PileTypes).Single(c => c.Header == MassPerPileHeader).Description);
-        private string _massPerPileDescription;
 
         // The type's Mass per pile (#1378 study row 4, moved here by the coordinator, #1378 -7960577236). It is what Calculate
         // prints for the type for the tables as they stand, read where every place that shows it reads it (BbsMasses.KgPerPile,
@@ -1766,7 +1774,7 @@ namespace mbi.rebarx.ui
             double? kg = KgPerPileOf(type);
             return kg.HasValue
                 ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg", FallbackKind.Derived,
-                                   MassPerPileDescription)
+                                   RebarXColumnWords.MassPerPile)
                 : new ChoiceRowRun(words + "\u2013");
         }
 
