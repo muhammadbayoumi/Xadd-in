@@ -303,7 +303,10 @@ namespace mbi.project.file
             return reason;
         }
 
-        /// <summary>Lets the folder go as the program ends. The copies in it are the next one's.</summary>
+        /// <summary>
+        /// Lets the folder go. The copies in it are the next program's, so nothing is kept here any more. A program that is ending need not call it,
+        /// since Windows lets it go too, and is better off without while a save is on its way: one that ends late can still bring its copy up to date.
+        /// </summary>
         public void Dispose()
         {
             lock (_gate)

@@ -222,7 +222,7 @@ namespace mbi.platform.projects
         /// host begins. Each is in <see cref="All"/> as soon as it is back, and <see cref="Changed"/> says so: an opening from a network place that
         /// does not answer does not keep the others away.
         /// </summary>
-        /// <returns>The projects that came back, the newest first, once none is waited for any more.</returns>
+        /// <returns>The projects that came back and are open still, the newest first, once none is waited for any more.</returns>
         /// <exception cref="ObjectDisposedException">The list was closed.</exception>
         public Task<IReadOnlyList<OpenProject>> BringBackAsync()
         {
@@ -242,7 +242,10 @@ namespace mbi.platform.projects
                 _log.Error("Unsaved work could not be looked for.", exception);
             }
             OpenProject[] back = await Task.WhenAll(copies.Select(kept => BringBack(kept.Key, kept.Value))).ConfigureAwait(false);
-            return back.Where(p => p != null).ToList();
+
+            // Not one that the user closed while another was waited for.
+            IReadOnlyList<OpenProject> all = All;
+            return back.Where(all.Contains).ToList();
         }
 
         // Each by itself: one that waits for its file, or cannot come back, is no reason for the others to stay away. Null where it has no place now.

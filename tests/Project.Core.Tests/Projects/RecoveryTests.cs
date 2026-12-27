@@ -545,8 +545,11 @@ namespace Platform.Tests.ProjectList
         }
 
         // The newest one's file is being opened from a network place that does not answer: the others are there all the same, and the window hears of them.
-        [Fact]
-        public void One_that_is_waited_for_does_not_keep_the_others_away()
+        // One that the user closes before the answer is in is not in it.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void One_that_is_waited_for_does_not_keep_the_others_away(bool isClosed)
         {
             OpenProject made = _rig.Projects.New(_product);
             made.Do(b => b.InsertRow("types", 0, new Dictionary<string, CellValue> { ["Type"] = CellValue.FromText("M1") }));
@@ -560,8 +563,9 @@ namespace Platform.Tests.ProjectList
             int told = _rig.Told;
             Task<IReadOnlyList<OpenProject>> back = _rig.Projects.BringBackAsync();
             Assert.Equal((false, made.Name, true), (back.IsCompleted, Assert.Single(_rig.Projects.All).Name, _rig.Told > told));
+            if (isClosed) _rig.Projects.Close(_rig.Projects.All.Single());
             _rig.Files.HeldOpening.SetResult(true);
-            Assert.Equal(made.Name, Assert.Single(back.Result).Name);
+            Assert.Equal(isClosed ? new string[0] : new[] { made.Name }, back.Result.Select(p => p.Name));
         }
 
         // The window asks for the results of whatever is in the list.
