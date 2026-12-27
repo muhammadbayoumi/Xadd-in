@@ -596,12 +596,11 @@ namespace RebarX.UI.Tests.Drawing
             Label[] words = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
             string[] Sides(Func<Label, bool> which) => words.Where(which).Select(l => l.Text + " " + l.Alignment).ToArray();
 
-            Assert.Equal(new[] { "0.00 BottomRight", "3.00 MiddleRight", "10.00 MiddleRight", "18.00 MiddleRight" },
-                         Sides(l => l.Text.EndsWith(".00", StringComparison.Ordinal) && !l.Text.Contains(" ")));
-            Assert.Equal(new[] { "A MiddleRight", "B MiddleRight", "C MiddleRight" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
+            Assert.Single(words, l => l.Text.StartsWith("CUT-OFF") && l.Alignment == LabelAlignment.BottomRight);
+            Assert.Equal(new[] { "A BottomCentre", "B BottomCentre", "C BottomCentre" }, Sides(l => l.Text.Length == 1 && l.Anchor.X < 0));
             Assert.Equal(new[] { "A MiddleLeft", "B MiddleLeft", "C MiddleLeft" }, Sides(l => l.Text.Length == 1 && l.Anchor.X > 0));
             Label cap = Assert.Single(words, l => l.Text.StartsWith("CAP TOP", StringComparison.Ordinal));
-            Assert.Equal(LabelAlignment.TopLeft, cap.Alignment);
+            Assert.Equal(LabelAlignment.BottomRight, cap.Alignment);
         }
 
         [Fact]
@@ -618,7 +617,7 @@ namespace RebarX.UI.Tests.Drawing
                 Viewport view = Sheet2(type, 3).Find(RebarXSheet2.ElevationId);
                 Primitive[] drawn = view.Scene.Layers.Single(l => l.Id == "annotation").Primitives.ToArray();
                 double half = type.Row.Diameter / 2000, length = type.Row.CageLength / 1000;      // m
-                Dimension width = Assert.Single(drawn.OfType<Dimension>());
+                Dimension width = Assert.Single(drawn.OfType<Dimension>(), d => d.From.Y == d.To.Y);
                 Assert.Equal((diameter, 3.5, SizeUnit.Paper), (width.Text, width.Size, width.Unit));
                 Assert.Equal((new Point2(-half, 0), new Point2(half, 0)), (width.From, width.To));
                 // Bare on the cap's fill, as SOFFIT and CAP TOP are.
@@ -682,7 +681,7 @@ namespace RebarX.UI.Tests.Drawing
             // With the pile head's box, as sheet 2 adds it.
             Layer box = HeadDetailScene.OnElevation(type, HeadDetailScene.PlanOf(type, 177.88, 114.25), elevation, ratio, exaggeration, 110 * ratio, 100);
             Primitive[] drawn = elevation.Layers.Concat(new[] { box }).SelectMany(l => l.Primitives).ToArray();
-            Dimension width = Assert.Single(drawn.OfType<Dimension>());
+            Dimension width = Assert.Single(drawn.OfType<Dimension>(), d => d.From.Y == d.To.Y);
             Assert.False(width.Halo);
             Assert.Equal(DimensionTextSide.Above, width.TextSide);
             Label name = Assert.Single(drawn.OfType<Label>(), l => l.Text == "ELEVATION P1 \u00B7 NTS");

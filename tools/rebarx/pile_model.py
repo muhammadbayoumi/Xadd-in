@@ -1341,7 +1341,7 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
         stretches.append((a, b, at, n_bars, largest, lapped, changed))
 
     turns, positions = place_layouts(changes), None
-    laps, lap = [], None                        # [from, to, smallest clear, its count]
+    laps, lap = [], None                        # [from, to, smallest clear, stretches, smallest physical gap]
     for a, b, at, n_bars, largest, lapped, changed in stretches:
         n = len(at)
         if changed:
@@ -1365,18 +1365,19 @@ def lap_spacing(chains, Di, stock, lap_of, minimum, mode, mark, occupied=None, l
         n = len(at) if pairs else n_bars
         clear = stands if pairs else min(stands, (Di - largest) * math.sin(math.pi / n) - largest)
         if lap is None:
-            lap = [a, b, clear, n, stands]
+            lap = [a, b, clear, [(clear, n)], stands]
         else:
             lap[4] = min(lap[4], stands)
             lap[1] = b
-            if clear < lap[2]:
-                lap[2], lap[3] = clear, n
+            lap[2] = min(lap[2], clear)
+            lap[3].append((clear, n))
     if lap:
         laps.append(lap)
-    return [issue("S-01", "Warning" if stands > TOL else "Error", type=mark, count=n, clear=c, minimum=minimum,
+    return [issue("S-01", "Warning" if stands > TOL else "Error", type=mark, count=max(n for gap, n in counts if gap <= c + TOL),
+                  clear=c, minimum=minimum,
                   lap="pairs" if pairs else "bars", **{"from": a, "to": b},
                   **{"level": k for k in sorted(k for k, _, foot in joints if a < foot <= b + TOL)[-1:]})
-            for a, b, c, n, stands in laps if c < minimum - TOL or stands <= TOL]
+            for a, b, c, counts, stands in laps if c < minimum - TOL or stands <= TOL]
 
 
 def line_laps(zones, chains, s, stock, ends):
@@ -3674,6 +3675,21 @@ def cage_cases():
             ("gap", "18 m with a stretch no zone covers: the main bars are left out, and the spiral with them.", gap),
             ("gap-one", "The same with 20,000 typed: one cage, so the spiral is made.", dict(gap, preferences=dict(gap["preferences"], maxLiftedCageLength=20000.0)))):
         yield dict(id="cages-" + name, note="#1222: " + note, input=pile)
+
+
+    yield dict(id="spacing-tie-c", note="#2280 C: after the joint fix the narrower stretch has 16 places.",
+               input=zoned(21837, (0, 900, 10, 32), (900, 12600, 16, 20), (12600, 13037, 10, 16), (13037, 21837, 12, 20),
+                           diameter=800, stock=6000, laps=(None, 48, 48), added="AtLowerCageStart", past_size="Smaller", stopping="OneLap"))
+    yield dict(id="spacing-tie-d", note="#2280 D: 12 and 10 places at the same gap from 15287 to 17687.",
+               input=blank_head(zoned(30887, (0, 3300, 10, 16), (3300, 14037, 8, 25), (14037, 15287, 12, 12), (15287, 30887, 10, 32),
+                                      diameter=800, laps=(75, 48, 48), added="OneLapAbove", past_size="Smaller",
+                                      stopping="OneLap", full="FromBottom")))
+    rising = zoned(28874, (0, 6437, 10, 25), (6437, 17674, 12, 12), (17674, 28874, 16, 12),
+                   diameter=800, stock=6000, laps=(40, 48, 48), past_size="Smaller", full="FromBottom")
+    rising["preferences"]["projection"] = 0
+    yield dict(id="spacing-tie-rising", note="#2280: the same gap first at 12 places and then at 16.", input=rising)
+    yield dict(id="spacing-fewer-tightest", note="#2280: 14 bars stand in the lap from 8200, but its tightest place has 8.",
+               input=zoned(12000, (0, 8300, 14, 20), (8300, 12000, 8, 12), diameter=800, stock=6000, laps=(75, 48, 48)))
 
 
 def short_zone_cases():

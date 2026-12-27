@@ -240,7 +240,13 @@ jobs:
 
               # Zero discovered tests is the defect the exit code hides — fail on it explicitly.
               if     ($total -eq 0)  { $failed += "$name (zero tests discovered)" }
-              elseif ($broke -gt 0)  { $failed += "$name ($broke failed)" }
+              elseif ($broke -gt 0)  {
+                  # The annotation names the first cases and their words: GitHub's log store can be out of reach where its API answers.
+                  $cases = @(([xml](Get-Content $trx)).TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' } | Select-Object -First 3 |
+                      ForEach-Object { ("$($_.testName): $($_.Output.ErrorInfo.Message)" -replace '\s+', ' ').Trim() } |
+                      ForEach-Object { if ($_.Length -gt 400) { $_.Substring(0, 400) + '...' } else { $_ } })
+                  $failed += "$name ($broke failed: $($cases -join ' | '))"
+              }
               elseif ($exit -ne 0)   { $failed += "$name (exit $exit)" }
 
               Write-Host '::endgroup::'
