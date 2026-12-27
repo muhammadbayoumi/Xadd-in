@@ -592,7 +592,7 @@ test('A press outside the table ends a waiting go', async () => {
 test('Another program takes the keys without a word', async () => {
   const { page, get, sent } = await start();
   await click(get('[data-row="1"] [data-at="2"]'));
-  await new Promise(resolve => page.requestAnimationFrame(resolve));
+  await until(() => sent('select').at(-1).column === 'Length' && sent('select').at(-1).here);
   const before = sent('select').length;
   await browser('Target.createTarget', { url: 'about:blank' });
   await until(() => !page.document.hasFocus(), 15000);

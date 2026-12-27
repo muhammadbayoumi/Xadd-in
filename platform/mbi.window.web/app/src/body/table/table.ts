@@ -138,6 +138,8 @@ export class Table {
   private readonly local = new Map<number, string[]>();
   private telling = 0;
   private stopDrag = () => {};
+  // Where the table and its page were scrolled to when the browser last told of it.
+  private heard = '0,0,0';
 
   private readonly editor: Editor;
   private readonly arrow = make('button', 'dropdown-chevron');
@@ -209,6 +211,7 @@ export class Table {
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
     this.card.addEventListener('scroll', () => this.draw());
+    document.addEventListener('scroll', () => (this.heard = this.place()), options);
     // The pane has the window's size, and nothing here changes it: what follows from it is done at once, so no picture shows the
     // columns of before. The card's own size also follows from what is done here, by a scrollbar or the words under it. The browser
     // reports it as an error when that changes again while it is being told, so what follows from the card waits for the next picture.
@@ -775,14 +778,17 @@ export class Table {
     else if (this.arrow.parentElement !== cell) cell.append(this.arrow);
   }
 
+  private place() {
+    return [this.card.scrollTop, this.card.scrollLeft, this.root.parentElement!.scrollTop].join();
+  }
+
   private openList() {
-    const { card, editor } = this, pane = this.root.parentElement!;
-    const place = () => [card.scrollTop, card.scrollLeft, pane.scrollTop].join();
-    const before = place();
+    const { editor } = this;
     if (editor.spot) this.reveal();
     else this.open(true);
-    if (place() === before) return editor.choice.show();
-    // The cell was brought into view, and the browser tells of that scroll before the next picture: it would close the list.
+    if (this.place() === this.heard) return editor.choice.show();
+    // The browser tells of a scroll with the next picture, and that would close the list: of the one that has just brought the cell
+    // into view, or of the last key's, where F4 came before the picture.
     const { spot } = editor;
     requestAnimationFrame(() => {
       if (spot && editor.spot === spot) editor.choice.show();

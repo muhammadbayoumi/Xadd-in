@@ -261,6 +261,8 @@ test('Scroll away and reorder while typing', async () => {
 test('Focus in another window or on another control', async () => {
   const { page, sent, cell, box, button } = await start();
   await press('1');
+  // The click's own select goes with the next picture.
+  await until(() => sent('select').at(-1).column === 'Length' && sent('select').at(-1).here);
   const before = sent('select').length;
   await browser('Target.createTarget', { url: 'about:blank' });
   await until(() => !page.document.hasFocus());
