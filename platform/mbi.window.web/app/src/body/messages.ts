@@ -1,7 +1,8 @@
 // The fields of the page in the middle, by the names of their messages. A field that the page sends is one text, one whole number or one flag:
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface BodyToWindow {
-  select: Record<string, never>;
+  /** Where the cursor is: the page as `table` gave it, the table, the row (0 on the new-row line) and the column's name, empty when there is no cell. */
+  select: { page: string; table: string; row: number; column: string };
   draft: Record<string, never>;
   typed: Record<string, never>;
   delete: Record<string, never>;
