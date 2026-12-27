@@ -63,6 +63,8 @@ namespace RebarX.Core.Tests
                 { "BarsPerBundle", "BarsPerBundle" },
                 { "Bar", "Bar" },
                 { "Pitch", "Pitch" },
+                { "SpiralIntoCap", "SpiralIntoCap" },
+                { "SpiralIntoCapLength", "SpiralIntoCapLength" },
                 { "Projection", "Projection" },
                 { "ProjectionUnit", "ProjectionUnit" },
                 { "Spacing", "Spacing" },
@@ -170,6 +172,7 @@ namespace RebarX.Core.Tests
                 { "CapNameRepeated", "C-02" },
                 { "UnknownCap", "C-03" },
                 { "CapThicknessesDiffer", "C-04" },
+                { "CapTies", "C-06" },
                 { "BarsPassCap", "C-05" },
             };
 

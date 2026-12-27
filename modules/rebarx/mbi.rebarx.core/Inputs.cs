@@ -140,6 +140,12 @@ namespace mbi.rebarx.core
         /// <summary>Column: the spiral's extra turns at its ends (<see cref="mbi.rebarx.core.SpiralEndTurns"/>).</summary>
         public const string SpiralEndTurns = "SpiralEndTurns";
 
+        /// <summary>Whether to continue the spiral and rings into the cap.</summary>
+        public const string SpiralIntoCap = "SpiralIntoCap";
+
+        /// <summary>Height of the loose spiral and rings above cut-off, mm.</summary>
+        public const string SpiralIntoCapLength = "SpiralIntoCapLength";
+
         /// <summary>
         /// Column: whether the schedule rounds as its bar-shapes reference says, or rounds its cut lengths up to the whole mm
         /// alone (<see cref="PilePreferences.RoundAsCode"/>; #1556, in the place of #670's step).
@@ -805,6 +811,8 @@ namespace mbi.rebarx.core
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
         /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
+        /// <param name="spiralIntoCap">Continue the head spiral and rings above cut-off as loose bars.</param>
+        /// <param name="spiralIntoCapLength">Their height in mm, or NaN to stop 75 mm below the shortest projection.</param>
         public PilePreferences(double stockLength, double lapLongitudinal, double lapSpiral, double lapRing,
                                double minClearSpacing, BarPastSizeChange barPastSizeChange = BarPastSizeChange.Larger,
                                AddedBarsStart addedBarsStart = AddedBarsStart.AtZoneTop,
@@ -832,7 +840,8 @@ namespace mbi.rebarx.core
                                ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
                                bool showLapSections = DefaultShowLapSections,
                                FullStockBars fullStockBars = FullStockBars.FromTop,
-                               DetailingReference detailingReference = DetailingReference.Aci318Of2025)
+                               DetailingReference detailingReference = DetailingReference.Aci318Of2025,
+                               bool spiralIntoCap = false, double spiralIntoCapLength = double.NaN)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -846,6 +855,8 @@ namespace mbi.rebarx.core
             LapClearSpacing = lapClearSpacing;
             RingDistribution = ringDistribution;
             SpiralEndTurns = spiralEndTurns;
+            SpiralIntoCap = spiralIntoCap;
+            SpiralIntoCapLength = spiralIntoCapLength;
             RoundAsCode = roundAsCode;
             BarShapeReference = barShapeReference;
             KeyPlanPiles = keyPlanPiles;
@@ -932,6 +943,12 @@ namespace mbi.rebarx.core
 
         /// <summary>The spiral's extra turns at its ends; a value outside the enum is refused.</summary>
         public SpiralEndTurns SpiralEndTurns { get; internal set; }
+
+        /// <summary>Continue the head spiral and rings as separate bars in the cap.</summary>
+        public bool SpiralIntoCap { get; internal set; }
+
+        /// <summary>Height above cut-off in mm. A blank (NaN) leaves 75 mm below the shortest projecting bar.</summary>
+        public double SpiralIntoCapLength { get; internal set; }
 
         /// <summary>
         /// Whether the schedule rounds as its bar-shapes reference says (#1556: the owner's check box beside the code,
