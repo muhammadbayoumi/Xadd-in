@@ -47,15 +47,25 @@ namespace mbi.rebarx.pages
             var choice = new RowChoice(PickerName, drawings.Types.Select(t => new ChoiceRowItem(t.Mark)), type.Mark, choose);
             if (sheets.WaitsForItsCage(type.Mark)) notes.Add(new BodyNote(RebarXResults.NoCageYet));
 
-            var titles = new List<string> { DrawingsView, RebarXSheets.SheetView };
-            if (sheets.NeedsSectionsSheet(type.Mark)) titles.Add(RebarXSheets.SectionsSheetView);
-            // Like the existing tab, keep showing a sheet when the new type has no sections sheet.
-            if (!titles.Contains(view)) view = view == RebarXSheets.SectionsSheetView ? RebarXSheets.SheetView : DrawingsView;
-            return new DrawingBody(titles.Select(title => title == view ? Make(sheets, type, title) : DrawingView.NotMade(title, title)),
-                                   view, show, choice, notes);
+            const string listsId = "Lists";
+            var ids = new List<string> { DrawingsView, RebarXSheets.SheetView };
+            if (sheets.NeedsSectionsSheet(type.Mark)) ids.Add(RebarXSheets.SectionsSheetView);
+            string lists = sheets.ListsSheetView(type.Mark);
+            if (lists != null)
+            {
+                ids.Add(listsId);
+                if (view == lists) view = listsId;
+            }
+            if (!ids.Contains(view))
+                view = view == RebarXSheets.SectionsSheetView || view == listsId ? RebarXSheets.SheetView : DrawingsView;
+            return new DrawingBody(ids.Select(id =>
+            {
+                string title = id == listsId ? lists : id;
+                return id == view ? Make(sheets, type, id, title) : DrawingView.NotMade(id, title);
+            }), view, show, choice, notes);
         }
 
-        private static DrawingView Make(RebarXSheets sheets, PileTypeDrawing type, string title)
+        private static DrawingView Make(RebarXSheets sheets, PileTypeDrawing type, string id, string title)
         {
             if (title == DrawingsView)
             {
@@ -65,8 +75,10 @@ namespace mbi.rebarx.pages
             }
 
             string why;
-            Sheet sheet = title == RebarXSheets.SheetView ? sheets.SheetOf(type.Mark, out why) : sheets.SectionsSheetOf(type.Mark, out why);
-            return sheet == null ? DrawingView.None(title, title, why) : DrawingView.Of(title, title, sheet);
+            Sheet sheet = title == RebarXSheets.SheetView ? sheets.SheetOf(type.Mark, out why)
+                : title == RebarXSheets.SectionsSheetView ? sheets.SectionsSheetOf(type.Mark, out why)
+                : sheets.ListsSheetOf(type.Mark, out why);
+            return sheet == null ? DrawingView.None(id, title, why) : DrawingView.Of(id, title, sheet);
         }
 
         private IReadOnlyList<PileRow> _rows;

@@ -18,6 +18,8 @@ namespace mbi.window.pages
         private const string RowGone = "This row was deleted, so the value was not saved.";
         private const string NothingTyped = "This column is worked out, so nothing can be typed in it.";
         private const string NotSaved = "The change could not be saved.";
+        private const string LatePaste = "The page changed before the paste arrived, so nothing was pasted. Paste it again.";
+        private const string LateFill = "The page changed before the fill arrived, so nothing was filled. Fill it again.";
 
         /// <summary>One step on its way to the project, and the numbers of the edits that sent it: a value typed again waits with it.</summary>
         private sealed class Edit
@@ -125,6 +127,7 @@ namespace mbi.window.pages
         private Edit _deleting;
         private bool _disposed;
         private string _toldAdd;
+        private IReadOnlyList<string> _toldCopied = new string[0];
         private readonly EditService _edits;
         private readonly EditNumbers _numbers;
         private readonly NumberFormatInfo _separators;
@@ -491,14 +494,24 @@ namespace mbi.window.pages
         }
 
         /// <summary>Pastes the host's clipboard at the selected rows and columns, in display order.</summary>
-        public void Paste(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied) =>
-            ApplyBlock(number, rows, headers, copied ?? throw new ArgumentNullException(nameof(copied)));
+        /// <param name="number">The edit's number, above every one before it.</param>
+        /// <param name="rows">The selected rows.</param>
+        /// <param name="headers">The selected columns.</param>
+        /// <param name="copied">What the clipboard holds.</param>
+        /// <param name="late">Whether the page that asked no longer hears of the table: its rows can have changed places since, so a
+        /// paste that goes on below the selected rows is refused.</param>
+        public void Paste(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied, bool late = false) =>
+            ApplyBlock(number, rows, headers, copied ?? throw new ArgumentNullException(nameof(copied)), late);
 
         /// <summary>Fills from the first selected row, or from the row above a single selection.</summary>
-        public void Fill(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers) =>
-            ApplyBlock(number, rows, headers, null);
+        /// <param name="number">The edit's number, above every one before it.</param>
+        /// <param name="rows">The selected rows.</param>
+        /// <param name="headers">The selected columns.</param>
+        /// <param name="late">As for <see cref="Paste"/>: the row above a single selection can be another one now, so that is refused.</param>
+        public void Fill(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, bool late = false) =>
+            ApplyBlock(number, rows, headers, null, late);
 
-        private void ApplyBlock(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied)
+        private void ApplyBlock(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied, bool late)
         {
             var columns = headers.Select(ColumnOf).ToList();
             var ids = rows.ToList();
@@ -518,6 +531,14 @@ namespace mbi.window.pages
             if (run.First == null && !begin) { Tell(number, CellState.Refused, RowGone, Nothing); return; }
             string off = ReadOnlyWords;
             if (off != null) { RejectBlock(run, off); return; }
+
+            List<string[]> block = copied == null ? null : TablePaste.ClipboardBlock(copied.Text);
+            // A block that starts a new row goes below the table, whatever the order.
+            if (late && !begin && (copied == null ? ids.Count == 1 : block.Count > ids.Count))
+            {
+                RejectBlock(run, copied == null ? LateFill : LatePaste);
+                return;
+            }
 
             TableEditorRow source = null;
             if (copied == null)
@@ -543,7 +564,7 @@ namespace mbi.window.pages
             if (begin) targets.Clear();
             else targets.AddRange(Rows.SkipWhile(id => id != ids.Last()).Skip(1).Except(ids).Select(id => shown[id].Row));
             var plan = TablePaste.Plan(Part.Schema, _cells, columns, targets, height, width,
-                copied == null ? null : TablePaste.ClipboardBlock(copied.Text), copied?.Exact, _words, source, canAdd: Part.Words != null);
+                block, copied?.Exact, _words, source, canAdd: Part.Words != null);
             var lines = shown.Values.ToDictionary(l => l.Row);
             if (plan.Refusal != null)
             {
@@ -628,6 +649,17 @@ namespace mbi.window.pages
             }
             if (now.Parts.Count + now.Inserts.Count > 0) Send(0, now, run.Name);
             else EndPaste(now, null, null, null);
+        }
+
+        /// <summary>
+        /// Takes the sign of a paste or fill that was refused as a whole off its cell, as the next typed edit does, and tells it: an
+        /// undo or redo is no edit of this table's, and can change none of its cells.
+        /// </summary>
+        public void ForgetRefusedBlock()
+        {
+            if (_disposed || _rejected == null) return;
+            ForgetRejected();
+            TellChange();
         }
 
         private void ForgetRejected()
@@ -773,6 +805,14 @@ namespace mbi.window.pages
 
         /// <summary>The current sheet position, or zero for a missing or unsaved row.</summary>
         public int SheetRowOf(int row) => _lines.FirstOrDefault(l => l.Id == row)?.Row.SheetRow ?? 0;
+
+        /// <summary>The visible id of a project row, or zero when it is not shown.</summary>
+        public int RowId(RowRef named)
+        {
+            if (!_edits.Current.Tables.TryGetValue(Part.Schema.TableId, out TableSnapshot table)) return 0;
+            RowSnapshot row = TableRows.Find(table, named);
+            return row == null ? 0 : _lines.FirstOrDefault(line => line.Row.SheetRow == row.SheetRow && _told.ContainsKey(line.Id))?.Id ?? 0;
+        }
 
         /// <summary>What stands beside each shown row.</summary>
         public IReadOnlyDictionary<int, ShownRow> States { get; private set; } = new Dictionary<int, ShownRow>();
@@ -1277,7 +1317,7 @@ namespace mbi.window.pages
         private void TellChange(bool newPart = false)
         {
             News news = Changes();
-            news.Part = newPart;
+            news.Part |= newPart;
             if (news.Any) Answered?.Invoke(this, TableAnswer.ToChange(news));
         }
 
@@ -1298,6 +1338,8 @@ namespace mbi.window.pages
 
             string add = AddReason;
             var news = new News { AddReason = add, AddChanged = _toldAdd != add };
+            news.Part = !_toldCopied.SequenceEqual(CopiedColumns);
+            _toldCopied = CopiedColumns;
             _toldAdd = news.AddReason;
             var states = new Dictionary<int, ShownRow>(shown.Count);
             string readOnly = ReadOnlyWords;

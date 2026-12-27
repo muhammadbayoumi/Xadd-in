@@ -178,6 +178,67 @@ test('A press in it leaves the sidebar over the page', async () => {
   equal([sent(), active() === account()], [[], true]);
 });
 
+const twice = async (x, y) => {
+  for (const clickCount of [1, 2]) {
+    await mouse('mousePressed', x, y, { button: 'left', buttons: 1, clickCount });
+    await mouse('mouseReleased', x, y, { button: 'left', clickCount });
+  }
+};
+const middle = (element) => { const { x, y, width, height } = element.getBoundingClientRect(); return [x + width / 2, y + height / 2]; };
+
+test('A double click in a list presses no row behind it', async () => {
+  const { all, say, find, sent } = await openSettings();
+  say(false, { 'pane-side': { value: 'left' } });
+  await click(find('Window'));
+  await click(find('Left'));
+  // The list's row stands over the switch of the next one.
+  const row = all('.settings [role=option]').find((each) => each.checkVisibility() && each.textContent === 'Right'), under = all('[role=switch]')[0];
+  const [, y] = middle(row), at = under.getBoundingClientRect();
+  equal(at.top <= y && y <= at.bottom, true);
+  await twice(at.x + at.width / 2, y);
+  equal(sent(), [setting('pane-side', 'right')]);
+});
+
+test('A double click outside presses nothing behind it', async () => {
+  const { page, get, say, find, sent, active, account } = await openSettings(1100, 640, { card: false });
+  const next = copy(sample);
+  next.page.main = { ...next.page.main, on: true, why: null };
+  page.say(next);
+  account().focus();
+  say(true);
+  page.sent.length = 0;
+  await twice(...middle(find(next.page.main.label)));
+  await until(() => get('.settings') === null);
+  equal([sent(), active() === account()], [[], true]);
+  say(true);
+  await twice(...middle(find('Close')));
+  await until(() => get('.settings') === null);
+  equal([sent(), active() === account()], [[], true]);
+});
+
+test('A second click is stopped as the card closes', async () => {
+  const { page, get, active, account } = await openSettings(1100, 640, { card: true });
+  // The browser says 'close' a little later: on a slow computer the second click comes before that.
+  get('.settings').close();
+  equal(get('.settings') !== null, true);
+  const second = new page.MouseEvent('mousedown', { detail: 2, bubbles: true, cancelable: true });
+  account().dispatchEvent(second);
+  equal(second.defaultPrevented, true);
+  await until(() => get('.settings') === null);
+  equal(active() === account(), true);
+});
+
+test('Shift+Tab stays inside after a press on its words', async () => {
+  const { page, get, active } = await openSettings();
+  await click(get('.settings-help'));
+  equal(active() === get('.settings'), true);
+  await press('Shift+Tab');
+  equal(active().getAttribute('aria-label'), 'Close');
+  await click(get('.settings-help'));
+  await press('Tab');
+  equal(get('.settings').contains(page.document.activeElement), true);
+});
+
 test('A held Escape closes no sidebar behind it', async () => {
   const { get, sent } = await openSettings(600, 400, { over: true });
   await press('Escape', { times: 4 });

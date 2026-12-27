@@ -62,6 +62,27 @@ namespace RebarX.Core.Tests
             }.WithLongitudinal(0, 9000, 12, 25);
         }
 
+        /// <summary>The site instruction names only the steel placed above the cut-off.</summary>
+        [Theory]
+        [InlineData(true, true, "THE SPIRAL AND RINGS IN THE PILE CAP ARE")]
+        [InlineData(true, false, "THE SPIRAL IN THE PILE CAP IS")]
+        [InlineData(false, true, "THE RINGS IN THE PILE CAP ARE")]
+        [InlineData(false, false, null)]
+        public void Cap_steel_is_fixed_on_site(bool spiral, bool rings, string subject)
+        {
+            Input input = ShortPile();
+            input.Preferences = new PilePreferences(12000, 60, 48, 48, 100, projection: 40, spiralIntoCap: spiral || rings);
+            if (!spiral && rings) input.Spiral.Clear();
+            if (!rings && spiral) input.Rings.Clear();
+            var notes = Notes(input).ToList();
+            if (subject == null) Assert.DoesNotContain(notes, line => line.Contains("FIXED ON SITE"));
+            else
+            {
+                int turns = notes.FindLastIndex(line => line.Contains(spiral ? "EXTRA TURNS" : "STOCK LENGTHS"));
+                Assert.Equal(subject + " FIXED ON SITE, AFTER THE PILE HEAD IS CUT DOWN.", notes[turns + 1]);
+            }
+        }
+
         [Fact]
         public void Without_a_main_bar_lap_the_note_starts_with_the_spiral_or_the_rings()
         {
