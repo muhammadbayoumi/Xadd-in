@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
@@ -89,6 +90,28 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>The piles left out, in the table's order. A row with no name, no type and no place is no pile, and is not among them.</summary>
         public IReadOnlyList<PlanLeftOut> LeftOut { get; }
+
+        internal string EmptyText => LeftOut.Count == 0 ? "No piles yet." : "No pile has an Easting and a Northing yet.";
+
+        internal static string Note(IGrouping<PlanLeftOutReason, PlanLeftOut> group, PileInput input)
+        {
+            string names = string.Join(", ", group.Take(3).Select(p => Words(p.Pile.Mark) ??
+                "row " + input.Find(new SourceRef(PileTables.Piles, p.Pile.Row, null)).SheetRow.ToString(CultureInfo.InvariantCulture)));
+            int more = group.Count() - 3;
+            if (more > 0) names += " and " + more.ToString(CultureInfo.InvariantCulture) + " more";
+            return "Not on the plan: " + names + " (" + ReasonText(group.Key) + ")";
+        }
+
+        private static string ReasonText(PlanLeftOutReason reason)
+        {
+            switch (reason)
+            {
+                case PlanLeftOutReason.NoPlace: return "no Easting or Northing";
+                case PlanLeftOutReason.NotANumber: return "Easting or Northing is not a number";
+                case PlanLeftOutReason.TooFar: return "Easting or Northing is over 100 000 000 m";
+                default: throw new ArgumentOutOfRangeException(nameof(reason));
+            }
+        }
 
         /// <summary>Draws the site plan of what one press read.</summary>
         /// <param name="input">The project's inputs.</param>
