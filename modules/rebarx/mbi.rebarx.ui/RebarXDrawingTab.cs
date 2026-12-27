@@ -775,7 +775,7 @@ namespace mbi.rebarx.ui
                 if (font == null)
                 {
                     _context?.Log?.Warning("RebarX could not read the font " + FontName + " (" + ex.GetType().Name + ").");
-                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFont.FilePath + "). Nothing was written.");
+                    dialogs.Error(title, "RebarX could not read the font " + FontName + " (" + SheetFontFile.Path + "). Nothing was written.");
                     return;
                 }
             }
