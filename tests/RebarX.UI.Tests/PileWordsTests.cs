@@ -522,15 +522,34 @@ namespace RebarX.UI.Tests
             [PileRules.CapWithoutName] = () => With(Caps(Sheet.Row(null, 1500))),
             [PileRules.CapNameRepeated] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC1", 1800))),
             [PileRules.UnknownCap] = () => With(Piles(Pile("A1", cap: "PC9"))),
+            [PileRules.CapTies] = () => ThinCap(600, ties: true),
             [PileRules.BarsPassCap] = () => ThinCap(600),
             [PileRules.CapThicknessesDiffer] = () => With(Caps(Sheet.Row("PC1", 1500), Sheet.Row("PC2", 1800)), Piles(Pile("A1", cap: "PC1"), Pile("A2", cap: "PC2"))),
         };
 
         // Case 14's 12 H25 in a 9 m cage, 40 diameters or mm typed above the cut-off, one pile under each cap (#1747).
-        private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75)
-            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, projection: projection, projectionUnit: unit, embedment: embedment, bottomCover: 75),
+        /// <summary>C-06 explains the limit and what was made.</summary>
+        [Theory]
+        [InlineData(40, 0, "past", "1,200", "925 mm")]
+        [InlineData(0, 0, "room", "75 mm", "No spiral or rings")]
+        [InlineData(60, 500, "zone", "spiral zone", "No spiral")]
+        public void Cap_tie_words(int projection, int start, string problem, string reason, string action)
+        {
+            var issue = PileSchedule.Build(ThinCap(2000, projection: projection, ties: true, start: start))
+                                    .Issues.Single(i => i.RuleId == PileRules.CapTies);
+            Assert.Equal(problem, issue.Data["problem"]);
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
+            Assert.Contains("P1", title);
+            Assert.Contains(reason, title + detail);
+            Assert.Contains(action, detail);
+        }
+
+        private static PileProject ThinCap(double thickness, double? second = null, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters, double embedment = 75,
+                                           bool ties = false, double start = 0)
+            => new PileProject(new PilePreferences(12000, 60, 48, 48, 100, spiralIntoCap: ties, spiralIntoCapLength: 1200,
+                                                    projection: projection, projectionUnit: unit, embedment: embedment, bottomCover: 75),
                                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, null) }, new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) },
-                               new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new RingZoneRow[0],
+                               new[] { new SpiralZoneRow(0, "P1", start, 9000, 12, 150) }, new RingZoneRow[0],
                                new[] { new PileRow(0, "A1", "P1", null, null, null, null, cap: "PC1"), new PileRow(1, "A2", "P1", null, null, null, null, cap: second == null ? "PC1" : "PC2") },
                                new[] { new PileCapRow(0, "PC1", thickness), new PileCapRow(1, "PC2", second ?? 5000) });
 

@@ -111,6 +111,27 @@ namespace mbi.rebarx.ui.results
                              + "Correct Cap in Piles, or give each thickness a pile type of its own.";
                     return true;
                 }
+                case PileRules.CapTies:
+                    switch (data.Text("problem"))
+                    {
+                        case "past":
+                            title = data.Text("type") + "'s requested cap steel extends past the main bars.";
+                            detail = "The main bars project " + data.Mm("above") + " mm above cut-off. The spiral and rings start "
+                                     + data.Mm("used") + " mm above cut-off instead of " + data.Mm("length") + " mm.";
+                            return true;
+                        case "room":
+                            title = data.Text("type") + "'s main bars leave no room for cap steel.";
+                            detail = "No spiral or rings are made in the cap. The bars project " + data.Mm("above")
+                                     + " mm above cut-off and must project more than " + data.Mm("first") + " mm.";
+                            return true;
+                        case "zone":
+                            title = data.Text("type") + " has no working spiral zone at the pile head.";
+                            detail = "No spiral is made in the cap. The first zone must make turns and start within "
+                                     + data.Mm("first") + " mm of cut-off. Rings can still continue into the cap.";
+                            return true;
+                        default:
+                            return false;
+                    }
                 case PileRules.BarsPassCap:
                     PastCap(data, out title, out detail);
                     return true;
