@@ -297,8 +297,117 @@ namespace Platform.Tests.Window
                 editor.ClearSelection();
                 editor.Rows[2].Selected = true;
                 editor.Rows[0].Selected = true;
-                Assert.Equal("A\tP1\t10\t4\r\nC\tP3\t30\t6\r\n", editor.GetClipboardContent().GetText());
+                Assert.Equal("A\tP1\tother\t10\t4\r\nC\tP3\tother\t30\t6\r\n", editor.GetClipboardContent().GetText());
             });
+        }
+
+        [Fact]
+        public void Whole_rows_round_trip_in_sheet_order_without_editing_added_columns()
+        {
+            With((form, editor) =>
+            {
+                var store = new InMemoryTableStore(TextHasher.Instance);
+                store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow,
+                    new[] { "First", "Pile", "Type", "Length", "Count", "Bar", "Kind", "Last" },
+                    new[] {
+                        new[] { T("a\t\"b\"\r\nc"), T("A"), T("P1"), N(10), N(4), N(16), T("Bored"), N(7) },
+                        new[] { T("keep"), T("B"), T("P2"), N(20), N(5), N(20), T("Driven"), N(8) }
+                    });
+                editor.Bind(store.Read(Piles).Snapshot);
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.Rows[0].Selected = true;
+                string text = editor.GetClipboardContent().GetText();
+                Assert.Equal("\"a\t\"\"b\"\"\r\nc\"\tA\tP1\t10\t4\t16\tBored\t7\r\n", text);
+                var changed = new List<string>();
+                editor.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                Assert.True(editor.PasteText(text));
+                Assert.Empty(changed);
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(new[] { "Pile", "Type", "Length", "Count", "Bar", "Kind" }, changed);
+                editor.Rows[1].Selected = true;
+                Assert.Equal("keep\tA\tP1\t10\t4\t16\tBored\t8\r\n", editor.GetClipboardContent().GetText());
+            }, e => e.AddDerived(Span()));
+        }
+
+        [Fact]
+        public void Copied_rows_know_their_columns_in_a_table_made_anew_and_after_a_column_has_gone()
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            string[] headers = { "Pile", "Mine", "Type", "Length", "Count", "Bar", "Kind" };
+            CellValue[] Row(string pile, double length) => new[] { T(pile), T("note"), T("P1"), N(length), N(4), N(16), T("Bored") };
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, headers, new[] { Row("A", 10), Row("B", 20) });
+            string text = null;
+            With((form, editor) =>
+            {
+                editor.Rows[0].Selected = true;
+                text = editor.GetClipboardContent().GetText();
+            }, read: store.Read(Piles).Snapshot);
+
+            // The user went to another page and back, and took the column out in Excel.
+            store.Remove(Piles.TableId);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, headers.Where(h => h != "Mine").ToArray(),
+                new[] { Row("A", 10), Row("B", 20) }.Select(row => row.Where((value, i) => i != 1).ToArray()).ToArray());
+            With((form, editor) =>
+            {
+                var changed = new List<string>();
+                editor.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(new[] { "Pile", "Length" }, changed);
+            }, read: store.Read(Piles).Snapshot);
+        }
+
+        [Fact]
+        public void Copied_rows_go_by_place_in_another_table_and_after_a_copy_of_cells()
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            string[] headers = { "Pile", "Mine", "Type", "Length", "Count", "Bar", "Kind" };
+            var rows = new[] {
+                new[] { T("A"), T("note"), T("P1"), N(10), N(4), N(16), T("Bored") }, new[] { T("B"), T("note"), T("P2"), N(20), N(5), N(20), T("Driven") } };
+            var twin = new TableSchema("twin", "Twin", Piles.KeyHeaders, Piles.Columns, Piles.Layout);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, headers, rows);
+            store.Add(twin.TableId, twin.DefaultName, TableSheetLayout.HeaderRow, headers, rows);
+            With((form, editor) =>
+            {
+                using (var other = new TableEditor(twin, TableEditorColours.From(PackRegistry.ClayLight)))
+                {
+                    form.Controls.Add(other);
+                    IntPtr unused = other.Handle;
+                    other.Bind(store.Read(twin).Snapshot);
+                    var changed = new List<string>();
+                    other.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                    editor.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                    editor.Rows[0].Selected = true;
+                    string text = editor.GetClipboardContent().GetText();
+                    // The same columns, but the text is not this table's: it has a field more than the table shows, so it is refused.
+                    other.CurrentCell = other.Rows[1].Cells["Pile"];
+                    Assert.False(other.PasteText(text));
+                    // A copy of cells is the last copy, whatever the clipboard is given after it.
+                    editor.ClearSelection();
+                    editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                    editor.GetClipboardContent();
+                    Assert.False(editor.PasteText(text));
+                    Assert.Empty(changed);
+                }
+            }, read: store.Read(Piles).Snapshot);
+        }
+
+        [Fact]
+        public void An_added_formula_copies_its_result_and_a_local_row_keeps_its_place_empty()
+        {
+            var raw = new RawTable(Piles.DefaultName, TableSheetLayout.HeaderRow, 7,
+                new object[,] { { "Pile", "Length", "Count", "Type", "Bar", "Kind", "Total" } },
+                1, new object[,] { { "A", 10d, 4d, "P1", 16d, "Bored", 40d } }, true);
+            With((form, editor) =>
+            {
+                editor.Rows[0].Selected = true;
+                Assert.Equal("A\t10\t4\tP1\t16\tBored\t40\r\n", editor.GetClipboardContent().GetText());
+                editor.InsertRow(new Dictionary<string, CellValue> { ["Pile"] = T("B") });
+                editor.ClearSelection();
+                editor.Rows[1].Selected = true;
+                Assert.Equal("B\t\t\t\t\t\t\r\n", editor.GetClipboardContent().GetText());
+            }, read: TableReading.Read(Piles, raw, TextHasher.Instance));
         }
 
         [Fact]
