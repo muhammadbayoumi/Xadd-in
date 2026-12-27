@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Security;
 using mbi.platform.window;
+using mbi.window.core;
 using Xunit;
 
 namespace Platform.Tests.Window
@@ -36,6 +37,46 @@ namespace Platform.Tests.Window
             public ThemeSignalSource Source(bool highContrast = false) =>
                 new ThemeSignalSource(Read, () => highContrast, (m, e) => Logged.Add(Tuple.Create(m, e)));
         }
+
+        [Theory]
+        [InlineData(WindowLook.Clay, WindowThemeChoice.System, false, 4, 1, "clay.dark")]
+        [InlineData(WindowLook.Mint, WindowThemeChoice.System, false, 5, 0, "supabase.light")]
+        [InlineData(WindowLook.Mint, WindowThemeChoice.Dark, false, 5, 1, "supabase.dark")]
+        [InlineData(WindowLook.Mint, WindowThemeChoice.Dark, true, 5, 1, null)]
+        public void The_theme_follows_the_choices_and_the_signals_as_they_are_now(WindowLook look, WindowThemeChoice theme, bool contrast, int office, int apps, string pack)
+        {
+            var hive = new Hive();
+            ThemeSignalSource source = hive.Source(contrast);
+            hive.Values[User + "|UI Theme"] = office;
+            hive.Values[Personalize + "|AppsUseLightTheme"] = apps;
+            WindowTheme now = source.ThemeFor(WindowSettings.Install.WithLook(look).WithTheme(theme));
+            Assert.Equal(contrast, now.IsContrast);
+            Assert.Equal(pack, now.Pack?.Id);
+            // Each call reads them again.
+            if (pack != "clay.dark") return;
+            hive.Values[User + "|UI Theme"] = 5;
+            Assert.Equal("clay.light", source.ThemeFor(WindowSettings.Install).Pack.Id);
+        }
+
+        [Fact]
+        public void With_nothing_chosen_the_window_opens_as_it_did()
+        {
+            // Office's theme as it can be stored, one it does not know, and none.
+            foreach (object office in new object[] { null, 0, 1, 3, 4, 5, 6, 7, 99, "4" })
+                foreach (object apps in new object[] { null, 0, 1 })
+                    foreach (bool contrast in new[] { false, true })
+                    {
+                        var hive = new Hive();
+                        hive.Values[User + "|UI Theme"] = office;
+                        hive.Values[Personalize + "|AppsUseLightTheme"] = apps;
+                        WindowTheme before = hive.Source(contrast).StartTheme(), now = hive.Source(contrast).ThemeFor(WindowSettings.Install);
+                        Assert.Equal(before.IsContrast, now.IsContrast);
+                        Assert.Same(before.Pack, now.Pack);
+                    }
+        }
+
+        [Fact]
+        public void No_settings_give_no_theme() => Assert.Throws<ArgumentNullException>(() => new Hive().Source().ThemeFor(null));
 
         [Fact]
         public void The_policy_key_comes_before_the_user_s_own()

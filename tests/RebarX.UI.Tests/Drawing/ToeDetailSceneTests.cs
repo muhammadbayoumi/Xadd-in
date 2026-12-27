@@ -82,7 +82,8 @@ namespace RebarX.UI.Tests.Drawing
         public void Closely_spaced_turns_keep_the_original_dot()
         {
             var type = PileBottomTests.Type(new double?[] { 100 });
-            var plan = new ToeDetailScene.Plan { Ratio = 200, Cage = 4500, Shaft = 0.5 };
+            // Let the plan show enough of the cage for the extra LAST row at this scale.
+            var plan = ToeDetailScene.PlanAt(type, 200, 125, 200);
             var notes = ToeDetailScene.Draw(type, plan, "v").Layers.Single(l => l.Id == "toe.texts").Primitives;
             var label = notes.OfType<Label>().Single(l => l.Text.Contains("12 H25"));
             Assert.Equal(label.Anchor.Y, notes.OfType<Marker>().Single(m => m.Entity.Key == label.Entity.Key).Point.Y, 6);

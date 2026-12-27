@@ -1433,7 +1433,7 @@ namespace RebarX.UI.Tests.Drawing
         [InlineData(2500.0, 6000.0, 2000.0)]
         public void Sheet2_TheCapsWords_StandClearOfThePile_AndNoLineCrossesTheCutOffsLevel(double diameter, double cage, double cap)
         {
-            // An H20 ring's lap is longer than so small a pile's ring, which is refused on its own account (#1456).
+            // Use H12 on small piles to keep the lap shorter than the ring.
             PileTypeSchedule type = Type(diameter, cage, new[] { new LongitudinalZoneRow(0, "P1", 0, cage, 20, 25) }, new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 150) }, cap,
                                          new[] { new RingZoneRow(0, "P1", 0, cage, diameter > 600 ? 20 : 12, 2000) });
             Viewport elevation = RebarXSheet2.Of(type, Title, Notes, 3, "v1").Find(RebarXSheet2.ElevationId);

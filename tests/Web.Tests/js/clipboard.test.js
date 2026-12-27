@@ -53,6 +53,31 @@ test('Whole rows use sheet order and omit Volume', async () => {
   equal(await clipboardText(), 'D-01\t4200\tA\r\n');
 });
 
+test('Whole rows keep extra fields in sheet order', async () => {
+  const p = await start(data({ copied: ['', 'Mark', 'Length', '', 'Size'], extra: { 1: ['x\t"y"\r\nz', '7'] } }));
+  await keys('Shift+ ', 'Ctrl+c');
+  equal(await clipboardText(), '"x\t""y""\r\nz"\tD-01\t4200\t7\tA\r\n');
+  equal(edits(p), []);
+  await keys('Ctrl+v', 'Ctrl+End', 'ArrowDown', 'Home', 'Ctrl+v');
+  equal(details(p), [['paste', 1, '1', '0:4:Mark6:Length0:4:Size'], ['paste', 2, '-1', '0:4:Mark6:Length0:4:Size']]);
+  await keys('ArrowUp', 'Shift+ ', 'Ctrl+c');
+  equal(await clipboardText(), '\tD-02\t3100\t\t\r\n');
+});
+
+test('Copied rows know their columns on a page made anew', async () => {
+  const mine = data({ copied: ['Mark', '', 'Length', 'Size'], extra: { 1: ['Checked'] } });
+  const p = await start(mine);
+  await keys('Shift+ ', 'Ctrl+c');
+  p.say(tableOf(3));
+  p.say(mine);
+  get(p, 'table').focus();
+  await keys('ArrowDown', 'Ctrl+v');
+  // Also after a column of the sheet has gone: the text still has the columns it was copied with.
+  p.say(data());
+  await press('Ctrl+v');
+  equal(details(p), [['paste', 1, '2', '4:Mark0:6:Length4:Size'], ['paste', 2, '2', '4:Mark0:6:Length4:Size']]);
+});
+
 test('Cells include Volume even across the entire row', async () => {
   const p = await start(data());
   await keys('End', 'Shift+ArrowLeft', 'Shift+ArrowDown', 'Ctrl+c');
