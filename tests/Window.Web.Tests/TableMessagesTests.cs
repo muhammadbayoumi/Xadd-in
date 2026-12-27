@@ -276,8 +276,7 @@ namespace Window.Web.Tests
             page.Sessions[1].Type(2, 2, "Size", "C");
             var texts = Listen(table, page.Sessions[0]);
             page.Sessions[0].Take(((TablesBody)page.Pages.Body(DuctX.DuctsPage)).Tables.First());
-            // An unused choice changes only the head, so the session may have no answer.
-            string changed = sizeInUse ? Assert.Single(texts) : texts.SingleOrDefault() ?? table.WholeIfHeadChanged();
+            string changed = Assert.Single(texts);
             Assert.StartsWith(@"{""t"":""table"",", changed);
             Assert.Contains(open, changed);
             Assert.Contains(@"""list"":[""A"",""C""]", changed);
@@ -287,6 +286,43 @@ namespace Window.Web.Tests
             Assert.Equal(" 4\n2 ", page.Sessions[0].Open.Text);
             table.Take(Edit(3, 1, "42"));
             Assert.DoesNotContain("\"draft\"", table.Whole());
+        }
+
+        [Fact]
+        public void An_unused_size_renamed_while_an_edit_waits_sends_one_table_with_the_draft()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var store = new GateStore(new InMemoryTableStore(new NoHash()));
+            store.Inner.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" }, new[] {
+                new[] { CellValue.FromText("D-01"), CellValue.FromText("A"), CellValue.FromNumber(4200) },
+                new[] { CellValue.FromText("D-02"), CellValue.Empty, CellValue.FromNumber(3100) } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            var session = new TableSession(edits, page.Sessions[0].Part, page.Numbers, English);
+            var table = new TableMessages("ducts", new[] { "ducts", "sizes" }, session);
+            Assert.Equal(Ducts, table.Whole());
+            var texts = Listen(table, session);
+            store.WritesBeforeFail = 0;
+            table.Take(Edit(1, 2, "3200"));
+            Assert.StartsWith(Answer + """1,"state":"waiting",""", Assert.Single(texts));
+            texts.Clear();
+            table.Take(PageMessage.Read(Draft));
+            page.Pages.BodyChanged += id =>
+            {
+                if (id == DuctX.DuctsPage) session.Take(((TablesBody)page.Pages.Body(id)).Tables.First());
+            };
+
+            page.Sessions[1].Type(2, 2, "Size", "C");
+
+            string whole = Assert.Single(texts);
+            Assert.StartsWith("""{"t":"table",""", whole);
+            Assert.Contains(@"""last"":2,""draft"":{""row"":1,""at"":2,""text"":""42""}", whole);
+            Assert.Contains(@"""list"":[""A"",""C""]", whole);
+            Assert.Contains(@"""id"":2,""texts"":[""D-02"","""",""3200"",""""],""more"":[{""at"":2,""state"":""waiting""}]", whole);
+            Assert.Single(edits.Pending);
+            texts.Clear();
+            edits.RetryPending();
+            Assert.StartsWith(Answer + """1,"cells":""", Assert.Single(texts));
         }
 
         [Fact]
@@ -425,11 +461,14 @@ namespace Window.Web.Tests
             TableAnswer answer = Assert.Single(page.Told[0]);
             Assert.Equal(1, answer.Number);
             Assert.Equal(@"{""cells"":[{""row"":2,""at"":2,""text"":""1""}]}", page.Cells(0));
-            string next = table.WholeIfHeadChanged(answer);
+            var texts = table.Texts(answer);
+            Assert.Equal(2, texts.Count);
+            Assert.StartsWith(Answer + "1,", texts[0]);
+            string next = texts[1];
             Assert.StartsWith(@"{""t"":""table"",", next);
             Assert.Contains(@"""mark"":""error"",""note"":""Error: Odd.""", next);
             page.Sessions[0].Type(2, 2, "Length", "2");
-            Assert.Null(table.WholeIfHeadChanged(page.Told[0].Last()));
+            Assert.StartsWith(Answer + "2,", Assert.Single(table.Texts(page.Told[0].Last())));
         }
 
         [Fact]

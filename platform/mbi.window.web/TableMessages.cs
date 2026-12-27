@@ -70,14 +70,13 @@ namespace mbi.window.web
         {
             if (answer == null) throw new ArgumentNullException(nameof(answer));
             if (!answer.Number.HasValue) return new[] { Changed(answer) };
-            if (_sentHead == null) return new[] { Whole() };
+            if (!_sent) return new[] { Whole() };
 
             JsonText message = WebMessages.Message(WebMessages.Answer).Add("id", Id).Add("edit", answer.Number.Value);
             if (answer.Became == CellState.Waiting) message.Add("state", "waiting");
             if (answer.Became == CellState.Refused) message.Add("state", "refused").Add("reason", answer.Reason);
             string text = Add(message, answer).ToString();
-            string whole = WholeIfHeadChanged();
-            return whole == null ? new[] { text } : new[] { text, whole };
+            return HeadChanged(answer) ? new[] { text, Whole() } : new[] { text };
         }
 
         /// <summary>The whole table, for a page that has loaded or that opens it.</summary>
@@ -103,12 +102,11 @@ namespace mbi.window.web
         {
             if (answer == null) throw new ArgumentNullException(nameof(answer));
             if (answer.Number.HasValue) throw new ArgumentException("The answer to edit " + answer.Number + " goes with its number.", nameof(answer));
-            return WholeIfHeadChanged(answer) ?? Add(WebMessages.Message(WebMessages.Rows).Add("id", Id), answer).ToString();
+            return !_sent || HeadChanged(answer) ? Whole() : Add(WebMessages.Message(WebMessages.Rows).Add("id", Id), answer).ToString();
         }
 
-        /// <summary>The table to send after a numbered answer if its head changed, otherwise null.</summary>
-        internal string WholeIfHeadChanged(TableAnswer answer) =>
-            !_sent || answer.NewPart || answer.HeaderMarks.Count > 0 || answer.Problems != null ? Whole() : null;
+        private static bool HeadChanged(TableAnswer answer) =>
+            answer.NewPart || answer.HeaderMarks.Count > 0 || answer.Problems != null;
 
         /// <summary>Adds an answer's changed order and row marks, and its cells, each of them whole.</summary>
         internal JsonText Add(JsonText message, TableAnswer answer)
