@@ -402,6 +402,69 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void A_row_with_no_name_keeps_its_id_when_a_paste_fills_it_and_adds_more()
+        {
+            var d = TakingRows();
+            Paste(d, 1, Cover, "9\n7\n9");
+            Paste(d, 3, Length, "7\n8", 2);
+            Assert.Equal(new[] { 1, 2, 3, 4 }, d.Session.Rows);
+            Assert.StartsWith("3.Length=7.0<7>", d.Cell(3, Length));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_same_value_pasted_over_one_that_waits_takes_it_over(bool inNewRow)
+        {
+            var d = TakingRows();
+            d.Store.Inner.FailNext(WriteOutcome.Busy);
+            if (inNewRow)
+            {
+                d.Type(1, -1, Pile, "P3");
+                Paste(d, -1, Length, "9", 2);
+            }
+            else d.Type(1, 2, Length, "9");
+            if (!inNewRow) d.Store.Inner.FailNext(WriteOutcome.Conflict);
+            Paste(d, inNewRow ? -1 : 2, Length, "9", 3);
+            d.Edits.RetryPending();
+            while (d.Later.Count > 0) d.Later.Dequeue()();
+            if (inNewRow) Assert.Equal(N(9), d.Held(Length, 2));
+            else Assert.StartsWith("2.Length=9 Refused", d.Cell(2, Length));
+        }
+
+        [Fact]
+        public void A_pasted_value_that_never_went_comes_back_when_the_one_over_it_is_refused()
+        {
+            var d = TakingRows();
+            d.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+            Paste(d, 2, Pile, "P4");
+            Paste(d, 2, Pile, "P5", 2);
+            d.Store.Inner.FailNext(WriteOutcome.Conflict);
+            d.Edits.RetryPending();
+            Assert.StartsWith("2.Pile=P4 Refused", d.Cell(2, Pile));
+        }
+
+        [Fact]
+        public void The_sign_of_a_refused_paste_on_a_worked_out_column_goes_with_the_next_change()
+        {
+            var d = TakingRows();
+            Paste(d, 1, Double, "5");
+            Assert.NotNull(d.Session.CellsOf(1).Single(c => c.Header == Double).Reason);
+            d.Type(2, 2, Length, "13");
+            Assert.Null(d.Session.CellsOf(1).Single(c => c.Header == Double).Reason);
+            Assert.False(d.Session.HoldsTyped);
+        }
+
+        [Fact]
+        public void A_refused_text_keeps_its_own_reason_under_a_refused_paste()
+        {
+            var d = TakingRows();
+            d.Type(1, 1, Length, "x");
+            Assert.Contains("'y'", Paste(d, 1, Length, "y", 2).Reason);
+            Assert.Contains("'x'", d.Session.CellsOf(1).Single(c => c.Header == Length).Reason);
+        }
+
+        [Fact]
         public void A_delete_queued_behind_an_insert_blocks_the_whole_paste()
         {
             var d = TakingRows();
