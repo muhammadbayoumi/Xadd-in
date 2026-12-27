@@ -148,17 +148,28 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// The project's unsaved work and what a save needs of the time before it, or null where nothing is unsaved. Asked on any thread. While a
-        /// save is on its way it goes by the file from before: that save may never end. The same where one brought something of another
-        /// program that is not in the tables yet: then it is counted from what both knew, and the next save joins the two again.
+        /// save is on its way it goes by the file from before: that save may never end. What a save brought of another program, and is not in the
+        /// tables yet, is in it: the file has it, and the project would take it in.
         /// </summary>
         internal RecoveryCopy Unsaved()
         {
+            Kept kept;
+            SaveSide here;
+            Dictionary<Kept, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> since;
+            string name, path;
+            DateTimeOffset now = _clock();
             lock (_gate)
             {
                 if (!Differs) return null;
-                Kept from = _kept.HasCome ? _kept.Steps[0].From : _kept;
-                return new RecoveryCopy(Product.Format.Product, _name, _path, _clock(), new ProjectFileContent(_now.Values.ToList(), null, _questions, _date1904), from.Version, NamesOf(from));
+                kept = _kept;
+                here = new SaveSide(_now.Values.ToList(), _questions);
+                since = Named.ToDictionary(v => v, v => NamesOf(v));
+                name = _name;
+                path = _path;
             }
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> names = since[kept];
+            if (kept.HasCome) here = Again(kept, here, v => since[v], null, out names).Side;
+            return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904), kept.Version, names);
         }
 
         /// <summary>When the unsaved work it came back from was kept, or null for a project that did not come back.</summary>

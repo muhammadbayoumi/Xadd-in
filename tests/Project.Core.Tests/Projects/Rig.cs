@@ -167,20 +167,68 @@ namespace Platform.Tests.ProjectList
         }
     }
 
+    /// <summary>Copies of unsaved work in memory. The program that kept them can end, and another one take them over.</summary>
+    internal sealed class MadeUpCopies : IRecoveryCopies
+    {
+        internal readonly Dictionary<string, RecoveryCopy> Kept = new Dictionary<string, RecoveryCopy>(StringComparer.Ordinal);
+        internal string Refusal;
+        internal Exception Throws;
+        internal int Keeps;
+        private readonly HashSet<string> _owned = new HashSet<string>(StringComparer.Ordinal);
+
+        internal void ProgramEnds() => _owned.Clear();
+
+        public Task<string> KeepAsync(string id, RecoveryCopy copy)
+        {
+            if (Throws != null) throw Throws;
+            if (Refusal != null) return Task.FromResult(Refusal);
+            Keeps++;
+            _owned.Add(id);
+            Kept[id] = copy;
+            return Task.FromResult<string>(null);
+        }
+
+        public Task<string> ForgetAsync(string id)
+        {
+            if (Refusal == null) Kept.Remove(id);
+            return Task.FromResult(Refusal);
+        }
+
+        public Task<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>> TakeOverAsync()
+        {
+            if (Throws != null) throw Throws;
+            List<KeyValuePair<string, RecoveryCopy>> found = Kept.Where(k => _owned.Add(k.Key)).OrderByDescending(k => k.Value.KeptAt).ToList();
+            return Task.FromResult<IReadOnlyList<KeyValuePair<string, RecoveryCopy>>>(found);
+        }
+    }
+
     /// <summary>A list of projects with nothing real around it: work in the background runs where it is asked, and a wait ends when a test says.</summary>
     internal sealed class Rig : IValidationScheduler, IModuleLog
     {
         internal readonly PileX PileX = new PileX();
-        internal readonly MadeUpFiles Files = new MadeUpFiles();
+        internal readonly MadeUpFiles Files;
+        internal readonly MadeUpCopies Copies;
+
+        /// <summary>The waits for a copy of unsaved work; <see cref="Waits"/> holds the others.</summary>
+        internal readonly List<Action> CopyWaits = new List<Action>();
         internal readonly List<Action> Waits = new List<Action>();
         internal readonly List<string> Logged = new List<string>();
         internal readonly mbi.platform.projects.Projects Projects;
         internal DateTimeOffset Now = new DateTimeOffset(2026, 12, 26, 9, 15, 0, TimeSpan.Zero);
         internal int Told;
 
-        internal Rig(params IProduct[] products)
+        internal Rig(params IProduct[] products) : this(null, products)
         {
-            Projects = new mbi.platform.projects.Projects(products.Length == 0 ? new IProduct[] { PileX } : products, Files, Sha256Hasher.Instance, this, this, () => Now, TimeSpan.FromMilliseconds(300));
+        }
+
+        // before: a program that ended, whose files and copies this one finds.
+        internal Rig(Rig before, params IProduct[] products)
+        {
+            Files = before?.Files ?? new MadeUpFiles();
+            Copies = before?.Copies ?? new MadeUpCopies();
+            Copies.ProgramEnds();
+            if (before != null) Now = before.Now;
+            Projects = new mbi.platform.projects.Projects(products.Length == 0 ? new IProduct[] { PileX } : products, Files, Sha256Hasher.Instance, this, this, () => Now, TimeSpan.FromMilliseconds(300), Copies);
             Projects.Changed += () => Told++;
         }
 
@@ -197,8 +245,25 @@ namespace Platform.Tests.ProjectList
 
         public IDisposable After(TimeSpan delay, Action action)
         {
-            Waits.Add(action);
-            return new Nothing();
+            if (delay != RecoveryKeeper.Wait)
+            {
+                Waits.Add(action);
+                return new Nothing();
+            }
+            CopyWaits.Add(action);
+            return new CopyWait { Ends = () => CopyWaits.Remove(action) };
+        }
+
+        /// <summary>Two seconds pass.</summary>
+        internal void CopyTimePasses()
+        {
+            foreach (Action wait in CopyWaits.ToList()) wait();
+        }
+
+        private sealed class CopyWait : IDisposable
+        {
+            internal Action Ends;
+            public void Dispose() => Ends();
         }
 
         public Task<T> Background<T>(Func<Task<T>> work) => work();
