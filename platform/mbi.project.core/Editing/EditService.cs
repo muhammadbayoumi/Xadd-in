@@ -38,7 +38,7 @@ namespace mbi.platform.editing
         private readonly List<Notes> _signalled = new List<Notes>();
         private long _reads;
 
-        // The batches that ended in the calls now being told: what they wrote is still asked for (HasWritten).
+        // The batches that ended in the calls now being told: what they wrote is still asked for (Shows).
         private readonly List<Work> _ended = new List<Work>();
         private int _telling;
 
@@ -737,7 +737,7 @@ namespace mbi.platform.editing
                 }
                 else if (_stale.Contains(tableId))
                 {
-                    _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount);
+                    _unread[tableId] = new Unread(changes, expected, step, table.BodyRowCount, sets.Select(s => s.Source));
                 }
             }
             else if (end != null && end.Status == EditStatus.Refused)
@@ -1095,6 +1095,20 @@ namespace mbi.platform.editing
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
         private void Flush()
         {
+            _telling++;
+            try
+            {
+                Tell();
+            }
+            finally
+            {
+                // A handler can submit an edit, which is told within this telling: the outer one still asks.
+                if (--_telling == 0) _ended.Clear();
+            }
+        }
+
+        private void Tell()
+        {
             foreach ((EditTicket ticket, Work work) in _insertedUntilFlush) ticket.SetInserted(InsertedRows(work));
             _insertedUntilFlush.Clear();
             List<Notes> all = new List<Notes>(_signalled) { _notes };
@@ -1106,18 +1120,9 @@ namespace mbi.platform.editing
                 Current = new WorkbookSnapshot(_schemas.Where(s => _tables.ContainsKey(s.TableId)).Select(s => _tables[s.TableId]), _reads, _hasher);
             }
             List<Notes> changes = all.Where(notes => notes.Tables.Count > 0).ToList();
-            _telling++;
-            try
-            {
-                foreach (Notes notes in changes)
-                    ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
-                foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
-            }
-            finally
-            {
-                // A handler can submit an edit, which is told within this telling: the outer one still asks.
-                if (--_telling == 0) _ended.Clear();
-            }
+            foreach (Notes notes in changes)
+                ModelChanged?.Invoke(this, new ModelChange(notes.Origin ?? ChangeOrigin.Reload, notes.Tables, notes.Rekeyed, notes == changes[changes.Count - 1]));
+            foreach (EditTicket ticket in all.SelectMany(notes => notes.Ended)) PendingEnded?.Invoke(this, ticket);
         }
 
         /// <summary>The table to plan a batch on; a refusal when it was never read, or when a write of the window's is not read back.</summary>
@@ -1166,16 +1171,18 @@ namespace mbi.platform.editing
         internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
 
         /// <summary>
-        /// Whether Excel holds what a batch's set of a cell gives: for a batch that waits, and, while the service tells of a call, for
-        /// one that ended in it. A batch that ended is no proof by itself: it can have been refused (#2308).
+        /// Whether <see cref="Current"/> holds what a batch's set of a cell gives: for a batch that waits, and, while the service tells
+        /// of a call, for one that ended in it. A batch that ended is no proof by itself: it can have been refused (#2308), or
+        /// Excel would not let the table be read back after it.
         /// </summary>
-        internal bool HasWritten(CellSet set) => _queue.Concat(_ended).Any(work => work.WrittenParts.Contains(set));
+        internal bool Shows(CellSet set) => _queue.Concat(_ended).Any(work => work.WrittenParts.Contains(set)) && !_unread.Values.Any(unread => unread.Sets.Contains(set));
 
         /// <summary>What the window wrote to a table it could not read back yet.</summary>
         private sealed class Unread
         {
-            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected, TableStep step, int rows)
+            public Unread(List<KeyChange> rekeyed, List<(string Key, int SheetRow)> expected, TableStep step, int rows, IEnumerable<CellSet> sets)
             {
+                Sets = new HashSet<CellSet>(sets);
                 Rekeyed = rekeyed;
                 Expected = expected;
                 From = Enumerable.Range(0, rows).ToList();
@@ -1192,6 +1199,9 @@ namespace mbi.platform.editing
 
             /// <summary>The cells the batch wrote, with what it wrote, where they stand after it.</summary>
             public Dictionary<(int SheetRow, string Header), CellValue> Cells { get; } = new Dictionary<(int SheetRow, string Header), CellValue>();
+
+            /// <summary>The batch's own sets of the run that is not read back.</summary>
+            public HashSet<CellSet> Sets { get; }
 
             /// <summary>The re-keys the window's sets made, named once the table is read.</summary>
             public List<KeyChange> Rekeyed { get; }

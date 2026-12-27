@@ -624,11 +624,11 @@ namespace mbi.window.pages
         }
 
         /// <summary>
-        /// Whether the sheet does not hold a typed value, for telling rows apart by what they hold. While the service tells of a
-        /// call, none of its edits has ended here yet: one that was written stands in the sheet, and one that was refused does not.
+        /// Whether the table as read does not hold a typed value, for telling rows apart by what they hold. While the service tells of
+        /// a call, none of its edits has ended here yet: one that was written and read back stands in it, and one refused does not.
         /// </summary>
         private bool Waits(Line line, string header) =>
-            line.Typed.TryGetValue(header, out Typing cell) && cell.Open.Count > 0 && !_edits.HasWritten(cell.Open[cell.Open.Count - 1].Set);
+            line.Typed.TryGetValue(header, out Typing cell) && cell.Open.Count > 0 && !_edits.Shows(cell.Open[cell.Open.Count - 1].Set);
 
         // As today's table places them: two that follow one column stand in the order the product gave them.
         private static IReadOnlyList<string> HeadersOf(TablePart part) =>
