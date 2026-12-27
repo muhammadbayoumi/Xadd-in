@@ -678,7 +678,7 @@ namespace Window.Pages.Tests
         [Theory]
         [InlineData(true)]
         [InlineData(false)]
-        public void A_Save_as_that_ends_while_the_typing_is_finished_is_heard_of_first(bool isSaved)
+        public void A_Save_as_that_ended_and_is_not_heard_of_yet_is_asked_about(bool isSaved)
         {
             ProjectActions one = Open();
             _rig.Files.Holds = true;
@@ -691,12 +691,44 @@ namespace Window.Pages.Tests
             _window.WaitAfter(() => End(isSaved ? null : Refusal(FileProblem.Held)), 2);
 
             // The page is done before this thread hears of the save.
+            Assert.False(one.Project.IsSaving);
             _window.EndsTyping();
             Assert.Null(_closed);
             _window.Run();
-            Assert.Equal(isSaved, _closed);
-            Assert.Empty(_window.Asked);
-            Assert.Equal(isSaved ? null : one.Project, _window.Shown);
+            _window.IsSlow = false;
+            _window.Waits(ClosingAnswer.Save);
+            _window.Run();
+            Assert.Equal((isSaved, isSaved ? null : one.Project), (_closed, _window.Shown));
+        }
+
+        [Fact]
+        public void A_closing_that_another_one_replaced_asks_nothing_more()
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            _window.Answers.Enqueue(ClosingAnswer.Save);
+            Close(one);
+            one.Project.Add("P10");
+            Close(one);
+            _timePasses();
+            _window.Run();
+            Assert.Equal(2, _window.Asked.Count);
+            Release(null);
+            Assert.Equal((2, 1), (_window.Asked.Count, _places.All.Count));
+        }
+
+        [Fact]
+        public void A_question_takes_one_answer()
+        {
+            ProjectActions one = Changed();
+            _rig.Files.Holds = true;
+            Close(one);
+            _window.Waits(ClosingAnswer.Save);
+            _window.Waits(ClosingAnswer.DontSave);
+            Assert.Null(_closed);
+            Assert.Single(_places.All);
+            Release(null);
+            Assert.True(_closed);
         }
 
         [Fact]

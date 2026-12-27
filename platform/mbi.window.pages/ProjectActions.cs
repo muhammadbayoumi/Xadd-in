@@ -111,8 +111,11 @@ namespace mbi.window.pages
             End(false);
         }
 
-        /// <summary>Whether a save has ended on its own thread, and how it ended is on its way here.</summary>
-        internal bool IsEnding => _write != null && !Project.IsSaving;
+        /// <summary>
+        /// Whether a save is on its way, or ended on its own thread and is not heard of here yet. <see cref="OpenProject.IsSaving"/> says no by then,
+        /// and a Save as that failed would go unheard.
+        /// </summary>
+        internal bool IsWriting => _write != null;
 
         /// <summary>Tells once no save runs, with whether the last one went well; at once where none runs.</summary>
         internal void WhenQuiet(Action<bool> quiet)

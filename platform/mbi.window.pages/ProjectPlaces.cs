@@ -109,19 +109,13 @@ namespace mbi.window.pages
 
             void Ask()
             {
-                // One can end while the typing is finished, too. The project knows it before this thread hears how.
-                ProjectActions ending = which.FirstOrDefault(a => a.IsEnding);
-                if (ending != null)
-                {
-                    ending.WhenQuiet(_ => Step(Ask));
-                    return;
-                }
+                // One can fail while the typing is finished, too.
                 if (failed.Count > 0)
                 {
                     Stop(failed[0]);
                     return;
                 }
-                List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.Project.IsSaving).ToList();
+                List<ProjectActions> unsaved = which.Where(a => a.Project.HasUnsavedWork || a.IsWriting).ToList();
                 if (unsaved.Count == 0)
                 {
                     CloseAll();
