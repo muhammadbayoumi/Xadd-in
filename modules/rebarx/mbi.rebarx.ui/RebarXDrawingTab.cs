@@ -757,7 +757,7 @@ namespace mbi.rebarx.ui
             Sheet lists = listsView == null ? null : project.ListsSheetOf(mark, out _);
             if (listsView != null && lists == null) return;
             ProjectWarnings warnings = ProjectWarnings.Of(project.Read, project.Drawings.LeftOut, project.NoSheets(),
-                                                           project.ScaleWarnings, project.DetailsLeftOut, project.ListWarnings);
+                                                           project.ScaleWarnings, project.DetailsWarnings, project.ListWarnings);
             // Without the host's dialogs there is no one to ask where, so nothing is written.
             mbi.platform.IDialogs dialogs = _context?.Dialogs;
             if (dialogs == null) return;

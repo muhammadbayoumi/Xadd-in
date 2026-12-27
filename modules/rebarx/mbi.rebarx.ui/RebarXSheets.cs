@@ -110,7 +110,7 @@ namespace mbi.rebarx.ui
 
         // Recorded by Compose for this read only, once per mark even after repeated previews.
         internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
-        internal HashSet<string> DetailsLeftOut { get; } = new HashSet<string>(PileMarks.Comparer);
+        internal Dictionary<string, string> DetailsWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
 
         // The type to show first, the Drawing tab's choice: the first PileDrawings.Draw draws, by its own rule, that has a cage,
         // or else the first.
@@ -165,12 +165,7 @@ namespace mbi.rebarx.ui
                 var fit = Fit(type);
                 Sheet sheet = RebarXSheet2.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
                                               Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
-                string leftOut = RebarXSheet2.DetailsLeftOut(type);
-                if (leftOut != null)
-                {
-                    DetailsLeftOut.Add(type.Mark);
-                    _log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
-                }
+                if (!RebarXSheet3.Needed(type)) WarnOfDetails(type);
                 string smaller = RebarXSheet2.ScaleWarning(type, sheet);
                 if (smaller != null)
                 {
@@ -186,6 +181,15 @@ namespace mbi.rebarx.ui
                 noSheet = NoSheetText(type.Mark, SheetView, type, ex);
                 return null;
             }
+        }
+
+        // The details its printed sheet leaves out, kept for the export's warnings page and written in the log.
+        private void WarnOfDetails(PileTypeSchedule type)
+        {
+            string warning = RebarXSheet2.DetailsWarning(type);
+            if (warning == null) return;
+            DetailsWarnings[type.Mark] = warning;
+            _log?.Warning(warning);
         }
 
         // Why each type that is drawn has no sheet, by its mark, for the warnings page (#1858; the coordinator's ruling on
@@ -235,8 +239,10 @@ namespace mbi.rebarx.ui
             try
             {
                 var fit = Fit(type);
-                return RebarXSheet3.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
-                                       Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
+                Sheet sheet = RebarXSheet3.Of(type, Title, fit.Notes, Parties, Revisions, fit.References,
+                                              Schedule.KeyPlan(type), fit.Sheets, Version, ProjectWidth());
+                WarnOfDetails(type);
+                return sheet;
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {

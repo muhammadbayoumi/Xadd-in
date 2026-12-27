@@ -21,7 +21,8 @@ namespace mbi.rebarx.ui.drawing
     /// <para>
     /// The sections' scale is the largest that fits the middle column (#1521, the owner's choice A): 1:10 with their
     /// details; 1:10 without them, as #1406 keeps a sheet that printed; then 1:20 with the details at 1:20; then 1:20 without
-    /// them. A type that fits none is refused. A type with more than <see cref="MostSections"/> cuts has its sections and
+    /// them; then 1:25 the same way (#1670). At each scale the details stand in one column beside the sections before they are
+    /// left out (the owner's second choice A on #1670). A type that fits none is refused. A type with more than <see cref="MostSections"/> cuts has its sections and
     /// their details on its sections sheet instead (<see cref="RebarXSheet3"/>, #1521 (c) and (d)): the middle column keeps the
     /// head/toe row alone.
     /// </para>
@@ -95,6 +96,13 @@ namespace mbi.rebarx.ui.drawing
         /// choice A, «الاختيار A الموصى به»), the next of ISO 5455's series as #736 cites it for the key plan.
         /// </summary>
         public const double CoarserSectionRatio = 20;
+
+        /// <summary>
+        /// The sections' scale where they do not fit their room at 1:20 either, their details' too: 1:25, the owner's choice A on
+        /// #1670 (2026-12-27, «موافق على الاتنين»), so that piles up to 3000 mm are drawn. ISO 5455 does not list it, and its
+        /// 5.1 lets a scale between the listed ones where those do not serve; the pile head's and toe's details already take it.
+        /// </summary>
+        public const double CoarsestSectionRatio = 25;
 
         /// <summary>
         /// The most cuts a type can have without a sections sheet (<see cref="RebarXSheet3.Needed"/>): a type with more has one,
@@ -325,6 +333,38 @@ namespace mbi.rebarx.ui.drawing
             return Layout.Of(type).DetailsLeftOut;
         }
 
+        /// <summary>
+        /// What the user is told of the spiral and ring details no sheet of the type draws, and why, or null where every one is
+        /// drawn: those left out for want of room, on sheet 2 all of them and on the sections sheet the fewest (#1670); and a
+        /// spiral zone with the bar and pitch of its neighbour, which one section and one detail stand for (#2470).
+        /// </summary>
+        /// <param name="type">The pile type's schedule.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> is null.</exception>
+        /// <exception cref="InvalidOperationException">The type does not fit the sheet its sections are on.</exception>
+        internal static string DetailsWarning(PileTypeSchedule type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            bool own = RebarXSheet3.Needed(type);
+            string sheet = "Sheet " + RebarXSheet3.SectionsSheetOf(type).ToString(CultureInfo.InvariantCulture) + " for pile type " + type.Mark;
+            if (!own && DetailsLeftOut(type) != null)
+                return sheet + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.";
+
+            List<PileZoneRow> assigned = Assign(PileSections.CutsOf(type)).SelectMany(items => items).Select(i => i.Zone).ToList();
+            var drawn = own ? new HashSet<PileZoneRow>(RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).Select(i => i.Zone)) : new HashSet<PileZoneRow>(assigned);
+            string Name(PileZoneRow zone) => zone is RingZoneRow ? "the " + BarLabels.Bar(zone.Bar, type.ShapeReference) + " rings"
+                : string.Format(CultureInfo.InvariantCulture, "the spiral from {0:0.##} to {1:0.##} mm", zone.From, zone.To);
+            string All(IEnumerable<PileZoneRow> zones) => string.Join(", ", zones.Select(Name));
+
+            var said = new List<string>();
+            List<PileZoneRow> noRoom = assigned.Where(z => !drawn.Contains(z)).ToList();
+            if (noRoom.Count > 0)
+                said.Add(sheet + " omits the details of " + All(noRoom) + " because they do not fit beside the sections.");
+            List<SpiralZoneRow> alike = type.SpiralZones.Where(z => PileSections.SpiralBars(type, z).Any() && !assigned.Any(a => a is SpiralZoneRow && a.From == z.From && a.To == z.To)).ToList();
+            if (alike.Count > 0)
+                said.Add(sheet + " has no detail of " + All(alike) + ": the bar and pitch are the same as in the zone beside it, whose section and detail stand for both.");
+            return said.Count == 0 ? null : string.Join(" ", said);
+        }
+
         /// <summary>The slot id of a section's details, the spiral and the ring beside it: "details-" and its cut's letter.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="cut"/> is null.</exception>
         public static string DetailsSlotId(SectionCut cut)
@@ -336,7 +376,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
         /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20 where 1:10 does not fit the middle
+        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20, else 1:25, where that does not fit the middle
         /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
         /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
         /// line on this sheet names.
@@ -367,7 +407,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
         /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20 where 1:10 does not fit the middle
+        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20, else 1:25, where that does not fit the middle
         /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
         /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
         /// line on this sheet names.
@@ -403,7 +443,7 @@ namespace mbi.rebarx.ui.drawing
         /// <summary>
         /// Composes sheet 2 of a pile type: the paper space first (the frame, its grid reference and the blocks column), then
         /// the elevation, the main bars after it (in the elevation's own world, so each bar stands level with the pile), and
-        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20 where 1:10 does not fit the middle
+        /// its sections, one per cut (<see cref="PileSections.Cuts"/>), at 1:10, or at 1:20, else 1:25, where that does not fit the middle
         /// column, with their details at the same scale where the column has room for them (DetailsLeftOut). A type of more
         /// than three cuts has none of its sections here: they are on its sections sheet (<see cref="RebarXSheet3"/>), which a
         /// line on this sheet names.
@@ -925,13 +965,15 @@ namespace mbi.rebarx.ui.drawing
             public List<SheetSlot> Slots;
             public List<double> Units;                                    // each unit's height down the column
             public double Stack;                                          // the middle column's height: the row and the units
+            public bool OneColumn;                                        // whether the details stand in one column (#1670)
+            public bool DetailsPass;                                      // whether that column is too short for them
             public Label SeeSections;                                     // the line that sends to the sections sheet, or null
             public Bounds SeeSectionsBox;                                 // its room, under the head and toe row
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
             // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with
-            // the most room (#1976), then the rings right of their spirals (#2081); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
-            // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
+            // the most room (#1976), then the rings right of their spirals (#2081), then all the details in one column (#1670); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // away); else both at 1:20; else the sections at 1:20 without the details; else the same at 1:25 (#1670). The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
             // DetailsLeftOut refuse a type no step fits, as Of does. A type of more than MostSections cuts has every section on
@@ -949,7 +991,8 @@ namespace mbi.rebarx.ui.drawing
                     Layout named = Fit(type, true);
                     return named.Sections.Ratio > bare.Sections.Ratio || named.HeadPlan.Ratio > bare.HeadPlan.Ratio
                         || named.ToePlan.Ratio > bare.ToePlan.Ratio
-                        || named.DetailsLeftOut != null && bare.DetailsLeftOut == null ? bare : named;
+                        || named.DetailsLeftOut != null && bare.DetailsLeftOut == null
+                        || named.OneColumn && !bare.OneColumn && bare.DetailsLeftOut == null ? bare : named;       // each detail beside its own section first
                 }
                 catch (InvalidOperationException ex) when (IsNoFit(ex)) { return bare; }
             }
@@ -973,6 +1016,24 @@ namespace mbi.rebarx.ui.drawing
                 string refusal = null;
                 foreach (double ratio in SectionUnits.Ratios)
                 {
+                    // Every detail in one column beside the sections, which keep their height (#1670); null where they do not fit it.
+                    Layout Stacked()
+                    {
+                        foreach (int halves in DetailItem.HalfTurnSteps)
+                        {
+                            var stacked = With(details, halves);
+                            Layout one = OffTheMark(type, inside, aside => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, oneColumn: true));
+                            if (one.Refusal(inside) == null)
+                                return Roomier(one, type, inside, (head, aside) => Place(type, cuts, stacked, ratio, inside, heading: heading, aside: aside, head: head, oneColumn: true));
+                        }
+                        return null;
+                    }
+
+                    // First at 1:25, which no sheet had before: it keeps the last detail's words above the frame's centring mark.
+                    bool coarsest = ratio == CoarsestSectionRatio && details.Any(items => items.Count > 0);
+                    Layout column = coarsest ? Stacked() : null;
+                    if (column != null) return column;
+
                     Layout with = null;
                     // The spirals' three turns, or fewer where the column is short of room for them (#1374): before any detail is left out.
                     foreach (int halves in DetailItem.HalfTurnSteps)
@@ -1002,6 +1063,10 @@ namespace mbi.rebarx.ui.drawing
                         if (wide.Refusal(inside) == null)
                             return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
                     }
+
+                    // One column at the finer scales, before any detail is left out (#1670).
+                    column = coarsest ? null : Stacked();
+                    if (column != null) return column;
 
                     // The details make the column overflow: the sections at this scale with each details box reserved and
                     // empty, and the reason kept: their height one under another, as there is no room to the right either.
@@ -1081,8 +1146,10 @@ namespace mbi.rebarx.ui.drawing
             // details beside it or their box empty, all SectionUnits.GapMm apart and centred in the frame's height (s2:582-584).
             // With see, the row has no unit under it but that line, the views' title size (TitleMm), as far under it. Without heading,
             // the main bars' column keeps no room for the heading, which is then not drawn (#1707). The middle column stands aside mm further right.
+            // With oneColumn, the units keep their own height and the details stand in one column beside them (SectionUnits.OneColumn).
             private static Layout Place(PileTypeSchedule type, IReadOnlyList<SectionCut> cuts, IReadOnlyList<IReadOnlyList<DetailItem>> details,
-                                        double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0, (double Width, double Height)? head = null)
+                                        double ratio, Bounds inside, string see = null, bool heading = true, double aside = 0, (double Width, double Height)? head = null,
+                                        bool oneColumn = false)
             {
                 (double headWidth, double rowHeight) = head ?? (HeadWidth, HeadHeight);
                 double h = Size.Height;
@@ -1100,7 +1167,7 @@ namespace mbi.rebarx.ui.drawing
 
                 // Each unit holds its section at its top, and beside it its details (#1373), which make it grow where they need
                 // more room (the owner's answer 2 on #1373).
-                List<double> units = details.Select(items => SectionUnits.HeightWith(type, items, ratio)).ToList();
+                List<double> units = details.Select(items => oneColumn ? SectionUnits.Height(type, ratio) : SectionUnits.HeightWith(type, items, ratio)).ToList();
                 double stack = rowHeight + units.Sum(u => SectionUnits.GapMm + u) + (see == null ? 0 : SectionUnits.GapMm + TitleMm);
                 // The names of the head's and the toe's details stand clear of the title under them where the column keeps 10 mm free at
                 // each end, as the frame's centring marks reach so far: the session's own.
@@ -1126,6 +1193,7 @@ namespace mbi.rebarx.ui.drawing
                     CutOff = new Point2(elevationX + ElevationAxis, Up(Margin + AboveCutOffMm(type))),
                     Sections = new SectionsLayout(ratio, 2),
                     Heading = heading,
+                    OneColumn = oneColumn,
                     Units = units,
                     HeadDetail = new Bounds(middleX, Up(y + rowHeight), middleX + headWidth, Up(y)),
                     Stack = stack,
@@ -1142,11 +1210,15 @@ namespace mbi.rebarx.ui.drawing
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
                 double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
                 y += rowHeight + clear;
+                IReadOnlyList<(double Top, double Bottom)?> column = oneColumn ? SectionUnits.OneColumn(type, details, ratio, y + SectionUnits.GapMm) : null;
+                layout.DetailsPass = oneColumn && column == null;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
-                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)),
-                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
+                    (double Top, double Bottom)? place = column == null ? (y, y + units[i]) : column[i];
+                    layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)), details[i],
+                                        place == null ? (Bounds?)null
+                                            : new Bounds(detailsX, Up(place.Value.Bottom), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(place.Value.Top)));
                     y += units[i];
                 }
                 layout.Slots.AddRange(layout.Sections.Slots());
@@ -1169,7 +1241,7 @@ namespace mbi.rebarx.ui.drawing
                     return string.Format(CultureInfo.InvariantCulture,
                         "The box \"{0}\" and {1} sections{2}, {3} mm tall, need {4:0.##} mm down the middle column and the frame's drawing area has {5:0.##} mm: the pile type does not fit sheet 2.",
                         HeadDetailSlot, Units.Count, At(Sections.Ratio), Heights(Units), Stack, inside.Height);
-                return Conflict(Boxes(), inside);
+                return DetailsPass ? "The spiral and ring details do not fit one column." : Conflict(Boxes(), inside);
             }
 
             // The scale in a message where it is not the sections' first one: "" at 1:10, " at 1:20" at 1:20.
