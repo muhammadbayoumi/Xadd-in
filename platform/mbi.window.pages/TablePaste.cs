@@ -64,6 +64,7 @@ namespace mbi.platform.window
 
             var plan = new TablePaste();
             bool mismatch = exact != null && !exact.Matches(block);
+            NumberFormatInfo sourceFormat = exact?.SourceFormat(cells.Numbers);
             var numbers = exact != null && exact.Count > 0 && !mismatch
                 ? exact.ToDictionary(n => (n.Row, n.Column), n => n.Value) : null;
             for (int r = 0; r < height; r++)
@@ -87,7 +88,11 @@ namespace mbi.platform.window
                         if (source >= block[line].Length) continue;
                         string text = block[line][source];
                         value = cells.Typed(text, header, row?[header] ?? CellValue.Empty);
-                        if (value.Kind == CellKind.Number)
+                        if (sourceFormat != null && numbers != null && numbers.TryGetValue((line, source), out CellValue copied)
+                            && schema.FindColumn(header)?.Type != ColumnType.Text
+                            && Agrees(copied.Number, text, sourceFormat))
+                            value = copied;
+                        else if (value.Kind == CellKind.Number)
                         {
                             if (mismatch) plan.UsedShownNumbers = plan.UsedShownNumbers || !exact.KnownWhole(value.Number, Tolerance(text.Trim(), cells.Numbers));
                             else if (exact?.UnreadableNumber(line, source) == true) plan.UsedShownNumbers = true;
@@ -118,6 +123,9 @@ namespace mbi.platform.window
             }
             return plan;
         }
+
+        internal static bool Agrees(double full, string text, NumberFormatInfo format) =>
+            TypedNumber.TryRead(text, format, out double shown) && RoundsTo(full, shown, text.Trim(), format);
 
         private static bool RoundsTo(double full, double shown, string text, NumberFormatInfo format) => Math.Abs(full - shown) <= Tolerance(text, format);
 
