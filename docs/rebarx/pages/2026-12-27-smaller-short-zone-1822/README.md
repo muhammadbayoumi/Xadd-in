@@ -16,7 +16,9 @@ A zone of smaller main bars, shorter than a lap, stands between two zones of lar
 
 ## The owner's answer
 
-Not given yet.
+**A**, 2026-12-27: «أ · الكبير يكمّل (موصى به)».
+
+The larger bars run through the short zone, with a notice that says why. It is recorded on [#1822](https://github.com/muhammadbayoumi/Xadd-in/issues/1822#issuecomment-8119933005), where the task to build it is written.
 
 ## Rebuild
 
