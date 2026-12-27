@@ -1354,14 +1354,14 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double LeftMm(PileTypeSchedule type, double ratio)
         {
-            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + (Tight(type, ratio) ? 33 : 34.9) + 2.5 + Column(type).Max(l => DetailParts.Width(Tight(type, ratio) ? TwoLines(l.Text) : l.Text));
+            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + (Tight(type, ratio) ? 31.2 : 34.9) + 2.5 + Column(type).Max(l => DetailParts.Width(Tight(type, ratio) ? TwoLines(l.Text) : l.Text));
             return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         // TRIAL of S8 (#1980): one chain of zone lengths per kind of bar, the spiral's nearest the pile, then the main bars', then the
         // rings' (the owner, #1412 -7947847857), mm of paper out from the face; and the levels in one column out from them.
         // Closer on a pile so wide that the column would leave the elevation's box.
-        private static double[] ChainsOut(PileTypeSchedule type, double mm) => Tight(type, mm) ? new[] { 11.8, 21.3, 30.8 } : new[] { 11.8, 22.1, 32.4 };
+        private static double[] ChainsOut(PileTypeSchedule type, double mm) => Tight(type, mm) ? new[] { 11.8, 20.3, 28.8 } : new[] { 11.8, 22.1, 32.4 };
         private static bool Tight(PileTypeSchedule type, double mm) => type.Row.Diameter / 2 / mm + 34.9 + 2.5 + Column(type).Max(l => DetailParts.Width(l.Text)) > 105.28;
         private const double Unused = 0;
 
@@ -1380,7 +1380,7 @@ namespace mbi.rebarx.ui.drawing
 
         private static IEnumerable<Primitive> ZoneChains(EntityRef pile, PileTypeSchedule type, double toe, double mm, double down)
         {
-            double face = -type.Row.Diameter / 2, ColumnOutMm = Tight(type, mm) ? 33 : 34.9;
+            double face = -type.Row.Diameter / 2, ColumnOutMm = Tight(type, mm) ? 31.2 : 34.9;
             double[] ChainOutMm = ChainsOut(type, mm);
             string steel = BarShapes.SteelLetter(type.ShapeReference);
             var chains = new[]
@@ -1389,6 +1389,7 @@ namespace mbi.rebarx.ui.drawing
                 PileScenes.LongitudinalZones(type).Select(z => (z.From, z.To, Kind: "LONGITUDINAL", Bar: BarLabels.Zone(z, type.ShapeReference).Replace(z.BarsPerBundle > 1 ? "\0" : steel, " " + steel))).ToList(),
                 PileScenes.RingZones(type).Where(z => !PileSections.Empty(type, PileTables.Rings, z)).Select(z => (z.From, z.To, Kind: "RING", Bar: steel + Number(z.Bar) + " @" + Number(z.Spacing))).ToList(),
             }.Where(c => c.Count > 0).ToList();
+            var figures = new List<(int Chain, double At, double Half)>();     // along the line, mm of the model
             var taken = new List<(double Out, double From, double To)>();      // each chain's texts, mm of the model down
             var ticks = new HashSet<(int, double)>();
             for (int i = 0; i < chains.Count; i++)
@@ -1400,7 +1401,7 @@ namespace mbi.rebarx.ui.drawing
                     string words = new[] { zone.Kind + " " + zone.Bar, zone.Bar }.FirstOrDefault(w => DetailParts.Width(w) <= room);
                     string figure = DetailParts.Length(zone.To - zone.From);
                     bool upright = DetailParts.Width(figure) <= room;
-                    double half = Math.Max(words == null ? 0 : DetailParts.Width(words), upright ? DetailParts.Width(figure) : 3.5) / 2 * down;
+                    double half = (upright ? DetailParts.Width(figure) : 3.5) / 2 * down;
                     foreach (double at in new[] { zone.From, zone.To })
                         if (ticks.Add((i, Math.Round(at, 3))))
                         {
@@ -1422,8 +1423,20 @@ namespace mbi.rebarx.ui.drawing
                         yield return Line(pile, x, zone.From, x, zone.To, DetailParts.Leader);
                         yield return new Label(pile, Place(x - 1 * mm, middle), figure, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.MiddleRight, 0, PileRoles.Annotation);
                     }
+                    figures.Add((i, middle, (upright ? DetailParts.Width(figure) : 3.5) / 2 * down));
+                    double wordsAt = middle;
                     if (words != null)
-                        yield return new Label(pile, Place(x + 2.6 * mm, middle), words, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, Math.PI / 2, PileRoles.Annotation);
+                    {
+                        // Beside a figure of the next chain in, the words move along their line, up first, then down.
+                        double own = DetailParts.Width(words) / 2 * down;
+                        bool Free(double at) => at - own >= zone.From + down && at + own <= zone.To - down
+                            && figures.Where(f => f.Chain == i - 1).All(f => Math.Abs(f.At - at) >= f.Half + own + down);
+                        if (!Free(middle))
+                            wordsAt = figures.Where(f => f.Chain == i - 1).SelectMany(f => new[] { f.At - f.Half - own - 1.5 * down, f.At + f.Half + own + 1.5 * down })
+                                             .Where(Free).OrderBy(at => Math.Round(Math.Abs(at - middle), 3)).DefaultIfEmpty(middle).First();
+                        taken.Add((ChainOutMm[i], wordsAt - own, wordsAt + own));
+                        yield return new Label(pile, Place(x + 2.6 * mm, wordsAt), words, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.Centre, Math.PI / 2, PileRoles.Annotation);
+                    }
                     taken.Add((ChainOutMm[i], middle - half, middle + half));
                 }
             }
