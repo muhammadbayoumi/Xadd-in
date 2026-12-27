@@ -57,7 +57,7 @@ namespace RebarX.Core.Tests
         }
 
         private static string[] Rows(PileSchedule schedule, BarRole role) =>
-            Expect.Bars(schedule.Types[0], role).Select(b => b.PerPile + "x" + b.Length).ToArray();
+            Expect.Placed(schedule.Types[0], role).Select(b => b.PerPile + "x" + b.Bar.Length).ToArray();
 
         private static Issue[] Of(PileSchedule schedule, string rule) => schedule.Issues.Where(i => i.RuleId == rule).ToArray();
 

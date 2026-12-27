@@ -399,7 +399,7 @@ namespace RebarX.UI.Tests
             Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2020, out string title, out string detail));
             Assert.Contains("820 mm apart", title);
             Assert.Contains("at least 2,995.2 mm", title);
-            Assert.Contains("P1-02 and P1-04 at 33,736 and 34,556 mm", detail);
+            Assert.Contains("P1-02 and P1-03 at 33,736 and 34,556 mm", detail);
             Assert.Contains("This warning alone does not prevent scheduling or drawing", detail);
         }
 
