@@ -16,6 +16,56 @@ namespace Platform.Tests.Editing
             Assert.Equal(EditStatus.Waiting, rig.Service.Submit(edit).Status);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void WaitingCell_Reused_key_at_another_place_refuses_as_when_the_delete_was_read(bool blank)
+        {
+            CellValue length = blank ? None : N(12);
+            EditTicket Retry(bool readDelete)
+            {
+                var rig = new Rig(new[] { "No", "Name", "Length", "Cover" },
+                    new[] { N(2), T("P2"), length, N(40) }, new[] { N(3), T("P3"), N(30), N(50) });
+                WaitForExcel(rig, LengthEdit(rig, "P2", 100));
+                rig.Store.DeleteRows(Items(), new[] { rig.At(4) });
+                if (readDelete) rig.Service.Reload();
+                rig.Store.InsertRows(Items(), 1, new[] { (IReadOnlyDictionary<string, CellValue>)
+                    new Dictionary<string, CellValue> { ["No"] = N(2), ["Name"] = T("P2"), ["Length"] = length, ["Cover"] = N(60) } });
+                int calls = rig.Store.Calls;
+                Assert.Equal(0, rig.Service.RetryPending());
+                EditTicket ticket = Assert.Single(rig.Ended);
+                Assert.Equal(EditStatus.Refused, ticket.Status);
+                Assert.Equal(EditRefusal.Conflict, ticket.Refusal);
+                Assert.Equal(length, rig.Cell(5, "Length"));
+                Assert.Equal(calls, rig.Store.Calls);
+                return ticket;
+            }
+
+            Assert.Equal(Retry(true).Detail, Retry(false).Detail);
+        }
+
+        [Theory]
+        [InlineData("unchanged")]
+        [InlineData("moved")]
+        [InlineData("sorted")]
+        [InlineData("renamed")]
+        public void WaitingCell_Still_writes_to_the_existing_row(string change)
+        {
+            Rig rig = Three();
+            WaitForExcel(rig, LengthEdit(rig, "a", 100));
+            if (change == "moved") rig.Store.MoveRow("items", 4, 5);
+            if (change == "sorted")
+            {
+                rig.Store.MoveRow("items", 6, 4);
+                rig.Store.MoveRow("items", 6, 5);
+            }
+            if (change == "renamed") rig.Store.SetCell("items", 4, "Name", T("renamed"));
+
+            Assert.Equal(0, rig.Service.RetryPending());
+            Assert.Equal(EditStatus.Written, Assert.Single(rig.Ended).Status);
+            Assert.Equal(N(100), rig.Table.Rows.Single(r => r["No"] == N(1))["Length"]);
+        }
+
         [Fact]
         public void WaitingCell_Move_leaves_only_the_latest_edit_and_one_undo_step()
         {

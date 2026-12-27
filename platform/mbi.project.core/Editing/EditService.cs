@@ -1155,7 +1155,11 @@ namespace mbi.platform.editing
                     {
                         if (planned.Row.Key.Length == 0) continue;
                         RowSnapshot row = Find(read.Snapshot, planned.Row);
-                        if (row == null) planned.Gone = true;
+                        // A deleted row's key can reappear elsewhere before this read. A waiting value follows
+                        // a move only when the rest of the row still matches. Keep the old place for GoneText.
+                        if (row == null || (!windows && before != null && planned is PlannedSet set &&
+                            row.SheetRow != planned.Row.SheetRow && !SameOtherCells(before, read.Snapshot, set, row)))
+                            planned.Gone = true;
                         else planned.Row = Ref(row);
                     }
                 }
@@ -1188,6 +1192,17 @@ namespace mbi.platform.editing
                 _stale.Add(tableId);
             }
             return read;
+        }
+
+        private static bool SameOtherCells(TableSnapshot before, TableSnapshot now, PlannedSet set, RowSnapshot row)
+        {
+            if (!At(before, set.Row, out RowSnapshot old) || !before.Headers.SequenceEqual(now.Headers, TableHeaders.Comparer))
+                return false;
+            // The store proves the edited cell itself.
+            for (int c = 0; c < before.Headers.Count; c++)
+                if (!TableHeaders.Comparer.Equals(TableHeaders.Normalize(before.Headers[c]), set.Header) && old.At(c) != row.At(c))
+                    return false;
+            return true;
         }
 
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
