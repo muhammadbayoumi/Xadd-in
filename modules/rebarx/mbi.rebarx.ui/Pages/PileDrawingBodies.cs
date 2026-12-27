@@ -1,0 +1,102 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.window;
+using mbi.rebarx.core;
+using mbi.rebarx.ui;
+using mbi.rebarx.ui.drawing;
+using mbi.window.pages;
+
+namespace mbi.rebarx.pages
+{
+    /// <summary>Drawing uses the scenes of the current sheets. Each project keeps its own last plan.</summary>
+    internal sealed class PileDrawingBodies
+    {
+        internal const int ElevationHeightDip = 480;
+        internal const int SectionHeightDip = 240;
+        internal const string PickerName = "Pile type";
+        internal const string DrawingsView = "Elevation and sections";
+
+        internal static string ElevationCaption(string mark) => "Elevation, " + mark;
+
+        internal static string SectionCaption(PileSectionDrawing section, string mark) =>
+            "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
+
+        internal static string NotDrawnText(PileLeftOut type) => "Not drawn: " + type.Mark + " (" + type.Why + ")";
+
+        internal static bool HasIssues(PileLeftOut type) => type.Reason != PileLeftOutReason.Proportion;
+
+        internal static BodyNote NotDrawn(PileLeftOut type, Func<string, PagePlace> issues) =>
+            new BodyNote(NotDrawnText(type), HasIssues(type) && issues != null ? new Func<PagePlace>(() => issues(type.Mark)) : null);
+
+        internal static DrawingBody Drawing(RebarXSheets sheets, string mark, string view, Action<string> choose,
+                                            Action<string> show, Func<string, PagePlace> issues)
+        {
+            PileDrawings drawings = sheets?.Drawings;
+            var notes = drawings?.LeftOut.Select(t => NotDrawn(t, issues)).ToList();
+            if (drawings == null || drawings.Types.Count == 0)
+            {
+                var empty = DrawingView.None(DrawingsView, DrawingsView, "Nothing to draw yet.");
+                return new DrawingBody(new[] { empty }, empty.Id, notes: notes);
+            }
+
+            PileTypeDrawing type = drawings.Types.FirstOrDefault(t => t.Mark == mark)
+                                   ?? drawings.Types.First(t => t.Mark == sheets.FirstDrawn);
+            var choice = new RowChoice(PickerName, drawings.Types.Select(t => new ChoiceRowItem(t.Mark)), type.Mark, choose);
+            if (sheets.WaitsForItsCage(type.Mark)) notes.Add(new BodyNote(RebarXResults.NoCageYet));
+
+            var titles = new List<string> { DrawingsView, RebarXSheets.SheetView };
+            if (sheets.NeedsSectionsSheet(type.Mark)) titles.Add(RebarXSheets.SectionsSheetView);
+            // Like the existing tab, keep showing a sheet when the new type has no sections sheet.
+            if (!titles.Contains(view)) view = view == RebarXSheets.SectionsSheetView ? RebarXSheets.SheetView : DrawingsView;
+            return new DrawingBody(titles.Select(title => title == view ? Make(sheets, type, title) : DrawingView.NotMade(title, title)),
+                                   view, show, choice, notes);
+        }
+
+        private static DrawingView Make(RebarXSheets sheets, PileTypeDrawing type, string title)
+        {
+            if (title == DrawingsView)
+            {
+                var parts = new List<DrawingPart> { new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip) };
+                parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip)));
+                return DrawingView.Of(title, title, parts);
+            }
+
+            string why;
+            Sheet sheet = title == RebarXSheets.SheetView ? sheets.SheetOf(type.Mark, out why) : sheets.SectionsSheetOf(type.Mark, out why);
+            return sheet == null ? DrawingView.None(title, title, why) : DrawingView.Of(title, title, sheet);
+        }
+
+        private IReadOnlyList<PileRow> _rows;
+        private SitePlan _plan;
+
+        // Compare the four inputs in table order. Nullable.Equals also treats two unreadable numbers (NaN) as equal.
+        private static (string, string, double?, double?) Fields(PileRow row) => (row.Mark, row.Type, row.X, row.Y);
+
+        internal DrawingBody Plan(PileInput input, string version)
+        {
+            IReadOnlyList<PileRow> rows = input.Project.Piles;
+            if (_plan == null || !_rows.Select(Fields).SequenceEqual(rows.Select(Fields)))
+            {
+                _plan = SitePlan.Draw(input, version);
+                _rows = rows;
+            }
+
+            const string title = RebarXTabs.PlanTitle;
+            DrawingView view = _plan.Scene.Layers.Count == 0
+                ? DrawingView.None(title, title, _plan.EmptyText)
+                : DrawingView.Of(title, title, new[] { new DrawingPart(title, _plan.Scene, 0, SitePlan.Hidden) });
+            var notes = _plan.LeftOut.GroupBy(p => p.Reason).OrderBy(g => g.Key).Select(group =>
+            {
+                // A pile with no name has no key to go to, so the link goes to the first that has one.
+                EntityRef first = group.Select(p => p.Entity).FirstOrDefault(e => !e.IsEmpty);
+                return new BodyNote(SitePlan.Note(group, input), first.IsEmpty ? null : new Func<PagePlace>(() => PilePlace(first)));
+            });
+            return new DrawingBody(new[] { view }, view.Id, notes: notes, picked: PilePlace);
+        }
+
+        private static PagePlace PilePlace(EntityRef entity) => entity.IsEmpty ? null : PagePlace.Of(RebarXPages.PilesPage, entity);
+    }
+}
