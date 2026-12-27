@@ -51,3 +51,16 @@ test('The measure finds a slow key', async () => {
   });
   equal((await keyTimes(page, round.slice(0, 3))).map((time) => time > limit), [true, true, true]);
 });
+
+test('500 and 1000 rows with 200 choices under 50 ms', async () => {
+  const keys = ['F4', 'ArrowDown', 'ArrowDown', 'Enter'];
+  const list = Array.from({ length: 200 }, (_, i) => String(i));
+  for (const count of [500, 1000]) {
+    const page = await openPage(1100, 640), rounds = [];
+    page.say(tableOf(count, 12, { head: { columns: [{ list }] } }));
+    page.document.querySelector('[role="grid"]').focus();
+    for (let n = 0; n < 3; n++) rounds.push(await keyTimes(page, keys));
+    equal(page.sent.filter(({ t }) => t === 'typed').map(({ text }) => text), ['1', '1', '1']);
+    equal(keys.filter((_, i) => Math.min(...rounds.map((times) => times[i])) >= limit), []);
+  }
+});
