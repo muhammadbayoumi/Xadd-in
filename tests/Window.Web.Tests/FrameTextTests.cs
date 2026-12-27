@@ -113,6 +113,24 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void The_row_over_the_tables_stands_in_the_page()
+        {
+            var open = new FrameProject(project, ducts, Array.Empty<string>());
+            XElement Choice(string page) => Read(frame.Write(new[] { open }, open, page, null, ducts.Body(page))).Element("page").Elements().Last();
+            var choice = Choice("fittings");
+            Assert.Equal("choice", choice.Name.LocalName);
+            Assert.Equal("Duct", choice.Element("label").Value);
+            Assert.Equal("D-01", choice.Element("chosen").Value);
+            var items = choice.Element("items").Elements().ToArray();
+            Assert.Equal(new[] { "D-01", "D-02" }, items.Select(i => i.Element("text").Value));
+            Null(items[0].Element("error"));
+            Assert.Equal("Duct D-02 has no size.", items[1].Element("error").Value);
+            var last = choice.Element("line").Elements().Last();
+            Assert.Equal(new[] { "", "2 fittings", "derived", "The rows of Fittings that name the duct." }, last.Elements().Select(e => e.Value));
+            Null(Choice("ducts"));
+        }
+
+        [Fact]
         public void Only_the_open_project_supplies_buttons()
         {
             using var next = DuctX.Sample(this);
@@ -331,7 +349,7 @@ namespace Window.Web.Tests
             var root = Show(page);
             Assert.Empty(root.Element("page").Descendants("press"));
             Assert.Empty(root.Element("tabs").Elements());
-            Null(root.Descendants("choice").Single());
+            Null(root.Element("page").Element("start").Element("choice"));
             Null(root.Descendants("export").Single());
             Assert.Equal("Empty", root.Descendants("start").Single().Element("title").Value);
             var live = new WindowPage("two", "Two", export: new PageAction("send", "Send", null, Job("job").Action,

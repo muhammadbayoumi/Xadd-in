@@ -87,7 +87,8 @@ namespace mbi.window.web
                 .Add("banners", page.Banners.Select(b => new JsonText().Add("id", b.Id).Add("text", b.Text)
                     .Add("kind", b.Kind == BannerKind.StopsWork ? "stop" : Word(b.Kind)).Add("actions", Actions(b.Actions))
                     .Number("close", Close(project, page.Id, b))))
-                .Object("start", Start(page, body));
+                .Object("start", Start(page, body))
+                .Object("choice", PaneText.Choice((body as TablesBody)?.Choice));
 
             // The number belongs to what is read, and not to the object: a product makes its banners and its pages anew. So its press
             // closes the banner on the page that is shown then.

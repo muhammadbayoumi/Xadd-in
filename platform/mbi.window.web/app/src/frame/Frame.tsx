@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { ChoiceRow } from '../ChoiceRow';
 import { stopPressesWhenOff } from '../controls/button.js';
 import { showTips } from '../controls/tip.js';
-import { on } from '../host';
+import { on, post } from '../host';
 import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Question, tellCard } from './Card';
@@ -35,6 +36,15 @@ interface Shown {
   widths: Widths | null;
 }
 
+function PageChoice({ frame }: { frame: FrameToPage['frame'] | null }) {
+  const { open, page } = frame ?? {};
+  if (!open || page?.state !== 'content' || !page.choice) return null;
+  return <ChoiceRow choice={page.choice} wait choose={value =>
+    post('choose', { project: open.project, page: open.page, tab: '', what: 'choice', value })} />;
+}
+
+const [Choices, showChoices] = place<{ frame: FrameToPage['frame'] | null }>({ frame: null }, PageChoice);
+
 // The same element each time, so a change of the widths does not draw it again by itself.
 const sidebar = <Sidebar />, top = <TopRow />, status = <StatusLine />;
 const banners = <Banners />, inPlaceOfBody = <InPlaceOfBody />, question = <Question />;
@@ -57,7 +67,10 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
         {banners}
         <div className="page-said" role="status" />
         <div className="page-fill">
-          <div className="page-body">{body}</div>
+          <div className="page-body">
+            <Choices />
+            {body}
+          </div>
           {inPlaceOfBody}
         </div>
       </div>
@@ -115,6 +128,8 @@ on('frame', (next) => {
   showTop({ frame: next });
   showStatus({ frame: next });
   tellRoom(next);
+  // They are of the body: while the page reads its data they stay with it, under the same cover.
+  if (next.page?.state !== 'loading') showChoices({ frame: next });
   tellCard(next);
 });
 

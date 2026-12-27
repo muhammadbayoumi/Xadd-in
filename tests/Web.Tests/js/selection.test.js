@@ -31,7 +31,7 @@ async function openTable({ count = 100, theme = 'clay.light', width = 800, messa
 
 test('The arrows move the cell and keep it in view', async () => {
   const { at, whole, all, style, cell, grid } = await openTable();
-  equal([at(), all('[data-current]').length], ['1/0', 1]);
+  equal([at(), all('[data-current]').length, grid().getAttribute('aria-multiselectable')], ['1/0', 1, 'true']);
   await press('ArrowDown', { times: 12 });
   equal([at(), whole(), all('[data-current]').length, grid().getAttribute('aria-activedescendant') === cell(13, 0).id], ['13/0', true, 1, true]);
   equal([style(cell(13, 0)).boxShadow.startsWith(roles['brand-link']), style(cell(13, 0)).outlineColor, style(cell(13, 2)).backgroundImage.includes(roles.tertiary)], [true, roles.ring, true]);

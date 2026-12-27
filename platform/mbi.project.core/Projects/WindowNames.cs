@@ -26,11 +26,14 @@ namespace mbi.platform.projects
         }
 
         /// <summary>The rows of a table that the window renamed and that are still there: the version's name, and today's.</summary>
-        internal IReadOnlyDictionary<string, string> Of(string tableId)
+        internal IReadOnlyDictionary<string, string> Of(string tableId) =>
+            All(tableId).Where(n => !TableReading.KeyComparer.Equals(n.Key, n.Value)).ToDictionary(n => n.Key, n => n.Value, TableReading.KeyComparer);
+
+        /// <summary>Every row of a table that the version had and that is still there: its name there, and today's, also where the two are one.</summary>
+        internal IReadOnlyDictionary<string, string> All(string tableId)
         {
             Names names;
-            return !_tables.TryGetValue(tableId, out names) ? new Dictionary<string, string>()
-                : names.Then.Where(n => !TableReading.KeyComparer.Equals(n.Key, n.Value)).ToDictionary(n => n.Value, n => n.Key, TableReading.KeyComparer);
+            return !_tables.TryGetValue(tableId, out names) ? new Dictionary<string, string>() : names.Then.ToDictionary(n => n.Value, n => n.Key, TableReading.KeyComparer);
         }
 
         /// <summary>Takes in a change of the tables.</summary>

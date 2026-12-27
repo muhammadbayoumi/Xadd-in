@@ -21,6 +21,17 @@ namespace Window.Pages.Tests
         private static CellValue T(string s) => CellValue.FromText(s);
 
         [Fact]
+        public void A_number_pasted_back_by_its_opening_text_keeps_every_digit()
+        {
+            var cells = new TableCells(Schema, CultureInfo.InvariantCulture.NumberFormat);
+            var value = N(1.2345678901234567);
+            var row = new TableEditorRow("A", 2, new Dictionary<string, CellValue> { ["Length"] = value });
+            var plan = TablePaste.Plan(Schema, cells, new[] { "Length" }, new[] { row }, 1, 1,
+                TablePaste.ClipboardBlock(cells.OpeningText("Length", value)), null, new TableEditorWords());
+            Assert.Empty(plan.Edits);
+        }
+
+        [Fact]
         public void Clipboard_text_quotes_special_fields_and_reads_back_both_rows()
         {
             var rows = new[] { new[] { "a\tb", "a\"b" }, new[] { "a\r\nb", "" } };

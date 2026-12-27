@@ -478,6 +478,20 @@ test('A page just opened shows an empty room at first', async () => {
   equal([get('.empty') !== null, get('.loading')], [true, null]);
 });
 
+test('The row of choices is covered with the tables', async () => {
+  const row = { label: 'Duct', chosen: 'D-01', items: ['D-01', 'D-02'].map((text) => ({ text, error: null })), line: [] };
+  const { get, say, box, active, inRoom } = await openSays(made({ choice: row, banners: [banner('a')] }));
+  const held = get('.page [role="radio"]');
+  equal([box('.choice-items').top, box('.page-body > .body').bottom], [box('.banner').bottom + 8, box('.status').top]);
+  held.focus();
+  say(made({ state: 'loading', choice: null }));
+  equal([held.isConnected, held.checkVisibility(), get('.page-body').inert, inRoom()], [true, true, true, true]);
+  say(made({ choice: row }));
+  equal(active() === held, true);
+  say(made({ start: startWith() }));
+  equal([get('.choice-row'), inRoom()], [null, true]);
+});
+
 test('A frame that fails leaves the body as it was', async () => {
   const { page, get, say, active, cell, words } = await openSays();
   expectFailures(page);

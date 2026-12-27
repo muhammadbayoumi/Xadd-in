@@ -113,9 +113,16 @@
 }
 
 .page-body,
+.page-body > .body,
 .page-fill > .empty {
   flex: 1;
   min-height: 0;
+}
+
+/* The row of choices, then the tables. */
+.page-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .page-fill > .loading {
