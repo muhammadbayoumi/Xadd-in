@@ -31,12 +31,17 @@ namespace Window.WebView.Tests
         [InlineData(192)]
         public void Each_place_has_the_mark_in_its_size_and_colour_and_again_at_a_change(int dpi)
         {
-            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            var log = new RecordingLog();
+            WebWindow window = WebWindowTests.Create(new FakeWindows());
             {
                 Color title = Color.FromArgb(255, 0, 0), taskbar = Color.FromArgb(255, 255, 255);
                 Assert.Equal(96, window.Dpi);
-                using (var mark = new WindowMark(window, "rebarx", () => title, () => taskbar))
+                Exception problem = null;
+                var mark = new WindowMark(window, log, "rebarx", () => title, () => problem == null ? taskbar : throw problem);
+                using (mark)
+                using (window)
                 {
+                    mark.Draw();
                     Assert.Equal((new Size(16, 16), title), Read(IconOf(window, 0)));
                     Assert.Equal((new Size(32, 32), taskbar), Read(IconOf(window, 1)));
 
@@ -45,6 +50,14 @@ namespace Window.WebView.Tests
                     SendMessage(window.Handle, 0x02E0, new IntPtr((dpi << 16) | dpi), new[] { 0, 0, 1000, 640 });
                     Assert.Equal((new Size(dpi / 6, dpi / 6), title), Read(IconOf(window, 0)));
                     Assert.Equal((new Size(dpi / 3, dpi / 3), taskbar), Read(IconOf(window, 1)));
+
+                    // What fails is told, and the window keeps the icon it has.
+                    IntPtr kept = IconOf(window, 1);
+                    problem = new InvalidOperationException("no colour");
+                    mark.Draw();
+                    Assert.Equal(kept, IconOf(window, 1));
+                    Assert.True(IsIcon(kept));
+                    Assert.EndsWith(" no colour", Assert.Single(log.Errors));
                 }
             }
         }
@@ -84,7 +97,47 @@ namespace Window.WebView.Tests
             Assert.Equal(Color.Black, WindowMark.OnTaskbar(null));
         }
 
-        private static bool IsIcon(IntPtr icon) => GetIconInfo(icon, new byte[64]);
+        [Theory]
+        [InlineData(null, null, false)]
+        [InlineData(0, 0x00000000, false)]
+        [InlineData(1, unchecked((int)0xFFD47800), true)]   // Windows' own blue, 0078D4
+        [InlineData(1, unchecked((int)0xFF00B9FF), false)]  // its yellow, FFB900
+        [InlineData(1, null, false)]
+        public void The_title_bars_mark_is_white_on_a_dark_accent_colour(object onTitles, object accent, bool white) =>
+            Assert.Equal(white ? Color.White : SystemColors.ActiveCaptionText, WindowMark.OnTitle(onTitles, accent));
+
+        [Fact]
+        public void A_handle_made_again_has_the_mark_too()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows()))
+            {
+                window.ShowMark("rebarx");
+                IntPtr before = window.Handle;
+                window.ShowInTaskbar = false;
+                System.Windows.Forms.Application.DoEvents();
+                Assert.NotEqual(before, window.Handle);
+                Assert.Equal(new Size(32, 32), Read(IconOf(window, 1)).Size);
+            }
+        }
+
+        private static bool IsIcon(IntPtr icon)
+        {
+            if (!GetIconInfo(icon, out IconInfo info)) return false;
+            DeleteObject(info.Mask);
+            DeleteObject(info.Colour);
+            return true;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct IconInfo
+        {
+            public int IsIcon, X, Y;
+            public IntPtr Mask, Colour;
+        }
+
+        [DllImport("gdi32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DeleteObject(IntPtr handle);
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
@@ -94,6 +147,6 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool GetIconInfo(IntPtr icon, byte[] info);
+        private static extern bool GetIconInfo(IntPtr icon, out IconInfo info);
     }
 }

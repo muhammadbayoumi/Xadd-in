@@ -30,16 +30,18 @@ namespace mbi.window.webview
 
         private readonly IShellWindowApi _api;
         private readonly IDpiApi _dpiApi;
+        private readonly IModuleLog _log;
         private readonly int _threadId;
         private Control _content;
         private Size _frame;
         private bool _opened;
         private WindowMark _mark;
 
-        private WebWindow(IShellWindowApi api, IDpiApi dpiApi, string title)
+        private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
         {
             _api = api;
             _dpiApi = dpiApi;
+            _log = log;
             _threadId = Thread.CurrentThread.ManagedThreadId;
 
             Text = title;
@@ -89,7 +91,7 @@ namespace mbi.window.webview
             using (DpiContext block = DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi))
             {
                 if (!block.Entered) log.Warning("Windows refused the Per Monitor v2 block, so the window can look blurred.");
-                var window = new WebWindow(api, dpiApi, title);
+                var window = new WebWindow(api, dpiApi, log, title);
                 window.CreateHandle();
                 window.Place(near, saved);
                 return window;
@@ -112,9 +114,10 @@ namespace mbi.window.webview
         {
             if (_mark != null) throw new InvalidOperationException("A web window shows one mark.");
             if (LucideIcons.ShapesOf(glyph).Count == 0) return;
-            _mark = new WindowMark(this, glyph, WindowMark.OnTitle, WindowMark.OnTaskbar);
-            DpiTaken += _mark.Draw;
+            _mark = new WindowMark(this, _log, glyph, WindowMark.OnTitle, WindowMark.OnTaskbar);
             Disposed += (s, e) => _mark.Dispose();
+            DpiTaken += _mark.Draw;
+            _mark.Draw();
         }
 
         /// <summary>
@@ -176,6 +179,8 @@ namespace mbi.window.webview
         {
             base.OnHandleCreated(e);
             TakeDpi(_api.DpiOf(Handle));
+            // A handle made again gets WinForms' own icons after this.
+            if (_mark != null) Post(_mark.Draw);
         }
 
         /// <inheritdoc/>
