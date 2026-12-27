@@ -283,12 +283,12 @@
 <polyline points="89.09,988 281.09,988" fill="none" stroke="#0e7c86" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.ring" data-entity="bar:P1-07"/>
 </g>
 <g data-layer="bar.1" data-role="drawing.bar.1" data-hit-priority="2">
-<polyline points="84.99,28 84.99,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
-<polyline points="92.99,614.67 92.99,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
-<polyline points="285.19,28 285.19,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
-<polyline points="277.19,614.67 277.19,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
-<polyline points="135.04,28 135.04,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
-<polyline points="235.14,28 235.14,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="89.89,28 89.89,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="97.89,614.67 97.89,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<polyline points="280.29,28 280.29,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="272.29,614.67 272.29,988" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
+<polyline points="154.16,28 154.16,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
+<polyline points="216.02,28 216.02,668" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
 </g>
 <g data-layer="section-cut" data-role="drawing.section-cut" data-hit-priority="1">
 <polyline points="38.91,108 56.36,108" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
@@ -594,12 +594,12 @@
 <rect x="89.09" y="778.67" width="192" height="0"/>
 <rect x="89.09" y="885.33" width="192" height="0"/>
 <rect x="89.09" y="988" width="192" height="0"/>
-<rect x="84.99" y="28" width="0" height="640"/>
-<rect x="92.99" y="614.67" width="0" height="373.33"/>
-<rect x="285.19" y="28" width="0" height="640"/>
-<rect x="277.19" y="614.67" width="0" height="373.33"/>
-<rect x="135.04" y="28" width="0" height="640"/>
-<rect x="235.14" y="28" width="0" height="640"/>
+<rect x="89.89" y="28" width="0" height="640"/>
+<rect x="97.89" y="614.67" width="0" height="373.33"/>
+<rect x="280.29" y="28" width="0" height="640"/>
+<rect x="272.29" y="614.67" width="0" height="373.33"/>
+<rect x="154.16" y="28" width="0" height="640"/>
+<rect x="216.02" y="28" width="0" height="640"/>
 <rect x="38.91" y="108" width="17.45" height="0"/>
 <rect x="313.82" y="108" width="17.45" height="0"/>
 <rect x="38.91" y="401.33" width="17.45" height="0"/>

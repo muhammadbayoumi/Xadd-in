@@ -112,8 +112,8 @@ namespace mbi.rebarx.ui.drawing
         /// stretches on the circle of the spiral's inside diameter plus its own bar: a front half turn solid and the back one
         /// behind it dashed, at the bar's width. Each lap the
         /// core gives is filled; each ring is a line at its level, as wide as the core cuts it. The longitudinal bars stand on
-        /// both sides of the axis, one line for each way the type's bar lines run: the way that spans the most of the cage
-        /// outermost, and within it each bar on the first track, counting in from the pile's face, that no bar it overlaps
+        /// both sides of the axis, one line for each way the type's bar lines run: each pattern at a place from the section,
+        /// and within it each bar on the first track, counting in from the pile's face, that no bar it overlaps
         /// has taken, so a lap shows as two bars side by side. Each cut of <see cref="PileSections.Cuts"/> is marked outside
         /// both of the pile's faces and lettered. The page's texts stand at its offsets: the levels, the cuts' letters, each
         /// zone's bars and pitch, then the title and the note on the cage's proportion, or on paper the elevation's name in
@@ -271,18 +271,54 @@ namespace mbi.rebarx.ui.drawing
                                                                         IReadOnlyDictionary<double, string> rolesBySize, double inside)
         {
             var drawn = new List<(CageBar Bar, double X, bool First)>();
-            var patterns = Patterns(type);
+            var bundles = Bundles(type);
+            var patterns = Patterns(bundles);
+            var positions = patterns.Count > 1 ? SectionPositions(type) : null;
+            var bands = new List<(double Inner, double Outer)>();
             for (int p = 0; p < patterns.Count; p++)
             {
                 CageLine[] lines = patterns[p];
                 IReadOnlyList<CageBar> pattern = lines.Length == 1 ? lines[0].Bars : lines.SelectMany(l => l.Bars).OrderBy(b => b.From).ToArray();
                 int[] tracks = Tracks(pattern);
-                double largest = lines.Length > 1 ? pattern.Max(b => b.Bar) : 0;
+                double diameter = pattern.Max(b => b.Bar);
+                double largest = lines.Length > 1 ? diameter : 0;
+                double radius = (inside - diameter) / 2;
+                // Reserve the full span of the tracks, even where the laps occur at different depths.
+                (double Inner, double Outer) Band(double fraction)
+                {
+                    double inner = double.PositiveInfinity, outer = double.NegativeInfinity;
+                    for (int j = 0; j < pattern.Count; j++)
+                    {
+                        double x = BarX(inside, pattern[j], fraction, tracks[j], largest);
+                        inner = Math.Min(inner, x);
+                        outer = Math.Max(outer, x);
+                    }
+                    return (inner, outer);
+                }
+                bool Clear(double fraction)
+                {
+                    var candidate = Band(fraction);
+                    return candidate.Inner >= 1.2 * diameter && bands.All(b =>
+                        candidate.Inner - b.Outer >= 2.4 * diameter || b.Inner - candidate.Outer >= 2.4 * diameter);
+                }
+                double share = patterns.Count == 1 ? 1 : positions
+                    // A whole bundle alike, not one bar of it: a pair that goes on shares a bar's run with a pair that stops.
+                    .Where(pair => bundles.Any(bundle => bundle.Contains(pair.Key) && SameRuns(lines, bundle)))
+                    .Select(pair => pair.Value)
+                    .Where(x => x > 0.2 && Clear(x))
+                    .DefaultIfEmpty().Max();
+                if (share == 0)
+                {
+                    double middle = WidestGapMidpoint(bands, radius);
+                    var full = Band(1);
+                    share = (middle + (full.Outer - full.Inner) / 2) / radius;      // its first track, half the band out
+                }
+                if (patterns.Count > 1) bands.Add(Band(share));
                 int start = drawn.Count;
                 for (int j = 0; j < pattern.Count; j++)
                 {
                     CageBar bar = pattern[j];
-                    drawn.Add((bar, BarX(inside, bar, p, patterns.Count, tracks[j], largest),
+                    drawn.Add((bar, BarX(inside, bar, share, tracks[j], largest),
                                p == 0 && (lines.Length == 1 || lines[0].Bars.Contains(bar))));
                 }
                 foreach (int side in Sides)
@@ -298,14 +334,55 @@ namespace mbi.rebarx.ui.drawing
             return drawn;
         }
 
+        /// <summary>Measure from the axis outwards, preferring the outer gap when widths agree within rounding.</summary>
+        private static double WidestGapMidpoint(List<(double Inner, double Outer)> bands, double radius)
+        {
+            if (bands.Count == 0) return radius / 2;
+            double inner = 0, widest = 0, middle = 0;
+            foreach (var band in bands.OrderBy(b => b.Inner))
+            {
+                double width = band.Inner - inner;
+                if (width >= widest - 1e-12)
+                {
+                    widest = width;
+                    middle = (inner + band.Inner) / 2;
+                }
+                inner = Math.Max(inner, band.Outer);
+            }
+            return middle;
+        }
+
         /// <summary>
-        /// A pattern's share of the radius, mm to the right of the axis. Tracks in a bundle are one largest diameter
+        /// Each line's horizontal distance from the axis as a share of its radius. Sample one section per
+        /// starting depth, 1 mm below the top or cut-off. Stock pieces in a run share its placement and place.
+        /// </summary>
+        private static Dictionary<CageLine, double> SectionPositions(PileTypeSchedule type)
+        {
+            var runs = type.Placements.Where(p => p.Role == BarRole.Longitudinal)
+                .GroupBy(p => p.Run.Value).ToDictionary(g => g.Key, g => g.First());
+            var positions = new Dictionary<CageLine, double>();
+            foreach (var start in type.Lines.GroupBy(l => Math.Max(0, runs[l.Bars[0].Run].From) + 1))
+            {
+                double at = start.Key;
+                var held = SectionScene.PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars)
+                    .Where(b => runs[b.Run].From <= at && at <= runs[b.Run].To));
+                foreach (var line in start)
+                {
+                    int index = held.FindIndex(place => place[0].Place == line.Bars[0].Place);
+                    if (index >= 0) positions.Add(line, Math.Abs(Math.Cos(type.Layout.AngleAt(at, index, held.Count))));
+                }
+            }
+            return positions;
+        }
+
+        /// <summary>
+        /// A bar's position in mm to the right of the axis. Tracks in a bundle are one largest diameter
         /// apart. A line alone keeps its own <see cref="TrackStep"/> spacing.
         /// </summary>
-        private static double BarX(double inside, CageBar bar, int pattern, int patterns, int track, double largest)
+        private static double BarX(double inside, CageBar bar, double share, int track, double largest)
         {
             double offset = largest > 0 ? track * largest : track * TrackStep * bar.Bar;
-            return (inside - bar.Bar) / 2 * (1 - (double)pattern / patterns) - offset;
+            return (inside - bar.Bar) / 2 * share - offset;
         }
 
         /// <summary>
@@ -313,7 +390,16 @@ namespace mbi.rebarx.ui.drawing
         /// Draw each set of runs once, regardless of order but keeping repeated runs. Longest spans come first,
         /// with the core's order breaking ties.
         /// </summary>
-        private static List<CageLine[]> Patterns(PileTypeSchedule type)
+        private static List<CageLine[]> Patterns(List<CageLine[]> bundles)
+        {
+            var patterns = new List<CageLine[]>();
+            foreach (var bundle in bundles)
+                if (!patterns.Any(pattern => SameRuns(pattern, bundle))) patterns.Add(bundle);
+            return patterns.OrderByDescending(group => group.Max(l => l.Bars.Max(b => b.To)) - group.Min(l => l.Bars.Min(b => b.From))).ToList();
+        }
+
+        /// <summary>The bar lines, each bundle's together and each single line alone, in the core's order.</summary>
+        private static List<CageLine[]> Bundles(PileTypeSchedule type)
         {
             var lines = type.Lines;
             int[] parent = Enumerable.Range(0, lines.Count).ToArray();
@@ -343,13 +429,7 @@ namespace mbi.rebarx.ui.drawing
                 }
             }
 
-            var patterns = new List<CageLine[]>();
-            foreach (var group in Enumerable.Range(0, lines.Count).GroupBy(Root))
-            {
-                var bundle = group.Select(i => lines[i]).ToArray();
-                if (!patterns.Any(pattern => SameRuns(pattern, bundle))) patterns.Add(bundle);
-            }
-            return patterns.OrderByDescending(group => group.Max(l => l.Bars.Max(b => b.To)) - group.Min(l => l.Bars.Min(b => b.From))).ToList();
+            return Enumerable.Range(0, lines.Count).GroupBy(Root).Select(group => group.Select(i => lines[i]).ToArray()).ToList();
         }
 
         private static bool SameRuns(CageLine[] one, CageLine[] other)
@@ -583,9 +663,9 @@ namespace mbi.rebarx.ui.drawing
         /// leader out to one column right of the pile, and stands where <see cref="Placed"/> puts it, among the places where the
         /// dot touches what it names alone (<see cref="ClearDots"/>, #1987):
         /// <list type="bullet">
-        /// <item>each cage names each longitudinal mark on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
-        /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the outermost pattern and 0.3 of the
-        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
+        /// <item>each cage names each longitudinal mark, once for each set of bar lines it stands on together, on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
+        /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the longest pattern and 0.3 of the
+        /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark at that bar's own depths (#1459).
         /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
         /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
         /// <item>a bundled zone is named once. When its top bundle has different marks, name them and restrict the
@@ -634,20 +714,39 @@ namespace mbi.rebarx.ui.drawing
             var callouts = new List<Callout>();
 
             PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
-            var named = new HashSet<(string Mark, PileCage Cage, bool Ends)>();
+            // Runs that share a mark (#1459) can stand at different depths. Each is then named, at a place where it stands alone and with its own
+            // count. A run with no such place clear is named on its longest stretch beside the same bars, with the count of them all there: a
+            // callout never counts more or fewer bars than stand where its dot is.
+            string Holding(string mark, double at) => string.Join(",", Enumerable.Range(0, type.Lines.Count)
+                .Where(i => type.Lines[i].Bars.Any(b => b.Mark == mark && b.From < at && at < b.To)));
+            (string Lines, (double First, double Last, double X)[] Places) Stand(CageBar piece, double x)
+            {
+                double[] ends = type.Lines.SelectMany(line => line.Bars).Where(b => b.Mark == piece.Mark).SelectMany(b => new[] { b.From, b.To })
+                    .Where(at => at > piece.From + Slack && at < piece.To - Slack).Concat(new[] { piece.From, piece.To }).OrderBy(at => at).ToArray();
+                var depths = ends.Zip(ends.Skip(1), (from, to) => (From: from, To: to)).Where(s => s.To - s.From > Slack)
+                    .Select(s => (s.From, s.To, Lines: Holding(piece.Mark, (s.From + s.To) / 2))).ToList();
+                string own = string.Join(",", Enumerable.Range(0, type.Lines.Count).Where(i => type.Lines[i].Bars.Any(
+                    b => b.Mark == piece.Mark && Math.Abs(b.From - piece.From) <= Slack && Math.Abs(b.To - piece.To) <= Slack)));
+                var alone = clear.OnBar(piece.From, piece.To, x, lap: false).SelectMany(p => depths.Where(s => s.Lines == own)
+                    .Select(s => (First: Math.Max(p.First, s.From), Last: Math.Min(p.Last, s.To), p.X))).Where(p => p.First <= p.Last).ToArray();
+                if (alone.Length > 0) return (own, alone);
+                var shared = depths.OrderByDescending(s => s.To - s.From).First();
+                return (shared.Lines, clear.OnBar(shared.From, shared.To, x, lap: false));
+            }
+
+            var named = new HashSet<(string Mark, PileCage Cage, bool Ends, string Lines)>();
             double lowest = MainBarBottom(type);
             foreach (var (bar, x, first) in drawn)
             {
-                var cage = Cage(bar);
+                if (!type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
                 // A piece that ends away from the cage's bottom is named itself, though another of its mark stands over it.
                 bool ends = Math.Abs(lowest - type.Row.CageLength) > Slack && Math.Abs(bar.To - lowest) <= Slack;
-                if (!named.Add((bar.Mark, cage, ends)) || !type.Bars.Any(b => b.Role == BarRole.Longitudinal && b.Mark == bar.Mark)) continue;
-                int count = type.Lines.Count(line => line.Bars.Any(b => b.Mark == bar.Mark && Cage(b) == cage));
-                string name = BarLabels.Of(new[] { bar.Mark }, count, bar.Bar, type.ShapeReference, null, null);
+                var stand = Stand(bar, x);
+                if (!named.Add((bar.Mark, Cage(bar), ends, stand.Lines))) continue;
+                string name = BarLabels.Of(new[] { bar.Mark }, stand.Lines.Split(',').Length, bar.Bar, type.ShapeReference, null, null);
                 callouts.Add(new Callout(new EntityRef(PileEntities.Bar, bar.Mark),
                                          ends ? new[] { name, "BOTTOM " + Level(type, bar.To) } : new[] { name },
-                                         clear.OnBar(bar.From, bar.To, x, lap: false),
-                                         first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
+                                         stand.Places, first ? (bar.From + bar.To) / 2 : bar.From + 0.3 * (bar.To - bar.From)));
             }
 
             double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);

@@ -93,12 +93,14 @@ namespace mbi.platform.drawing.svg
 
             // The rectangle the drawing falls in, and the start of the ids its clips take: null for a drawing with none. `most`
             // is how far a scene on its own zooms in, in CSS pixels a user unit; null for a sheet.
-            public Page(Bounds paper, string prefix, double? most = null)
+            public Page(Bounds paper, string prefix, double? most = null, Point2? at = null)
             {
                 this.paper = paper;
                 this.prefix = prefix;
                 text.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"").Append(Number(paper.MinX)).Append(" 0 ")
-                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append(Most(most)).Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
+                    .Append(Number(paper.Width)).Append(' ').Append(Number(paper.Height)).Append(Most(most))
+                    .Append(at.HasValue ? "\" data-at=\"" + Metres(at.Value.X) + " " + Metres(at.Value.Y) : "")
+                    .Append("\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" font-family=\"")
                     .Append(Family).Append("\">");
             }
 
@@ -272,11 +274,16 @@ namespace mbi.platform.drawing.svg
             // A colour as a variable, with the ink as its stand-in where the page gives none; a null role is the paper's own.
             private static string Colour(string role) => role == null ? "var(--drawing-paper)" : "var(" + VariableOf(role) + ",var(--drawing-ink))";
 
+            // A place in metres. At the furthest zoom three places would be 10 px wrong, so it has six.
+            private static string Metres(double value) => Number(value, 6, "0.######");
+
             // A number as the PDF writes it (<see cref="PdfContent.Number"/>), to three places.
-            private static string Number(double value)
+            private static string Number(double value) => Number(value, 3, "0.###");
+
+            private static string Number(double value, int places, string format)
             {
-                string number = Math.Round(Require.Finite(value, nameof(value)), 3, MidpointRounding.AwayFromZero)
-                    .ToString("0.###", CultureInfo.InvariantCulture);
+                string number = Math.Round(Require.Finite(value, nameof(value)), places, MidpointRounding.AwayFromZero)
+                    .ToString(format, CultureInfo.InvariantCulture);
                 return number == "-0" ? "0" : number;
             }
 

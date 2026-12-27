@@ -2,11 +2,23 @@
 // the window refuses a list, an object, and a message over 100,000 characters. A name whose task has not come has no field yet.
 export interface PaneToWindow {
   picked: { entity: string };
-  choose: Record<string, never>;
+  choose: { project: string; tab: string; what: string; value: string };
 }
 
 export interface PaneToPage {
-  drawing: { caption: string; svg: string; hidden?: string };
-  pane: Record<string, never>;
+  drawing: { parts: { caption: string; svg: string; height: number; hidden: string }[] };
+  pane: {
+    tab: string;
+    choice: {
+      label: string;
+      chosen: string;
+      items: { text: string; error: string | null }[];
+      line: { words: string; value: string; kind: 'typed' | 'derived' | 'inherited'; says: string | null }[];
+    } | null;
+    views: { id: string; title: string }[];
+    view: string;
+    notes: { text: string; go: boolean }[];
+    none: string | null;
+  };
   marked: Record<string, never>;
 }
