@@ -108,6 +108,8 @@ namespace RebarX.UI.Tests
                     "Spiral at a cage joint | Choice | optional |  | Lap; Closing turns; Lap and closing turns",
                     "Full stock bars | Choice | optional |  | From top; From bottom",
                     "Detailing reference | Choice | optional |  | ACI 318-25",
+                    "Spiral into the pile cap | Boolean | optional | ",
+                    "Spiral height in the pile cap | Number | optional | mm",
                 },
                 [PileTables.Types] = new[]
                 {
@@ -297,8 +299,6 @@ namespace RebarX.UI.Tests
                 .Select(f => (string)f.GetRawConstantValue())
                 .Except(tables)
                 .Except(new[] { PileTables.From, PileTables.To })
-                // #1215: no Settings row until its last part, which then fails here and takes this line out.
-                .Except(new[] { PileTables.SpiralIntoCap, PileTables.SpiralIntoCapLength })
                 .OrderBy(n => n, StringComparer.Ordinal);
             Assert.Equal(coreColumns, used.OrderBy(n => n, StringComparer.Ordinal));
         }
@@ -372,6 +372,7 @@ namespace RebarX.UI.Tests
                 CellValue.Empty,     // the crane's limit, blank for the stock length (#1222)
                 CellValue.FromText("Lap"), CellValue.FromText("From top"),     // the spiral at a joint between cages
                 CellValue.FromText("ACI 318-25"),   // the code a cage is checked against (#1522)
+                CellValue.FromBoolean(false), CellValue.Empty,
             }, RebarXTables.Settings.Columns.Select(c => row[c.Header]));
             Assert.Equal(12000, PilePreferences.DefaultStockLength);
             Assert.Equal(100, PilePreferences.DefaultMinClearSpacing);
