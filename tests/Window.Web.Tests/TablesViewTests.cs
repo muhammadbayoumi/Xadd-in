@@ -443,8 +443,10 @@ namespace Window.Web.Tests
             Type(1, At(gate), 1, "Length", "42");
             Sent();
             view.Dispose();
+            Assert.Equal(0, view.Sessions);
             gate.Edits.RetryPending();
             Assert.Equal(CellValue.FromNumber(42), Length(gate, "D-01"));
+            Assert.Empty(later);
             Assert.Empty(Sent());
             Assert.Equal(FrameAnswer.Dropped, Type(2, At(gate), 1, "Length", "43"));
         }
