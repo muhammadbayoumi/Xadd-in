@@ -124,9 +124,11 @@
 }
 
 .top-title {
+  box-sizing: border-box;
   min-width: 60px;
   display: flex;
   margin: 0;
+  padding-right: 2px;
   font: 600 14px/20px "Segoe UI", sans-serif;
 }
 
@@ -152,6 +154,10 @@
 
 .top-main > .button {
   padding: 0 10px;
+}
+
+.top-row .button-split {
+  margin: 0 4px;
 }
 
 /* The status line */
@@ -247,7 +253,8 @@ button.status-item:hover {
   display: none;
 }
 
-@container status (max-width: 519px) {
+/* A container is asked without its padding, 16 here: these are a line of 519 and of 419. */
+@container status (max-width: 503px) {
   /* Out of sight and still read. */
   [data-tone="success"] > .cut {
     position: absolute;
@@ -256,7 +263,7 @@ button.status-item:hover {
   }
 }
 
-@container status (max-width: 419px) {
+@container status (max-width: 403px) {
   button.status-item {
     --status-pad: 5px;
   }

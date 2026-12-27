@@ -36,21 +36,20 @@ function Row({ frame, widths }: Shown) {
   const away = (button: FrameButton) => folded.includes(button.press);
   const inRow = (button: FrameButton) => own.some(({ press }) => press === button.press) && !away(button);
 
-  // Measured on the elements themselves, from nothing folded, and put back as React has it: only the last answer is drawn.
-  // A row that is given up and taken back would lose its focus and shut its menu.
+  // Measured on the elements themselves, from nothing folded, so only the last answer is drawn: what is hidden at the end is what
+  // React then hides.
   const fit = useRef(() => {});
   fit.current = () => {
     const box = row.current;
     if (box === null) return;
-    const parts = [...box.querySelectorAll<HTMLElement>('[data-gives]')], more = box.querySelector<HTMLElement>('.top-more')!;
-    const kept = [...parts, more].map((part) => part.hidden), others = groupsOf([]).length > 0;
+    const parts = giving.map(({ press }) => box.querySelector<HTMLElement>(`[data-gives="${press}"]`)!), more = box.querySelector<HTMLElement>('.top-more')!;
+    const others = groupsOf([]).length > 0;
     const out = giving.map(({ from }) => from !== undefined && window.innerWidth < from);
     const draw = () => {
       parts.forEach((part, at) => { part.hidden = out[at]; });
       more.hidden = !others && !out.includes(true);
     };
     for (draw(); box.scrollWidth > box.clientWidth && out.includes(false); draw()) out[out.indexOf(false)] = true;
-    [...parts, more].forEach((part, at) => { part.hidden = kept[at]; });
     const now = giving.filter((_, at) => out[at]).map(({ press }) => press);
     if (now.join() !== folded.join()) setFolded(now);
   };
@@ -69,8 +68,9 @@ function Row({ frame, widths }: Shown) {
   // Before the browser paints, at each draw and each new size.
   useLayoutEffect(() => {
     fit.current();
-    const lost = held.current;
-    if (lost === null || lost.menu?.isConnected || (lost.element.isConnected && lost.element.closest('[hidden]') === null)) return;
+    // A menu keeps the focus itself when one of its rows goes.
+    const lost = held.current, there = (at: Element | null) => at !== null && at.isConnected && at.closest('[hidden]') === null;
+    if (lost === null || there(lost.menu) || there(lost.element)) return;
     held.current = null;
     const more = row.current?.querySelector<HTMLElement>('.top-more:not([hidden]) > button');
     (more ?? top.current?.querySelector<HTMLElement>('button'))?.focus();
@@ -79,7 +79,6 @@ function Row({ frame, widths }: Shown) {
   useLayoutEffect(() => {
     if (!there) return;
     const sizes = new ResizeObserver(() => flushSync(() => fit.current()));
-    sizes.observe(top.current!);
     sizes.observe(row.current!);
     return () => sizes.disconnect();
   }, [there]);
@@ -103,9 +102,9 @@ function Row({ frame, widths }: Shown) {
           <WithMenu name="More for this page" label="More for this page" groups={groups} className="button" kind="icon" placing={() => ({})}><Icon name="ellipsis" /></WithMenu>
         </span>
         <span className="top-drag" />
-        {own.map((button) => <span key={button.press} data-gives="" hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
-        {page?.main && <span className="top-main" data-gives="" hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
-        {page?.export && <span data-gives="" hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
+        {own.map((button) => <span key={button.press} data-gives={button.press} hidden={!inRow(button)}><RowButton button={button} kind="plain" /></span>)}
+        {page?.main && <span className="top-main" data-gives={page.main.press} hidden={away(page.main)}><RowButton button={page.main} kind="main" /></span>}
+        {page?.export && <span data-gives={page.export.press} hidden={away(page.export)}>{page.export.others.length === 0 ? <RowButton button={page.export} />
           : <span className="button-split">
             <RowButton button={page.export} kind="plain" />
             <WithMenu name="Export options" label="Export options" groups={[{ buttons: page.export.others }]} className="button" kind="plain"

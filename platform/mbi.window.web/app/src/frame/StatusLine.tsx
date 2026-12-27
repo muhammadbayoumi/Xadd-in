@@ -20,7 +20,7 @@ function StatusItem({ item: { text, tone, opensPage, opensTab, action }, open }:
   if (action === null && opensPage === null && opensTab === null) return <span className="status-item" data-tone={tone} data-tip={text}>{inside}</span>;
   const press = () => {
     if (action !== null) pressButton(action);
-    else if (open !== null) post('open', { project: open.project, page: opensPage ?? open.page, tab: opensTab ?? '' });
+    else if (open !== null) post('open', { project: open.project, page: opensPage ?? '', tab: opensTab ?? '' });
   };
   return <button className="status-item" data-tone={tone} data-tip={text} aria-label={text} aria-disabled={action?.on === false || undefined}
     aria-description={action?.why ?? undefined} data-key={action?.key ?? undefined} onClick={press}>{inside}</button>;
