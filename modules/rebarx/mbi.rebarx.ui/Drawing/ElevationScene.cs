@@ -77,9 +77,6 @@ namespace mbi.rebarx.ui.drawing
         // How wide a character of the diameter's figure is at most, in text heights: this session's measure of Ø1200 in print.
         private const double FigureWidth = 0.85;
 
-        // On paper, how near under the cut-off the cap's soffit may be before the cut-off's level is lifted off it (Texts).
-        private const double LevelClearMm = 3;
-
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
 
@@ -186,7 +183,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<(BarPlacement Bar, IReadOnlyList<string> Marks)> stretches = PileScenes.SpiralStretches(type);
             IReadOnlyList<SectionCut> cuts = PileSections.CutsOf(type);
             List<Primitive> turns = Turns(stretches, type, exaggeration);
-            List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across);
+            List<Primitive> marks = CutMarks(pile, type.Row.Diameter / 2, cuts, across, paperRatio);
             // The longitudinal bars, each in the list of its role's layer.
             IReadOnlyList<string> roles = PileRoles.BarRoles(type);
             var bars = roles.ToDictionary(role => role, role => new List<Primitive>());
@@ -521,12 +518,14 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="halfWidth">Half the pile's diameter, mm.</param>
         /// <param name="cuts">The type's cuts.</param>
         /// <param name="across">One of the page's pixels across, mm.</param>
-        private static List<Primitive> CutMarks(EntityRef pile, double halfWidth, IReadOnlyList<SectionCut> cuts, double across)
+        /// <param name="paperRatio">The printed scale across, or null on screen.</param>
+        private static List<Primitive> CutMarks(EntityRef pile, double halfWidth, IReadOnlyList<SectionCut> cuts, double across, double? paperRatio)
         {
             var marks = new List<Primitive>();
             foreach (SectionCut cut in cuts)
             {
-                marks.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 4 * across, cut.At, CutMark));
+                marks.Add(Line(pile, -halfWidth - (paperRatio.HasValue ? 6.5 * paperRatio.Value : 12 * across), cut.At,
+                               -halfWidth - (paperRatio.HasValue ? 2 * paperRatio.Value : 4 * across), cut.At, CutMark));
                 marks.Add(Line(pile, halfWidth + 4 * across, cut.At, halfWidth + 12 * across, cut.At, CutMark));
             }
 
@@ -602,17 +601,16 @@ namespace mbi.rebarx.ui.drawing
             double down = Down(type, tall);                                              // mm: a page pixel, down
             var texts = new List<Primitive>();
 
-            // On paper, the cut-off's level stands on its tick, not beside it, where the cap's soffit is so near under it that
-            // its line would run through the figures: they reach 2 mm under the tick beside it.
-            bool onSoffit = paperRatio.HasValue && type.Cap != null
-                            && Math.Abs(Soffit(type.Cap)) * exaggeration / paperRatio.Value < LevelClearMm;
-            // The cage's foot has its depth on its tick too, over the levels under it (PileBottom).
             List<double> levels = Levels(type);
-            foreach (double at in levels)
+            if (paperRatio.HasValue)
+                new ZoneChains(type, paperRatio.Value, paperRatio.Value / exaggeration, toe, reach).Draw(pile, type, texts);
+            else
             {
-                texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
-                texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000),
-                               onSoffit && at == 0 || at == length && toe > length ? LabelAlignment.BottomRight : LabelAlignment.MiddleRight, paperRatio.HasValue));
+                foreach (double at in levels)
+                {
+                    texts.Add(Line(pile, -halfWidth - 14 * across, at, -halfWidth, at, Tick));
+                    texts.Add(Text(pile, -halfWidth - 17 * across, at, TwoDecimals(at / 1000), LabelAlignment.MiddleRight, false));
+                }
             }
 
             var letters = LetterDepths(cuts, levels, paperRatio.HasValue ? CalloutPitchMm * paperRatio.Value / exaggeration : 11 * down, length);
@@ -622,10 +620,12 @@ namespace mbi.rebarx.ui.drawing
                 double at = letters[i];
                 if (Math.Abs(at - cut.At) > Slack)
                 {
-                    texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
+                    if (!paperRatio.HasValue) texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
                     texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
                 }
-                texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, paperRatio.HasValue));
+                texts.Add(paperRatio.HasValue
+                    ? Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true)
+                    : Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
                 texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
 
@@ -1290,6 +1290,16 @@ namespace mbi.rebarx.ui.drawing
             double top = CapTop(type.Cap), soffit = Soffit(type.Cap);                                   // mm
             double down = Down(type, tall);                                                             // mm
             double left = -half + 8 * across, right = half - 8 * across;                                         // mm: the marks' points
+            if (paperRatio.HasValue)
+            {
+                right = Math.Min(right, half - 1.5 * paperRatio.Value);
+                double mm = paperRatio.Value / 1000;
+                return new List<Primitive>
+                {
+                    ZoneChains.Mark(pile, right / 1000, -soffit / 1000, mm, down * PageWidth / type.Row.Diameter * mm),
+                    Text(pile, right - 1.8 * paperRatio.Value, soffit, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, true),
+                };
+            }
             return new List<Primitive>
             {
                 LevelMark(pile, left, top, 6 * down, across),
@@ -1347,14 +1357,15 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// How far left of the pile's axis the elevation reaches on paper at 1:<paramref name="ratio"/>, mm: its levels, which
-        /// end 17 px out from the face and take 13 mm in the sheet's text ("30.00" is 11.9), or its cap where it is just wide
-        /// enough for its words, whichever is further. <see cref="RebarXSheet2"/> gives the main bars' heading what this leaves of the elevation's box.
+        /// The full reach of the level column, in mm of paper from the pile axis.
         /// </summary>
-        internal static double LeftMm(PileTypeSchedule type, double ratio)
+        internal static double LeftMm(PileTypeSchedule type, double ratio, double available)
         {
-            double across = type.Row.Diameter / PageWidth, levels = (type.Row.Diameter / 2 + 17 * across) / ratio + 13;
-            return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
+            double down = ratio / RebarXSheet2.ElevationExaggeration(type);
+            double toe = type.Row.CageLength + PileBottom.Depth(type, type.Row.CageLength / down);
+            double column = new ZoneChains(type, ratio, down, toe, available * ratio).LeftMm;
+            double across = type.Row.Diameter / PageWidth;
+            return type.Cap == null ? column : Math.Max(column, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         /// <summary>The cap's top as a depth below the cut-off, mm (#788 issuecomment-7836615841): the soffit less the thickness.</summary>

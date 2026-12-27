@@ -814,10 +814,10 @@ namespace RebarX.UI.Tests.Drawing
             }
             if (cap.HasValue)
             {
-                Label level = texts.Single(l => l.Text == "0.00");
+                Label level = texts.Single(l => l.Text.StartsWith("CUT-OFF", StringComparison.Ordinal));
                 Bounds figures = OnPaper(elevation, level, font), slab = OnPaper(elevation, elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives.Take(1));
                 double foot = figures.MinY + Label.DescentPerEm * level.Em;
-                Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit " + slab.MinY + " runs through 0.00, " + foot + " to " + figures.MaxY);
+                Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit " + slab.MinY + " runs through the cut-off, " + foot + " to " + figures.MaxY);
             }
         }
 
@@ -1380,14 +1380,15 @@ namespace RebarX.UI.Tests.Drawing
                 Bounds box = OnPaper(elevation, Assert.Single(texts, l => l.Text.StartsWith(start, StringComparison.Ordinal)), font);
                 Assert.True(box.MaxX < pile.MinX || box.MinX > pile.MaxX, start + " " + box + " over the pile " + pile);
                 Assert.True(box.MaxX < detail.MinX || box.MinX > detail.MaxX, start + " " + box + " over the detail's box " + detail);
-                Assert.True(box.MinX > slab.MinX && box.MaxX < slab.MaxX, start + " " + box + " past the cap " + slab);
+                if (start == "SOFFIT") Assert.True(box.MinX > slab.MinX && box.MaxX < slab.MaxX);
+                else Assert.True(elevation.Paper.Contains(box) && box.MinY + Label.DescentPerEm * RebarXSheet2.TextMm / Label.CapHeightPerEm > slab.MaxY, box + " over " + slab);
             }
 
             // The figures: from the baseline, 0.251 em over the box's foot, to the capitals' height.
-            Label level = Assert.Single(texts, l => l.Text == "0.00");
+            Label level = Assert.Single(texts, l => l.Text.StartsWith("CUT-OFF", StringComparison.Ordinal));
             Bounds figures = OnPaper(elevation, level, font);
             double foot = figures.MinY + Label.DescentPerEm * level.Em;
-            Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit, " + slab.MinY + ", runs through 0.00, " + foot + " to " + figures.MaxY);
+            Assert.True(slab.MinY < foot || slab.MinY > figures.MaxY, "the soffit, " + slab.MinY + ", runs through the cut-off, " + foot + " to " + figures.MaxY);
         }
 
         [Theory]
