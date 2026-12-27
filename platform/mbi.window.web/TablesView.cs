@@ -109,7 +109,7 @@ namespace mbi.window.web
 
         private Table Create(FrameProject project, Place place, TablePart part)
         {
-            var table = new Table { InBody = true, Session = new TableSession(project.Project.Edits, part, numbers, separators, project.Project.Findings) };
+            var table = new Table { InBody = true, Session = new TableSession(project.Project.Edits, part, numbers, separators, project.Project.Findings, later, () => project.Project.ReadOnlyReason) };
             Anew(place, table);
             table.Session.Answered += (sender, answer) =>
             {
