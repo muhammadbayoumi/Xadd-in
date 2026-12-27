@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using mbi.platform.drawing;
@@ -55,6 +56,8 @@ namespace mbi.platform.window
         private readonly Dictionary<string, Control> _bodies = new Dictionary<string, Control>(StringComparer.Ordinal);
         // The modules' tables it made (CreateTable), drawn again at each theme and DPI until they are disposed.
         private readonly List<TableView> _tables = new List<TableView>();
+        internal TableNumberFormat TableNumbers { get; set; }
+        private NumberFormatInfo _tableFormat;
         // The modules' drawing canvases it made (CreateCanvas; T6a, #1167), redrawn the same way.
         private readonly List<DrawingCanvas> _canvases = new List<DrawingCanvas>();
         // The modules' lists of findings it made (CreateFindingsList, #1438), redrawn the same way.
@@ -160,6 +163,7 @@ namespace mbi.platform.window
             _frame = new DrawnFrame(window, api, _top.Caption, _top.ZoneAt);
 
             window.HandleCreated += OnWindowHandleCreated;
+            window.Activated += OnWindowActivated;
             window.WindowDpiChanged += OnWindowDpiChanged;
             window.Resize += OnWindowResize;
             ApplyDpi(window.Dpi);
@@ -283,12 +287,24 @@ namespace mbi.platform.window
             _activity.Show(runs?.Runs);
         }
 
+        private void OnWindowActivated(object sender, EventArgs e)
+        {
+            if (TableNumbers == null) return;
+            _tableFormat = _tables.Count == 0 ? null : TableNumbers.Read();
+            foreach (TableView table in _tables) table.NumberFormat = _tableFormat;
+        }
+
         /// <inheritdoc/>
         public TableView CreateTable(TableSchema schema)
         {
             if (schema == null) throw new ArgumentNullException(nameof(schema));
             if (_disposed) throw new ObjectDisposedException(nameof(WindowView));
             var table = new TableView(schema, _theme, _dpi, _controlTheme);
+            if (TableNumbers != null)
+            {
+                if (_tableFormat == null) _tableFormat = TableNumbers.Read();
+                table.NumberFormat = _tableFormat;
+            }
             _tables.Add(table);
             table.Disposed += OnTableDisposed;
             return table;
@@ -411,6 +427,7 @@ namespace mbi.platform.window
             if (_disposed) return;
             _disposed = true;
             _window.HandleCreated -= OnWindowHandleCreated;
+            _window.Activated -= OnWindowActivated;
             _window.WindowDpiChanged -= OnWindowDpiChanged;
             _window.Resize -= OnWindowResize;
             _width.Shared -= OnShared;
