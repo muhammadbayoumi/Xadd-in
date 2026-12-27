@@ -626,7 +626,10 @@ namespace mbi.rebarx.ui.drawing
                     if (!paperRatio.HasValue) texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
                     texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
                 }
-                texts.Add(paperRatio.HasValue
+                // TRIAL (#1910): over its own mark or not at all; the right side keeps every letter.
+                double letterMm = paperRatio.HasValue ? 4.8 * paperRatio.Value / exaggeration : 0;
+                if (paperRatio.HasValue && (Math.Abs(at - cut.At) > Slack || cuts.Any(c => c != cut && c.At < cut.At && c.At > cut.At - letterMm))) { }
+                else texts.Add(paperRatio.HasValue
                     ? Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true)
                     : Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
                 texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));

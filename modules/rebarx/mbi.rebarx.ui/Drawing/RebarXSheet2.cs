@@ -1047,12 +1047,24 @@ namespace mbi.rebarx.ui.drawing
             private static Layout OffTheMark(PileTypeSchedule type, Bounds inside, Func<double, Layout> place)
             {
                 const double ClearMm = 1.5;
+                Layout ByCapTop = OffTheTopMark(type, inside, place, ClearMm, out double by);
+                double more = CentringMarks.Move(ByCapTop.Sections.Viewports(type, "place"), 0, 60);
+                if (more <= 0 || ByCapTop.Refusal(inside) != null) return ByCapTop;
+                Layout off = place(by + more);
+                return off.Refusal(inside) == null ? off : ByCapTop;
+            }
+
+            private static Layout OffTheTopMark(PileTypeSchedule type, Bounds inside, Func<double, Layout> place, double ClearMm, out double by)
+            {
+                by = 0;
                 Layout step = place(0);
                 Bounds? text = HeadDetailScene.CapTopText(type, step.HeadDetail, step.HeadPlan);
                 double mark = Size.Width / 2;
                 if (text == null || text.Value.MaxY <= inside.MaxY - SheetFrame.CentringMarkReachMm || text.Value.MaxX <= mark || text.Value.MinX >= mark + ClearMm) return step;
                 Layout moved = place(mark + ClearMm - text.Value.MinX);
-                return step.Refusal(inside) == null && moved.Refusal(inside) == null ? moved : step;
+                bool goes = step.Refusal(inside) == null && moved.Refusal(inside) == null;
+                if (goes) by = mark + ClearMm - text.Value.MinX;
+                return goes ? moved : step;
             }
 
             // One step of the ladder: the head and toe row at the column's top and under it each cut's unit at 1:ratio, its

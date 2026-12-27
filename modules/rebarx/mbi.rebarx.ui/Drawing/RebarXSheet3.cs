@@ -217,20 +217,27 @@ namespace mbi.rebarx.ui.drawing
             double width = columns.Count * columnWidth + (columns.Count - 1) * SectionUnits.DetailsGapMm;
             double left = room.MinX + (room.Width - width) / 2, top = room.MaxY - (room.Height - stack) / 2;
 
-            left -= OffTheMark(type, columns, heights, details, ratio, left + unitWidth + SectionUnits.DetailsGapMm, columnWidth, top, left - room.MinX);
 
-            var sections = new SectionsLayout(ratio, Number);
+            SectionsLayout Laid()
+            {
+            var laid = new SectionsLayout(ratio, Number);
             for (int m = 0; m < columns.Count; m++)
             {
                 double x = left + m * (columnWidth + SectionUnits.DetailsGapMm), y = top;
                 double detailsX = x + unitWidth + SectionUnits.DetailsGapMm;
                 foreach (int i in columns[m])
                 {
-                    sections.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
+                    laid.Add(cuts[i], new Bounds(x, y - unitHeight, x + unitWidth, y),
                                  details[i], new Bounds(detailsX, y - heights[i], detailsX + detailsWidth, y));
                     y -= heights[i] + SectionUnits.GapMm;
                 }
             }
+
+            return laid;
+            }
+            SectionsLayout sections = Laid();
+            double move = width <= room.Width ? CentringMarks.Move(sections.Viewports(type, "place"), left - room.MinX, room.MaxX - left - width) : 0;
+            if (move != 0) { left += move; sections = Laid(); }
 
             // The columns too wide for the room pass the frame or the blocks column: sheet 2's check says which box.
             var boxes = sections.Drawn().Concat(sections.Slots().Select(slot => (slot.Id, slot.Paper))).ToList();
