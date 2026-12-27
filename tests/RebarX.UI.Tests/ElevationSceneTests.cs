@@ -75,9 +75,53 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Lower_spiral_names_its_level_between_pitch_and_turns()
         {
-            Assert.Equal(new[] { "(03, 04) \u00B7 H12 @150 / +1.5 TURNS AT TOP",
-                                 "(03, 05) \u00B7 H12 @150 / TOP \u221213.000 / +1.5 TURNS AT TOE" },
-                         PaperCallouts(Dotted(18000, 150, 2000)).Where(text => text.Contains(" H12 @")));
+            // Case 02 splits 33 stock bars at 11 m. Each tail comes before the level or turns.
+            var type = Dotted(18000, 150, 2000);
+            var spirals = PaperCallouts(type).Where(text => text.Contains(" H12 @")).ToArray();
+            Assert.Equal(new[] { "(03) \u00B7 20 H12 @150 / (04) \u00B7 1 H12 / +1.5 TURNS AT TOP",
+                                 "(03) \u00B7 13 H12 @150 / (05) \u00B7 1 H12 / TOP \u221213.000 / +1.5 TURNS AT TOE" }, spirals);
+            Assert.Equal(type.Bars.Single(b => b.Mark == "P1-03").PerPile,
+                         spirals.Sum(line => int.Parse(line.Split(' ')[2], CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>Case 11 shares stock only between the outer stretches of one cage.</summary>
+        [Fact]
+        public void One_cage_counts_a_pitch_that_returns_after_another_pitch()
+        {
+            var type = PileSchedule.Build(new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 1200, 100, 9000, 1) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 4500, 12, 25), new LongitudinalZoneRow(1, "P1", 4500, 9000, 6, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 6000, 12, 150),
+                        new SpiralZoneRow(2, "P1", 6000, 9000, 12, 100) },
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                new[] { new PileRow(0, "P1-1", "P1", 0, 0, -2, -11.1) }, null)).Types.Single();
+            Assert.Single(type.Cages);
+            Assert.Equal(new[] { "(03) \u00B7 8 H12 @100 / (04) \u00B7 1 H12 / +1.5 TURNS AT TOP",
+                                 "(05, 06) \u00B7 H12 @150 / TOP \u22125.000",
+                                 "(03) \u00B7 8 H12 @100 / (07) \u00B7 1 H12 / TOP \u22128.000 / +1.5 TURNS AT TOE" },
+                         PaperCallouts(type).Where(text => text.Contains(" H12 @")));
+        }
+
+        /// <summary>Drop ring levels, then spiral counts, then the split between ring runs.</summary>
+        [Theory]
+        [InlineData(90, true, true)]
+        [InlineData(95, false, true)]
+        [InlineData(110, false, false)]
+        public void Full_column_keeps_cage_ring_counts_longer_than_spiral_counts(double ratio, bool counted, bool split)
+        {
+            // Case 07 has six rings above the joint and one at the foot. Increasing the scale
+            // denominator first costs the lower ring's TOP, then two tail rows, then the split.
+            var type = Dotted(11500, 150, 2000);
+            var calls = Callouts(ElevationScene.Draw(type, "v1", RebarXSheet2.ElevationExaggeration(type), null, ratio));
+            var rings = calls.Where(c => c.Lines[0].Text.Contains(" H20")).SelectMany(c => c.Lines).Select(l => l.Text);
+            Assert.Equal(split ? new[] { "(06) \u00B7 6 H20 @2000", "(06) \u00B7 1 H20" }
+                               : new[] { "(06) \u00B7 7 H20 @2000,", "LAST 1425" }, rings);
+            var spirals = calls.Where(c => c.Lines[0].Text.Contains(" H12 @")).SelectMany(c => c.Lines).Select(l => l.Text);
+            Assert.Equal(counted ? new[] { "(03) \u00B7 20 H12 @150", "(04) \u00B7 1 H12", "+1.5 TURNS AT TOP",
+                                           "(03) \u00B7 1 H12 @150", "(05) \u00B7 1 H12", "TOP \u221213.000", "+1.5 TURNS AT TOE" }
+                                 : new[] { "(03, 04) \u00B7 H12 @150", "+1.5 TURNS AT TOP",
+                                           "(03, 05) \u00B7 H12 @150", "TOP \u221213.000", "+1.5 TURNS AT TOE" }, spirals);
         }
 
         /// <summary>A pitch change inside one cage gives a level or, without a shared cut-off, a depth.</summary>
@@ -131,7 +175,9 @@ namespace RebarX.UI.Tests
             string[] expected =
             {
                 "(01) \u00B7 26 H32", "(01) \u00B7 26 H32", "(02) \u00B7 26 H32", "(03) \u00B7 26 H25", "13\u00D72H32", "13\u00D72H25",
-                "(04, 05) \u00B7 H16 @150 / +1.5 TURNS AT TOP", "(04, 06) \u00B7 H16 @150 / TOP \u221212.300",
+                // Only the first two cages share (04), 15 of the 30 H16 bars each. The last uses H12.
+                "(04) \u00B7 15 H16 @150 / (05) \u00B7 1 H16 / +1.5 TURNS AT TOP",
+                "(04) \u00B7 15 H16 @150 / (06) \u00B7 1 H16 / TOP \u221212.300",
                 "(07, 08) \u00B7 H12 @150 / TOP \u221222.900 / +1.5 TURNS AT TOE",
                 "(09) \u00B7 6 H20 @2000", "(09) \u00B7 5 H20 @2000", "(09) \u00B7 1 H20", "(10) \u00B7 2 H20 @825",
                 "LAP 1400 mm (43.75d) / TOP \u221210.900 / CAGE JOINT", "LAP 1400 mm (43.75d) / TOP \u221221.500 / CAGE JOINT",
@@ -1383,7 +1429,9 @@ namespace RebarX.UI.Tests
         [InlineData("A", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H32", 472, 8790)]
         [InlineData("C", "13\u00D72H25", 411.5, 22560)]       // 84 mm from the trial: a clear place on its own H25 bar (#2225)
-        [InlineData("D", "12\u00D73H32", 622, 6372)]
+        // D's ring text moves below the 6000 cut to 6247.21. One pitch later is 6494.42,
+        // so the first clear turn for the bundle moves from 6372 to 6522.
+        [InlineData("D", "12\u00D73H32", 622, 6522)]
         [InlineData("E", "12\u00D72H32", 472, 5027.7)]
         public void Bundle_name_points_to_its_own_zone(string row, string name, double x, double at)
         {
@@ -1431,18 +1479,24 @@ namespace RebarX.UI.Tests
         {
             var others = Callouts(BundlePaper(BundleTrialType(row))).Where(c => !c.Lines[0].Text.Contains("\u00D7")
                 && !c.Lines[0].Text.StartsWith("COVER ", StringComparison.Ordinal)).ToArray();
-            // C has no room for the rings' TOPs, and keeps each cage's count: 6, 5 and 1 of (09), and 2 of (10).
-            // The lone ring at 22075 follows the lap's two lines, at 21660 + 2 x 255.929 = 22171.86.
-            // The third spiral line stands at 23497.5 + 2 x 255.929 = 24009.36. The ring at 24075 is too close,
-            // so its text takes the run's middle, (24075 + 24900) / 2 = 24487.5. The dots stay on their rings.
+            // In A and C the last spiral now takes four rows. Its ring keeps its dot at 24075,
+            // but the words must follow all four rows. In A three ring rows push the cover down too.
             double[] text = (double[])expected.Clone();
-            // D's dot is only 75 from the cut. Its words fit above it, two pitches after 5209.5.
-            if (row == "D") text[2] = 5209.5 + 2 * 5.075 * 25525 / 524;
+            const double pitch = 5.075 * 26425 / 524;
+            if (row == "A")
+            {
+                text[10] = 23197.5 + 4 * pitch;
+                text[11] = text[10] + 3 * pitch;
+            }
             if (row == "C")
             {
-                text[10] = 21660 + 2 * 255.929;
-                text[13] = 24487.5;
+                // No ring TOPs fit. The lone ring at 22075 follows the lap's two rows.
+                text[10] = 21660 + 2 * pitch;
+                text[13] = 23497.5 + 4 * pitch;
             }
+            // D's third spiral row leaves less than a pitch above the cut, so the ring
+            // takes the first row below it while its dot stays on the ring at 6075.
+            if (row == "D") text[2] = 6000 + 5.075 * 25525 / 524;
             Assert.Equal(expected.Length, others.Length);
             for (int i = 0; i < others.Length; i++)
             {
@@ -1576,11 +1630,11 @@ namespace RebarX.UI.Tests
         // run's middle. The upper ring follows the bar, the lower follows the spiral and its TOP.
         // After 6075 the first clear front midpoint is 5527.5 + 5 x 150 or 5550 + 15 x 50.
         [InlineData(18000, 150, 2000, "bar 5040, ring 6075, spiral 6277.5, lap 10290, bar 13710, spiral 14497.5, ring 16075")]
-        // Reserve two lines above bottom cover at 11550. At 126.15 per line the ring starts at
-        // 11297.7 and the three spiral lines must start by 10919.3. The lower stretch starts
-        // at 11000, so its leader slopes to the first full front midpoint, 11148. The bar text
-        // follows the lap's three lines at 10289.5 + 3 x 126.15 = 10667.9.
-        [InlineData(11500, 150, 2000, "bar 5039.5, ring 6075, spiral 6277, lap 10289.5, bar 11110.5 > 10667.9, spiral 11148 > 10919.3, ring 11500 > 11297.7")]
+        // Above bottom cover at 11550 reserve two ring rows and four spiral rows at 126.15.
+        // The spiral starts at 10793.1, above its first full midpoint at 11148. The bar takes
+        // its middle (9500 + 11500) / 2. Its dot stays below the lap, whose three rows move
+        // back three turns from 10289.5 to leave room for the cover and bar.
+        [InlineData(11500, 150, 2000, "bar 5039.5, ring 6075, spiral 6277, lap 9839.5, bar 11110.5 > 10500, spiral 11148 > 10793.1, ring 11500 > 11297.7")]
         [InlineData(18000, 50, 2000, "bar 4987.5, ring 6075, spiral 6300, lap 10287.5, bar 13762.5, spiral 14475, ring 16075")]
         [InlineData(9000, 150, 150, "bar 4164, spiral 4615.2, ring 4275")]
         [InlineData(9000, 150, 0, "bar 3977.7, spiral 4615.2")]
