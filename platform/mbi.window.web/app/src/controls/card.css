@@ -75,6 +75,15 @@
   border-top: var(--card-line, 0) solid var(--color-border);
 }
 
+/* No message between them: the title has the room under itself, and one line does for both. */
+.card > h2:has(+ .card-answers) {
+  padding-bottom: var(--card-title-alone, 24px);
+}
+
+.card > h2 + .card-answers {
+  border-top: 0;
+}
+
 .card-answers > .button {
   --button-height: auto;                     /* 28 with one line; a label wider than the card takes more lines */
   min-width: 84px;
