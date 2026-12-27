@@ -20,6 +20,17 @@ namespace Platform.Tests.Window
     /// </summary>
     public class TableEditorInputTests
     {
+        [Fact]
+        public void No_word_of_a_row_is_a_placeholder()
+        {
+            var words = new TableEditorWords();
+            Assert.All(new[]
+            {
+                words.OneRowRule, words.AlreadyDeleting, words.DeletingRowLocked,
+                words.PartlyWritten, words.AddedRow, words.DeletedRow, words.UnnamedRow,
+            }, word => Assert.DoesNotContain("words pending", word, StringComparison.OrdinalIgnoreCase));
+        }
+
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
         {
             new ColumnSpec("Pile", ColumnType.Text, true),
@@ -591,8 +602,8 @@ namespace Platform.Tests.Window
                 Assert.True(editor.PrepareMenu(0));
                 ToolStripItem delete = editor.RowMenu.Items[0];
                 Assert.False(delete.Enabled);
-                Assert.Equal(TableEditorWords.Pending, delete.ToolTipText);
-                Assert.Equal(TableEditorWords.Pending, editor.DeleteOffReason(0));
+                Assert.Equal(new TableEditorWords().OneRowRule, delete.ToolTipText);
+                Assert.Equal(new TableEditorWords().OneRowRule, editor.DeleteOffReason(0));
             }, Settings, Read(Settings, new[] { N(50) }));
         }
 

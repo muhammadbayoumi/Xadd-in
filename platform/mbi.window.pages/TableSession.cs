@@ -126,7 +126,8 @@ namespace mbi.window.pages
             Changes();
             _edits.ModelChanged += OnModelChanged;
             if (_findings != null) _findings.Changed += OnFindings;
-            _steps = new TableSteps(edits, part.Schema.TableId, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table));
+            _steps = new TableSteps(edits, part.Schema, this, (ticket, table) => Part.RefusalWords?.Invoke(ticket, table),
+                                    action => { }, read => Part.NewRow?.Invoke(read), deleted => Part.AfterDelete?.Invoke(deleted));
         }
 
         /// <summary>
@@ -373,6 +374,21 @@ namespace mbi.window.pages
         void ITableStepsOwner.CellEnded(TableEditorRow row, string header) { }
 
         void ITableStepsOwner.CellRefused(TableEditorRow row, string header, CellValue held, string words) { }
+
+        // The session does not send inserts or deletes yet.
+        bool ITableStepsOwner.Has(TableEditorRow row) => false;
+
+        void ITableStepsOwner.FillRow(TableEditorRow row, IReadOnlyDictionary<string, CellValue> values) { }
+
+        void ITableStepsOwner.RowWaits(TableEditorRow row, RowPending pending) { }
+
+        bool ITableStepsOwner.RowAdded(TableEditorRow row, RowRef at) => false;
+
+        void ITableStepsOwner.RowLeft(TableEditorRow row) { }
+
+        void ITableStepsOwner.InsertRefused(TableEditorRow row, string words) { }
+
+        void ITableStepsOwner.DeleteRefused(TableEditorRow row, string words) { }
 
         void ITableStepsOwner.StepRefused(EditTicket ticket) { }
 

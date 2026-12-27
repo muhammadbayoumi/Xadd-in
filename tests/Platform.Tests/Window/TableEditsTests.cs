@@ -1131,6 +1131,20 @@ namespace Platform.Tests.Window
 
             public void CellRefused(TableEditorRow row, string header, CellValue held, string words) => All.Add("cell refused");
 
+            public bool Has(TableEditorRow row) => false;
+
+            public void FillRow(TableEditorRow row, IReadOnlyDictionary<string, CellValue> values) { }
+
+            public void RowWaits(TableEditorRow row, RowPending pending) { }
+
+            public bool RowAdded(TableEditorRow row, RowRef at) => false;
+
+            public void RowLeft(TableEditorRow row) { }
+
+            public void InsertRefused(TableEditorRow row, string words) { }
+
+            public void DeleteRefused(TableEditorRow row, string words) { }
+
             public void StepRefused(EditTicket ticket) => All.Add("step refused");
 
             public void StepAnswered(EditTicket ticket, TableStep step, string words) => All.Add("step answered");
@@ -1148,7 +1162,7 @@ namespace Platform.Tests.Window
             With(rig =>
             {
                 var owner = new Told();
-                using (var steps = new TableSteps(rig.Edits, Piles.TableId, owner, null))
+                using (var steps = new TableSteps(rig.Edits, Piles, owner, null, action => { }))
                 {
                     var step = new TableStep("Edit");
                     steps.Set(step, new CellEdit(rig.Editor.EditorRows[0], "Length", N(12), N(20)));
