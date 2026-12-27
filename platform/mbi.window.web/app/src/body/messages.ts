@@ -130,6 +130,6 @@ export interface BodyToPage {
     marks?: ({ row: number } & RowStatus)[];
     cells: ChangedCell[];
   };
-  /** Row 0 names the new-row line. */
-  go: { page: string; table: string; row: number; column: string };
+  /** Row 0 names the new-row line. With stay the keyboard is not moved: the row was picked on a drawing. */
+  go: { page: string; table: string; row: number; column: string; stay?: boolean };
 }

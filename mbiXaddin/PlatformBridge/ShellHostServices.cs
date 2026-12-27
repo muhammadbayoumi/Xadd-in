@@ -2,10 +2,12 @@
 // Made once, by ModuleBridge, the first time the shell is needed; never at start-up (rule L5).
 
 using System;
+using System.Globalization;
 using mbi.platform;
 using mbi.platform.hosting;
 using mbi.platform.modules;
 using mbi.platform.validation;
+using mbi.platform.window;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.UI;
@@ -18,7 +20,7 @@ namespace mbiXaddin.PlatformBridge
     /// <see cref="HashUtility"/>, the workbook anchors over Excel, window placements in <c>window.json</c>, and who is signed in
     /// from the licence, and the contents' validation scheduler (#870).
     /// </summary>
-    internal sealed class ShellHostServices : IHostServices, IHostValidation
+    internal sealed class ShellHostServices : IHostServices, IHostValidation, IHostTableNumbers
     {
         private readonly ILoggerService _logger;
         private readonly IDialogs _dialogs = new ModuleHostAdapter.ModuleDialogsAdapter();
@@ -32,12 +34,21 @@ namespace mbiXaddin.PlatformBridge
             if (application == null) throw new ArgumentNullException(nameof(application));
             _state = state ?? throw new ArgumentNullException(nameof(state));
             _logger = logger;
+            TableNumbers = new TableNumberFormat(() =>
+            {
+                Excel.Application app = application();
+                return TableNumberFormat.From(app.UseSystemSeparators, app.DecimalSeparator, app.ThousandsSeparator,
+                    CultureInfo.CurrentCulture.NumberFormat);
+            });
             ExcelAnchors = new ExcelAnchorSource(application, new WorkbookKeyTable<Excel.Workbook>());
             Settings = new ShellSettingsFile(Paths.ModulesDir, CreateLog(ShellHost.LogSource));
             // The message names the exception's type alone; the logger takes the exception itself, as the bridge's others do.
             Scheduler = new ValidationScheduler(e => _logger?.LogError(
                 $"A validation step failed on the UI thread ({e.GetType().Name}); the window goes on.", e, LogSource));
         }
+
+        /// <summary>Excel's separators for the window's tables.</summary>
+        public TableNumberFormat TableNumbers { get; }
 
         // The source the scheduler's faults are logged under.
         private const string LogSource = "Validation";

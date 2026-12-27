@@ -97,6 +97,74 @@ namespace Window.WebView.Tests
         // The words in the window once the page is given up.
         private string Said() => Assert.IsType<Label>(Assert.Single(_window.Controls.Cast<Control>())).Text;
 
+        // As a press that opens a dialog does. Kept until it ends, the second press of a double click would open the dialog again.
+        [Theory]
+        [InlineData(false, "press, select, select ended, press ended")]
+        [InlineData(true, "press, press ended, select, select ended")]
+        public void Only_a_clipboard_that_is_read_keeps_the_next_message_waiting(bool clipboard, string expected)
+        {
+            var order = new List<string>();
+            _page.Received += message =>
+            {
+                if (message.Name == "ready") return;
+                order.Add(message.Name);
+                int Wait()
+                {
+                    if (message.Name == "press") _made[0].Send("{\"t\":\"select\",\"v\":1}");
+                    Pump();
+                    return 0;
+                }
+                if (clipboard) _page.Alone(Wait);
+                else Wait();
+                order.Add(message.Name + " ended");
+            };
+            _page.Open();
+            Pump();
+            _made[0].Send(Ready);
+            _made[0].Send("{\"t\":\"press\",\"v\":1}");
+            Pump();
+
+            Assert.Equal(expected, string.Join(", ", order));
+            Assert.Empty(_log.Errors);
+        }
+
+        [Theory]
+        [InlineData(false, "select, select ended, press, press, press ended, undo, undo ended, press ended")]
+        [InlineData(true, "select, select ended, press, press, press ended, press ended")]
+        public void What_waited_for_the_clipboard_does_not_wait_for_a_dialog_too(bool closes, string expected)
+        {
+            var order = new List<string>();
+            _page.Received += message =>
+            {
+                if (message.Name == "ready") return;
+                bool first = !order.Contains(message.Name);
+                order.Add(message.Name);
+                if (message.Name == "select") _page.Alone(() =>
+                {
+                    _made[0].Send("{\"t\":\"press\",\"v\":1}");
+                    _made[0].Send("{\"t\":\"press\",\"v\":1}");
+                    if (closes) CloseAsTheUser();
+                    Pump();
+                    return 0;
+                });
+                else if (message.Name == "press" && first)
+                {
+                    if (!closes) _made[0].Send("{\"t\":\"undo\",\"v\":1}");
+                    PumpFor(300);
+                }
+                order.Add(message.Name + " ended");
+            };
+            _page.Open();
+            Pump();
+            _made[0].Send(Ready);
+            _made[0].Send("{\"t\":\"select\",\"v\":1}");
+            Pump();
+
+            Assert.Equal(expected, string.Join(", ", order));
+            Assert.Equal(closes, _window.IsDisposed);
+            Assert.Empty(_log.Errors);
+        }
+
         [Fact]
         public void The_page_and_the_window_hold_the_same_names()
         {
@@ -631,6 +699,22 @@ namespace Window.WebView.Tests
             CloseAsTheUser();
             Assert.Equal(asked, _made[0].Asked);
             Assert.False(_window.IsDisposed);
+        }
+
+        [Fact]
+        public void A_programs_close_inside_the_users_wait_does_not_wait_for_the_browser()
+        {
+            _window.Open();
+            _page.Open();
+            _made[0].Answered = false;
+            CloseAsTheUser();
+            Assert.Equal(0, _window.Opacity);
+
+            // As at Excel's end.
+            _window.Close();
+
+            Assert.True(_window.IsDisposed);
+            Assert.Equal(new[] { "open", "hung", "dispose" }, _made[0].Did);
         }
 
         [Fact]

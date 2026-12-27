@@ -83,6 +83,7 @@ namespace mbi.rebarx.pages
 
         private IReadOnlyList<PileRow> _rows;
         private SitePlan _plan;
+        internal EntityRef Selected { get; set; }
 
         // Compare the four inputs in table order. Nullable.Equals also treats two unreadable numbers (NaN) as equal.
         private static (string, string, double?, double?) Fields(PileRow row) => (row.Mark, row.Type, row.X, row.Y);
@@ -106,7 +107,7 @@ namespace mbi.rebarx.pages
                 EntityRef first = group.Select(p => p.Entity).FirstOrDefault(e => !e.IsEmpty);
                 return new BodyNote(SitePlan.Note(group, input), first.IsEmpty ? null : new Func<PagePlace>(() => PilePlace(first)));
             });
-            return new DrawingBody(new[] { view }, view.Id, notes: notes, picked: PilePlace);
+            return new DrawingBody(new[] { view }, view.Id, notes: notes, marked: new[] { Selected }, picked: PilePlace);
         }
 
         private static PagePlace PilePlace(EntityRef entity) => entity.IsEmpty ? null : PagePlace.Of(RebarXPages.PilesPage, entity);

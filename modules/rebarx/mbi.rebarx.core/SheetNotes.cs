@@ -69,7 +69,7 @@ namespace mbi.rebarx.core
             lines.AddRange(Steel(letter, type.ShapeReference));
 
             // With no spiral the main bars are the outermost (#1839).
-            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "#,0.##") + " mm.");
+            lines.Add((type.IsBlocked(BarRole.Spiral) ? "COVER TO THE MAIN BARS: " : "COVER TO THE SPIRAL: ") + Number(type.Cover, "0.##") + " mm.");
 
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
@@ -100,7 +100,7 @@ namespace mbi.rebarx.core
                 lines.Add(" WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
 
             lines.AddRange(BundleLaps(type, reference));
-            lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
+            lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
             if (Has(type, BarRole.Spiral))
                 lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
             bool spiralInCap = type.Placements.Any(b => b.InCap && b.Role == BarRole.Spiral);
@@ -152,7 +152,7 @@ namespace mbi.rebarx.core
             preferences = preferences.LapSource(role, bar);     // a typed lap no stock bar can take is a blank (#1839)
             double inBars = preferences.LapInBars(role, bar) * times, length = preferences.LapLength(role, bar) * times;
             string relation = length > inBars * bar ? "d, MIN. " : "d = ";
-            return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "#,0") + " mm ("
+            return Number(inBars, "0.##") + relation + Number(Math.Round(length, MidpointRounding.AwayFromZero), "0") + " mm ("
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 
@@ -205,7 +205,7 @@ namespace mbi.rebarx.core
             if (atSize) lines.Add((atJoint ? " AND " : bundle + "LEVEL ") + "WHERE THE BARS CHANGE SIZE");
             if (staggered)
             {
-                List<string> words = staggers.Select(s => " " + Number(BarCutting.RoundDown(s.Least, 1), "#,0") + " mm (" + BarShapes.TypeAndSize(s.Bar, reference) + "),").ToList();
+                List<string> words = staggers.Select(s => " " + Number(BarCutting.RoundDown(s.Least, 1), "0") + " mm (" + BarShapes.TypeAndSize(s.Bar, reference) + "),").ToList();
                 words[words.Count - 1] = words[words.Count - 1].TrimEnd(',');
                 if (lines.Count > 0)
                 {
