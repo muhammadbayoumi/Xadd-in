@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -59,22 +60,76 @@ namespace Window.WebView.Tests
                 Assert.Equal(FormWindowState.Maximized, window.WindowState);
         }
 
+        // The screen's scale times Windows' text size (#2336): WebView2 draws the page at both, so the smallest inside, 600 × 400
+        // on the page, takes as many pixels.
         [Theory]
-        [InlineData(96, 600, 400)]
-        [InlineData(144, 900, 600)]
-        public void Its_smallest_inside_is_600_by_400_at_its_DPI(int dpi, int width, int height)
+        [InlineData(96, 100, 96, 600, 400)]
+        [InlineData(144, 100, 144, 900, 600)]
+        [InlineData(96, 200, 192, 1200, 800)]
+        public void Its_smallest_inside_is_600_by_400_at_the_scale_its_page_is_drawn_at(int dpi, int text, int pageDpi, int width, int height)
         {
-            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Dpi = dpi }))
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Dpi = dpi, Text = text }))
             {
                 window.Open();
                 Size frame = window.Size - window.ClientSize;
                 Assert.True(frame.Width > 0 && frame.Height > 0, frame.ToString());
+                Assert.Equal(pageDpi, window.PageDpi);
+                Assert.Equal(dpi, window.Dpi);
                 Assert.Equal(new Size(width, height), window.MinimumPixels);
                 Assert.Equal(new Size(width, height) + frame, SmallestTrack(window));
 
                 window.WindowState = FormWindowState.Minimized; // the inside is then empty, and is no frame
                 Assert.Equal(new Size(width, height) + frame, SmallestTrack(window));
             }
+        }
+
+        [Fact]
+        public void The_page_s_scale_rounds_the_screen_s_times_the_text_size()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Dpi = 120, Text = 225 }))
+            {
+                Assert.Equal(270, window.PageDpi);
+                Assert.Equal(new Size(1688, 1125), window.MinimumPixels);
+            }
+        }
+
+        // At Windows' text of 225 % the smallest inside is 1350 × 900, taller than a screen of 768 has: the status line would stay
+        // out of reach. So Windows is given no more than the screen holds, the frame counted.
+        [Fact]
+        public void Windows_is_never_given_a_smallest_size_the_screen_does_not_hold()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Text = 225, Screen = FakeWindows.Small }))
+            {
+                window.Open();
+                Size frame = window.Size - window.ClientSize;
+                Assert.Equal(new Size(1350, 900), window.MinimumPixels);
+                Assert.Equal(new Size(1350 + frame.Width, 728), SmallestTrack(window));
+            }
+        }
+
+        [Fact]
+        public void A_saved_place_is_raised_to_the_smallest_inside_and_keeps_its_corner()
+        {
+            var windows = new FakeWindows { Text = 200 };
+            using (WebWindowTests.Create(windows, new WindowPlacementRecord(Layout, new Rectangle(100, 100, 600, 400), false, 96))) { }
+            Assert.Equal(new[] { new Rectangle(100, 100, 1200, 800) }, windows.Placed);
+        }
+
+        // Raised no further than the screen holds, and brought inside its work area. The first opening is in the middle of the
+        // screen; a remembered place keeps its corner where it can.
+        [Theory]
+        [InlineData(false, 8, 0)]
+        [InlineData(true, 16, 0)]
+        public void Where_it_opens_is_raised_to_the_smallest_inside_no_further_than_the_screen_holds(bool remembered, int x, int y)
+        {
+            var windows = new FakeWindows { Text = 225, Screen = FakeWindows.Small };
+            string layout = MonitorLayout.KeyOf(new[] { FakeWindows.Small, FakeWindows.Second });
+            WindowPlacementRecord saved = remembered ? new WindowPlacementRecord(layout, new Rectangle(100, 100, 600, 400), false, 96) : null;
+            using (WebWindowTests.Create(windows, saved)) { }
+
+            Rectangle placed = Assert.Single(windows.Placed);
+            Assert.Equal(new Rectangle(x, y, 1350, 728), placed);
+            Assert.True(FakeWindows.Small.WorkArea.Contains(placed), placed.ToString());
         }
 
         [Fact]
@@ -97,6 +152,68 @@ namespace Window.WebView.Tests
                 Assert.Equal(new[] { "144, 1" }, told);
             }
         }
+
+        [Fact]
+        public void A_new_DPI_reads_Windows_text_size_again()
+        {
+            var windows = new FakeWindows { Text = 150 };
+            using (WebWindow window = WebWindowTests.Create(windows))
+            {
+                Size smallest = Size.Empty;
+                windows.BoundsAsked = () => smallest = window.MinimumPixels;
+                Assert.Equal(144, window.PageDpi);
+
+                // The user changed it before the window came to the other screen.
+                windows.Text = 200;
+                SendMessage(window.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 144), new[] { 100, 50, 1300, 950 });
+
+                Assert.Equal(288, window.PageDpi);
+                Assert.Equal(new Size(1800, 1200), smallest);
+            }
+        }
+
+        // The user leaves the window to change Windows' text size in Settings, so it is read again each time the window is the
+        // active one. Another one raises what a new DPI raises; the same one nothing. The window is not resized by itself.
+        [Fact]
+        public void Windows_text_size_is_read_again_as_the_window_becomes_the_active_one()
+        {
+            var windows = new FakeWindows { Text = 200 };
+            using (WebWindow window = WebWindowTests.Create(windows))
+            {
+                int taken = 0;
+                window.DpiTaken += () => taken++;
+                Rectangle bounds = window.Bounds;
+                Assert.Equal(new Size(1200, 800), window.MinimumPixels);
+
+                windows.Text = 100;
+                Activate(window);
+                Assert.Equal(96, window.PageDpi);
+                Assert.Equal(new Size(600, 400), window.MinimumPixels);
+                Assert.Equal(1, taken);
+                Assert.Equal(bounds, window.Bounds);
+
+                Activate(window);
+                Assert.Equal(1, taken);
+
+                windows.Text = 225;
+                Activate(window);
+                Assert.Equal(216, window.PageDpi);
+                Assert.Equal(2, taken);
+            }
+        }
+
+        // The kept place is measured by the screen's DPI alone, whatever the text size.
+        [Fact]
+        public void Its_place_is_kept_by_the_screens_DPI_at_any_text_size()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Text = 200 }))
+                Assert.Equal(96, window.CapturePlacement().Dpi);
+        }
+
+        // As when the user comes back to the window from Settings. Not the message: WinForms tells it to the form that is
+        // active on the desktop, which another test's window is while this class runs beside the others.
+        private static void Activate(WebWindow window) =>
+            typeof(Form).GetMethod("OnActivated", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, new object[] { EventArgs.Empty });
 
         [Fact]
         public void A_size_asked_for_while_Windows_tells_of_a_new_one_is_refused()
@@ -146,6 +263,9 @@ namespace Window.WebView.Tests
         public void On_each_screen_of_this_computer_it_opens_with_its_size_and_keeps_it(bool maximized)
         {
             var api = NativeShellWindowApi.Instance;
+            // The scale the page is drawn at on a screen: the screen's times Windows' text size, whatever it is on this computer (#2336).
+            int text = NativeDpiApi.Instance.TextSize();
+            int Scale(int dpi) => (int)Math.Round(dpi * text / 100.0, MidpointRounding.AwayFromZero);
             IReadOnlyList<MonitorInfo> screens;
             Point origin;
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, NativeDpiApi.Instance))
@@ -156,7 +276,9 @@ namespace Window.WebView.Tests
 
             foreach (MonitorInfo screen in screens)
             {
-                var asked = new Rectangle(screen.WorkArea.X + 60, screen.WorkArea.Y + 40, DpiScale.ToPixels(800, screen.Dpi), DpiScale.ToPixels(500, screen.Dpi));
+                // 800 × 500 on the page, which the smallest window leaves whole at any text size.
+                var asked = new Rectangle(screen.WorkArea.X + 60, screen.WorkArea.Y + 40, DpiScale.ToPixels(800, Scale(screen.Dpi)),
+                                          DpiScale.ToPixels(500, Scale(screen.Dpi)));
                 var place = new Rectangle(asked.X - origin.X, asked.Y - origin.Y, asked.Width, asked.Height); // placements count from the main screen's work area
                 using (WebWindow window = WebWindow.Create(api, NativeDpiApi.Instance, new RecordingLog(), "Title", IntPtr.Zero,
                     new WindowPlacementRecord(MonitorLayout.KeyOf(screens), place, maximized, screen.Dpi)))
@@ -179,8 +301,8 @@ namespace Window.WebView.Tests
                         using (window.Block()) api.SetBounds(window.Handle, new Rectangle(new Point(next.WorkArea.X + 100, next.WorkArea.Y + 100), window.Size));
                         Assert.Equal(next.Dpi, window.Dpi);
                         // Windows rounds a pixel at each change of scale.
-                        Assert.InRange(window.Width, DpiScale.ToPixels(800, next.Dpi) - 2, DpiScale.ToPixels(800, next.Dpi) + 2);
-                        Assert.InRange(window.Height, DpiScale.ToPixels(500, next.Dpi) - 2, DpiScale.ToPixels(500, next.Dpi) + 2);
+                        Assert.InRange(window.Width, DpiScale.ToPixels(800, Scale(next.Dpi)) - 2, DpiScale.ToPixels(800, Scale(next.Dpi)) + 2);
+                        Assert.InRange(window.Height, DpiScale.ToPixels(500, Scale(next.Dpi)) - 2, DpiScale.ToPixels(500, Scale(next.Dpi)) + 2);
                     }
                 }
             }

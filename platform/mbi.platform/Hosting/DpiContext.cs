@@ -69,7 +69,10 @@ namespace mbi.platform.hosting
         PerMonitorV2,
     }
 
-    /// <summary>The Windows calls the DPI block makes, behind a seam so its rules are tested without changing a thread.</summary>
+    /// <summary>
+    /// The Windows calls the DPI block makes, behind a seam so its rules are tested without changing a thread, and the
+    /// reading of Windows' text size.
+    /// </summary>
     public interface IDpiApi
     {
         /// <summary>The <c>DPI_AWARENESS_CONTEXT</c> pseudo-handle for an awareness.</summary>
@@ -80,5 +83,12 @@ namespace mbi.platform.hosting
         /// <see cref="IntPtr.Zero"/> when Windows refuses the context and changes nothing.
         /// </summary>
         IntPtr SetThreadContext(IntPtr context);
+
+        /// <summary>
+        /// Windows' text size ("Make text bigger", in Settings under Accessibility), in per cent: 100 to 225. A page in
+        /// WebView2 is drawn at the screen's scale times it, so a window that holds one counts its inside by both, and
+        /// never by the scale alone (#2336). 100 where the user changed nothing.
+        /// </summary>
+        int TextSize();
     }
 }

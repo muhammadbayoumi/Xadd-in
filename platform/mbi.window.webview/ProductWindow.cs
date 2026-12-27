@@ -134,7 +134,9 @@ namespace mbi.window.webview
             ? WebMessages.ThemeText("contrast", theme.IsDark, true, PackVariables.Contrast())
             : WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, PackVariables.Of(theme.Pack));
 
-        // In logical pixels, by the window's own DPI.
-        private Size Inside() => new Size(DpiScale.ToLogical(Window.ClientSize.Width, Window.Dpi), DpiScale.ToLogical(Window.ClientSize.Height, Window.Dpi));
+        // In logical pixels, by the scale the page is drawn at: the window's DPI and Windows' text size (#2336). By the DPI
+        // alone a bigger text gave the page half the room the window counted.
+        private Size Inside() => new Size(DpiScale.ToLogical(Window.ClientSize.Width, Window.PageDpi),
+                                          DpiScale.ToLogical(Window.ClientSize.Height, Window.PageDpi));
     }
 }

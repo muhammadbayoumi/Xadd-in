@@ -12,9 +12,21 @@ namespace Window.WebView.Tests
     {
         public static readonly MonitorInfo First = new MonitorInfo(new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 40, 1920, 1040), 96, true);
         public static readonly MonitorInfo Second = new MonitorInfo(new Rectangle(1920, 0, 2560, 1440), new Rectangle(1920, 0, 2560, 1400), 144, false);
+
+        /// <summary>
+        /// A small screen, 1366 × 768 with its taskbar of 40. Where Windows' text is big its work area holds less than the
+        /// smallest window (#2336).
+        /// </summary>
+        public static readonly MonitorInfo Small = new MonitorInfo(new Rectangle(0, 0, 1366, 768), new Rectangle(0, 0, 1366, 728), 96, true);
         public static readonly IntPtr Near = new IntPtr(0x1234);
 
         public int Dpi = 96;
+
+        /// <summary>Windows' text size, in per cent; 100 where the user changed nothing.</summary>
+        public int Text = 100;
+
+        /// <summary>The first screen as this computer has it. A test makes it a small one.</summary>
+        public MonitorInfo Screen = First;
         public int? DpiOnceMoved;
         public bool Refuses;
         public bool Reads = true;
@@ -47,6 +59,8 @@ namespace Window.WebView.Tests
             return Dpi;
         }
 
+        public int TextSize() => Text;
+
         public bool TryGetPlacement(IntPtr hwnd, out Rectangle normal, out bool maximized)
         {
             Ask();
@@ -72,19 +86,19 @@ namespace Window.WebView.Tests
         public IReadOnlyList<MonitorInfo> Monitors()
         {
             Ask();
-            return new[] { First, Second };
+            return new[] { Screen, Second };
         }
 
         public MonitorInfo MonitorOf(IntPtr hwnd)
         {
             Ask();
-            return hwnd == Near ? Second : First;
+            return hwnd == Near ? Second : Screen;
         }
 
         public Point PrimaryWorkAreaOrigin()
         {
             Ask();
-            return First.WorkArea.Location;
+            return Screen.WorkArea.Location;
         }
 
         public bool IsWindow(IntPtr hwnd) => throw new NotSupportedException();
