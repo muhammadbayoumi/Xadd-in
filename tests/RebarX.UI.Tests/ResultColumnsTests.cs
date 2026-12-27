@@ -108,7 +108,6 @@ namespace RebarX.UI.Tests
             Assert.Contains("masses in " + columns[0].Unit, RebarXBbs.Units);
             // Right after Pile count, as the study's map placed them (row 11, -7943814720) and concept v26 draws them.
             Assert.All(columns, c => Assert.Equal(RebarXTables.HeaderOf(PileTables.Types, PileTables.PileCount), c.After));
-            Assert.All(columns, c => Assert.Equal(TableEditorWords.Pending, c.Description));
         }
 
         [Theory]

@@ -167,6 +167,17 @@ namespace Window.Pages.Tests
         }
 
         [Fact]
+        public void A_session_that_ended_tells_nothing_of_a_refused_paste()
+        {
+            Desk d = TakingRows();
+            Assert.Equal(CellState.Refused, Paste(d, 1, Length, "x").Became);
+            int told = d.Told.Count;
+            d.Session.Dispose();
+            d.Session.ForgetRefusedBlock();
+            Assert.Equal(told, d.Told.Count);
+        }
+
+        [Fact]
         public void Paste_respects_selection_order_and_leaves_a_gap_for_a_deleted_row()
         {
             var d = TakingRows();

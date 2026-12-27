@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using mbi.platform;
+using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
+using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
+using Platform.Tests.Drawing;
+using Xunit;
+using PlatformSheet = mbi.platform.drawing.Sheet;
+
+namespace RebarX.UI.Tests.Drawing
+{
+    /// <summary>Sheet 2 with the loose spiral and rings of the workbook cases.</summary>
+    public class CapTiesSceneTests
+    {
+        private static PlatformSheet Sheet(int number, double height = double.NaN, bool on = true)
+        {
+            bool pairs = number == 16;
+            double length = pairs ? 24900 : number == 24 ? 27400 : 9000;
+            var preferences = new PilePreferences(12000, pairs ? 43.75 : 60, pairs ? 50 : 48, 48, pairs ? 80 : 100,
+                projection: pairs ? 53.125 : 40, embedment: 75, bottomCover: 100, spiralIntoCap: on, spiralIntoCapLength: height,
+                maxLiftedCageLength: number == 24 ? 24000 : double.NaN);
+            var project = new PileProject(preferences, new[] { new PileTypeRow(0, "P1", pairs ? 1000 : 1200, 100, length, 1) },
+                pairs ? new[] { new LongitudinalZoneRow(0, "P1", 0, 20900, 26, 32, 2), new LongitudinalZoneRow(1, "P1", 20900, length, 13, 32) }
+                : number == 24 ? new[] { new LongitudinalZoneRow(0, "P1", 0, 20500, 24, 25, 2), new LongitudinalZoneRow(1, "P1", 20500, 21900, 12, 25),
+                                         new LongitudinalZoneRow(2, "P1", 21900, length, 24, 25, 2) }
+                : new[] { new LongitudinalZoneRow(0, "P1", 0, length, 12, 25) },
+                pairs ? new[] { new SpiralZoneRow(0, "P1", 0, 20900, 16, 150), new SpiralZoneRow(1, "P1", 20900, length, 12, 150) }
+                      : new[] { new SpiralZoneRow(0, "P1", 0, length, 12, 150) },
+                new[] { new RingZoneRow(0, "P1", 0, length, 20, 2000) },
+                new[] { new PileRow(0, "A1", "P1", 1000, 2000, -2, -2.1 - length / 1000, cap: number == 8 ? null : "PC1") },
+                number == 8 ? null : new[] { new PileCapRow(0, "PC1", pairs ? 2500 : number == 14 ? 600 : 1500) });
+            var type = PileSchedule.Build(project).Types.Single();
+            var title = new TitleBlock("[Owner]", "[Project]", "[Client]", "[AB]", "[CD]", "[EF]", TitleBlock.DefaultStatus, "PRJ-RX", null);
+            return RebarXSheet2.Of(type, title, SheetNotes.Lines(type, preferences, Array.Empty<string>()), 3, "v1");
+        }
+
+        private static IEnumerable<T> Items<T>(Viewport view, string layer = null) where T : Primitive
+            => view.Scene.Layers.Where(l => layer == null || l.Id == layer).SelectMany(l => l.Primitives).OfType<T>();
+
+        /// <summary>Read down the head, including the short dimension below the cut-off.</summary>
+        [Theory]
+        [InlineData(1, double.NaN, "925")]
+        [InlineData(8, double.NaN, "925")]
+        [InlineData(14, double.NaN, "925")]
+        [InlineData(16, double.NaN, "1625")]
+        [InlineData(1, 500, "500")]
+        public void Head(int number, double height, string expected)
+        {
+            var head = Sheet(number, height).Find(RebarXSheet2.HeadDetailSlot);
+            var labels = Items<Label>(head).OrderByDescending(l => l.Anchor.Y).Select(l => l.Text).ToArray();
+            Assert.Equal(number == 16
+                ? new[] { "(11) \u00B7 1 H20", "(09, 10) \u00B7 H16 @150", "(08) \u00B7 6 H20 @2000", "(03, 04) \u00B7 H16 @150", "(01) \u00B7 26 H32" }
+                : new[] { "(07) \u00B7 1 H20", "(05, 06) \u00B7 H12 @150", "(04) \u00B7 6 H20 @2000", "(02, 03) \u00B7 H12 @150", "(01) \u00B7 12 H25" },
+                labels.Where(s => s.StartsWith("(")));
+            Assert.Equal(2, labels.Count(s => s == "+1.5 TURNS"));
+            Assert.Equal(new[] { number == 16 ? "1700" : "1000", expected, "75" },
+                Items<Dimension>(head).Where(d => d.Entity.Kind == PileEntities.Bar).OrderByDescending(d => d.From.Y).Select(d => d.Text));
+            foreach (string layer in new[] { "head.spiral", "head.ring" })
+                Assert.Equal(int.Parse(expected) / 1000.0, Items<Polyline>(head, layer).Max(p => p.Bounds.MaxY), 6);
+        }
+
+        /// <summary>Check each segment, including the horizontal end of a bent leader.</summary>
+        [Theory]
+        [InlineData(1), InlineData(16), InlineData(24)]
+        public void Leaders_do_not_cross(int number)
+        {
+            var head = Sheet(number).Find(RebarXSheet2.HeadDetailSlot);
+            var lines = Items<Polyline>(head, "head.texts").Where(p => p.Entity.Kind == PileEntities.Bar).ToArray();
+            Assert.True(lines.Length >= 5);
+            double Side(Point2 a, Point2 b, Point2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+            foreach (var line in lines)
+            foreach (var other in lines.TakeWhile(l => l != line))
+            foreach (var (a, b) in line.Points.Zip(line.Points.Skip(1), (a, b) => (a, b)))
+            foreach (var (c, d) in other.Points.Zip(other.Points.Skip(1), (c, d) => (c, d)))
+                Assert.False(Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0);
+        }
+
+        /// <summary>Measure both upright labels with the sheet font.</summary>
+        [Theory]
+        [InlineData(1, 20), InlineData(16, 30)]
+        public void Heights_are_clear(int number, double scale)
+        {
+            var head = Sheet(number).Find(RebarXSheet2.HeadDetailSlot);
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            var dims = Items<Dimension>(head).Where(d => d.To.Y == 0 && d.From.Y > 0).OrderBy(d => d.Offset).ToArray();
+            Assert.Equal(2, dims.Length);
+            Assert.Equal(scale, head.Transform.Ratio, 6);
+            Assert.Equal(-10, dims[0].Offset * 1000 / scale, 6);
+            Assert.Equal(-3.4, dims[1].Offset * 1000 / scale, 6);
+            Bounds Box(Dimension d) => RebarXSheet2Tests.OnPaper(head, d.Parts(head.Transform.View).OfType<Label>().Single(), font);
+            Assert.True(Box(dims[0]).MaxX < Box(dims[1]).MinX);
+        }
+
+        /// <summary>The head alone names these marks and the diameter clears the turns.</summary>
+        [Fact]
+        public void Elevation()
+        {
+            var view = Sheet(1).Find(RebarXSheet2.ElevationId);
+            Assert.Contains(Items<Polyline>(view, "spiral"), p => p.Bounds.MaxY > 0.9);
+            Assert.Contains(Items<Polyline>(view, "ring"), p => p.Bounds.MaxY > 0.9);
+            Assert.DoesNotContain(Items<Label>(view), l => l.Text.StartsWith("TOP ") || l.Text.StartsWith("(05") || l.Text.StartsWith("(07"));
+            var diameter = Items<Dimension>(view).Single(d => d.Text == "\u00D81200");
+            Assert.True(diameter.From.Y <= -9 && diameter.Offset < 0);
+        }
+
+        /// <summary>Distinguish the two sets of turns in the shared detail.</summary>
+        [Fact]
+        public void Spiral_detail()
+        {
+            var text = string.Join(" ", Sheet(1).Viewports.SelectMany(v => Items<Label>(v, "details.texts")).Select(l => l.Text));
+            Assert.Contains("(05, 06) \u00B7 +1.5 TURNS AT BOTH ENDS", text);
+            Assert.Contains("(02, 03) \u00B7 +1.5 TURNS AT TOP AND TOE", text);
+            Assert.Contains("(07) \u00B7 1 H20", text);
+        }
+
+        /// <summary>Case 01 without loose bars retains its original drawing.</summary>
+        [Fact]
+        public void Off()
+        {
+            var sheet = Sheet(1, on: false);
+            var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            Assert.Equal(3, Items<Marker>(head).Count());
+            Assert.Equal(new[] { "1500", "1000", "75" }, Items<Dimension>(head).Select(d => d.Text));
+            // Nothing stands over the bars' tops or between them: no turn or ring is drawn above the cut-off anywhere.
+            foreach (var view in new[] { head, sheet.Find(RebarXSheet2.ElevationId) })
+                Assert.DoesNotContain(view.Scene.Layers.Where(l => l.Id.EndsWith("spiral") || l.Id.EndsWith("ring")).SelectMany(l => l.Primitives).OfType<Polyline>(),
+                                      p => p.Bounds.MaxY > 1e-9);
+            // A height typed while the option is off changes no line of the sheet.
+            var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+            Assert.Equal(SheetPdf.Write(sheet, font), SheetPdf.Write(Sheet(1, 500, on: false), font));
+        }
+    }
+}
