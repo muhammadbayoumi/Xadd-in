@@ -196,7 +196,7 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<Primitive> bottom = paperRatio.HasValue ? PileBottom.Texts(pile, type, toe, capReach ?? double.PositiveInfinity, paperRatio.Value, mm) : Array.Empty<Primitive>();
             // The name goes down under the diameter, or under a toe's range on two lines, which a narrow pile's name would run into.
             bool under = width != null && width.Offset < 0 || bottom.OfType<Label>().Any(l => l.Anchor.Y < -(toe + mm) / 1000);
-            List<Primitive> texts = Texts(pile, type, drawn, stretches, cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under);
+            List<Primitive> texts = Texts(pile, type, drawn, stretches.Where(s => !s.Bar.InCap).ToArray(), cuts, across, exaggeration, tall, toe, capReach ?? double.PositiveInfinity, paperRatio, under);
             texts.AddRange(bottom);
             var layers = new List<Layer>
             {
@@ -249,7 +249,7 @@ namespace mbi.rebarx.ui.drawing
             double reach = Metres(wide / 2 * paperRatio);
             bool fits = wide + 1 <= room;
             double box = HeadDetailScene.BoxTop(type, paperRatio, exaggeration);      // the pile head's dashed box, which sheet 2 adds
-            bool crossed = !fits || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
+            bool crossed = !fits || type.Placements.Any(b => b.InCap) || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
                            || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down
                            || box > DiameterOverMm - 1 && box < DiameterOverMm + FigureRoomMm;
             double at = crossed ? toe : 0;
@@ -784,10 +784,11 @@ namespace mbi.rebarx.ui.drawing
             }
 
             bool hasLastGap = false;
-            double highestRing = type.Rings.Count == 0 ? 0 : type.Rings.Min(r => r.At);
+            double highestRing = type.Rings.Where(r => !r.Placement.InCap).Select(r => r.At).DefaultIfEmpty().Min();
             foreach (RingZoneRow zone in type.RingZones)
             {
-                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).ToArray();
+                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(DetailParts.RingZone(type, zone).Rings.Where(r => !r.Placement.InCap), zone.Spacing))
+                    .Where(run => !run.Rings[0].Placement.InCap).ToArray();
                 foreach (var (mark, rings, firstGap, lastGap) in runs)
                 {
                     hasLastGap |= lastGap != null;
