@@ -1354,14 +1354,16 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double LeftMm(PileTypeSchedule type, double ratio)
         {
-            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + ColumnOutMm + 2 + Column(type).Max(l => DetailParts.Width(l.Text));
+            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + (Tight(type, ratio) ? 31.7 : 34.9) + 2.5 + Column(type).Max(l => DetailParts.Width(Tight(type, ratio) ? TwoLines(l.Text) : l.Text));
             return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         // TRIAL of S8 (#1980): one chain of zone lengths per kind of bar, the spiral's nearest the pile, then the main bars', then the
         // rings' (the owner, #1412 -7947847857), mm of paper out from the face; and the levels in one column out from them.
-        private static readonly double[] ChainOutMm = { 11.5, 22, 32.5 };
-        private const double ColumnOutMm = 34.9, LeftBoxMm = 105.28;
+        // Closer on a pile so wide that the column would leave the elevation's box.
+        private static double[] ChainsOut(PileTypeSchedule type, double mm) => Tight(type, mm) ? new[] { 10.5, 20, 29.5 } : new[] { 11.5, 22, 32.5 };
+        private static bool Tight(PileTypeSchedule type, double mm) => type.Row.Diameter / 2 / mm + 34.9 + 2.5 + Column(type).Max(l => DetailParts.Width(l.Text)) > 105.28;
+        private const double Unused = 0;
 
         private static List<(double At, string Text)> Column(PileTypeSchedule type, double toe = double.NaN)
         {
@@ -1374,9 +1376,12 @@ namespace mbi.rebarx.ui.drawing
             return levels;
         }
 
+        private static string TwoLines(string text) => text.Replace("CAP TOP ", "CAP TOP\n").Replace("CUT-OFF ", "CUT-OFF\n").Replace("CAGE BOTTOM ", "CAGE BOTTOM\n").Replace("TOE ", "TOE\n");
+
         private static IEnumerable<Primitive> ZoneChains(EntityRef pile, PileTypeSchedule type, double toe, double mm, double down)
         {
-            double face = -type.Row.Diameter / 2;
+            double face = -type.Row.Diameter / 2, ColumnOutMm = Tight(type, mm) ? 31.7 : 34.9;
+            double[] ChainOutMm = ChainsOut(type, mm);
             string steel = BarShapes.SteelLetter(type.ShapeReference);
             var chains = new[]
             {
@@ -1426,7 +1431,7 @@ namespace mbi.rebarx.ui.drawing
             double mark = face - ColumnOutMm * mm;
             foreach (var (at, text) in Column(type, toe))
             {
-                string[] lines = (-mark / mm + 1.8 + text.Split('\n').Max(DetailParts.Width) > LeftBoxMm ? text.Replace("CAP TOP ", "CAP TOP\n").Replace("CUT-OFF ", "CUT-OFF\n").Replace("CAGE BOTTOM ", "CAGE BOTTOM\n").Replace("TOE ", "TOE\n") : text).Split('\n');
+                string[] lines = (Tight(type, mm) ? TwoLines(text) : text).Split('\n');
                 double wide = lines.Max(DetailParts.Width);
                 yield return Line(pile, mark - (wide + 2) * mm, at, face - (at == 0 ? ChainOutMm[chains.Count - 1] : 0) * mm, at, DetailParts.Leader);
                 yield return new Polyline(pile, new[] { Place(mark, at), Place(mark - 1.3 * mm, at - 2.2 * down), Place(mark + 1.3 * mm, at - 2.2 * down) }, true, DetailParts.Leader);
