@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.validation;
@@ -23,12 +24,24 @@ namespace Window.Web.Tests
     {
         private static readonly NumberFormatInfo English = new NumberFormatInfo { NumberDecimalSeparator = ".", NumberGroupSeparator = "," };
 
-        /// <summary>No check is run here.</summary>
-        private sealed class Idle : IValidationScheduler, IDisposable
+        private sealed class Clock : IValidationScheduler, IDisposable
         {
-            public IDisposable After(TimeSpan delay, Action action) => this;
+            private Action _due;
+            public IDisposable After(TimeSpan delay, Action action) { _due = action; return this; }
             public Task<T> Background<T>(Func<Task<T>> work) => work();
-            public void Dispose() { }
+            public void Dispose() => _due = null;
+            public void Elapse() { Action due = _due; _due = null; due(); }
+        }
+
+        private sealed class Findings : IFindingsView
+        {
+            public FindingSet Current { get; private set; } = FindingSet.Empty;
+            public event EventHandler<FindingsChanged> Changed;
+            public void Say(params Finding[] findings)
+            {
+                Current = new FindingSet(findings, 0, null);
+                Changed?.Invoke(this, null);
+            }
         }
 
         /// <summary>One page of DuctX open in a window: a session for each of its tables, one count of edits, and what each table was told.</summary>
@@ -39,14 +52,19 @@ namespace Window.Web.Tests
             public readonly List<TableMessages> Tables = new List<TableMessages>();
             public readonly List<List<TableAnswer>> Told = new List<List<TableAnswer>>();
 
-            public Page(string id)
+            public readonly Clock Checks = new Clock();
+            public readonly IProductPages Pages;
+            public readonly SampleProject Project;
+
+            public Page(string id, IFindingsView findings = null)
             {
-                SampleProject project = DuctX.Sample(new Idle());
-                PageData body = new DuctX().CreatePages(project, project.Open).Body(id);
+                Project = DuctX.Sample(Checks);
+                Pages = new DuctX().CreatePages(Project, Project.Open);
+                PageData body = Pages.Body(id);
                 TablePart[] parts = body is TablesBody tables ? tables.Tables.ToArray() : new[] { ((RecordBody)body).Table };
                 foreach (TablePart part in parts)
                 {
-                    var session = new TableSession(project.Edits, part, Numbers, English);
+                    var session = new TableSession(Project.Edits, part, Numbers, English, findings ?? Project.Findings);
                     var told = new List<TableAnswer>();
                     session.Answered += (sender, answer) => told.Add(answer);
                     Sessions.Add(session);
@@ -130,6 +148,182 @@ namespace Window.Web.Tests
             Assert.Contains(@"""head"":{""columns"":[", whole);
             Assert.Contains(@"{""name"":""Air density"",""title"":""Air density (kg/m³)"",""side"":""right"",""kind"":""typed"",""says"":""The usual density.""}", whole);
             Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""Level 3 ducts"",""1.20""],""more"":[{""at"":1,""open"":"""",""kind"":""inherited""}]}]}", whole);
+        }
+
+        private const string Rows = @"{""t"":""rows"",""v"":1,""id"":""ducts"",";
+        private const string NoSize = @"""mark"":""warning"",""note"":""Warning: Duct D-02 has no size.""";
+
+        [Fact]
+        public void A_row_warning_comes_and_goes_without_a_cell()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            TableMessages table = page.Tables[0];
+            table.Whole();
+            page.Project.Check();
+            Assert.Equal(Rows + @"""marks"":[{""row"":2," + NoSize + @"}],""cells"":[]}", table.Changed(Assert.Single(page.Told[0])));
+            Assert.Equal(Ducts.Replace(@"""id"":2,", @"""id"":2," + NoSize + ","), table.Whole());
+
+            page.Sessions[0].Type(1, 2, "Size", "A");
+            page.Checks.Elapse();
+            Assert.Equal(Rows + @"""marks"":[{""row"":2}],""cells"":[]}", table.Changed(page.Told[0].Last()));
+        }
+
+        [Fact]
+        public void A_returning_row_brings_its_mark_and_every_cell()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Project.Check();
+            bool all = true;
+            TablePart part = page.Sessions[0].Part.Showing(row => all || row["Mark"].Text != "D-02");
+            page.Tables[0].Whole();
+            page.Told[0].Clear();
+            page.Sessions[0].Take(part);
+            string changed = page.Tables[0].Changed(Assert.Single(page.Told[0]));
+            Assert.Equal(page.Tables[0].Whole(), changed);
+
+            all = false;
+            page.Sessions[0].Take(part);
+            Assert.Equal(Rows + @"""order"":[1],""cells"":[]}", page.Tables[0].Changed(page.Told[0].Last()));
+            all = true;
+            page.Sessions[0].Take(part);
+            Assert.Equal(Rows + @"""order"":[1,2],""marks"":[{""row"":2," + NoSize + @"}],""cells"":[" +
+                @"{""row"":2,""at"":0,""text"":""D-02""},{""row"":2,""at"":1,""text"":""""},{""row"":2,""at"":2,""text"":""3100""},{""row"":2,""at"":3,""text"":""""}]}",
+                page.Tables[0].Changed(page.Told[0].Last()));
+        }
+
+        private static void FollowDucts(Page page)
+        {
+            page.Pages.BodyChanged += id =>
+            {
+                if (id == DuctX.DuctsPage) page.Sessions[0].Take(((TablesBody)page.Pages.Body(id)).Tables.First());
+            };
+        }
+
+        [Fact]
+        public void Renaming_an_unused_size_sends_one_whole_table_with_the_draft_at_once()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Tables[0].Whole();
+            page.Sessions[0].Draft(1, "Length", "42");
+            FollowDucts(page);
+            var messages = new List<string>();
+            page.Sessions[0].Answered += (sender, answer) => messages.Add(page.Tables[0].Changed(answer));
+
+            page.Sessions[1].Type(1, 2, "Size", "C");
+
+            Assert.True(Assert.Single(page.Told[0]).NewPart);
+            Assert.Equal(Ducts.Replace(@"""last"":0,", @"""last"":1,""draft"":{""row"":1,""at"":2,""text"":""42""},")
+                              .Replace(@"""list"":[""A"",""B""]", @"""list"":[""A"",""C""]"), Assert.Single(messages));
+        }
+
+        [Fact]
+        public void A_new_list_sends_the_table_with_the_old_choice_marked()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Tables[0].Whole();
+            FollowDucts(page);
+            page.Sessions[0].Type(1, 2, "Size", "B");
+            page.Sessions[1].Type(2, 2, "Size", "C");
+            string changed = page.Tables[0].Changed(page.Told[0].Last());
+            Assert.StartsWith(@"{""t"":""table"",", changed);
+            Assert.Contains(@"""list"":[""A"",""C""]", changed);
+            Assert.Contains(@"""texts"":[""D-02"",""B"",""3100"",""""],""more"":[{""at"":1,""mark"":""warning"",""note"":""Warning: B is not a size in Duct sizes.""}]", changed);
+        }
+
+        private static Finding Wrong(string text, EntityRef subject, string rule = "test") => new Finding(rule, Severity.Error, text, null, null, new[] { subject }, null, null);
+
+        [Fact]
+        public void A_finding_changes_a_cell_by_itself_and_stays_beside_a_refusal()
+        {
+            var found = new Findings();
+            var page = new Page(DuctX.DuctsPage, found);
+            page.Tables[0].Whole();
+            found.Say(Wrong("Short.", TableEntities.Cell("ducts", "D-02", "Length")));
+            const string mark = @"""mark"":""error"",""note"":""Error: Short.""";
+            Assert.Equal(Rows + @"""cells"":[{""row"":2,""at"":2,""text"":""3100""," + mark + "}]}", page.Tables[0].Changed(Assert.Single(page.Told[0])));
+            page.Sessions[0].Type(1, 2, "Length", "x");
+            Assert.Equal(@"{""cells"":[{""row"":2,""at"":2,""text"":""x"",""side"":""left"",""state"":""refused"",""reason"":""'Length' needs a number, not the text 'x'."",""held"":""3100""," + mark + "}]}", page.Cells(0));
+        }
+
+        [Fact]
+        public void A_numbered_answer_carries_a_changed_row_mark()
+        {
+            var found = new Findings();
+            var page = new Page(DuctX.DuctsPage, found);
+            page.Tables[0].Whole();
+            page.Project.Edits.ModelChanged += (sender, change) => found.Say(Wrong("Short.", TableEntities.Row("ducts", "D-02")));
+            page.Sessions[0].Type(1, 2, "Length", "1");
+            Assert.Equal(1, Assert.Single(page.Told[0]).Number);
+            Assert.Equal(@"{""marks"":[{""row"":2,""mark"":""error"",""note"":""Error: Short.""}],""cells"":[{""row"":2,""at"":2,""text"":""1""}]}", page.Cells(0));
+        }
+
+        [Fact]
+        public void A_changed_header_sends_the_table_after_the_numbered_answer()
+        {
+            var found = new Findings();
+            var page = new Page(DuctX.DuctsPage, found);
+            TableMessages table = page.Tables[0];
+            table.Whole();
+            page.Project.Edits.ModelChanged += (sender, change) => found.Say(Wrong("Odd.", TableEntities.Column("ducts", "Length")));
+            page.Sessions[0].Type(1, 2, "Length", "1");
+            TableAnswer answer = Assert.Single(page.Told[0]);
+            Assert.Equal(1, answer.Number);
+            Assert.Equal(@"{""cells"":[{""row"":2,""at"":2,""text"":""1""}]}", page.Cells(0));
+            string next = table.WholeIfHeadChanged(answer);
+            Assert.StartsWith(@"{""t"":""table"",", next);
+            Assert.Contains(@"""mark"":""error"",""note"":""Error: Odd.""", next);
+            page.Sessions[0].Type(2, 2, "Length", "2");
+            Assert.Null(table.WholeIfHeadChanged(page.Told[0].Last()));
+        }
+
+        [Fact]
+        public void Two_findings_have_one_note()
+        {
+            var found = new Findings();
+            var page = new Page(DuctX.DuctsPage, found);
+            EntityRef cell = TableEntities.Cell("ducts", "D-02", "Length");
+            found.Say(Wrong("Short.", cell), Wrong("Odd.", cell, "other"));
+            Assert.Contains(@"""more"":[{""at"":2,""mark"":""error"",""note"":""Error: Short.\u000aOdd.""}]", page.Tables[0].Whole());
+        }
+
+        [Theory]
+        [InlineData("42")]
+        [InlineData("")]
+        public void Only_the_whole_table_has_the_open_cell(string text)
+        {
+            var page = new Page(DuctX.DuctsPage);
+            page.Sessions[0].Draft(1, "Length", text);
+            Assert.Equal(Ducts.Replace(@"""last"":0,", @"""last"":0,""draft"":{""row"":1,""at"":2,""text"":""" + text + @"""},"), page.Tables[0].Whole());
+            page.Sessions[1].Type(1, 1, "Width", "700");
+            Assert.Equal(Rows + @"""cells"":[{""row"":1,""at"":3,""text"":""0.882""}]}", page.Tables[0].Changed(Assert.Single(page.Told[0])));
+            page.Sessions[0].CloseDraft();
+            Assert.DoesNotContain(@"""draft""", page.Tables[0].Whole());
+        }
+
+        [Fact]
+        public void A_header_and_a_hidden_problem_change_the_head()
+        {
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" }, new[] {
+                new[] { CellValue.FromText("D-01"), CellValue.Empty, CellValue.FromNumber(42) },
+                new[] { CellValue.FromText("D-02"), CellValue.Empty, CellValue.FromText("x") } });
+            var edits = new EditService(new[] { DuctX.Ducts }, store, new NoHash());
+            edits.Reload();
+            var found = new Findings();
+            var session = new TableSession(edits, new TablePart(DuctX.Ducts).Showing(row => row["Mark"].Text == "D-01"), new EditNumbers(), English, found);
+            var table = new TableMessages("ducts", new[] { "ducts" }, session);
+            TableAnswer change = null;
+            session.Answered += (sender, answer) => change = answer;
+            table.Whole();
+            found.Say(Wrong("Odd.", TableEntities.Column("ducts", "Length")));
+            string whole = table.Changed(change);
+            Assert.StartsWith(@"{""t"":""table"",", whole);
+            Assert.Contains(@"""name"":""Length"",""title"":""Length (mm)"",""side"":""right"",""kind"":""typed"",""mark"":""error"",""note"":""Error: Odd.""", whole);
+            Assert.EndsWith(@"""problems"":[""'Length' needs a number, not the text 'x'.""]},""rows"":[{""id"":1,""texts"":[""D-01"","""",""42""]}]}", whole);
+            store.SetCell("ducts", 3, "Length", CellValue.FromNumber(1));
+            edits.Reload();
+            Assert.Equal(table.Changed(change), table.Whole());
+            Assert.DoesNotContain(@"""problems""", table.Whole());
         }
 
         // ---- A made-up table, for what DuctX has none of ----
