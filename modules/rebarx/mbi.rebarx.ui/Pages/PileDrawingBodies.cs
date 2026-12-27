@@ -90,7 +90,8 @@ namespace mbi.rebarx.pages
                 : DrawingView.Of(title, title, new[] { new DrawingPart(title, _plan.Scene, 0, SitePlan.Hidden) });
             var notes = _plan.LeftOut.GroupBy(p => p.Reason).OrderBy(g => g.Key).Select(group =>
             {
-                EntityRef first = group.First().Entity;
+                // A pile with no name has no key to go to, so the link goes to the first that has one.
+                EntityRef first = group.Select(p => p.Entity).FirstOrDefault(e => !e.IsEmpty);
                 return new BodyNote(SitePlan.Note(group, input), first.IsEmpty ? null : new Func<PagePlace>(() => PilePlace(first)));
             });
             return new DrawingBody(new[] { view }, view.Id, notes: notes, picked: PilePlace);

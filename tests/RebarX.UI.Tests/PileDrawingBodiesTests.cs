@@ -66,6 +66,10 @@ namespace RebarX.UI.Tests
             Assert.Equal(RebarXSheets.SectionsSheetView, body.Shown.Title);
             Assert.NotNull(body.Shown.Sheet);
             Assert.Same(sheets.SectionsSheetOf("P1", out _), body.Shown.Sheet);
+
+            // A type without that sheet keeps showing a sheet.
+            body = RebarXTabs.Drawing(Sheets(), "P1", body.Shown.Id, _ => { }, _ => { });
+            Assert.Equal(RebarXSheets.SheetView, body.Shown.Title);
         }
 
         [Fact]
@@ -124,6 +128,11 @@ namespace RebarX.UI.Tests
             }, body.Notes.Select(n => n.Text));
             Assert.Equal("piles", body.Notes[0].GoTo().PageOrTabId);
             Assert.Equal(TableEntities.Row(PileTables.Piles, "A"), body.Notes[0].GoTo().Entity);
+            Assert.Null(body.Notes[2].GoTo);   // No pile of it has a name to go to.
+
+            body = Plan(Sheet.Row(null, "P1"), Sheet.Row("B", "P1"), Sheet.Row("C", "P1"));
+            Assert.Equal("Not on the plan: row 5, B, C (no Easting or Northing)", Assert.Single(body.Notes).Text);
+            Assert.Equal(TableEntities.Row(PileTables.Piles, "B"), body.Notes[0].GoTo().Entity);
         }
 
         [Fact]
