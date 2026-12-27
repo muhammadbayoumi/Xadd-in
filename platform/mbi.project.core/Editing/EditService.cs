@@ -282,6 +282,7 @@ namespace mbi.platform.editing
                 Work work;
                 EditTicket refused = Plan(inverse, kind, step, out work);
                 if (refused != null) return refused;
+                work.AtOnce = !waits;
                 stack.RemoveAt(stack.Count - 1);
                 EditTicket ticket = Enqueue(work);
                 // Before anyone hears of the call: a listener can submit an edit of the user's, and that one goes on waiting.
@@ -736,9 +737,13 @@ namespace mbi.platform.editing
             // Each set's row as the window saw it: once the deletes have moved the rows up, its sheet row names another there.
             Dictionary<PlannedSet, RowSnapshot> was = sets.ToDictionary(s => s, s => RowAt(table, s.Row.SheetRow));
             if (deletes.Count > 0 && work.Batch.DeletesFirst) WriteDeletes();
-            if (end == null && sets.Count > 0) WriteSets();
+            // Restore a single deleted row before changing the numbers below it. An immediate undo never queues a remainder.
+            bool restoreFirst = work.AtOnce && work.Tables.Count == 1 && !work.PartlyWritten && deletes.Count == 0 &&
+                                sets.Count > 0 && work.Inserts.Count == 1;
+            if (end == null && sets.Count > 0 && !restoreFirst) WriteSets();
             if (end == null && deletes.Count > 0 && !work.Batch.DeletesFirst) WriteDeletes();
             List<PlannedRow> tracked = Tracked();
+            if (restoreFirst) tracked.AddRange(sets);
 
             // Lowest rows first, so a position above is not moved by an insert below it.
             foreach (IGrouping<int, PlannedInsert> group in work.Inserts.Where(i => i.Source.TableId == tableId)
@@ -776,6 +781,21 @@ namespace mbi.platform.editing
                 }
             }
 
+            if (restoreFirst && end == null)
+            {
+                WriteSets();
+                // Only claim that nothing changed if the row is out again, and nothing but the row was written.
+                if (end != null && TakeBack())
+                {
+                    work.InsertedAt.Clear();
+                    work.WrittenParts.Clear();
+                    work.PartlyWritten = false;
+                    // The sheet can have changed while the row stood in it.
+                    ReadAgain(schema, ChangeOrigin.Reload, quiet: true);
+                    return end.Status == EditStatus.Waiting ? end : EditTicket.Refused(work.Batch, end.Refusal, end.Detail);
+                }
+            }
+
             // Read the table again when anything was written, or when a refusal says it is not what the window saw.
             if (wrote)
             {
@@ -801,6 +821,20 @@ namespace mbi.platform.editing
             // The rows the batch inserted here in an earlier run are followed too, so its ticket names where they end.
             List<PlannedRow> Tracked() => step.Sets.Select(s => s.Row).Distinct()
                                               .Concat(work.InsertedAt.Values.Where(r => r.TableId == tableId)).ToList();
+
+            // The store proves a row by its key alone, which another row can have, or none. So the table is read first: the row stands
+            // where it was put, with all it was given, no row came or went, and no number was written before Excel refused the rest.
+            bool TakeBack()
+            {
+                // Where it was put: a read since then can have followed it to another row of the same key.
+                StepGroup made = step.Inserted.Single();
+                var row = new RowRef(made.Keys[0], table.HeaderRow + 1 + made.Position);
+                TableSnapshot now = _store.Read(schema).Snapshot;
+                return now != null && now.HeaderRow == table.HeaderRow && now.BodyRowCount == body && now.Headers.SequenceEqual(table.Headers, StringComparer.Ordinal)
+                       && Holds(now, row, made.Values[0], true)
+                       && !sets.Any(s => s.Value != s.Expected && RowAt(now, s.Row.SheetRow)[s.Header] == s.Value)
+                       && _store.DeleteRows(schema, new[] { row }).Outcome == WriteOutcome.Written;
+            }
 
             void WriteSets()
             {
@@ -1235,6 +1269,21 @@ namespace mbi.platform.editing
         /// <summary>Whether the window wrote to the table and could not read it back yet: <see cref="Current"/> holds it as it was before that write.</summary>
         internal bool IsUnread(string tableId) => _unread.ContainsKey(tableId);
 
+        // An insert can make two nameless rows identical. For a cell still open in the window, follow the old row
+        // through that insert only if the next read confirms its position and every value.
+        internal Func<RowSnapshot, TableSnapshot, RowSnapshot> AfterInsert(string tableId)
+        {
+            if (!_unread.TryGetValue(tableId, out Unread written) || !written.From.Contains(-1)) return null;
+            TableSnapshot before = _tables[tableId];
+            return (row, now) =>
+            {
+                if (row == null || now.BodyRowCount != written.From.Count || !before.Rows.Contains(row)) return null;
+                int place = written.From.IndexOf(row.SheetRow - before.HeaderRow - 1);
+                int sheetRow = now.HeaderRow + 1 + place;
+                return place >= 0 && AsLeft(before, now, sheetRow, written) ? RowIndex.Of(now).BySheetRow[sheetRow] : null;
+            };
+        }
+
         /// <summary>
         /// Whether <see cref="Current"/> holds what a batch's set of a cell gives: for a batch that waits, and, while the service tells
         /// of a call, for one that ended in it. A batch that ended is no proof by itself: it can have been refused (#2308), or
@@ -1404,6 +1453,7 @@ namespace mbi.platform.editing
             public Dictionary<RowInsert, PlannedRow> InsertedAt { get; } = new Dictionary<RowInsert, PlannedRow>();
             public WaitReason WaitingFor { get; set; }
             public bool PartlyWritten { get; set; }
+            public bool AtOnce { get; set; }
 
             /// <summary>How the batch's last run ended.</summary>
             public EditTicket Last { get; set; }

@@ -15,6 +15,11 @@ export const received = (number: number, row = 0) => {
 /** The next edit's number: one row of them for all the tables of the page. */
 export const nextEdit = () => ++last;
 
+/** Check the entire envelope before spending an edit number. */
+export function fits(name: string, protocol: number, fields: object) {
+  return JSON.stringify({ t: name, v: protocol, ...fields, edit: last + 1 }).length <= 100000;
+}
+
 interface Edit {
   row: number;
   cell: string;

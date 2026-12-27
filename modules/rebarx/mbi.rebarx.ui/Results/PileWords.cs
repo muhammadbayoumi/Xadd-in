@@ -118,7 +118,7 @@ namespace mbi.rebarx.ui.results
                             title = data.Text("type") + "'s requested cap steel extends past the main bars.";
                             detail = "The main bars project " + data.Mm("above") + " mm above cut-off, and nothing holds a spiral or ring above them. "
                                      + "The spiral and rings start " + data.Mm("used") + " mm above cut-off instead of " + data.Mm("length") + " mm. "
-                                     + "Shorten their length in Settings, or leave it blank.";
+                                     + "Shorten " + FindingWords.Cell(PileTables.Settings, PileTables.SpiralIntoCapLength) + ", or leave it blank.";
                             return true;
                         case "room":
                             title = data.Text("type") + "'s main bars leave no room for cap steel.";

@@ -130,6 +130,8 @@ namespace Sync.Tests
 
         private static string Bridge() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleBridge.cs");
 
+        private static string WebWindowSource() => DenseSource("mbiXaddin", "PlatformBridge", "WebWindowRun.cs");
+
         private static string Adapter() => DenseSource("mbiXaddin", "PlatformBridge", "ModuleHostAdapter.cs");
 
         /// <summary>The number of times <paramref name="part"/> occurs in <paramref name="text"/>.</summary>
@@ -214,6 +216,42 @@ namespace Sync.Tests
             int closes = shutdown.IndexOf(ShutdownClosesWebWindow, StringComparison.Ordinal);
             Assert.True(closes >= 0 && closes < shutdown.IndexOf("_shell.Shutdown();", StringComparison.Ordinal),
                 "Excel's end closes the web window before the shell.");
+        }
+
+        // #2391: at Excel's end the window goes before the projects it shows, and AssertBridge holds both before the shell.
+        private static void AssertWebWindowEnd(string run)
+        {
+            string close = SourceTextGuard.Body(run, "publicstaticvoidClose()");
+            int window = close.IndexOf("_shown?.Window.Close();", StringComparison.Ordinal);
+            int projects = close.IndexOf("_projects.Dispose();", StringComparison.Ordinal);
+            Assert.True(close.StartsWith("{_ended=true;", StringComparison.Ordinal) && window >= 0 && projects > window,
+                "Excel's end closes the web window, and then its projects.");
+        }
+
+        [Fact]
+        public void Excels_end_closes_the_web_window_before_its_projects()
+        {
+            string run = WebWindowSource();
+            AssertWebWindowEnd(run);
+            string close = SourceTextGuard.Body(run, "publicstaticvoidClose()");
+            string swapped = close.Replace("_shown?.Window.Close();", "@").Replace("_projects.Dispose();", "_shown?.Window.Close();").Replace("@", "_projects.Dispose();");
+            Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, swapped)));
+            Assert.ThrowsAny<XunitException>(() => AssertWebWindowEnd(Mutated(run, close, close.Replace("_projects.Dispose();", ""))));
+        }
+
+        // #2391: the banner says "Your file does not change". The task that brings Save changes this on purpose.
+        private static void AssertSavesNothing(string source) =>
+            Assert.All(new[] { "Save(", "SaveAs", "SaveAsync(", "SaveCopyAs" }, call => Assert.DoesNotContain(call, source, StringComparison.Ordinal));
+
+        [Fact]
+        public void The_web_window_from_Excel_saves_nothing_and_tells_two_files_of_one_name_apart()
+        {
+            string run = WebWindowSource();
+            AssertSavesNothing(run);
+            AssertSavesNothing(DenseSource("tools", "gallery", "ProjectCopy.cs"));
+            Assert.Contains("()=>projects.TitleOf(project)", run, StringComparison.Ordinal);
+            foreach (string planted in new[] { "book.Save();", "book.SaveAs(path);", "_projects.SaveAsync(project);" })
+                Assert.ThrowsAny<XunitException>(() => AssertSavesNothing(Mutated(run, "_ended=true;", "_ended=true;" + planted)));
         }
 
         /// <summary>
