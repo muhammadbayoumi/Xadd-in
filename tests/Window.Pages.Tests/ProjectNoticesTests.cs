@@ -22,8 +22,8 @@ namespace Window.Pages.Tests
         private static readonly ProjectFormat Format = new ProjectFormat("PileX", 1, new[]
         {
             Schema("types", "Pile types", new[] { "Type" }, "Type", "Diameter", "Cover"), Schema("zones", "Zones", new[] { "Type", "No." }, "Type", "No.", "Pitch"),
-            Schema("piles", "Piles", new[] { "Mark" }, "Mark", "Type", "Level"),
-        }, null, new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
+            Schema("piles", "Piles", new[] { "Mark" }, "Mark", "Type", "Level"), Schema("settings", "Settings", new string[0], "Cover", "Level"),
+        }, new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { ["settings"] = new[] { new Dictionary<string, CellValue> { ["Cover"] = CellValue.FromNumber(50) } } }, new[] { new KeyLink("zones", "Type", "types"), new KeyLink("piles", "Type", "types") });
 
         /// <summary>A window whose user says yes or no, and whose thread runs what was posted when the test says.</summary>
         private sealed class MadeUpWindow : IProjectWindow
@@ -87,9 +87,9 @@ namespace Window.Pages.Tests
         }
 
         // A program begins. The one before it ended with no word.
-        private void Program(Rig before)
+        private void Program(Rig before, params mbi.platform.modules.IProduct[] more)
         {
-            _rig = new Rig(before, new PileX(format: Format));
+            _rig = new Rig(before, new mbi.platform.modules.IProduct[] { new PileX(format: Format) }.Concat(more).ToArray());
             _window = new MadeUpWindow();
             _places = new ProjectPlaces(_rig.Projects, _window);
         }
@@ -104,8 +104,8 @@ namespace Window.Pages.Tests
         }
 
         /// <summary>Another program saves the file.</summary>
-        private void Excel(string types = Types, string zones = Zones, string piles = Piles, string readOnly = null, string questions = null) =>
-            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(new[] { Table("types", types), Table("zones", zones), Table("piles", piles) }, new string[0], new UnreadCell[0], readOnly, questions, false);
+        private void Excel(string types = Types, string zones = Zones, string piles = Piles, string readOnly = null, string questions = null, string settings = "50 0") =>
+            _rig.Files.Files[Rig.TowerA] = ProjectFileRead.Of(new[] { Table("types", types), Table("zones", zones), Table("piles", piles), Table("settings", settings) }, new string[0], new UnreadCell[0], readOnly, questions, false);
 
         private void Save()
         {
@@ -239,6 +239,35 @@ namespace Window.Pages.Tests
             Assert.Equal("", Says);
             _one.Project.Edits.Undo();
             Assert.Equal("P2, Diameter: 900 from the file replaced 1200 typed here. [Use 1200]", Says);
+        }
+
+        [Fact]
+        public void The_one_row_of_a_table_with_no_key_has_its_button_too()
+        {
+            void Cover(double value) => _one.Project.Do(b => b.Set("settings", new RowRef("", _one.Project.Edits.Current.Tables["settings"].Rows[0].SheetRow), "Cover", CellValue.FromNumber(value)));
+            Cover(60);
+            Excel(settings: "80 0");
+            Save();
+            Assert.Equal("Settings, Cover: 80 from the file replaced 60 typed here. [Use 60]", Says);
+            Press("Use 60");
+            Assert.Equal(("", "60 0"), (Says, Rows("settings")));
+        }
+
+        [Fact]
+        public void A_value_that_was_seen_to_is_told_no_more_though_it_is_typed_again_and_a_new_one_is_told_once()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            Excel("P1 600 75; P2 900 75; P3 700 75");
+            Save();
+            _one.Project.Set("types", "P2", "Diameter", 950);
+            _one.Project.Set("types", "P2", "Diameter", 900);
+            Assert.Equal("", Says);
+
+            // The same cell once more.
+            _one.Project.Set("types", "P2", "Diameter", 1300);
+            Excel("P1 600 75; P2 901 75; P3 700 75");
+            Save();
+            Assert.Equal("P2, Diameter: 901 from the file replaced 1300 typed here. [Use 1300]", Says);
         }
 
         [Fact]
@@ -398,11 +427,11 @@ namespace Window.Pages.Tests
         }
 
         // The program ends with unsaved work, and another one begins.
-        private void ComesBack(TimeSpan later = default)
+        private void ComesBack(TimeSpan later = default, params mbi.platform.modules.IProduct[] more)
         {
             _rig.CopyTimePasses();
             Rig before = _rig;
-            Program(before);
+            Program(before, more);
             _rig.Now += later;
             _one = _places.Of(_rig.Projects.BringBackAsync().Result.Single());
             _window.Run();
@@ -477,7 +506,7 @@ namespace Window.Pages.Tests
         // The file is read on another thread, which can take its time.
         private void DiscardMeanwhile(Action meanwhile)
         {
-            _one.Project.Set("types", "P2", "Diameter", 1200);
+            _one.Project.Set("types", "P2", "Diameter", 1250);
             ComesBack();
             _rig.Files.HeldOpening = new System.Threading.Tasks.TaskCompletionSource<bool>();
             Press("Discard…");
@@ -493,8 +522,33 @@ namespace Window.Pages.Tests
         {
             DiscardMeanwhile(() => _one.Project.Set("types", "P3", "Diameter", 710));
             Assert.Equal("Tower A was changed while its file was read. So nothing was discarded. / Tower A has unsaved changes from 09:15. [Save] [Discard…]", Says);
-            Assert.Equal("P1 600 75; P2 1200 75; P3 710 75", Rows("types"));
+            Assert.Equal("P1 600 75; P2 1250 75; P3 710 75", Rows("types"));
             Assert.Single(_rig.Projects.All);
+        }
+
+        [Fact]
+        public void A_question_answered_while_the_file_is_read_is_not_discarded()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            Excel("P1 600 75; P3 700 75", piles: "K1 P1 -1");
+            Save();
+            DiscardMeanwhile(() => _one.Project.Keep(_one.Project.Questions[0]));
+            Assert.StartsWith("Tower A was changed while its file was read. So nothing was discarded.", Says);
+            Assert.Single(_rig.Projects.All);
+        }
+
+        [Fact]
+        public void A_project_that_closes_as_the_file_was_read_already_leaves_nothing_to_show()
+        {
+            _one.Project.Set("types", "P2", "Diameter", 1200);
+            ComesBack();
+            PageAction discard = _one.Banners.Single().Actions[1];
+            new ButtonSlot(ButtonScope.PerProduct, discard.Id, null, discard.Action).Press();
+            Assert.True(System.Threading.SpinWait.SpinUntil(() => _window.Posts > 1, TimeSpan.FromSeconds(20)));
+            _rig.Projects.Close(_one.Project);
+            _window.Run();
+            Assert.Null(_window.Shown);
+            Assert.Empty(_places.All);
         }
 
         [Fact]
@@ -525,9 +579,10 @@ namespace Window.Pages.Tests
         public void A_file_that_is_another_products_by_now_takes_no_projects_place()
         {
             _one.Project.Set("types", "P2", "Diameter", 1200);
-            ComesBack();
-            _rig.Files.ProductOf[Rig.TowerA] = "WindX";
+            ComesBack(default, new PileX("WindX"));
+            _rig.Files.Put(Rig.TowerA, product: "WindX");
             Press("Discard…");
+            Assert.Single(_rig.Projects.All);
             Assert.StartsWith("This workbook holds no PileX project. So nothing was discarded.", Says);
         }
 

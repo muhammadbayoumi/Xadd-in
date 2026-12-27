@@ -67,6 +67,9 @@ namespace mbi.window.pages
         // A row of two keys, such as a zone, is "P1 / 2".
         private static string Row(string key) => string.IsNullOrEmpty(key) ? "A row with no name" : string.Join(" / ", key.Split('\u001F'));
 
+        // The one row of a table with no key, such as the settings, goes by its table's name.
+        private string Row(string tableId, string key) => _product.Format.Tables.First(t => t.TableId == tableId).KeyHeaders.Count == 0 ? Table(tableId) : Row(key);
+
         // Its sheet's name, without the product's, which every sheet of it begins with.
         private string Table(string tableId)
         {
@@ -108,7 +111,7 @@ namespace mbi.window.pages
         /// <summary>"P2, Diameter: 900 from the file replaced 1000 typed here."</summary>
         internal string Taken(IReadOnlyList<TakenValue> values)
         {
-            string Place(TakenValue value) => Row(value.Row) + ", " + value.Header;
+            string Place(TakenValue value) => Row(value.TableId, value.Row) + ", " + value.Header;
             if (values.Count == 1) return Place(values[0]) + ": " + Both(values[0]).There + " from " + _there + " replaced " + Both(values[0]).Here + " typed here.";
             string places = values.Count > Few ? Some(values.Select(Place).ToList(), "; ") : string.Join("; ", values.Select(v => Place(v) + ", " + Both(v).There + " for " + Both(v).Here));
             return Counts.Number(values.Count) + " values from " + _there + " replaced values typed here: " + places + ".";
@@ -127,9 +130,14 @@ namespace mbi.window.pages
         {
             JoinNote one = notes[0];
             bool isOne = notes.Count == 1;
-            string table = Table(one.TableId), name = Row(one.Key), rows = string.Join("; ", notes.GroupBy(n => n.TableId).Select(t => All(t.Select(n => Row(n.Key)).Distinct().ToList()) + " in " + Table(t.Key)));
-            string Cells(IEnumerable<JoinCell> cells) => Some(cells.Select(c => (c.TableId == one.TableId ? "" : Row(c.Key) + " in " + Table(c.TableId) + ", ") + c.Header).Distinct().ToList(), "; ");
-            string Typed(IEnumerable<JoinCell> cells, Func<JoinCell, CellValue> value) => Some(cells.Select(c => Row(c.Key) + ", " + c.Header + " " + Value(c.TableId, c.Header, value(c))).ToList(), "; ");
+            string InTable(string tableId, IEnumerable<string> keys)
+            {
+                string all = All(keys.Select(k => Row(tableId, k)).Distinct().ToList()), table = Table(tableId);
+                return all == table ? table : all + " in " + table;
+            }
+            string name = Row(one.TableId, one.Key), rows = string.Join("; ", notes.GroupBy(n => n.TableId).Select(t => InTable(t.Key, t.Select(n => n.Key))));
+            string Cells(IEnumerable<JoinCell> cells) => Some(cells.Select(c => (c.TableId == one.TableId ? "" : InTable(c.TableId, new[] { c.Key }) + ", ") + c.Header).Distinct().ToList(), "; ");
+            string Typed(IEnumerable<JoinCell> cells, Func<JoinCell, CellValue> value) => Some(cells.Select(c => Row(c.TableId, c.Key) + ", " + c.Header + " " + Value(c.TableId, c.Header, value(c))).ToList(), "; ");
             switch (one.Kind)
             {
                 case JoinNoteKind.ChangedTwice:

@@ -189,6 +189,12 @@ namespace mbi.platform.projects
             return new RecoveryCopy(Product.Format.Product, name, path, now, new ProjectFileContent(here.Tables, null, here.Questions, _date1904), kept.Version, names);
         }
 
+        /// <summary>What a save would write by now, as one text: another one once a cell or a question changed.</summary>
+        internal string Mark
+        {
+            get { lock (_gate) return Edits.Current.Fingerprint + _questions; }
+        }
+
         /// <summary>The time now, by the clock its saves and copies go by.</summary>
         internal DateTimeOffset Clock => _clock();
 
