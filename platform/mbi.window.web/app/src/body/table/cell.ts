@@ -1,0 +1,117 @@
+import type { Cell } from './selection';
+
+// Edge puts the first character into the element focused during keydown. The Arabic lam-alef key
+// gives Unidentified. For a Japanese or Chinese input method, open with F2 or a click first.
+export function startsTyping({ key, ctrlKey, shiftKey }: KeyboardEvent) {
+  return !ctrlKey && !(shiftKey && key === ' ') && ([...key].length === 1 || ['Unidentified', 'Dead', 'Process'].includes(key));
+}
+
+// A single-line input strips CR and LF on assignment.
+const intoBox = (text: string) => text.replaceAll('\n', '\u2028').replaceAll('\r', '\u2029');
+const fromBox = (text: string) => text.replaceAll('\u2028', '\n').replaceAll('\u2029', '\r');
+
+export class Editor {
+  readonly label = document.createElement('label');
+  private readonly input = document.createElement('input');
+  private changed = false;
+  private composing = false;
+  private timer = 0;
+  private sent?: string;
+  spot?: Cell;
+
+  constructor(card: HTMLElement, private readonly draft: (cell: Cell, text: string, open: boolean) => void, leave: () => void) {
+    const { label, input } = this;
+    label.className = 'input table-editor';
+    label.hidden = true;
+    Object.assign(input, { type: 'text', dir: 'auto', spellcheck: false, autocomplete: 'off', maxLength: 32767, tabIndex: -1 });
+    label.append(input);
+    card.append(label);
+    input.addEventListener('blur', (event) => {
+      // When the window itself lost the keyboard, Edge still has this input as the active element.
+      if (!this.spot || document.activeElement === input) return;
+      if (event.relatedTarget) return leave();
+      // Leaving an embedded document clears its active element before it reports the loss of focus.
+      const spot = this.spot;
+      queueMicrotask(() => {
+        if (this.spot === spot && document.hasFocus() && document.activeElement !== input) leave();
+      });
+    });
+    input.addEventListener('compositionstart', () => { this.composing = true; });
+    input.addEventListener('compositionend', () => {
+      this.composing = false;
+      this.schedule();
+    });
+    input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      this.changed = true;
+      this.schedule();
+    });
+  }
+
+  private schedule() {
+    clearTimeout(this.timer);
+    if (!this.spot || !this.changed || this.composing) return;
+    this.timer = window.setTimeout(() => {
+      const text = fromBox(this.input.value);
+      if (this.spot && !this.composing && this.sent !== text) {
+        this.sent = text;
+        this.draft(this.spot, text, true);
+      }
+    }, 300);
+  }
+
+  open(spot: Cell, name: string, decimal: boolean, wrong: boolean, value: string, select: boolean, restored?: string) {
+    const { input } = this;
+    this.spot = spot;
+    this.sent = restored;
+    this.changed = restored !== undefined;
+    input.setAttribute('aria-label', name);
+    input.inputMode = decimal ? 'decimal' : 'text';
+    if (wrong && !this.changed) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+    input.value = intoBox(restored ?? value);
+    this.label.hidden = false;
+    if (!this.changed || document.activeElement === document.body) input.focus({ preventScroll: true });
+    input.setSelectionRange(select ? 0 : input.value.length, input.value.length);
+  }
+
+  /** A restored draft may have opened while another control held the keyboard. */
+  resume() {
+    if (this.spot) this.input.focus({ preventScroll: true });
+  }
+
+  close(cancel: boolean, back: boolean) {
+    const text = !cancel && this.changed ? fromBox(this.input.value) : undefined;
+    if (text === undefined && !back && this.sent !== undefined) this.draft({ row: 0, column: '' }, '', false);
+    this.spot = undefined;
+    this.composing = false;
+    clearTimeout(this.timer);
+    this.label.hidden = true;
+    return text;
+  }
+
+  /** True when the grid should take the text and handle this key. Leave editing commands to the input. */
+  leaves(event: KeyboardEvent) {
+    const { key, ctrlKey, code } = event, { input } = this;
+    const start = input.selectionStart, end = input.selectionEnd, length = input.value.length;
+    if (ctrlKey && (code === 'Digit0' || code === 'Numpad0')) {
+      event.preventDefault();
+      input.select();
+      document.execCommand('delete');
+      return false;
+    }
+    switch (key) {
+      case 'ArrowLeft': case 'ArrowRight':
+        return !event.altKey && start === end && start === ((key === 'ArrowLeft') === input.matches(':dir(rtl)') ? length : 0);
+      case 'Home': case 'End': return start === 0 && end === length;
+      case 'PageUp': case 'PageDown':
+        if (!this.changed) return true;
+        event.preventDefault();
+        return false;
+      case 'Tab': return !ctrlKey;
+      case 'Enter': case 'Escape': case 'ArrowUp': case 'ArrowDown': return true;
+      case 'F2': case 'F4': event.preventDefault();
+    }
+    return false;
+  }
+}
