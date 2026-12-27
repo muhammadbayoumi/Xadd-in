@@ -19,7 +19,10 @@ namespace mbi.platform.window
         }
 
         /// <summary>Excel's optional XML Spreadsheet for numeric text, or null if it cannot be read.</summary>
-        public static string ReadSpreadsheet(string text) => ReadSpreadsheet(text, ReadStream, out _);
+        public static string ReadSpreadsheet(string text) => ReadSpreadsheet(text, out _);
+
+        /// <summary>Reads Excel's optional XML and reports whether the second read failed.</summary>
+        public static string ReadSpreadsheet(string text, out bool failed) => ReadSpreadsheet(text, ReadStream, out failed);
 
         internal static string ReadSpreadsheet(string text, Func<string> read, out bool failed)
         {

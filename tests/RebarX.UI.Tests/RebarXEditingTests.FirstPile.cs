@@ -29,13 +29,13 @@ namespace RebarX.UI.Tests
         [Collection(TypesIntoTheWindow.Name)]
         public partial class FirstPile
         {
-            private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
+            internal const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
 
             [DllImport("user32.dll")]
-            private static extern IntPtr GetFocus();
+            internal static extern IntPtr GetFocus();
 
             [DllImport("user32.dll", SetLastError = true)]
-            private static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+            internal static extern bool PostMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
             [Theory]
             [InlineData(true)]
@@ -585,7 +585,7 @@ namespace RebarX.UI.Tests
             private static string[] Rows(Store store, TableSchema schema) =>
                 store.Tables.Read(schema).Snapshot.Rows.Select(r => string.Join("|", schema.Columns.Select(c => r[c.Header].ToString()))).ToArray();
 
-            private static void Sta(Action act)
+            internal static void Sta(Action act)
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo error = null;
                 var thread = new System.Threading.Thread(() =>

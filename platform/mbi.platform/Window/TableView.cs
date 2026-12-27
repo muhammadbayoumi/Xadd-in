@@ -602,7 +602,9 @@ namespace mbi.platform.window
         /// <see cref="TableGoTo.Gone"/>. An edit open in the table ends first. The page scrolls the cell into
         /// view and the grid takes the keys. Where the cursor cannot go, nothing moves and the result says why. UI thread only.
         /// </summary>
-        public TableGoTo GoTo(EntityRef entity)
+        /// <param name="entity">The table, column, row or cell to go to.</param>
+        /// <param name="at">The very row, where it is known: rows with no name, or with the same, are then told apart.</param>
+        public TableGoTo GoTo(EntityRef entity, RowRef at = null)
         {
             string tableId, key, header;
             if (!TableEntities.TryRead(entity, out tableId, out key, out header)
@@ -612,7 +614,12 @@ namespace mbi.platform.window
             if (_editor.IsCurrentCellInEditMode && !_editor.EndEdit()) return TableGoTo.EditOpen;
             if (key == null) return GoToColumn(header);
             TableEditorRow row;
-            if (key.Length > 0)
+            if (at != null)
+            {
+                row = _editor.EditorRows.FirstOrDefault(r => !r.IsNew && r.SheetRow == at.SheetRow && TableReading.KeyComparer.Equals(r.Key, at.Key));
+                if (row == null) return TableGoTo.Gone;
+            }
+            else if (key.Length > 0)
             {
                 row = _editor.FindRow(key);
                 if (row == null) return TableGoTo.Gone;

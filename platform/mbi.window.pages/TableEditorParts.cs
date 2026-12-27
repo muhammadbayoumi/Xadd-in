@@ -14,6 +14,9 @@ namespace mbi.platform.window
         /// <summary>The placeholder of a sentence the window's words (#296) will write.</summary>
         public const string Pending = "[words pending #296]";
 
+        /// <summary>Names the table of an undo or redo that the current page cannot show.</summary>
+        public string ChangeElsewhere { get; set; } = "The change was in {0}, which this page does not show.";
+
         /// <summary>A refusal starts with this, on the cell's glyph (#147 item 4).</summary>
         public string ErrorPrefix { get; set; } = "Error:";
 

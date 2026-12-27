@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
-import { on, post } from '../host';
+import { on, post, protocol } from '../host';
+import type { Answer } from './messages';
+import { fits, nextEdit } from './table/edits';
 import { Table } from './table/table';
 import { openMenu } from '../controls/menu.js';
 import { RowMenu } from './table/rows';
@@ -31,14 +33,42 @@ on('go', (place) => {
   });
 });
 
-on('answer', (answer) => tableOf(answer.id)?.change(answer));
+on('answer', (answer: Answer) => {
+  if ('id' in answer) return tableOf(answer.id)?.change(answer);
+  if (!answer.says || (answer.state && answer.state !== 'refused')) return;
+  const tables = [...open.values()].filter(table => table.page === answer.page);
+  (tables.find(table => table.focused) ?? tables[0])?.notice(answer.says, answer.state === 'refused');
+});
+
+document.addEventListener('keydown', event => {
+  const { ctrlKey, shiftKey, keyCode, target } = event;
+  if (!ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
+  if (keyCode !== 90 && (keyCode !== 89 || shiftKey)) return;
+  const tables = [...open.values()];
+  if (!tables.length || tables.some(table => table.editing)) return;
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, [role="textbox"]'))) return;
+  if (document.querySelector('[role="menu"]:popover-open, :popover-open [role="listbox"]')) return;
+  event.preventDefault();
+  post(keyCode === 89 || shiftKey ? 'redo' : 'undo', { page: tables[0].page, edit: nextEdit() });
+});
 
 function Place({ page, id }: { page: string; id: string }) {
   const element = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const address = { page, table: id };
     const table = new Table(element.current!, page, {
-      delete: (edit, rows) => post('delete', { ...address, edit, rows }),
+      range: (name, rows, columns) => {
+        const fields = { ...address, rows: rows.join(','), columns: columns.map(column => column.length + ':' + column).join('') };
+        if (!fits(name, protocol, fields)) return false;
+        post(name, { ...address, edit: nextEdit(), rows: fields.rows, columns: fields.columns });
+        return true;
+      },
+      delete: rows => {
+        const fields = { ...address, rows: rows.join(',') };
+        if (!fits('delete', protocol, fields)) return false;
+        post('delete', { ...address, edit: nextEdit(), rows: fields.rows });
+        return true;
+      },
       add: () => post('add', address),
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),

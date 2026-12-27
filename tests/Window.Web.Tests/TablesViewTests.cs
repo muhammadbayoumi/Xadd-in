@@ -33,7 +33,7 @@ namespace Window.Web.Tests
         public TablesViewTests()
         {
             frame = new WindowFrame(sent.Add, later.Enqueue, regions);
-            view = new TablesView(frame, sent.Add, later.Enqueue, English);
+            view = new TablesView(frame, sent.Add, later.Enqueue, English, clipboard);
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
@@ -46,9 +46,18 @@ namespace Window.Web.Tests
             foreach (IDisposable end in ends) end.Dispose();
         }
 
-        private SampleProject Ducts(string page = null)
+        private SampleProject Ducts(string page = null, bool populated = false)
         {
-            SampleProject project = DuctX.Sample(this);
+            CellValue T(string value) => CellValue.FromText(value);
+            CellValue N(double value) => CellValue.FromNumber(value);
+            SampleProject project = !populated ? DuctX.Sample(this) : new SampleProject(new DuctX(), "Ducts", this,
+                new[] { DuctX.Sizes, DuctX.Ducts, DuctX.Fittings, DuctX.Settings }, new[]
+                {
+                    new[] { new[] { T("A"), N(600), N(300) }, new[] { T("B"), N(400), N(250) } },
+                    new[] { new[] { T("D-01"), T("A"), N(4200) }, new[] { T("D-02"), T("B"), N(3600) } },
+                    new[] { new[] { T("D-01"), N(1), T("Bend") } },
+                    new[] { new[] { T("Ducts"), CellValue.Empty } }
+                });
             IProductPages pages = new DuctX().CreatePages(project, project.Open);
             ends.Add(pages);
             ends.Add(project);
@@ -308,7 +317,7 @@ namespace Window.Web.Tests
             Run();
             Assert.Equal(FrameAnswer.Dropped, Type(1, At(project), 1, "Length", "1", "x"));
             Assert.Equal(FrameAnswer.Dropped, Select("x", "ducts"));
-            foreach (string name in new[] { "paste", "clear", "choose", "open" })
+            foreach (string name in new[] { "choose", "open" })
                 Assert.Equal(FrameAnswer.NotMine, Say(new JsonText().Add("t", name).Add("v", 1)));
             Assert.Empty(Sent());
         }
@@ -645,9 +654,376 @@ namespace Window.Web.Tests
             Assert.DoesNotContain("\"add\"", table);
         }
 
+        private readonly Clipboard clipboard = new();
+
+        private sealed class Clipboard : IWindowClipboard
+        {
+            public string Text = "5", Xml;
+            public bool Busy;
+            public int Reads;
+            public string ReadText()
+            {
+                Reads++;
+                if (Busy) throw new System.Runtime.InteropServices.ExternalException();
+                return Text;
+            }
+
+            public string ReadSpreadsheet(string text, out bool failed)
+            {
+                Assert.Equal(Text, text);
+                failed = false;
+                return Xml;
+            }
+        }
+
+        private FrameAnswer Block(string page, string name = "paste", string rows = "1", string columns = "6:Length", int edit = 1) =>
+            Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("table", "ducts")
+                .Add("edit", edit).Add("rows", rows).Add("columns", columns));
+
+        private FrameAnswer Step(string page, int edit = 2, string name = "undo") =>
+            Say(new JsonText().Add("t", name).Add("v", 1).Add("page", page).Add("edit", edit));
+
+        private static string Answer(string page, int edit) =>
+            new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page).ToString();
+
+        [Fact]
+        public void Paste_reads_once_and_uses_the_exact_number()
+        {
+            var project = Ducts();
+            Run();
+            Assert.Equal(FrameAnswer.Done, Block(At(project)));
+            string answer = Assert.Single(Sent());
+            Assert.Contains("\"edit\":1", answer);
+            Assert.Contains("\"at\":2,\"text\":\"5\"", answer);
+            Assert.Contains("\"at\":3,\"text\":\"0.001\"", answer);
+            clipboard.Text = "12.12";
+            const string ns = "urn:schemas-microsoft-com:office:spreadsheet";
+            clipboard.Xml = $"<Workbook xmlns=\"{ns}\" xmlns:ss=\"{ns}\"><Worksheet><Table><Row><Cell>" +
+                "<Data ss:Type=\"Number\">12.123456</Data></Cell></Row></Table></Worksheet></Workbook>";
+            Block(At(project), edit: 2);
+            Assert.Equal(CellValue.FromNumber(12.123456), Length(project, "D-01"));
+            Assert.Equal(2, clipboard.Reads);
+        }
+
+        [Theory]
+        [InlineData("2", "6:Length", "5\n6", 3, 6)]
+        [InlineData("-1", "4:Mark", "D-03\tA\t9", -1, 9)]
+        public void Paste_writes_a_new_row(string rows, string columns, string text, int id, int length)
+        {
+            var project = Ducts();
+            Run();
+            clipboard.Text = text;
+            Block(At(project), "paste", rows, columns);
+            string answer = Sent().First();
+            Assert.Contains("\"order\":[1,2," + id + "]", answer);
+            Assert.DoesNotContain("\"state\":\"new\"", answer);
+            Assert.Equal(CellValue.FromNumber(length), project.Edits.Current.Tables["ducts"].Rows.Last()["Length"]);
+        }
+
+        [Fact]
+        public void Invalid_or_dropped_paste_never_reads_or_advances_the_number()
+        {
+            string page = At(Ducts());
+            Run();
+            foreach (string columns in new[] { "", "4:Mar", "x", "1:x", "4:Markx", "2147483647:x", "4:Mark4:Mark" })
+                Assert.Throws<PageMessageException>(() => Block(page, columns: columns));
+            foreach (string rows in new[] { "", "1,", "0", "1,1" })
+                Assert.Throws<PageMessageException>(() => Block(page, rows: rows));
+            Assert.Equal(FrameAnswer.Dropped, Block("other"));
+            view.Ready();
+            Assert.Equal(FrameAnswer.Dropped, Block(page));
+            frame.Ready();
+            Assert.Contains("\"last\":0", Run()[1]);
+            Assert.Equal(0, clipboard.Reads);
+        }
+
+        [Fact]
+        public void A_repeated_edit_number_does_not_read_the_clipboard()
+        {
+            string page = At(Ducts());
+            Run();
+            Step(page, 1);
+            Assert.Throws<PageMessageException>(() => Block(page));
+            Assert.Equal(0, clipboard.Reads);
+        }
+
+        [Fact]
+        public void Empty_clipboard_and_missing_clear_row_do_nothing_and_busy_refuses_the_first_cell()
+        {
+            string page = At(Ducts());
+            Run();
+            clipboard.Text = null;
+            Block(page);
+            Assert.EndsWith("\"edit\":1,\"cells\":[]}", Assert.Single(Sent()));
+            Block(page, "clear", "-1", edit: 2);
+            Assert.EndsWith("\"edit\":2,\"cells\":[]}", Assert.Single(Sent()));
+            clipboard.Busy = true;
+            Block(page, edit: 3);
+            string answer = Assert.Single(Sent());
+            Assert.Contains("\"row\":1,\"at\":2", answer);
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains("Another program is using the clipboard, so nothing was pasted. Try again.", answer);
+        }
+
+        [Theory]
+        [InlineData("2")]
+        [InlineData("1,2")]
+        public void Fill_then_clear_four_cells_as_one_step(string rows)
+        {
+            var project = Ducts(populated: true);
+            string page = At(project);
+            Run();
+            clipboard.Text = "x";
+            Block(page, "paste", "1,2", "4:Mark4:Size", 3);
+            string refused = Sent().First();
+            Assert.Contains("\"state\":\"refused\"", refused);
+            Assert.Contains("\"cells\":[{\"row\":", refused);
+            Assert.Null(project.Edits.UndoDescription);
+            Assert.Equal(CellValue.FromNumber(3600), Length(project, "D-02"));
+            Block(page, "fill", rows, "4:Size", 4);
+            var edits = project.Edits;
+            Assert.Equal(CellValue.FromText("A"), edits.Current.Tables["ducts"].Rows.Last()["Size"]);
+            Block(page, "clear", "1,2", "4:Size6:Length", 5);
+            Assert.All(edits.Current.Tables["ducts"].Rows, r => Assert.True(r["Size"].IsBlank && r["Length"].IsBlank));
+            Step(page, 6);
+            Assert.All(edits.Current.Tables["ducts"].Rows, r => Assert.True(!r["Size"].IsBlank && !r["Length"].IsBlank));
+        }
+
+        [Fact]
+        public void Sheet_order_alone_resends_the_head()
+        {
+            var gate = Open(new Gate());
+            string[] headers = { "Mark", "Length", "Size" };
+            var rows = gate.Edits.Current.Tables["ducts"].Rows.Select(r => headers.Select(h => r[h]).ToArray()).ToArray();
+            gate.Store.Inner.Remove("ducts");
+            gate.Store.Inner.Add("ducts", "DuctX_Ducts", 1, headers, rows);
+            gate.Edits.Reload();
+            Assert.Contains("\"copied\":[\"Mark\",\"Length\",\"Size\"]", Assert.Single(Run()));
+        }
+
+        [Fact]
+        public void Undo_and_redo_tell_cells_then_the_answer_then_the_place()
+        {
+            string page = At(Ducts());
+            Run();
+            Type(1, page, 1, "Length", "5");
+            Assert.Contains("\"edit\":1", Assert.Single(Sent()));
+            foreach (int edit in new[] { 2, 3 })
+            {
+                Assert.Equal(FrameAnswer.Done, Step(page, edit, edit == 2 ? "undo" : "redo"));
+                string[] messages = Sent();
+                Assert.Equal(3, messages.Length);
+                Assert.StartsWith("{\"t\":\"rows\"", messages[0]);
+                Assert.Contains(edit == 2 ? "\"4200\"" : "\"5\"", messages[0]);
+                Assert.Contains(edit == 2 ? "\"0.756\"" : "\"0.001\"", messages[0]);
+                Assert.Equal(Answer(page, edit), messages[1]);
+                Assert.EndsWith("\"table\":\"ducts\",\"row\":1,\"column\":\"Length\"}", messages[2]);
+            }
+        }
+
+        [Fact]
+        public void An_empty_step_counts_and_a_closed_page_does_not()
+        {
+            string page = At(Ducts());
+            Run();
+            Assert.Equal(FrameAnswer.Dropped, Step("other"));
+            Step(page, 7);
+            Assert.Equal(Answer(page, 7), Assert.Single(Sent()));
+            view.Ready();
+            frame.Ready();
+            Assert.Contains("\"last\":7", Run()[1]);
+        }
+
+        [Theory]
+        [InlineData("paste")]
+        [InlineData("fill")]
+        [InlineData("clear")]
+        [InlineData("undo")]
+        public void A_locked_project_explains_refusal(string name)
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Sent();
+            gate.ReadOnlyReason = "Locked";
+            gate.Edits.ReadOnly = true;
+            if (name == "undo") Step(At(gate));
+            else Block(At(gate), name, "1,2", edit: 2);
+            Assert.Contains(Sent(), m => m.Contains("\"state\":\"refused\"") && m.Contains("Locked"));
+        }
+
+        [Theory]
+        [InlineData(WriteOutcome.Busy)]
+        [InlineData(WriteOutcome.Locked)]
+        public void Undo_and_redo_need_another_key_press_when_the_write_is_refused(WriteOutcome why)
+        {
+            var gate = Open(new Gate());
+            string page = At(gate);
+            Type(1, page, 1, "Length", "5");
+            Run();
+
+            void TryStep(string name, int edit, int before, int after, string words)
+            {
+                gate.Store.Inner.FailNext(why);
+                Step(page, edit, name);
+                Assert.Equal(new JsonText().Add("t", "answer").Add("v", 1).Add("edit", edit).Add("page", page)
+                    .Add("state", "refused").Add("says", "Excel is busy, or the sheet is protected. " + words).ToString(),
+                    Assert.Single(Sent()));
+                Assert.Equal(CellValue.FromNumber(before), Length(gate, "D-01"));
+                Assert.Empty(gate.Edits.Pending);
+                gate.Edits.RetryPending();
+                Assert.Empty(Run());
+                Assert.Equal(CellValue.FromNumber(before), Length(gate, "D-01"));
+
+                Step(page, edit + 1, name);
+                Assert.Collection(Run(),
+                    rows =>
+                    {
+                        Assert.StartsWith("{\"t\":\"rows\"", rows);
+                        Assert.Contains("\"text\":\"" + after + "\"", rows);
+                    },
+                    answer => Assert.Equal(Answer(page, edit + 1), answer),
+                    go => Assert.Equal(new JsonText().Add("t", "go").Add("v", 1).Add("page", page)
+                        .Add("table", "ducts").Add("row", 1).Add("column", "Length").ToString(), go));
+                Assert.Equal(CellValue.FromNumber(after), Length(gate, "D-01"));
+            }
+
+            TryStep("undo", 2, 5, 1001, "Nothing was undone. Press Ctrl+Z again.");
+            TryStep("redo", 4, 1001, 5, "Nothing was brought back. Press Ctrl+Y again.");
+        }
+
+        [Fact]
+        public void A_busy_undo_never_runs_in_either_project_after_switching()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.Store.Inner.FailNext(WriteOutcome.Busy);
+            Step(At(gate));
+            string answer = Assert.Single(Sent());
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains("Press Ctrl+Z again.", answer);
+
+            var other = Ducts("ducts");
+            Run();
+            gate.Edits.RetryPending();
+            other.Edits.RetryPending();
+            Assert.Empty(Run());
+            Assert.Equal(CellValue.FromNumber(5), Length(gate, "D-01"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(other, "D-01"));
+        }
+
+        [Fact]
+        public void Undo_refuses_a_hand_change_without_moving_the_cursor()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.Store.Inner.SetCell("ducts", 2, "Length", CellValue.FromNumber(9));
+            gate.Edits.Reload();
+            Run();
+            Step(At(gate));
+            string answer = Assert.Single(Run());
+            Assert.Contains("\"state\":\"refused\"", answer);
+            Assert.Contains("changed by hand", answer);
+            Assert.Equal(CellValue.FromNumber(9), Length(gate, "D-01"));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void An_absent_table_or_filtered_row_is_named(bool move)
+        {
+            var project = Ducts("fittings");
+            string page = At(project, "fittings");
+            Run();
+            Type(1, page, 1, "Kind", "Tee", "fittings");
+            if (move) frame.Open(project.Key, "ducts");
+            else Choose(project, "D-02");
+            Run();
+            if (move) Assert.Equal(FrameAnswer.Dropped, Step(page));
+            Step(move ? At(project) : page);
+            Assert.Contains("The change was in Fittings, which this page does not show.", Assert.Single(Sent()));
+        }
+
+        [Fact]
+        public void Undo_in_one_project_leaves_the_other_alone()
+        {
+            var one = Ducts();
+            Run();
+            Type(1, At(one), 1, "Length", "5");
+            var two = Ducts("ducts");
+            Run();
+            Type(2, At(two), 1, "Length", "6");
+            Step(At(two), 3);
+            Assert.Equal(CellValue.FromNumber(5), Length(one, "D-01"));
+            Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
+        }
+
+        [Fact]
+        public void Undo_of_an_insert_only_removes_the_row()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), -1, "Mark", "D-03");
+            Run();
+            Step(At(gate));
+            Assert.Collection(Sent(), m => Assert.Contains("\"order\":[1,2]", m), m => Assert.Equal(Answer(At(gate), 2), m));
+        }
+
+        [Fact]
+        public void Undo_of_a_setting_finds_the_only_row()
+        {
+            var gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Settings));
+            Run();
+            Type(1, At(gate), 1, "Project name", "Test", "settings");
+            Run();
+            Step(At(gate));
+            Assert.EndsWith("\"table\":\"settings\",\"row\":1,\"column\":\"Project name\"}", Sent().Last());
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void A_restored_row_explains_lost_formulas_before_its_place(bool away)
+        {
+            var gate = Open(new Gate());
+            gate.ChangeTo(new TablePart(DuctX.Fittings).WithWords(new TablePartWords("Add", "New", "Empty")));
+            Run();
+            gate.Formulas = true;
+            gate.Edits.Reload();
+            gate.Formulas = false;
+            Rows(At(gate), "1", "fittings");
+            if (away) gate.Change("ducts");
+            Run();
+            Step(At(gate), 3);
+            string[] messages = Sent();
+            const string notice = "The deleted rows are back with their values, but without their formulas.";
+            if (away) Assert.Contains(notice + " The change was in Fittings, which this page does not show.", Assert.Single(messages));
+            else
+            {
+                Assert.Contains(notice, messages[1]);
+                Assert.EndsWith("\"table\":\"fittings\",\"row\":2,\"column\":\"Duct\"}", messages[2]);
+            }
+        }
+
+        [Fact]
+        public void A_late_read_sends_the_place_only_after_its_cells()
+        {
+            var gate = Open(new Gate());
+            Type(1, At(gate), 1, "Length", "5");
+            Run();
+            gate.HideAfterWrite = true;
+            Step(At(gate));
+            Assert.EndsWith("\"says\":\"The change is saved. The table shows it once Excel is free.\"}", Assert.Single(Run()));
+            gate.Hidden = false;
+            gate.Edits.Reload();
+            Assert.Collection(Run(), m => Assert.Contains("\"1001\"", m), m => Assert.Equal(Answer(At(gate), 2), m),
+                m => Assert.StartsWith("{\"t\":\"go\"", m));
+        }
+
         // ---- A project whose store can be busy ----
 
-        private sealed class Gate : IProject, IProductPages, IContentHasher
+        private sealed class Gate : IProject, IProductPages, IContentHasher, ITableStore
         {
             public readonly GateStore Store;
             private readonly bool anew;
@@ -667,12 +1043,35 @@ namespace Window.Web.Tests
                 Store.Inner.Add("ducts", "DuctX_Ducts", 1, new[] { "Mark", "Size", "Length" },
                     Enumerable.Range(1, ducts).Select(i => new[] { T("D-0" + i), T("A"), CellValue.FromNumber(1000 + i) }).ToArray());
                 Store.Inner.Add("sizes", "DuctX_Sizes", 1, new[] { "Size", "Width", "Height" }, new[] { new[] { T("A"), CellValue.FromNumber(600), CellValue.FromNumber(300) } });
-                Edits = new EditService(new[] { DuctX.Sizes, DuctX.Ducts }, Store, this);
+                Store.Inner.Add("settings", "DuctX_Settings", 1, new[] { "Project name", "Air density" }, new[] { new[] { T("Example"), CellValue.Empty } });
+                Store.Inner.Add("fittings", "DuctX_Fittings", 1, new[] { "Duct", "No.", "Kind" }, new[] { new[] { T("D-01"), CellValue.FromNumber(1), T("Bend") } });
+                Edits = new EditService(new[] { DuctX.Sizes, DuctX.Ducts, DuctX.Settings, DuctX.Fittings }, this, this);
                 Edits.Reload();
                 page = new WindowPage("ducts", "Ducts", new[] { new PageAction("job", "Job", null, new ButtonAction(() => Job(), () => CanRun, confirm: confirm)) });
                 Content = new WindowContent(new[] { new PageGroup("g", "G", PageGroupKind.Module, new[] { new PageElement("e", "E",
                     new[] { page, new WindowPage("start", "Start"), new WindowPage("more", "More") }) }) });
             }
+
+            public bool Formulas, HideAfterWrite, Hidden;
+            public ReadResult Read(TableSchema schema)
+            {
+                if (Hidden && schema == DuctX.Ducts) return ReadResult.Fail(WriteOutcome.Busy, "Busy");
+                if (!Formulas || schema != DuctX.Fittings) return Store.Read(schema);
+                object[,] Matrix() => (object[,])Array.CreateInstance(typeof(object), new[] { 1, 3 }, new[] { 1, 1 });
+                var headers = Matrix();
+                var body = Matrix();
+                headers[1, 1] = "Duct"; headers[1, 2] = "No."; headers[1, 3] = "Kind";
+                body[1, 1] = "D-01"; body[1, 2] = 1d; body[1, 3] = "Bend";
+                return ReadResult.Of(TableReading.Read(schema, new RawTable("DuctX_Fittings", 1, 3, headers, 1, body, true), this));
+            }
+            public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
+            {
+                Hidden = HideAfterWrite;
+                return Store.Write(schema, writes);
+            }
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) =>
+                Store.InsertRows(schema, position, rows);
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => Store.DeleteRows(schema, rows);
 
             public string Key => "gate";
             public string Name => "Gate";

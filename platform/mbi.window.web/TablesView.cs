@@ -2,10 +2,22 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using mbi.platform;
+using mbi.platform.window;
 using mbi.window.pages;
 
 namespace mbi.window.web
 {
+    /// <summary>The clipboard formats a window can supply for one paste.</summary>
+    public interface IWindowClipboard
+    {
+        /// <summary>The displayed text, or null for a clipboard without text.</summary>
+        string ReadText();
+
+        /// <summary>Excel's optional XML for the text, reporting a failed second read separately.</summary>
+        string ReadSpreadsheet(string text, out bool failed);
+    }
+
     /// <summary>
     /// The tables of the window's open page (#2216): each has its session, what the user types reaches the right one, and what a
     /// session tells goes to the page. A page that was left takes what was still on its way to it, and a session that holds something
@@ -36,6 +48,14 @@ namespace mbi.window.web
             public readonly Dictionary<string, Table> Tables = new Dictionary<string, Table>();
         }
 
+        private sealed class History
+        {
+            public UndoSteps Steps;
+            public readonly Dictionary<string, string> Names = new Dictionary<string, string>();
+        }
+
+        private readonly Dictionary<string, History> histories = new Dictionary<string, History>();
+        private readonly IWindowClipboard clipboard;
         private readonly WindowFrame frame;
         private readonly Action<string> send;
         private readonly Action<Action> later;
@@ -59,8 +79,10 @@ namespace mbi.window.web
         /// <param name="send">Sends a message to the page.</param>
         /// <param name="later">Runs something on the window's thread after what runs now.</param>
         /// <param name="separators">The user's separators.</param>
-        internal TablesView(WindowFrame frame, Action<string> send, Action<Action> later, NumberFormatInfo separators)
+        /// <param name="clipboard">The window's clipboard, or null for an empty clipboard.</param>
+        internal TablesView(WindowFrame frame, Action<string> send, Action<Action> later, NumberFormatInfo separators, IWindowClipboard clipboard = null)
         {
+            this.clipboard = clipboard;
             this.frame = frame ?? throw new ArgumentNullException(nameof(frame));
             this.send = send ?? throw new ArgumentNullException(nameof(send));
             this.later = later ?? throw new ArgumentNullException(nameof(later));
@@ -133,10 +155,56 @@ namespace mbi.window.web
             }
             foreach (TablePart part in body.Tables)
             {
+                HistoryOf(project).Names[part.Schema.TableId] = part.Schema.Layout.SheetName;
                 if (place.Tables.TryGetValue(part.Schema.TableId, out Table table)) table.Session.Take(part);
                 else table = Create(project, place, part);
                 if (table.Due) Send(table, table.Messages.Whole());
             }
+        }
+
+        private History HistoryOf(FrameProject frameProject)
+        {
+            var project = frameProject.Project;
+            string key = project.Key;
+            if (histories.TryGetValue(key, out History history)) return history;
+            var steps = new UndoSteps(project.Edits, numbers, () => project.ReadOnlyReason,
+                () => places.Any(p => p.Project == key && p.Tables.Values.Any(t => t.Session.HasLater)), later);
+            history = new History { Steps = steps };
+            histories.Add(key, history);
+            steps.Answered += (sender, answer) =>
+            {
+                if (open?.Project == key) Answer(history, answer);
+            };
+            return history;
+        }
+
+        private void Answer(History history, UndoAnswer answer)
+        {
+            JsonText message = WebMessages.Message(WebMessages.Answer).Add("edit", answer.Number.Value).Add("page", open.Name);
+            if (answer.Became == CellState.Refused) message.Add("state", "refused");
+            string words = answer.Words;
+            string go = null;
+            if (answer.Place.HasValue && TableEntities.TryRead(answer.Place.Value, out string id, out string key, out string header))
+            {
+                bool shown = open.Tables.TryGetValue(id, out Table table) && table.InBody;
+                if (shown && (key != null || header != null))
+                {
+                    TableSession session = table.Session;
+                    int row = answer.Row != null ? session.RowId(answer.Row) :
+                        session.Part.Schema.KeyHeaders.Count == 0 ? session.Rows.FirstOrDefault() : 0;
+                    shown = row != 0;
+                    if (shown) go = table.Messages.Go(row, header);
+                }
+                if (!shown)
+                {
+                    string name = history.Names.TryGetValue(id, out string sheet) ? sheet : id;
+                    string elsewhere = string.Format(CultureInfo.CurrentCulture, new TableEditorWords().ChangeElsewhere, name);
+                    words = words == null ? elsewhere : words + " " + elsewhere;
+                }
+            }
+            if (words != null) message.Add("says", words);
+            send(message.ToString());
+            if (go != null) send(go);
         }
 
         private Table Create(FrameProject project, Place place, TablePart part)
@@ -208,7 +276,9 @@ namespace mbi.window.web
         internal FrameAnswer Receive(PageMessage message)
         {
             bool cursor = message.Name == WebMessages.Select;
-            if (!cursor && message.Name != WebMessages.Typed && message.Name != WebMessages.Draft &&
+            bool step = message.Name == WebMessages.Undo || message.Name == WebMessages.Redo;
+            bool block = TableMessages.IsBlock(message.Name);
+            if (!cursor && !step && !block && message.Name != WebMessages.Typed && message.Name != WebMessages.Draft &&
                 message.Name != WebMessages.Add && message.Name != WebMessages.Delete) return FrameAnswer.NotMine;
 
             string name = message.Text("page");
@@ -219,8 +289,18 @@ namespace mbi.window.web
                 left = null;
                 LetGo(before);
             }
+            if (step)
+            {
+                if (open?.Name != name || !histories.TryGetValue(open.Project, out History history)) return FrameAnswer.Dropped;
+                int edit = message.Number("edit");
+                if (message.Name == WebMessages.Undo) history.Steps.Undo(edit);
+                else history.Steps.Redo(edit);
+                CheckTyping();
+                return FrameAnswer.Done;
+            }
             Place place = open?.Name == name ? open : left?.Name == name ? left : null;
             if (place == null || !place.Tables.TryGetValue(message.Text("table"), out Table table)) return FrameAnswer.Dropped;
+            if (block && (place != open || !table.InBody || table.Due)) return FrameAnswer.Dropped;
             if (cursor)
             {
                 int row = message.Number("row");
@@ -299,7 +379,7 @@ namespace mbi.window.web
             taking = table;
             try
             {
-                return table.Messages.Take(message, out added);
+                return table.Messages.Take(message, out added, clipboard);
             }
             finally
             {
@@ -321,6 +401,11 @@ namespace mbi.window.web
         internal void Remove(string project)
         {
             if (open?.Project == project) EndTyping();
+            if (histories.TryGetValue(project, out History history))
+            {
+                history.Steps.Dispose();
+                histories.Remove(project);
+            }
             foreach (Place place in places.Where(place => place.Project == project).ToList()) Close(place);
             if (open?.Project == project) open = null;
             if (left?.Project == project) left = null;
@@ -339,6 +424,8 @@ namespace mbi.window.web
             EndTyping();
             frame.Settled -= Settled;
             frame.BodyShown -= Shown;
+            foreach (History history in histories.Values) history.Steps.Dispose();
+            histories.Clear();
             foreach (Place place in places.ToList()) Close(place);
             open = left = null;
         }

@@ -125,6 +125,7 @@ namespace mbi.window.pages
         private Edit _deleting;
         private bool _disposed;
         private string _toldAdd;
+        private IReadOnlyList<string> _toldCopied = new string[0];
         private readonly EditService _edits;
         private readonly EditNumbers _numbers;
         private readonly NumberFormatInfo _separators;
@@ -774,6 +775,14 @@ namespace mbi.window.pages
         /// <summary>The current sheet position, or zero for a missing or unsaved row.</summary>
         public int SheetRowOf(int row) => _lines.FirstOrDefault(l => l.Id == row)?.Row.SheetRow ?? 0;
 
+        /// <summary>The visible id of a project row, or zero when it is not shown.</summary>
+        public int RowId(RowRef named)
+        {
+            if (!_edits.Current.Tables.TryGetValue(Part.Schema.TableId, out TableSnapshot table)) return 0;
+            RowSnapshot row = TableRows.Find(table, named);
+            return row == null ? 0 : _lines.FirstOrDefault(line => line.Row.SheetRow == row.SheetRow && _told.ContainsKey(line.Id))?.Id ?? 0;
+        }
+
         /// <summary>What stands beside each shown row.</summary>
         public IReadOnlyDictionary<int, ShownRow> States { get; private set; } = new Dictionary<int, ShownRow>();
 
@@ -1277,7 +1286,7 @@ namespace mbi.window.pages
         private void TellChange(bool newPart = false)
         {
             News news = Changes();
-            news.Part = newPart;
+            news.Part |= newPart;
             if (news.Any) Answered?.Invoke(this, TableAnswer.ToChange(news));
         }
 
@@ -1298,6 +1307,8 @@ namespace mbi.window.pages
 
             string add = AddReason;
             var news = new News { AddReason = add, AddChanged = _toldAdd != add };
+            news.Part = !_toldCopied.SequenceEqual(CopiedColumns);
+            _toldCopied = CopiedColumns;
             _toldAdd = news.AddReason;
             var states = new Dictionary<int, ShownRow>(shown.Count);
             string readOnly = ReadOnlyWords;

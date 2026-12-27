@@ -187,20 +187,62 @@ namespace Window.Pages.Tests
             }
 
             [Theory]
-            [InlineData(false)]
-            [InlineData(true)]
-            public void Waiting_step_ends_once_unless_disposed(bool dispose)
+            [InlineData(WriteOutcome.Busy)]
+            [InlineData(WriteOutcome.Locked)]
+            public void A_step_that_cannot_be_written_at_once_is_taken_back_and_refused(WriteOutcome why)
             {
                 d.Type(1, 1, Length, "5");
-                d.Store.Inner.FailNext(WriteOutcome.Busy);
+                d.Store.Inner.FailNext(why);
                 steps.Undo(2);
-                Assert.Equal(CellState.Waiting, Last.Became);
+                Assert.Equal((2, CellState.Refused, "Excel is busy, or the sheet is protected. Nothing was undone. Press Ctrl+Z again."), (Last.Number, Last.Became, Last.Words));
                 Assert.Null(Last.Place);
-                if (dispose) steps.Dispose();
+                d.Type(3, 2, Length, "8");
                 d.Edits.RetryPending();
-                Assert.All(answers, a => Assert.Equal(2, a.Number));
-                Assert.Equal(dispose ? 1 : 2, answers.Count);
-                if (!dispose) Assert.Equal(TableEntities.Cell(Piles, "P1", Length), Last.Place);
+                Assert.Equal((N(5), N(8)), (d.Held(Length), d.Held(Length, 1)));
+                steps.Undo(4);
+                steps.Undo(5);
+                Assert.Equal(N(11), d.Held(Length));
+                d.Store.Inner.FailNext(why);
+                steps.Redo(6);
+                Assert.Equal((6, CellState.Refused, "Excel is busy, or the sheet is protected. Nothing was brought back. Press Ctrl+Y again."), (Last.Number, Last.Became, Last.Words));
+                d.Edits.RetryPending();
+                Assert.Equal(N(11), d.Held(Length));
+                steps.Redo(7);
+                Assert.Equal(N(5), d.Held(Length));
+                Assert.Equal(5, answers.Count);
+            }
+
+            [Fact]
+            public void A_step_partly_written_before_Excel_got_busy_says_so_and_nothing_waits()
+            {
+                d.Edits.Submit(new EditBatch("Delete").DeleteRow(Piles, new RowRef("P1", 2)).DeleteRow(Caps, new RowRef("C1", 2)));
+                d.Store.InsertsBeforeFail = 1;
+                steps.Undo(1);
+                Assert.Equal((CellState.Refused, "Excel is busy, or the sheet is protected. The change could not be saved. Part of it was changed, and earlier changes can no longer be undone."),
+                    (Last.Became, Last.Words));
+                Assert.Null(Last.Place);
+                Assert.Empty(d.Edits.Pending);
+                Assert.False(d.Edits.CanUndo || d.Edits.CanRedo);
+                Assert.Equal((T("P1"), 0), (d.Held(Pile), d.Edits.Current.Tables[Caps].Rows.Count));
+            }
+
+            [Fact]
+            public void An_edit_made_by_a_listener_while_the_undo_is_refused_goes_on_waiting()
+            {
+                d.Type(1, 1, Length, "5");
+                bool done = false;
+                d.Edits.ModelChanged += (_, _) =>
+                {
+                    if (done) return;
+                    done = true;
+                    d.Edits.Submit(new EditBatch("Depth").Set(Caps, new RowRef("C1", 2), "Depth", N(8)));
+                };
+                d.Store.Inner.FailNext(WriteOutcome.Busy, 2);
+                steps.Undo(2);
+                Assert.Equal(CellState.Refused, Last.Became);
+                Assert.Equal("Depth", Assert.Single(d.Edits.Pending).Batch.Description);
+                d.Edits.RetryPending();
+                Assert.Equal((N(8), N(5)), (d.Edits.Current.Tables[Caps].Rows[0]["Depth"], d.Held(Length)));
             }
 
             [Fact]
@@ -265,20 +307,6 @@ namespace Window.Pages.Tests
                 Assert.Equal(2, answers.Count);
                 Assert.Equal((2, CellState.Written, null), (Last.Number, Last.Became, Last.Words));
                 Assert.Equal(what == "cell" ? TableEntities.Cell(Piles, "P1", Length) : what == "deleted row" ? TableEntities.Row(Piles, "P1") : TableEntities.Table(Piles), Last.Place);
-            }
-
-            [Fact]
-            public void Replaced_step_has_no_place()
-            {
-                d.Type(1, 1, Length, "5");
-                d.Store.Inner.FailNext(WriteOutcome.Busy);
-                steps.Undo(2);
-                d.Type(3, 1, Length, "8");
-                Assert.Equal(CellState.Written, Last.Became);
-                Assert.Null(Last.Place);
-                d.Edits.RetryPending();
-                Assert.Equal(2, answers.Count);
-                Assert.Equal(N(8), d.Held(Length));
             }
 
             [Fact]
@@ -368,11 +396,6 @@ namespace Window.Pages.Tests
                 d.Store.Inner.FailNext(WriteOutcome.Failed);
                 d.Type(3, 1, Length, "9");
                 Assert.Equal(d.Told.Last().Reason, Last.Words);
-                d.Store.Inner.FailNext(WriteOutcome.Busy);
-                steps.Undo(4);
-                d.Store.ThrowNext = true;
-                Assert.Throws<InvalidOperationException>(() => d.Edits.RetryPending());
-                Assert.Equal((4, CellState.Refused, "The change could not be saved."), (Last.Number, Last.Became, Last.Words));
             }
 
             [Fact]
@@ -464,47 +487,7 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
-            public void Place_accounts_for_a_delete_queued_behind_the_undo()
-            {
-                var (desk, undo) = Four();
-                desk.Type(1, 3, Length, "5");
-                desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                undo.Undo(2);
-                desk.Session.Delete(3, new[] { 1 });
-                desk.Edits.RetryPending();
-                Assert.Equal(N(13), desk.Held(Length, 1));
-                At("P3", 3);
-            }
-
-            [Fact]
-            public void A_row_deleted_behind_its_undo_leaves_the_table_as_the_place()
-            {
-                var (desk, undo) = Four();
-                desk.Type(1, 1, Length, "5");
-                desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                undo.Undo(2);
-                desk.Session.Delete(3, new[] { 1 });
-                desk.Edits.RetryPending();
-                Assert.Equal(new[] { T("P2"), T("P3"), T("P4") }, desk.Edits.Current.Tables[Piles].Rows.Select(r => r[Pile]));
-                AtTheTable();
-            }
-
-            [Fact]
-            public void Place_follows_a_rename_queued_behind_the_undo()
-            {
-                var (desk, undo) = Four();
-                desk.Type(1, 1, Length, "5");
-                desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                undo.Undo(2);
-                desk.Type(3, 1, Pile, "Q1");
-                desk.Edits.RetryPending();
-                At("Q1", 2);
-            }
-
-            [Theory]
-            [InlineData(true)]
-            [InlineData(false)]
-            public void A_nameless_row_is_named_at_once_and_never_after_a_wait(bool deleted)
+            public void A_nameless_row_is_told_from_one_that_holds_the_same_value()
             {
                 // The undo gives the second nameless row 12, which the third one holds too.
                 var (desk, undo) = Four("", "", "", "P4");
@@ -512,15 +495,6 @@ namespace Window.Pages.Tests
                 desk.Type(2, 2, Length, "5");
                 undo.Undo(3);
                 At("", 3);
-                undo.Redo(4);
-                desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                undo.Undo(5);
-                // With the row itself deleted behind the undo, the other one comes to its place with the same value.
-                if (deleted) desk.Session.Delete(6, new[] { desk.Session.Rows[1] });
-                desk.Edits.RetryPending();
-                desk.Edits.RetryPending();
-                Assert.Equal((CellValue.Empty, N(12)), (desk.Held(Pile, 1), desk.Held(Length, 1)));
-                AtTheTable();
             }
 
             [Fact]
@@ -577,13 +551,6 @@ namespace Window.Pages.Tests
                 undo.Undo();
                 Assert.Equal(TableEntities.Cell("bars", Bar(2).Key, "Cage"), Last.Place);
                 Assert.Equal((T("1"), 4), (edits.Current.Tables["bars"].Rows[2]["Mark"], Last.Row.SheetRow));
-                undo.Redo();
-                d.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                undo.Undo();
-                edits.Submit(new EditBatch("Delete").DeleteRow("bars", Bar(2)));
-                edits.RetryPending();
-                Assert.Equal(new[] { T("A"), T("C") }, edits.Current.Tables["bars"].Rows.Select(r => r["Cage"]));
-                Assert.Equal(TableEntities.Table("bars"), Last.Place);
             }
 
             [Fact]
@@ -639,26 +606,6 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
-            public void A_late_answer_comes_after_the_rows_it_names()
-            {
-                using var late = new UndoSteps(d.Edits, d.Numbers, null, () => d.Session.HasLater, d.Later.Enqueue);
-                late.Answered += (_, a) =>
-                {
-                    answers.Add(a);
-                    if (a.Place.HasValue) Assert.Equal("P1", d.Session.CellsOf(d.Session.Rows[0]).Single(c => c.Header == Pile).Text);
-                };
-                d.Session.Delete(1, new[] { 1 });
-                d.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                late.Undo(2);
-                d.Type(3, -1, Pile, "P5");
-                d.Edits.RetryPending();
-                Assert.Equal(CellState.Waiting, Last.Became);
-                while (d.Later.Count > 0) d.Later.Dequeue()();
-                Assert.Equal((2, TableEntities.Row(Piles, "P1"), 2), (Last.Number, Last.Place, Last.Row.SheetRow));
-                Assert.Equal(2, answers.Count);
-            }
-
-            [Fact]
             public void A_late_read_is_told_after_a_session_opened_since()
             {
                 using var late = new UndoSteps(d.Edits, d.Numbers, null, null, d.Later.Enqueue);
@@ -680,35 +627,19 @@ namespace Window.Pages.Tests
                 At("P1", 3);
             }
 
-            [Theory]
-            [InlineData(false)]
-            [InlineData(true)]
-            public void A_later_turn_tells_nothing_once_disposed(bool unread)
+            [Fact]
+            public void A_later_turn_tells_nothing_once_disposed()
             {
                 var late = new UndoSteps(d.Edits, d.Numbers, null, null, d.Later.Enqueue);
                 late.Answered += (_, a) => answers.Add(a);
                 d.Type(1, 1, Length, "5");
-                if (unread) d.Shy.AfterWrite = () => d.Shy.Unread = true;
-                else d.Store.Inner.FailNext(WriteOutcome.Busy);
+                d.Shy.AfterWrite = () => d.Shy.Unread = true;
                 late.Undo(2);
                 d.Shy.Unread = false;
-                if (unread) d.Edits.Reload();
-                else d.Edits.RetryPending();
+                d.Edits.Reload();
                 late.Dispose();
                 d.Later.Dequeue()();
                 Assert.Single(answers);
-            }
-
-            [Fact]
-            public void A_returned_row_deleted_behind_the_undo_is_not_the_place()
-            {
-                d.Edits.Submit(new EditBatch("Delete").DeleteRow(Piles, new RowRef("P1", 2)).DeleteRow(Caps, new RowRef("C1", 2)));
-                d.Store.InsertsBeforeFail = 1;
-                steps.Undo(1);
-                Assert.Equal(CellState.Waiting, Last.Became);
-                d.Session.Delete(2, new[] { d.Session.Rows[0] });
-                d.Edits.RetryPending();
-                Assert.Equal((1, CellState.Written, TableEntities.Row(Caps, "C1")), (Last.Number, Last.Became, Last.Place));
             }
 
             [Fact]
@@ -721,35 +652,6 @@ namespace Window.Pages.Tests
                 d.Store.Inner.DeleteRows(Schema, new[] { new RowRef("P1", 2) });
                 d.Edits.Reload();
                 AtTheTable();
-            }
-
-            [Fact]
-            public void Edits_that_end_while_the_undo_still_waits_are_not_its_end()
-            {
-                Paste(d, 1, Length, "1\n5");
-                d.Store.Inner.FailNext(WriteOutcome.Busy, 3);
-                steps.Undo(2);
-                d.Type(3, 2, Length, "7");
-                // The 8 takes the place of the 7, whose edit ends.
-                d.Type(4, 2, Length, "8");
-                Assert.Single(answers);
-                d.Edits.RetryPending();
-                At("P1", 2);
-                Assert.Equal(2, answers.Count);
-            }
-
-            [Fact]
-            public void A_replaced_step_has_no_place_even_where_the_newer_edit_is_not_read_back()
-            {
-                using var late = new UndoSteps(d.Edits, d.Numbers, null, null, d.Later.Enqueue);
-                late.Answered += (_, a) => answers.Add(a);
-                d.Type(1, 1, Length, "5");
-                d.Store.Inner.FailNext(WriteOutcome.Busy);
-                late.Undo(2);
-                d.Shy.AfterWrite = () => d.Shy.Unread = true;
-                d.Type(3, 1, Length, "8");
-                d.Later.Dequeue()();
-                Assert.Equal((CellState.Written, null, null), (Last.Became, Last.Words, Last.Place));
             }
 
             [Fact]
@@ -806,12 +708,12 @@ namespace Window.Pages.Tests
             }
 
             [Fact]
-            public void A_step_that_waits_is_not_told_by_the_read_of_another()
+            public void A_step_taken_back_is_not_told_by_the_read_of_another()
             {
                 TwoUnread();
                 d.Store.Inner.FailNext(WriteOutcome.Busy);
                 steps.Undo(3);
-                Assert.Equal(CellState.Waiting, Last.Became);
+                Assert.Equal(CellState.Refused, Last.Became);
                 d.Shy.UnreadTable = null;
                 d.Edits.Reload();
                 Assert.Equal(new int?[] { 2, 3, 2 }, answers.Select(a => a.Number));
@@ -870,9 +772,10 @@ namespace Window.Pages.Tests
                 undo.Undo(2);
                 Assert.Equal((TableEntities.Row(Piles, ""), 2), (Last.Place, Last.Row?.SheetRow));
                 undo.Redo(3);
-                desk.Store.Inner.FailNext(WriteOutcome.Busy);
+                desk.Shy.AfterMove = () => desk.Shy.Unread = true;
                 undo.Undo(4);
-                desk.Edits.RetryPending();
+                desk.Shy.Unread = false;
+                desk.Edits.Reload();
                 AtTheTable();
             }
 
@@ -887,20 +790,6 @@ namespace Window.Pages.Tests
                 desk.Edits.Reload();
                 undo.Undo(1);
                 At("", 3);
-            }
-
-            [Fact]
-            public void A_row_sorted_and_read_before_is_known_by_its_name()
-            {
-                var (desk, undo) = Four();
-                desk.Type(1, 1, Length, "5");
-                desk.Store.Inner.MoveRow(Piles, 2, 5);
-                desk.Edits.Reload();
-                desk.Store.Inner.FailNext(WriteOutcome.Busy, 2);
-                undo.Undo(2);
-                desk.Session.Delete(3, new[] { 2 });
-                desk.Edits.RetryPending();
-                At("P1", 4);
             }
 
             [Fact]
