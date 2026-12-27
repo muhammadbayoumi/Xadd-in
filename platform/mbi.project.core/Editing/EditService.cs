@@ -575,6 +575,7 @@ namespace mbi.platform.editing
             {
                 foreach (PlannedSet old in older.Sets.ToList())
                 {
+                    if (old.Gone) continue;
                     PlannedSet set = newer.Sets.FirstOrDefault(s => s.TableId == old.TableId && EditBatch.SameRow(s.Row, old.Row) &&
                                                                     TableHeaders.Comparer.Equals(s.Header, old.Header));
                     if (set == null) continue;
@@ -1109,6 +1110,17 @@ namespace mbi.platform.editing
                 // The window's own writes move the rows that wait as they are made (Inserted, Deleted).
                 if (windows) FollowUnread(tableId, before, read.Snapshot, unread);
                 else if (origin != ChangeOrigin.Window && before != null) FollowMoves(tableId, before, read.Snapshot);
+                if (windows || origin != ChangeOrigin.Window)
+                {
+                    // The move checks leave unique keys for Find. Replace needs their current sheet row before retry.
+                    foreach (PlannedRow planned in Following(null, tableId, Enumerable.Empty<PlannedRow>()))
+                    {
+                        if (planned.Row.Key.Length == 0) continue;
+                        RowSnapshot row = Find(read.Snapshot, planned.Row);
+                        if (row == null) planned.Gone = true;
+                        else planned.Row = Ref(row);
+                    }
+                }
                 if (windows)
                 {
                     _unread.Remove(tableId);
