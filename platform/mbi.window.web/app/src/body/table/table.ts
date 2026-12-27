@@ -127,7 +127,7 @@ export class Table {
   private nameRoom = 0;
   private fitted = '';
   private readonly picked = new Selection();
-  private readonly source = Symbol();
+  private id = '';
   private error = false;
   private readonly cursorId = `table-cursor-${++tables}`;
   private readonly words: HTMLElement;
@@ -287,7 +287,8 @@ export class Table {
   }
 
   /** Shows a whole table. It keeps where it is scrolled. */
-  show({ head, rows, last, lowest, draft }: BodyToPage['table']) {
+  show({ id, head, rows, last, lowest, draft }: BodyToPage['table']) {
+    this.id = id;
     this.pressedBin = undefined;
     received(last, lowest);
     for (const done of this.pending.held(last)) this.explain(done);
@@ -460,7 +461,7 @@ export class Table {
       event.preventDefault();
       if (!event.clipboardData) return;
       const { rows, columns } = this.picked.selected(), whole = this.picked.wholeRows;
-      copy(event.clipboardData, this.source, whole, rows, whole ? this.head.copied ?? [] : columns,
+      copy(event.clipboardData, this.id, whole, rows, whole ? this.head.copied ?? [] : columns,
         this.columns.map(column => column.name), (row, at) => {
           const cell = this.rows.get(row)!.cells[at];
           return this.kindOf(cell, at) === 'typed' ? cell.open ?? cell.text : cell.text;
@@ -911,7 +912,7 @@ export class Table {
     }
     if (!rows.length || !columns.length) return;
     const original = text !== undefined && (wholeRows || columns[0] === this.columns[0].name)
-      ? copiedColumns(this.source, text) : undefined;
+      ? copiedColumns(this.id, text) : undefined;
     if (rows.length > 10000) return this.notice(fewer);
     this.flush();
     if (!this.send.range(name, rows, original ?? columns)) return this.notice(fewer);

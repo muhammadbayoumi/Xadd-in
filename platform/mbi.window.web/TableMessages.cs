@@ -70,7 +70,7 @@ namespace mbi.window.web
                 else
                 {
                     List<string> columns = ReadColumns(message.Text("columns"));
-                    if (columns.Contains(string.Empty) && (message.Name != WebMessages.Paste || !columns.SequenceEqual(_session.CopiedColumns)))
+                    if (columns.Contains(string.Empty) && message.Name != WebMessages.Paste)
                         throw new PageMessageException("Only a whole-row paste can skip added columns.");
                     if (edit <= _session.HighestEdit)
                         throw new PageMessageException("An edit needs a new number.");

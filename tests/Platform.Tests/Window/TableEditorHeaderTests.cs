@@ -331,6 +331,34 @@ namespace Platform.Tests.Window
         }
 
         [Fact]
+        public void Copied_rows_know_their_columns_in_a_table_made_anew_and_after_a_column_has_gone()
+        {
+            var store = new InMemoryTableStore(TextHasher.Instance);
+            string[] headers = { "Pile", "Mine", "Type", "Length", "Count", "Bar", "Kind" };
+            CellValue[] Row(string pile, double length) => new[] { T(pile), T("note"), T("P1"), N(length), N(4), N(16), T("Bored") };
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, headers, new[] { Row("A", 10), Row("B", 20) });
+            string text = null;
+            With((form, editor) =>
+            {
+                editor.Rows[0].Selected = true;
+                text = editor.GetClipboardContent().GetText();
+            }, read: store.Read(Piles).Snapshot);
+
+            // The user went to another page and back, and took the column out in Excel.
+            store.Remove(Piles.TableId);
+            store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, headers.Where(h => h != "Mine").ToArray(),
+                new[] { Row("A", 10), Row("B", 20) }.Select(row => row.Where((value, i) => i != 1).ToArray()).ToArray());
+            With((form, editor) =>
+            {
+                var changed = new List<string>();
+                editor.EditsCommitted += (_, e) => changed.AddRange(e.Edits.Select(edit => edit.Header));
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(new[] { "Pile", "Length" }, changed);
+            }, read: store.Read(Piles).Snapshot);
+        }
+
+        [Fact]
         public void An_added_formula_copies_its_result_and_a_local_row_keeps_its_place_empty()
         {
             var raw = new RawTable(Piles.DefaultName, TableSheetLayout.HeaderRow, 7,

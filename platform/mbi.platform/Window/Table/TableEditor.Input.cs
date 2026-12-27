@@ -159,10 +159,13 @@ namespace mbi.platform.window
         public bool PasteText(string text)
         {
             if (text == null) throw new ArgumentNullException(nameof(text));
-            return Paste(TablePaste.ClipboardBlock(text), null, text == _wholeRowText);
+            return Paste(TablePaste.ClipboardBlock(text), null, WholeRowColumns(text));
         }
 
-        private bool Paste(List<string[]> block, ExactNumbers exact, bool whole = false)
+        // The columns that a text of whole rows was copied with in this table, or null for any other text.
+        private string[] WholeRowColumns(string text) => _wholeRows.Table == _schema.TableId && _wholeRows.Text == text ? _wholeRows.Columns : null;
+
+        private bool Paste(List<string[]> block, ExactNumbers exact, string[] whole = null)
         {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
             bool fill = block == null;
@@ -227,9 +230,9 @@ namespace mbi.platform.window
             var targets = apart ? indices.Select(TableRowAt) : _rows.Skip(top).Take(Math.Max(height, block?.Count ?? 0));
             var columns = apart ? headers : visible.Skip(left).ToList();
             int[] fields = null;
-            if (whole && left == 0 && !apart)
+            if (whole != null && left == 0 && !apart)
             {
-                columns = TablePaste.PasteColumns(_copiedColumns, out fields);
+                columns = TablePaste.PasteColumns(whole, out fields);
                 if (columns.Count == 0) return false;
                 width = columns.Count;
             }
@@ -290,7 +293,7 @@ namespace mbi.platform.window
                 string header = Columns[at.ColumnIndex].Name;
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
-            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact, copied.Text == _wholeRowText);
+            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact, WholeRowColumns(copied.Text));
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>

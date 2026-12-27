@@ -64,6 +64,20 @@ test('Whole rows keep extra fields in sheet order', async () => {
   equal(await clipboardText(), '\tD-02\t3100\t\t\r\n');
 });
 
+test('Copied rows know their columns on a page made anew', async () => {
+  const mine = data({ copied: ['Mark', '', 'Length', 'Size'], extra: { 1: ['Checked'] } });
+  const p = await start(mine);
+  await keys('Shift+ ', 'Ctrl+c');
+  p.say(tableOf(3));
+  p.say(mine);
+  get(p, 'table').focus();
+  await keys('ArrowDown', 'Ctrl+v');
+  // Also after a column of the sheet has gone: the text still has the columns it was copied with.
+  p.say(data());
+  await press('Ctrl+v');
+  equal(details(p), [['paste', 1, '2', '4:Mark0:6:Length4:Size'], ['paste', 2, '2', '4:Mark0:6:Length4:Size']]);
+});
+
 test('Cells include Volume even across the entire row', async () => {
   const p = await start(data());
   await keys('End', 'Shift+ArrowLeft', 'Shift+ArrowDown', 'Ctrl+c');

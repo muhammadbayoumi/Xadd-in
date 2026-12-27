@@ -98,7 +98,9 @@ namespace mbi.platform.window
         // The body rows of the last read.
         private int _bodyRows;
         private string[] _copiedColumns = Array.Empty<string>();
-        private string _wholeRowText;
+        // The last copy of whole rows, of any table in this program: a page that is shown again makes its table anew. The columns are
+        // those of the sheet when it was copied, and hold for its text whatever the sheet has now.
+        private static (string Table, string Text, string[] Columns) _wholeRows;
         private TableEditorColours _colours;
 
         // The choice cells' combo box editor, which Windows makes once and reuses; held to give it the theme's face (#974).
@@ -397,9 +399,7 @@ namespace mbi.platform.window
                                                          (row, header) => waits.Cells.TryGetValue(row, out List<string> cells) && cells.Contains(header, TableHeaders.Comparer));
                 _bodyRows = snapshot.BodyRowCount;
                 // Keep the read's order even when only locally added rows are selected.
-                string[] layout = TablePaste.CopyColumns(_schema, snapshot);
-                if (!_copiedColumns.SequenceEqual(layout)) _wholeRowText = null;
-                _copiedColumns = layout;
+                _copiedColumns = TablePaste.CopyColumns(_schema, snapshot);
                 foreach (KeyValuePair<RowSnapshot, TableEditorRow> pair in snapshot.Rows.Select((read, i) => new KeyValuePair<RowSnapshot, TableEditorRow>(read, match[i])))
                 {
                     var values = new Dictionary<string, CellValue>(TableHeaders.Comparer);
@@ -515,7 +515,7 @@ namespace mbi.platform.window
         /// <summary>Whole rows go back to Excel in workbook order. Windows handles every other selection.</summary>
         public override DataObject GetClipboardContent()
         {
-            _wholeRowText = null;
+            _wholeRows = default;
             if (ClipboardCopyMode == DataGridViewClipboardCopyMode.Disable || SelectedRows.Count == 0 ||
                 SelectedCells.Cast<DataGridViewCell>().Any(cell => !cell.OwningRow.Selected))
                 return base.GetClipboardContent();
@@ -527,9 +527,10 @@ namespace mbi.platform.window
 
             // Excel prefers HTML to text. Offer only the workbook layout.
             var copy = new DataObject();
-            _wholeRowText = TablePaste.ClipboardText(rows.Select(row => _copiedColumns.Select((header, at) =>
+            string text = TablePaste.ClipboardText(rows.Select(row => _copiedColumns.Select((header, at) =>
                 header.Length == 0 ? TablePaste.ExtraField(_cells, row, at) : CopyField(row, header))));
-            copy.SetData(DataFormats.UnicodeText, _wholeRowText);
+            copy.SetData(DataFormats.UnicodeText, text);
+            _wholeRows = (_schema.TableId, text, _copiedColumns);
             return copy;
         }
 

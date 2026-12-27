@@ -517,8 +517,9 @@ namespace mbi.window.pages
         private void ApplyBlock(int number, IReadOnlyList<int> rows, IReadOnlyList<string> headers, CopiedText copied, bool late)
         {
             int[] fields = null;
-            var columns = copied != null && headers.Contains(string.Empty) && headers.SequenceEqual(CopiedColumns)
-                ? TablePaste.PasteColumns(headers, out fields) : headers.Select(ColumnOf).ToList();
+            // Whole rows say the columns they were copied with, which the sheet need not have any more.
+            IReadOnlyList<string> named = copied != null && headers.Contains(string.Empty) ? TablePaste.PasteColumns(headers, out fields) : headers;
+            var columns = named.Select(ColumnOf).ToList();
             var ids = rows.ToList();
             if (ids.Count == 0 || columns.Count == 0 || ids.Distinct().Count() != ids.Count || columns.Distinct().Count() != columns.Count)
                 throw new ArgumentException("Select distinct rows and columns.");
@@ -538,6 +539,8 @@ namespace mbi.window.pages
             if (off != null) { RejectBlock(run, off); return; }
 
             List<string[]> block = copied == null ? null : TablePaste.ClipboardBlock(copied.Text);
+            // Another program has the clipboard since the page looked at it: these are not the columns it named.
+            if (fields != null && block.Any(line => line.Length != headers.Count)) { RejectBlock(run, _words.ClipboardBusy); return; }
             // A block that starts a new row goes below the table, whatever the order.
             if (late && !begin && (copied == null ? ids.Count == 1 : block.Count > ids.Count))
             {
