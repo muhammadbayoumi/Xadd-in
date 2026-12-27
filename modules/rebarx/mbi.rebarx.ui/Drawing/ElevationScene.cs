@@ -273,7 +273,7 @@ namespace mbi.rebarx.ui.drawing
             var drawn = new List<(CageBar Bar, double X, bool First)>();
             var patterns = Patterns(type);
             var positions = patterns.Count > 1 ? SectionPositions(type) : null;
-            var shares = new List<double>();
+            var bands = new List<(double Inner, double Outer)>();
             for (int p = 0; p < patterns.Count; p++)
             {
                 CageLine[] lines = patterns[p];
@@ -282,14 +282,49 @@ namespace mbi.rebarx.ui.drawing
                 double diameter = pattern.Max(b => b.Bar);
                 double largest = lines.Length > 1 ? diameter : 0;
                 double radius = (inside - diameter) / 2;
-                // Longest runs choose first. Use the widest gap only when no section place is clear.
+                // Reserve the full span of the tracks, even where the laps occur at different depths.
+                (double Inner, double Outer) Band(double fraction)
+                {
+                    double inner = double.PositiveInfinity, outer = double.NegativeInfinity;
+                    for (int j = 0; j < pattern.Count; j++)
+                    {
+                        double x = BarX(inside, pattern[j], fraction, tracks[j], largest);
+                        inner = Math.Min(inner, x);
+                        outer = Math.Max(outer, x);
+                    }
+                    return (inner, outer);
+                }
+                bool Clear(double fraction)
+                {
+                    var candidate = Band(fraction);
+                    return candidate.Inner >= 1.2 * diameter && bands.All(b =>
+                        candidate.Inner - b.Outer >= 2.4 * diameter || b.Inner - candidate.Outer >= 2.4 * diameter);
+                }
                 double share = patterns.Count == 1 ? 1 : positions
                     .Where(pair => lines.Any(line => RunAlike(line.Bars, pair.Key.Bars)))
                     .Select(pair => pair.Value)
-                    .Where(x => x > 0.2 && shares.All(previous => Math.Abs(previous - x) * radius >= 2.4 * diameter))
+                    .Where(x => x > 0.2 && Clear(x))
                     .DefaultIfEmpty().Max();
-                if (share == 0) share = WidestGapMidpoint(shares);
-                shares.Add(share);
+                if (share == 0)
+                {
+                    double middle = WidestGapMidpoint(bands, radius);
+                    // For equal sizes all tracks translate together. Mixed sizes move at different rates,
+                    // so bisect the share until the two extreme tracks are centred on the gap.
+                    var full = Band(1);
+                    share = (middle + (full.Outer - full.Inner) / 2) / radius;
+                    if (pattern.Any(bar => bar.Bar != diameter))
+                    {
+                        double low = 0, high = 1;
+                        for (int step = 0; step < 48; step++)
+                        {
+                            share = (low + high) / 2;
+                            var band = Band(share);
+                            if ((band.Inner + band.Outer) / 2 < middle) low = share;
+                            else high = share;
+                        }
+                    }
+                }
+                if (patterns.Count > 1) bands.Add(Band(share));
                 int start = drawn.Count;
                 for (int j = 0; j < pattern.Count; j++)
                 {
@@ -311,19 +346,19 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>Measure from the axis outwards, preferring the outer gap when widths agree within rounding.</summary>
-        private static double WidestGapMidpoint(List<double> shares)
+        private static double WidestGapMidpoint(List<(double Inner, double Outer)> bands, double radius)
         {
-            if (shares.Count == 0) return 1;
+            if (bands.Count == 0) return radius / 2;
             double inner = 0, widest = 0, middle = 0;
-            foreach (double outer in shares.OrderBy(x => x))
+            foreach (var band in bands.OrderBy(b => b.Inner))
             {
-                double width = outer - inner;
+                double width = band.Inner - inner;
                 if (width >= widest - 1e-12)
                 {
                     widest = width;
-                    middle = (inner + outer) / 2;
+                    middle = (inner + band.Inner) / 2;
                 }
-                inner = outer;
+                inner = Math.Max(inner, band.Outer);
             }
             return middle;
         }

@@ -294,10 +294,10 @@
 <polyline points="309.53,650.42 309.53,1077.09" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
 <polyline points="491.93,63.76 491.93,703.76" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-01"/>
 <polyline points="483.93,650.42 483.93,1077.09" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-02"/>
-<polyline points="315.74,63.76 315.74,703.76" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
-<polyline points="323.74,650.42 323.74,757.09" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-04"/>
-<polyline points="477.71,63.76 477.71,703.76" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
-<polyline points="469.71,650.42 469.71,757.09" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-04"/>
+<polyline points="365.79,63.76 365.79,703.76" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="373.79,650.42 373.79,757.09" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-04"/>
+<polyline points="427.66,63.76 427.66,703.76" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-03"/>
+<polyline points="419.66,650.42 419.66,757.09" fill="none" stroke="#b4441b" stroke-width="1.6" stroke-linejoin="round" data-role="drawing.bar.1" data-entity="bar:P1-04"/>
 </g>
 <g data-layer="section-cut" data-role="drawing.section-cut" data-hit-priority="1">
 <polyline points="250.55,197.09 268,197.09" fill="none" stroke="#111820" stroke-width="1.8" stroke-linejoin="round" data-role="drawing.section-cut" data-entity="type:P1"/>
@@ -616,10 +616,10 @@
 <rect x="309.53" y="650.42" width="0" height="426.67"/>
 <rect x="491.93" y="63.76" width="0" height="640"/>
 <rect x="483.93" y="650.42" width="0" height="426.67"/>
-<rect x="315.74" y="63.76" width="0" height="640"/>
-<rect x="323.74" y="650.42" width="0" height="106.67"/>
-<rect x="477.71" y="63.76" width="0" height="640"/>
-<rect x="469.71" y="650.42" width="0" height="106.67"/>
+<rect x="365.79" y="63.76" width="0" height="640"/>
+<rect x="373.79" y="650.42" width="0" height="106.67"/>
+<rect x="427.66" y="63.76" width="0" height="640"/>
+<rect x="419.66" y="650.42" width="0" height="106.67"/>
 <rect x="250.55" y="197.09" width="17.45" height="0"/>
 <rect x="525.45" y="197.09" width="17.45" height="0"/>
 <rect x="250.55" y="490.42" width="17.45" height="0"/>
