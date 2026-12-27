@@ -13,7 +13,7 @@
 A covers the equation while the pitch is at least 4.02 bar diameters, and the cover to the bar's centre at least 2.01. Below that it would need checking.
 
 - **The artifact:** https://claude.ai/artifact/MTH8fazDxbB5zFYXfuz63Z
-- **The record:** #2136. The owner has not answered yet.
+- **The record:** #2136. Answered; see the end.
 
 ## Rebuild
 
