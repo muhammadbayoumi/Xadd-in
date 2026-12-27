@@ -173,7 +173,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Close_lap_and_ordinary_letters_stay_legible_on_both_sides_of_the_elevation()
+        public void Close_lap_and_ordinary_letters_stay_legible_on_the_right_of_the_elevation()
         {
             var type = PileSchedule.Build(new PileProject(new PilePreferences(12000, 60, 60, 40, 100, projection: 40),
                 new[] { new PileTypeRow(0, "P1", 1000, 100, 18000, 1) },
@@ -183,9 +183,10 @@ namespace RebarX.UI.Tests
             double ratio = RebarXSheet2.ElevationRatioOf(type), up = RebarXSheet2.ElevationExaggeration(type);
             Scene scene = ElevationScene.Draw(type, "v1", up, null, ratio);
             var letters = Layer(scene, "annotation").Primitives.OfType<Label>().Where(l => l.Text == "B" || l.Text == "C").ToList();
-            Assert.Equal(4, letters.Count);
-            foreach (var side in letters.GroupBy(l => l.Alignment))
-                Assert.True((side.Max(t => t.Anchor.Y) - side.Min(t => t.Anchor.Y)) * 1000 * up / ratio >= 3.5);
+            // The left has neither: 40 mm apart, they do not both fit over their marks (#1910).
+            Assert.Equal(new[] { "B", "C" }, letters.Select(l => l.Text).OrderBy(t => t, StringComparer.Ordinal));
+            Assert.All(letters, l => Assert.True(l.Anchor.X > 0));
+            Assert.True((letters.Max(t => t.Anchor.Y) - letters.Min(t => t.Anchor.Y)) * 1000 * up / ratio >= 3.5);
             foreach (double level in new[] { 10710d, 10800d })
                 Assert.All(letters, l => Assert.True(Math.Abs(l.Anchor.Y * 1000 + level) * up / ratio >= 3.5));
             Assert.Equal(new[] { 10715d, 10755d }, PileSections.CutsOf(type).Skip(1).Take(2).Select(c => c.At));

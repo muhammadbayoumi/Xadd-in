@@ -191,6 +191,33 @@ namespace mbi.platform.window
             PerformLayout();
         }
 
+        /// <summary>Whether a value or a unit is open. A box stays in its edit while it is current, and holds no text.</summary>
+        internal bool Typing => _parts.Any(p => p.Grid.IsCurrentCellInEditMode && !(p.Grid.CurrentCell is RecordBoxCell));
+
+        /// <summary>Raised when a value or a unit has closed, after the table took it.</summary>
+        internal event EventHandler TypingEnded;
+
+        /// <summary>
+        /// Writes every value again with the table's new separators, as its editor opens with the text shown. Each keeps what is
+        /// said of it, a refusal too, which <see cref="Fill"/> would take away.
+        /// </summary>
+        internal void ShowNumbers()
+        {
+            int row = RowShown();
+            foreach (Part part in _parts)
+            {
+                for (int i = 0; i < part.Section.Rows.Count; i++)
+                {
+                    RecordRow record = part.Section.Rows[i];
+                    DataGridViewRow line = part.Grid.Rows[i];
+                    if (record.IsFixed || line.Cells[ValueName] is RecordBoxCell) continue;
+                    ShowValue(line, _editor.Schema.FindColumn(record.Header), line.Tag as List<TableProblem> ?? new List<TableProblem>(), row);
+                }
+            }
+            ColourProblems();
+            FitColumns();
+        }
+
         /// <summary>
         /// What the Unit cell says: a number's unit; for a choice column, the choices other than the one shown, so the row
         /// says what else it could be; otherwise nothing.
@@ -603,6 +630,7 @@ namespace mbi.platform.window
             {
                 if (grid.Rows[e.RowIndex].Cells[e.ColumnIndex] is UnitCell unit) ShowUnit(unit, RowShown());
                 else EndTyping(grid, e.RowIndex);
+                TypingEnded?.Invoke(this, EventArgs.Empty);
             };
             // A box takes its click or Space at once: the grid commits it, and the table takes TRUE or FALSE (Tick).
             grid.CurrentCellDirtyStateChanged += (s, e) =>

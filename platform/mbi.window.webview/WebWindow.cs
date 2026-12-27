@@ -18,16 +18,12 @@ namespace mbi.window.webview
     /// its <c>Disposed</c> event.
     /// </para>
     /// </summary>
-    public sealed class WebWindow : Form, IShellDispatcher
+    public sealed class WebWindow : PlacementForm, IShellDispatcher
     {
         private const int WM_GETMINMAXINFO = 0x0024;
-        private const int WM_WINDOWPOSCHANGING = 0x0046;
-        private const int WM_WINDOWPOSCHANGED = 0x0047;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
         private const int SC_CLOSE = 0xF060;
-        private const int SWP_NOSIZE = 0x0001;
-        private const int SWP_NOMOVE = 0x0002;
 
         private readonly IShellWindowApi _api;
         private readonly IDpiApi _dpiApi;
@@ -35,7 +31,6 @@ namespace mbi.window.webview
         private Control _content;
         private Size _frame;
         private bool _opened;
-        private bool _placed;
 
         private WebWindow(IShellWindowApi api, IDpiApi dpiApi, string title)
         {
@@ -195,27 +190,6 @@ namespace mbi.window.webview
                     DpiTaken?.Invoke();
                     m.Result = IntPtr.Zero;
                     return;
-
-                // Back from minimized or maximized, WinForms sets the window's size again, with the frame of the main screen's
-                // scale, and on another scale the window grew each time. Windows has already set the right size by then, so what
-                // WinForms asks for meanwhile is refused.
-                case WM_WINDOWPOSCHANGED:
-                    bool before = _placed;
-                    _placed = true;
-                    try
-                    {
-                        base.WndProc(ref m);
-                    }
-                    finally
-                    {
-                        _placed = before;
-                    }
-                    return;
-
-                case WM_WINDOWPOSCHANGING when _placed:
-                    int flags = 2 * IntPtr.Size + 16;
-                    Marshal.WriteInt32(m.LParam, flags, Marshal.ReadInt32(m.LParam, flags) | SWP_NOSIZE | SWP_NOMOVE);
-                    break;
             }
 
             base.WndProc(ref m);
@@ -225,12 +199,7 @@ namespace mbi.window.webview
         {
             OpenPlacement place = PlacementRules.ForOpen(saved, MonitorLayout.KeyOf(_api.Monitors()), _api.MonitorOf(near),
                                                          _api.PrimaryWorkAreaOrigin(), WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
-            int before = _api.DpiOf(Handle);
-            _api.SetPlacement(Handle, place.Normal);
-            // The window is made with the main screen's scale, and going to another screen scales a size that was already right.
-            // The second call finds it on its own screen.
-            if (_api.DpiOf(Handle) != before) _api.SetPlacement(Handle, place.Normal);
-            if (place.Maximized) WindowState = FormWindowState.Maximized;
+            ApplyOpenPlacement(_api, place);
         }
 
         private void TakeDpi(int dpi)

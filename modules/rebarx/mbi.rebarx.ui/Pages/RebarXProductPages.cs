@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.modules;
 using mbi.rebarx.core;
@@ -33,7 +34,7 @@ namespace mbi.rebarx.pages
         private readonly PileDrawingBodies _bodies = new PileDrawingBodies();
         private RebarXRead _drawn;
         private RebarXSheets _sheets;
-        private string _mark, _view;
+        private string _mark, _view, _rowType;
 
         internal RebarXProductPages(IProject project, RebarXProject work, IModuleLog log)
         {
@@ -47,6 +48,7 @@ namespace mbi.rebarx.pages
             var group = new PageGroup(RebarXContent.GroupId, RebarXModule.Name, PageGroupKind.Module, new[] { element }, RebarXContent.Glyph);
             Content = new WindowContent(new[] { group }, RebarXTabs.All.Select(tab => new SideTab(tab.Id, tab.Title)));
             project.Edits.ModelChanged += Changed;
+            _page.Selection.Changed += Selected;
         }
 
         /// <inheritdoc/>
@@ -74,21 +76,63 @@ namespace mbi.rebarx.pages
             var read = _work.Read;
             if (read == null) return RebarXTabs.Drawing(null, null, null, null, null);
             if (pageOrTabId == RebarXTabs.PlanId) return RebarXTabs.Plan(_bodies, read.Input, read.Snapshot.Fingerprint);
-            if (_drawn != read)
-            {
-                _sheets = RebarXSheets.Of(read, _log);
-                _drawn = read;
-            }
+            Prepare(read);
             return RebarXTabs.Drawing(_sheets, _mark, _view,
                 mark => { _mark = mark; BodyChanged?.Invoke(RebarXTabs.DrawingId); },
                 view => { _view = view; BodyChanged?.Invoke(RebarXTabs.DrawingId); });
         }
 
+        private void Selected(object sender, SelectionChangedEventArgs args)
+        {
+            var before = _bodies.Selected;
+            string choice = _mark;
+            Follow(args.Selection);
+            if (!before.Equals(_bodies.Selected)) BodyChanged?.Invoke(RebarXTabs.PlanId);
+            if (_mark != choice) BodyChanged?.Invoke(RebarXTabs.DrawingId);
+        }
+
+        private void Follow(PageSelection cell)
+        {
+            _bodies.Selected = default(EntityRef);
+            if (cell == null || !_project.Edits.Current.Tables.TryGetValue(cell.TableId, out var table)) return;
+            var row = table.Rows.FirstOrDefault(r => r.SheetRow == cell.SheetRow);
+            if (row == null) return;
+
+            switch (cell.TableId)
+            {
+                case PileTables.Piles:
+                    if (!string.IsNullOrWhiteSpace(row.Key)) _bodies.Selected = TableEntities.Row(cell.TableId, row.Key);
+                    break;
+                case PileTables.Types:
+                case PileTables.Longitudinal:
+                case PileTables.Spiral:
+                case PileTables.Rings:
+                    break;
+                default:
+                    return;
+            }
+
+            var type = row[RebarXTables.HeaderOf(cell.TableId, PileTables.Type)].ToString().Trim();
+            if (type.Length == 0 || string.Equals(type, _rowType, StringComparison.OrdinalIgnoreCase)) return;
+            var read = _work.Read;
+            if (read == null) return;
+            Prepare(read);
+            var drawn = _sheets?.Drawings?.Types.FirstOrDefault(t => string.Equals(t.Mark, type, StringComparison.OrdinalIgnoreCase));
+            if (drawn != null) _mark = _rowType = drawn.Mark;
+        }
+
+        private void Prepare(RebarXRead read)
+        {
+            if (_drawn == read) return;
+            _sheets = RebarXSheets.Of(read, _log);
+            _drawn = read;
+        }
         private void Count() => _page.Count = _work.ReadOf(RebarXTables.Piles).Snapshot?.Rows.Count;
 
         private void Changed(object sender, ModelChange change)
         {
             Count();
+            Follow(_page.Selection.Current);
             StatusChanged?.Invoke();
             BodyChanged?.Invoke(RebarXTabs.PlanId);
             BodyChanged?.Invoke(RebarXTabs.DrawingId);
@@ -104,6 +148,10 @@ namespace mbi.rebarx.pages
         }
 
         /// <inheritdoc/>
-        public void Dispose() => _project.Edits.ModelChanged -= Changed;
+        public void Dispose()
+        {
+            _page.Selection.Changed -= Selected;
+            _project.Edits.ModelChanged -= Changed;
+        }
     }
 }

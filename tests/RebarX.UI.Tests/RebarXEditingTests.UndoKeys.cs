@@ -291,6 +291,30 @@ namespace RebarX.UI.Tests
             });
 
             [Fact]
+            public void LateUndo_IdenticalUnnamedPileKeepsTheDigitsBeingTyped() => Shown((window, store) =>
+            {
+                TableEditor grid = window.Table(PileTables.Piles);
+                for (int i = 0; i < 2; i++)
+                {
+                    Type(grid, grid.RowCount - 1, "Easting", "10");
+                    Pump();
+                }
+                DeleteZone((TableView)grid.Parent, 24);
+                Pump();
+                store.Counted.AfterWrite = () => store.Counted.Refused.Add(PileTables.Piles);
+                Press(Keys.Z, true);
+                grid.CurrentCell = grid.Rows[24].Cells["Northing"];
+                Keyed("1");
+                store.Counted.AfterWrite = null;
+                store.Counted.Refused.Clear();
+                store.Changed(PileTables.Piles);
+                Pump();
+                Keyed("23");
+                Press(Keys.Tab);
+                Assert.Equal(("", "123"), (Held(store, 24, "Northing"), Held(store, 25, "Northing")));
+            });
+
+            [Fact]
             public void The_cursor_waits_for_the_row_that_comes_back_to_be_shown() => Shown((window, store) =>
             {
                 TableEditor grid = window.Table(PileTables.Piles);

@@ -1,4 +1,4 @@
-# 16-bundled-bars: printed by RebarX at `18a136d3`
+# 16-bundled-bars: printed by RebarX at `7e623226`
 
 **Against expected.json: matches**
 

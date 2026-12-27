@@ -42,11 +42,11 @@ import math
 import os
 import re
 import sys
+import tempfile
 
 REPO, OUT = sys.argv[1], sys.argv[2]
 PAGES = os.path.join(REPO, "docs", "rebarx", "pages")
 BLOCKS = sys.argv[3] if len(sys.argv) > 3 else os.path.join(PAGES, "2026-12-21-a1-sheet-blocks", "build.py")
-TMP = os.environ.get("TEMP", ".")
 
 
 def load(name, path, argv):
@@ -62,8 +62,9 @@ def load(name, path, argv):
     return m
 
 
-s11 = load("s11", os.path.join(PAGES, "2026-12-18-drawing-sheet-arranged", "build.py"), [REPO, os.path.join(TMP, "rx-s11.html")])
-blk = load("blk", BLOCKS, [REPO, os.path.join(TMP, "rx-blk.html"), "150"])
+with tempfile.TemporaryDirectory() as scratch:
+    s11 = load("s11", os.path.join(PAGES, "2026-12-18-drawing-sheet-arranged", "build.py"), [REPO, os.path.join(scratch, "rx-s11.html")])
+    blk = load("blk", BLOCKS, [REPO, os.path.join(scratch, "rx-blk.html"), "150"])
 pm = load("pm", os.path.join(REPO, "tools", "rebarx", "pile_model.py"), [])
 s3 = s11.s3
 assert blk.RW == 150.0

@@ -18,6 +18,7 @@ using mbiXaddin.Bootstrap;
 using mbiXaddin.Core;
 using mbiXaddin.Core.Logging;
 using mbiXaddin.Core.Modules;
+using mbiXaddin.Core.UI;
 
 namespace mbiXaddin.PlatformBridge
 {
@@ -214,13 +215,31 @@ namespace mbiXaddin.PlatformBridge
 #if DEBUG
             ILoggerService logger = Resolve<ILoggerService>();
             // First: it makes the services, which a first press has not made yet.
-            Shell();
-            var tables = new ExcelTableStore(() => _shellServices, logger, Thread.CurrentThread.ManagedThreadId);
-            return WebWindowRun.Open(tables, _shellServices, ActiveWorkbook(logger), excelWindow);
+            WorkbookRef front = ActiveWorkbook(logger);
+            ModuleDescriptor rebarX = ModuleCatalog.RebarX;
+            ModuleEntry entry = GetOrCreateEntry(rebarX, logger);
+            // The runtime tells a failure once, in its own dialog. After that a press on this button would do nothing without a word.
+            bool told = entry.Runtime.State == ModuleRuntimeState.Failed && !entry.Runtime.RetryPending;
+            if (!entry.Runtime.EnsureReady(() => entry.Adapter))
+            {
+                return told
+                    ? ModuleFailureCopy.Body(ModuleFailureDialogKind.StartFailed, ModuleRuntimeMap.StartFailureCause(entry.Runtime.Failure), rebarX.DisplayName)
+                    : null;
+            }
+
+            return WebWindowRun.Open(_shellServices, front, excelWindow, (mbi.window.pages.IPagedProduct)entry.Runtime.Module, LookOf(WindowThemeFor(logger)));
 #else
             return null;
 #endif
         }
+
+#if DEBUG
+        // The page's message of a theme.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static string LookOf(WindowTheme theme) => theme.IsContrast
+            ? mbi.window.web.WebMessages.ThemeText("contrast", theme.IsDark, true, mbi.platform.designsystem.PackVariables.Contrast())
+            : mbi.window.web.WebMessages.ThemeText(theme.Pack.Id, theme.IsDark, false, mbi.platform.designsystem.PackVariables.Of(theme.Pack));
+#endif
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void ShutdownAll(string reasonCode)

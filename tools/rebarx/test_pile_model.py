@@ -5,6 +5,15 @@ import unittest
 from pile_model import MainLaps, lap_spacing, place_layouts, preferences, schedule
 
 
+class StockLapTests(unittest.TestCase):
+    def test_h25_lap_must_leave_300_mm(self):
+        from pile_model import cuts
+        stock = preferences(stock=12000)
+        for left, accepted in [(299, False), (300, True), (301, True)]:
+            with self.subTest(left=left):
+                self.assertEqual(accepted, cuts(stock, 12000 - left))
+
+
 class CapTiesTests(unittest.TestCase):
     def test_cap_cuts(self):
         from pile_model import warned_pile
