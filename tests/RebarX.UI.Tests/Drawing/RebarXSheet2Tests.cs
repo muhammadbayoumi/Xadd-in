@@ -8,6 +8,7 @@ using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
+using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 using Xunit;
 using PlatformSheet = mbi.platform.drawing.Sheet;
@@ -1655,7 +1656,7 @@ namespace RebarX.UI.Tests.Drawing
             Level(diameter / ratio, concrete.Width);
             IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
             Bounds drawn = OnPaper(elevation, capLayer);
-            var font = new TrueTypeFont(File.ReadAllBytes(SheetFont.FilePath));
+            var font = new TrueTypeFont(File.ReadAllBytes(SheetFontFile.Path));
             double axis = elevation.Transform.ToPaper(new Point2(0, 0)).X;
             double right = concrete.Width / 2 + 18 * concrete.Width / 110 + 44;
             double left = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()

@@ -5,6 +5,7 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.rebarx.core;
+using mbi.rebarx.ui;
 using mbi.rebarx.ui.drawing;
 
 namespace mbi.gallery
@@ -16,6 +17,9 @@ namespace mbi.gallery
     /// </summary>
     public static class CanvasScenes
     {
+        // The gallery is a host: it gives RebarX's drawings their font before the first is asked for (#2486).
+        static CanvasScenes() => SheetFont.From(SheetFontFile.Read);
+
         /// <summary>How many shapes <see cref="Dense"/> holds: #799's mixed case, measured at about 85 ms a full draw at full HD.</summary>
         public const int DenseShapes = 2000;
 

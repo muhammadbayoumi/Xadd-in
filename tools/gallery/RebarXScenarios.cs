@@ -12,6 +12,7 @@ using mbi.platform.hosting;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.rebarx.core;
+using mbi.rebarx.ui.drawing;
 using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using mbi.window.core;
@@ -34,6 +35,9 @@ namespace mbi.gallery
     /// </summary>
     public static class RebarXScenarios
     {
+        // The gallery is a host: it gives the sheets' font before the first of these is asked for, whichever that is (#2486).
+        static RebarXScenarios() => SheetFont.From(SheetFontFile.Read);
+
         public const string Surface = "RebarX";
 
         private static readonly ScenarioSize[] Sizes = { ScenarioSize.Logical(1100, 640) };

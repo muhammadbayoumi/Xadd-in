@@ -27,6 +27,11 @@
     <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <!-- It loads the project half anew, which .NET Framework cannot. -->
+    <Compile Remove="SheetFontTests.cs" />
+  </ItemGroup>
+
   <!-- Some inputs are shown by a Developer build alone. On .NET 8 the suite runs with every one, on .NET Framework as the build decides, so CI,
        which builds a release, holds both. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
@@ -35,6 +40,7 @@
 
   <ItemGroup>
     <Compile Include="..\Platform.Tests\RuntimeLegTests.cs" Link="RuntimeLegTests.cs" />
+    <Compile Include="..\Shared\SheetFontOfWindows.cs" Link="Shared\SheetFontOfWindows.cs" />
     <EmbeddedResource Include="..\Project.File.Tests\Cases\*.xlsx" LogicalName="Cases/%(Filename)%(Extension)" />
   </ItemGroup>
 

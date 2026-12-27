@@ -1,23 +1,36 @@
 using System;
-using System.IO;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
 
 namespace mbi.rebarx.ui.drawing
 {
-    /// <summary>The same Segoe UI advances for composing a sheet and exporting it.</summary>
-    internal static class SheetFont
+    /// <summary>
+    /// The font a sheet is composed and exported with, so that both take the same advances. It is Windows' own Segoe UI, a file, so the host reads it and
+    /// gives it as it makes RebarX (<see cref="mbi.rebarx.project.RebarXProduct"/>, #2486). Public as the sheets' composers are: whoever composes one gives its font.
+    /// </summary>
+    public static class SheetFont
     {
         private static readonly object Gate = new object();
+        private static Func<byte[]> _file;
         private static TrueTypeFont _font;
-        internal static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
 
+        /// <summary>Takes what reads the font's file. It is read when a sheet first needs it. Two hosts in one process give the same file, and the first one's stays.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="file"/> is null.</exception>
+        public static void From(Func<byte[]> file)
+        {
+            if (file == null) throw new ArgumentNullException(nameof(file));
+            lock (Gate) _file = _file ?? file;
+        }
+
+        /// <summary>The font, or null and why it could not be read.</summary>
+        /// <exception cref="InvalidOperationException">No host has given it. Without it a sheet would be measured otherwise and nobody told.</exception>
         internal static TrueTypeFont Read(out Exception error)
         {
             lock (Gate)
             {
+                if (_file == null) throw new InvalidOperationException("The host has not given the sheets' font.");
                 error = null;
-                try { return _font ?? (_font = new TrueTypeFont(File.ReadAllBytes(FilePath))); }
+                try { return _font ?? (_font = new TrueTypeFont(_file())); }
                 catch (Exception ex)
                 {
                     error = ex;
