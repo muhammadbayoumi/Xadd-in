@@ -100,7 +100,8 @@ namespace mbi.platform.projects
 
         /// <summary>
         /// A project's name in a list of them: "Tower A", and "Tower A (Zone 2)" with its folder where another one has that name too. Folders
-        /// of one name show those above them, until the two differ. Two files in one folder show their endings: "Tower A.xlsm".
+        /// of one name show those above them, until the two differ. Two files in one folder show their endings: "Tower A.xlsm", with the folder
+        /// where another one has that name and ending too.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
         public string TitleOf(OpenProject project)
@@ -110,7 +111,12 @@ namespace mbi.platform.projects
             List<string> others = All.Where(p => p != project && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).Select(p => p.Path).ToList();
             if (others.Count == 0 || path == null) return name;
             string folder = path.Substring(0, path.Length - FilePaths.FileOf(path).Length);
-            if (others.Any(o => o != null && FilePaths.AreSame(o.Substring(0, o.Length - FilePaths.FileOf(o).Length), folder))) return FilePaths.FileOf(path);
+            if (others.Any(o => o != null && FilePaths.AreSame(o.Substring(0, o.Length - FilePaths.FileOf(o).Length), folder)))
+            {
+                name = FilePaths.FileOf(path);
+                others.RemoveAll(o => o == null || !FilePaths.AreSame(FilePaths.FileOf(o), name));
+                if (others.Count == 0) return name;
+            }
             for (int count = 1; ; count++)
             {
                 string folders = FilePaths.FoldersOf(path, count);
@@ -147,7 +153,7 @@ namespace mbi.platform.projects
             {
                 return new ProjectOpened(New(product), false, FileProblem.None, null);
             }
-            catch (Exception exception) when (!(exception is OutOfMemoryException || exception is ArgumentException || exception is ObjectDisposedException))
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 _log.Error("A new project could not be made.", exception);
                 return Refused(FileProblem.Other, "A new " + product.Name + " project could not be made. The reason is in the Log Viewer.");

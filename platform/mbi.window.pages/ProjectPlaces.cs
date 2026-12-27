@@ -57,8 +57,8 @@ namespace mbi.window.pages
         /// <summary>The title of the page of the projects.</summary>
         public const string Title = "Projects";
 
-        /// <summary>The id of the banner that says why a file was not opened, or a project not made.</summary>
-        public const string NotOpenedId = "projects.not-opened";
+        /// <summary>How the id of a banner begins that says why a file was not opened, or a project not made. The file's path follows, so each has its own.</summary>
+        public const string NotOpenedId = "projects.not-opened.";
 
         /// <summary>Makes a new project and shows it.</summary>
         public PageAction New { get; }
@@ -112,15 +112,21 @@ namespace mbi.window.pages
 
         private PageAction Make(ButtonEmphasis emphasis, ButtonShortcut key) => new PageAction("projects.new", "New project", "plus", new ButtonAction(() =>
         {
+            Begun();
+
             // With a second product here, the window will ask which.
-            Told(_projects.Make(_projects.Products.First(p => p.Format != null)));
+            Told(_projects.Make(_projects.Products.First(p => p.Format != null)), "");
         }, () => _projects.Products.Any(p => p.Format != null), null, emphasis, null, key));
+
+        // The user goes on, and has seen why the last one was not opened.
+        private void Begun() => _banners.RemoveAll(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal));
 
         private void AskAndOpen() => _window.AskWhatToOpen(path =>
         {
             if (path == null || _isDisposed) return;
+            Begun();
             Task<ProjectOpened> opening = _projects.OpenAsync(path);
-            var slow = new PageBanner("projects.opening." + path, "'" + path.Substring(path.LastIndexOf('\\') + 1) + "' takes long to open. It is shown once it is read.");
+            var slow = new PageBanner("projects.opening." + path.ToUpperInvariant(), "'" + FileOf(path) + "' takes long to open. You can go on meanwhile.");
             if (!opening.IsCompleted)
             {
                 Later(Patience, () => _window.Post(() =>
@@ -135,25 +141,37 @@ namespace mbi.window.pages
             {
                 if (_isDisposed) return;
                 _banners.RemoveAll(b => b.Id == slow.Id);
-                Told(opening.Result);
+                Told(opening.Result, path);
             }), TaskScheduler.Default);
         });
 
-        // A project to show, or why there is none.
-        private void Told(ProjectOpened opened)
+        private static string FileOf(string path) => path.Substring(path.LastIndexOf('\\') + 1);
+
+        // A project to show, or why there is none. path: its file's, or blank for a new one.
+        private void Told(ProjectOpened opened, string path)
         {
-            _banners.RemoveAll(b => b.Id == NotOpenedId);
-            if (opened.Project != null)
+            Follow();
+            if (opened.Project == null)
             {
-                Follow();
-                _window.Show(opened.Project);
+                string id = NotOpenedId + path.ToUpperInvariant();
+                _banners.RemoveAll(b => b.Id == id);
+                _banners.Add(new PageBanner(id, WhyNot(opened, path), BannerKind.Warning));
             }
-            else
-            {
-                _banners.Add(new PageBanner(NotOpenedId, opened.Reason, BannerKind.Warning));
-                _window.ShowProjects();
-            }
+
+            // Two were on their way, and the other one failed just now: the page that says why stays, and the project is in its list. One that was closed
+            // meanwhile is not shown.
+            if (_banners.Any(b => b.Id.StartsWith(NotOpenedId, StringComparison.Ordinal))) _window.ShowProjects();
+            else if (_all.Any(a => a.Project == opened.Project)) _window.Show(opened.Project);
             Tell();
+        }
+
+        // With the file's name: several can be on their way.
+        private string WhyNot(ProjectOpened opened, string path)
+        {
+            string file = FileOf(path);
+            if (opened.Problem == FileProblem.NoTables)
+                return "'" + file + "' holds no " + string.Join(" or ", _projects.Products.Where(p => p.Format != null).Select(p => p.Name)) + " tables, so there is no project to open in it.";
+            return opened.Reason.Contains(file) ? opened.Reason : "'" + file + "' was not opened. " + opened.Reason;
         }
 
         // A test says when the time has passed.
@@ -297,8 +315,12 @@ namespace mbi.window.pages
             }
         }
 
-        /// <summary>Closes every project, as the window closes (<see cref="Close"/>).</summary>
-        public void CloseAll(Action<bool> ended) => Close(_projects.All, ended);
+        /// <summary>Closes every project, as the window closes (<see cref="Close"/>): also one that was opened, or came back, while the question stood.</summary>
+        public void CloseAll(Action<bool> ended) => Close(_projects.All, isClosed =>
+        {
+            if (isClosed && _projects.All.Count > 0) CloseAll(ended);
+            else ended(isClosed);
+        });
 
         /// <summary>Stops following the list. The projects stay as they are: closing them is the list's, or <see cref="Close"/>'s.</summary>
         public void Dispose()

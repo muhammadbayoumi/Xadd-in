@@ -23,7 +23,7 @@ namespace Window.Pages.Tests
         {
             _rig = new Rig(before);
             _window = new MadeUpWindow();
-            _places = new ProjectPlaces(_rig.Projects, _window) { Later = (time, action) => _timePasses = action };
+            _places = new ProjectPlaces(_rig.Projects, _window) { Later = (time, action) => { Assert.Equal(TimeSpan.FromSeconds(2), time); _timePasses = action; } };
         }
 
         public void Dispose()
@@ -78,10 +78,13 @@ namespace Window.Pages.Tests
             Assert.Equal("Tower A / Pile types", _places.TitleOf(_places.All[0].Project, "Pile types"));
         }
 
-        [Fact]
-        public void A_product_that_cannot_begin_a_project_is_told_and_nothing_breaks()
+        [Theory]
+        [InlineData(typeof(InvalidOperationException))]
+        [InlineData(typeof(ArgumentException))]
+        [InlineData(typeof(ObjectDisposedException))]
+        public void A_product_that_cannot_begin_a_project_is_told_and_nothing_breaks(Type exception)
         {
-            _rig.PileX.Opening = () => throw new InvalidOperationException("No table.");
+            _rig.PileX.Opening = () => throw (Exception)Activator.CreateInstance(exception, "No table.");
             Press(_places.New);
             Assert.Equal(("A new PileX project could not be made. The reason is in the Log Viewer.", 1), (Says, _window.ShownProjects));
             Assert.Contains(_rig.Logged, l => l.Contains("No table."));
@@ -115,13 +118,16 @@ namespace Window.Pages.Tests
         public void A_file_that_is_no_project_says_why_until_another_one_opens()
         {
             Open(@"C:\Jobs\Budget.xlsx");
-            Assert.Equal(("It is gone.", BannerKind.Warning, 1), (Says, _places.Banners.Single().Kind, _window.ShownProjects));
+            Assert.Equal(("'Budget.xlsx' was not opened. It is gone.", BannerKind.Warning, 1), (Says, _places.Banners.Single().Kind, _window.ShownProjects));
+            _rig.Files.Put(Rig.Ramp, product: "WindX");
+            Open(Rig.Ramp);
+            Assert.Equal("'Ramp.xlsx' holds no PileX tables, so there is no project to open in it.", Says);
             _rig.Files.Put(Rig.TowerA);
             Open(Rig.TowerA);
             Assert.Equal("", Says);
 
             Open(@"C:\Jobs\Budget.xlsx");
-            _places.Dismiss(ProjectPlaces.NotOpenedId);
+            _places.Dismiss(_places.Banners.Single().Id);
             Assert.Equal("", Says);
         }
 
@@ -136,13 +142,42 @@ namespace Window.Pages.Tests
             Assert.Equal("", Says);
             _timePasses();
             _window.Run();
-            Assert.Equal(("'Tower A.xlsx' takes long to open. It is shown once it is read.", BannerKind.Info), (Says, _places.Banners.Single().Kind));
+            Assert.Equal(("'Tower A.xlsx' takes long to open. You can go on meanwhile.", BannerKind.Info), (Says, _places.Banners.Single().Kind));
 
             _rig.Files.HeldOpening = null;
             Open(Rig.Ramp);
             Assert.Equal("Ramp", _places.All.Single().Title);
             _window.RunAfter(() => held.SetResult(true), 2);
             Assert.Equal(("", 2, "Tower A"), (Says, _places.All.Count, _window.Shown.Name));
+        }
+
+        // Two files are on their way. The one that fails is told, however soon the other one is there.
+        [Fact]
+        public void Why_a_file_was_not_opened_stays_though_another_one_opens_right_after()
+        {
+            _rig.Files.Put(Rig.TowerA);
+            var held = _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            foreach (string path in new[] { @"C:\Jobs\Budget.xlsx", @"C:\Jobs\Notes.xlsx", Rig.TowerA })
+            {
+                _window.ToOpen.Enqueue(path);
+                Press(_places.Open);
+            }
+            _window.RunAfter(() => held.SetResult(true), 6);
+            Assert.Equal(new[] { "'Budget.xlsx' was not opened. It is gone.", "'Notes.xlsx' was not opened. It is gone." }, _places.Banners.Select(b => b.Text).OrderBy(t => t));
+            Assert.Equal("Tower A", _places.All.Single().Title);
+            Press(_places.New);
+            Assert.Equal("", Says);
+        }
+
+        [Fact]
+        public void A_project_that_was_closed_before_its_opening_was_told_is_not_shown()
+        {
+            _rig.Files.Put(Rig.TowerA);
+            _window.ToOpen.Enqueue(Rig.TowerA);
+            _window.WaitAfter(() => Press(_places.Open), 2);
+            _rig.Projects.Close(_rig.Projects.All.Single());
+            _window.Run();
+            Assert.Equal((0, ""), (_window.Shows, Says));
         }
 
         [Fact]
@@ -171,7 +206,7 @@ namespace Window.Pages.Tests
         {
             ProgramEnds(Rig.TowerA, Rig.Ramp);
             _window.RunAfter(_places.Begin, 3);
-            Assert.Equal(2, _places.All.Count);
+            Assert.Equal((2, 1), (_places.All.Count, _window.Shows));
             Assert.Same(_places.All[0].Project, _window.Shown);
 
             // Once.
@@ -187,9 +222,23 @@ namespace Window.Pages.Tests
         {
             ProgramEnds(Rig.TowerA);
             Press(_places.New);
-            OpenProject mine = _window.Shown;
             _window.RunAfter(_places.Begin, 2);
-            Assert.Equal((2, mine), (_places.All.Count, _window.Shown));
+            Assert.Equal((2, 1, "Project 1"), (_places.All.Count, _window.Shows, _window.Shown.Name));
+        }
+
+        // Its file is on its way from a place that does not answer, and the other one waits for nobody.
+        [Fact]
+        public void The_first_that_is_back_is_shown_while_another_one_is_waited_for()
+        {
+            ProgramEnds(Rig.TowerA, Rig.Ramp);
+            var held = _rig.Files.HeldOpening = new TaskCompletionSource<bool>();
+            _window.ToOpen.Enqueue(Rig.TowerA);
+            Press(_places.Open);
+            _window.RunAfter(_places.Begin, 1);
+            Assert.Equal(("Ramp", 1), (_window.Shown.Name, _window.Shows));
+            _rig.Files.Files.Clear();
+            _window.RunAfter(() => held.SetResult(true), 3);
+            Assert.Equal(2, _places.All.Count);
         }
 
         [Fact]
@@ -201,6 +250,22 @@ namespace Window.Pages.Tests
             _window.Shown = null;
             _window.Run();
             Assert.Null(_window.Shown);
+        }
+
+        [Fact]
+        public void One_that_came_while_the_question_stood_closes_too_with_its_own()
+        {
+            Press(_places.New);
+            _places.All[0].Project.Add("P1");
+            bool? closed = null;
+            _places.CloseAll(isClosed => closed = isClosed);
+            _rig.Projects.New(_rig.PileX).Add("P1");
+            _window.Waits(ClosingAnswer.DontSave);
+            Assert.Null(closed);
+            Assert.Equal(new[] { "Save the changes to Project 1?", "Save the changes to Project 2?" }, _window.Asked.Select(a => a.Title));
+            _window.Waits(ClosingAnswer.DontSave);
+            Assert.True(closed);
+            Assert.Empty(_rig.Projects.All);
         }
 
         [Fact]

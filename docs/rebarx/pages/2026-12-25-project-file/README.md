@@ -506,7 +506,7 @@ States without a picture, and what happens in each:
 
 - **A cell is being edited in Excel when the window comes back.** Excel refuses the read. The window shows its last data and the shipped "Excel is busy" banner with Read again. Nothing is lost.
 - **The workbook was closed in Excel meanwhile.** The file is read, and compared with what the file last held (4.1). If it was closed without saving, the window keeps what it has.
-- **A file that takes long to open,** from a network place that does not answer. After two seconds the Projects page says "'Tower A.xlsx' takes long to open. It is shown once it is read.", and another file can be opened meanwhile.
+- **A file that takes long to open,** from a network place that does not answer. After two seconds the Projects page says "'Tower A.xlsx' takes long to open. You can go on meanwhile.", and another file can be opened.
 - **A newer version's file, and Open in Excel.** It opens as it is. Nothing is saved over it.
 - **Protected View.** Such a workbook is not in the Open menu. Its file can be opened from the disk.
 - **Read-only file.** Save says so, and offers Save as….

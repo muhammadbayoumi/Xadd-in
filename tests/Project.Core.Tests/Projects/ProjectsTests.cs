@@ -25,7 +25,10 @@ namespace Platform.Tests.ProjectList
             _rig.Opened(Rig.TowerA);
             _rig.Opened(@"C:\Jobs\Tower A.xlsm");
             _rig.Opened(@"C:\Jobs\Zone 2\Tower A.xlsx");
-            Assert.Equal("Tower A.xlsx; Tower A.xlsm; Tower A (Zone 2)", Titles(Projects));
+            Assert.Equal("Tower A.xlsx (Jobs); Tower A.xlsm; Tower A (Zone 2)", Titles(Projects));
+            OpenProject fourth = _rig.Opened(@"C:\Jobs\Zone 2\Tower A.xlsm");
+            Assert.Equal("Tower A.xlsx (Jobs); Tower A.xlsm (Jobs); Tower A.xlsx (Zone 2); Tower A.xlsm (Zone 2)", Titles(Projects));
+            Projects.Close(fourth);
             Projects.Close(Projects.All[1]);
             Assert.Equal("Tower A (Jobs); Tower A (Zone 2)", Titles(Projects));
         }
