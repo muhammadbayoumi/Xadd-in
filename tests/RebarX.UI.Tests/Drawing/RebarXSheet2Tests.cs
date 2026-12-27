@@ -504,7 +504,7 @@ namespace RebarX.UI.Tests.Drawing
             // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
             // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
             string[] callouts = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
-            foreach (string size in new[] { "H16", "H20", "H25" }) Assert.Contains(callouts, t => t.Contains(" " + size + " @"));
+            foreach (string ring in new[] { " \u00B7 3 H16 @2000,", " \u00B7 6 H20 @2000", " \u00B7 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
             // Each section's details slot is reserved and empty, as main draws the type, and each unit keeps its height.
             Assert.Equal(new[] { "details-A", "details-B", "details-C" },
                          RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));
@@ -681,12 +681,12 @@ namespace RebarX.UI.Tests.Drawing
         // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
         // These sheet-fit fixtures need exactly the ordinary zone cuts, without optional lap details.
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
-                                              RingZoneRow[] rings = null, double stock = 12000, double below = 0)
+                                              RingZoneRow[] rings = null, double stock = 12000, double below = 0, bool lapSections = false)
         {
             var project = new PileProject(
                 new PilePreferences(stock, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75, bottomCover: below,
-                                    maxLiftedCageLength: Example.AnyCage, showLapSections: false),
+                                    maxLiftedCageLength: Example.AnyCage, showLapSections: lapSections),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,

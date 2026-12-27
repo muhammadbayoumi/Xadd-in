@@ -387,6 +387,64 @@ namespace RebarX.UI.Tests.Drawing
             }
         }
 
+        // Six ring sizes: as many as there is no room for are left out, each named, and the six sections and spirals still print.
+        [Fact]
+        public void Sheet3_WhereSeveralDetailsHaveNoRoom_EachIsNamed()
+        {
+            PileTypeSchedule type = Six(3000, 16, 20, 25, 28, 32, 40);
+            Assert.Equal(6, Named(Sheet3(type), "section-").Length);
+            DetailItem[] drawn = RebarXSheet3.Layout(type).Units.SelectMany(u => u.Details).ToArray();
+            Assert.Equal(6, drawn.Count(d => d.Kind == DetailKind.Spiral));
+            Assert.Equal(new[] { 16.0, 20 }, drawn.Where(d => d.Kind == DetailKind.Ring).Select(d => d.Zone.Bar).OrderBy(b => b));
+            Assert.Equal("Sheet 3 for pile type P1 omits the details of the H25 rings, the H28 rings, the H32 rings, the H40 rings because they do not fit beside the sections.",
+                         RebarXSheet2.DetailsWarning(type));
+        }
+
+        // Both reasons on one sheet are both told: no room for the last ring, and a spiral zone like its neighbour.
+        [Fact]
+        public void DetailsWarning_OnTheSectionsSheet_GivesBothReasons()
+        {
+            double[] pitches = { 1000, 1000, 1100, 1000, 1100, 1000, 1100 };
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, 21000, new[] { new LongitudinalZoneRow(0, "P1", 0, 21000, 20, 25) },
+                pitches.Select((pitch, i) => Spiral(i, 3000 * i, 3000 * i + 3000, pitch)).ToArray(), null,
+                new[] { new RingZoneRow(0, "P1", 0, 9000, 16, 2000), new RingZoneRow(1, "P1", 9000, 15000, 20, 2000), new RingZoneRow(2, "P1", 15000, 21000, 25, 2000) });
+            Assert.Equal(6, PileSections.CutsOf(type).Count);
+            Assert.Equal("Sheet 3 for pile type P1 omits the details of the H25 rings because they do not fit beside the sections. "
+                         + "Sheet 3 for pile type P1 has no detail of the spiral from 3000 to 6000 mm: the bar and pitch are the same as in the zone beside it, "
+                         + "whose section and detail stand for both.", RebarXSheet2.DetailsWarning(type));
+        }
+
+        // One cut and two on the widest pile the owner was promised: every detail is drawn, at 1:20.
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Sheet2_OneOrTwoCutsAt3000_HaveEveryDetail(int cuts)
+        {
+            SpiralZoneRow[] spirals = cuts == 1 ? new[] { Spiral(0, 0, 18000, 150) } : new[] { Spiral(0, 0, 9000, 100), Spiral(1, 9000, 18000, 150) };
+            PileTypeSchedule type = RebarXSheet2Tests.Type(3000, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 28, 32) }, spirals);
+            PlatformSheet sheet = Sheet2(type, 3);
+            Assert.Equal(cuts, Named(sheet, "section-").Length);
+            Assert.Equal(cuts + 1, Named(sheet, "details-").SelectMany(DetailTitles).Count());
+            Assert.All(Named(sheet, "section-").Concat(Named(sheet, "details-")), v => Near(20, v.Transform.Ratio));
+            Assert.Null(RebarXSheet2.DetailsWarning(type));
+        }
+
+        // A section at a lap, as RebarX cuts them unless a project turns them off, names both of the bars that lap.
+        [Theory]
+        [InlineData(2700.0, 1)]
+        [InlineData(3000.0, 1)]
+        [InlineData(3000.0, 2)]
+        public void Sections_AtALap_At1To25_NoNameTouchesAnotherOrItsLine(double diameter, int bundle)
+        {
+            PileTypeSchedule type = RebarXSheet2Tests.Type(diameter, 18000,
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 72, 32, bundle), new LongitudinalZoneRow(1, "P1", 9000, 18000, 72, 25, bundle) },
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 15000, 150), Spiral(2, 15000, 18000, 100) }, null, null, 12000, 0, true);
+            SectionCut lap = PileSections.CutsOf(type).First(c => c.AtLap);
+            Viewport[] sections = Named(RebarXSheet3.Needed(type) ? Sheet3(type) : Sheet2(type, 3), "section-");
+            Assert.All(sections, v => { Near(25, v.Transform.Ratio); NamesClear(v, DetailParts.Line); });
+            Assert.True(sections.Single(v => v.Id == "section-" + lap.Letter).Scene.Layers.Single(l => l.Id == "callouts").Primitives.OfType<Label>().Count() >= 5);
+        }
+
         // Two spiral zones alike and one under the other are one section and one detail: the user is told of the other (#2470).
         [Fact]
         public void DetailsWarning_NamesTheSpiralZoneAnotherStandsFor()
