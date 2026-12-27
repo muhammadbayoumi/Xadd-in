@@ -216,7 +216,7 @@ namespace RebarX.UI.Tests
             // piles and one names it: P-06, a Warning.
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles, Sheet.Row("A1", "P1", 1000, 2000, "high", "low"));
 
-            Assert.Equal("E2 W1 I3", Counts(piles));      // and no level: the cage stands on the toe, Z-06 (#1561)
+            Assert.Equal("E2 W2 I2", Counts(piles));      // and no level: the cage stands on the toe, Z-06 (#1561)
         }
 
         [Fact]
@@ -253,13 +253,13 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void Info_alone_counts_as_info()
+        public void Zero_piles_and_the_toe_count_as_warnings()
         {
-            // P1 types a count of 0 and no pile names it: P-03, Info.
+            // P1 types a count of 0 and no pile names it: P-03, Warning.
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles);
 
-            Assert.Equal("E0 W0 I4", Counts(types, piles));       // and Z-06, no pile giving a toe (#1561)
+            Assert.Equal("E0 W2 I2", Counts(types, piles));       // and Z-06, no pile giving a toe (#1561)
         }
 
         [Fact]
@@ -279,7 +279,7 @@ namespace RebarX.UI.Tests
             FindingCounts counts = BbsFindings.Count(input, issues);
 
             Assert.Equal(2, pilesFindings);
-            Assert.Equal("E2 W0 I4", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
+            Assert.Equal("E2 W1 I3", string.Format(CultureInfo.InvariantCulture, "E{0} W{1} I{2}", counts.Errors, counts.Warnings, counts.Info));
         }
 
         [Fact]

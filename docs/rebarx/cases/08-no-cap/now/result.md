@@ -1,4 +1,4 @@
-# 08-no-cap: printed by RebarX at `7e623226`
+# 08-no-cap: printed by RebarX at `cc6346ac`
 
 **Against expected.json: matches**
 

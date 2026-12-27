@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    mbi.rebarx.project: RebarX with no window and no Excel (#1956, task 11): its ten tables and what they say to the core, its checks and
+    their words, its bar schedule, and its sheets as shapes. An open project of RebarX's is made here (RebarXProduct).
+
+    - The base class library, mbi.project.core (tables, checks and projects), mbi.drawing.core (shapes, sheets and their PDF) and
+      mbi.rebarx.core (the calculations). No WinForms, Office, mbi.platform or other module, no window type and no file: the net8.0 build
+      has none of the first, and DependencyRuleTests and this project's own CoreRuleGuardTests hold the rest.
+    - The namespaces are mbi.rebarx.ui's, where these files were until #1956 task 11, so no code that uses them changed.
+    - What draws its pages, and what writes to an open workbook, stays in mbi.rebarx.ui.
+    - C# 7.3: the add-in's legacy csproj compiles at 7.3 and CI never builds it, so a newer syntax would only fail in the release build
+      (risk RK16).
+    - One release, one number: the version comes from Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>mbi.rebarx.ui</RootNamespace>
+    <AssemblyName>mbi.rebarx.project</AssemblyName>
+    <Version>$(addinVersion)</Version>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Settings\Approved.xml" LogicalName="RebarX.Settings.Approved.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\platform\mbi.project.core\mbi.project.core.csproj" />
+    <ProjectReference Include="..\..\..\platform\mbi.drawing.core\mbi.drawing.core.csproj" />
+    <ProjectReference Include="..\mbi.rebarx.core\mbi.rebarx.core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- RebarX's own other halves, its pages and what draws them, the tests and the gallery. No other module and nothing of the platform. -->
+    <InternalsVisibleTo Include="mbi.rebarx.pages" />
+    <InternalsVisibleTo Include="mbi.rebarx.ui" />
+    <InternalsVisibleTo Include="RebarX.Pages.Tests" />
+    <InternalsVisibleTo Include="RebarX.Project.Tests" />
+    <InternalsVisibleTo Include="RebarX.UI.Tests" />
+    <InternalsVisibleTo Include="mbi.gallery" />
+  </ItemGroup>
+
+</Project>

@@ -100,15 +100,15 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_type_with_no_piles_counts_as_info()
+        public void A_type_with_no_piles_gives_warnings()
         {
-            // No pile names P1, and P1 types a count of 0: P-03, an Info.
+            // No pile names P1, and P1 types a count of 0: P-03, a Warning.
             TableSnapshot types = Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, 75, 18000, 0));
             TableSnapshot piles = Sheet.Read(RebarXTables.Piles);
 
             Assert.Equal(new[]
             {
-                "Errors 0 \u00B7 Warnings 0 \u00B7 Info 4",
+                "Errors 0 \u00B7 Warnings 2 \u00B7 Info 2",
                 "Every pile type is complete.",
                 // No pile gives a toe, and the example's bottom cover is 0 (#1561).
                 "RebarX_Settings row 5, Bottom cover: P1's last ring and spiral turn stand no lower than 17,925 mm, 75 mm above the pile's toe. The cage ends 0 mm above the toe, and its main bars go on to its end,"

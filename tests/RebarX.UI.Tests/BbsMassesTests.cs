@@ -131,14 +131,14 @@ namespace RebarX.UI.Tests
         [Fact]
         public void A_type_of_no_pile_shows_no_mass_per_pile_beside_its_mass_of_zero()
         {
-            // P1 types a count of 0, and no pile stands for it: an Info alone, so its bars are written, 0 kg in all, while one
+            // P1 types a count of 0, and no pile stands for it: Warnings only, so its bars are written, 0 kg in all, while one
             // pile of it would weigh more. With no pile to share the Mass among, Mass per pile is an empty cell, the owner's (–) (#1449).
             PileSchedule schedule = Schedule(0,
                 new[] { new PileTypeRow(0, "P1", 1000, 75, 12000, 0) },
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 16) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 12000, 10, 150) },
                 new[] { new RingZoneRow(0, "P1", 0, 12000, 16, 2500) });
-            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Info", PileRules.TransverseAboveToe + " Info" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
+            Assert.Equal(new[] { PileRules.TypeWithoutPiles + " Warning", PileRules.TransverseAboveToe + " Warning" }, schedule.Issues.Select(i => i.RuleId + " " + i.Severity));
             PileTypeSchedule type = schedule.Types.Single();
             Assert.True(type.KgPerPile > 0);
 

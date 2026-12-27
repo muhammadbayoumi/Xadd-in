@@ -208,11 +208,23 @@ namespace mbi.rebarx.core
         public const string EmptyRingZone = "Z-05";
 
         /// <summary>
-        /// Z-06, Info: the spiral and the rings end 75 mm above the pile's toe, higher than the cage, whose main bars go on to its end
+        /// Z-06, Warning: the spiral and the rings end 75 mm above the pile's toe, higher than the cage, whose main bars go on to its end
         /// (#1561). Data: type; gap, the cage's end above the toe, mm; last, the lowest level they may stand at; cage, its length; by, levels where the
         /// piles' toes decide and cover where none is given; part, spiral, rings or both, those that moved. The cells are the shortest piles' Toe, or the bottom cover's, then the cage length.
         /// </summary>
         public const string TransverseAboveToe = "Z-06";
+
+        /// <summary>
+        /// Z-07, Warning: a spiral pitch rounded down. One per type on the affected Pitch cells.
+        /// Data: type, step, zones, then fromN, toN, pitchN and usedN for each zone, numbered from 1.
+        /// </summary>
+        public const string SpiralPitchRounded = "Z-07";
+
+        /// <summary>
+        /// Z-08, Warning: a spiral zone makes no turn while another does. One per type and end on the affected To cells.
+        /// Data: type, problem (head or toe), first (the limiting level), zones, then fromN and toN, numbered from 1.
+        /// </summary>
+        public const string EmptySpiralZone = "Z-08";
 
         /// <summary>
         /// F-01, Error for the cage, a Warning for a ring, whose zone is left out (#1839): the bars do not fit inside the pile (data: part = cage, the largest longitudinal bar inside the
@@ -284,7 +296,7 @@ namespace mbi.rebarx.core
         public const string ConcreteGradeUnusable = "K-08";
 
         /// <summary>
-        /// K-09, Info: a lap or projection is blank and the concrete grade is one number, which may be a cylinder's or a
+        /// K-09, Warning: a lap or projection is blank and the concrete grade is one number, which may be a cylinder's or a
         /// cube's strength: it is read as a cube's, the lower (data: grade, as typed; concrete, the cylinder strength used,
         /// MPa; the owner's answer on #1800).
         /// </summary>
@@ -377,7 +389,7 @@ namespace mbi.rebarx.core
         public const string PileWithoutMark = "P-02";
 
         /// <summary>
-        /// P-03, Info: a pile type's number of piles is 0; its bars are listed for one pile, with totals of zero.
+        /// P-03, Warning: a pile type's number of piles is 0; its bars are listed for one pile, with totals of zero.
         /// </summary>
         public const string TypeWithoutPiles = "P-03";
 
@@ -458,7 +470,7 @@ namespace mbi.rebarx.core
         /// C-04, Warning: a pile type's piles stand under caps of different thickness, so one elevation does not suit them
         /// all; it draws the thickness most of them have, and of two as common the one whose first pile comes first (the
         /// owner's answer, #788 issuecomment-7836615841). Raised once per type, as P-07 is (data: type; thicknesses, how
-        /// many; thickness1, piles1, thickness2, piles2 …, from the thinnest, each with its number of piles). Only thicknesses
+        /// many; thickness1, piles1, thickness2, piles2 …, from the thinnest, each with its number of piles, then drawn in mm). Only thicknesses
         /// within the core's tolerance (1e-6 mm) are one, each the thinnest of its kind. A pile that stands under no cap, or
         /// under one whose thickness V-01 refused, is in no kind. The cells are the piles' Cap, the piles of thickness1 in
         /// the order of their rows, then those of thickness2, and so on.

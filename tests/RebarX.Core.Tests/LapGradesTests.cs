@@ -155,7 +155,7 @@ namespace RebarX.Core.Tests
         [InlineData(null, "C250", "K-08 Warning ConcreteGrade concrete=30 grade=C250 problem=unread")]
         [InlineData(null, "C20", "K-08 Warning ConcreteGrade concrete=16 cube=true grade=C20 least=17 problem=low")]
         [InlineData(null, "C16/20", "K-08 Warning ConcreteGrade concrete=16 cube=false grade=C16/20 least=17 problem=low")]
-        [InlineData(null, "C40", "K-09 Info ConcreteGrade concrete=32 grade=C40")]
+        [InlineData(null, "C40", "K-09 Warning ConcreteGrade concrete=32 grade=C40")]
         public void A_grade_RebarX_had_to_guess_is_said_while_a_lap_is_blank(string steel, string concrete, string expected)
         {
             foreach (int blank in new[] { 0, 1, 2 })

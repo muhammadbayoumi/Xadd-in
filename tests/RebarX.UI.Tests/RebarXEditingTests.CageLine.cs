@@ -212,7 +212,7 @@ namespace RebarX.UI.Tests
             // P2's spiral pitch is its bar's size: its turns run into each other (V-01), so the Drawing tab leaves P2 out and draws P1
             // (PileDrawings.Draw, #310 -7736065657). The row marks P2 with the tab's reason and P1 with none, and P2's line ends
             // with it (#1299 part c, reference map row 18; stage 5, no silent failure). The row works it out from the content's
-            // one read of the tables, the one the tab draws from (RebarXResults.ReadOf, #1654): a pitch typed into P2's spiral,
+            // one read of the tables, the one the tab draws from (RebarXReads.ReadOf, #1654): a pitch typed into P2's spiral,
             // the page left open, takes the mark off, as the tab then draws P2.
             Dictionary<string, object[][]> rows = TwoTypesRows();
             rows[PileTables.Spiral] = new[] { rows[PileTables.Spiral][0], Sheet.Row("P2", 1, 12000, 10, 10) };

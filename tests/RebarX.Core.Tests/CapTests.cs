@@ -309,7 +309,8 @@ namespace RebarX.Core.Tests
             Assert.True(schedule.IsComplete);
             Assert.Equal(IssueSeverity.Warning, issue.Severity);
             Assert.Empty(issue.Blocks);
-            Assert.Equal(6, issue.Data.Count);
+            Assert.Equal(7, issue.Data.Count);
+            Assert.Equal(1500.0, Number(issue, "drawn"));
             Assert.Equal("P1", issue.Data["type"]);
             Assert.Equal("2", issue.Data["thicknesses"]);
             Assert.Equal(1500.0, Number(issue, "thickness1"));
@@ -330,6 +331,7 @@ namespace RebarX.Core.Tests
 
             Issue issue = Expect.Single(schedule, PileRules.CapThicknessesDiffer);
             Assert.Equal(1500.0, Number(issue, "thickness1"));
+            Assert.Equal(1800.0, Number(issue, "drawn"));
             Assert.Equal(1800.0, Expect.Type(schedule, "P1").Cap.Thickness);
         }
 
