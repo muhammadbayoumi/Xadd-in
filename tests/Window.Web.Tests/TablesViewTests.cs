@@ -94,7 +94,7 @@ namespace Window.Web.Tests
         private static string[] Kinds(IEnumerable<string> messages) => messages.Select(m =>
         {
             string name = m.Substring(6, m.IndexOf('"', 6) - 6);
-            if (name == "frame") return name;
+            if (name == "frame" || name == "words") return name;
             int at = m.IndexOf("\"id\":\"", StringComparison.Ordinal) + 6;
             return name + " " + m.Substring(at, m.IndexOf('"', at) - at);
         }).ToArray();
@@ -153,7 +153,7 @@ namespace Window.Web.Tests
             // On its way while the window opens another page: before the page is told, and after it.
             frame.Open(project.Key, "start");
             Assert.Equal(FrameAnswer.Done, Type(4, ducts, 1, "Length", "5000"));
-            Assert.Equal(new[] { "answer ducts", "frame" }, Kinds(Run()));
+            Assert.Equal(new[] { "answer ducts", "frame", "words" }, Kinds(Run()));
             Assert.Equal(FrameAnswer.Done, Type(5, ducts, 1, "Length", "5001"));
             Assert.Equal(CellValue.FromNumber(5001), Length(project, "D-01"));
             Assert.DoesNotContain(Kinds(Sent()), kind => kind != "frame");
@@ -511,7 +511,7 @@ namespace Window.Web.Tests
             Type(1, At(gate), 1, "Length", "42");
             Sent();
             gate.Become(PageState.Loading);
-            Assert.Equal(new[] { "frame" }, Kinds(Run()));
+            Assert.Equal(new[] { "frame", "words" }, Kinds(Run()));
             Assert.Equal(2, view.Sessions);
             gate.Edits.RetryPending();
             Assert.Equal(FrameAnswer.Done, Type(2, At(gate), 1, "Width", "700", "sizes"));
