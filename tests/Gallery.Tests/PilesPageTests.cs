@@ -152,6 +152,10 @@ namespace Gallery.Tests
             }
             else
             {
+                // B-02 is the one pile with no warning, whose edge would take the eye from the bar of the current row.
+                page.Click(Cell(5, 0));
+                See("current");
+                page.Click(Cell(1, 0));
                 page.Press("Shift+ArrowDown", "Shift+ArrowDown", "Shift+ArrowRight", "Shift+ArrowRight");
                 Until(() => page.Is("document.querySelectorAll('[data-picked]').length === 9"));
                 See("range");
@@ -180,6 +184,10 @@ namespace Gallery.Tests
                 page.Click("document.querySelector('.table-new [data-at=\"0\"]')");
                 page.Press("C", "-", "0", "1", "Tab", "P", "1", "Tab", "5", "1", "2");
                 See("new-row");
+                page.Press("Escape");
+                page.Click("document.querySelector('[data-kind=add]')");
+                Until(() => page.Is("document.querySelectorAll('.table-grid tr[data-row]').length === 7"));
+                See("added");
             }
             Assert.True(faults.Count == 0, string.Join(Environment.NewLine, faults));
         }, look.Replace("mint", "supabase"));
