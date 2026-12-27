@@ -1,6 +1,6 @@
 // Opens a menu, moves in it by keys and pointer, and closes it. The caller writes the rows and hears their presses; a row that
 // is off is stopped by button.js. The keys are those of the menu button pattern of the W3C's ARIA practices.
-import { ignoreHeldKey } from './held.js';
+import { ignoreHeldKey, ignoreSecondClick } from './held.js';
 import { place, watchToClose } from './place.js';
 
 /**
@@ -35,6 +35,60 @@ const keyOf = (row) => /^(\S|Backspace)$/i.exec(row.getAttribute('aria-keyshortc
  * @param {KeyboardEvent} event
  */
 const pressedKey = ({ key, code }) => (/^[^\x00-\x7f]$/.test(key) ? /^(?:Key|Digit)(\w)$/.exec(code)?.[1] ?? key : key).toLowerCase();
+
+// Every hundredth. A button that its scroll box half hides never fills the rectangle it is watched in, so 1 alone would tell nothing.
+const steps = Array.from({ length: 101 }, (_, at) => at / 100);
+
+/**
+ * A new row can move a button without resizing it. Watch the rectangle it occupied, and measure again only on a move
+ * or a resize. Wait until the next frame to change the height of a menu whose size was just reported.
+ * A button that nobody can see any more, below its list's edge or hidden, has nothing for a menu to stand at: it closes.
+ * @param {HTMLElement} menu
+ * @param {Element | Point} at
+ * @param {Placing} placing
+ * @param {AbortSignal} signal
+ * @param {() => void} close
+ */
+function follow(menu, at, placing, signal, close) {
+  let frame = 0;
+  /** @type {IntersectionObserver | undefined} */
+  let moved;
+  const request = () => {
+    if (!frame && !signal.aborted) frame = requestAnimationFrame(update);
+  };
+  const update = () => {
+    frame = 0;
+    const scroll = menu.scrollTop;
+    place(menu, at, placing);
+    menu.scrollTop = scroll;
+    const current = menu.ownerDocument.activeElement;
+    if (menu.hasAttribute('data-keys') && current && current !== menu && menu.contains(current)) current.scrollIntoView({ block: 'nearest' });
+
+    if (!(at instanceof Element)) return;
+    const { top, right, bottom, left } = at.getBoundingClientRect(), root = menu.ownerDocument;
+    const margins = [top, root.documentElement.clientWidth - right, root.documentElement.clientHeight - bottom, left];
+    moved?.disconnect();
+    moved = new IntersectionObserver(() => {
+      const next = at.getBoundingClientRect();
+      if (next.top !== top || next.left !== left) request();
+    }, { root, rootMargin: margins.map((edge) => `${-Math.floor(edge)}px`).join(' '), threshold: steps });
+    moved.observe(at);
+  };
+  update();
+  const sizes = new ResizeObserver(request);
+  const sight = new IntersectionObserver((seen) => { if (!seen[seen.length - 1].isIntersecting) close(); });
+  sizes.observe(menu);
+  if (at instanceof Element) {
+    sizes.observe(at);
+    sight.observe(at);
+  }
+  signal.addEventListener('abort', () => {
+    cancelAnimationFrame(frame);
+    moved?.disconnect();
+    sizes.disconnect();
+    sight.disconnect();
+  });
+}
 
 /**
  * Opens the menu at an element or a point, and gives what closes it.
@@ -114,7 +168,10 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   const onClick = (event) => {
     const pressed = event.target instanceof Element ? event.target.closest('[role^="menuitem"]') : null;
     // Before the row hears it, so that what the row opens takes the focus after the button has it.
-    if (pressed && !isOff(pressed)) close();
+    if (pressed && !isOff(pressed)) {
+      if (event instanceof MouseEvent && event.detail > 0) ignoreSecondClick(page);
+      close();
+    }
   };
 
   const changes = new MutationObserver(() => {
@@ -125,7 +182,7 @@ export function openMenu(menu, at, { row, button, closed, ...placing } = {}) {
   menu.popover = 'manual';
   menu.tabIndex = -1;
   menu.showPopover();
-  place(menu, at, placing);
+  follow(menu, at, placing, signal, close);
   closeOpen = close;
   menu.addEventListener('keydown', onKey, { signal });
   menu.addEventListener('pointermove', onMove, { signal });
