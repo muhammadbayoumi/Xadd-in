@@ -193,7 +193,8 @@ namespace Window.WebView.Tests
                 if (then == "the page loads again") _made[0].End(PageRepair.LoadAgain);
                 if (then == "a new browser") _made[0].End(PageRepair.NewBrowser);
                 if (then == "the user closes the window") SendMessage(window.Window.Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
-                Pump();
+                // Long enough for some turns of the timer that closes the window.
+                for (int i = 0; i < 20; i++, Thread.Sleep(10)) Pump();
                 Assert.Equal(new[] { 1, 0 }, new[] { _made.Count, _made[0].Did.Count(done => done == "reload") });
                 Assert.False(window.Window.IsDisposed);
                 return "5";
