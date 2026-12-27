@@ -696,6 +696,7 @@ namespace mbi.rebarx.core
             schedule.BottomCover = type.BottomCoverOk ? type.BottomCover : (double?)null;
             if (type.Shafts.Count == 0 || type.Shafts.Any(s => !s.HasValue)) return schedule;
             schedule.Toe = Range(type.Shafts.Select(s => s.Value.Toe));
+            schedule.CutOffs = Range(type.Shafts.Select(s => s.Value.CutOff));
             if (type.CageOk)
                 schedule.BelowCage = Range(type.Shafts.Select(s => Math.Max(0, (s.Value.CutOff - s.Value.Toe) * 1000 - type.Row.CageLength)));
             return schedule;

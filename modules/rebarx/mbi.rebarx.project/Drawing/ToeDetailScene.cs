@@ -466,8 +466,12 @@ namespace mbi.rebarx.ui.drawing
             double cage = -type.Row.CageLength / plan.Ratio;
             if (type.CutOff.HasValue) levels.Add(new LevelText("CAGE BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, type.Row.CageLength), cage));
             if (type.Toe != null && plan.Shaft > 0)
-                levels.Add(new LevelText("TOE " + ElevationScene.ThreeDecimals(type.Toe.Most)
-                                         + (type.Toe.Most > type.Toe.Least ? "\nTO " + ElevationScene.ThreeDecimals(type.Toe.Least) : ""), cage - plan.Shaft));
+            {
+                double high = type.Toe.Most, low = type.Toe.Least;
+                if (ElevationScene.Way(type) == "C" && type.BelowCage != null)
+                    (high, low) = (-(type.Row.CageLength + type.BelowCage.Least) / 1000, -(type.Row.CageLength + type.BelowCage.Most) / 1000);
+                levels.Add(new LevelText("TOE " + ElevationScene.ThreeDecimals(high) + (high > low ? "\nTO " + ElevationScene.ThreeDecimals(low) : ""), cage - plan.Shaft));
+            }
             return levels;
         }
     }

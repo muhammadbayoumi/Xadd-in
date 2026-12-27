@@ -25,7 +25,12 @@ namespace mbi.rebarx.ui.drawing
             var font = SheetFont.Read(out _);
             var measure = font == null ? null : SheetFont.Width(font);
             _width = s => measure == null ? Width(s) : measure(s) * Height / Label.CapHeightPerEm;
-            void Level(string name, double at) => _levels.Add((name, ElevationScene.Level(type, at), at / down));
+            void Level(string name, double at)
+            {
+                string[] lines = ElevationScene.LevelLines(type, at);
+                _levels.Add((name, lines[0], at / down));
+                if (lines.Length > 1) _levels.Add((lines[1].Split(' ')[0], lines[1].Substring(lines[1].IndexOf(' ') + 1), at / down));
+            }
             if (type.Cap != null) Level("CAP TOP", type.Cap.Embedment - type.Cap.Thickness);
             Level("CUT-OFF", 0);
             double cage = type.Row.CageLength;
@@ -34,10 +39,12 @@ namespace mbi.rebarx.ui.drawing
             if (type.Toe != null && !above)
             {
                 double high = type.Toe.Most, low = type.Toe.Least;
-                if (!type.CutOff.HasValue && type.BelowCage != null)
+                string way = ElevationScene.Way(type);
+                if (!type.CutOff.HasValue && type.BelowCage != null && (way == "" || way == "C"))
                 {
                     high = (cage + type.BelowCage.Least) / 1000;
                     low = (cage + type.BelowCage.Most) / 1000;
+                    if (way == "C") (high, low) = (-high, -low);
                 }
                 _levels.Add(("TOE", ElevationScene.ThreeDecimals(high), toe / down));
                 if (high != low) _levels.Add(("TO", ElevationScene.ThreeDecimals(low), toe / down));
@@ -60,6 +67,12 @@ namespace mbi.rebarx.ui.drawing
                 var level = group.First();
                 if (!planning && _compact && level.Name == "CAGE BOTTOM" && _width(level.Name) > _room)
                     yield return (group.Key, new[] { "CAGE", "BOTTOM", level.Value });
+                else if (_compact && group.Count() > 1 && level.Name != "TOE")        // TRIAL (#1739)
+                {
+                    var next = group.ElementAt(1);
+                    yield return (group.Key, next.Name == "TO" ? new[] { level.Name, level.Value, "TO " + next.Value }
+                                                               : new[] { level.Name, level.Value + " " + next.Name, next.Value });
+                }
                 else yield return (group.Key, _compact && group.Count() == 1 ? new[] { level.Name, level.Value }
                     : group.Select(l => l.Name + " " + l.Value).ToArray());
             }

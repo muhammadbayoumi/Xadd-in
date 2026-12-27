@@ -1323,7 +1323,7 @@ namespace mbi.rebarx.ui.drawing
                 return new List<Primitive>
                 {
                     ZoneChains.Mark(pile, right / 1000, -soffit / 1000, mm, down * PageWidth / type.Row.Diameter * mm),
-                    Text(pile, right - 1.8 * paperRatio.Value, soffit, "SOFFIT " + Level(type, soffit), LabelAlignment.BottomRight, true),
+                    Text(pile, right - 1.8 * paperRatio.Value, soffit, "SOFFIT " + string.Join("\n", LevelLines(type, soffit)), LabelAlignment.BottomRight, true),
                 };
             }
             return new List<Primitive>
@@ -1343,7 +1343,24 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         /// <param name="type">The pile type's schedule.</param>
         /// <param name="depth">The depth below the cut-off, mm.</param>
-        internal static string Level(PileTypeSchedule type, double depth)
+        internal static string Level(PileTypeSchedule type, double depth) => string.Join(" ", LevelLines(type, depth));
+
+        // TRIAL (#1739), not for main: LV picks the way a level is written where the piles' cut-offs differ.
+        internal static string Way(PileTypeSchedule type) => type.CutOff.HasValue ? "" : Environment.GetEnvironmentVariable("LV") ?? "";
+
+        internal static string Signed(double metres) => (Math.Round(metres, 3) == 0 ? "\u00B1" : metres > 0 ? "+" : "") + ThreeDecimals(metres);
+
+        internal static string[] LevelLines(PileTypeSchedule type, double depth)
+        {
+            string way = Way(type);
+            if ((way == "A" || way == "B" && depth == 0) && type.CutOffs != null)
+                return new[] { ThreeDecimals(type.CutOffs.Most - depth / 1000), "TO " + ThreeDecimals(type.CutOffs.Least - depth / 1000) };
+            if (way == "B") return new[] { ThreeDecimals(Math.Abs(depth) / 1000), (depth < 0 ? "ABOVE" : "BELOW") + " CUT-OFF" };
+            if (way != "") return new[] { Signed(-depth / 1000) };
+            return new[] { OldLevel(type, depth) };
+        }
+
+        private static string OldLevel(PileTypeSchedule type, double depth)
         {
             return ThreeDecimals(type.CutOff.HasValue ? type.CutOff.Value - depth / 1000 : depth / 1000);
         }
