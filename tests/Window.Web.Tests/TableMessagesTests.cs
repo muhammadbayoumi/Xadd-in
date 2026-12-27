@@ -83,7 +83,7 @@ namespace Window.Web.Tests
         }
 
         private const string Ducts = @"{""t"":""table"",""v"":1,""page"":""ducts"",""tables"":[""ducts"",""sizes""],""id"":""ducts"",""last"":0,""lowest"":0," +
-            @"""head"":{""caption"":""Ducts"",""add"":""Add duct"",""newRow"":""New duct"",""empty"":""No ducts yet."",""numbered"":false,""deletes"":true,""deleting"":""This row is already being deleted."",""keys"":[0],""columns"":[" +
+            @"""head"":{""caption"":""Ducts"",""add"":""Add duct"",""newRow"":""New duct"",""empty"":""No ducts yet."",""numbered"":false,""deletes"":true,""deleting"":""This row is already being deleted."",""keys"":[0],""copied"":[""Mark"",""Size"",""Length""],""columns"":[" +
             @"{""name"":""Mark"",""title"":""Mark"",""side"":""left"",""kind"":""typed""}," +
             @"{""name"":""Size"",""title"":""Size"",""side"":""left"",""kind"":""typed"",""list"":[""A"",""B""]}," +
             @"{""name"":""Length"",""title"":""Length (mm)"",""side"":""right"",""kind"":""typed""}," +
@@ -133,7 +133,7 @@ namespace Window.Web.Tests
         public void What_the_page_fills_and_what_a_list_offers_stand_in_the_columns_alone()
         {
             Assert.Equal(@"{""t"":""table"",""v"":1,""page"":""fittings"",""tables"":[""fittings""],""id"":""fittings"",""last"":0,""lowest"":0," +
-                @"""head"":{""add"":""Add fitting"",""newRow"":""New fitting"",""empty"":""No fittings on this duct."",""numbered"":false,""deletes"":true,""deleting"":""This row is already being deleted."",""keys"":[0,1],""columns"":[" +
+                @"""head"":{""add"":""Add fitting"",""newRow"":""New fitting"",""empty"":""No fittings on this duct."",""numbered"":false,""deletes"":true,""deleting"":""This row is already being deleted."",""keys"":[0,1],""copied"":[""Duct"",""No."",""Kind""],""columns"":[" +
                 @"{""name"":""Duct"",""title"":""Duct"",""side"":""left"",""kind"":""filled""}," +
                 @"{""name"":""No."",""title"":""No."",""side"":""right"",""kind"":""filled""}," +
                 @"{""name"":""Kind"",""title"":""Kind"",""side"":""left"",""kind"":""typed"",""list"":[""Bend"",""Damper"",""Tee""]}]}," +
@@ -150,6 +150,17 @@ namespace Window.Web.Tests
             Assert.DoesNotContain("\"addOff\"", whole);
             Assert.Contains(@"{""name"":""Air density"",""title"":""Air density (kg/m³)"",""side"":""right"",""kind"":""typed"",""says"":""The usual density.""}", whole);
             Assert.EndsWith(@"""rows"":[{""id"":1,""texts"":[""Level 3 ducts"",""1.20""],""more"":[{""at"":1,""open"":"""",""kind"":""inherited""}]}]}", whole);
+        }
+
+        [Fact]
+        public void Paste_without_a_clipboard_is_answered_without_cells()
+        {
+            var page = new Page(DuctX.DuctsPage);
+            var messages = page.Tables[0];
+            messages.Whole();
+            Assert.True(messages.Take(PageMessage.Read("""{"t":"paste","v":1,"page":"ducts","table":"ducts","edit":1,"rows":"1","columns":"6:Length"}""")));
+            Assert.EndsWith("\"edit\":1,\"cells\":[]}", Assert.Single(messages.Texts(Assert.Single(page.Told[0]))));
+            Assert.Null(page.Project.Edits.UndoDescription);
         }
 
         private static PageMessage Delete(string rows) => PageMessage.Read(new JsonText().Add("t", "delete").Add("v", 1)
@@ -615,6 +626,27 @@ namespace Window.Web.Tests
         // ---- A made-up table, for what DuctX has none of ----
 
         private const string Id = "t", Name = "Name", A = "A", B = "B", C = "C", D = "D", Depth = "Depth";
+
+        [Theory]
+        [InlineData("4:a,\nb", 0)]
+        [InlineData("6:4:Mark", 1)]
+        [InlineData("3:é😀", 2)]
+        public void Column_lengths_count_utf16_and_skip_any_punctuation(string columns, int index)
+        {
+            string[] headers = { "a,\nb", "4:Mark", "é😀" };
+            var schema = new TableSchema(Id, "T", Array.Empty<string>(), headers.Select(h =>
+                new ColumnSpec(h, ColumnType.Text, false)).ToArray(), new TableSheetLayout("T"));
+            var store = new InMemoryTableStore(new NoHash());
+            store.Add(Id, "T", 1, headers, new[] { headers.Select(CellValue.FromText).ToArray() });
+            var edits = new EditService(new[] { schema }, store, new NoHash());
+            edits.Reload();
+            using var session = new TableSession(edits, new TablePart(schema), new EditNumbers(), English);
+            var messages = new TableMessages("p", new[] { Id }, session);
+            Assert.True(messages.Take(PageMessage.Read(new JsonText().Add("t", "clear").Add("v", 1).Add("page", "p")
+                .Add("table", Id).Add("edit", 1).Add("rows", "1").Add("columns", columns).ToString())));
+            for (int i = 0; i < headers.Length; i++)
+                Assert.Equal(i == index, edits.Current.Tables[Id].Rows.Single()[headers[i]].IsBlank);
+        }
 
         private sealed class NoHash : IContentHasher
         {

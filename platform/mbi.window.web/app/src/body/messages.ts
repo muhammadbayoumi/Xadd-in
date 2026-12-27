@@ -10,10 +10,25 @@ export interface BodyToWindow {
   add: { page: string; table: string };
   /** Comma-separated row ids. */
   delete: { edit: number; page: string; table: string; rows: string };
-  paste: Record<string, never>;
-  clear: Record<string, never>;
-  undo: Record<string, never>;
-  redo: Record<string, never>;
+  paste: CellSelection;
+  fill: CellSelection;
+  clear: CellSelection;
+  undo: { edit: number; page: string };
+  redo: { edit: number; page: string };
+}
+
+/** Comma-separated row ids. Each column name follows its UTF-16 length and a colon. */
+type CellSelection = { edit: number; page: string; table: string; rows: string; columns: string };
+
+/** Both forms on the wire. The table handler takes only the table form until issue 2330. */
+export type Answer = BodyToPage['answer'] | StepAnswer;
+
+/** The page-wide form of answer for undo and redo. */
+export interface StepAnswer {
+  edit: number;
+  page: string;
+  state?: 'waiting' | 'refused';
+  says?: string;
 }
 
 /** A fault: its sign and its words. */
@@ -68,6 +83,8 @@ export interface TableHead {
   deleting?: string;
   readOnly?: string;
   keys: number[];
+  /** Whole rows are copied in sheet order. */
+  copied: string[];
   caption?: string;
   /** Why there is no such table: then it shows nothing else. */
   none?: string;
