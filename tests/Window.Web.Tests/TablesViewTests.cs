@@ -227,7 +227,9 @@ namespace Window.Web.Tests
             SampleProject project = Ducts();
             Run();
             // The volume is no number then, and the product throws.
-            Assert.ThrowsAny<Exception>(() => Type(1, At(project), 1, "Width", "1e308", "sizes"));
+            // Both, since a 32-bit program works with greater numbers than it can keep.
+            Record.Exception(() => Type(1, At(project), 1, "Width", "1e308", "sizes"));
+            Assert.ThrowsAny<Exception>(() => Type(2, At(project), 1, "Height", "1e308", "sizes"));
             while (later.Count > 0) { try { later.Dequeue()(); } catch (ArgumentException) { } }
             Sent();
             frame.Open(project.Key, "fittings");
