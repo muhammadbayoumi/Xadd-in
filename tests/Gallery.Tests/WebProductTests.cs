@@ -13,6 +13,7 @@ using static Gallery.Tests.WebRunTests;
 namespace Gallery.Tests
 {
     /// <summary>The whole web window with DuctX, in the real browser (#2217).</summary>
+    [Collection(RealBrowserTests.Name)]
     public class WebProductTests
     {
         // The page's own lists of what came to it, by name, and the last answer.

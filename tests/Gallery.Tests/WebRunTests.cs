@@ -28,6 +28,17 @@ namespace Gallery.Tests
         }
     }
 
+    /// <summary>
+    /// Tests with the real browser run one after the other: each ends by letting go of the abandoned folders of the whole process,
+    /// and one that has just lost its browser would start again in a folder that Windows still holds.
+    /// </summary>
+    [CollectionDefinition(Name)]
+    public class RealBrowserTests
+    {
+        public const string Name = "The real browser";
+    }
+
+    [Collection(RealBrowserTests.Name)]
     public class WebRunTests
     {
         [RealBrowserFact]
