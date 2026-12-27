@@ -69,27 +69,28 @@ namespace Platform.Tests.Editing
         // Excel is busy exactly while its Sort or its Insert dialog is open. A value typed in the window then waits, and what the dialog does moves its
         // row. A running number, such as =ROW()-4, changes with it in every row that moved: nobody touched the row, so the value is its own still.
         [Theory]
-        [InlineData("sorted")]
-        [InlineData("a row above")]
-        public void WaitingCell_Follows_its_row_though_Excel_worked_a_cell_of_it_out_again(string change)
+        [InlineData("sorted", "a")]
+        [InlineData("a row above", "a")]
+        [InlineData("a row above the last alone", "c")]
+        public void WaitingCell_Follows_its_row_though_Excel_worked_a_cell_of_it_out_again(string change, string name)
         {
             string[] headers = { "No", "Name", "Length", "Running" };
             var rig = new Rig(headers, new[] { N(1), T("a"), N(10), N(1) }, new[] { N(2), T("b"), N(20), N(2) }, new[] { N(3), T("c"), N(30), N(3) });
             rig.Script.Formulas = true;
             rig.Service.Reload();
-            WaitForExcel(rig, LengthEdit(rig, "a", 100));
+            WaitForExcel(rig, LengthEdit(rig, name, 100));
             if (change == "sorted")
             {
                 rig.Store.MoveRow("items", 6, 4);
                 rig.Store.MoveRow("items", 6, 5);
             }
-            else rig.Store.InsertRows(Items(), 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(9), ["Name"] = T("new") } });
+            else rig.Store.InsertRows(Items(), name == "c" ? 2 : 0, new[] { (IReadOnlyDictionary<string, CellValue>)new Dictionary<string, CellValue> { ["No"] = N(9), ["Name"] = T("new") } });
             foreach (RowSnapshot row in rig.Store.Read(Items()).Snapshot.Rows.ToList()) rig.Store.SetCell("items", row.SheetRow, "Running", N(row.SheetRow - HeaderRow));
 
             rig.Service.RetryPending();
             EditTicket ticket = Assert.Single(rig.Ended);
             Assert.True(ticket.Status == EditStatus.Written, ticket.Status + ": " + ticket.Detail);
-            Assert.Equal(N(100), rig.Table.Rows.Single(r => r["No"] == N(1))["Length"]);
+            Assert.Equal(N(100), rig.Table.Rows.Single(r => r["Name"] == T(name))["Length"]);
         }
 
         // The same moment with formulas in the table: the new row is still told by a cell that Excel did not work out.
@@ -135,6 +136,19 @@ namespace Platform.Tests.Editing
                 { ["No"] = N(2), ["Name"] = T("P2"), ["Length"] = N(12), ["Cover"] = N(60) } });
             rig.Service.RetryPending();
             Assert.Contains(rig.Table.Rows, r => r["No"] == N(2) && r["Cover"] == N(60));
+            EditTicket ticket = Assert.Single(rig.Ended);
+            Assert.Equal((EditStatus.Refused, EditRefusal.Conflict), (ticket.Status, ticket.Refusal));
+        }
+
+        [Fact]
+        public void WaitingDelete_Follows_its_row()
+        {
+            Rig rig = Three();
+            WaitForExcel(rig, new EditBatch("Delete").DeleteRow("items", rig.At(4)).DeleteRow("items", rig.At(5)));
+            rig.Store.MoveRow("items", 4, 6);
+            rig.Service.RetryPending();
+            Assert.Equal(EditStatus.Written, Assert.Single(rig.Ended).Status);
+            Assert.Equal(T("c"), Assert.Single(rig.Table.Rows)["Name"]);
         }
 
         [Fact]

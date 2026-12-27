@@ -1203,19 +1203,21 @@ namespace mbi.platform.editing
             string edited = (planned as PlannedSet)?.Header;
             for (int c = 0; c < before.Headers.Count; c++)
                 if (old.At(c) != row.At(c) && (edited == null || !TableHeaders.Comparer.Equals(TableHeaders.Normalize(before.Headers[c]), edited)) &&
-                    !IsWorkedOut(before, now, c, old.Key))
+                    !IsWorkedOut(before, now, c, old, row))
                     return false;
             return true;
         }
 
-        // Whether a column is taken for one that Excel works out: a table says only that it has formulas, not where. A running number, such as
-        // =ROW()-4, changes in every row that a sort or a new row above moves, so a column that changed in another row too proves nothing of this one.
-        private static bool IsWorkedOut(TableSnapshot before, TableSnapshot now, int column, string key)
+        // Whether a cell that changed is taken for one that Excel worked out, so that it proves nothing of the row. A table says only that it has formulas,
+        // not where. A running number, such as =ROW()-4, changes by as many as its row moved; a running total changes in the other rows that moved too.
+        private static bool IsWorkedOut(TableSnapshot before, TableSnapshot now, int column, RowSnapshot old, RowSnapshot row)
         {
             if (!now.HasFormulas) return false;
+            CellValue was = old.At(column), then = row.At(column);
+            if (was.Kind == CellKind.Number && then.Kind == CellKind.Number && then.Number - was.Number == row.SheetRow - old.SheetRow) return true;
             RowIndex index = RowIndex.Of(now);
-            return before.Rows.Any(was => was.Key.Length > 0 && !TableReading.KeyComparer.Equals(was.Key, key) &&
-                                          index.ByKey.TryGetValue(was.Key, out List<RowSnapshot> same) && same.Count == 1 && same[0].At(column) != was.At(column));
+            return before.Rows.Any(other => other.Key.Length > 0 && !TableReading.KeyComparer.Equals(other.Key, old.Key) &&
+                                            index.ByKey.TryGetValue(other.Key, out List<RowSnapshot> same) && same.Count == 1 && same[0].At(column) != other.At(column));
         }
 
         /// <summary>Publishes what changed: a new <see cref="Current"/>, then the events, once the state has settled.</summary>
