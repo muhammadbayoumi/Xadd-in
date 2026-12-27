@@ -124,7 +124,7 @@ namespace Window.Web.Tests
 
             Assert.Equal(FrameAnswer.Done, Type(3, ducts, 1, "Width", "700", "sizes"));
             string[] width = Sent();
-            Assert.Equal(new[] { "answer sizes", "rows ducts" }, Kinds(width).OrderBy(k => k));
+            Assert.Equal(new[] { "answer sizes", "rows ducts" }, Kinds(width));
             Assert.Contains(@"{""t"":""rows"",""v"":1,""id"":""ducts"",""cells"":[{""row"":1,""at"":3,""text"":""0.882""}]}", width);
 
             frame.Open(project.Key, "fittings");
@@ -156,7 +156,7 @@ namespace Window.Web.Tests
             Assert.Equal(new[] { "answer ducts", "frame" }, Kinds(Run()));
             Assert.Equal(FrameAnswer.Done, Type(5, ducts, 1, "Length", "5001"));
             Assert.Equal(CellValue.FromNumber(5001), Length(project, "D-01"));
-            Assert.DoesNotContain("table", string.Concat(Kinds(Sent())));
+            Assert.DoesNotContain(Kinds(Sent()), kind => kind != "frame");
 
             frame.Open(project.Key, "ducts");
             Run();
@@ -180,6 +180,7 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Done, Type(1, At(one), 1, "Length", "1"));
             Assert.Equal(CellValue.FromNumber(1), Length(one, "D-01"));
             Assert.Equal(CellValue.FromNumber(4200), Length(two, "D-01"));
+            Assert.DoesNotContain(Kinds(Run()), kind => kind != "frame");
 
             Select(At(two), "ducts");
             Assert.Equal(2, view.Sessions);
@@ -275,6 +276,7 @@ namespace Window.Web.Tests
             public readonly GateStore Store;
             private readonly bool anew;
             private TablesBody body;
+            private readonly WindowPage page;
             public readonly List<string> Chosen = new List<string>();
             public string[] Choices = { "One", "Two" };
             public Action Job = () => { };
@@ -290,8 +292,9 @@ namespace Window.Web.Tests
                 Store.Inner.Add("sizes", "DuctX_Sizes", 1, new[] { "Size", "Width", "Height" }, new[] { new[] { T("A"), CellValue.FromNumber(600), CellValue.FromNumber(300) } });
                 Edits = new EditService(new[] { DuctX.Sizes, DuctX.Ducts }, Store, this);
                 Edits.Reload();
+                page = new WindowPage("ducts", "Ducts", new[] { new PageAction("job", "Job", null, new ButtonAction(() => Job())) });
                 Content = new WindowContent(new[] { new PageGroup("g", "G", PageGroupKind.Module, new[] { new PageElement("e", "E",
-                    new[] { new WindowPage("ducts", "Ducts", new[] { new PageAction("job", "Job", null, new ButtonAction(() => Job())) }), new WindowPage("start", "Start"), new WindowPage("more", "More") }) }) });
+                    new[] { page, new WindowPage("start", "Start"), new WindowPage("more", "More") }) }) });
             }
 
             public string Key => "gate";
@@ -307,7 +310,7 @@ namespace Window.Web.Tests
 
             public WindowContent Content { get; }
             public event Action ContentChanged { add { } remove { } }
-            public event Action StatusChanged { add { } remove { } }
+            public event Action StatusChanged;
             public event Action<PagePlace> Going { add { } remove { } }
             public event Action<string> BodyChanged;
             void IProductPages.Typing(TypedRow row) { }
@@ -318,6 +321,12 @@ namespace Window.Web.Tests
                 if (id != "ducts") return new StartBody("Nothing here");
                 if (body == null || anew) body = new TablesBody(new RowChoice("Pick", Choices.Select(c => new ChoiceRowItem(c)), Choices[0], Chosen.Add), new[] { DuctX.Ducts, DuctX.Sizes }.Where(s => Shown.Contains(s.TableId)).Select(s => new TablePart(s)).ToArray());
                 return body;
+            }
+
+            public void Become(PageState state)
+            {
+                page.State = state;
+                StatusChanged?.Invoke();
             }
 
             public void Change(params string[] shown)
@@ -433,6 +442,61 @@ namespace Window.Web.Tests
             Assert.Equal(FrameAnswer.Dropped, Choose(gate, "Two", "ducts"));
             Assert.Equal(FrameAnswer.Done, Choose(gate, "Three", "ducts"));
             Assert.Equal(new[] { "Two", "Three" }, gate.Chosen);
+        }
+
+        [Fact]
+        public void A_page_that_shows_no_table_hears_nothing_and_gets_each_whole_again()
+        {
+            Gate gate = Open(new Gate());
+            gate.Store.WritesBeforeFail = 0;
+            Type(1, At(gate), 1, "Length", "42");
+            Sent();
+            gate.Become(PageState.Loading);
+            Assert.Equal(new[] { "frame" }, Kinds(Run()));
+            Assert.Equal(2, view.Sessions);
+            gate.Edits.RetryPending();
+            Assert.Equal(FrameAnswer.Done, Type(2, At(gate), 1, "Width", "700", "sizes"));
+            Assert.Empty(Sent());
+            gate.Become(PageState.Content);
+            string[] back = Run();
+            Assert.Equal(new[] { "frame", "table ducts", "table sizes" }, Kinds(back));
+            Assert.Contains(@"""texts"":[""D-01"",""A"",""42""]", back[1]);
+            Assert.Contains(@"""last"":2,", back[2]);
+        }
+
+        [Fact]
+        public void A_kept_page_goes_with_the_hidden_row_that_was_half_typed()
+        {
+            SampleProject project = Ducts("fittings");
+            string fittings = At(project, "fittings");
+            Run();
+            Say(Named("draft", fittings, "fittings", 1, "Kind").Add("text", "Te").Add("open", true));
+            Choose(project, "D-02");
+            foreach (string page in new[] { "start", "settings" })
+            {
+                Run();
+                frame.Open(project.Key, page);
+            }
+            Run();
+            Assert.Equal(1, view.Sessions);
+            RowSnapshot row = project.Edits.Current.Tables["fittings"].Rows.First();
+            var delete = new EditBatch("Delete");
+            delete.DeleteRow("fittings", new RowRef(row.Key, row.SheetRow));
+            Assert.Equal(EditStatus.Written, project.Edits.Submit(delete).Status);
+            Run();
+            Assert.Equal(0, view.Sessions);
+        }
+
+        [Fact]
+        public void A_value_that_comes_while_a_job_runs_is_written()
+        {
+            Gate gate = Open(new Gate());
+            var taken = FrameAnswer.NotMine;
+            gate.Job = () => taken = Type(1, At(gate), 1, "Length", "42");
+            Assert.Equal(FrameAnswer.Done, frame.Receive(PageMessage.Read(@"{""t"":""press"",""v"":1,""button"":1,""confirmed"":false}")));
+            Assert.Equal(FrameAnswer.Done, taken);
+            Assert.Equal(new[] { "answer ducts" }, Kinds(Sent()));
+            Assert.Equal(CellValue.FromNumber(42), Length(gate, "D-01"));
         }
 
         [Fact]

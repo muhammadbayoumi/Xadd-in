@@ -53,13 +53,16 @@ namespace mbi.window.web
 
         /// <summary>
         /// The frame was brought up to date, sent or the same as before; <see cref="BodyShown"/> comes after it. It tells that a page
-        /// was left, which no body tells where the next page has none. The three below can be read then.
+        /// was left, which no body tells where the next page has none. The four below can be read then.
         /// </summary>
         internal event Action Settled;
 
         internal string ProjectKey => current?.Project.Key;
         internal string PageId => page;
         internal string TabId => tab;
+
+        /// <summary>What the page shows; null while it is empty or loading, or where its body could not be read.</summary>
+        internal PageData PageBody => pageBody;
 
         /// <summary>The text that names a page and its project: two projects of one product have the same page ids.</summary>
         // The length prefix separates the ids even when either contains a separator.

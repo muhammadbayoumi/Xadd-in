@@ -41,6 +41,9 @@ namespace mbi.window.web
         // The page that is open, and the one before it while messages that name it can still come.
         private Place open, left;
         private bool sweeping;
+        // The table that takes what the page sent, and what the others tell meanwhile: that goes after its answer.
+        private Table taking;
+        private readonly List<string> after = new List<string>();
 
         /// <param name="frame">Tells which page is open, and gives its body.</param>
         /// <param name="send">Sends a message to the page.</param>
@@ -63,8 +66,17 @@ namespace mbi.window.web
         {
             string project = frame.ProjectKey;
             string name = project == null || frame.PageId == null ? null : WindowFrame.PlaceOf(project, frame.PageId);
-            if (open?.Name == name) return;
+            if (open?.Name != name) Turn(project, name);
+            // A row that is not shown can go and take the last typed text with it, and no session tells of it.
+            LetGoOfKept();
+            if (open == null || frame.PageBody is TablesBody) return;
+            // The page shows no table now: none of them speaks until a body has them again, and then they go whole.
+            open.Ids = new string[0];
+            foreach (Table table in open.Tables.Values) table.InBody = false;
+        }
 
+        private void Turn(string project, string name)
+        {
             Place before = left;
             left = open;
             open = name == null ? null : places.Find(place => place.Name == name);
@@ -122,7 +134,8 @@ namespace mbi.window.web
             // A product makes a new part at each reading, which may say nothing new.
             if (text == table.Last) return;
             table.Last = text;
-            send(text);
+            if (taking == null || taking == table) send(text);
+            else after.Add(text);
         }
 
         // Lets go of a page's sessions but those that hold something typed. Never inside their own event.
@@ -145,8 +158,13 @@ namespace mbi.window.web
             later(() =>
             {
                 sweeping = false;
-                foreach (Place place in places.Where(place => place != open && place != left).ToList()) LetGo(place);
+                LetGoOfKept();
             });
+        }
+
+        private void LetGoOfKept()
+        {
+            foreach (Place place in places.Where(place => place != open && place != left).ToList()) LetGo(place);
         }
 
         /// <summary>Takes what the page sends of its tables.</summary>
@@ -166,8 +184,25 @@ namespace mbi.window.web
             }
             Place place = open?.Name == name ? open : left?.Name == name ? left : null;
             // A value is taken also while a job runs, unlike a press: it would be lost.
-            bool taken = place != null && (cursor ? place.Tables.Count > 0 : place.Tables.Values.Any(table => table.Messages.Take(message)));
+            bool taken = place != null && (cursor ? place.Tables.Count > 0 : place.Tables.Values.Any(table => Take(table, message)));
             return taken ? FrameAnswer.Done : FrameAnswer.Dropped;
+        }
+
+        // The service tells the other tables of an edit before the edit is answered, and the page gets the answer first.
+        private bool Take(Table table, PageMessage message)
+        {
+            taking = table;
+            try
+            {
+                return table.Messages.Take(message);
+            }
+            finally
+            {
+                taking = null;
+                string[] texts = after.ToArray();
+                after.Clear();
+                foreach (string text in texts) send(text);
+            }
         }
 
         /// <summary>The page was loaded again and has no table: each goes whole at its next body, or before it with an answer.</summary>
