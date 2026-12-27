@@ -8,4 +8,4 @@ What a sheet does when the notes and the references are longer than the column b
 
 **Recommended: the extra sheet.** The issue recommended the warnings page first. The page changes that, as a document left off the drawings is lost to whoever gets only the drawings.
 
-The owner's answer: awaited.
+**The owner's answer, 2026-12-27:** A, the recommended: an extra sheet. His words, for this and the other questions put to him together through the coordinator: «بالنسبة للاسئلة موافق على الموصى به».
