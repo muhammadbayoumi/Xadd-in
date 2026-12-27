@@ -27,9 +27,45 @@ namespace RebarX.UI.Tests.Drawing
         public void Last_gap_needs_both_rings(int from, int to, bool last)
         {
             var type = Pile(1200, 75, 20);
-            var rings = DetailParts.Rings(type, new DetailParts.Paper(20), from, to);
+            var rings = DetailParts.Rings(type, new DetailParts.Paper(20), from, to, gaps: true);
             string words = Assert.Single(rings.Callouts).Words;
             Assert.EndsWith("6 H20 @2000" + (last ? "\nLAST 925" : ""), words);
+            Assert.EndsWith("6 H20 @2000", Assert.Single(DetailParts.Rings(type, new DetailParts.Paper(20), from, to).Callouts).Words);
+        }
+
+        // The labels of an end's detail on sheet 2.
+        private static string[] Labels(PileTypeSchedule type, string slot)
+            => PileBottomTests.Sheet(type).Find(slot).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+
+        /// <summary>
+        /// The last gap takes no other name's place: under a 1300 mm cap the head has no row to spare, and names both spirals of a pile
+        /// whose first ends 400 mm down.
+        /// </summary>
+        [Theory]
+        [InlineData(1300)]
+        [InlineData(1400)]
+        [InlineData(1600)]
+        public void A_crowded_head_names_both_spirals(double cap)
+        {
+            var type = RebarXSheet2Tests.Type(1200, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 400, 12, 100), new SpiralZoneRow(1, "P1", 400, 12000, 16, 125) }, cap,
+                new[] { new RingZoneRow(0, "P1", 0, 12000, 20, 2000) });
+            string[] labels = Labels(type, RebarXSheet2.HeadDetailSlot);
+            Assert.Contains(labels, l => l.EndsWith("H12 @100", StringComparison.Ordinal));
+            Assert.Contains(labels, l => l.EndsWith("H16 @125", StringComparison.Ordinal));
+        }
+
+        /// <summary>A toe with four short ring zones keeps its spiral's turns and leaves the last gaps to the elevation.</summary>
+        [Fact]
+        public void A_crowded_toe_leaves_the_last_gaps_out_before_the_turns()
+        {
+            double[] ends = { 0, 11400, 11550, 11700, 11850, 12000 };
+            var type = RebarXSheet2Tests.Type(900, 12000, new[] { new LongitudinalZoneRow(0, "P1", 0, 12000, 16, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 12000, 12, 100) }, 1500,
+                Enumerable.Range(0, 5).Select(i => new RingZoneRow(i, "P1", ends[i], ends[i + 1], 20, 60)).ToArray());
+            string[] labels = Labels(type, RebarXSheet2.ToeDetailSlot);
+            Assert.Contains("+1.5 TURNS", labels);
+            Assert.DoesNotContain(labels, l => l.StartsWith("LAST", StringComparison.Ordinal));
         }
 
         /// <summary>Both extensions stop above the words on a narrow turn.</summary>
@@ -43,6 +79,10 @@ namespace RebarX.UI.Tests.Drawing
             var scene = DetailsScene.Draw(type, new[] { new DetailItem(DetailKind.Spiral, type.SpiralZones[0], 0) }, 10, "v1");
             var a = scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>().Single(d => d.Text.StartsWith("A = "));
             Assert.Equal(DimensionTextSide.Below, a.TextSide);
+            // The words end over the first mark's row.
+            double words = (a.From.Y * 1000 / 10) - Math.Abs(a.Offset) * 1000 / 10 - RebarXSheet2.TextMm;
+            double row = scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Where(l => l.Text.StartsWith("(", StringComparison.Ordinal)).Max(l => l.Anchor.Y) * 1000 / 10;
+            Assert.True(words > row + RebarXSheet2.TextMm, words + " over " + row);
         }
 
         /// <summary>The lap still has a positive radius inside a very small ring.</summary>

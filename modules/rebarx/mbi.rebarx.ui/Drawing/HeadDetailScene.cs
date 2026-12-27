@@ -74,6 +74,9 @@ namespace mbi.rebarx.ui.drawing
 
             /// <summary>Whether the spiral's callout says its extra turns, on a line more.</summary>
             internal bool Turns;
+
+            /// <summary>Whether the rings' callouts say a short last gap, on a line more.</summary>
+            internal bool Gaps;
         }
 
         /// <summary>
@@ -91,7 +94,10 @@ namespace mbi.rebarx.ui.drawing
             foreach (var (ratio, cut) in Scales(type))
             {
                 Plan bare = At(type, ratio, widthMm, heightMm, cut);
-                if (bare != null) yield return At(type, ratio, widthMm, heightMm, cut, turns: true) ?? bare;
+                if (bare == null) continue;
+                Plan plan = At(type, ratio, widthMm, heightMm, cut, turns: true) ?? bare;
+                // The rings' last gap comes after all the rest: the elevation gives it too (#2244).
+                yield return At(type, ratio, widthMm, heightMm, cut, turns: plan.Turns, gaps: true) ?? plan;
             }
             // Preserve the last-resort drawing even if the normal fit tests fail.
             yield return At(type, DetailParts.Ratios.Last(), widthMm, heightMm, last: true);
@@ -145,7 +151,7 @@ namespace mbi.rebarx.ui.drawing
 
         // The plan at one scale, or null where the slot does not hold it. With cut, the cap's plain part gives what the height lacks.
         // The last scale is always taken.
-        private static Plan At(PileTypeSchedule type, double ratio, double widthMm, double heightMm, bool cut = false, bool last = false, bool turns = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double widthMm, double heightMm, bool cut = false, bool last = false, bool turns = false, bool gaps = false)
         {
             double over = Over(type) / ratio;                            // mm of paper
             // The bars drawn are the first zone's: the detail stops where it does, or where the cage does with no main bars (#1839).
@@ -163,43 +169,34 @@ namespace mbi.rebarx.ui.drawing
             if (cut)
             {
                 // What the least of the pile and its callouts lack, out of what the cap has over the bars and PlainMm.
-                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns, barLines) - 1) * DetailParts.RowMm + 1) - heightMm;
+                taken = over + TopMm + FootMm + Math.Max(least / ratio, embedded + CalloutDownMm + (CalloutLines(type, ratio, least, turns, gaps, barLines) - 1) * DetailParts.RowMm + 1) - heightMm;
                 if (type.Cap == null || taken <= 0 || taken > (CapTop(type) - Projection(type)) / ratio - PlainMm) return null;
                 over -= taken;
             }
             double below = (heightMm - TopMm - FootMm - over) * ratio;   // mm of the model
             if (below < least - 1e-6 && !last) return null;
             // The pile goes down to level with the last callout where it can, and what more of it is drawn may show one more.
-            double drawn = least, previous = least, callouts = 0;
+            double drawn = least, callouts;
             for (int count = 0; ; )
             {
-                int now = CalloutLines(type, ratio, drawn, turns, barLines);
-                double depth = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
-                // Extending to the last row can bring another whole ring zone into view. Keep the
-                // previous break if the new rows would run off the sheet.
-                if (count > 0 && depth * ratio > below && callouts * ratio <= below)
-                {
-                    drawn = previous;
-                    break;
-                }
-                callouts = depth;
+                int now = CalloutLines(type, ratio, drawn, turns, gaps, barLines);
+                callouts = embedded + CalloutDownMm + (now - 1) * DetailParts.RowMm + 1;
                 if (now == count) break;
                 count = now;
-                previous = drawn;
                 drawn = Math.Max(drawn, Math.Min(Math.Min(below, callouts * ratio), deepest));
             }
             double foot = Math.Max(drawn / ratio, callouts) + FootMm;
             if (foot + over + TopMm > heightMm + 1e-6 && !last) return null;
-            return new Plan { Ratio = ratio, Half = half, BarWidth = barWidth, Below = drawn, Foot = foot, Cut = taken, Turns = turns,
+            return new Plan { Ratio = ratio, Half = half, BarWidth = barWidth, Below = drawn, Foot = foot, Cut = taken, Turns = turns, Gaps = gaps,
                               Above = Math.Max(0, heightMm - foot - TopMm) * ratio };
         }
 
         // How many lines the detail's callouts take with this much of the pile drawn: its ring zones', its spiral stretches' and its bars'.
-        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, int barLines)
+        private static int CalloutLines(PileTypeSchedule type, double ratio, double below, bool turns, bool gaps, int barLines)
         {
             var paper = new DetailParts.Paper(ratio);
             double from = TieStart(type);
-            return barLines + DetailParts.Rings(type, paper, from, below).Callouts
+            return barLines + DetailParts.Rings(type, paper, from, below, gaps).Callouts
                 .Concat(DetailParts.Spiral(type, paper, from, below, turns).Callouts).Sum(c => c.Words.Split('\n').Length);
         }
 
@@ -262,7 +259,7 @@ namespace mbi.rebarx.ui.drawing
 
             double from = TieStart(type);
             (List<Primitive> spiral, List<DetailCallout> spiralNames) = DetailParts.Spiral(type, paper, from, plan.Below, plan.Turns);
-            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, from, plan.Below);
+            (List<Primitive> rings, List<DetailCallout> ringNames) = DetailParts.Rings(type, paper, from, plan.Below, plan.Gaps);
             List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
             // Under many callouts the slot can have no room over the cut-off to show a bar in: the bars then go up whole, as the pile
             // does down, and the view's edge ends them.

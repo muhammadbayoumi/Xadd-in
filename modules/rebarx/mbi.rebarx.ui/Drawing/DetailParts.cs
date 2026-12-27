@@ -218,9 +218,10 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// The rings the core stands between two depths, mm, each a line across at its bar's width at the scale, and the
-        /// full count and first gap of each cage run in view. Name a short last gap only if both its rings are drawn.
+        /// full count and first gap of each cage run in view. With gaps, a short last gap too, on a line of its own, if both its
+        /// rings are drawn.
         /// </summary>
-        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to)
+        internal static (List<Primitive> Lines, List<DetailCallout> Callouts) Rings(PileTypeSchedule type, Paper paper, double from, double to, bool gaps = false)
         {
             var lines = new List<Primitive>();
             var callouts = new List<DetailCallout>();
@@ -234,7 +235,7 @@ namespace mbi.rebarx.ui.drawing
                                            false, new StrokeStyle(PileRoles.Ring, LineKind.Solid, ring.Bar / paper.Ratio, SizeUnit.Paper)));
                 string words = BarLabels.Of(new[] { placed.Mark }, placed.Rings.Length, zone.Bar, type.ShapeReference, null, null);
                 if (placed.First != null) words += " @" + placed.First;
-                if (placed.Last != null && rings.Count >= 2 && rings.Last().At == placed.Rings.Last().At)
+                if (gaps && placed.Last != null && rings.Count >= 2 && rings.Last().At == placed.Rings.Last().At)
                     words += "\nLAST " + placed.Last;
                 callouts.Add(new DetailCallout(new EntityRef(PileEntities.Bar, placed.Mark), words,
                                                rings[0].Diameter / 2 / paper.Ratio, new[] { (-rings[0].At / paper.Ratio, -rings[0].At / paper.Ratio) }));
