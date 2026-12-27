@@ -537,13 +537,15 @@ test('Escape in a menu or a tooltip is not the sidebar', async () => {
 });
 
 test('An Escape that something else took closes nothing', async () => {
-  const { page, get, say, presses, cell } = await openTop(made(), 600, 320, 0, true);
+  const { page, get, say, presses } = await openTop(made(), 600, 320, 0, true);
   const card = page.document.createElement('dialog');
   get('.page-body').append(card);
   card.showModal();
   await press('Escape');
   equal([presses(), card.open], [[], false]);
-  const at = cell(), take = (event) => event.preventDefault();
+  const at = page.document.createElement('input'), take = (event) => event.preventDefault();
+  get('.top').append(at);
+  at.focus();
   at.addEventListener('keydown', take);
   await press('Escape');
   at.removeEventListener('keydown', take);
