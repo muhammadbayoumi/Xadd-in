@@ -564,6 +564,38 @@ namespace Platform.Tests.ProjectList
             Assert.Equal(made.Name, Assert.Single(back.Result).Name);
         }
 
+        // The window asks for the results of whatever is in the list.
+        [Fact]
+        public void A_project_that_comes_back_is_in_the_list_with_its_results()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.CopyTimePasses();
+            _rig = new Rig(_rig, _product);
+            var there = new List<int>();
+            _product.Calculating = p =>
+            {
+                there.Add(_rig.Projects.All.Count);
+                return null;
+            };
+            Assert.Single(_rig.Projects.BringBackAsync().Result);
+            Assert.Equal(new[] { 0 }, there);
+        }
+
+        // Memory runs out in a save and is there again: that save has ended, so the program's end does not wait for it, and the work is kept.
+        [Fact]
+        public void A_save_that_ran_out_of_memory_has_ended()
+        {
+            _project.Set("types", "P1", "Pitch", 160);
+            _rig.Files.Throws = new OutOfMemoryException();
+            Assert.IsType<OutOfMemoryException>(Record.Exception(() => { _rig.Projects.SaveAsync(_project).GetAwaiter().GetResult(); }));
+            _rig.Files.Throws = null;
+            Assert.False(_project.IsSaving);
+            Assert.True(_rig.Projects.KeepUnsavedAsync().Wait(5000));
+            Assert.Equal("P1 600 160; P2 700 200", Rows(Copy.Content.Tables[0]));
+            Saved();
+            Assert.Null(Copy);
+        }
+
         // A timer of Excel's ticks on its window's thread alone. The wait for a copy ends on any: one that failed is tried again from a thread of the pool, and
         // a window that hangs keeps no copy from being written.
         [Fact]
@@ -571,18 +603,14 @@ namespace Platform.Tests.ProjectList
         {
             var ended = new TaskCompletionSource<bool>();
             int never = 0;
-            IDisposable wait = null;
             await Task.Run(() =>
             {
                 var host = new ProjectHost();
                 host.Wait(TimeSpan.FromMilliseconds(100), () => never++).Dispose();
-                wait = host.Wait(TimeSpan.FromMilliseconds(200), () => ended.SetResult(true));
+                host.Wait(TimeSpan.FromMilliseconds(200), () => ended.SetResult(true));
             });
             Assert.Same(ended.Task, await Task.WhenAny(ended.Task, Task.Delay(10000)));
             Assert.Equal(0, never);
-
-            // One nobody holds may be collected before it ends: the keeper holds its own.
-            wait.Dispose();
         }
 
         // The add-in was updated in between, and its product has a table more: the project has it as it starts, and can be saved.

@@ -476,7 +476,15 @@ namespace mbi.platform.projects
                     version = file.Version;
                 }
             }
-            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            catch (OutOfMemoryException)
+            {
+                // It ended all the same: nobody waits for it any more, the program's end included.
+                lock (_gate) _saves.Remove(saving);
+                ended();
+                _changed();
+                throw;
+            }
+            catch (Exception exception)
             {
                 _log.Error("A project was not saved.", exception);
                 saved = new ProjectFileSaved(FileProblem.Other, "'" + FilePaths.FileOf(saving.Path) + "' could not be saved. The reason is in the Log Viewer.", null, null, null);
@@ -799,9 +807,25 @@ namespace mbi.platform.projects
         /// it, and not with <see cref="Scheduler"/>, whose waits end on the window's thread: a copy is needed most when that one hangs, and one
         /// that failed is tried again from a thread where no window's timer ticks.
         /// </summary>
-        internal Func<TimeSpan, Action, IDisposable> Wait { get; set; } = (delay, action) => new Timer(_ => action(), null, delay, Timeout.InfiniteTimeSpan);
+        internal Func<TimeSpan, Action, IDisposable> Wait { get; set; } = (delay, action) => new Later(delay, action);
 
         /// <summary>Called as a project's name, state or save changed, on the thread that changed it and under no lock.</summary>
         internal Action Changed { get; set; }
+
+        // No timer of its own (guard G13): what an action threw on a timer's thread would end Excel. Here it stays in the task.
+        private sealed class Later : IDisposable
+        {
+            private readonly CancellationTokenSource _ended = new CancellationTokenSource();
+
+            internal Later(TimeSpan delay, Action action) => _ = Do(delay, action);
+
+            private async Task Do(TimeSpan delay, Action action)
+            {
+                await Task.Delay(delay, _ended.Token).ConfigureAwait(false);
+                action();
+            }
+
+            public void Dispose() => _ended.Cancel();
+        }
     }
 }

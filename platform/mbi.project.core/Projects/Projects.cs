@@ -253,6 +253,8 @@ namespace mbi.platform.projects
                 IProduct product = Products.FirstOrDefault(p => p.Format != null && p.Format.Product == copy.Product);
                 if (product == null) return null;
                 var project = new OpenProject(product, id, copy, _host);
+                project.Calculate();
+                project.Check();
                 for (;;)
                 {
                     Task<ProjectOpened> onItsWay = null;
@@ -272,8 +274,6 @@ namespace mbi.platform.projects
                     // The user opens its file just now. Where that fails, the work comes back all the same.
                     await Task.WhenAny(onItsWay).ConfigureAwait(false);
                 }
-                project.Calculate();
-                project.Check();
                 Tell();
                 return project;
             }
