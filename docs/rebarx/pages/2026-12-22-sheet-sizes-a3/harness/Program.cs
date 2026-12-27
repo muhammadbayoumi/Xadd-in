@@ -29,6 +29,8 @@ internal static class Program
     {
         string outDir = args.Length > 0 ? args[0] : ".";
         Directory.CreateDirectory(outDir);
+        byte[] bytes = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
+        SheetFont.From(() => bytes);
 
         PileRow[] piles = Enumerable.Range(0, 24)
             .Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5, -20.5, cap: "PC1")).ToArray();
@@ -87,7 +89,7 @@ internal static class Program
         Describe("a1", a1);
         Str("a1.details_left_out", RebarXSheet2.DetailsLeftOut(type) ?? "");
 
-        var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
+        var font = new TrueTypeFont(bytes);
         File.WriteAllBytes(Path.Combine(outDir, "a1.pdf"), SheetPdf.Write(a1, font));
 
         // The blocks' heights, as the composer asks SheetBlockContent for them.
@@ -309,7 +311,7 @@ internal static class Program
             {
                 if (p is Label lb)
                 {
-                    foreach (Point2 c in LabelCorners(lb, t, font)) all = all.Union(new Bounds(c.X, c.Y, c.X, c.Y));
+                    all = all.Union(FontMeasure.OnPaper(lb, t, font));
                     continue;
                 }
                 Bounds b = p.Bounds;
@@ -317,22 +319,6 @@ internal static class Program
                 all = all.Union(Bounds.Of(new[] { t.ToPaper(new Point2(b.MinX, b.MinY)), t.ToPaper(new Point2(b.MaxX, b.MaxY)) }));
             }
         return all;
-    }
-
-    private static IEnumerable<Point2> LabelCorners(Label label, PaperTransform t, TrueTypeFont font)
-    {
-        double em = t.PaperLength(label.Size, label.Unit), angle = t.ToPaperAngle(label.Angle);
-        string[] lines = label.Text.Replace("\r\n", "\n").Split('\n');
-        double up = font.Ascent * em / font.UnitsPerEm, pitch = (font.Ascent - font.Descent) * em / font.UnitsPerEm;
-        double w = lines.Max(s => s.Sum(ch => (double)font.Advance(font.GlyphOf(ch)))) * em / font.UnitsPerEm, h = pitch * lines.Length;
-        (double across, double down) = Label.BoxOffset(label.Alignment);
-        double left = across * w, top = -down * h, cos = Math.Cos(angle), sin = Math.Sin(angle);
-        Point2 at = t.ToPaper(label.Anchor);
-        Point2 Local(double x, double yy) => new Point2(at.X + x * cos - yy * sin, at.Y + x * sin + yy * cos);
-        yield return Local(left, top);
-        yield return Local(left + w, top);
-        yield return Local(left + w, top - h);
-        yield return Local(left, top - h);
     }
 
     private static void Box(string k, Bounds b) => Facts.Append($"  \"{k}\": [{G(b.MinX)}, {G(b.MinY)}, {G(b.MaxX)}, {G(b.MaxY)}],\n");

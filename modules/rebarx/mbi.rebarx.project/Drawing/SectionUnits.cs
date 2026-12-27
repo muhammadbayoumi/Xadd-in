@@ -247,10 +247,10 @@ namespace mbi.rebarx.ui.drawing
                                                                RebarXSheet2.Placed(u.Section, Ratio, 1, SectionUnits.Axis(u.Section, type, Ratio))),
                                                   Sheet);
                 if (u.Details.Count == 0) continue;
-                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), DetailsScene.Draw(type, u.Details, Ratio, version),
-                                                               RebarXSheet2.Placed(u.DetailsBox.Value, Ratio, 1,
-                                                                                   SectionUnits.DetailsOrigin(u.DetailsBox.Value, type, u.Details, Ratio))),
-                                                  Sheet);
+                Bounds box = u.DetailsBox.Value;
+                var placed = RebarXSheet2.Placed(box, Ratio, 1, SectionUnits.DetailsOrigin(box, type, u.Details, Ratio));
+                var scene = DetailsScene.Draw(type, u.Details, Ratio, version, placed);
+                yield return RebarXSheet2.Holding(new Viewport(RebarXSheet2.DetailsSlotId(u.Cut), scene, placed), Sheet);
             }
         }
 

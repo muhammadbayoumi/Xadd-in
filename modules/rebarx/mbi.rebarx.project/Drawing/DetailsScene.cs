@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
 
 namespace mbi.rebarx.ui.drawing
@@ -139,6 +140,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="items">The details, in their order down: one or more.</param>
         /// <param name="ratio">The scale, as 1:this: the section's (<see cref="RebarXSheet2.SectionRatio"/>, or 1:20 where the sections step down to it).</param>
         /// <param name="version">The fingerprint of the inputs, kept as the scene's version.</param>
+        /// <param name="placed">The sheet placement, when known, so a title can clear its clip.</param>
         /// <returns>
         /// The scene: "details" with the helixes, the rings and the laps, "details.dims" with the dimensions and the faint
         /// lines, and "details.texts" with the titles and the labels.
@@ -150,10 +152,10 @@ namespace mbi.rebarx.ui.drawing
         /// A spiral zone has no spiral bar of its stretch, or the type no ring bar of a ring zone's size: the message names
         /// the zone.
         /// </exception>
-        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version)
+        internal static Scene Draw(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio, string version, PaperTransform placed = null)
         {
             Require(type, items, ratio);
-            var paper = new Paper(ratio);
+            var paper = new Paper(ratio, placed: placed);
             var pile = new EntityRef(PileEntities.Type, type.Mark);
             var bars = new List<Primitive>();
             var dims = new List<Primitive>();
@@ -168,7 +170,7 @@ namespace mbi.rebarx.ui.drawing
                         : DrawRing(type, item, paper, top, pile, bars, dims, texts);
                     top -= height + GapMm;
                 }
-                paper = new Paper(ratio, SectionUnits.DetailsWidth(type, ratio) + SectionUnits.DetailsGapMm);
+                paper = new Paper(ratio, SectionUnits.DetailsWidth(type, ratio) + SectionUnits.DetailsGapMm, placed);
             }
 
             // The bars' layer takes the first detail's role; each stroke keeps its own.
@@ -290,9 +292,7 @@ namespace mbi.rebarx.ui.drawing
             var entity = new EntityRef(PileEntities.Bar, bars[0].Mark);
 
             // s2:714: the title, the marks' numbers and the scale.
-            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm),
-                                SpiralTitle(bars, paper.Ratio),
-                                TitleMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+            texts.Add(paper.Title(pile, top, SpiralTitle(bars, paper.Ratio)));
 
             // s2:715: the faint lines at the helix's two edges.
             var faint = new StrokeStyle(PileRoles.Annotation, LineKind.Dashed, FaintMm, SizeUnit.Paper);
@@ -480,8 +480,7 @@ namespace mbi.rebarx.ui.drawing
             var entity = new EntityRef(PileEntities.Bar, ring.Mark);
             var stroke = new StrokeStyle(PileRoles.Ring, LineKind.Solid, RingWidthMm, SizeUnit.Paper);
 
-            texts.Add(new Label(pile, paper.P(0, top - TitleDownMm), RingTitle(rings, paper.Ratio), TitleMm,
-                                SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation));
+            texts.Add(paper.Title(pile, top, RingTitle(rings, paper.Ratio)));
 
             // s2:747: the ring, a full circle.
             lines.Add(new Arc(entity, centre, r * paper.Mm, 0, FullTurn, stroke));
@@ -525,17 +524,33 @@ namespace mbi.rebarx.ui.drawing
         private readonly struct Paper
         {
             private readonly double _left;
+            private readonly PaperTransform _placed;
 
-            internal Paper(double ratio, double left = 0)
+            internal Paper(double ratio, double left = 0, PaperTransform placed = null)
             {
                 Ratio = ratio;
                 Mm = ratio / 1000;
                 _left = left;
+                _placed = placed;
             }
 
             internal double Ratio { get; }
 
             internal double Mm { get; }
+
+            // Use the gap below the title only where its line rises through the clip.
+            // The bars, the last line and the space reserved for the view stay put.
+            internal Label Title(EntityRef pile, double top, string text)
+            {
+                Point2 anchor = P(0, top - TitleDownMm);
+                Label At(Point2 at) => new Label(pile, at, text, TitleMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation);
+                Label title = At(anchor);
+                if (_placed == null || top < 0) return title;
+                var font = SheetFont.Read(out _);
+                if (font == null) return title;
+                double excess = FontMeasure.OnPaper(title, _placed, font).MaxY - _placed.Paper.MaxY;
+                return excess > 0 ? At(P(0, top - TitleDownMm - excess)) : title;
+            }
 
             // s2:714, s2:746: the title's scale, three spaces after its marks: the scale the details are drawn at.
             internal string Scale => "   " + SectionUnits.Scale(Ratio);
