@@ -92,6 +92,9 @@ test('Only an expanded 700 px pane splits the parts', async () => {
     const [a, b, c] = drawings(page).map(svg => svg.getBoundingClientRect());
     equal([b.left > a.left, b.left === c.left, c.top > b.top], [width >= 700, true, true]);
   }
+  widths(page, 780); // Dragged as wide, it still leaves the page beside it.
+  const [a, b] = drawings(page).map(svg => svg.getBoundingClientRect());
+  equal(b.left, a.left);
 });
 
 test('Notes keep drawings and the page keeps its words', async () => {
@@ -216,8 +219,15 @@ test('Crowded choices use a list even without drawings', async () => {
   await until(() => option.dataset.tip === 'Missing');
   option.click();
   equal(page.sent.at(-1).value, 'Size 1');
+  const sent = page.sent.length;
+  drop.click();
+  await until(() => page.document.querySelector('.pane [role=option]')?.checkVisibility());
+  page.document.querySelector('.pane [role=option]').click(); // The one that is chosen.
+  equal(page.sent.length, sent);
+  drop.focus();
   widths(page, 780, true);
   await until(() => !drop.checkVisibility());
+  equal(page.document.activeElement.textContent, 'Size 0');
 });
 
 test('Choice text is never markup', async () => {
