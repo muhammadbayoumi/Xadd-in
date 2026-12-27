@@ -23,6 +23,7 @@ const arrowRoom = (column: Column) => choices(column) ? 28 : 0;
 const leastWidth = 40;
 const leftWidth = 34; // The narrow column with the new row's star.
 const nameShare = 0.3; // Most of the width that the first column keeps while the others scroll: today's window (issue 1850).
+const still = 4; // How far a hand moves in a click that is no drag: Windows' own SM_CXDRAG at 100 %.
 const dragTime = 50; // Between two steps of a drag that has left the table.
 let tables = 0; // Two tables can have one title, so each names its current cell by a number of its own.
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
@@ -656,7 +657,8 @@ export class Table {
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
     if (this.editor.spot) {
-      if (!this.editor.leaves(event)) return;
+      // Edge brings an input into view, but not from under the header and the first column.
+      if (!this.editor.leaves(event)) return this.reveal();
       this.finish(event.key === 'Escape', true);
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -669,7 +671,12 @@ export class Table {
       }
       // Alt+Left is the window's Back, and the Windows key is Windows'.
       if (event.altKey) return;
-      if (event.key === 'F2' || startsTyping(event)) return this.open(event.key !== 'F2');
+      if (event.key === 'F2' || startsTyping(event)) {
+        this.open(event.key !== 'F2');
+        // Where nothing is typed the browser would scroll by a space.
+        if (!this.editor.spot) event.preventDefault();
+        return;
+      }
     }
     const page = Math.max(1, Math.floor((this.card.clientHeight - rowHeight) / rowHeight));
     if (!this.picked.key(event, page, this.typed)) return;
@@ -739,13 +746,13 @@ export class Table {
     };
     view.addEventListener('mousemove', (move) => {
       ({ clientX: x, clientY: y } = move);
-      if (x !== event.clientX || y !== event.clientY) opens = false;
+      if (Math.max(Math.abs(x - event.clientX), Math.abs(y - event.clientY)) > still) opens = false;
     }, { signal: ending.signal });
     view.addEventListener('mouseup', (up) => {
       ({ clientX: x, clientY: y } = up);
       step();
       this.stopDrag();
-      if (opens && up.target === event.target && x === event.clientX && y === event.clientY) this.open(true);
+      if (opens && cell.contains(up.target as Node)) this.open(true);
     }, { signal: ending.signal });
     view.addEventListener('blur', () => this.stopDrag(), { signal: ending.signal });
   }
