@@ -646,6 +646,10 @@
       <Name>mbi.window.webview</Name>
       <Private>True</Private>
     </ProjectReference>
+    <ProjectReference Include="..\platform\mbi.project.file\mbi.project.file.csproj">
+      <Name>mbi.project.file</Name>
+      <Private>True</Private>
+    </ProjectReference>
     <Reference Include="Microsoft.Web.WebView2.Core">
       <HintPath>..\packages\Microsoft.Web.WebView2.1.0.3537.50\lib\net462\Microsoft.Web.WebView2.Core.dll</HintPath>
       <Private>True</Private>
@@ -655,12 +659,9 @@
       <Private>True</Private>
     </Reference>
     <Compile Include="PlatformBridge\WebWindowRun.cs" />
-    <!-- The gallery's own window run, so that the test reads the same things in both. -->
-    <Compile Include="..\tools\gallery\WebRun.cs">
-      <Link>PlatformBridge\Shared\WebRun.cs</Link>
-    </Compile>
-    <Compile Include="..\tools\gallery\WebSheets.cs">
-      <Link>PlatformBridge\Shared\WebSheets.cs</Link>
+    <!-- The gallery's own copy of a workbook, which its tests hold. -->
+    <Compile Include="..\tools\gallery\ProjectCopy.cs">
+      <Link>PlatformBridge\Shared\ProjectCopy.cs</Link>
     </Compile>
     <Content Include="..\packages\Microsoft.Web.WebView2.1.0.3537.50\runtimes\win-x64\native\WebView2Loader.dll">
       <Link>runtimes\win-x64\native\WebView2Loader.dll</Link>

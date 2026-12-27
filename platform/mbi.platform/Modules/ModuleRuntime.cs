@@ -117,6 +117,9 @@ namespace mbi.platform.modules
             return State == ModuleRuntimeState.Ready;
         }
 
+        /// <summary>The module while it is Ready, for what it offers besides its commands; null before that, and once it failed or stopped.</summary>
+        public IModule Module => State == ModuleRuntimeState.Ready ? _module : null;
+
         /// <summary>
         /// Runs one entry command of a Ready module with the host's shutdown token, and answers whether it completed. A
         /// throw from the module, at once or after an await, is reported each time, and the module stays Ready. A

@@ -121,7 +121,8 @@ namespace RebarX.Core.Tests
         public void Blank_or_refused(double length, bool on)
         {
             var result = Pile(on, length).Build();
-            Assert.Equal(on && !double.IsNaN(length), result.Issues.Any(i => i.RuleId == "V-01"));
+            Assert.Equal(!double.IsNaN(length), result.Issues.Any(i => i.RuleId == "V-01"));
+            Assert.True(result.IsComplete);                 // no bar is missing for it, on or off
             Assert.Equal(on ? 3 : 0, Loose(result.Types.Single()).Length);
             Assert.All(Loose(result.Types.Single()), p => Assert.Equal(-925, p.From));
         }

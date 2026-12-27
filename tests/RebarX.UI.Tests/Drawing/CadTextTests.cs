@@ -28,8 +28,8 @@ namespace RebarX.UI.Tests.Drawing
             var sheet = PileBottomTests.Sheet(PileSchedule.Build(project).Types.Single());
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             string[] pdf = CadSheetText.FromPdf(SheetPdf.Write(sheet, font));
-            Assert.Contains("A = 1,150", pdf);
-            Assert.Contains("A = 1,075", pdf);
+            Assert.Contains("A = 1150", pdf);
+            Assert.Contains("A = 1075", pdf);
             Assert.Contains(pdf, text => text.StartsWith("SPIRAL 02, 03"));
             Assert.Contains(pdf, text => text.StartsWith("RING 04"));
 

@@ -19,6 +19,46 @@ using Xunit;
 
 namespace RebarX.UI.Tests
 {
+    public partial class RebarXEditingTests
+    {
+        /// <summary>Both cap values take part in Settings undo and redo.</summary>
+        [Fact]
+        public void Cap_settings_undo_and_redo()
+        {
+            var store = new Store();
+            With(store, rig =>
+            {
+                var view = rig.Open(RebarXContent.SettingsPage).Single();
+                DataGridViewCell Value(string label) => Descendants(view).OfType<DataGridView>().Where(g => g != Grid(view))
+                    .SelectMany(g => g.Rows.Cast<DataGridViewRow>()).Single(r => r.Cells["Column"].Value as string == label).Cells["Value"];
+                var box = Value("Spiral into the pile cap");
+                var height = Value("Spiral height in the pile cap");
+                var grid = box.DataGridView;
+                grid.CurrentCell = box;
+                box.Value = true;
+                grid.EndEdit();
+                Application.DoEvents();
+                grid.CurrentCell = height;
+                Assert.True(grid.BeginEdit(true));
+                grid.EditingControl.Text = "500";
+                grid.NotifyCurrentCellDirty(true);
+                grid.EndEdit();
+                Application.DoEvents();
+                PilePreferences Read() => PileInput.Read(Example.Workbook(store.Tables.Read(RebarXTables.Settings).Snapshot)).Project.Preferences;
+                Assert.True(Read().SpiralIntoCap);
+                Assert.Equal(500, Read().SpiralIntoCapLength);
+                Service(rig).Undo();
+                Assert.True(double.IsNaN(Read().SpiralIntoCapLength));
+                Service(rig).Undo();
+                Assert.False(Read().SpiralIntoCap);
+                Service(rig).Redo();
+                Service(rig).Redo();
+                Assert.True(Read().SpiralIntoCap);
+                Assert.Equal(500, Read().SpiralIntoCapLength);
+            });
+        }
+    }
+
     /// <summary>
     /// RebarX's page bodies in a real window's tables (R4 step 1, #310; #987's gate, tests MUST-1), the press that joins
     /// RebarX's window to the workbook's tables (tests MUST-2), and Recognize again, which fills the bodies again (R4 step
@@ -543,6 +583,7 @@ namespace RebarX.UI.Tests
                     RebarXSettings.DensityLabel, RebarXSettings.MassLabel, "Minimum lap", H(PileTables.BarShapeReference), H(PileTables.RoundAsCode), H(PileTables.DetailingReference), H(RebarXTables.BarSizes), H(PileTables.LapLongitudinal), H(PileTables.LapSpiral),
                     H(PileTables.LapRing), H(PileTables.Cover), H(PileTables.BottomCover), H(PileTables.MinClearSpacing), H(PileTables.LapClearSpacing),
                     H(PileTables.SpiralEndTurns), H(PileTables.Projection), H(PileTables.Embedment),
+                    H(PileTables.SpiralIntoCap), H(PileTables.SpiralIntoCapLength),
                     H(PileTables.BarsPastZoneChange), H(PileTables.BarsPastZoneChangeLength), H(PileTables.BundleLapStagger),
                     // #1132's: the materials and the method, the specification's figures, then the testing.
                     H(PileTables.ConcreteGrade), H(PileTables.Slump), H(PileTables.MaxAggregateSize), H(PileTables.SteelGrade), H(PileTables.ConcreteMethod),
@@ -644,6 +685,8 @@ namespace RebarX.UI.Tests
                     { H(PileTables.MinClearSpacing), "At 100 mm, laps allow 80 mm with aggregate up to 20 mm. Other limits apply everywhere." },
                     // A new project's 100 mm and the code's minimum, each with its source (#1635 -7967481323, -7967496042).
                     { H(PileTables.Embedment), "Min. 75 mm: IBC 2018 §1810.3.11. Default 100 mm: CRSI pile caps guide, 4 in. for concrete piles" },
+                    { H(PileTables.SpiralIntoCap), "Off: the spiral and rings stop at the pile head. On: they go on round the bars in the cap" },
+                    { H(PileTables.SpiralIntoCapLength), "Above pile cut-off; blank = 75 mm below the bars' ends" },
                     { H(PileTables.BarsPastZoneChange), "Default: the design drawing's zone end" },
                     { H(PileTables.AddedBarsStart), "Default is the zone top. At lower cage start extends matching bars only." },
                     { H(PileTables.BarPastSizeChange), "Lap: the larger bar's, ACI 318-19 §25.5.2.2. Smaller: the designer decides, §25.4.1.1" },
@@ -738,7 +781,11 @@ namespace RebarX.UI.Tests
                 };
                 // The box beside the code (#1556) is an option too: blank, it is ticked, as the reading takes it.
                 Assert.Equal("d", Row(sections, H(PileTables.Projection)).Cells["Unit"].Value);
-                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
+                var cap = Row(sections, H(PileTables.SpiralIntoCap));
+                Assert.False((bool)Assert.IsAssignableFrom<DataGridViewCheckBoxCell>(cap.Cells["Value"]).Value);
+                Assert.True(string.IsNullOrEmpty(cap.Cells["Unit"].Value as string));
+                Assert.Equal("mm", Row(sections, H(PileTables.SpiralIntoCapLength)).Cells["Unit"].Value);
+                Assert.Equal(expected.Keys.Concat(new[] { H(PileTables.RoundAsCode), H(PileTables.ShowLapSections), H(PileTables.SpiralIntoCap), H(PileTables.ProjectionUnit) }).OrderBy(k => k, StringComparer.Ordinal),
                              RebarXTables.BlankChoices(PileTables.Settings).Select(c => c.Key).OrderBy(k => k, StringComparer.Ordinal));
                 DataGridViewCell box = sections.SelectMany(g => g.Rows.Cast<DataGridViewRow>())
                                                .Single(r => string.Equals(r.Cells["Column"].Value as string, H(PileTables.RoundAsCode), StringComparison.Ordinal))

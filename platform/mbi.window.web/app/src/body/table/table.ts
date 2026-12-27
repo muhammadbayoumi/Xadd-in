@@ -668,7 +668,7 @@ export class Table {
     const put = (element: HTMLTableRowElement, id: number, above: boolean, below: boolean) => {
       const current = cursor?.row === id, chosen = several && rows.has(id);
       element.toggleAttribute('data-current', current);
-      if (chosen) element.setAttribute('aria-selected', 'true');
+      if (chosen || current) element.setAttribute('aria-selected', 'true');
       else element.removeAttribute('aria-selected');
       element.querySelectorAll<HTMLElement>('td[data-at]').forEach((cell, at) => {
         const here = current && cursor!.column === names[at], inside = chosen && columns.has(names[at]);
@@ -747,21 +747,22 @@ export class Table {
 
   cancelGo() { this.deferred = undefined; }
 
-  requestGo(move: () => void) {
+  requestGo(move: () => void, stay = false) {
     if (this.editor.spot && this.editor.busy) this.deferred = move;
     else {
-      this.finish(false, true);
+      this.finish(false, !stay);
       move();
     }
   }
 
-  go(row: number, column: string) {
+  /** Puts the cursor on a cell, and the keyboard with it unless that is to stay where it is. */
+  go(row: number, column: string, stay = false) {
     const index = this.lineId && (!row || row === this.lineId) ? this.order.length : this.order.indexOf(row);
     const at = this.columns.findIndex(c => c.name === column);
     if (!this.grid || index < 0 || at < 0) return;
     this.picked.go(index, at);
     this.reveal();
-    this.grid.focus({ preventScroll: true });
+    if (!stay) this.focusCell();
   }
 
   private dismiss() {
@@ -926,6 +927,10 @@ export class Table {
       else if (bottom > view.bottom) body.scrollTop += bottom - view.bottom;
     }
     this.moved();
+  }
+
+  focusCell() {
+    this.grid?.focus({ preventScroll: true });
   }
 
   // Capture only eligible ids. A later read may narrow this set, never widen it.

@@ -2195,8 +2195,7 @@ Clay's colours are read from two sources and filled from a third (sources/regist
 1. The theme Claude passes to the apps it embeds, light and dark:
    https://claude.com/docs/connectors/building/mcp-apps/design-guidelines
    section "Style variables", read on 2026-12-13. The page shows no date and states no licence;
-   the site's Commercial and Consumer Terms apply. The owner chose it knowing that
-   (muhammadbayoumi/oxygen#5 issuecomment-7483463136).
+   the site's Commercial and Consumer Terms apply.
 
 2. The Orange and the Dark of Anthropic's brand skill:
    anthropics/skills@c82f95bc9d46711013adb11f692bcd915f559ce0:skills/brand-guidelines/SKILL.md:21,28
