@@ -1313,11 +1313,30 @@ namespace RebarX.UI.Tests
                          MainBarCallouts(type).Select(c => c.Lines[0].Text).OrderBy(t => t, StringComparer.Ordinal));
         }
 
+        private static PileTypeSchedule Added(double cage, AddedBarsStart start, params (double From, double To, int Count)[] zones) => PileSchedule.Build(new PileProject(
+            new PilePreferences(12000, 40, 40, 40, 100, cover: 75, addedBarsStart: start, spiralEndTurns: SpiralEndTurns.None, maxLiftedCageLength: Example.AnyCage),
+            new[] { new PileTypeRow(0, "P1", 1200, 75, cage, 1) }, zones.Select((z, i) => new LongitudinalZoneRow(i, "P1", z.From, z.To, z.Count, 25)).ToArray(),
+            new[] { new SpiralZoneRow(0, "P1", 0, cage, 12, 100) }, new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2500) }, new PileRow[0], null)).Types.Single();
+
+        /// <summary>Bars that stop and start again lower down on the same lines, cut alike, are named at both places (ChatGPT's review of #2319).</summary>
+        [Fact]
+        public void A_run_that_starts_again_on_its_lines_is_named_again()
+        {
+            PileTypeSchedule type = Added(14000, AddedBarsStart.OneLapAbove, (0, 6000, 20), (6000, 9000, 10), (9000, 14000, 20));
+            string mark = type.Lines[19].Bars[0].Mark;
+            Assert.Equal(new[] { (mark, 0.0, 6000.0), (mark, 8000.0, 14000.0) }, type.Lines[19].Bars.Select(b => (b.Mark, b.From, b.To)));
+            var named = MainBarCallouts(type).Where(c => c.Dot.Entity.Key == mark).OrderByDescending(c => c.Dot.Point.Y).ToArray();
+            Assert.Equal(new[] { "10 H25", "10 H25" }, named.Select(c => c.Lines[0].Text.Substring(7)));
+            Assert.True(named[0].Dot.Point.Y > -6 && named[1].Dot.Point.Y < -8);
+        }
+
         /// <summary>A main bar's callout counts the bar lines that hold its mark where its dot stands, whatever shares the mark elsewhere.</summary>
         [Fact]
         public void Every_main_bar_callout_counts_the_bars_at_its_dot()
         {
-            var types = new[] { "A", "B", "C", "D", "E", "F", "G" }.Select(row => BundleTrialType(row)).Concat(new[] { Case24(), PairedPile(fewer: true), PairedPile(fewer: true, change: 10300) });
+            // ChatGPT's review of #2319: ten bars from the head beside ten identical ones that start at 6,000, on a turn.
+            var types = new[] { "A", "B", "C", "D", "E", "F", "G" }.Select(row => BundleTrialType(row)).Concat(new[] { Case24(), PairedPile(fewer: true), PairedPile(fewer: true, change: 10300),
+                Added(18000, AddedBarsStart.AtZoneTop, (0, 6000, 10), (6000, 18000, 20)) });
             foreach (PileTypeSchedule type in types)
                 foreach (var callout in MainBarCallouts(type))
                 {

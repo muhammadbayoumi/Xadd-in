@@ -716,18 +716,22 @@ namespace mbi.rebarx.ui.drawing
             PileCage Cage(CageBar piece) => byCage ? type.Cages.LastOrDefault(c => c.From <= piece.From + Slack) : null;
             // Runs that share a mark (#1459) can stand at different depths. Each is then named, at a place where it stands alone and with its own
             // count. A run with no such place clear is named on its longest stretch beside the same bars, with the count of them all there: a
-            // callout never counts more or fewer bars than stand where its dot is.
-            string Holding(string mark, double at) => string.Join(",", Enumerable.Range(0, type.Lines.Count)
-                .Where(i => type.Lines[i].Bars.Any(b => b.Mark == mark && b.From < at && at < b.To)));
+            // callout never counts more or fewer bars than stand where its dot is. Each bar line is listed with its run, so a run that starts
+            // again lower down on the same lines is named again.
+            string Holding(Func<CageBar, bool> there) => string.Join(",", type.Lines.Select((line, i) => (Line: i, Bar: line.Bars.FirstOrDefault(there)))
+                .Where(l => l.Bar != null).Select(l => l.Line + ":" + l.Bar.Run));
             (string Lines, (double First, double Last, double X)[] Places) Stand(CageBar piece, double x)
             {
                 double[] ends = type.Lines.SelectMany(line => line.Bars).Where(b => b.Mark == piece.Mark).SelectMany(b => new[] { b.From, b.To })
                     .Where(at => at > piece.From + Slack && at < piece.To - Slack).Concat(new[] { piece.From, piece.To }).OrderBy(at => at).ToArray();
-                var depths = ends.Zip(ends.Skip(1), (from, to) => (From: from, To: to)).Where(s => s.To - s.From > Slack)
-                    .Select(s => (s.From, s.To, Lines: Holding(piece.Mark, (s.From + s.To) / 2))).ToList();
-                string own = string.Join(",", Enumerable.Range(0, type.Lines.Count).Where(i => type.Lines[i].Bars.Any(
-                    b => b.Mark == piece.Mark && Math.Abs(b.From - piece.From) <= Slack && Math.Abs(b.To - piece.To) <= Slack)));
-                var alone = clear.OnBar(piece.From, piece.To, x, lap: false).SelectMany(p => depths.Where(s => s.Lines == own)
+                // Off the depth where another run of the mark starts or ends: which bars the dot counts would not be plain there.
+                double off = ClearMm * down;
+                var depths = ends.Zip(ends.Skip(1), (from, to) => (From: from == piece.From ? from : from + off, To: to == piece.To ? to : to - off, At: (from + to) / 2))
+                    .Where(s => s.To - s.From > Slack).Select(s => (s.From, s.To, Lines: Holding(b => b.Mark == piece.Mark && b.From < s.At && s.At < b.To))).ToList();
+                string own = Holding(b => b.Mark == piece.Mark && Math.Abs(b.From - piece.From) <= Slack && Math.Abs(b.To - piece.To) <= Slack);
+                var places = clear.OnBar(piece.From, piece.To, x, lap: false);
+                if (depths.Count == 0) return (own, places);
+                var alone = places.SelectMany(p => depths.Where(s => s.Lines == own)
                     .Select(s => (First: Math.Max(p.First, s.From), Last: Math.Min(p.Last, s.To), p.X))).Where(p => p.First <= p.Last).ToArray();
                 if (alone.Length > 0) return (own, alone);
                 var shared = depths.OrderByDescending(s => s.To - s.From).First();
