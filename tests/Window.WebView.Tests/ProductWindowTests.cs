@@ -29,6 +29,8 @@ namespace Window.WebView.Tests
     {
         private readonly FakeWindows _windows = new FakeWindows();
         private readonly FakeFrame _frame = new FakeFrame();
+        // The window made last.
+        private WebWindow _shown;
         private readonly RecordingLog _log = new RecordingLog();
         private Func<WindowSettings, WindowTheme> _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 4, true);
         private readonly Store _store = new Store();
@@ -100,6 +102,7 @@ namespace Window.WebView.Tests
             }, () => Task.CompletedTask, 30000), _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
+            _shown = window.Window;
             return window;
         }
 
@@ -188,8 +191,9 @@ namespace Window.WebView.Tests
             FakeBrowser browser = _made.Last();
             if (ready) browser.Send(@"{""t"":""ready"",""v"":1,""protocol"":1}");
             Pump();
-            // Finish this window's queued sends even if DoEvents returned before their wake-up message.
-            if (window != null) window.EndInvoke(window.BeginInvoke(new Action(() => { })));
+            // Finish the window's queued sends even if DoEvents returned before their wake-up message: a late one was taken for the next (#2551).
+            window = window ?? _shown;
+            if (window?.IsHandleCreated == true) window.EndInvoke(window.BeginInvoke(new Action(() => { })));
             string[] got = browser.Did.ToArray();
             browser.Did.Clear();
             return got;
