@@ -1,5 +1,7 @@
 // What keeps its size on the screen while a drawing is zoomed: a label with its words, or a mark. The window writes each
 // as a group with its point, <g data-anchor="x y">, at its true size in millimetres (SceneSvg.cs).
+import type { Measured } from './crowd';
+
 const pixels = 96 / 25.4; // CSS px in a millimetre.
 const margin = 16; // Free pixels on each side of the fitted drawing.
 const leastShare = 0.5; // The words shrink the shapes to half of their own fit at most.
@@ -9,44 +11,44 @@ const leastSize = 10; // A label with smaller letters, in pixels, is not drawn.
 
 export type Place = { scale: number; x: number; y: number }; // Pixels per millimetre, and the millimetres at the centre.
 export type Words = { x: number; y: number; left: number; top: number; right: number; bottom: number }; // Pixels from (x, y).
-type Fixed = { group: SVGElement; x: number; y: number };
+// words is null for a mark and for a label that is not drawn, and scale is the one the group is drawn at now.
+export type Fixed = Measured & { group: SVGElement; x: number; y: number; words: Words | null; scale: number };
 
-export function fixedIn(svg: SVGSVGElement): Fixed[] {
-  return [...svg.querySelectorAll<SVGElement>('g[data-anchor]')].map(group => {
+export function fixedIn(root: SVGElement): Fixed[] {
+  return [...root.querySelectorAll<SVGElement>('g[data-anchor]')].map(group => {
     const [x, y] = group.dataset.anchor!.split(' ').map(Number);
-    return { group, x: x!, y: y! };
+    return { group, x: x!, y: y!, words: wordsOf(group, x!, y!), scale: 0 };
   });
 }
 
 export function keepSize(fixed: Fixed[], scale: number): void {
-  for (const { group, x, y } of fixed) {
+  for (const each of fixed) {
+    if (each.scale === scale) continue; // The browser lays a group out again for the same text too.
+    const { group, x, y } = each;
     group.setAttribute('transform', `translate(${x} ${y}) scale(${pixels / scale}) translate(${-x} ${-y})`);
+    each.scale = scale;
   }
 }
 
-// The box round each label's words. A line runs from its x by its textLength, and is turned about its start.
-export function wordsOf(fixed: Fixed[]): Words[] {
-  const words: Words[] = [];
-  for (const { group, x, y } of fixed) {
-    const lines = [...group.querySelectorAll('text')];
-    if (!lines.length) continue;
-    const number = (line: Element, name: string) => Number(line.getAttribute(name));
-    if (number(lines[0]!, 'font-size') * pixels < leastSize) {
-      group.style.display = 'none';
-      continue;
-    }
-    const corners = lines.flatMap(line => {
-      const size = number(line, 'font-size'), length = number(line, 'textLength');
-      const turn = Number(/^rotate\((\S+) /.exec(line.getAttribute('transform') ?? '')?.[1] ?? 0) * Math.PI / 180;
-      return [[0, -ascent * size], [length, -ascent * size], [0, descent * size], [length, descent * size]].map(([across, down]) => ({
-        x: (number(line, 'x') - x + across! * Math.cos(turn) - down! * Math.sin(turn)) * pixels,
-        y: (number(line, 'y') - y + across! * Math.sin(turn) + down! * Math.cos(turn)) * pixels,
-      }));
-    });
-    const xs = corners.map(corner => corner.x), ys = corners.map(corner => corner.y);
-    words.push({ x, y, left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) });
+// The box round a label's words. A line runs from its x by its textLength, and is turned about its start.
+function wordsOf(group: SVGElement, x: number, y: number): Words | null {
+  const lines = [...group.querySelectorAll('text')];
+  if (!lines.length) return null;
+  const number = (line: Element, name: string) => Number(line.getAttribute(name));
+  if (number(lines[0]!, 'font-size') * pixels < leastSize) {
+    group.style.display = 'none';
+    return null;
   }
-  return words;
+  const corners = lines.flatMap(line => {
+    const size = number(line, 'font-size'), length = number(line, 'textLength');
+    const turn = Number(/^rotate\((\S+) /.exec(line.getAttribute('transform') ?? '')?.[1] ?? 0) * Math.PI / 180;
+    return [[0, -ascent * size], [length, -ascent * size], [0, descent * size], [length, descent * size]].map(([across, down]) => ({
+      x: (number(line, 'x') - x + across! * Math.cos(turn) - down! * Math.sin(turn)) * pixels,
+      y: (number(line, 'y') - y + across! * Math.sin(turn) + down! * Math.cos(turn)) * pixels,
+    }));
+  });
+  const xs = corners.map(corner => corner.x), ys = corners.map(corner => corner.y);
+  return { x, y, left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
 }
 
 // The view that shows the paper and all its words. It is the rule of LabelledFit.cs, which the page has a copy of so that a
