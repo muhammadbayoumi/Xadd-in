@@ -129,6 +129,9 @@ namespace mbi.window.web
             _send(text);
         }
 
+        /// <summary>The page is gone: nothing is sent until the next one is ready, which asks for all.</summary>
+        public void Gone() => _ready = false;
+
         private void SendWidths() => _send(_regions.Message());
 
         /// <summary>Takes a message of the page.</summary>

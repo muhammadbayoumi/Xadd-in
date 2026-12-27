@@ -112,10 +112,7 @@ namespace mbi.window.webview
                     return;
 
                 case WM_NCMOUSEMOVE:
-                    int over = Array.IndexOf(Hits, hit);
-                    // On this control's own handle: asked for the form's, Windows would say at once that the pointer has left.
-                    if (_over == None && over != None) _api.TrackNonClientLeave(Handle);
-                    Take(over, _pressed);
+                    Take(Array.IndexOf(Hits, hit), _pressed);
                     break;
 
                 case WM_NCMOUSELEAVE:
@@ -174,6 +171,9 @@ namespace mbi.window.webview
         {
             string was = Over;
             bool held = Held;
+            // Asked for by whatever finds the pointer here first, a press too. On this control's own handle: asked for the form's, Windows
+            // would say at once that the pointer has left.
+            if (_over == None && over != None) _api.TrackNonClientLeave(Handle);
             _over = over;
             _pressed = pressed;
             if (was != Over || held != Held) ModuleGuard.Run(_log, "Telling the page the title bar's buttons", () => Changed?.Invoke());
@@ -212,8 +212,11 @@ namespace mbi.window.webview
                 _button = button;
             }
 
+            // A screen reader can keep it after the page has gone, or the window.
+            private bool Gone => _owner.IsDisposed || _owner._window.IsDisposed;
+
             public override string Name => _button == Minimize ? "Minimize" : _button != Maximize ? "Close"
-                : _owner._api.IsMaximized(_owner._window.Handle) ? "Restore" : "Maximize";
+                : !Gone && _owner._api.IsMaximized(_owner._window.Handle) ? "Restore" : "Maximize";
 
             public override AccessibleRole Role => AccessibleRole.PushButton;
 
@@ -221,9 +224,12 @@ namespace mbi.window.webview
 
             public override AccessibleObject Parent => _owner.AccessibilityObject;
 
-            public override Rectangle Bounds => _owner.RectangleToScreen(_owner.PlaceOf(_button));
+            public override Rectangle Bounds => Gone ? Rectangle.Empty : _owner.RectangleToScreen(_owner.PlaceOf(_button));
 
-            public override void DoDefaultAction() => _owner.Press(_button);
+            public override void DoDefaultAction()
+            {
+                if (!Gone) _owner.Press(_button);
+            }
         }
     }
 }

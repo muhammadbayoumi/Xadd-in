@@ -375,7 +375,10 @@ namespace Window.Web.Tests
             Assert.Equal(new[] { @"{""t"":""caption"",""v"":1,""over"":""close"",""held"":true,""active"":true,""maximized"":false}" }, Run());
             talk.Caption("close", true, true, false);
             Assert.Empty(Run());
-            // A page that comes back has lost it.
+            // Gone, the page is told nothing, and the next one hears the last of it after its look.
+            talk.Gone();
+            talk.Caption("", false, false, true);
+            Assert.Empty(Run());
             string[] kinds = Kinds(Ready(talk, Run));
             Assert.Equal(new[] { "theme", "widths", "caption" }, kinds.Take(3));
             Assert.Contains("frame", kinds.Skip(3));

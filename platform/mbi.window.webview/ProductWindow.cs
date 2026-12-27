@@ -57,7 +57,7 @@ namespace mbi.window.webview
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi)) saved = store.ReadWindowPlacement(MonitorLayout.KeyOf(api.Monitors()), oldModule);
             Action<Action> later;
             Color edge;
-            Window = WebWindow.Create(api, dpiApi, log, title, near, saved);
+            Window = WebWindow.Create(api, dpiApi, log, title, near, saved, true);
             try
             {
                 _page = page(Window);
@@ -91,12 +91,23 @@ namespace mbi.window.webview
             _page.Received += message =>
             {
                 // Before the page is told its widths: its inside grows by Windows' title bar.
-                if (message.Name == WebMessages.Ready) Window.DrawTitleBar(frameApi, edge);
-                _talk.Receive(message);
+                bool ready = message.Name == WebMessages.Ready;
+                if (ready) Window.DrawTitleBar(frameApi, edge);
+                try
+                {
+                    _talk.Receive(message);
+                }
+                catch when (ready)
+                {
+                    // It may have been told nothing, and draws no title bar then.
+                    Window.GiveTitleBarBack();
+                    throw;
+                }
             };
             Window.CaptionChanged += () => ModuleGuard.Run(log, "Telling the page the title bar", () =>
             {
                 if (Window.Caption is ValueTuple<string, bool, bool, bool> now) _talk.Caption(now.Item1, now.Item2, now.Item3, now.Item4);
+                else _talk.Gone();
             });
             bool moving = false;
             void Resize() => ModuleGuard.Run(log, "Telling the page the window's size", () =>

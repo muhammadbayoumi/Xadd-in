@@ -48,6 +48,8 @@ namespace mbi.window.webview
         // Windows' calls for the title bar while the page draws it, and the buttons over its drawing; null while Windows has its own.
         private IWindowFrameApi _drawn;
         private TitleBarButtons _buttons;
+        // Whether its page draws the title bar once it is there.
+        private bool _willDraw;
         private bool _active;
 
         private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
@@ -143,6 +145,8 @@ namespace mbi.window.webview
                 buttons.Dispose();
                 api.FrameChanged(Handle);
             }
+
+            CaptionChanged?.Invoke();
         }
 
         /// <summary>Whether the caller is on the thread that made the window.</summary>
@@ -160,6 +164,10 @@ namespace mbi.window.webview
         /// <param name="saved">The place saved before; null when nothing was saved.</param>
         /// <exception cref="ArgumentNullException">An argument is null.</exception>
         public static WebWindow Create(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title, IntPtr near, WindowPlacementRecord saved)
+            => Create(api, dpiApi, log, title, near, saved, false);
+
+        /// <summary>The same, for a page that draws the title bar: the smallest size counts none of Windows' own, also before the page is there.</summary>
+        internal static WebWindow Create(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title, IntPtr near, WindowPlacementRecord saved, bool drawsTitleBar)
         {
             if (api == null) throw new ArgumentNullException(nameof(api));
             if (dpiApi == null) throw new ArgumentNullException(nameof(dpiApi));
@@ -169,7 +177,7 @@ namespace mbi.window.webview
             using (DpiContext block = DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi))
             {
                 if (!block.Entered) log.Warning("Windows refused the Per Monitor v2 block, so the window can look blurred.");
-                var window = new WebWindow(api, dpiApi, log, title);
+                var window = new WebWindow(api, dpiApi, log, title) { _willDraw = drawsTitleBar };
                 window.CreateHandle();
                 window.Place(near, saved);
                 return window;
@@ -330,7 +338,7 @@ namespace mbi.window.webview
                 case WM_GETMINMAXINFO:
                     base.WndProc(ref m);
                     // A minimized window has no inside, so the frame is read only while the window is normal.
-                    if (WindowState == FormWindowState.Normal) _frame = Size - ClientSize;
+                    if (WindowState == FormWindowState.Normal) _frame = FrameNow();
                     // Out of the block the screen has another size.
                     Size room, least = MinimumPixels + _frame;
                     using (Block())
@@ -401,7 +409,7 @@ namespace mbi.window.webview
                                      screen.WorkArea.Width, screen.WorkArea.Height);
             int dpi = place.Remembered ? saved.Dpi : screen.Dpi;
             // The frame as it is there: the window is still made at the first screen's scale.
-            Size frame = Size - ClientSize, least = Least(PageScale(dpi, _textSize)) + new Size(Scaled(frame.Width, dpi), Scaled(frame.Height, dpi));
+            Size frame = FrameNow(), least = Least(PageScale(dpi, _textSize)) + new Size(Scaled(frame.Width, dpi), Scaled(frame.Height, dpi));
             int width = Math.Max(from.Width, Math.Min(least.Width, area.Width));
             int height = Math.Max(from.Height, Math.Min(least.Height, area.Height));
             if (width == from.Width && height == from.Height) return from;
@@ -435,6 +443,14 @@ namespace mbi.window.webview
             _drawn.DefWindowProc(m.HWnd, m.Msg, m.WParam, m.LParam);
             Marshal.WriteInt32(m.LParam, 4, _drawn.IsMaximized(m.HWnd) ? top + _drawn.ResizeFrameHeight(m.HWnd) : top);
             m.Result = IntPtr.Zero;
+        }
+
+        // What the outside has round the inside. Windows' title bar is left out where the page will draw one: a window closed at its smallest
+        // came back higher by it. The bottom has as much as each side.
+        private Size FrameNow()
+        {
+            Size frame = Size - ClientSize;
+            return _willDraw ? new Size(frame.Width, frame.Width / 2) : frame;
         }
 
         private void FitButtons()

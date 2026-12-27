@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using mbi.platform.hosting;
 using mbi.window.webview;
 using mbiXaddin.PlatformBridge;
 using Xunit;
@@ -11,6 +12,7 @@ using Xunit;
 namespace Window.WebView.Tests
 {
     /// <summary>The three buttons over the page's drawing of them (#2393): messages sent to the handle, as Windows does.</summary>
+    [Collection(ActiveWindowTests.Name)]
     public sealed class TitleBarTests : IDisposable
     {
         private const int Test = 0x84, Move = 0xA0, Down = 0xA1, Up = 0xA2, Twice = 0xA3, RightDown = 0xA4, RightUp = 0xA5, Leave = 0x2A2;
@@ -90,6 +92,30 @@ namespace Window.WebView.Tests
             Send((Move, hit));
             Assert.Equal(2, _api.Leaves.Count);
             Assert.Empty(_api.Passed);
+        }
+
+        [Fact]
+        public void A_press_with_no_move_before_it_asks_for_the_leave_too()
+        {
+            Send((Down, Close), (Move, Close));
+            Assert.Equal(new[] { _buttons.Handle }, _api.Leaves);
+            Send((Leave, 0));
+            Assert.Equal(("", false), (_buttons.Over, _buttons.Held));
+        }
+
+        [Fact]
+        public void A_button_kept_by_a_screen_reader_does_nothing_once_the_page_or_the_window_is_gone()
+        {
+            AccessibleObject bar = _buttons.AccessibilityObject, maximize = bar.GetChild(1);
+            _api.Maximized = true;
+            _buttons.Dispose();
+            foreach (bool closed in new[] { false, true })
+            {
+                if (closed) _window.Dispose();
+                maximize.DoDefaultAction();
+                Assert.Equal(("Maximize", Rectangle.Empty), (maximize.Name, maximize.Bounds));
+            }
+            Assert.Empty(_api.Commands);
         }
 
         [Fact]
@@ -175,6 +201,7 @@ namespace Window.WebView.Tests
     }
 
     /// <summary>The window that gives its title bar to the page (#2393), with Windows' own frame.</summary>
+    [Collection(ActiveWindowTests.Name)]
     public sealed class DrawnTitleBarTests : IDisposable
     {
         private readonly FakeWindows _windows = new FakeWindows();
@@ -282,6 +309,30 @@ namespace Window.WebView.Tests
             Assert.Equal(new Size(width, height), new Size(info[6], info[7]) - frame);
             Assert.Equal(buttons, Buttons.Width);
             Assert.Equal(_window.ClientSize.Width, Buttons.Right);
+        }
+
+        // Closed at its smallest it comes back as it was: Windows' title bar, there while the page opens, does not count.
+        [Fact]
+        public void The_smallest_window_is_as_high_as_it_opens_as_with_its_page()
+        {
+            Size least = Size.Empty;
+            foreach (bool saved in new[] { false, true })
+            {
+                var windows = new FakeWindows();
+                WindowPlacementRecord record = saved ? new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { FakeWindows.First, FakeWindows.Second }), new Rectangle(new Point(100, 100), least), false, 96) : null;
+                using (WebWindow window = WebWindow.Create(windows, windows, new RecordingLog(), "Title", IntPtr.Zero, record, true))
+                {
+                    if (saved) Assert.Equal(new[] { new Rectangle(new Point(100, 100), least) }, windows.Placed);
+                    window.Open();
+                    window.Size = new Size(10, 10);
+                    Size opening = window.Size;
+                    window.DrawTitleBar(_api, Color.Red);
+                    window.Size = new Size(10, 10);
+                    least = window.Size;
+                    Assert.Equal(opening, least);
+                    Assert.Equal(new Size(600, 400), window.ClientSize);
+                }
+            }
         }
 
         [Fact]

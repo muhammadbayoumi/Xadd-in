@@ -123,16 +123,39 @@ namespace Window.WebView.Tests
             Assert.Single(first, m => m.Contains("\"widths\""));
             Assert.Equal(new[] { _theme(WindowSettings.Install).Edge }, _frame.Edges.Distinct());
 
+            SendMessage(window.Window.Controls.OfType<TitleBarButtons>().Single().Handle, 0xA0, new IntPtr(20), IntPtr.Zero);
+            Got();
             _made.Last().End(newBrowser ? PageRepair.NewBrowser : PageRepair.LoadAgain);
             Pump(() => window.Window.Caption == null);
             Assert.Null(window.Window.Caption);
             Assert.Equal(windows, window.Window.ClientSize.Height);
             if (newBrowser) Pump(() => _made.Count == 2);
 
-            Got(true);
+            // The button that was under the pointer is not: what the new page hears first is its look.
+            string[] again = Got(true).Where(m => m[0] == '{').ToArray();
             Assert.NotNull(window.Window.Caption);
             Assert.Equal(page, window.Window.ClientSize.Height);
+            Assert.Equal(new[] { "theme", "widths", "caption" }, again.Take(3).Select(m => m.Split('"')[3]));
+            Assert.Single(again, m => m.Contains("\"caption\",\"v\""));
             Assert.Empty(_log.Errors);
+        }
+
+        [Fact]
+        public void A_page_that_cannot_be_told_its_look_leaves_Windows_its_title_bar()
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            Func<WindowSettings, WindowTheme> usual = _theme;
+            _theme = settings => throw new InvalidOperationException("no look");
+            Got(true);
+            Assert.Null(window.Window.Caption);
+            Assert.NotEmpty(_log.Errors);
+            Assert.All(_log.Errors, error => Assert.EndsWith(" no look", error));
+
+            _theme = usual;
+            Got(true);
+            Assert.NotNull(window.Window.Caption);
         }
 
         private SampleProject Ducts(ProductWindow window, Func<IProductPages, IProductPages> with = null)

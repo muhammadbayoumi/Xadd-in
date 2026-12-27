@@ -92,13 +92,14 @@ namespace Gallery.Tests
                         Until(() => Script(window, "innerWidth * devicePixelRatio <= " + (window.ClientSize.Width + 2)) == "true");
                         Agree("smallest");
 
-                        // The page hears of its buttons what the control over them hears.
+                        // The page hears of its buttons what the window hears.
                         Control over = window.Controls.OfType<TitleBarButtons>().Single();
-                        // A press and no move: with no pointer over it, Windows would say at once that a moved one has left.
-                        SendMessage(over.Handle, 0xA1, new IntPtr(20), IntPtr.Zero);
-                        Until(() => Script(window, "!!document.querySelector('.caps > [data-over]:last-child')") == "true");
-                        SendMessage(over.Handle, 0x2A2, IntPtr.Zero, IntPtr.Zero);
-                        Until(() => Script(window, "!!document.querySelector('.caps > [data-over]')") == "false");
+                        // By the window in front and behind: with no pointer over a button, Windows says at once that it has left.
+                        foreach (int front in new[] { 1, 0, 1 })
+                        {
+                            SendMessage(window.Handle, 0x86, new IntPtr(front), IntPtr.Zero);
+                            Until(() => Script(window, "!!document.querySelector('.caps[data-inactive]')") == (front == 0 ? "true" : "false"));
+                        }
 
                         // Close, from the control.
                         SendMessage(over.Handle, 0xA1, new IntPtr(20), IntPtr.Zero);
