@@ -1,5 +1,5 @@
 diff --git a/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs b/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
-index 78366de5..97fc9c10 100644
+index 78366de5..7a4766b7 100644
 --- a/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
 +++ b/modules/rebarx/mbi.rebarx.core/PileScheduleBuilder.cs
 @@ -988,6 +988,7 @@ namespace mbi.rebarx.core
@@ -46,18 +46,18 @@ index 78366de5..97fc9c10 100644
 +                SpiralHelix helix = helices[zone];
 +                helix.Stretches.Insert(0, new SpiralStretch(-top, 0, ds, extra, lower));
 +                helices[zone] = helix;
-+                int at = bars.FindLastIndex(b => b.Role == BarRole.Longitudinal) + 1;
 +                if (cut.FullBars > 0)
-+                    bars.Insert(at++, new Pending(BarRole.Spiral, BarShape.Helix, ds, BarCutting.RoundUp(stock, _step), cut.FullBars, outside, pitch, stock / perTurn, -top, 0) { Zone = zone, InCap = true });
-+                bars.Insert(at, new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1, outside, pitch, cut.LastLength / perTurn, -top, 0) { Zone = zone, InCap = true });
++                    bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, BarCutting.RoundUp(stock, _step), cut.FullBars, outside, pitch, stock / perTurn, -top, 0) { Zone = zone, InCap = true });
++                bars.Add(new Pending(BarRole.Spiral, BarShape.Helix, ds, cut.LastLength, 1, outside, pitch, cut.LastLength / perTurn, -top, 0) { Zone = zone, InCap = true });
 +            }
 +            PileZoneRow ring = ringZones.FirstOrDefault(z => z.From <= first + Tol && rings.TryGetValue(z, out List<double> at) && at.Count > 0);
 +            Pending own = ring == null ? null : bars.FirstOrDefault(b => b.Role == BarRole.Ring && b.Zone == ring);
 +            if (own == null) return;
 +            var levels = new List<double>();
-+            for (double y = -top; y <= Tol; y += ((RingZoneRow)ring).Spacing) levels.Add(y);
-+            bars.Insert(bars.FindIndex(b => b.Role == BarRole.Ring),
-+                new Pending(BarRole.Ring, BarShape.Ring, own.Bar, own.Length, levels.Count, own.A, own.B, null, -top, 0) { Levels = levels, Centre = own.Centre, Zone = ring, InCap = true });
++            double spacing = ((RingZoneRow)ring).Spacing;
++            for (double y = -top; y <= Tol; y += spacing) levels.Add(y);
++            if (rings[ring][0] - levels.Last() > spacing + Tol && levels.Last() < -Tol) levels.Add(0);
++            bars.Add(new Pending(BarRole.Ring, BarShape.Ring, own.Bar, own.Length, levels.Count, own.A, own.B, null, -top, 0) { Levels = levels, Centre = own.Centre, Zone = ring, InCap = true });
 +        }
 +
          /// <summary>A turn of a spiral zone as it is made: its outside diameter, its pitch and its length along the bar, mm (#1556).</summary>
@@ -73,8 +73,42 @@ index 78366de5..97fc9c10 100644
          }
      }
  }
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
+index de6a5cd5..f85aa1f0 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/ElevationScene.cs
+@@ -251,6 +251,7 @@ namespace mbi.rebarx.ui.drawing
+             double box = HeadDetailScene.BoxTop(type, paperRatio, exaggeration);      // the pile head's dashed box, which sheet 2 adds
+             bool crossed = !fits || bars.OfType<Polyline>().SelectMany(b => b.Points).Any(p => p.Y > 0 && Math.Abs(p.X) < reach)
+                            || type.Cap != null && type.Cap.Thickness - type.Cap.Embedment < (DiameterOverMm + FigureRoomMm) * down
++                           || type.Placements.Any(b => b.Role != BarRole.Longitudinal && b.From < 0)
+                            || box > DiameterOverMm - 1 && box < DiameterOverMm + FigureRoomMm;
+             double at = crossed ? toe : 0;
+             Point2? beside = fits ? (Point2?)null : Place(half + (BesideMm + wide / 2) * paperRatio, at + DiameterUnderMm * down);
+@@ -758,7 +759,7 @@ namespace mbi.rebarx.ui.drawing
+             }
+ 
+             double firstFrom = stretches.Count == 0 ? 0 : stretches.Min(s => s.Bar.From);
+-            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches)
++            foreach ((BarPlacement stretch, IReadOnlyList<string> spiralMarks) in stretches.Where(s => s.Bar.From >= 0))
+             {
+                 SpiralHalf[] front = Winding(type, stretch, across / down).Where(half => half.Front).ToArray();
+                 // It names the pitch, so it points at a turn that has it, where the stretch holds one.
+@@ -781,10 +782,10 @@ namespace mbi.rebarx.ui.drawing
+             }
+ 
+             bool hasLastGap = false;
+-            double highestRing = type.Rings.Count == 0 ? 0 : type.Rings.Min(r => r.At);
++            double highestRing = type.Rings.Where(r => r.At > 0).Select(r => r.At).DefaultIfEmpty(0).Min();
+             foreach (RingZoneRow zone in type.RingZones)
+             {
+-                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).ToArray();
++                var runs = (cageRings ? DetailParts.CageRuns(type, zone) : DetailParts.RingRuns(type, zone)).Where(run => run.Rings[0].At >= 0).ToArray();
+                 foreach (var (mark, rings, firstGap, lastGap) in runs)
+                 {
+                     hasLastGap |= lastGap != null;
 diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/HeadDetailScene.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/HeadDetailScene.cs
-index a541dfb4..3542e0ff 100644
+index a541dfb4..d87a01a7 100644
 --- a/modules/rebarx/mbi.rebarx.ui/Drawing/HeadDetailScene.cs
 +++ b/modules/rebarx/mbi.rebarx.ui/Drawing/HeadDetailScene.cs
 @@ -189,7 +189,7 @@ namespace mbi.rebarx.ui.drawing
@@ -97,3 +131,46 @@ index a541dfb4..3542e0ff 100644
              List<(CageBar Bar, double X)> bars = DetailParts.BarsAt(type, 0);
              // Under many callouts the slot can have no room over the cut-off to show a bar in: the bars then go up whole, as the pile
              // does down, and the view's edge ends them.
+@@ -272,6 +272,8 @@ namespace mbi.rebarx.ui.drawing
+             var notes = new List<Primitive>();
+             notes.AddRange(DetailParts.Levels(pile, paper, type.Cap == null ? face : half, Levels(type, sc, plan.Cut)));
+             var names = ringNames.Concat(spiralNames).Concat(DetailParts.BarCallouts(type, paper, bars, foot, soffit).Select(c => c.Fit(plan.BarWidth)));
++            // From the top down, so that no leader crosses another where bars stand in the cap (#1215).
++            names = names.OrderByDescending(c => c.Places.Max(p => p.High) > 1e-6 || c.Places.Min(p => p.Low) >= -1e-6 ? c.Places.Min(p => p.Low) : 0 - 1e-3).ToList();
+             notes.AddRange(DetailParts.Callouts(paper, face + CalloutOutMm, soffit - CalloutDownMm, names));
+ 
+             if (type.Cap != null)
+@@ -290,6 +292,10 @@ namespace mbi.rebarx.ui.drawing
+                 (CageBar highest, double x) = pieces.OrderBy(b => b.Bar.From).ThenBy(b => b.X).First();
+                 notes.Add(Dim(new EntityRef(PileEntities.Bar, highest.Mark), paper, x / sc, tip / sc, 0, ProjectionOutMm + (x - bars.Min(b => b.X)) / sc, projection));
+             }
++            // How high the spiral stands on the bars in the cap (#1215), nearer the bars than their projection.
++            BarPlacement inCap = type.Placements.FirstOrDefault(b => b.Role == BarRole.Spiral && b.From < 0);
++            if (inCap != null)
++                notes.Add(Dim(new EntityRef(PileEntities.Bar, inCap.Mark), paper, bars.Min(b => b.X) / sc, -inCap.From / sc, 0, 3.4, -inCap.From));
+             (string mark, double radius, double first) = FirstTie(type);
+             if (mark != null && first > 0 && first <= plan.Below)
+             {
+@@ -385,8 +391,8 @@ namespace mbi.rebarx.ui.drawing
+ 
+         // The highest ring or spiral turn as the core placed it: its mark, the radius it is drawn at and its depth under the cut-off.
+         private static (string Mark, double Radius, double At) FirstTie(PileTypeSchedule type)
+-            => type.Rings.Select(r => (r.Mark, r.Diameter / 2, r.At))
+-                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
++            => type.Rings.Where(r => r.At > 0).Select(r => (r.Mark, r.Diameter / 2, r.At))
++                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral && b.From >= 0).Select(b => (b.Mark, PileScenes.SpiralRadius(type, b), b.From)))
+                 .OrderBy(t => t.Item3).FirstOrDefault();
+ 
+         // The cap's top over the cut-off, mm.
+diff --git a/modules/rebarx/mbi.rebarx.ui/Drawing/SpiralWinding.cs b/modules/rebarx/mbi.rebarx.ui/Drawing/SpiralWinding.cs
+index 34a229ac..5ac7f87a 100644
+--- a/modules/rebarx/mbi.rebarx.ui/Drawing/SpiralWinding.cs
++++ b/modules/rebarx/mbi.rebarx.ui/Drawing/SpiralWinding.cs
+@@ -107,6 +107,7 @@ namespace mbi.rebarx.ui.drawing
+         internal static string Words(PileTypeSchedule type, BarPlacement bar)
+         {
+             (CageZone zone, SpiralStretch part) = Stretch(type, bar);
++            if (bar.From < 0) return part.UpperTurns == null ? null : At(part.UpperTurns.Turns, "BOTH ENDS");
+             SpiralExtraTurns upper = part.UpperTurns, lower = part.LowerTurns;
+             bool top = upper != null && upper == zone.TopTurns, toe = lower != null && lower == zone.ToeTurns;
+             if ((upper == null || top) && (lower == null || toe)) return Words(upper, lower);

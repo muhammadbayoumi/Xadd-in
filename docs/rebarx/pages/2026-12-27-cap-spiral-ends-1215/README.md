@@ -5,6 +5,8 @@ The last open question of the option the owner chose on 2026-12-22 and 23: a tog
 - `index.html` is the page, in the owner's Arabic. `build.py` makes it from what RebarX printed for case 01 and reads the numbers from there.
 - `trial.patch` is the trial, on `main` of 2026-12-27, by the environment variables `REBARX_CAP` (blank or a length) and `REBARX_CAPLAP`. Never merge it.
 
+- `img/built.png` is what the two build tasks ask for. The page's own picture was printed a step earlier, with the cap's marks before the pile's; the steel is the same.
+
 **The question.** The record says that the cap's spiral laps to the pile's. The pile's first turn stands 75 mm below its head, in concrete that is cast already, so the two cannot lie together.
 
 **Recommended: no lap,** each spiral closed by 1.5 turns at both ends (ACI 318M-25, 25.7.3.4; a lap is permitted by 25.7.3.5, not asked for).
