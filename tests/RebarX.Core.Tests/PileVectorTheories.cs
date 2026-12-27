@@ -203,6 +203,12 @@ namespace RebarX.Core.Tests
                 { "blank-laps-low", 379 },
                 { "blank-laps-strong", 378 },
                 { "bundle-lap-blank", 289 },     // #1580: a blank lap in a bundle of three
+                { "cages-bundle-stretch-apart", 266 },
+                { "cages-bundle-stretch-blank", 266 },
+                { "cages-bundle-stretch-bottom", 267 },
+                { "cages-bundle-stretch-touch", 237 },
+                { "cages-bundle-stretch-lifts", 353 },
+                { "cages-bundle-stretch-long", 267 },
                 { "bundle-lap-refit-middle", 283 },     // #1846: refit the middle bar to clear the third
                 { "bundle-lap-blank-one-lap", 285 },
                 { "bundle-lap-blank-to-pairs", 260 },
@@ -227,6 +233,14 @@ namespace RebarX.Core.Tests
                 { "warned-no-zones", 23 },     // #1886: an Info
                 { "warned-one-level", 147 },     // K-14 measures the final zero spacing
                 { "warned-pairs-half", 147 },
+                { "cages-stock-main-300", 1284 },
+                { "cages-stock-main-299", 262 },
+                { "cages-stock-main-240", 262 },
+                { "cages-stock-threes-240", 286 },
+                { "cages-stock-main-250", 183 },
+                { "cages-stock-spiral-300", 219 },
+                { "cages-stock-spiral-240", 219 },
+                { "cages-stock-blank-80", 89 },
                 { "warned-pairs-long", 148 },
                 { "warned-past-the-end", 123 },
                 { "warned-pile", 122 },

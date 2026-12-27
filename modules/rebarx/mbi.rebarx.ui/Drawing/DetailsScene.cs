@@ -207,12 +207,6 @@ namespace mbi.rebarx.ui.drawing
             return first.Length == 0 ? new[] { right } : right.Length == 0 ? new[] { first } : new[] { first, right };
         }
 
-        /// <summary>How far right of the details' left the words under them reach at most, mm of paper (<see cref="DetailParts.Width"/>).</summary>
-        internal static double WordsWidth(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
-            => Draw(type, items, ratio, "words").Layers.SelectMany(l => l.Primitives).OfType<Label>()
-                                                .Where(l => l.Size == RebarXSheet2.TextMm)
-                                                .Select(l => (l.Alignment == LabelAlignment.BottomLeft ? l.Anchor.X * 1000 / ratio : 0) + DetailParts.Width(l.Text)).DefaultIfEmpty(0).Max();
-
         private static void Require(PileTypeSchedule type, IReadOnlyList<DetailItem> items, double ratio)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
@@ -268,7 +262,7 @@ namespace mbi.rebarx.ui.drawing
         private static double SpiralShift(BarPlacement bar, double ratio)
             => Math.Max(0, (DetailParts.Width(AWords(bar)) - bar.Bar.A.Value / ratio) / 2);
 
-        private static string AWords(BarPlacement bar) => "A = " + Thousands(bar.Bar.A.Value);
+        private static string AWords(BarPlacement bar) => "A = " + Whole(bar.Bar.A.Value);
 
         // The row the splice's words take over the turns, mm: none for a zone made in one piece.
         private static double Splice(CageZone zone, BarPlacement bar, double ratio)
@@ -384,7 +378,7 @@ namespace mbi.rebarx.ui.drawing
         // A mark's line under the ring.
         private static string RingLine(PileTypeSchedule type, ScheduleBar mark, bool alike)
             => BarLabels.Of(mark.Mark, mark.PerPile.ToString(CultureInfo.InvariantCulture) + " " + BarLabels.Bar(mark.Bar, type.ShapeReference)
-                                       + (alike ? "" : " \u00B7 A = " + Thousands(mark.A.Value)), mark.Length);
+                                       + (alike ? "" : " \u00B7 A = " + Whole(mark.A.Value)), mark.Length);
 
         // A ring detail's title.
         private static string RingTitle(List<ScheduleBar> rings, double ratio) => "RING " + BarLabels.Numbers(rings.Select(b => b.Mark)) + new Paper(ratio).Scale;
@@ -499,7 +493,7 @@ namespace mbi.rebarx.ui.drawing
                                       PileRoles.Annotation));
 
             // s2:769-770: A across the ring's diameter, on it: its value where every mark has it, or else each line gives its own.
-            dims.Add(new Dimension(entity, paper.P(left, cy), paper.P(left + 2 * r, cy), 0, alike ? "A = " + Thousands(a) : "A", TextMm, SizeUnit.Paper, null,
+            dims.Add(new Dimension(entity, paper.P(left, cy), paper.P(left + 2 * r, cy), 0, alike ? "A = " + Whole(a) : "A", TextMm, SizeUnit.Paper, null,
                                    PileRoles.Annotation, DimensionTextSide.Above));
 
             // s2:771-773, decision 4: a label a mark under the ring. The spacing stays on the elevation (#1976).
@@ -517,7 +511,7 @@ namespace mbi.rebarx.ui.drawing
 
         // ---- helpers ---------------------------------------------------------------------------------------------------------
 
-        private static string Thousands(double value) => value.ToString("#,0", CultureInfo.InvariantCulture);
+        private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         // The details' paper at their scale, 1:Ratio: a millimetre of paper is Mm of the scene's metres.
         private readonly struct Paper

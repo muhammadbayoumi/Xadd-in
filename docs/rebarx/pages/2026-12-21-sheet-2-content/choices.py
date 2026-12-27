@@ -17,17 +17,18 @@ import math
 import os
 import re
 import sys
+import tempfile
 
 REPO, OUT = sys.argv[1], sys.argv[2]
 SHEET2 = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "build.py")
-TMP = os.environ.get("TEMP", ".")
 saved = sys.argv, sys.stdout
-sys.argv, sys.stdout = [SHEET2, REPO, os.path.join(TMP, "rx-s2r4.html")], io.StringIO()
-spec = importlib.util.spec_from_file_location("s2", SHEET2)
-s2 = importlib.util.module_from_spec(spec)
-sys.modules["s2"] = s2
-spec.loader.exec_module(s2)
-sys.argv, sys.stdout = saved
+with tempfile.TemporaryDirectory() as scratch:
+    sys.argv, sys.stdout = [SHEET2, REPO, os.path.join(scratch, "rx-s2r4.html")], io.StringIO()
+    spec = importlib.util.spec_from_file_location("s2", SHEET2)
+    s2 = importlib.util.module_from_spec(spec)
+    sys.modules["s2"] = s2
+    spec.loader.exec_module(s2)
+    sys.argv, sys.stdout = saved
 s11, pm, BARS, CASE, PREF = s2.s11, s2.pm, s2.BARS, s2.CASE, s2.PREF
 TH, MINUS, width, esc = s2.TH, s2.MINUS, s2.s11.width, s2.esc
 T = s2.T

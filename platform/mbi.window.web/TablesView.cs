@@ -94,6 +94,10 @@ namespace mbi.window.web
         /// <summary>How many tables have a session.</summary>
         internal int Sessions => places.Sum(place => place.Tables.Count);
 
+        /// <summary>The session of a table that the open page shows, or null.</summary>
+        internal TableSession SessionOf(string table) =>
+            table != null && open != null && open.Tables.TryGetValue(table, out Table shown) && shown.InBody ? shown.Session : null;
+
         private void Settled()
         {
             string project = frame.ProjectKey;

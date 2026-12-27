@@ -53,7 +53,7 @@ namespace mbi.rebarx.ui.drawing
 
         /// <summary>
         /// A bar's label in the one form: the mark's number in brackets, then <paramref name="countAndBar"/> where it is given (such as
-        /// "10 H25" or "1 H12 @2000"), then "L = " and the length where it is given, a comma for its thousands. A null or
+        /// "10 H25" or "1 H12 @2000"), then "L = " and the length where it is given, without grouping. A null or
         /// empty part is left out and the others keep their order. Every number is written in the invariant culture.
         /// </summary>
         /// <param name="mark">The bar's mark, such as "P1-04".</param>
@@ -84,7 +84,7 @@ namespace mbi.rebarx.ui.drawing
             foreach (string mark in marks) numbers.Add(Number(mark ?? throw new ArgumentNullException(nameof(marks), "A label's mark is null.")));
             var parts = new List<string> { "(" + string.Join(", ", numbers) + ")" };
             if (!string.IsNullOrEmpty(countAndBar)) parts.Add(countAndBar);
-            if (length.HasValue) parts.Add("L = " + length.Value.ToString("#,0", CultureInfo.InvariantCulture));
+            if (length.HasValue) parts.Add("L = " + length.Value.ToString("0", CultureInfo.InvariantCulture));
             return string.Join(Dot, parts);
         }
 

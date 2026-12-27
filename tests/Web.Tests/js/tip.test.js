@@ -4,10 +4,10 @@ import { test, equal, until, open, click, mouse, press } from './run.js';
 const sent = { '--window-tip': 'rgb(1, 1, 1)', '--window-tip-words': 'rgb(2, 2, 2)', '--window-tip-quiet': 'rgb(3, 3, 3)', '--window-tip-edge': 'rgb(4, 4, 4)' };
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
-async function openTips() {
-  const page = await open('/tests/tip.html', 800, 600);
+async function openTips(width = 800, height = 600) {
+  const page = await open('/tests/tip.html', width, height);
   for (const [name, colour] of Object.entries(sent)) page.document.documentElement.style.setProperty(name, colour);
-  await mouse('mouseMoved', 780, 580);
+  await mouse('mouseMoved', width - 20, height - 20);
   const [{ stopPressesWhenOff }, { putMenuOn }, { showTips }] = await page.eval("Promise.all(['button', 'menu', 'tip'].map((name) => import(`/source/controls/${name}.js`)))");
   stopPressesWhenOff(page.document);
   const takeBack = showTips(page.document);
@@ -16,7 +16,7 @@ async function openTips() {
   // What it says, each part on its own: the name, the shortcut, the reason.
   const says = () => tip() && [...tip().children].filter((part) => !part.hidden).map((part) => part.textContent);
   const over = (id) => { const at = get(id).getBoundingClientRect(); return mouse('mouseMoved', at.left + at.width / 2, at.top + at.height / 2); };
-  const away = () => mouse('mouseMoved', 780, 580);
+  const away = () => mouse('mouseMoved', width - 20, height - 20);
   const comes = () => until(() => tip() !== null);
   const goes = () => until(() => tip() === null);
   // What a screen reader hears beside the name.
@@ -437,3 +437,116 @@ test('Taken back, it comes no more', async () => {
   await wait(400);
   equal(tip(), null);
 });
+
+const words = 'Recognize the drawing again';
+
+async function openCutRow(id = 'row', text = words, position = {}) {
+  const controls = await openTips();
+  const { get, putMenuOn } = controls;
+  Object.assign(get('opens').style, position);
+  get('menu').style.maxWidth = '220px';
+  const label = get(id).firstElementChild;
+  label.textContent = text;
+  const close = putMenuOn(get('opens'), get('menu'));
+  await click(get('opens'));
+  equal(label.scrollWidth > label.clientWidth, true);
+  return { ...controls, close };
+}
+
+test('A menu closed during the wait brings no tooltip', async () => {
+  // A hidden row has no width to measure, but the reason why it is off is still there.
+  const { page, get, over, close } = await openCutRow('row-off', words.repeat(3));
+  const seen = [];
+  const observer = new page.MutationObserver((changes) => {
+    for (const { addedNodes } of changes) for (const node of addedNodes) {
+      if (node.matches?.('.tip')) seen.push(node.textContent);
+    }
+  });
+  observer.observe(page.document.body, { childList: true });
+
+  // Close just before the wait calls back, in the same turn so no pointer event can intervene.
+  const schedule = page.setTimeout;
+  let closed = false;
+  page.setTimeout = (run, delay, ...args) => schedule.call(page, () => {
+    if (delay === 250 && !closed) {
+      page.setTimeout = schedule;
+      close();
+      closed = true;
+    }
+    run(...args);
+  }, delay);
+  await over('row-off');
+  await until(() => closed);
+  equal(get('menu').matches(':popover-open'), false);
+  await wait(400);
+  observer.disconnect();
+  equal(seen, []);
+});
+
+test('The pointer leaving the window takes it', async () => {
+  const { page, over, comes, goes } = await openTips();
+  await over('back');
+  await comes();
+  await mouse('mouseMoved', page.frameElement.getBoundingClientRect().right + 20, 20);
+  await goes();
+});
+
+test('The focus leaving to nothing takes it', async () => {
+  const { page, get, comes, goes } = await openTips();
+  await press('Tab');
+  await comes();
+  get('back').blur();
+  equal(page.document.activeElement === page.document.body, true);
+  await goes();
+});
+
+test('The cut words of a row stand beside the menu', async () => {
+  const { get, tip, says, over, comes } = await openCutRow();
+  await over('row');
+  await comes();
+  const box = tip().getBoundingClientRect(), row = get('row').getBoundingClientRect();
+  equal([says(), box.left > get('menu').getBoundingClientRect().right, box.top < row.bottom && box.bottom > row.top], [[words], true, true]);
+});
+
+test('At the right edge it stands before the menu', async () => {
+  const { page, get, tip, over, comes } = await openCutRow('row', words, { left: '700px' });
+  await over('row');
+  await comes();
+  const box = tip().getBoundingClientRect(), menu = get('menu').getBoundingClientRect();
+  equal([box.right < menu.left, box.left >= 0, box.top >= 0, box.bottom <= page.innerHeight], [true, true, true, true]);
+});
+
+test('Beside a menu at least 8 px stay under it', async () => {
+  const { page, get, tip, over, comes } = await openCutRow('row-off', (words + ' ').repeat(10), { top: '480px' });
+  await over('row-off');
+  await comes();
+  const box = tip().getBoundingClientRect(), row = get('row-off').getBoundingClientRect();
+  // Centring it on this row would leave less than 8 px.
+  equal((row.top + row.bottom + box.height) / 2 > page.innerHeight - 8, true);
+  equal([box.left > get('menu').getBoundingClientRect().right, page.innerHeight - box.bottom >= 8], [true, true]);
+});
+
+test('In a window narrower than 336 it stays inside', async () => {
+  const { page, get, tip, over, comes } = await openTips(300);
+  get('back').style.left = '250px';
+  get('back').setAttribute('aria-label', 'x'.repeat(300));
+  await over('back');
+  await comes();
+  const box = tip().getBoundingClientRect();
+  equal([box.left >= 0, box.right <= page.innerWidth, box.top >= 0, box.bottom <= page.innerHeight], [true, true, true, true]);
+});
+
+async function changed(name, value) {
+  const { get, tip, over, comes } = await openTips();
+  await over('pane');
+  await comes();
+  get('pane').setAttribute(name, value);
+  await Promise.resolve();                  // let the mutation observer run
+  equal(tip() === null, true);
+}
+
+test('A changed aria-description puts it away', () => changed('aria-description', 'Shows the drawing.'));
+
+test('A changed aria-checked puts it away', () => changed('aria-checked', 'true'));
+
+test('A changed aria-selected puts it away', () => changed('aria-selected', 'true'));

@@ -39,13 +39,14 @@ def _model_at(sha):
     import tempfile
     src = subprocess.run(["git", "-C", REPO, "show", f"{sha}:tools/rebarx/pile_model.py"],
                          capture_output=True, check=True).stdout
-    path = os.path.join(tempfile.gettempdir(), f"pile_model-{sha[:12]}.py")
-    with open(path, "wb") as fh:
-        fh.write(src)
-    spec = importlib.util.spec_from_file_location("pile_model", path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["pile_model"] = mod
-    spec.loader.exec_module(mod)
+    with tempfile.TemporaryDirectory() as scratch:
+        path = os.path.join(scratch, f"pile_model-{sha[:12]}.py")
+        with open(path, "wb") as fh:
+            fh.write(src)
+        spec = importlib.util.spec_from_file_location("pile_model", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["pile_model"] = mod
+        spec.loader.exec_module(mod)
     return mod
 
 

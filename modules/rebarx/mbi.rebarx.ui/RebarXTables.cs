@@ -166,6 +166,8 @@ namespace mbi.rebarx.ui
                 [PileTables.MinClearSpacing] = ("Minimum clear spacing", Millimetres),
                 [PileTables.MaxAggregateSize] = ("Maximum aggregate size", Millimetres),
                 [PileTables.ShowLapSections] = ("Show lap sections", null),
+                [PileTables.SpiralIntoCap] = ("Spiral into the pile cap", null),
+                [PileTables.SpiralIntoCapLength] = ("Spiral height in the pile cap", Millimetres),
                 [PileTables.Type] = ("Type", null),
                 [PileTables.Diameter] = ("Diameter", Millimetres),
                 [PileTables.Cover] = ("Cover", Millimetres),
@@ -342,6 +344,8 @@ namespace mbi.rebarx.ui
                 Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint", warnOnInvalidChoice: true),
                 Option<FullStockBars>(PileTables.FullStockBars, header: "Full stock bars", warnOnInvalidChoice: true),
                 Option<DetailingReference>(PileTables.DetailingReference, DetailingReferences.Name, header: "Detailing reference", warnOnInvalidChoice: true),
+                Flag(PileTables.SpiralIntoCap, false),
+                Number(PileTables.SpiralIntoCapLength, required: false),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

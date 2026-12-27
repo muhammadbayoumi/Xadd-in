@@ -44,10 +44,12 @@ namespace mbi.window.web
         /// <param name="separators">The user's separators.</param>
         /// <param name="font">A TrueType font's file, which the drawings are measured in.</param>
         /// <param name="places">The window's own buttons; null for none.</param>
-        /// <exception cref="ArgumentNullException">An argument but <paramref name="places"/> is null.</exception>
+        /// <param name="clipboard">The window's clipboard for paste, or null when unavailable.</param>
+        /// <exception cref="ArgumentNullException">A required argument is null.</exception>
         public WindowTalk(Action<string> send, Action<Action> later, IModuleLog log, int width, int height, WindowSettings settings, KeptParts parts,
                           Action<Func<KeptParts, KeptParts>> keep, Func<WindowSettings, string> theme,
-                          Action<Func<WindowSettings, WindowSettings>> change, string product, string version, NumberFormatInfo separators, byte[] font, FramePlaces places = null)
+                          Action<Func<WindowSettings, WindowSettings>> change, string product, string version, NumberFormatInfo separators, byte[] font, FramePlaces places = null,
+                          IWindowClipboard clipboard = null)
         {
             if (send == null) throw new ArgumentNullException(nameof(send));
             if (later == null) throw new ArgumentNullException(nameof(later));
@@ -68,8 +70,8 @@ namespace mbi.window.web
             _settings = new SettingsView(_send, settings, _regions, theme, change, product, version);
             places = places ?? new FramePlaces();
             _frame = new WindowFrame(_send, _later, _regions, new FramePlaces(places.Top, places.Menu, () => _settings.Account(places.Account())));
-            _tables = new TablesView(_frame, _send, _later, separators);
-            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing));
+            _tables = new TablesView(_frame, _send, _later, separators, clipboard);
+            _pane = new PaneView(_frame, _regions, new TrueTypeFont(font), _send, () => Math.Max(1, _height - RowsOverTheDrawing), _tables.SessionOf);
         }
 
         /// <summary>Adds an open project. The first one is shown.</summary>
@@ -84,6 +86,9 @@ namespace mbi.window.web
             _openPane = false;
             _frame.ShowPane(true);
         }
+
+        /// <summary>Shows an open project at its first page, as a press on it in the sidebar; nothing where it is shown already. False where it is not open.</summary>
+        public bool Show(string key) => _frame.Show(key);
 
         /// <summary>Takes a project out. Whoever made it closes it after this. False where it is not open.</summary>
         public bool Remove(string key)

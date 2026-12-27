@@ -78,7 +78,7 @@ namespace Gallery.Tests
                             Until(() => Script(window, "document.querySelector('.tables tr[data-row=\"1\"] [data-at=\"1\"]')?.textContent") == "\"20.0\"");
                             Script(window, "document.querySelector('[aria-label=\"Back\"]').click()");
                             Until(() => Text(window).Contains("Duct sizes"));
-                            Assert.Equal("\"A,600,300\"", Script(window, "[...document.querySelectorAll('.tables table')[1].querySelectorAll('tr[data-row=\"1\"] [data-at]')].map(c => c.textContent).join()"));
+                            Assert.Equal("\"A,600,300\"", Script(window, "[...document.querySelectorAll('.tables table')[1].querySelectorAll('tr[data-row=\"1\"] td:not(.table-action)')].map(c => c.textContent).join()"));
                             Assert.True(log.Lines.Count == 0, string.Join(Environment.NewLine, log.Lines));
 
                             window.Bounds = new Rectangle(90, 80, 1000, 700);

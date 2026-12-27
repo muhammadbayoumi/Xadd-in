@@ -369,3 +369,73 @@ test('The words follow the width of the name', async () => {
   page.frameElement.style.width = '1400px';
   await until(() => words.textContent === '' && words.offsetHeight === 0);
 });
+
+import { type } from './run.js';
+import { box, near, say } from './drawing.js';
+import { frame as windowFrame } from './frame.data.js';
+import { pane } from './pane.data.js';
+
+async function plan() {
+  const page = await openPage(1100, 640);
+  page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
+    pane: { width: 332, expanded: false, left: false, edge: null } });
+  page.say(windowFrame);
+  page.say(tableOf(100));
+  page.say(pane);
+  say(page, 'Plan', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" data-most="200">
+    <path data-entity="A" d="M9 49h2v2h-2Z"/><path data-entity="A" d="M10 50h1v1h-1Z"/>
+    <text data-entity="A" font-size="1" x="10" y="50">A</text>
+    <path data-entity="B" d="M89 49h2v2h-2Z"/></svg>`);
+  const get = selector => page.document.querySelector(selector);
+  const mark = (...entities) => page.say({ t: 'marked', v: 1, entities });
+  const go = row => page.say({ t: 'go', v: 1, page: tableOf(1).page, table: 'made', row, column: 'C2', stay: true });
+  return { page, get, mark, go };
+}
+
+test('Linked piles pan silently at the same zoom', async () => {
+  const { page, get, mark } = await plan();
+  const svg = get('.drawing svg'), view = () => svg.getAttribute('viewBox');
+  const fit = view();
+  mark('A');
+  equal([get('.ink')?.children.length, view()], [3, fit]);
+  mark('A', 'B');
+  equal(get('.ink').children.length, 4);
+  box(page).focus();
+  await press('=', { times: 13 });
+  const zoom = view();
+  mark('B');
+  equal([view() !== zoom, view().split(' ').slice(2)], [true, zoom.split(' ').slice(2)]);
+  near(box(page).getBoundingClientRect().right - get('[data-entity="B"]').getBoundingClientRect().right, 16);
+  const moved = view();
+  mark('B');
+  equal([view(), page.sent.filter(m => m.t === 'picked')], [moved, []]);
+});
+
+test('Linked piles keep a refused edit and move focus', async () => {
+  const { page, get, mark, go } = await plan();
+  const cell = () => get('[data-row="1"] [data-at="2"]');
+  await click(cell());
+  await type('abc');
+  mark('A');
+  await click(get('[data-entity="B"]'));
+  equal([get('.ink')?.children.length, page.sent.filter(m => m.t === 'typed' || m.t === 'picked').map(m => m.text ?? m.entity)], [1, ['abc', 'B']]);
+  go(2);
+  const refused = { state: 'refused', reason: 'Enter a number.', held: '2.25' };
+  page.say(changed({ t: 'answer', edit: page.sent.find(m => m.t === 'typed').edit, ...refused,
+    cells: [{ row: 1, at: 2, text: 'abc', ...refused }] }));
+  equal([cell().textContent, cell().dataset.state, cell().dataset.tip.includes(refused.reason)], ['abc', 'refused', true]);
+  go(98);
+  equal([get('tr[aria-selected]')?.dataset.row, get('[data-cursor]').dataset.at, page.document.activeElement === box(page)], ['98', '2', true]);
+  await press('Enter');
+  equal(page.document.activeElement === get('[role="grid"]'), true);
+});
+
+test('Linked piles go to an already marked name', async () => {
+  const { page, get, mark, go } = await plan();
+  mark('B');
+  await click(get('[data-entity="B"]'));
+  equal(page.sent.filter(m => m.t === 'picked').map(m => m.entity), ['B']);
+  go(1);
+  box(page).dispatchEvent(new page.MouseEvent('dblclick', { bubbles: true }));
+  equal(page.document.activeElement === get('[role="grid"]'), true);
+});
