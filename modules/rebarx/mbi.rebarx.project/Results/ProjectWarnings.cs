@@ -5,7 +5,6 @@ using System.Linq;
 using mbi.platform;
 using mbi.platform.editing;
 using mbi.platform.validation;
-using mbi.platform.window;
 using mbi.rebarx.core;
 using mbi.rebarx.ui.drawing;
 
@@ -98,10 +97,10 @@ namespace mbi.rebarx.ui.results
         /// <param name="leftOut">The types not drawn.</param>
         /// <param name="noSheets">Why each drawn type that has no sheet has none, by its mark (<see cref="PileMarks.Comparer"/>); null for none.</param>
         /// <param name="scaleWarnings">Any smaller details on sheets that actually printed, by pile type.</param>
-        /// <param name="detailsLeftOut">Pile types whose sheet 2 omits the spiral and ring details.</param>
+        /// <param name="detailsWarnings">What the printed sheets leave out of the spiral and ring details, and why, by pile type.</param>
         /// <param name="listWarnings">The extra sheet number and the lists that needed it, by type.</param>
         internal static ProjectWarnings Of(RebarXRead read, IReadOnlyList<PileLeftOut> leftOut, IReadOnlyDictionary<string, string> noSheets = null,
-                                           IReadOnlyDictionary<string, string> scaleWarnings = null, ISet<string> detailsLeftOut = null,
+                                           IReadOnlyDictionary<string, string> scaleWarnings = null, IReadOnlyDictionary<string, string> detailsWarnings = null,
                                            IReadOnlyDictionary<string, (int Number, string Detail)> listWarnings = null)
         {
             if (read == null) throw new ArgumentNullException(nameof(read));
@@ -145,9 +144,8 @@ namespace mbi.rebarx.ui.results
                     ofType[type.Mark].Add(new Finding("Sheet 2 scale", Severity.Warning, warning,
                                                       cell == null ? "See Diameter in Pile types." : null, null, subjects, null, null));
                 }
-                if (detailsLeftOut != null && detailsLeftOut.Contains(type.Mark))
-                    ofType[type.Mark].Add(new Finding("Sheet 2 details", Severity.Warning,
-                        "Sheet 2 for pile type " + type.Mark + " omits the spiral and ring details because they do not fit beside the other drawings on this sheet.",
+                if (detailsWarnings != null && detailsWarnings.TryGetValue(type.Mark, out string details))
+                    ofType[type.Mark].Add(new Finding("Sheet " + RebarXSheet3.SectionsSheetOf(type).ToString(CultureInfo.InvariantCulture) + " details", Severity.Warning, details,
                         "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.",
                         null, null, null, null));
                 string state = RebarXSheet3.Needed(type) ? "Sheets 2 and " + RebarXSheet3.Number.ToString(CultureInfo.InvariantCulture) : "Sheet 2";

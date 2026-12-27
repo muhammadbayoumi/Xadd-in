@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
 using mbi.window.pages;

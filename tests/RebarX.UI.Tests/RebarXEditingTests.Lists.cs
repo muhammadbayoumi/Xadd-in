@@ -22,6 +22,29 @@ namespace RebarX.UI.Tests
             Assert.IsType<DataGridViewComboBoxColumn>(Grid(view).Columns[header]).Items.Cast<string>().ToArray();
 
         [Fact]
+        public void Excel_signs_reach_a_fractional_size_supplied_to_the_Bar_picker() => DrawingTabTests.OnSta(() =>
+        {
+            With(new Store(), rig =>
+            {
+                TableView zone = rig.Open(RebarXContent.CagePage)[0];
+                TableEditor editor = Grid(zone);
+                zone.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+                RebarXContent.SetBarSizes(zone, editor.Schema, new[] { 12.7, 25.0 });
+                Assert.Equal(new[] { "12,7", "25" }, ListOf(zone, ZoneBar));
+                editor.DataError += (s, e) => e.ThrowException = true;
+                editor.CurrentCell = editor.Rows[0].Cells[ZoneBar];
+                Assert.True(editor.BeginEdit(false));
+                var picker = Assert.IsAssignableFrom<ComboBox>(editor.EditingControl);
+                Assert.Equal("25", picker.Text);
+                picker.SelectedIndex = 0;
+                editor.NotifyCurrentCellDirty(true);
+                Assert.True(editor.EndEdit());
+                Assert.Equal(CellValue.FromNumber(12.7), editor.Rows[0].Cells[ZoneBar].Value);
+                Assert.DoesNotContain("not one of", Grid(zone).Rows[0].Cells[ZoneBar].ErrorText);
+            });
+        });
+
+        [Fact]
         public void TypeCell_OffersPileTypeKeys()
         {
             With(TwoTypes(), rig =>

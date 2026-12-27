@@ -11,13 +11,13 @@ namespace RebarX.UI.Tests
     {
         internal static IEnumerable<(string Table, string Header, string Words)> Columns()
         {
-            var results = new RebarXResults(null, null, () => null);
+            var results = new RebarXResults(new RebarXReads(null, null, () => null));
             foreach (var column in RebarXDerived.TypeFallbacks(null, null))
                 yield return (PileTables.Types, column.Header, column.Description);
             foreach (var column in results.TypeColumns(RebarXTables.PileTypes))
                 yield return (PileTables.Types, column.Header, column.Description);
             foreach (TableSchema zones in new[] { RebarXTables.LongitudinalZones, RebarXTables.SpiralZones, RebarXTables.RingZones })
-                foreach (var column in RebarXDerived.ZoneSpans(zones).Concat(results.ZoneColumns(zones)))
+                foreach (var column in RebarXDerived.ZoneSpans(zones, () => System.Globalization.CultureInfo.InvariantCulture.NumberFormat).Concat(results.ZoneColumns(zones)))
                     yield return (zones.TableId, column.Header, column.Description);
             foreach (var column in RebarXDerived.SettingsFallbacks())
                 yield return (PileTables.Settings, column.Header, column.Description);

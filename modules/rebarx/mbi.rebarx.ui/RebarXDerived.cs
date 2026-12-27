@@ -27,7 +27,7 @@ namespace mbi.rebarx.ui
         /// A zone whose Length is blank or not a number has no To, and shows none.
         /// </summary>
         /// <exception cref="ArgumentException"><paramref name="zones"/> is not one of the three zone tables.</exception>
-        internal static IReadOnlyList<DerivedColumn> ZoneSpans(TableSchema zones)
+        internal static IReadOnlyList<DerivedColumn> ZoneSpans(TableSchema zones, Func<NumberFormatInfo> numbers)
         {
             if (zones == null) throw new ArgumentNullException(nameof(zones));
             string table = zones.TableId;
@@ -40,7 +40,7 @@ namespace mbi.rebarx.ui
             return new[]
             {
                 // In its Length's unit, which the window's header shows after its words (#1377 Q2 A, task 3).
-                new DerivedColumn(SpanHeader, length, rows => spans(rows).Select(s => Span(s.From, s.To)).ToList(),
+                new DerivedColumn(SpanHeader, length, rows => spans(rows).Select(s => Span(s.From, s.To, numbers())).ToList(),
                                   description: RebarXColumnWords.Span, numeric: true, unit: zones.FindColumn(length).Unit),
             };
         }
@@ -132,11 +132,11 @@ namespace mbi.rebarx.ui
                         .ToList();
 
         // A zone's span, «0–10000»: its From and To in the format the grid gives a number whose column gives none, Length's
-        // among them, and in the separators the grid takes by default (TableEditor.NumberFormat), so the span reads as Length
+        // among them, and in the separators the grid uses (TableEditor.NumberFormat), so the span reads as Length
         // does (#1395). Blank where the reading gives no To. A From always has a value: 0, or the To of a zone placed above.
-        private static CellValue Span(double from, double to) =>
+        private static CellValue Span(double from, double to, NumberFormatInfo numbers) =>
             double.IsNaN(to) ? CellValue.Empty
-            : CellValue.FromText(from.ToString(TableEditor.GeneralNumberFormat, CultureInfo.CurrentCulture) + "\u2013"
-                                 + to.ToString(TableEditor.GeneralNumberFormat, CultureInfo.CurrentCulture));
+            : CellValue.FromText(from.ToString(TableEditor.GeneralNumberFormat, numbers) + "\u2013"
+                                 + to.ToString(TableEditor.GeneralNumberFormat, numbers));
     }
 }

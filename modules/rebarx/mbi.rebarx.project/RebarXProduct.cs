@@ -14,11 +14,19 @@ namespace mbi.rebarx.project
 {
     /// <summary>
     /// RebarX as a product that keeps projects (#2337; #1956, section 5): its ten tables, its checks and its bar schedule, of a file or of a
-    /// new project, with no window and no Excel. It moves to an assembly of its own with #1956's task 11, which adds the columns that name
-    /// another table's rows.
+    /// new project, with no window and no Excel.
     /// </summary>
     internal sealed class RebarXProduct : IProduct
     {
+        /// <summary>RebarX's id, which the module and the host's list repeat.</summary>
+        internal const string ProductId = "rebarx";
+
+        /// <summary>RebarX's name, as users read it.</summary>
+        internal const string ProductName = "RebarX";
+
+        /// <summary>The version that works its results out, the add-in's; the stamp of a schedule writes it.</summary>
+        internal static Version Version => typeof(RebarXProduct).Assembly.GetName().Version;
+
         private readonly Func<DateTimeOffset> _clock;
 
         /// <param name="clock">When it is: the schedule's stamp says when it was worked out.</param>
@@ -28,10 +36,10 @@ namespace mbi.rebarx.project
         }
 
         /// <inheritdoc/>
-        public string Id => RebarXModule.ModuleId;
+        public string Id => ProductId;
 
         /// <inheritdoc/>
-        public string Name => RebarXModule.Name;
+        public string Name => ProductName;
 
         /// <inheritdoc/>
         public string Glyph => "rebarx";
@@ -71,14 +79,14 @@ namespace mbi.rebarx.project
         {
             _project = project ?? throw new ArgumentNullException(nameof(project));
             _clock = clock;
-            Results = new RebarXResults(project.Hasher, log, Reads) { Typed = () => _typed };
+            Core = new RebarXReads(project.Hasher, log, Reads) { Typed = () => _typed };
         }
 
-        /// <summary>The core's results, as the result columns show them.</summary>
-        internal RebarXResults Results { get; }
+        /// <summary>The one read of the core for each state of the tables.</summary>
+        internal RebarXReads Core { get; }
 
         /// <summary>What the core makes of the tables as they are now; null where it failed on them, which the log says.</summary>
-        internal RebarXRead Read => Results.Current;
+        internal RebarXRead Read => Core.Current;
 
         /// <summary>The new row the user is typing, whose blank cells are not wrong yet; null for none.</summary>
         internal TypedRow Typed
@@ -101,8 +109,8 @@ namespace mbi.rebarx.project
         /// <inheritdoc/>
         public string Calculate()
         {
-            WorkbookSnapshot piles = RebarXCalculate.SnapshotOf(RebarXCalculate.BbsReads(Reads()), 0, _project.Hasher);
-            _project.WriteResults(RebarXCalculate.SheetsOf(piles, _clock(), _project.Name), piles.Fingerprint);
+            WorkbookSnapshot piles = RebarXInputs.SnapshotOf(RebarXInputs.BbsReads(Reads()), 0, _project.Hasher);
+            _project.WriteResults(RebarXInputs.SheetsOf(piles, _clock(), _project.Name), piles.Fingerprint);
             return null;
         }
 

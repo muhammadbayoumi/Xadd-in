@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace mbi.platform.window
+namespace mbi.platform.validation
 {
     /// <summary>
-    /// How the window words a count, in one place for every part that shows one (#1438 round 4), such as the status line's
+    /// How a count is worded, in one place for every part that shows one (#1438 round 4), such as the status line's
     /// words for the issues. Grouped in the invariant culture, as the rows' own numbers are
     /// ("12,000 mm", IssueWords), so "1,234" reads the same on every machine. A count of none is left out, as a type's Checks
     /// cell leaves it out (#1378 part 2).

@@ -34,6 +34,41 @@ namespace RebarX.UI.Tests
         private const string MassPerPileHeader = "Mass per pile";
 
         [Fact]
+        public void Excel_signs_reach_the_mass_on_an_existing_Cage_line()
+        {
+            var store = TwoTypes();
+            With(store, rig =>
+            {
+                TableView[] zones = rig.Open(RebarXContent.CagePage);
+                rig.Content.ChooseCageType("P1");
+                double kg = SheetMassPerPile(store, "P1").Number;
+                foreach (string culture in new[] { "de-DE", "en-US" })
+                {
+                    NumberFormatInfo signs = CultureInfo.GetCultureInfo(culture).NumberFormat;
+                    foreach (TableView zone in zones) zone.NumberFormat = signs;
+                    Assert.Equal(kg.ToString(MassPerPileFormat(), signs) + " kg", MassPart(rig.Content.TypeRow).Value);
+                }
+            });
+        }
+
+        [Fact]
+        public void Excel_signs_reach_the_span_beside_Length()
+        {
+            var store = new Store();
+            store.Tables.SetCell(PileTables.Longitudinal, Sheet.HeaderRow + 1, LengthHeader, CellValue.FromNumber(1.234));
+            With(store, rig =>
+            {
+                TableView zone = rig.Open(RebarXContent.CagePage)[0];
+                foreach (string culture in new[] { "de-DE", "en-US" })
+                {
+                    zone.NumberFormat = CultureInfo.GetCultureInfo(culture).NumberFormat;
+                    var cells = Grid(zone).Rows[0].Cells;
+                    Assert.Equal("0\u2013" + cells[LengthHeader].FormattedValue, cells[RebarXDerived.SpanHeader].FormattedValue);
+                }
+            });
+        }
+
+        [Fact]
         public void Cage_line_ends_with_the_types_mass_per_pile_as_the_sheet_prints_it()
         {
             // P1, the example's type with its 24 piles, and P2 with its typed 4: each type's line shows the Mass per pile the
@@ -177,7 +212,7 @@ namespace RebarX.UI.Tests
             // P2's spiral pitch is its bar's size: its turns run into each other (V-01), so the Drawing tab leaves P2 out and draws P1
             // (PileDrawings.Draw, #310 -7736065657). The row marks P2 with the tab's reason and P1 with none, and P2's line ends
             // with it (#1299 part c, reference map row 18; stage 5, no silent failure). The row works it out from the content's
-            // one read of the tables, the one the tab draws from (RebarXResults.ReadOf, #1654): a pitch typed into P2's spiral,
+            // one read of the tables, the one the tab draws from (RebarXReads.ReadOf, #1654): a pitch typed into P2's spiral,
             // the page left open, takes the mark off, as the tab then draws P2.
             Dictionary<string, object[][]> rows = TwoTypesRows();
             rows[PileTables.Spiral] = new[] { rows[PileTables.Spiral][0], Sheet.Row("P2", 1, 12000, 10, 10) };

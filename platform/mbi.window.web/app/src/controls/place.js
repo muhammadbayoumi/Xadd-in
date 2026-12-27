@@ -70,23 +70,22 @@ export function place(box, at, placing = {}) {
  * @param {HTMLElement} box
  * @param {Element | Point} at
  * @param {(event?: Event) => void} leave the press, for a caller that wants to stop what the browser does with it
- * @param {Element | Point} [by] what a box at a point was opened for: a scroll of it from before the box closes nothing
  * @returns {() => void}
  */
-export function watchToClose(box, at, leave, by = at) {
+export function watchToClose(box, at, leave) {
   const page = box.ownerDocument, view = page.defaultView, ending = new AbortController(), { signal } = ending;
   /** @param {Event} event @param {boolean} [alsoAt] */
   const inside = ({ target }, alsoAt = false) => target instanceof Node && (box.contains(target) || (alsoAt && at instanceof Element && at.contains(target)));
   page.addEventListener('mousedown', (event) => { if (!inside(event, true)) leave(event); }, { signal, capture: true });
   // The browser tells of a scroll only with the next picture. One from before the box opened is told after it, and is known by this:
-  // what scrolled still stands where it stood then.
+  // what scrolled still stands where it stood then. It can be anywhere on the page. One that is not kept here stood at its start.
   /** @type {Map<Element, string>} */
   const stood = new Map();
   const placeOf = (/** @type {Element} */ { scrollLeft, scrollTop }) => `${scrollLeft} ${scrollTop}`;
-  for (let each = by instanceof Element ? by : null; each; each = each.parentElement) stood.set(each, placeOf(each));
+  for (const each of page.querySelectorAll(':not(svg *)')) if (each.scrollLeft || each.scrollTop) stood.set(each, placeOf(each));
   page.addEventListener('scroll', (event) => {
     const { target } = event;
-    if (!inside(event) && !(target instanceof Element && stood.get(target) === placeOf(target))) leave();
+    if (!inside(event) && !(target instanceof Element && (stood.get(target) ?? '0 0') === placeOf(target))) leave();
   }, { signal, capture: true });
   view?.addEventListener('blur', () => leave(), { signal });
   view?.addEventListener('resize', () => leave(), { signal });

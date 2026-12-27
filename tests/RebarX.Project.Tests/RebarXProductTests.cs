@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
@@ -19,7 +18,7 @@ using mbi.rebarx.ui;
 using mbi.rebarx.ui.results;
 using Xunit;
 
-namespace RebarX.UI.Tests
+namespace RebarX.Project.Tests
 {
     /// <summary>
     /// RebarX as a product (#2337): a workbook opened as a project, with the real reader and no Excel. Each file is written to a folder of the
@@ -83,6 +82,46 @@ namespace RebarX.UI.Tests
             TableSnapshot piles = project.Edits.Current.Tables[PileTables.Piles];
             EditTicket ticket = project.Edits.Submit(new EditBatch("Add").InsertRow(PileTables.Piles, piles.BodyRowCount, new Dictionary<string, CellValue> { [piles.Headers[0]] = CellValue.FromText("P-99") }));
             Assert.Equal((EditStatus.Written, "P-99"), (ticket.Status, Piles(project).Last().Key));
+        }
+
+        public static IEnumerable<object[]> Cases() => typeof(RebarXProductTests).Assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith("Cases/", StringComparison.Ordinal)).OrderBy(n => n, StringComparer.Ordinal).Select(n => new object[] { n.Substring("Cases/".Length) });
+
+        // All that RebarX does with a project, with no workbook, no window and no dispatcher (#1956, task 11): what is worked out of the file that was
+        // saved is what was worked out of the tables it was saved from.
+        [Theory]
+        [MemberData(nameof(Cases))]
+        public void A_case_is_edited_checked_worked_out_saved_and_opened_again(string name)
+        {
+            OpenProject project = Open(name);
+            string asOpened = Whole(project);
+            Type(project, 1234.5);
+            project.Check();
+            Assert.Equal((ProjectState.UnsavedChanges, 1234.5), (project.State, Piles(project)[0]["Easting"].Number));
+            Assert.Equal(FileProblem.None, _projects.SaveAsync(project).Result.Problem);
+            string saved = Whole(project), path = project.Path;
+            Assert.NotEqual(asOpened, saved);
+            (string expected, string found) = Findings(project);
+            Assert.Equal(expected, found);
+            _projects.Close(project);
+
+            OpenProject again = OpenPath(path);
+            Assert.NotSame(project, again);
+            Assert.Equal((ProjectState.Saved, saved), (again.State, Whole(again)));
+            Assert.Empty(_logged);
+        }
+
+        [Fact]
+        public void There_are_21_cases() => Assert.Equal(21, Cases().Count());
+
+        // Every table, the bar schedule and the findings, in words.
+        private static string Whole(OpenProject project)
+        {
+            string Rows(IReadOnlyList<string> headers, IReadOnlyList<RowSnapshot> rows) => string.Join("\n", rows.Select(r => string.Join(" | ", headers.Select(h => r[h].ToString()))));
+            ReadResult schedule = project.ReadResults(BbsTable.Schema);
+            Assert.True(schedule.Found, schedule.Detail);
+            return string.Join("\n\n", RebarXTables.All.Select(t => project.Edits.Current.Tables[t.TableId]).Select(t => t.TableId + "\n" + Rows(t.Headers, t.Rows))
+                .Concat(new[] { Rows(schedule.Snapshot.Headers, schedule.Snapshot.Rows), Findings(project).Found }));
         }
 
         [Theory]
@@ -252,8 +291,8 @@ namespace RebarX.UI.Tests
             OpenProject project = Open(Simple);
             RebarXProject work = Of(project);
             int runs = 0;
-            Func<IReadOnlyDictionary<TableSchema, ReadResult>, IContentHasher, RebarXRead> make = work.Results.Make;
-            work.Results.Make = (reads, hasher) =>
+            Func<IReadOnlyDictionary<TableSchema, ReadResult>, IContentHasher, RebarXRead> make = work.Core.Make;
+            work.Core.Make = (reads, hasher) =>
             {
                 runs++;
                 return make(reads, hasher);
@@ -275,7 +314,7 @@ namespace RebarX.UI.Tests
         {
             OpenProject project = Open(Simple);
             RebarXProject work = Of(project);
-            work.Results.Make = (reads, hasher) => throw new InvalidOperationException();
+            work.Core.Make = (reads, hasher) => throw new InvalidOperationException();
             Type(project, 1);
             Assert.Null(work.Read);
             Assert.Null(work.Read);
@@ -296,22 +335,12 @@ namespace RebarX.UI.Tests
         [Fact]
         public void The_product_is_RebarX_with_one_format_and_its_pages()
         {
-            Assert.Equal((RebarXModule.ModuleId, "RebarX", "rebarx"), (_product.Id, _product.Name, _product.Glyph));
+            Assert.Equal(("rebarx", "RebarX", "rebarx"), (_product.Id, _product.Name, _product.Glyph));
             Assert.Same(_product.Format, _product.Format);
             Assert.Equal(("RebarX", 1, 0), (_product.Format.Product, _product.Format.Version, _product.Format.Links.Count));
             Assert.Equal(RebarXTables.All, _product.Format.Tables);
             Assert.Equal(RebarXPages.SectionOf(PileTables.Piles), _product.SectionOf(PileTables.Piles));
             Assert.Throws<ArgumentNullException>(() => new RebarXProduct(null));
-        }
-
-        [Fact]
-        public void The_product_names_no_window()
-        {
-            string code = RebarXPagesTests.CodeOf("Project", "RebarXProduct.cs");
-            Assert.Contains("class RebarXProduct", code);
-            Assert.Empty(RebarXPagesTests.Windows(code));
-            string bare = Regex.Replace(code, @"/\*.*?\*/|//[^\r\n]*", " ", RegexOptions.Singleline);
-            foreach (string name in new[] { "WorkbookRef", "IResultSheets", "IWorkbook" }) Assert.DoesNotContain(name, bare);
         }
 
         // A project that keeps what it is given, on the tables of another.

@@ -140,7 +140,7 @@ namespace RebarX.UI.Tests
             Assert.Throws<ArgumentException>(() => results.ZoneColumns(RebarXTables.Piles));
             Assert.Throws<ArgumentNullException>(() => results.TypeColumns(null));
             Assert.Throws<ArgumentNullException>(() => results.ZoneColumns(null));
-            Assert.Throws<ArgumentNullException>(() => new RebarXResults(TextHasher.Instance, null, null));
+            Assert.Throws<ArgumentNullException>(() => new RebarXResults(new RebarXReads(TextHasher.Instance, null, null)));
         }
 
         // The example's P1 (Fixtures.Example), whose numbers the study's page shows from the core (#1378 stage 3,
@@ -391,7 +391,7 @@ namespace RebarX.UI.Tests
                 .Concat(new[] { Sheet.Read(RebarXTables.PileTypes, type) }).ToArray();
 
         private static WorkbookSnapshot Book(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance);
+            RebarXInputs.SnapshotOf(reads, 0, TextHasher.Instance);
 
         private static ProjectWarnings Warnings(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
             ProjectWarnings.Of(RebarXRead.Of(reads, TextHasher.Instance), PileDrawings.LeftOutOf(Schedule(reads)));
@@ -608,7 +608,7 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             RebarXResults read = Results(reads);
-            Assert.True(read.Current.Complete);
+            Assert.True(read.Core.Current.Complete);
             List<TableSchema> blocks = RebarXTables.All.Except(RebarXTables.BbsTables).ToList();
             Assert.Equal(new[] { RebarXTables.Parties, RebarXTables.Revisions, RebarXTables.References }, blocks);
 
@@ -616,10 +616,10 @@ namespace RebarX.UI.Tests
             {
                 Dictionary<TableSchema, ReadResult> refused = reads.ToDictionary(p => p.Key, p => p.Value);
                 refused[block] = ReadResult.Fail(WriteOutcome.Busy, null);
-                Assert.True(RebarXCalculate.Usable(RebarXCalculate.BbsReads(refused)), "Calculate runs without " + block.TableId);
+                Assert.True(RebarXInputs.Usable(RebarXInputs.BbsReads(refused)), "Calculate runs without " + block.TableId);
                 RebarXResults results = Results(refused);
 
-                Assert.False(results.Current.Complete);
+                Assert.False(results.Core.Current.Complete);
                 foreach (string header in new[] { RebarXResults.MassPerPile, RebarXResults.Mass, RebarXResults.Checks })
                     Assert.Equal(Values(read, PileTables.Types, header, reads), Values(results, PileTables.Types, header, refused));
                 Assert.Equal(Values(read, PileTables.Spiral, RebarXResults.Bars, reads), Values(results, PileTables.Spiral, RebarXResults.Bars, refused));
@@ -650,13 +650,13 @@ namespace RebarX.UI.Tests
 
             var none = new[]
             {
-                new RebarXResults(TextHasher.Instance, null, () => null),
-                new RebarXResults(null, null, () => reads),
-                new RebarXResults(TextHasher.Instance, null, () => refused),
+                new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => null)),
+                new RebarXResults(new RebarXReads(null, null, () => reads)),
+                new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => refused)),
             };
             foreach (RebarXResults results in none)
             {
-                Assert.Null(results.Current);
+                Assert.Null(results.Core.Current);
                 foreach (DerivedColumn column in results.ZoneColumns(spiral))
                     Assert.Equal(new[] { Dash, Dash }, column.Values(rows));
             }
@@ -667,14 +667,14 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             int made = 0;
-            var results = new RebarXResults(TextHasher.Instance, null, () => reads)
+            var results = new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => reads)
             {
                 Make = (r, h) =>
                 {
                     made++;
                     return RebarXRead.Of(r, h);
                 },
-            };
+            });
             foreach (string table in new[] { PileTables.Longitudinal, PileTables.Spiral, PileTables.Rings })
             {
                 TableSchema schema = RebarXTables.Find(table);
@@ -683,13 +683,13 @@ namespace RebarX.UI.Tests
             }
             Assert.Equal(1, made);
             // The Drawing tab asks for the same reads (ReadOf) and is given the same read (#1377 task 5, -7961871097).
-            Assert.Same(results.Current, results.ReadOf(reads));
+            Assert.Same(results.Core.Current, results.Core.ReadOf(reads));
             Assert.Equal(1, made);
 
             reads = Reads();
-            Assert.NotNull(results.Current);
+            Assert.NotNull(results.Core.Current);
             Assert.Equal(2, made);
-            Assert.Null(results.ReadOf(null));
+            Assert.Null(results.Core.ReadOf(null));
             Assert.Equal(2, made);
         }
 
@@ -699,10 +699,10 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             var log = new Log();
-            var results = new RebarXResults(TextHasher.Instance, log, () => reads)
+            var results = new RebarXResults(new RebarXReads(TextHasher.Instance, log, () => reads)
             {
                 Make = (r, h) => throw new InvalidOperationException(@"C:\Users\someone\secret.xlsx"),
-            };
+            });
             TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
             IReadOnlyList<TableEditorRow> rows = Rows(spiral, reads[spiral].Snapshot);
 
@@ -718,16 +718,16 @@ namespace RebarX.UI.Tests
         {
             IReadOnlyDictionary<TableSchema, ReadResult> reads = Reads();
             bool fail = false;
-            var results = new RebarXResults(TextHasher.Instance, new Log(), () => reads)
+            var results = new RebarXResults(new RebarXReads(TextHasher.Instance, new Log(), () => reads)
             {
                 Make = (r, h) => fail ? throw new InvalidOperationException("core") : RebarXRead.Of(r, h),
-            };
-            Assert.NotNull(results.Current);
+            });
+            Assert.NotNull(results.Core.Current);
 
             reads = Reads();
             fail = true;
 
-            Assert.Null(results.Current);
+            Assert.Null(results.Core.Current);
             TableSchema spiral = RebarXTables.Find(PileTables.Spiral);
             IReadOnlyList<TableEditorRow> rows = Rows(spiral, reads[spiral].Snapshot);
             foreach (DerivedColumn column in results.ZoneColumns(spiral))
@@ -770,11 +770,11 @@ namespace RebarX.UI.Tests
         }
 
         private static RebarXResults Results(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            new RebarXResults(TextHasher.Instance, null, () => reads);
+            new RebarXResults(new RebarXReads(TextHasher.Instance, null, () => reads));
 
         // The core's own schedule of the reads, as Calculate makes it.
         private static PileSchedule Schedule(IReadOnlyDictionary<TableSchema, ReadResult> reads) =>
-            PileSchedule.Build(PileInput.Read(RebarXCalculate.SnapshotOf(reads, 0, TextHasher.Instance)).Project);
+            PileSchedule.Build(PileInput.Read(RebarXInputs.SnapshotOf(reads, 0, TextHasher.Instance)).Project);
 
         // A result column's values for the rows of its table's read, as the window's grid holds them.
         private static IReadOnlyList<CellValue> Values(RebarXResults results, string table, string header,

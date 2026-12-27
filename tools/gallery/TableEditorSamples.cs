@@ -132,7 +132,7 @@ namespace mbi.gallery
         /// </summary>
         public static void AddFromTo(TableEditor editor)
         {
-            foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(editor.Schema)) editor.AddDerived(derived);
+            foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(editor.Schema, () => editor.NumberFormat)) editor.AddDerived(derived);
         }
 
         /// <summary>
