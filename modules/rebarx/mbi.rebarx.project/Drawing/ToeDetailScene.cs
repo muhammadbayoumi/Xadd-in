@@ -93,16 +93,19 @@ namespace mbi.rebarx.ui.drawing
             // against the actual slot only after choosing that layout, including its optional notes.
             var font = SheetFont.Read(out _);
             if (font == null) return chosen;
-            chosen.Measure = SheetFont.Width(font);
-            chosen.SlotWidth = widthMm;
-            if (ratio != DetailParts.Ratios.Last())
+            Func<string, double> measure = SheetFont.Width(font);
+            bool Holds(Plan plan)
             {
-                double room = heightMm - TopMm - chosen.Foot - chosen.Shaft;
-                var callouts = Callouts(type, chosen);
-                if (Rows(type, chosen, Levels(type, chosen), callouts) + 2 * ClearMm > room + 1e-6) return null;
-                if (!Fits(type, chosen, callouts)) return null;
+                plan.Measure = measure;
+                plan.SlotWidth = widthMm;
+                double room = heightMm - TopMm - plan.Foot - plan.Shaft;
+                var callouts = Callouts(type, plan);
+                return Rows(type, plan, Levels(type, plan), callouts) + 2 * ClearMm <= room + 1e-6 && Fits(type, plan, callouts);
             }
-            return chosen;
+            // A line that takes a second row can need the room of an optional note: the last gap gives way first, then the extra
+            // turns, and only then the scale (#1920). A stopped bar's level never does.
+            if (Holds(chosen) || ratio == DetailParts.Ratios.Last()) return chosen;
+            return new[] { named, named.Turns ? Named(named.Stops, false) : null }.FirstOrDefault(p => p != null && Holds(p));
         }
 
         // Use the same anchors and alignments as the printer, including the title and right-aligned levels.

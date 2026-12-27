@@ -66,6 +66,24 @@ namespace RebarX.UI.Tests.Drawing
             Assert.True(RebarXSheet2Tests.OnPaper(view, name, SheetFont.Read(out _)).MaxX <= slot.MaxX + 1e-6);
         }
 
+        /// <summary>A bar's level on a second row takes the room of LAST, which the elevation gives too, and not the scale (#1920, #2244).</summary>
+        [Fact]
+        public void A_level_that_takes_a_second_row_leaves_the_scale_and_drops_LAST()
+        {
+            var project = new PileProject(
+                new PilePreferences(12000, 60, 48, 48, 100, cover: 100, projection: 40, embedment: 75, bottomCover: 100),
+                new[] { new PileTypeRow(0, "P1", 2800, 100, 9000, 4) },
+                new[] { new LongitudinalZoneRow(0, "P1", 0, 8300, 40, 25), new LongitudinalZoneRow(1, "P1", 8300, 9000, 20, 25) },
+                new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) }, new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) },
+                Enumerable.Range(0, 4).Select(i => new PileRow(i, "P-" + i, "P1", 8.4 * i, 0, -2, -11.1)).ToArray(), null);
+            Viewport view = Toe(PileSchedule.Build(project).Types.Single());
+            string words = string.Join(" ", Labels(view));
+            Assert.Contains("DETAIL: PILE TOE   1:25", words);
+            Assert.Contains("BOTTOM \u221210.300", words);
+            Assert.Contains("+1.5 TURNS", words);
+            Assert.DoesNotContain("LAST", words);
+        }
+
         private static Viewport Toe(PileTypeSchedule type) => PileBottomTests.Sheet(type).Find(RebarXSheet2.ToeDetailSlot);
 
         private static IEnumerable<Primitive> All(Viewport view) => view.Scene.Layers.SelectMany(l => l.Primitives);
