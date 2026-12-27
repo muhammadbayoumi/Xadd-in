@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { on, post } from '../host';
 import { Table } from './table/table';
+import '../controls/button.css';
 import '../controls/input.css';
 import '../looks/input.css';
 import { putListOnBox } from '../controls/dropdown.js';
@@ -15,13 +16,24 @@ const open = new Map<string, Table>();
 /** The table of that id that is on the page now. */
 export const tableOf = (id: string) => open.get(id);
 
+on('go', (place) => {
+  const target = tableOf(place.table);
+  if (!target || target.page !== place.page) return;
+  for (const table of open.values()) table.cancelGo();
+  const editor = [...open.values()].find(table => table.editing);
+  (editor ?? target).requestGo(() => {
+    if (tableOf(place.table) === target) target.go(place.row, place.column);
+  });
+});
+
 on('answer', (answer) => tableOf(answer.id)?.change(answer));
 
 function Place({ page, id }: { page: string; id: string }) {
   const element = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const address = { page, table: id };
-    const table = new Table(element.current!, {
+    const table = new Table(element.current!, page, {
+      add: () => post('add', address),
       select: (cell) => post('select', { ...address, ...cell }),
       typed: (cell, text, edit, back) => post('typed', { ...address, ...cell, text, edit, back }),
       draft: (cell, text, open) => post('draft', { ...address, ...cell, text, open }),
