@@ -1,4 +1,4 @@
-import { test, equal, click, press, type } from './run.js';
+import { test, equal, click, press, type, mouse, until } from './run.js';
 import { openPage } from './page.js';
 import { ducts, sizes, tableOf, changed } from './tables.js';
 
@@ -318,4 +318,237 @@ test('Hiding the line completes a deferred go', async () => {
   go(1, 'Length');
   page.say({ ...ducts, head: { ...ducts.head, newRow: undefined, addOff: 'Locked.' } });
   equal(!!get('[data-row="1"] [data-cursor][data-at="2"]'), true);
+});
+
+const deleting = { state: 'deleting', says: 'Being deleted.' };
+const removable = (head = {}, rows = ducts.rows) => ({ ...ducts, rows,
+  head: { ...ducts.head, keys: [0], deletes: true, deleting: 'Already deleting.', ...head } });
+const markRows = marks => changed({ id: 'ducts', marks });
+const bin = id => '[data-row="' + id + '"] button[data-kind=icon]';
+const item = '.menu:popover-open [role=menuitem]';
+const cellAt = (id, at = 0) => '[data-row="' + id + '"] [data-at="' + at + '"]';
+const targets = sent => sent('delete').map(m => m.rows);
+async function right(element) {
+  const { x, y } = element.getBoundingClientRect();
+  await mouse('mousePressed', x + 10, y + 10, { button: 'right', buttons: 2, clickCount: 1 });
+  await mouse('mouseReleased', x + 10, y + 10, { button: 'right', clickCount: 1 });
+}
+
+test('Whole rows delete together in display order', async () => {
+  const { page, get, sent, rows, doc } = await start(removable());
+  get('table').focus();
+  await keys('Shift+ ', 'Delete', 'Ctrl+a', 'Delete');
+  equal([targets(sent), rows()], [['1', '1,2'], [1, 2]]);
+  equal(sent('delete')[1], { t: 'delete', v: 1, page: 'ducts', table: 'ducts', edit: 2, rows: '1,2' });
+  page.say(answer(1, { order: [2] }));
+  equal([rows(), !!get('[data-row="2"][data-current]'), doc.activeElement === get('table')], [[2], true, true]);
+});
+
+test('The replacement cursor is not selected', async () => {
+  const { page, get, sent } = await start(removable({ columns: [ducts.head.columns[0]] },
+    [{ id: 1, texts: ['A'] }, { id: 2, texts: ['B'] }]));
+  get('table').focus();
+  await keys('Delete', 'Ctrl+a');
+  page.say(changed({ id: 'ducts', order: [3, 2], cells: [{ row: 3, at: 0, text: 'C' }] }));
+  await keys('Delete', 'ArrowDown', 'Delete');
+  equal(targets(sent), ['2']);
+});
+
+test('All cells by drag are still cells', async () => {
+  const { get, sent } = await start(removable({ numbered: true }));
+  const first = get(cellAt(1)).getBoundingClientRect(), last = get(cellAt(1, 3)).getBoundingClientRect();
+  await mouse('mousePressed', first.x + 10, first.y + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseMoved', last.x + 10, last.y + 10, { buttons: 1 });
+  await mouse('mouseReleased', last.x + 10, last.y + 10, { button: 'left', clickCount: 1 });
+  equal(!!get(cellAt(1, 3) + '[data-picked]'), true);
+  await keys('Delete', 'Home', 'Shift+ArrowRight', 'Delete');
+  await click(get('[data-row="2"] .table-left'));
+  await press('Delete');
+  equal(targets(sent), ['2']);
+});
+
+test('The bin deletes only its own row', async () => {
+  const { get, sent, line, doc } = await start(removable());
+  get('table').focus();
+  await press('Ctrl+a');
+  const button = get(bin(2));
+  equal([button?.tabIndex, button?.offsetWidth, button?.offsetHeight, button?.ariaLabel], [-1, 28, 28, 'Delete row D-02']);
+  await click(button);
+  equal([targets(sent), doc.activeElement === get('table'), !!get('.table-new [data-kind=icon]')], [['2'], true, false]);
+  await click(line());
+  await keys('D', 'Enter');
+  await click(get(bin(-1)));
+  equal(targets(sent), ['2', '-1']);
+});
+
+test('A redraw cancels a bin press', async () => {
+  const { page, get, sent } = await start(removable());
+  const { x, y } = get(bin(1)).getBoundingClientRect();
+  await mouse('mousePressed', x + 10, y + 10, { button: 'left', buttons: 1, clickCount: 1 });
+  page.say(changed({ id: 'ducts', order: [1, 2] }));
+  await mouse('mouseReleased', x + 10, y + 10, { button: 'left', clickCount: 1 });
+  equal(targets(sent), []);
+});
+
+test('Full key names are text and bins stay fixed', async () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const { get, doc, page } = await start(removable({ keys: [0, 1] },
+    ['A', 'B'].map((size, i) => ({ id: i + 1, texts: [evil, size, '1'.repeat(150), ''] }))));
+  const left = () => get(bin(1)).getBoundingClientRect().left;
+  const before = left();
+  get('.table-card').scrollLeft = 300;
+  equal([left(), doc.images.length, get(bin(1)).ariaLabel.includes(evil), get(bin(1)).ariaLabel !== get(bin(2)).ariaLabel], [before, 0, true, true]);
+  equal(page.getComputedStyle(get(bin(2))).opacity, '0');
+  await mouse('mouseMoved', before + 10, get(bin(2)).getBoundingClientRect().top + 10);
+  await until(() => page.getComputedStyle(get(bin(2))).opacity === '1');
+});
+
+test('The menu skips rows already being deleted', async () => {
+  const { get, page, doc, sent } = await start(removable({}, [...ducts.rows, { ...added, id: 3 }]));
+  get('table').focus();
+  await press('Ctrl+a');
+  page.say(markRows([{ row: 2, ...deleting }]));
+  await press('Delete');
+  await right(get(cellAt(2)));
+  equal([get(item + ' span')?.textContent, get(item)?.dataset.kind, get(item + ' kbd')?.textContent], ['Delete 2 rows', 'danger', 'Delete']);
+  page.say(markRows([{ row: 3, ...deleting }]));
+  await click(get(item));
+  equal([targets(sent), doc.activeElement === get('table')], [['1,3', '1'], true]);
+});
+
+test('The menu remembers ids through a cursor move', async () => {
+  const { get, sent, go } = await start(removable());
+  await right(get(cellAt(2)));
+  equal(!!get('[data-current][data-row="2"]'), true);
+  go(1);
+  await click(get(item));
+  equal(targets(sent), ['2']);
+  for (const key of ['Shift+F10', 'ContextMenu']) {
+    await press(key);
+    equal(get(item + ' span')?.textContent, 'Delete row');
+    await press('Escape');
+  }
+});
+
+test('An open menu never retargets a removed row', async () => {
+  const { get, sent, page } = await start(removable());
+  await right(get(cellAt(1)));
+  page.say(changed({ id: 'ducts', order: [2] }));
+  await click(get(item));
+  equal(targets(sent), []);
+});
+
+test('Delete off explains all three actions', async () => {
+  const { get, sent } = await start(removable({ deleteOff: 'Locked.' }));
+  get('table').focus();
+  await keys('Shift+ ', 'Delete');
+  equal(get('.table-words').textContent, 'Locked.');
+  await click(get(bin(1)));
+  await press('Shift+F10');
+  for (const selector of [bin(1), item]) equal([get(selector).ariaDisabled, get(selector).ariaDescription], ['true', 'Locked.']);
+  equal(targets(sent), []);
+});
+
+test('Only the open box keeps its own context menu', async () => {
+  const { page, line, get, box, sent } = await start(removable());
+  const stopped = [];
+  page.addEventListener('contextmenu', e => stopped.push(e.defaultPrevented));
+  await right(get('th'));
+  await right(line());
+  await click(get(cellAt(1, 2)));
+  await type('42');
+  await right(box());
+  equal([stopped, !!get(item), box()?.value, sent()], [[true, true, false], false, '42', []]);
+});
+
+test('Row words follow cell words and clear on read', async () => {
+  const { get, page, box } = await start(removable());
+  page.say(markRows([{ row: 1, state: 'new', reason: 'Duplicate.', says: 'Unsaved.' }, { row: 2, state: 'adding', says: 'Waiting.' }]));
+  equal([get('[data-row="1"]').ariaDescription, !!get(cellAt(1) + ' [data-sign=error]'), get('.table-words').textContent],
+    ['Duplicate.\nUnsaved.', true, 'Duplicate.\nUnsaved.']);
+  equal(page.getComputedStyle(get(cellAt(2)), '::before').opacity, '0.75');
+  page.say(markRows([{ row: 1 }, { row: 2, ...deleting }]));
+  await click(get(cellAt(2, 1)));
+  await keys('F2', 'F4', 'x', 'Shift+ ', 'Delete');
+  equal([box(), get('.table-words').textContent, get(bin(2)).ariaDescription], [null, 'Already deleting.', 'Already deleting.']);
+  equal(page.getComputedStyle(get(cellAt(2))).textDecorationLine, 'line-through');
+  equal(!!get(cellAt(1) + ' [data-sign]'), false);
+});
+
+test('Deletion takes open text for explicit refusal', async () => {
+  const { get, page, sent, box } = await start(removable());
+  await click(get(cellAt(1, 1)));
+  await keys('4', '2', 'F4');
+  page.say(markRows([{ row: 1, ...deleting }]));
+  equal([box()?.value, !!get('.list:popover-open'), sent().map(m => m.text)], [undefined, false, ['42']]);
+  page.say(answer(1, { state: 'refused', reason: 'Gone.' }));
+  equal(get('.table-words').textContent.includes('Gone.'), true);
+});
+
+test('Problems expand and announce only additions', async () => {
+  const problems = ['One', 'Two', 'Three', 'Four', 'Five'];
+  const { get, page, doc } = await start(removable({ problems }));
+  equal([doc.querySelectorAll('[role=list] [data-sign=error]').length, get('[role=list] button')?.textContent], [3, 'and 2 more']);
+  await click(get('[role=list] button'));
+  equal(doc.querySelectorAll('[role=list] [data-sign=error]').length, 5);
+  const update = removable({ problems: [...problems, 'Six'] });
+  page.say(update);
+  equal(get('.table-status').textContent, 'Six');
+  const changes = new page.MutationObserver(() => {});
+  changes.observe(get('.table-status'), { childList: true });
+  page.say(update);
+  equal(changes.takeRecords().length, 0);
+});
+
+test('Three rows from a menu are one edit', async () => {
+  const { get, sent, page, doc } = await start(removable({}, [...ducts.rows, { ...added, id: 3 }]));
+  get('table').focus();
+  await keys('Ctrl+a', 'Shift+F10');
+  equal(get(item + ' span').textContent, 'Delete 3 rows');
+  page.say(changed({ id: 'ducts', order: [3, 1, 2] }));
+  await press('Enter');
+  equal([targets(sent), doc.activeElement === get('table')], [['3,1,2'], true]);
+});
+
+test('Row states in four looks and contrast', async () => {
+  const rows = [{ ...ducts.rows[0], state: 'new', says: 'Unsaved.', reason: 'Duplicate.' },
+    { ...ducts.rows[1], ...deleting }, { ...added, id: 3, state: 'adding', says: 'Waiting.' }];
+  const { page, get } = await start(removable({}, rows));
+  for (const id of ['supabase.light', 'supabase.dark', 'clay.light', 'clay.dark', 'contrast']) {
+    const contrast = id === 'contrast';
+    page.say({ t: 'theme', v: 1, id, contrast, dark: id.endsWith('.dark'),
+      values: { '--color-foreground': 'CanvasText', '--color-muted-foreground': 'GrayText', '--color-warning-300': 'Highlight' } });
+    const style = (row, pseudo) => page.getComputedStyle(get(cellAt(row)), pseudo);
+    equal([id, style(2).textDecorationLine, get(bin(2)).ariaDisabled], [id, 'line-through', 'true']);
+    for (const row of [1, 3]) {
+      const waiting = style(row, '::before');
+      equal(contrast ? waiting.borderTopWidth : waiting.opacity, contrast ? '2px' : '0.75');
+    }
+  }
+});
+
+test('A full table closes a deleting editor too', async () => {
+  const { get, page, sent, box } = await start(removable());
+  await click(get(cellAt(1, 2)));
+  await type('42');
+  page.say(removable({}, [{ ...ducts.rows[0], ...deleting }, ducts.rows[1]]));
+  equal([!!box(), sent().map(m => [m.row, m.text])], [false, [[1, '42']]]);
+});
+
+test('Disabled bin names its row and reason once', async () => {
+  const { get } = await start(removable({ deleteOff: 'Locked.' }));
+  const rect = get(bin(1)).getBoundingClientRect();
+  await mouse('mouseMoved', rect.x + 10, rect.y + 10);
+  await until(() => get('.tip:popover-open'));
+  equal(get('.tip:popover-open').textContent, 'Delete row D-01Locked.');
+});
+
+test('The refusal sign precedes the first value', async () => {
+  const { get } = await start(removable({}, [{ ...added, state: 'new', reason: 'Duplicate.' }]));
+  const cell = get(cellAt(-1));
+  const edge = cell.querySelector('[data-sign=error]').getBoundingClientRect().right;
+  equal(edge <= cell.querySelector('span').getBoundingClientRect().left, true);
+  await click(cell);
+  await press('F2');
+  equal(edge <= get('.table-editor').getBoundingClientRect().left, true);
 });

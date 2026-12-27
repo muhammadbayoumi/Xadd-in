@@ -20,6 +20,8 @@ export class Selection {
   cursor: Cell | null = null;
   /** The rows and the columns of the range: the current cell's alone when nothing more is selected. */
   rows = new Set<number>();
+  // Only an explicit row gesture authorizes Delete, even in a one-column table.
+  wholeRows = false;
   columns = new Set<string>();
   // The cell where the range began.
   private start: Cell | null = null;
@@ -29,7 +31,7 @@ export class Selection {
 
   /** Whether more than the current cell is selected. */
   get several() {
-    return this.rows.size * this.columns.size > 1;
+    return this.wholeRows || this.rows.size * this.columns.size > 1;
   }
 
   /** The current cell's row by its number in the order; the new-row line is the one after the last. -1 is none. */
@@ -65,6 +67,7 @@ export class Selection {
     this.line = line;
     if (names.length === 0 || this.last < 0) {
       this.cursor = this.start = null;
+      this.wholeRows = false;
       this.rows.clear();
       this.columns.clear();
       return;
@@ -80,7 +83,8 @@ export class Selection {
     for (const id of this.rows) if (id !== this.line && !now.has(id)) this.rows.delete(id);
     for (const name of this.columns) if (!names.includes(name)) this.columns.delete(name);
     // What is left of a range stays chosen, also where the cursor had to leave it. One cell is no range.
-    if (!this.several) this.only();
+    if (this.wholeRows) this.columns = new Set(names);
+    else if (!this.several) this.only();
   }
 
   private nearest(before: number[], was: number, now: Set<number>, held: Set<number>): number {
@@ -101,6 +105,7 @@ export class Selection {
 
   /** Goes to a cell by its places, or lengthens the range to it from the cell where it began. */
   go(index: number, at: number, lengthen = false) {
+    this.wholeRows = false;
     const passed = lengthen ? this.passed() : null;
     // The new-row line is in no range of several cells.
     const row = Math.max(0, Math.min(lengthen ? Math.max(0, this.order.length - 1) : this.last, index));
@@ -124,6 +129,7 @@ export class Selection {
     if (index < 0 || index >= this.order.length) return this.go(index, this.at);
     this.go(index, lengthen ? this.at : 0, lengthen);
     this.columns = new Set(this.names);
+    this.wholeRows = true;
   }
 
   /** Does what a key says, and whether it was one of the table's. page is how many rows a page goes. */
@@ -132,6 +138,7 @@ export class Selection {
     const { index, at } = this, bottom = Math.max(0, this.order.length - 1), end = this.names.length - 1;
     const to = (row: number, column: number) => (this.go(row, column, shiftKey), true);
     if (keyCode === 65 && ctrlKey && !shiftKey && this.order.length > 0) {
+      this.wholeRows = true;
       this.rows = new Set(this.order);
       this.columns = new Set(this.names);
       return true;
@@ -158,6 +165,7 @@ export class Selection {
       case 'PageDown': return to(Math.max(index, Math.min(bottom, index + page)), at);
       case ' ':
         if (!shiftKey || ctrlKey || this.cursor.row === this.line) return false;
+        this.wholeRows = true;
         this.columns = new Set(this.names);
         return true;
       default: return false;

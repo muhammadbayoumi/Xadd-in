@@ -1,6 +1,6 @@
 // One table on the page, with no React: the header, the rows in view and the look of the new-row line. It keeps what the window
 // sent, and works out only where things stand. Text goes in as text.
-import type { BodyToPage, Column, Marked, More } from '../messages';
+import type { BodyToPage, Column, RowStatus, More } from '../messages';
 import { shapes } from '../../lucide';
 import { Selection } from './selection';
 import type { Cell as Spot } from './selection';
@@ -8,8 +8,11 @@ import { Editor, startsTyping } from './cell';
 import { choices, opensList } from './choice';
 import type { PutList } from './choice';
 import { nextEdit, nextLine, received, Unanswered } from './edits';
+import { nameBin, Problems, rowWords } from './rows';
+import type { Head, RowMenu } from './rows';
 
 interface Send {
+  delete(edit: number, rows: string): void;
   select(cell: Spot & { here: boolean }): void;
   add(): void;
   draft(cell: Spot, text: string, open: boolean): void;
@@ -30,10 +33,11 @@ let tables = 0; // Two tables can have one title, so each names its current cell
 const tail = 6; // Characters that a name cut in the middle keeps of its end: the same.
 
 type Cell = { text: string } & More;
-interface Row extends Marked {
+interface Row extends RowStatus {
   cells: Cell[];
 }
 interface Line {
+  bin?: HTMLButtonElement;
   element: HTMLTableRowElement;
   cells: HTMLTableCellElement[];
 }
@@ -43,13 +47,14 @@ const signs: Record<Fault, string> = { error: 'circle-x', warning: 'triangle-ale
 
 // An icon is made once and copied. The browser reads the shapes as HTML, which knows an <svg> without its address.
 const made = new Map<string, Element>();
-function sign(fault: Fault | 'chevron-down'): Element {
+function sign(fault: Fault | 'chevron-down' | 'trash-2'): Element {
   let icon = made.get(fault);
   if (!icon) {
-    const parts = shapes[fault === 'chevron-down' ? fault : signs[fault]].map(({ tag, fields }) => `<${tag} ${Object.entries(fields).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`);
+    const shape = fault === 'error' || fault === 'warning' ? signs[fault] : fault;
+    const parts = shapes[shape].map(({ tag, fields }) => `<${tag} ${Object.entries(fields).map(([name, value]) => `${name}="${value}"`).join(' ')}/>`);
     const text = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${parts.join('')}</svg>`;
     icon = new DOMParser().parseFromString(text, 'text/html').body.firstElementChild!;
-    if (fault !== 'chevron-down') icon.setAttribute('data-sign', fault);
+    if (fault === 'error' || fault === 'warning') icon.setAttribute('data-sign', fault);
     made.set(fault, icon);
   }
   return document.importNode(icon, true);
@@ -84,6 +89,11 @@ function make<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, name: string, p
 }
 
 export class Table {
+  private head!: Head;
+  private readonly problems: Problems;
+  private pressedBin?: HTMLButtonElement;
+  private get actionWidth() { return this.head.deletes ? rowHeight : 0; }
+
   private readonly caption: HTMLElement;
   private readonly card: HTMLElement;
   private readonly sizes: ResizeObserver;
@@ -138,9 +148,10 @@ export class Table {
   private first = true;
   private typed: number[] = [];
 
-  constructor(private readonly root: HTMLElement, readonly page: string, private readonly send: Send, put: PutList) {
+  constructor(private readonly root: HTMLElement, readonly page: string, private readonly send: Send, put: PutList, private readonly menu: RowMenu) {
     root.className = 'table';
     this.caption = make('div', 'table-caption', root);
+    this.problems = new Problems(this.caption);
     this.card = make('div', 'table-card', root);
     this.words = make('div', 'table-words', root);
     // A screen reader has them from the cell.
@@ -179,6 +190,12 @@ export class Table {
         if (document.hasFocus() && !this.card.contains(document.activeElement)) this.focus(false);
       });
     });
+    this.card.addEventListener('contextmenu', event => {
+      if (this.editor.label.contains(event.target as Node)) return;
+      event.preventDefault();
+      const cell = event.target instanceof Element && event.target.closest<HTMLElement>('td');
+      if (cell && cell.parentElement?.dataset.row) this.context(cell, event);
+    });
     this.card.addEventListener('keydown', (event) => this.press(event));
     this.card.addEventListener('mousedown', (event) => this.point(event));
     this.card.addEventListener('scroll', () => this.draw());
@@ -204,6 +221,7 @@ export class Table {
   }
 
   close() {
+    this.menu.leave(this.root);
     this.cancelGo();
     if (this.editor.spot) this.editor.suspend();
     this.focus(false);
@@ -258,6 +276,7 @@ export class Table {
 
   /** Shows a whole table. It keeps where it is scrolled. */
   show({ head, rows, last, lowest, draft }: BodyToPage['table']) {
+    this.pressedBin = undefined;
     received(last, lowest);
     for (const done of this.pending.held(last)) this.explain(done);
     const initial = this.first;
@@ -272,7 +291,7 @@ export class Table {
         this.editor.suspend(true);
         if (this.here) this.grid?.focus({ preventScroll: true });
       } else this.finish(true, true);
-    } else if (editing && (head.none !== undefined || (editing.row !== this.lineId && !order.includes(editing.row)) ||
+    } else if (editing && (head.none !== undefined || rows.some(row => row.id === editing.row && row.state === 'deleting') || (editing.row !== this.lineId && !order.includes(editing.row)) ||
       !head.columns.some(({ name }) => name === editing.column))) this.finish(false, true);
     if (initial && !adds && draft && draft.row < 0 && !order.includes(draft.row)) this.suspended = draft;
     const restore = adds && this.suspended ? this.suspended : initial ? draft : undefined;
@@ -281,20 +300,22 @@ export class Table {
     this.readOnly = head.readOnly;
     const focused = this.grid === document.activeElement;
     const { scrollTop, scrollLeft } = this.card;
+    this.head = head;
     this.captionLine(head);
+    this.problems.show(this.head.problems, this.status, () => sign('error'));
     const previous = this.columns, oldRows = this.rows;
     this.columns = head.columns;
     this.typed = this.columns.flatMap(({ kind }, at) => kind === 'typed' ? [at] : []);
     this.numbered = head.numbered === true;
     this.order = order;
-    this.rows = new Map(rows.map(({ id, texts, more = [], mark, note }) => {
+    this.rows = new Map(rows.map(({ id, texts, more = [], ...status }) => {
       const cells: Cell[] = texts.map((text) => ({ text }));
       for (const { at, ...what } of more) Object.assign(cells[at], what);
       this.columns.forEach(({ name }, at) => {
         const text = this.pending.text(id, name);
         if (text !== undefined) cells[at] = { text };
       });
-      return [id, { cells, mark, note }];
+      return [id, { cells, ...status }];
     }));
     for (const id of this.local.keys()) {
       const cells = this.columns.map(({ name }) => oldRows.get(id)?.cells[previous.findIndex(c => c.name === name)] ?? { text: '' });
@@ -342,7 +363,9 @@ export class Table {
 
   /** Takes the cells, the marks and the rows that changed. */
   change(message: BodyToPage['rows'] | BodyToPage['answer']) {
+    this.pressedBin = undefined;
     const { marks = [], cells } = message;
+    if (this.editor.spot && marks.some(m => m.row === this.editor.spot?.row && m.state === 'deleting')) this.finish(false, true);
     let order = message.order;
     const edit = 'edit' in message ? message.edit : undefined;
     if ('reason' in message && message.reason) {
@@ -385,12 +408,11 @@ export class Table {
       this.widen(at, what);
       touched.add(id);
     }
-    for (const { row: id, mark, note } of marks) {
+    for (const { row: id, ...status } of marks) {
       const row = this.rows.get(id);
       if (!row) continue;
-      row.mark = mark;
-      row.note = note;
-      if (mark) this.signed[0] = true;
+      this.rows.set(id, { cells: row.cells, ...status });
+      if (status.mark || status.reason) this.signed[0] = true;
       touched.add(id);
     }
     this.fit();
@@ -422,7 +444,7 @@ export class Table {
     grid.addEventListener('focus', () => this.editor.resume());
     grid.setAttribute('aria-label', head.caption || head.columns[0]?.title || '');
     const group = make('colgroup', '', grid);
-    this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) }, () => make('col', '', group));
+    this.cols = Array.from({ length: head.columns.length + (this.numbered ? 1 : 0) + (head.deletes ? 1 : 0) }, () => make('col', '', group));
     const row = make('tr', '', make('thead', '', grid));
     row.setAttribute('aria-rowindex', '1');
     if (this.numbered) make('th', 'table-left', row);
@@ -435,6 +457,7 @@ export class Table {
       say(cell, column.note ?? column.tip);
       return cell;
     });
+    if (head.deletes) make('th', 'table-action', row).setAttribute('aria-hidden', 'true');
     this.body = make('tbody', '', grid);
     this.over = this.gap();
     this.under = this.gap();
@@ -450,6 +473,7 @@ export class Table {
         cell.dataset.at = String(at);
         cell.toggleAttribute('data-choice', !!choices(this.columns[at]));
       });
+      if (head.deletes) make('td', 'table-action', line).setAttribute('aria-hidden', 'true');
       this.newRow = line;
       this.empty = make('tr', 'table-empty', this.body);
       const cell = make('td', '', this.empty);
@@ -517,7 +541,7 @@ export class Table {
     this.signed = this.columns.map(({ mark }) => mark !== undefined);
     for (const row of this.rows.values()) {
       row.cells.forEach((cell, at) => this.widen(at, cell));
-      if (row.mark) this.signed[0] = true;
+      if (row.mark || row.reason) this.signed[0] = true;
     }
   }
 
@@ -528,7 +552,7 @@ export class Table {
   }
 
   private fit() {
-    const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left;
+    const left = this.numbered ? leftWidth : 0, room = this.card.clientWidth - left - this.actionWidth;
     const least = this.least.map((width, at) => width + (this.signed[at] ? signRoom : 0) + arrowRoom(this.columns[at]));
     const all = least.reduce((sum, width) => sum + width, 0);
     // The first column stays while the others scroll, so it keeps to its share where they do.
@@ -548,6 +572,7 @@ export class Table {
     if (now === this.fitted && this.cols[0]?.style.width) return;
     this.fitted = now;
     this.starts = widths.slice(left ? 1 : 0).reduce((all, width) => [...all, all.at(-1)! + width], [left]);
+    if (this.actionWidth) widths.push(this.actionWidth);
     widths.forEach((width, index) => (this.cols[index].style.width = `${width}px`));
     this.grid!.style.width = `${widths.reduce((total, width) => total + width, 0)}px`;
     this.grid!.toggleAttribute('data-numbered', this.numbered);
@@ -668,7 +693,7 @@ export class Table {
 
   /** Puts the current cell's words under the table. They take their room from the card, and a cell that was in view stays there. */
   private speak() {
-    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && this.spoken(row, this.picked.at)) || '';
+    const cell = this.picked.cursor, row = cell && this.rows.get(cell.row), words = this.reason || (row && lines(this.spoken(row, this.picked.at), rowWords(row))) || '';
     if (this.words.textContent === words) return;
     const seen = this.away() === 0;
     this.words.textContent = words;
@@ -740,7 +765,7 @@ export class Table {
   }
 
   private placeArrow(cell: Element | null) {
-    if (!cell?.hasAttribute('data-choice')) this.arrow.remove();
+    if (!cell?.hasAttribute('data-choice') || cell.closest('tr')?.dataset.state === 'deleting') this.arrow.remove();
     else if (this.arrow.parentElement !== cell) cell.append(this.arrow);
   }
 
@@ -760,7 +785,7 @@ export class Table {
 
   private open(select: boolean, restored?: string) {
     const { cursor, at } = this.picked;
-    if (!cursor || !this.typed.includes(at)) return;
+    if (!cursor || !this.typed.includes(at) || this.rows.get(cursor.row)?.state === 'deleting') return;
     if (this.readOnly) {
       this.reason = this.readOnly;
       this.status.textContent = this.reason;
@@ -777,8 +802,11 @@ export class Table {
     if (!this.editor.spot) return;
     const { index, at, cursor } = this.picked, { label } = this.editor;
     const list = choices(this.columns[at]);
-    label.toggleAttribute('data-room', this.signed[at]);
-    const left = this.starts[at], width = this.starts[at + 1] - left - (this.signed[at] && !list ? signRoom : 0);
+    const leading = at === 0 && !!this.rows.get(cursor!.row)?.reason;
+    const trailing = this.signed[at] && !leading;
+    label.toggleAttribute('data-room', trailing);
+    const left = this.starts[at] + (leading ? signRoom : 0);
+    const width = this.starts[at + 1] - left - (trailing && !list ? signRoom : 0);
     label.dataset.side = this.rows.get(cursor!.row)?.cells[at].side ?? this.columns[at].side;
     label.toggleAttribute('data-first', at === 0);
     const before = label.style.cssText;
@@ -837,6 +865,20 @@ export class Table {
 
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
+    if (!this.editing && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      event.preventDefault();
+      if (!event.repeat && this.picked.cursor && this.picked.cursor.row !== this.lineId) {
+        this.reveal();
+        const cell = this.grid.querySelector<HTMLElement>('[data-cursor]');
+        if (cell) this.context(cell);
+      }
+      return;
+    }
+    if (!this.editing && event.key === 'Delete' && this.picked.wholeRows) {
+      event.preventDefault();
+      if (!event.repeat && !event.altKey && !event.ctrlKey && !event.shiftKey) this.remove(this.picked.rows);
+      return;
+    }
     const list = opensList(event) && choices(this.columns[this.picked.at]);
     if (list && !this.editor.choice.isOpen()) {
       event.preventDefault();
@@ -875,7 +917,7 @@ export class Table {
       if (down !== 0) card.scrollTop += down;
       const stays = this.starts[1], from = this.starts[at], to = this.starts[at + 1], along = card.scrollLeft;
       if (at > 0 && from - along < stays) card.scrollLeft = from - stays;
-      else if (at > 0 && to - along > card.clientWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth);
+      else if (at > 0 && to - along > card.clientWidth - this.actionWidth) card.scrollLeft = Math.min(from - stays, to - card.clientWidth + this.actionWidth);
     }
     this.draw();
     const cell = this.grid!.querySelector('[data-cursor]'), body = this.root.parentElement!;
@@ -888,11 +930,55 @@ export class Table {
     this.moved();
   }
 
+  // Capture only eligible ids. A later read may narrow this set, never widen it.
+  private targets(ids: Set<number>) {
+    const rows = this.order.filter(id => ids.has(id) && this.rows.get(id)?.state !== 'deleting');
+    const off = this.head.deleteOff ?? (!rows.length ? this.head.deleting : undefined);
+    return { rows, off };
+  }
+
+  private remove(ids: Set<number>) {
+    if (!this.grid || !this.grid.isConnected || !ids.size) return;
+    this.grid.focus({ preventScroll: true });
+    const { rows, off } = this.targets(ids);
+    if (off || !rows.length || !this.head.deletes) {
+      if (off) {
+        this.reason = this.status.textContent = off;
+        this.speak();
+      }
+      return;
+    }
+    this.flush();
+    this.send.delete(nextEdit(), rows.join(','));
+  }
+
+  private context(cell: HTMLElement, event?: MouseEvent) {
+    const id = Number(cell.parentElement?.dataset.row);
+    if (!this.grid || !id || !this.order.includes(id)) return;
+    const selected = this.picked.rows.has(id);
+    if (!selected) {
+      this.picked.go(this.order.indexOf(id), Number(cell.dataset.at ?? 0));
+      this.draw();
+      this.moved();
+    }
+    this.grid.focus({ preventScroll: true });
+    const ids = selected && this.picked.wholeRows ? this.picked.rows : new Set([id]);
+    const { rows, off } = this.targets(ids);
+    if (!this.head.deletes && !off) return;
+    const rect = cell.getBoundingClientRect();
+    const point = event ? { x: event.clientX, y: event.clientY } : { x: rect.left, y: rect.bottom };
+    this.menu.show(this.root, point, !event, sign('trash-2'), rows.length, off, () => this.remove(new Set(rows)));
+  }
+
   // ---- The pointer ----
 
   private point(event: MouseEvent) {
     if (this.arrow.contains(event.target as Node)) return;
     const cell = event.target instanceof Element ? event.target.closest('td') : null, row = cell?.parentElement as HTMLTableRowElement | null;
+    if (cell?.classList.contains('table-action')) {
+      event.preventDefault();
+      return;
+    }
     if (event.button !== 0 || !this.grid || !cell || !(row!.dataset.row || row === this.newRow)) return;
     // The table takes the keys itself, and no text is marked.
     let opens = this.grid === document.activeElement && cell.hasAttribute('data-cursor') && !event.shiftKey && !event.ctrlKey;
@@ -954,7 +1040,20 @@ export class Table {
       make('span', '', cell).dir = 'auto';
       return cell;
     });
-    return { element, cells };
+    if (!this.head.deletes) return { element, cells };
+    const bin = make('button', 'button', make('td', 'table-action', element));
+    bin.dataset.kind = 'icon';
+    bin.tabIndex = -1;
+    bin.append(sign('trash-2'));
+    bin.addEventListener('mousedown', event => {
+      if (event.button === 0) this.pressedBin = bin;
+    });
+    bin.addEventListener('click', event => {
+      const valid = !event.detail || this.pressedBin === bin;
+      this.pressedBin = undefined;
+      if (valid && bin.isConnected) this.remove(new Set([id]));
+    });
+    return { element, cells, bin };
   }
 
   // The words under the table: why a value was refused, else its marks', else a name that was cut.
@@ -965,8 +1064,11 @@ export class Table {
     return lines(at === 0 ? row.note : undefined, cell.note) ?? (at === 0 && this.name(cell) !== this.shown(cell, 0) ? this.shown(cell, 0) : undefined);
   }
 
-  private write({ element, cells }: Line, row: Row) {
-    let gravest = row.mark;
+  private write({ element, cells, bin }: Line, row: Row) {
+    set(element, 'data-state', row.state);
+    set(element, 'aria-description', rowWords(row));
+    if (bin) nameBin(bin, this.head, row, row.cells);
+    let gravest: Fault | undefined = row.reason ? 'error' : row.mark;
     row.cells.forEach((cell, at) => {
       const place = cells[at], text = place.firstElementChild!, words = at === 0 ? this.name(cell) : this.shown(cell, at), whole = this.shown(cell, at);
       if (text.textContent !== words) text.textContent = words;
@@ -974,10 +1076,12 @@ export class Table {
       const kind = this.kindOf(cell, at);
       set(place, 'data-kind', kind === 'typed' ? undefined : kind);
       set(place, 'data-state', cell.state);
-      place.toggleAttribute('data-room', this.signed[at]);
+      const leading = at === 0 && !!row.reason;
+      place.toggleAttribute('data-leading', leading);
+      place.toggleAttribute('data-room', this.signed[at] && !leading);
       // One sign for one fault. The row's own stands in the first cell, joined with that cell's.
-      const own = faultOf(cell), refused = cell.state === 'refused', fault = at === 0 ? worse(row.mark, own) : own;
-      const drawn = place.querySelector('svg');
+      const own = faultOf(cell), refused = cell.state === 'refused', fault = at === 0 ? worse(row.reason ? 'error' : row.mark, own) : own;
+      const drawn = place.querySelector('svg[data-sign]');
       if (drawn?.getAttribute('data-sign') !== (fault ?? undefined)) {
         drawn?.remove();
         if (fault) place.append(sign(fault));
