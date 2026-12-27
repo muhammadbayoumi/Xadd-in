@@ -19,7 +19,7 @@ namespace Window.Pages.Tests
     /// One open table of a window (#2101), over the edit service and a project in memory. A pile's table: Pile is the key, Length
     /// shows one decimal, Cover shows 75 while it is blank, and Double is worked out from Length.
     /// </summary>
-    public class TableSessionTests
+    public partial class TableSessionTests
     {
         private const string Pile = "Pile", Length = "Length", Cover = "Cover", Double = "Double", Caps = "caps", Piles = "piles";
 
@@ -53,10 +53,12 @@ namespace Window.Pages.Tests
             public bool Unread;
             public string UnreadTable;
             public Action AfterWrite = () => { };
+            public Action AfterMove = () => { };
 
             public ShyStore(ITableStore inner) => _inner = inner;
 
-            public ReadResult Read(TableSchema schema) => Unread || schema.TableId == UnreadTable ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : _inner.Read(schema);
+            public Func<TableSchema, ReadResult> FormulaRead;
+            public ReadResult Read(TableSchema schema) => Unread || schema.TableId == UnreadTable ? ReadResult.Fail(WriteOutcome.Busy, "Not now.") : FormulaRead?.Invoke(schema) ?? _inner.Read(schema);
             public WriteResult Write(TableSchema schema, IReadOnlyList<CellWrite> writes)
             {
                 WriteResult result = _inner.Write(schema, writes);
@@ -64,8 +66,18 @@ namespace Window.Pages.Tests
                 return result;
             }
 
-            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows) => _inner.InsertRows(schema, position, rows);
-            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows) => _inner.DeleteRows(schema, rows);
+            public WriteResult InsertRows(TableSchema schema, int position, IReadOnlyList<IReadOnlyDictionary<string, CellValue>> rows)
+            {
+                WriteResult result = _inner.InsertRows(schema, position, rows);
+                AfterMove();
+                return result;
+            }
+            public WriteResult DeleteRows(TableSchema schema, IReadOnlyList<RowRef> rows)
+            {
+                WriteResult result = _inner.DeleteRows(schema, rows);
+                AfterMove();
+                return result;
+            }
         }
 
         /// <summary>The project's findings, as a test sets them.</summary>
