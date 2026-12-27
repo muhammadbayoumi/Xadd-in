@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+using mbi.window.webview;
+using Xunit;
+
+namespace Window.WebView.Tests
+{
+    /// <summary>The three buttons over the page's drawing of them (#2393): messages sent to the handle, as Windows does.</summary>
+    public sealed class TitleBarTests : IDisposable
+    {
+        private const int Test = 0x84, Move = 0xA0, Down = 0xA1, Up = 0xA2, Twice = 0xA3, RightDown = 0xA4, RightUp = 0xA5, Leave = 0x2A2;
+        private const int Min = 8, Max = 9, Close = 20, Top = 12, Corner = 14;
+
+        private readonly FakeFrame _api = new FakeFrame();
+        private readonly RecordingLog _log = new RecordingLog();
+        private readonly Form _window = new Form { StartPosition = FormStartPosition.Manual, FormBorderStyle = FormBorderStyle.None, Bounds = new Rectangle(100, 50, 800, 600) };
+        private readonly TitleBarButtons _buttons;
+        private readonly List<string> _told = new List<string>();
+
+        public TitleBarTests()
+        {
+            _buttons = new TitleBarButtons(_window, _api, _log);
+            _buttons.Fit(_window.ClientSize, 96);
+            _window.Controls.Add(_buttons);
+            Assert.NotEqual(IntPtr.Zero, _window.Handle);
+            Assert.NotEqual(IntPtr.Zero, _buttons.Handle);
+            _buttons.Changed += () => _told.Add(_buttons.Over + (_buttons.Held ? " held" : ""));
+        }
+
+        public void Dispose() => _window.Dispose();
+
+        private int HitAt(int x, int y)
+        {
+            Point screen = _buttons.PointToScreen(new Point(x, y));
+            return (int)SendMessage(_buttons.Handle, Test, IntPtr.Zero, new IntPtr((screen.Y << 16) | (screen.X & 0xFFFF)));
+        }
+
+        private void Send(params (int Message, int Hit)[] messages)
+        {
+            foreach ((int message, int hit) in messages) Assert.Equal(IntPtr.Zero, SendMessage(_buttons.Handle, message, new IntPtr(hit), IntPtr.Zero));
+        }
+
+        [Fact]
+        public void It_stands_over_the_three_at_the_right_end_at_each_scale_and_size()
+        {
+            Assert.Equal(new Rectangle(662, 0, 138, 45), _buttons.Bounds);
+            _buttons.Fit(new Size(1200, 900), 144);
+            Assert.Equal(new Rectangle(993, 0, 207, 68), _buttons.Bounds);
+            Assert.False(_buttons.TabStop);
+            Assert.False(_buttons.CanSelect);
+        }
+
+        [Fact]
+        public void Windows_is_told_each_button_and_the_edge_over_them()
+        {
+            Assert.Equal(new[] { Min, Max, Close }, new[] { 23, 69, 115 }.Select(x => HitAt(x, 22)));
+            Assert.Equal(new[] { Min, Min, Max, Max, Close, Close }, new[] { 0, 45, 46, 91, 92, 137 }.Select(x => HitAt(x, 44)));
+            Assert.Equal(new[] { Top, Top, Top }, new[] { 23, 69, 117 }.Select(x => HitAt(x, 7)));
+            Assert.Equal(new[] { Top, Corner, Corner }, new[] { 117, 118, 137 }.Select(x => HitAt(x, 0)));
+            Assert.Equal(new[] { Min, Corner }, new[] { HitAt(0, 8), HitAt(137, 7) });
+
+            // The corner of the screen closes a maximized window.
+            _api.Maximized = true;
+            Assert.Equal(new[] { Min, Max, Close }, new[] { 23, 69, 137 }.Select(x => HitAt(x, 0)));
+        }
+
+        [Theory]
+        [InlineData(Min, "minimize", false, 0xF020)]
+        [InlineData(Max, "maximize", false, 0xF030)]
+        [InlineData(Max, "maximize", true, 0xF120)]
+        [InlineData(Close, "close", false, 0xF060)]
+        public void A_press_is_drawn_and_its_release_sends_Windows_own_command_once(int hit, string name, bool maximized, int command)
+        {
+            _api.Maximized = maximized;
+            Send((Move, hit), (Move, hit), (Down, hit), (Move, hit));
+            Assert.Empty(_api.Commands);
+            Send((Up, hit));
+
+            Assert.Equal(new[] { name, name + " held", name }, _told);
+            Assert.Equal(new[] { command }, _api.Commands);
+            // The leave is asked for once, of the control's own window.
+            Assert.Equal(new[] { _buttons.Handle }, _api.Leaves);
+            Send((Leave, 0));
+            Assert.Equal("", _told.Last());
+            Send((Move, hit));
+            Assert.Equal(2, _api.Leaves.Count);
+            Assert.Empty(_api.Passed);
+        }
+
+        [Fact]
+        public void A_double_click_is_two_presses()
+        {
+            Send((Move, Min), (Down, Min), (Up, Min), (Twice, Min), (Up, Min));
+            Assert.Equal(new[] { 0xF020, 0xF020 }, _api.Commands);
+        }
+
+        [Fact]
+        public void Off_its_button_a_press_waits_and_back_on_it_it_counts()
+        {
+            Send((Move, Max), (Down, Max), (Move, Close), (Move, Top), (Move, Max), (Up, Max));
+            // No other button is drawn while one is pressed.
+            Assert.Equal(new[] { "maximize", "maximize held", "", "maximize held", "maximize" }, _told);
+            Assert.Equal(new[] { 0xF030 }, _api.Commands);
+        }
+
+        [Theory]
+        [InlineData("another button")]
+        [InlineData("the edge")]
+        [InlineData("left")]
+        [InlineData("behind")]
+        [InlineData("never pressed")]
+        public void A_press_that_ends_elsewhere_sends_nothing(string how)
+        {
+            Send((Move, Max));
+            if (how != "never pressed") Send((Down, Max));
+            if (how == "another button") Send((Up, Close));
+            if (how == "the edge") Send((Up, Top));
+            if (how == "left") Send((Leave, 0));
+            if (how == "behind") _buttons.Drop();
+            Send((Up, Max));
+            Assert.Empty(_api.Commands);
+            Assert.False(_buttons.Held);
+        }
+
+        [Fact]
+        public void A_press_on_the_edge_goes_to_the_window_after_it_and_the_right_button_does_nothing()
+        {
+            Send((Move, Max), (Down, Corner));
+            Assert.Equal("", _told.Last());
+            Assert.Empty(_api.Passed);
+            Application.DoEvents();
+            Assert.Equal(new[] { (_window.Handle, Down, Corner) }, _api.Passed);
+
+            Send((RightDown, Close), (RightUp, Close), (0xAB, Close), (0xAC, Close));
+            Application.DoEvents();
+            Assert.Single(_api.Passed);
+            Assert.Empty(_api.Commands);
+        }
+
+        [Fact]
+        public void A_screen_reader_finds_three_buttons_and_presses_them()
+        {
+            AccessibleObject bar = _buttons.AccessibilityObject;
+            Assert.Equal(("Window controls", AccessibleRole.TitleBar, 3), (bar.Name, bar.Role, bar.GetChildCount()));
+            AccessibleObject[] all = Enumerable.Range(0, 3).Select(bar.GetChild).ToArray();
+            Assert.Equal(new[] { "Minimize", "Maximize", "Close" }, all.Select(b => b.Name));
+            Assert.All(all, b => Assert.Equal(AccessibleRole.PushButton, b.Role));
+            Point corner = _buttons.PointToScreen(Point.Empty);
+            Assert.Equal(new[] { 0, 46, 92 }.Select(x => new Rectangle(corner.X + x, corner.Y, 46, 45)), all.Select(b => b.Bounds));
+            Assert.Null(bar.GetChild(3));
+
+            _api.Maximized = true;
+            Assert.Equal("Restore", all[1].Name);
+            foreach (AccessibleObject button in all) button.DoDefaultAction();
+            Assert.Equal(new[] { 0xF020, 0xF120, 0xF060 }, _api.Commands);
+        }
+
+        [Fact]
+        public void A_listener_that_fails_is_logged_and_the_button_still_works()
+        {
+            _buttons.Changed += () => throw new InvalidOperationException("no page");
+            Send((Down, Close), (Up, Close));
+            Assert.Equal(new[] { 0xF060 }, _api.Commands);
+            Assert.All(_log.Errors, error => Assert.EndsWith(" no page", error));
+            Assert.Equal(2, _log.Errors.Count);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    }
+}
