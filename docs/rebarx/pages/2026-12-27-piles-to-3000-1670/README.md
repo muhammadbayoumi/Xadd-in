@@ -15,3 +15,7 @@ The owner's choices for the piles RebarX refuses today, and for the piles it pri
 | 4 to 6 | sheet 3: the room's width, 671 mm | Ø2700 | 6 mm, 66 mm at Ø3000 |
 
 The cap, the cage's length (6, 18, 30 m) and one or two bar sizes change none of it. The table of 23 December said Ø2400 and Ø2600 as the last drawn: still so.
+
+Seven cuts or more were tried apart from the sweep, bars only, with a 28 m cage. Refused today: Ø2200 with 8 cuts, Ø2400 with 7 and with 8. With `A`: 7 cuts drawn to Ø2600 and refused at Ø2800, 8 cuts refused at Ø2400. With `B`: 7 cuts drawn at Ø2400 and refused at Ø2600, 8 cuts refused at Ø2400. Neither choice draws them all.
+
+The 24 cases' 26 sheets, compared as SVG with `R1670` unset, `A` and `B`: none differs. That run was made before `A`'s names got 38 mm of room, which is set at 1:25 only.
