@@ -79,9 +79,9 @@ function Card({ sections }: { sections: SettingsSection[] }) {
   const [at, open] = useState(sections[0].id);
   useLayoutEffect(() => {
     const dialog = card.current!, leaving = new AbortController();
-    // The browser's own: the layers, the page behind that takes nothing, how it closes, and the focus back on what had it.
+    // The browser's own: the layers, the page behind that takes nothing, how it closes, the focus on the first section, and back on
+    // what had it.
     dialog.showModal();
-    dialog.querySelector<HTMLElement>('.nav-row[aria-current]')!.focus();
     dialog.addEventListener('close', () => {
       ignoreHeldKey(document);
       show({ sections: null });

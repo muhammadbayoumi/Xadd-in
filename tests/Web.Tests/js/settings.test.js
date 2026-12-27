@@ -1,4 +1,4 @@
-import { test, equal, until, click, hold, mouse, press, browser } from './run.js';
+import { test, equal, until, click, mouse, press, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
 import { resize } from './drawing.js';
 import { full } from './frame.data.js';
@@ -15,7 +15,7 @@ async function openSettings(width = 1100, height = 640, { over = false, card = t
   const page = await openPage(width, height);
   const get = (selector) => page.document.querySelector(selector), all = (selector) => [...page.document.querySelectorAll(selector)];
   const theme = (id, values = {}) => page.say({ t: 'theme', v: 1, id, dark: false, contrast: id === 'contrast', values });
-  theme('clay.light');
+  theme('clay.light', { '--color-border': 'rgb(4, 4, 4)' });
   page.say({ t: 'widths', v: 1, sidebar: { width: 260, over, edge: null }, pane: { width: 0, left: false, expanded: false, edge: null } });
   page.say(copy(sample));
   // The message with some of its rows' fields changed, by their ids.
@@ -47,7 +47,7 @@ test('A press asks the window, and opens nothing itself', async () => {
   const { get, sent, account } = await openSettings(1100, 640, { card: false });
   await click(account());
   // The sample has a page of that name too.
-  await click(get('[role=menuitem]'));
+  await click(get('.menu:popover-open [role=menuitem]'));
   equal([sent(), get('.settings')], [[{ t: 'press', v: 1, button: asks.press, confirmed: false }], null]);
 });
 
@@ -58,6 +58,8 @@ test('It opens on its first section, under the top row', async () => {
   equal(all('.settings .nav-row').map((each) => [each.textContent, each.getAttribute('aria-current'), each.querySelectorAll('svg > *').length > 0]),
     [['Appearance', 'page', true], ['Window', null, true], ['About', null, true]]);
   equal([active().textContent, get('.settings h3').textContent], ['Appearance', 'Appearance']);
+  // Written last, for Tab, and drawn first.
+  equal([box('.settings > header'), box('.settings-sections'), box('.settings-rows')], [[38, 78, 1024, 45], [38, 123, 212, 484], [250, 123, 812, 484]]);
   equal(rows(), [['Look', 'The colours of the window.', 'Clay'], ['Theme', 'The same as Office, until you choose.', 'Same as Office']]);
 });
 
@@ -134,7 +136,8 @@ test('A half-typed text is there again after the card', async () => {
   const cell = Object.assign(page.document.createElement('input'), { value: '12' });
   get('.page-body').append(cell);
   cell.focus();
-  await press('Ctrl+,', { as: 'و' });
+  // On an Arabic keyboard, where press() has no place for a sign.
+  await browser('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'و', code: 'Comma', windowsVirtualKeyCode: 188 });
   equal(page.sent.splice(0), [{ t: 'press', v: 1, button: asks.press, confirmed: false }]);
   say(true);
   await press('Escape');
