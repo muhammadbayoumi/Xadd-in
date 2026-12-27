@@ -29,8 +29,9 @@ namespace mbi.rebarx.ui.drawing
             if (type.Cap != null) Level("CAP TOP", type.Cap.Embedment - type.Cap.Thickness);
             Level("CUT-OFF", 0);
             double cage = type.Row.CageLength;
-            if (PileBottom.Broken(type) || type.Toe == null) Level("CAGE BOTTOM", cage);
-            if (type.Toe != null)
+            bool above = type.Toe != null && type.CutOff.HasValue && type.Toe.Least > type.CutOff.Value - cage / 1000 + 1e-9;
+            if (PileBottom.Broken(type) || type.Toe == null || above) Level("CAGE BOTTOM", cage);
+            if (type.Toe != null && !above)
             {
                 double high = type.Toe.Most, low = type.Toe.Least;
                 if (!type.CutOff.HasValue && type.BelowCage != null)
@@ -50,14 +51,16 @@ namespace mbi.rebarx.ui.drawing
             _room = reach / ratio - _face - _mark - 1.8 - (type.Cap == null ? 0 : PileBottom.CapitalsMm + _past);
         }
 
-        internal double LeftMm => _face + _mark + 1.8 + Rows().Max(r => r.Lines.Max(l => Math.Min(_room, _width(l)))) + PileBottom.CapitalsMm + _past;
+        internal double LeftMm(bool planning) => _face + _mark + 1.8 + Rows(planning).Max(r => r.Lines.Max(_width)) + PileBottom.CapitalsMm + _past;
 
-        private IEnumerable<(double Depth, string[] Lines)> Rows()
+        private IEnumerable<(double Depth, string[] Lines)> Rows(bool planning = false)
         {
             foreach (var group in _levels.GroupBy(l => l.Depth))
             {
                 var level = group.First();
-                yield return (group.Key, _compact && group.Count() == 1 ? new[] { level.Name, level.Value }
+                if (!planning && _compact && level.Name == "CAGE BOTTOM" && _width(level.Name) > _room)
+                    yield return (group.Key, new[] { "CAGE", "BOTTOM", level.Value });
+                else yield return (group.Key, _compact && group.Count() == 1 ? new[] { level.Name, level.Value }
                     : group.Select(l => l.Name + " " + l.Value).ToArray());
             }
         }
@@ -77,15 +80,19 @@ namespace mbi.rebarx.ui.drawing
             {
                 double right = _mark + 1.8;
                 bool below = row.Depth - previous < row.Lines.Length * Pitch;
-                Line(_mark - 1.5, right + Math.Min(_room, row.Lines.Max(_width)), row.Depth);
+                double hang = -0.7;
+                if (below && type.Cap != null)
+                {
+                    double soffit = type.Cap.Embedment / _down - row.Depth;
+                    if (soffit >= 0 && soffit < row.Lines.Length * Pitch) hang += soffit;
+                }
+                Line(_mark - 1.5, right + row.Lines.Max(_width), row.Depth);
                 Point2 point = P(_mark, row.Depth);
                 notes.Add(Mark(pile, point.X, point.Y, _ratio / 1000, _down / 1000));
                 for (int i = 0; i < row.Lines.Length; i++)
                 {
-                    double at = row.Depth + (below ? -0.7 + i * Pitch : -(row.Lines.Length - 1 - i) * Pitch);
-                    // On the widest shafts even CAGE BOTTOM alone can exceed the remaining paper.
-                    double size = Height * Math.Min(1, _room / _width(row.Lines[i]));
-                    notes.Add(new Label(pile, P(right, at), row.Lines[i], size, SizeUnit.Paper,
+                    double at = row.Depth + (below ? hang + i * Pitch : -(row.Lines.Length - 1 - i) * Pitch);
+                    notes.Add(new Label(pile, P(right, at), row.Lines[i], Height, SizeUnit.Paper,
                         below ? LabelAlignment.TopRight : LabelAlignment.BottomRight, 0, PileRoles.Annotation));
                 }
                 previous = row.Depth;
@@ -93,27 +100,31 @@ namespace mbi.rebarx.ui.drawing
 
             var ends = new Dictionary<double, double>();
             var ink = new List<(double Near, double Top, double Bottom)>();
-            var figures = new List<(double Top, double Bottom)>();
+            var figures = new List<(double Top, double Bottom, bool Level)>();
+            double cage = type.Row.CageLength;
+            double foot = (cage + Math.Max(PileBottom.Depth(type, cage / _down), PileBottom.SteelBelowCage(type))) / _down;
             double x = 11.8;
             void Chain<T>(IEnumerable<T> zones, string kind, Func<T, string> bar) where T : PileZoneRow
             {
-                var current = new List<(double Top, double Bottom)>();
+                var current = new List<(double Top, double Bottom, bool Level)>();
                 double lastLevel = double.NegativeInfinity;
                 foreach (T zone in zones)
                 {
-                    double from = zone.From / _down, to = zone.To / _down, mid = (from + to) / 2;
+                    double from = zone.From / _down, to = Math.Min(foot, zone.To / _down);
+                    if (from >= to) continue;
+                    double mid = (from + to) / 2;
                     ends[from] = ends[to] = x;
                     string figure = Length(zone.To - zone.From);
                     double wide = _width(figure);
                     bool level = wide > to - from - 2;
                     // Consecutive short zones can put the centres less than one capital apart.
-                    double size = level ? Math.Min(Height, (mid - lastLevel) / 1.2) : Height;
-                    Point2? text = level ? P(x + 1 + wide * size / Height / 2, mid) : (Point2?)null;
-                    if (level) lastLevel = mid;
+                    double size = level ? 2.5 : Height;
+                    if (level) lastLevel = Math.Max(mid, lastLevel + 3.2);
+                    Point2? text = level ? P(x + 1 + wide * size / Height / 2, lastLevel) : (Point2?)null;
                     notes.Add(new Dimension(pile, P(x, from), P(x, to), 0, figure, size, SizeUnit.Paper, text, PileRoles.Annotation));
-                    ink.Add(level ? (x, mid - Pitch, mid) : (x, mid - wide / 2, mid + wide / 2));
+                    ink.Add(level ? (x, lastLevel - size * (1 + Label.DescentPerEm / Label.CapHeightPerEm), lastLevel) : (x, mid - wide / 2, mid + wide / 2));
 
-                    current.Add((ink.Last().Top, ink.Last().Bottom));
+                    current.Add((ink.Last().Top, ink.Last().Bottom, level));
                     string steel = bar(zone);
                     foreach (string words in new[] { kind + " " + steel, steel })
                     {
@@ -126,11 +137,12 @@ namespace mbi.rebarx.ui.drawing
                             figures.All(b => y + half <= b.Top - gap || y - half >= b.Bottom + gap)).Select(y => (double?)y).FirstOrDefault();
                         // With the wider spacing the two columns of ink are already apart.
                         // Keep the whole description if it cannot move (a 4 m zone in case 16).
-                        if (!at.HasValue && !_compact) at = mid;
+                        if (!at.HasValue && !_compact && figures.All(b => !b.Level ||
+                            mid + half <= b.Top - gap || mid - half >= b.Bottom + gap)) at = mid;
                         if (!at.HasValue) continue;
                         notes.Add(new Label(pile, P(x - 2.6, at.Value), words, Height, SizeUnit.Paper, LabelAlignment.Centre,
                             Math.PI / 2, PileRoles.Annotation));
-                        ink.Add((x - 4.5, at.Value - half, at.Value + half));
+                        ink.Add((x - 2.6 - Height * (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm / 2, at.Value - half, at.Value + half));
                         break;
                     }
                 }

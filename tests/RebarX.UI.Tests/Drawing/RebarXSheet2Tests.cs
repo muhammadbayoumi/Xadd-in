@@ -1520,16 +1520,11 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         [Theory]
-        // The pile is drawn at 1:20, as D800 is, 40 mm wide, just under the cap's 40.46 mm; or as wide as its cap is drawn thick,
-        // 40.46 mm. The cap is as wide as its words need at the sheet's text height (#1458): on each side of the pile 44 mm for
-        // them and 14 of the elevation's pixels, D / 110, and its break lines' zigzag 4 further. That is 1 + 36 / 110 times the
-        // pile's width and 88 mm, 141.09 and 141.71 mm, inside the elevation's 216.48 mm box (#1329 -7909899763). At 1:20, D1500 and D1800 drew their caps 230.45 and 276.55 mm wide and Of refused them (#1317
-        // fix-r3 gate). The owner's page drew D600: with this type's T20 rings, its sheet 2 fails today in the ring's detail,
-        // whose lap is longer than the ring is round (#1456), whatever the elevation's scale.
-        [InlineData(800.0, 40.0, 141.09)]
-        [InlineData(1500.0, 40.46, 141.71)]
-        [InlineData(1800.0, 40.46, 141.71)]
-        public void Sheet2_ACappedPile_IsDrawnAtItsRatio_AndItsCapFitsTheBox(double diameter, double pile, double cap)
+        // The right break retains its original reach. The left clears the longest level and its zigzag.
+        [InlineData(800.0, 40.0)]
+        [InlineData(1500.0, 40.46)]
+        [InlineData(1800.0, 40.46)]
+        public void Sheet2_ACappedPile_IsDrawnAtItsRatio_AndItsCapFitsTheBox(double diameter, double pile)
         {
             PileTypeSchedule type = OneRun(diameter, 18000, 1500);
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
@@ -1542,8 +1537,14 @@ namespace RebarX.UI.Tests.Drawing
             Level(diameter / ratio, concrete.Width);
             IReadOnlyList<Primitive> capLayer = elevation.Scene.Layers.Single(l => l.Id == "cap").Primitives;
             Bounds drawn = OnPaper(elevation, capLayer);
-            Assert.Equal(cap, drawn.Width, 2);
-            Level((1 + 36 / 110.0) * diameter / ratio + 88, drawn.Width);
+            var font = new TrueTypeFont(File.ReadAllBytes(SheetFont.FilePath));
+            double axis = elevation.Transform.ToPaper(new Point2(0, 0)).X;
+            double right = concrete.Width / 2 + 18 * concrete.Width / 110 + 44;
+            double left = elevation.Scene.Layers.Single(l => l.Id == "annotation").Primitives.OfType<Label>()
+                .Where(l => l.Anchor.X < 0 && l.Alignment == LabelAlignment.BottomRight)
+                .Min(l => OnPaper(elevation, l, font).MinX);
+            Level(right, drawn.MaxX - axis);
+            Level(Math.Max(right, axis - left + 1 + 4 * concrete.Width / 110), axis - drawn.MinX);
             Assert.True(elevation.Paper.Contains(drawn), drawn + " in " + elevation.Paper);
 
             // The cap is drawn its 1500 mm thick at the cage's scale down, 40.46 mm, no thinner than the pile is wide; the cage

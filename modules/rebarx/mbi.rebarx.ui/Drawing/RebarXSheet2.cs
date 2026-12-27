@@ -933,6 +933,9 @@ namespace mbi.rebarx.ui.drawing
                 // A heading may use spare room but cannot cost a section or either detail its scale.
                 if (MainBarsRight(type, true) <= MainBarsRight(type, false)) return Fit(type, true);
                 Layout bare = Fit(type, false);
+                // Without a cap the heading has only the space left of the full level column.
+                double available = bare.CutOff.X - bare.Elevation.MinX - (MainBarsRight(type, true) - MainBarsRight(type, false));
+                if (type.Cap == null && ElevationScene.LeftMm(type, ElevationRatioOf(type), available) > available) return bare;
                 try
                 {
                     Layout named = Fit(type, true);

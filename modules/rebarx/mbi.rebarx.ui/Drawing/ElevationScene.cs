@@ -209,7 +209,7 @@ namespace mbi.rebarx.ui.drawing
                 double half = CapHalfWidth(type, across, capReach, paperRatio);      // mm
                 // On paper the levels stand on the cap, so its left break goes past them: through a minus, it would strike it out.
                 double left = paperRatio.HasValue
-                    ? Math.Max(half, new ZoneChains(type, paperRatio.Value, mm, toe, capReach ?? double.PositiveInfinity).LeftMm * paperRatio.Value - Zigzag * across) : half;
+                    ? Math.Max(half, new ZoneChains(type, paperRatio.Value, mm, toe, capReach ?? double.PositiveInfinity).LeftMm(false) * paperRatio.Value - Zigzag * across) : half;
                 layers.Add(new Layer("cap", PileRoles.Concrete, Cap(pile, type, left, half, across, tall), 0));
                 texts.AddRange(CapTexts(pile, type, half, across, tall, paperRatio));
             }
@@ -1370,7 +1370,7 @@ namespace mbi.rebarx.ui.drawing
         {
             double down = ratio / RebarXSheet2.ElevationExaggeration(type);
             double toe = type.Row.CageLength + PileBottom.Depth(type, type.Row.CageLength / down);
-            double column = new ZoneChains(type, ratio, down, toe, available * ratio).LeftMm;
+            double column = new ZoneChains(type, ratio, down, toe, available * ratio).LeftMm(true);
             double across = type.Row.Diameter / PageWidth;
             return type.Cap == null ? column : Math.Max(column, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }

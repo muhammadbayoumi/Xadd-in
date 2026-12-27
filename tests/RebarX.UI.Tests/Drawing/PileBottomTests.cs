@@ -62,7 +62,7 @@ namespace RebarX.UI.Tests.Drawing
         // Nearer the toe than the cover (P-05): drawn as typed, and no cover written that is not there.
         [InlineData(50.0, -9.05, "TOE \u221211.050")]
         [InlineData(0.0, -9.0, "TOE \u221211.000")]
-        [InlineData(-500.0, -9.0, "TOE \u221210.500")]
+        [InlineData(-500.0, -9.0, "CAGE BOTTOM")]
         // The levels not known: the type's bottom cover, and no level of the toe.
         [InlineData(null, -9.1, "BOTTOM COVER 100|CAGE BOTTOM")]
         public void AShortShaft_IsDrawnUnderTheCage_AtItsOwnLength(double? below, double toe, string words)
@@ -183,11 +183,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void TheLongestShaftDecidesTheBreak_AndTheRangesRunFromTheHighestToe()
         {
-            // No room for a range beside the pile, so each takes two lines; the top one says what it is.
-            Assert.Equal(new[] { "100 TO 4000", "CAGE BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
+            // At this width the cage level uses three lines and the toe range uses two.
+            var levels = All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).OfType<Label>().Select(l => l.Text).ToList();
+            Assert.Equal(new[] { "CAGE", "BOTTOM", "\u221211.000" }, levels.Skip(levels.IndexOf("CAGE")).Take(3));
+            Assert.Equal(new[] { "100 TO 4000", "BOTTOM", "TO \u221215.000", "TOE \u221211.100", "UNREINFORCED" },
                          All(Elevation(Type(new double?[] { 100, 4000 }, 1800))).Select(p => (p as Label)?.Text ?? (p as Dimension)?.Text)
                              .Where(t => t != null && (t.Contains("TO") || t == "UNREINFORCED") && !t.StartsWith("CAP ", StringComparison.Ordinal) && !t.StartsWith("DETAIL", StringComparison.Ordinal) && !t.StartsWith("+", StringComparison.Ordinal) && !t.StartsWith("AT ", StringComparison.Ordinal)).OrderBy(t => t, StringComparer.Ordinal));
-            Viewport words = Elevation(Type(new double?[] { 100, 499 }));
+            Assert.Contains("UNREINFORCED 100 TO 499", Words(Elevation(Type(new double?[] { 100, 499 }))));
+            Viewport words = Elevation(Type(new double?[] { 100, 499 }, 1800));
             Assert.Single(Concrete(words));
             // On two lines where the pile leaves its words no room for one, on the callout's own pitch.
             Label[] range = All(words).OfType<Label>().Where(l => l.Text == "UNREINFORCED" || l.Text == "100 TO 499").ToArray();
