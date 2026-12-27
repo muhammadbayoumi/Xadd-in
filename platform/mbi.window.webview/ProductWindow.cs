@@ -24,6 +24,7 @@ namespace mbi.window.webview
         /// <summary>Makes the window in its place, still hidden.</summary>
         /// <param name="api">The host's window calls.</param>
         /// <param name="dpiApi">The host's DPI calls.</param>
+        /// <param name="frameApi">The host's calls for a title bar that the page draws.</param>
         /// <param name="engine">The browser. Ask <see cref="WebRuntime.Problem()"/> first.</param>
         /// <param name="store">Where the window's place and its parts are kept.</param>
         /// <param name="log">Takes what goes wrong.</param>
@@ -36,24 +37,26 @@ namespace mbi.window.webview
         /// <param name="separators">The user's separators.</param>
         /// <param name="font">A TrueType font's file, which the drawings are measured in.</param>
         /// <param name="places">The window's own buttons; null for none.</param>
-        public ProductWindow(IShellWindowApi api, IDpiApi dpiApi, WebEngine engine, IShellSettingsStore store, IModuleLog log, string title, IntPtr near,
+        public ProductWindow(IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, WebEngine engine, IShellSettingsStore store, IModuleLog log, string title, IntPtr near,
                              string oldModule, Func<WindowSettings, WindowTheme> theme, string product, string version, NumberFormatInfo separators,
                              byte[] font, FramePlaces places = null)
-            : this(api, dpiApi, window => new WebPage(window, engine, log), store, log, title, near, oldModule, theme, product, version, separators, font, places,
+            : this(api, dpiApi, frameApi, window => new WebPage(window, engine, log), store, log, title, near, oldModule, theme, product, version, separators, font, places,
                    new WindowClipboard())
         {
         }
 
         /// <summary>The same, with a page of the caller's.</summary>
-        internal ProductWindow(IShellWindowApi api, IDpiApi dpiApi, Func<WebWindow, WebPage> page, IShellSettingsStore store, IModuleLog log, string title,
+        internal ProductWindow(IShellWindowApi api, IDpiApi dpiApi, IWindowFrameApi frameApi, Func<WebWindow, WebPage> page, IShellSettingsStore store, IModuleLog log, string title,
                                IntPtr near, string oldModule, Func<WindowSettings, WindowTheme> theme, string product, string version, NumberFormatInfo separators,
                                byte[] font, FramePlaces places = null, IWindowClipboard clipboard = null)
         {
             if (store == null) throw new ArgumentNullException(nameof(store));
+            if (frameApi == null) throw new ArgumentNullException(nameof(frameApi));
             WindowPlacementRecord saved;
             // Out of the block the screens have other sizes, so another key, and the place would never be found.
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi)) saved = store.ReadWindowPlacement(MonitorLayout.KeyOf(api.Monitors()), oldModule);
             Action<Action> later;
+            Color edge;
             Window = WebWindow.Create(api, dpiApi, log, title, near, saved);
             try
             {
@@ -61,13 +64,21 @@ namespace mbi.window.webview
                 // Post catches nothing, and what a product throws in it would reach Excel.
                 void Later(Action action) => Window.Post(() => ModuleGuard.Run(log, "Bringing the window up to date", action));
                 Size inside = Inside();
+                // The line round the window goes with the look, where the page has the title bar.
+                WindowTheme Look(WindowSettings now)
+                {
+                    WindowTheme look = theme(now);
+                    edge = look.Edge;
+                    if (Window.Caption != null) Window.DrawTitleBar(frameApi, edge);
+                    return look;
+                }
                 WindowSettings settings = store.ReadWindowSettings() ?? WindowSettings.Install;
                 // Windows' contrast flag is kept by .NET and read anew only after its own listener to the event below, which its first
                 // read puts on. So the first read stands before the listener here.
-                theme(settings);
+                edge = theme(settings).Edge;
                 // A choice is kept after the page has got its look: the file can keep its writer waiting.
                 _talk = new WindowTalk(_page.Send, Later, log, inside.Width, inside.Height, settings, store.ReadParts() ?? KeptParts.Install, store.ChangeParts,
-                                       now => Message(theme(now)), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places,
+                                       now => Message(Look(now)), change => Later(() => store.ChangeWindowSettings(change)), product, version, separators, font, places,
                                        clipboard == null ? null : new QuietClipboard(clipboard, _page));
                 later = Later;
             }
@@ -77,7 +88,16 @@ namespace mbi.window.webview
                 throw;
             }
 
-            _page.Received += _talk.Receive;
+            _page.Received += message =>
+            {
+                // Before the page is told its widths: its inside grows by Windows' title bar.
+                if (message.Name == WebMessages.Ready) Window.DrawTitleBar(frameApi, edge);
+                _talk.Receive(message);
+            };
+            Window.CaptionChanged += () => ModuleGuard.Run(log, "Telling the page the title bar", () =>
+            {
+                if (Window.Caption is ValueTuple<string, bool, bool, bool> now) _talk.Caption(now.Item1, now.Item2, now.Item3, now.Item4);
+            });
             bool moving = false;
             void Resize() => ModuleGuard.Run(log, "Telling the page the window's size", () =>
             {

@@ -132,7 +132,7 @@ namespace mbiXaddin.PlatformBridge
             try
             {
                 byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
-                _shown = new ProductWindow(api, NativeDpiApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
+                _shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, _engine, services.Settings, _log, owner.Product.Name, excel, owner.Product.Id,
                                            theme, owner.Product.Name, typeof(WebWindowRun).Assembly.GetName().Version.ToString(), NumberFormatInfo.CurrentInfo, font);
                 _shown.Window.ShowMark(owner.Product.Glyph);
                 _keys = new HashSet<string>(StringComparer.Ordinal);

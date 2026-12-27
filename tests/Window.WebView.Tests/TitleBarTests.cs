@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using mbi.window.webview;
+using mbiXaddin.PlatformBridge;
 using Xunit;
 
 namespace Window.WebView.Tests
@@ -171,5 +172,140 @@ namespace Window.WebView.Tests
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    }
+
+    /// <summary>The window that gives its title bar to the page (#2393), with Windows' own frame.</summary>
+    public sealed class DrawnTitleBarTests : IDisposable
+    {
+        private readonly FakeWindows _windows = new FakeWindows();
+        private readonly FakeFrame _api = new FakeFrame();
+        private readonly WebWindow _window;
+        private int _told;
+
+        public DrawnTitleBarTests()
+        {
+            _window = WebWindowTests.Create(_windows);
+            _window.CaptionChanged += () => _told++;
+            _window.Open();
+        }
+
+        public void Dispose() => _window.Dispose();
+
+        private TitleBarButtons Buttons => _window.Controls.OfType<TitleBarButtons>().SingleOrDefault();
+
+        // How far the inside is from the outside, at the left, the top, the right and the bottom.
+        private int[] Edges()
+        {
+            Rectangle inside = _window.RectangleToScreen(_window.ClientRectangle), outside = _window.Bounds;
+            return new[] { inside.Left - outside.Left, inside.Top - outside.Top, outside.Right - inside.Right, outside.Bottom - inside.Bottom };
+        }
+
+        private int Send(int message, int wParam) => (int)SendMessage(_window.Handle, message, new IntPtr(wParam), IntPtr.Zero);
+
+        [Fact]
+        public void It_takes_the_top_alone_and_gives_it_back_with_the_content()
+        {
+            Rectangle outside = _window.Bounds;
+            int[] windows = Edges();
+            Assert.True(windows[1] > windows[3] + 10);
+            Assert.Null(_window.Caption);
+
+            _window.DrawTitleBar(_api, Color.Red);
+            Assert.Equal(new[] { windows[0], 0, windows[2], windows[3] }, Edges());
+            Assert.Equal(outside, _window.Bounds);
+            Assert.Equal(_window.ClientSize.Width, Buttons.Right);
+            Assert.NotNull(_window.Caption);
+            Assert.True(_told > 0);
+            // Again, the edge alone.
+            TitleBarButtons first = Buttons;
+            _window.DrawTitleBar(_api, Color.Blue);
+            Assert.Same(first, Buttons);
+            Assert.Equal(new[] { Color.Red, Color.Blue }, _api.Edges);
+
+            using (var panel = new Panel())
+            {
+                _window.SetContent(panel);
+                Assert.Equal(windows, Edges());
+                Assert.Null(Buttons);
+                Assert.Null(_window.Caption);
+                Assert.True(first.IsDisposed);
+                Assert.Equal(outside, _window.Bounds);
+
+                // Over what is in the window.
+                _window.DrawTitleBar(_api, Color.Red);
+                Assert.Equal(0, _window.Controls.GetChildIndex(Buttons));
+                _window.GiveTitleBarBack();
+                _window.GiveTitleBarBack();
+                Assert.Equal(windows, Edges());
+                Assert.Same(panel, Assert.Single(_window.Controls.Cast<Control>()));
+            }
+        }
+
+        // The real calls: Windows says that it is maximized, and how much of its frame is off the screen.
+        [Fact]
+        public void Maximized_nothing_of_it_is_off_the_screen_and_its_place_comes_back_each_time()
+        {
+            _window.DrawTitleBar(NativeWindowFrameApi.Instance, Color.Red);
+            _window.Bounds = new Rectangle(100, 60, 900, 700);
+            Rectangle bounds = _window.Bounds;
+            Size inside = _window.ClientSize;
+            for (int i = 0; i < 3; i++)
+            {
+                _window.WindowState = FormWindowState.Maximized;
+                Assert.Equal(NativeWindowFrameApi.Instance.ResizeFrameHeight(_window.Handle), Edges()[1]);
+                Assert.True(_window.Caption.Value.Maximized);
+                Assert.Equal(_window.ClientSize.Width, Buttons.Right);
+
+                _window.WindowState = FormWindowState.Normal;
+                Assert.Equal((bounds, inside), (_window.Bounds, _window.ClientSize));
+                Assert.False(_window.Caption.Value.Maximized);
+                _window.WindowState = FormWindowState.Minimized;
+                _window.WindowState = FormWindowState.Normal;
+                Assert.Equal((bounds, inside), (_window.Bounds, _window.ClientSize));
+            }
+        }
+
+        [Theory]
+        [InlineData(96, 100, 600, 400, 138)]
+        [InlineData(144, 100, 900, 600, 207)]
+        [InlineData(96, 200, 1200, 800, 276)]
+        public void The_smallest_inside_and_the_buttons_follow_the_scale(int dpi, int text, int width, int height, int buttons)
+        {
+            _windows.Text = text;
+            _window.DrawTitleBar(_api, Color.Red);
+            SendMessage(_window.Handle, 0x02E0, new IntPtr((dpi << 16) | dpi), new[] { 100, 60, 1500, 1000 });
+            _window.Size = new Size(10, 10);
+            Assert.Equal(new Size(width, height), _window.ClientSize);
+            var info = new int[10];
+            SendMessage(_window.Handle, 0x0024, IntPtr.Zero, info);
+            Size frame = _window.Size - _window.ClientSize;
+            Assert.Equal(new Size(width, height), new Size(info[6], info[7]) - frame);
+            Assert.Equal(buttons, Buttons.Width);
+            Assert.Equal(_window.ClientSize.Width, Buttons.Right);
+        }
+
+        [Fact]
+        public void The_window_in_front_is_told_and_one_behind_drops_the_press()
+        {
+            _window.DrawTitleBar(_api, Color.Red);
+            // Windows paints nothing: it is told yes, and is not asked.
+            Assert.Equal(1, Send(0x86, 1));
+            Assert.True(_window.Caption.Value.Active);
+            SendMessage(Buttons.Handle, 0xA1, new IntPtr(20), IntPtr.Zero);
+            Assert.Equal(("close", true), (_window.Caption.Value.Over, _window.Caption.Value.Held));
+
+            int before = _told;
+            Assert.Equal(1, Send(0x86, 0));
+            Assert.Equal(("", false, false, false), _window.Caption.Value);
+            Assert.True(_told > before);
+            SendMessage(Buttons.Handle, 0xA2, new IntPtr(20), IntPtr.Zero);
+            Assert.Empty(_api.Commands);
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, int[] lParam);
     }
 }

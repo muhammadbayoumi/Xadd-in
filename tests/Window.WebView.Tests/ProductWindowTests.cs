@@ -28,6 +28,7 @@ namespace Window.WebView.Tests
     public sealed class ProductWindowTests : IDisposable, IValidationScheduler
     {
         private readonly FakeWindows _windows = new FakeWindows();
+        private readonly FakeFrame _frame = new FakeFrame();
         private readonly RecordingLog _log = new RecordingLog();
         private Func<WindowSettings, WindowTheme> _theme = settings => WindowTheme.ForSettings(settings.Look, settings.Theme, false, 4, true);
         private readonly Store _store = new Store();
@@ -91,7 +92,7 @@ namespace Window.WebView.Tests
 
         private ProductWindow Make(IWindowClipboard clipboard = null)
         {
-            var window = new ProductWindow(_windows, _windows, w => new WebPage(w, _log, () =>
+            var window = new ProductWindow(_windows, _windows, _frame, w => new WebPage(w, _log, () =>
             {
                 var made = new FakeBrowser(_windows);
                 _made.Add(made);
@@ -100,6 +101,38 @@ namespace Window.WebView.Tests
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")), clipboard: clipboard);
             _ends.Add(window.Window);
             return window;
+        }
+
+        // The inside grows by Windows' title bar as the page is ready, and the page hears of that size and no other. The page gone, by
+        // a new browser or a reload, Windows' title bar is there until the next one is ready.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void The_page_has_the_title_bar_for_as_long_as_it_is_there(bool newBrowser)
+        {
+            ProductWindow window = Make();
+            Ducts(window);
+            window.Open();
+            int windows = window.Window.ClientSize.Height;
+            Assert.Null(window.Window.Caption);
+
+            string[] first = Got(true).Where(m => m[0] == '{').ToArray();
+            int page = window.Window.ClientSize.Height;
+            Assert.True(page > windows + 20, page + " and " + windows);
+            Assert.Equal(new[] { "theme", "widths", "caption" }, first.Take(3).Select(m => m.Split('"')[3]));
+            Assert.Single(first, m => m.Contains("\"widths\""));
+            Assert.Equal(new[] { _theme(WindowSettings.Install).Edge }, _frame.Edges.Distinct());
+
+            _made.Last().End(newBrowser ? PageRepair.NewBrowser : PageRepair.LoadAgain);
+            Pump(() => window.Window.Caption == null);
+            Assert.Null(window.Window.Caption);
+            Assert.Equal(windows, window.Window.ClientSize.Height);
+            if (newBrowser) Pump(() => _made.Count == 2);
+
+            Got(true);
+            Assert.NotNull(window.Window.Caption);
+            Assert.Equal(page, window.Window.ClientSize.Height);
+            Assert.Empty(_log.Errors);
         }
 
         private SampleProject Ducts(ProductWindow window, Func<IProductPages, IProductPages> with = null)
@@ -236,7 +269,7 @@ namespace Window.WebView.Tests
         {
             var engine = new WebEngine(Path.Combine(Path.GetTempPath(), "mbi-no-browser"));
             _ends.Add(engine);
-            var window = new ProductWindow(_windows, _windows, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
+            var window = new ProductWindow(_windows, _windows, _frame, engine, _store, _log, "DuctX", FakeWindows.Near, "web", settings => _theme(settings), "DuctX", "1.2.3", CultureInfo.InvariantCulture.NumberFormat,
                 File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             _ends.Add(window.Window);
             object Held(object by, string field) => by.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).GetValue(by);
@@ -252,7 +285,7 @@ namespace Window.WebView.Tests
             ProductWindow window = Make();
             Ducts(window);
             window.Open();
-            var all = new[] { "theme", "widths", "frame", "table", "table" };
+            var all = new[] { "theme", "widths", "caption", "frame", "table", "table" };
             Assert.Equal(all, Kinds(Got(true)));
             _made[0].End(PageRepair.NewBrowser);
             Pump();
@@ -522,13 +555,14 @@ namespace Window.WebView.Tests
 
             // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
-            window.Window.ClientSize = new Size(1000, 600);
-            window.Window.ClientSize = new Size(1000, 560);
+            // The outside: .NET counts Windows' title bar in where a program gives the inside.
+            window.Window.Height -= 40;
+            window.Window.Height -= 40;
             Assert.Empty(Read());
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
             Assert.Equal(new[] { "drawing" }, Kinds(Read()));
             // With no hand on the edge, as when it is maximized, at once.
-            window.Window.ClientSize = new Size(1000, 640);
+            window.Window.Height += 80;
             Assert.Equal(new[] { "drawing" }, Kinds(Read()));
         }
 

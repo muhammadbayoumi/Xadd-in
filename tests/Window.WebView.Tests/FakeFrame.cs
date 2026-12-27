@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using mbi.platform.window;
+using mbiXaddin.PlatformBridge;
 
 namespace Window.WebView.Tests
 {
-    /// <summary>Windows' calls for a frame: a resize edge of 8, corners of 20, and what was asked.</summary>
+    /// <summary>Windows' calls for a frame: a resize edge of 8, corners of 20, and what was asked. The window's inside is Windows' own to work out.</summary>
     internal sealed class FakeFrame : IWindowFrameApi
     {
         public bool Maximized;
@@ -15,6 +16,7 @@ namespace Window.WebView.Tests
 
         public IntPtr DefWindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam)
         {
+            if (msg == 0x83) return NativeWindowFrameApi.Instance.DefWindowProc(hwnd, msg, wParam, lParam);
             Passed.Add((hwnd, msg, (int)wParam));
             return IntPtr.Zero;
         }
@@ -23,8 +25,15 @@ namespace Window.WebView.Tests
         public int ResizeFrameWidth(IntPtr hwnd) => 8;
         public int ResizeCornerWidth(IntPtr hwnd) => 20;
         public bool IsMaximized(IntPtr hwnd) => Maximized;
-        public void FrameChanged(IntPtr hwnd) => throw new NotSupportedException();
-        public bool SetEdgeColour(IntPtr hwnd, Color colour) => throw new NotSupportedException();
+        public readonly List<Color> Edges = new List<Color>();
+        public void FrameChanged(IntPtr hwnd) => NativeWindowFrameApi.Instance.FrameChanged(hwnd);
+
+        public bool SetEdgeColour(IntPtr hwnd, Color colour)
+        {
+            Edges.Add(colour);
+            return true;
+        }
+
         public bool SetCorner(IntPtr hwnd) => throw new NotSupportedException();
         public void SystemCommand(IntPtr hwnd, int command) => Commands.Add(command);
         public void TrackNonClientLeave(IntPtr hwnd) => Leaves.Add(hwnd);

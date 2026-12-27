@@ -25,6 +25,8 @@ namespace mbi.window.webview
         private const int WM_SYSCOLORCHANGE = 0x0015;
         private const int WM_SETTINGCHANGE = 0x001A;
         private const int WM_GETMINMAXINFO = 0x0024;
+        private const int WM_NCCALCSIZE = 0x0083;
+        private const int WM_NCACTIVATE = 0x0086;
         private const int WM_SETICON = 0x0080;
         private const int WM_SYSCOMMAND = 0x0112;
         private const int WM_DPICHANGED = 0x02E0;
@@ -43,6 +45,10 @@ namespace mbi.window.webview
         private Size _kept;
         private bool _opened;
         private WindowMark _mark;
+        // Windows' calls for the title bar while the page draws it, and the buttons over its drawing; null while Windows has its own.
+        private IWindowFrameApi _drawn;
+        private TitleBarButtons _buttons;
+        private bool _active;
 
         private WebWindow(IShellWindowApi api, IDpiApi dpiApi, IModuleLog log, string title)
         {
@@ -84,6 +90,60 @@ namespace mbi.window.webview
         /// since the message is kept from WinForms. A listener guards itself.
         /// </summary>
         internal event Action DpiTaken;
+
+        /// <summary>What <see cref="Caption"/> says may be another. A listener guards itself.</summary>
+        internal event Action CaptionChanged;
+
+        /// <summary>
+        /// The title bar as the page draws it: the button under the pointer, whether it is held, whether the window is in front, and
+        /// whether it is maximized. Null while Windows has its own.
+        /// </summary>
+        internal (string Over, bool Held, bool Active, bool Maximized)? Caption =>
+            _buttons == null ? ((string, bool, bool, bool)?)null : (_buttons.Over, _buttons.Held, _active, _drawn.IsMaximized(Handle));
+
+        /// <summary>
+        /// Takes Windows' title bar off, for a page that draws one in its top row (#2393): its place goes to the window's inside. The
+        /// styles stay, and with them the shade, the round corners, the taskbar and Snap. It is Windows' own again once the page is gone
+        /// (<see cref="SetContent"/>, <see cref="GiveTitleBarBack"/>). Called again it sets the edge alone.
+        /// </summary>
+        /// <param name="api">Windows' calls.</param>
+        /// <param name="edge">The colour of the line Windows 11 draws round the window.</param>
+        internal void DrawTitleBar(IWindowFrameApi api, Color edge)
+        {
+            using (Block())
+            {
+                if (_drawn == null)
+                {
+                    _drawn = api;
+                    _buttons = new TitleBarButtons(this, api, _log);
+                    _buttons.Changed += () => CaptionChanged?.Invoke();
+                    Controls.Add(_buttons);
+                    // Over the browser's window.
+                    _buttons.BringToFront();
+                    api.FrameChanged(Handle);
+                    FitButtons();
+                }
+
+                api.SetEdgeColour(Handle, edge);
+            }
+
+            CaptionChanged?.Invoke();
+        }
+
+        /// <summary>Gives Windows its title bar back, for a window whose page is not there. Nothing where Windows has it.</summary>
+        internal void GiveTitleBarBack()
+        {
+            if (_drawn == null) return;
+            using (Block())
+            {
+                IWindowFrameApi api = _drawn;
+                TitleBarButtons buttons = _buttons;
+                _drawn = null;
+                _buttons = null;
+                buttons.Dispose();
+                api.FrameChanged(Handle);
+            }
+        }
 
         /// <summary>Whether the caller is on the thread that made the window.</summary>
         public bool IsUiThread => Thread.CurrentThread.ManagedThreadId == _threadId;
@@ -153,6 +213,7 @@ namespace mbi.window.webview
         public void SetContent(Control root)
         {
             if (root == null) throw new ArgumentNullException(nameof(root));
+            GiveTitleBarBack();
             using (Block())
             {
                 if (_content != null && !ReferenceEquals(_content, root)) Controls.Remove(_content);
@@ -209,6 +270,15 @@ namespace mbi.window.webview
         }
 
         /// <inheritdoc/>
+        protected override void OnClientSizeChanged(EventArgs e)
+        {
+            FitButtons();
+            base.OnClientSizeChanged(e);
+            // Maximized is told by a new size: Win+Up and a double click change it too.
+            if (_buttons != null) CaptionChanged?.Invoke();
+        }
+
+        /// <inheritdoc/>
         protected override void OnActivated(EventArgs e)
         {
             base.OnActivated(e);
@@ -220,6 +290,7 @@ namespace mbi.window.webview
             // grow past the screen there, and be kept so. It is raised as it opens next, where it is brought inside.
             using (Block()) _kept = _api.TryGetPlacement(Handle, out Rectangle normal, out _) ? normal.Size : Size.Empty;
             TakeText(text);
+            FitButtons();
             DpiTaken?.Invoke();
         }
 
@@ -240,6 +311,20 @@ namespace mbi.window.webview
                 case WM_SETTINGCHANGE:
                     base.WndProc(ref m);
                     _mark?.Draw();
+                    return;
+
+                case WM_NCCALCSIZE when _drawn != null && m.WParam != IntPtr.Zero:
+                    TakeInside(ref m);
+                    return;
+
+                case WM_NCACTIVATE:
+                    _active = m.WParam != IntPtr.Zero;
+                    if (_drawn == null) break;
+                    // The release of a press may never come to a window that is behind.
+                    if (!_active) _buttons.Drop();
+                    CaptionChanged?.Invoke();
+                    // Windows would paint its own title over the page's row.
+                    m.Result = (IntPtr)1;
                     return;
 
                 case WM_GETMINMAXINFO:
@@ -267,6 +352,7 @@ namespace mbi.window.webview
                     Rectangle suggested = Rectangle.FromLTRB(Marshal.ReadInt32(m.LParam, 0), Marshal.ReadInt32(m.LParam, 4),
                                                              Marshal.ReadInt32(m.LParam, 8), Marshal.ReadInt32(m.LParam, 12));
                     Send(suggested, () => _api.SetBounds(Handle, suggested));
+                    FitButtons();
                     DpiTaken?.Invoke();
                     m.Result = IntPtr.Zero;
                     return;
@@ -339,6 +425,22 @@ namespace mbi.window.webview
             }
 
             return best;
+        }
+
+        // The message starts with the window's outside, which Windows turns into its inside: the sides and the bottom are kept, and the top
+        // is the window's own. A maximized window has that much of its frame off the screen.
+        private void TakeInside(ref Message m)
+        {
+            int top = Marshal.ReadInt32(m.LParam, 4);
+            _drawn.DefWindowProc(m.HWnd, m.Msg, m.WParam, m.LParam);
+            Marshal.WriteInt32(m.LParam, 4, _drawn.IsMaximized(m.HWnd) ? top + _drawn.ResizeFrameHeight(m.HWnd) : top);
+            m.Result = IntPtr.Zero;
+        }
+
+        private void FitButtons()
+        {
+            // A minimized window has no inside.
+            if (_buttons != null && WindowState != FormWindowState.Minimized) _buttons.Fit(ClientSize, PageDpi);
         }
 
         private void TakeDpi(int dpi)

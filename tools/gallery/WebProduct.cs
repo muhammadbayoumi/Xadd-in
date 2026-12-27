@@ -53,7 +53,7 @@ namespace mbi.gallery
             byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"));
             IShellWindowApi api = NativeShellWindowApi.Instance;
             var places = new FramePlaces(account: () => Sample);
-            var shown = new ProductWindow(api, NativeDpiApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
+            var shown = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, store, log, product.Product.Name, api.Foreground(), WebRun.PlaceId,
                                           settings => pack != null ? WindowTheme.From(pack) : signals.ThemeFor(settings), product.Product.Name, typeof(WebProduct).Assembly.GetName().Version.ToString(),
                                           NumberFormatInfo.CurrentInfo, font, places);
             WebWindow window = shown.Window;

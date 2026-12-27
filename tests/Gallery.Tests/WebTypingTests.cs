@@ -34,7 +34,7 @@ namespace Gallery.Tests
                     using var engine = new WebEngine(root);
                     var pack = PackRegistry.All.Single(p => p.Id == "clay.dark");
                     var api = NativeShellWindowApi.Instance;
-                    var product = new ProductWindow(api, NativeDpiApi.Instance, engine, new ShellSettingsFile(root, log), log,
+                    var product = new ProductWindow(api, NativeDpiApi.Instance, NativeWindowFrameApi.Instance, engine, new ShellSettingsFile(root, log), log,
                         "DuctX", api.Foreground(), WebRun.PlaceId, settings => WindowTheme.From(pack), "DuctX", "1",
                         NumberFormatInfo.InvariantInfo, File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
                     using var sample = DuctX.Sample(new ValidationScheduler(e => log.Error("Checking the project failed.", e)));
