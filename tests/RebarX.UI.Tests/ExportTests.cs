@@ -555,50 +555,186 @@ namespace RebarX.UI.Tests
             }
         }
 
+        /// <summary>Long lists leave a sheet available, and shortening them returns the view to Sheet 2.</summary>
         [Theory]
-        [InlineData(200, 1, "the References table")]
-        [InlineData(1, 200, "Project notes in Settings")]
-        [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
-        // 30 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
-        [InlineData(30, 37, "the References table or Project notes in Settings")]
-        [InlineData(100, 100, "the References table and Project notes in Settings")]
-        public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
+        [InlineData(200, 1)]
+        [InlineData(1, 200)]
+        [InlineData(38, 1)]
+        [InlineData(30, 37)]
+        [InlineData(100, 100)]
+        public void LongLists_KeepSheet2AndExport(int references, int notes)
         {
-            // The lists beside the drawings overfill their column: the view and the export name the list whose shortening is
-            // enough, and the words go once it is shorter (#1776 item 1).
-            string why = "P1 has no Sheet 2: the lists beside the drawings don't fit on it. Shorten " + shorten + ".";
             Reader reader = Lists(references, notes);
             using (var content = Content(new Context(), reader))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
                 Choices(body)[1].Checked = true;
-                Assert.Equal(why, SheetCanvas(body).NoSceneText);
-                Assert.Equal(why, Slot(Export(content)).ReasonText);
-
+                Assert.NotNull(SheetCanvas(body).Scene);
+                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
+                Assert.Equal("Sheet 4", Choices(body).Last().Text);
+                Choices(body).Last().Checked = true;
                 reader.Add(ListTables(1, 1));
                 PageAction recognize = content.Content.Page(RebarXContent.PilesPage).OtherActions
                                               .Single(a => a.Id == RebarXContent.RecognizeAgainAction);
                 Assert.True(Slot(recognize).Press());
-                Choices(body)[1].Checked = true;
+                Assert.True(Choices(body)[1].Checked);
                 Assert.NotNull(SheetCanvas(body).Scene);
-                Assert.Null(SheetCanvas(body).NoSceneText);
-                Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
             }
         }
 
+        /// <summary>The same view follows the chosen type, even when its number changes.</summary>
         [Fact]
-        public void SheetView_WhereTheListsAreTooLong_SaysSoOfSheet3Too()
+        public void ListsFollowTheType()
         {
             Reader reader = FourCuts();
             reader.Add(ListTables(200, 1));
+            reader.Add(new[] { Sheet.Read(RebarXTables.PileTypes, Example.Rows()[PileTables.Types][0],
+                Sheet.Row("P5", 1200, 75, 18000, null), Sheet.Row("P2", 1200, 75, 18000, 4)) });
             using (var content = Content(new Context(), reader))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
             {
-                body.Controls.OfType<ComboBox>().Single().SelectedItem = "P5";
+                Choices(body).Single(c => c.Text == "Sheet 4").Checked = true;
+                var picker = body.Controls.OfType<ComboBox>().Single();
+                picker.SelectedItem = "P5";
+                Assert.Equal("Sheet 5", Choices(body).Single(c => c.Checked).Text);
+                Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 5, P5").Scene);
                 Choices(body)[2].Checked = true;
-                Assert.Equal("P5 has no Sheet 3: the lists beside the drawings don't fit on it. Shorten the References table.",
-                             body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5").NoSceneText);
+                Assert.NotNull(body.Controls.OfType<DrawingCanvas>().Single(c => c.AccessibleName == "Sheet 3, P5").Scene);
+                Choices(body)[3].Checked = true;
+                picker.SelectedItem = "P1";
+                Assert.Equal("Sheet 4", Choices(body).Single(c => c.Checked).Text);
+                picker.SelectedItem = "P2";
+                Assert.Equal("Sheet 2", Choices(body).Single(c => c.Checked).Text);
             }
+        }
+
+        /// <summary>Cases 01 and 21, with the same project lists.</summary>
+        internal static TableSnapshot[] CaseTables(bool paired, bool lists)
+        {
+            int length = paired ? 24900 : 9000;
+            object[] settings = Example.SettingsRow();
+            settings[14] = paired ? 53.125 : 40;
+            if (paired)
+            {
+                settings[1] = 43.75;
+                settings[2] = 50;
+                settings[3] = 48;
+                settings[4] = 80;
+            }
+            return new[]
+            {
+                Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", paired ? 1000 : 1200, 100, length, 4, 100)),
+                Sheet.Read(RebarXTables.LongitudinalZones, paired
+                    ? new[] { Sheet.Row("P1", 1, 20900, 26, 32, 2), Sheet.Row("P1", 2, 4000, 26, 25, 2) }
+                    : new[] { Sheet.Row("P1", 1, length, 12, 25) }),
+                Sheet.Read(RebarXTables.SpiralZones, paired
+                    ? new[] { Sheet.Row("P1", 1, 20900, 16, 150), Sheet.Row("P1", 2, 4000, 12, 150) }
+                    : new[] { Sheet.Row("P1", 1, length, 12, 150) }),
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, length, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Enumerable.Range(0, 4).Select(i =>
+                    Sheet.Row("A" + i, "P1", 1000 + 3 * (i % 2), 2000 + 3 * (i / 2), -2, paired ? -27 : -11.1, null, null, "PC1")).ToArray()),
+                Sheet.Read(RebarXTables.PileCaps, Sheet.Row("PC1", paired ? 2500 : 1500)),
+                References(lists ? 38 : 0),
+                Example.Settings(settings.Concat(new object[] { "Bridge", null, null, null,
+                    lists ? string.Join("\n", Enumerable.Range(1, 8).Select(i => "Note " + i)) : null }).ToArray()),
+            };
+        }
+
+        /// <summary>Each numbered view has its own export, with a single warnings page.</summary>
+        [Theory]
+        [InlineData(true, true, false, "235")]
+        [InlineData(true, true, true, "235")]
+        [InlineData(false, true, false, "24")]
+        [InlineData(false, true, true, "24")]
+        [InlineData(true, false, false, "23")]
+        [InlineData(true, false, true, "23")]
+        public void CaseViewsAndFiles(bool paired, bool lists, bool cad, string numbers)
+        {
+            Reader reader = Reader.Example();
+            reader.Add(CaseTables(paired, lists));
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (var content = Content(context, reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Assert.Equal(new[] { "Elevation and sections" }.Concat(numbers.Select(n => "Sheet " + n)), Choices(body).Select(c => c.Text));
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            var extensions = cad ? new[] { ".dwg", ".dxf" } : new[] { ".pdf" };
+            var files = numbers.SelectMany(n => extensions.Select(e => "Bridge - P1 - Sheet " + n + e)).Concat(new[] { "Bridge - Warnings.pdf" });
+            Assert.Equal(files.OrderBy(f => f), Directory.GetFiles(_folder).Select(Path.GetFileName).OrderBy(f => f));
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            Assert.Equal(lists, text.Contains(Squeezed("P1's lists are longer than the space beside its drawings.")));
+            if (lists)
+            {
+                var read = RebarXRead.Of(RebarXTables.All.ToDictionary(s => s, reader.Read), TextHasher.Instance);
+                var type = read.Schedule.Types.Single();
+                var fit = RebarXListsSheet.Fit(type, SheetNotes.Lines(type, read.Schedule.Preferences, read.Input.ProjectNotes),
+                    SheetNotes.Lines(type, read.Schedule.Preferences, Array.Empty<string>()), read.Input.Revisions,
+                    read.Input.References, read.Schedule.KeyPlan(type));
+                Assert.Contains(Squeezed(fit.DocumentsLeft + " of 38 documents don't fit there. The whole list is on Sheet " + fit.Sheets + "."), text);
+                Assert.Contains(Squeezed(paired ? "Sheets 2, 3 and 5" : "Sheets 2 and 4"), text);
+                if (!cad) Assert.Contains("GA-38", PdfText(Path.Combine(_folder, "Bridge - P1 - Sheet " + numbers.Last() + ".pdf")));
+            }
+        }
+
+        /// <summary>One type's export warns of every type whose lists need a further sheet, and its sheets count that sheet.</summary>
+        [Fact]
+        public void OneTypesExport_WarnsOfEveryTypesLists()
+        {
+            Reader reader = FourCuts();
+            reader.Add(ListTables(38, 8));
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (var content = Content(context, reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                Assert.True(Slot(Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            Assert.Contains(Squeezed("2 OF 4"), PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf")));
+            using (PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(Path.Combine(_folder, "Tower A - Warnings.pdf"))))
+            {
+                string text = Squeezed(string.Concat(pdf.GetPages().Select(p => p.Text)));
+                Assert.Contains(Squeezed("P1's lists are longer than the space beside its drawings."), text);
+                Assert.Contains(Squeezed("P5's lists are longer than the space beside its drawings."), text);
+            }
+        }
+
+        /// <summary>The keyboard goes through the views in the order they stand in, where Sheet 3 comes after the lists' view.</summary>
+        [Fact]
+        public void TheViewsKeyboardOrder_IsTheirOrder()
+        {
+            Reader reader = FourCuts();
+            reader.Add(ListTables(38, 8));
+            using (var content = Content(new Context(), reader))
+            using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
+            {
+                foreach (string mark in new[] { "P5", "P1", "P5" })
+                {
+                    body.Controls.OfType<ComboBox>().Single().SelectedItem = mark;
+                    var views = Choices(body);
+                    Assert.Equal(mark == "P5" ? "Sheet 5" : "Sheet 4", views.Last().Text);
+                    Assert.Equal(views.Select(v => v.Text), views.OrderBy(v => v.TabIndex).Select(v => v.Text));
+                    Assert.Equal(views.Count(), views.Select(v => v.TabIndex).Distinct().Count());
+                }
+            }
+        }
+
+        /// <summary>A locked last sheet leaves no partial export.</summary>
+        [Fact]
+        public void LockedListsSheetLeavesTheSetUnwritten()
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            string locked = Path.Combine(_folder, "Tower A - P1 - Sheet 4.pdf");
+            File.WriteAllText(locked, "kept");
+            using (var content = Content(context, Lists(38, 8)))
+            using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Slot(Export(content)).Press();
+                Assert.Single(context.Errors);
+                Assert.Equal(new[] { locked }, Directory.GetFiles(_folder));
+            }
+            Assert.Equal("kept", File.ReadAllText(locked));
         }
 
         private static DrawingCanvas SheetCanvas(Panel body) =>
@@ -612,9 +748,12 @@ namespace RebarX.UI.Tests
             return reader;
         }
 
+        private static TableSnapshot References(int count) =>
+            Sheet.Read(RebarXTables.References, Enumerable.Range(1, count).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray());
+
         private static TableSnapshot[] ListTables(int references, int notes) => new[]
         {
-            Sheet.Read(RebarXTables.References, Enumerable.Range(1, references).Select(i => Sheet.Row("GENERAL ARRANGEMENT", "GA-" + i)).ToArray()),
+            References(references),
             Example.Settings(Example.SettingsRow().Concat(new object[]
             {
                 Typed[0], Typed[1], Typed[2], Typed[3], string.Join("\n", Enumerable.Range(1, notes).Select(i => "Note " + i)),

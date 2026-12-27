@@ -371,17 +371,18 @@ namespace Window.WebView.Tests
             _store.Settings = WindowSettings.Install.WithSidePaneAtStart(true);
             ProductWindow window = Make();
             Ducts(window);
+            // FakeWindows records placement without applying it. The default form can be below the minimum,
+            // so even applying the same bounds again after the first drawing can resize it (#2379).
+            window.Window.ClientSize = new Size(1000, 640);
             window.Open();
             string[] Read(bool ready = false) => Got(ready, window.Window);
 
-            // Drawn at the height it was made with: a hand on its edge that changes nothing draws nothing.
+            // A hand on the edge that changes nothing draws nothing.
             Assert.Contains("drawing", Kinds(Read(true)));
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             SendMessage(window.Window.Handle, 0x0232, IntPtr.Zero, null);
             Assert.Empty(Read());
 
-            window.Window.ClientSize = new Size(1000, 640);
-            Read();
             // WM_ENTERSIZEMOVE and WM_EXITSIZEMOVE.
             SendMessage(window.Window.Handle, 0x0231, IntPtr.Zero, null);
             window.Window.ClientSize = new Size(1000, 600);
