@@ -57,7 +57,7 @@ namespace mbi.window.webview
             using (DpiContext.Enter(DpiAwareness.PerMonitorV2, dpiApi)) saved = store.ReadWindowPlacement(MonitorLayout.KeyOf(api.Monitors()), oldModule);
             Action<Action> later;
             Color edge;
-            Window = WebWindow.Create(api, dpiApi, log, title, near, saved, true);
+            Window = WebWindow.Create(api, dpiApi, log, title, near, saved, false);
             try
             {
                 _page = page(Window);
@@ -92,7 +92,6 @@ namespace mbi.window.webview
             {
                 // Before the page is told its widths: its inside grows by Windows' title bar.
                 bool ready = message.Name == WebMessages.Ready;
-                if (ready) Window.DrawTitleBar(frameApi, edge);
                 try
                 {
                     _talk.Receive(message);

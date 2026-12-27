@@ -19,7 +19,7 @@ namespace Gallery.Tests
     {
         private const int HTCLIENT = 1, HTCAPTION = 2, HTTOP = 12;
 
-        [RealBrowserFact]
+        [Fact(Skip = "Windows has its title bar over the page again (#2393).")]
         public void The_top_row_is_the_title_bar_and_its_buttons_are_where_the_page_draws_them()
         {
             string root = Path.Combine(Path.GetTempPath(), "mbi-webview-" + Guid.NewGuid().ToString("N"));
