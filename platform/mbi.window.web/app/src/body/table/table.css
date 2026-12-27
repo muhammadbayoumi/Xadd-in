@@ -86,6 +86,19 @@
   padding-right: 28px;                       /* 16 of the sign, 4 before it and the cell's own 8 */
 }
 
+.table-grid [data-choice] { padding-right: 36px; }
+.table-grid [data-choice][data-room] { padding-right: 56px; }
+.table-grid [data-choice] svg[data-sign] { right: 36px; }
+
+.table-card .dropdown-chevron {
+  position: absolute;
+  inset: 0 0 0 auto;
+}
+
+.table-grid td > .dropdown-chevron {
+  inset: 3px 3px 3px auto;
+}
+
 .table-grid :is(th, td) > span {
   display: block;
   overflow: clip;
@@ -183,7 +196,7 @@
   opacity: .75;
 }
 
-.table-grid svg {
+.table-grid svg[data-sign] {
   position: absolute;
   top: 9px;
   right: 8px;
@@ -264,7 +277,7 @@
 }
 
 :root[data-theme="supabase.light"] .table-grid tr[data-current] [data-sign="warning"],
-.table-grid td[data-picked]:not([data-cursor]) svg {
+.table-grid td[data-picked]:not([data-cursor]) svg[data-sign] {
   color: var(--color-foreground);
 }
 
@@ -333,7 +346,18 @@
 .table-card .table-editor[data-side="middle"] > input { text-align: center; }
 
 :root[data-theme="contrast"] .table-card > .table-editor {
-  padding-right: 6px;
+  --editor-end: 6px;
+  padding-right: var(--editor-end);
+}
+
+/* The label spans the sign and chevron so both belong to the popup anchor. Leave the sign visible underneath. */
+.table-card > .input.table-editor:has(.dropdown-chevron) {
+  padding-right: calc(var(--editor-end, 5px) + 28px);
+  background: none;
+}
+
+.table-card > .input.table-editor[data-room]:has(.dropdown-chevron) {
+  padding-right: calc(var(--editor-end, 5px) + 48px);
 }
 
 .table-words {
@@ -368,7 +392,7 @@
   box-shadow: none;
 }
 
-:root[data-theme="contrast"] .table-grid svg {
+:root[data-theme="contrast"] .table-grid svg[data-sign] {
   color: var(--color-foreground);
 }
 
@@ -387,6 +411,6 @@
   border-image: none;
 }
 
-:root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg {
+:root[data-theme="contrast"] .table .table-grid tr > td[data-picked]:not([data-cursor]) svg[data-sign] {
   color: HighlightText;
 }

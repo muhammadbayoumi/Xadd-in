@@ -1,6 +1,6 @@
-.page > .choice-row {
+.page-body > .choice-row {
   flex: none;
-  padding: 14px 14px 0;
+  padding: var(--room-top) 14px 0;
 }
 
 .pane-content > .choice-row {

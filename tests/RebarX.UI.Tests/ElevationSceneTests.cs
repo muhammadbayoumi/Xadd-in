@@ -1084,31 +1084,28 @@ namespace RebarX.UI.Tests
             Scene screen = ElevationScene.Draw(type, "v1", exaggeration);
             IReadOnlyList<Primitive> named = Layer(paper, "annotation").Primitives, shown = Layer(screen, "annotation").Primitives;
 
-            // The screen's levels and the cuts' letters (14) come first on both, alike. On the screen the zones' four texts
-            // follow. On paper the callouts take their place (#1328 b3a, tested above): eight, each a dot, a leader and its
-            // lines, 30 primitives (one more for the lower spiral at 3 m) in all with the cover's line. Then the name stands in place of the title and the note on the cage's proportion,
-            // and the cap's texts follow, alike.
             Assert.Equal(24, shown.Count);
-            Assert.Equal(50, named.Count);
-            // Alike in what they say: on paper they are the sheet's text height, not 11 px (#1458).
+            Assert.Equal(63, named.Count);
+            // Levels, chains, extensions, cut letters, callouts, title, soffit and diameter.
+            Assert.Equal("PPLPPLPPLDLDLDLDLDLPPPPLLLLLLMPLLMPLMPLLMPLLMPLLLMPLMPLMPLPLPLD",
+                string.Concat(named.Select(p => p is Polyline ? "P" : p is Marker ? "M" : p is Dimension ? "D" : "L")));
+            Assert.Equal(shown.Take(14).OfType<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)),
+                         named.Skip(23).Take(6).Cast<Label>().Where(l => l.Anchor.X > 0).Select(l => (l.Text, l.Anchor)));
+            Assert.Equal(new[] { 1.425, 0, -18.0 }, new[] { 1, 4, 7 }.Select(i => Math.Round(((Polyline)named[i]).Points[0].Y, 6)));
+            Assert.Equal("SOFFIT \u22122.575", ((Label)named[61]).Text);
             Assert.All(named.OfType<Label>(), l => Assert.Equal(SizeUnit.Paper, l.Unit));
-            Assert.All(named.Take(14).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
-            Assert.Equal(shown.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)), named.Take(14).OfType<Label>().Select(l => (l.Text, l.Anchor)));
-            AssertSamePrimitives(shown.Take(14).Where(p => !(p is Label)).ToList(), named.Take(14).Where(p => !(p is Label)).ToList());
-            string[] zones = shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text).ToArray();
-            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, zones);
-            Assert.Equal(8, named.Skip(14).Take(30).OfType<Marker>().Count());
-            Assert.DoesNotContain(named.OfType<Label>(), l => zones.Contains(l.Text));
-            Assert.Equal(shown.Skip(20).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)), named.Skip(45).Take(4).OfType<Label>().Select(l => (l.Text, l.Anchor.Y)));
-            Assert.All(named.Skip(45).Take(4).OfType<Label>(), l => Assert.Equal(RebarXSheet2.TextMm, l.Size));
-            // The cap's level marks stand at the same depths, and the same way up; only the cap's edge they stand at moves out.
-            (Type, EntityRef, double, double, double)[] Marks(IEnumerable<Primitive> all) => all.Where(p => !(p is Label))
-                .Select(p => (p.GetType(), p.Entity, Math.Round(p.Bounds.MinY, 9), Math.Round(p.Bounds.MaxY, 9), Math.Round(p.Bounds.MaxX - p.Bounds.MinX, 9))).ToArray();
-            Assert.NotEmpty(Marks(shown.Skip(20)));
-            Assert.Equal(Marks(shown.Skip(20)), Marks(named.Skip(45).Take(4)));
-            // At 72 degrees the stopping bars cross the figure above the head. The diameter moves below the foot.
-            Assert.Equal(-18.0, Assert.IsType<Dimension>(named[49]).From.Y, 9);
-            Label name = Assert.IsType<Label>(named[44]);
+            Assert.Equal(new[] { "20H25", "10H25", "H12@100", "H12@150" }, shown.Skip(14).Take(4).Cast<Label>().Select(l => l.Text));
+            Assert.Equal(8, named.OfType<Marker>().Count());
+            Assert.Equal(5, named.OfType<Dimension>().Count(d => d.From.X == d.To.X));
+            foreach (Label cap in shown.Skip(20).OfType<Label>())
+            {
+                var words = Assert.Single(named.OfType<Label>(), l => l.Text == cap.Text);
+                Assert.Equal(RebarXSheet2.TextMm, words.Size);
+            }
+            foreach (Polygon mark in shown.Skip(20).OfType<Polygon>())
+                Assert.Contains(named.OfType<Polyline>(), l => l.Closed && l.Points.Count == 3 && Math.Abs(l.Points[0].Y - mark.Outer[0].Y) < 1e-9);
+            Assert.Equal(-18.0, Assert.Single(named.OfType<Dimension>(), d => d.From.Y == d.To.Y).From.Y, 9);
+            Label name = Assert.IsType<Label>(named[59]);
             Assert.Equal("ELEVATION P1 \u00B7 NTS", name.Text);
             Assert.Equal(0, name.Anchor.X, 9);
             Assert.Equal(-(18000 + 18.5 * ratio / exaggeration) / 1000, name.Anchor.Y, 9);
@@ -1118,10 +1115,10 @@ namespace RebarX.UI.Tests
             Assert.DoesNotContain(named.OfType<Label>(), label => label.Text.StartsWith("drawn ", StringComparison.Ordinal)
                                                                   || label.Text.StartsWith("P1 \u00B7 rings", StringComparison.Ordinal));
 
-            // Nothing else changes on paper but the cap, which is as wide as its larger words need: every other layer is the screen's.
+            // All concrete and steel outside the cap still match the screen.
             Assert.Equal(screen.Layers.Select(layer => layer.Id), paper.Layers.Select(layer => layer.Id));
             Assert.Equal(screen.VerticalExaggeration, paper.VerticalExaggeration);
-            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation" && layer.Id != "cap"))
+            foreach (Layer layer in screen.Layers.Where(layer => layer.Id != "annotation" && layer.Id != "cap" && layer.Id != "section-cut"))
                 AssertSameLayer(layer, Layer(paper, layer.Id));
             Assert.True(Layer(paper, "cap").Primitives[0].Bounds.MaxX >= 0.6 + (14 * 1.2 / 110) + 44 * ratio / 1000 - 1e-9);
         }

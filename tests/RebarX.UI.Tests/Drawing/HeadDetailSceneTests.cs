@@ -666,7 +666,8 @@ namespace RebarX.UI.Tests.Drawing
             Layer named = Assert.Single(Sheet(Other(diameter, cage, null, 0, 25)).Find(RebarXSheet2.ElevationId).Scene.Layers, l => l.Id == "detail-box.head");
             List<Polyline> lines = named.Primitives.OfType<Polyline>().ToList();
             Label name = Assert.Single(named.Primitives.OfType<Label>());
-            Assert.True(lines[0].Bounds.MaxX > name.Anchor.X, "a pile this wide has its box's corner past the name's start");
+            Assert.True(lines[1].Points[0].X <= lines[0].Bounds.MaxX);
+            Assert.Equal(lines[0].Bounds.MaxY, lines[1].Points[0].Y, 9);
             Assert.All(lines[1].Points, p => Assert.True(p.X < name.Anchor.X));
         }
 
@@ -683,10 +684,11 @@ namespace RebarX.UI.Tests.Drawing
             Viewport elevation = Sheet(PileSchedule.Build(project).Types.Single()).Find(RebarXSheet2.ElevationId);
             Bounds box = Assert.Single(elevation.Scene.Layers, l => l.Id == "detail-box.head").Primitives.OfType<Polyline>().First().Bounds;
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
-            Label text = Assert.Single(elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(), l => l.Text == capTop);
-            // The text runs right from its anchor, its size in mm of paper.
-            double width = capTop.Sum(c => font.Advance(font.GlyphOf(c))) * text.Em / font.UnitsPerEm;
-            Assert.True(elevation.Transform.ToPaper(text.Anchor).X + width < elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X, "the box meets " + capTop);
+            var labels = elevation.Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().ToArray();
+            Label text = Assert.Single(labels, l => l.Text.StartsWith("CAP TOP"));
+            Assert.Equal(capTop, text.Text == "CAP TOP" ? text.Text + " " + labels[Array.IndexOf(labels, text) + 1].Text : text.Text);
+            Bounds words = RebarXSheet2Tests.OnPaper(elevation, text, font);
+            Assert.True(words.MaxX < elevation.Transform.ToPaper(new Point2(box.MinX, 0)).X, "the box meets " + capTop);
         }
 
         private static void AssertNamedInside(Viewport elevation)

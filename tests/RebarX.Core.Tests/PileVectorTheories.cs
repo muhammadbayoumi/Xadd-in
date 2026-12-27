@@ -12,21 +12,29 @@ using Xunit;
 namespace RebarX.Core.Tests
 {
     /// <summary>
-    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/28): one theory row per case, every
+    /// The model's vectors (tools/rebarx/pile_model.py, schema rebarx-pile-vectors/29): one theory row per case, every
     /// expected field compared, the issues as a set. Lengths and counts must be equal; every other number within a
     /// relative 1e-9, so the same run passes on net8.0, net48 x64 and net48 x86.
     /// </summary>
     public class PileVectorTheories
     {
-        private const string Schema = "rebarx-pile-vectors/28";
+        private const string Schema = "rebarx-pile-vectors/29";
         private const double Relative = 1e-9;
 
         private static readonly Lazy<JObject> VectorDoc = new Lazy<JObject>(Load);
 
-        public static IEnumerable<object[]> CaseIds()
-        {
-            return Cases().Select(c => new object[] { (string)c["id"] });
-        }
+        /// <summary>CageZoneTests checks schedules in which a cut has just one mark across the whole type.</summary>
+        public static IEnumerable<object[]> CaseIds() => PlacementCases(false);
+
+        /// <summary>CapTiesTests checks the same placement invariants with separate marks for loose steel.</summary>
+        public static IEnumerable<object[]> CapCaseIds() => PlacementCases(true);
+
+        private static IEnumerable<object[]> PlacementCases(bool loose) =>
+            Cases().Where(c => c["expect"]["types"].Any(t => t["placements"].Any(p => (bool?)p["inCap"] == true)) == loose)
+                   .Select(c => new object[] { (string)c["id"] });
+
+        /// <summary>Every vector, including both placement groups, for the model and lap comparisons.</summary>
+        public static IEnumerable<object[]> AllCaseIds() => Cases().Select(c => new object[] { (string)c["id"] });
 
         /// <summary>A case's schedule, for a check of its own over every case.</summary>
         internal static PileSchedule Schedule(string id) => PileSchedule.Build(ReadInput((JObject)Cases().Single(c => (string)c["id"] == id)["input"]));
@@ -40,7 +48,7 @@ namespace RebarX.Core.Tests
         }
 
         [Theory]
-        [MemberData(nameof(CaseIds))]
+        [MemberData(nameof(AllCaseIds))]
         public void The_core_reproduces_the_model(string id)
         {
             JObject @case = Cases().Single(c => (string)c["id"] == id);
@@ -60,7 +68,7 @@ namespace RebarX.Core.Tests
         /// how long, and the bar each is sized by, "-" where no lap rule sized it.
         /// </summary>
         [Theory]
-        [MemberData(nameof(CaseIds))]
+        [MemberData(nameof(AllCaseIds))]
         public void The_core_gives_the_models_laps(string id)
         {
             JObject @case = Cases().Single(c => (string)c["id"] == id);
@@ -342,6 +350,10 @@ namespace RebarX.Core.Tests
                 { "projection-head-return", 124 },
                 { "projection-head-third", 124 },
                 { "spacing-10-14", 212 },
+                { "spacing-tie-c", 461 },
+                { "spacing-tie-d", 448 },
+                { "spacing-tie-rising", 455 },
+                { "spacing-fewer-tightest", 291 },
                 { "spacing-lower-cage", 190 },
                 { "spacing-10-21", 212 },
                 { "spacing-13-20", 212 },
@@ -396,6 +408,16 @@ namespace RebarX.Core.Tests
                 { "detail-top-zones-longer", 46 },
                 { "detail-top-zones-short", 123 },
                 { "detail-turns-none", 182 },
+                { "cap-ties-off", 122 },
+                { "cap-ties-blank", 198 },
+                { "cap-ties-short", 198 },
+                { "cap-ties-ends", 198 },
+                { "cap-ties-past", 199 },
+                { "cap-ties-open", 199 },
+                { "cap-ties-room", 124 },
+                { "cap-ties-zone", 89 },
+                { "cap-ties-900", 199 },
+                { "cap-ties-950", 199 },
             };
 
             var actual = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -479,6 +501,8 @@ namespace RebarX.Core.Tests
                                             spiralAtCageJoint: OptionOr(s, "spiralAtCageJoint", SpiralAtCageJoint.Lap),
                                             fullStockBars: OptionOr(s, "fullStockBars", FullStockBars.FromTop),
                                             projectionUnit: OptionOr(s, "projectionUnit", ProjectionUnit.BarDiameters),
+                                            spiralIntoCap: (bool?)s["spiralIntoCap"] == true,
+                                            spiralIntoCapLength: Number(s, "spiralIntoCapLength"),
                                             maxAggregateSize: Number(s, "maxAggregateSize"));
             var types = Rows(input, "types").Select((t, i) => new PileTypeRow(i, (string)t["mark"], (double)t["diameter"],
                                                                                 (double?)t["cover"], (double)t["cageLength"],
@@ -561,6 +585,14 @@ namespace RebarX.Core.Tests
                 check.Number(at + ".kgTotal", a.KgTotal, e["kgTotal"]);
 
                 CompareSpirals(a, (JArray)e["spirals"], at + ".spirals", check);
+
+                if (e["capRings"] is JArray levels)
+                {
+                    var rings = a.Rings.Where(r => r.Placement.InCap).ToList();
+                    check.Exact(at + ".capRings.count", rings.Count, levels.Count);
+                    for (int i = 0; i < Math.Min(rings.Count, levels.Count); i++)
+                        check.Number(at + ".capRings[" + i + "]", rings[i].At, levels[i]);
+                }
 
                 var bars = (JArray)e["bars"];
                 check.Exact(at + ".bars.count", a.Bars.Count, bars.Count);
@@ -649,6 +681,8 @@ namespace RebarX.Core.Tests
             check.Exact(at + ".perPile", a.PerPile, (int)e["perPile"]);
             check.Number(at + ".from", a.From, e["from"]);
             check.Number(at + ".to", a.To, e["to"]);
+            if (e["inCap"] != null || a.InCap)
+                check.Exact(at + ".inCap", a.InCap, (bool?)e["inCap"] == true);
             check.Exact(at + ".run", a.Run, (int?)e["run"]);
             check.Exact(at + ".row", a.Row, (int?)e["row"]);
         }
