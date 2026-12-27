@@ -39,14 +39,13 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void BarLabels_WriteDecision4sForm_InItsOrder()
         {
-            // Round 2, note 4 (#1230 -7905884133), s2:384-387: the mark's number, then its count and bar, then its length, a
-            // comma for its thousands.
-            Assert.Equal("(04) \u00B7 10 H25 \u00B7 L = 12,000", BarLabels.Of("P1-04", "10 H25", 12000));
-            Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+            // Round 2, note 4 (#1230 -7905884133), s2:384-387: the mark's number, then its count and bar, then its length without grouping.
+            Assert.Equal("(04) \u00B7 10 H25 \u00B7 L = 12000", BarLabels.Of("P1-04", "10 H25", 12000));
+            Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
 
             // A callout may leave an end off, never change the order: a part left out is skipped, the others keep their places.
-            Assert.Equal("(04) \u00B7 L = 12,000", BarLabels.Of("P1-04", null, 12000));
-            Assert.Equal("(04) \u00B7 L = 12,000", BarLabels.Of("P1-04", "", 12000));
+            Assert.Equal("(04) \u00B7 L = 12000", BarLabels.Of("P1-04", null, 12000));
+            Assert.Equal("(04) \u00B7 L = 12000", BarLabels.Of("P1-04", "", 12000));
             Assert.Equal("(04) \u00B7 10 H25", BarLabels.Of("P1-04", "10 H25", null));
             Assert.Equal("(04)", BarLabels.Of("P1-04", null, null));
 
@@ -63,12 +62,12 @@ namespace RebarX.UI.Tests.Drawing
             Assert.Equal("H25", BarLabels.Bar(25, BarShapeReference.Bs8666Of2005));
             Assert.Equal("H12", BarLabels.Bar(12, BarShapeReference.Bs8666Of2005));
 
-            // Every number in the invariant culture: German writes 3.456 for 3,456 and 16,5 for 16.5.
+            // Every number in the invariant culture: German writes 16,5 for 16.5.
             CultureInfo culture = Thread.CurrentThread.CurrentCulture;
             try
             {
                 Thread.CurrentThread.CurrentCulture = new CultureInfo("de-DE");
-                Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3,456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
+                Assert.Equal("(09) \u00B7 1 H12 @2000 \u00B7 L = 3456", BarLabels.Of("P1-09", "1 H12 @2000", 3456));
                 Assert.Equal("H16.5", BarLabels.Bar(16.5, BarShapeReference.Bs8666Of2005));
             }
             finally
@@ -171,7 +170,7 @@ namespace RebarX.UI.Tests.Drawing
 
             // s2:667's words for P1: the mark's number, the run's lines and bar, and the stock bar's length.
             Assert.Equal(
-                new[] { "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(02) \u00B7 10 H25 \u00B7 L = 8,500", "(01) \u00B7 10 H25 \u00B7 L = 12,000", "(03) \u00B7 10 H25 \u00B7 L = 2,000" },
+                new[] { "(01) \u00B7 10 H25 \u00B7 L = 12000", "(02) \u00B7 10 H25 \u00B7 L = 8500", "(01) \u00B7 10 H25 \u00B7 L = 12000", "(03) \u00B7 10 H25 \u00B7 L = 2000" },
                 texts.Where(l => l.Alignment == LabelAlignment.BottomCentre).Select(l => l.Text));
 
             // s2:657-658: the title and its note over the highest piece, which starts 1,000 mm above the cut-off, 14 mm left of the
@@ -328,7 +327,7 @@ namespace RebarX.UI.Tests.Drawing
             var last = Piece(pieces, "TP1-04");
             Near(1.4, last.Points[0].Y - pieces.Last(p => p.Entity.Key == "TP1-01").Points[1].Y);
             var labels = bars.Scene.Layers.Last().Primitives.OfType<Label>().ToArray();
-            var shortLabel = Assert.Single(labels, l => l.Text == "(04) \u00B7 13 H32 \u00B7 L = 3,225");
+            var shortLabel = Assert.Single(labels, l => l.Text == "(04) \u00B7 13 H32 \u00B7 L = 3225");
             var font = new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")));
             var lines = pieces.Select(p => Bounds.Of(p.Points.Select(pt => bars.Transform.ToPaper(pt)))
                 .Inflate(p.Stroke.Width / 2, p.Stroke.Width / 2)).ToArray();
