@@ -112,8 +112,8 @@ namespace mbi.rebarx.ui.drawing
         /// stretches on the circle of the spiral's inside diameter plus its own bar: a front half turn solid and the back one
         /// behind it dashed, at the bar's width. Each lap the
         /// core gives is filled; each ring is a line at its level, as wide as the core cuts it. The longitudinal bars stand on
-        /// both sides of the axis, one line for each way the type's bar lines run: the way that spans the most of the cage
-        /// outermost, and within it each bar on the first track, counting in from the pile's face, that no bar it overlaps
+        /// both sides of the axis, one line for each way the type's bar lines run: each pattern at a place from the section,
+        /// and within it each bar on the first track, counting in from the pile's face, that no bar it overlaps
         /// has taken, so a lap shows as two bars side by side. Each cut of <see cref="PileSections.Cuts"/> is marked outside
         /// both of the pile's faces and lettered. The page's texts stand at its offsets: the levels, the cuts' letters, each
         /// zone's bars and pitch, then the title and the note on the cage's proportion, or on paper the elevation's name in
@@ -272,17 +272,28 @@ namespace mbi.rebarx.ui.drawing
         {
             var drawn = new List<(CageBar Bar, double X, bool First)>();
             var patterns = Patterns(type);
+            var positions = patterns.Count > 1 ? SectionPositions(type) : null;
+            var shares = new List<double>();
             for (int p = 0; p < patterns.Count; p++)
             {
                 CageLine[] lines = patterns[p];
                 IReadOnlyList<CageBar> pattern = lines.Length == 1 ? lines[0].Bars : lines.SelectMany(l => l.Bars).OrderBy(b => b.From).ToArray();
                 int[] tracks = Tracks(pattern);
-                double largest = lines.Length > 1 ? pattern.Max(b => b.Bar) : 0;
+                double diameter = pattern.Max(b => b.Bar);
+                double largest = lines.Length > 1 ? diameter : 0;
+                double radius = (inside - diameter) / 2;
+                // Longest runs choose first. If no section place clears the earlier patterns, retain the even share.
+                double share = patterns.Count == 1 ? 1 : positions
+                    .Where(pair => lines.Any(line => RunAlike(line.Bars, pair.Key.Bars)))
+                    .Select(pair => pair.Value)
+                    .Where(x => x > 0.2 && shares.All(previous => Math.Abs(previous - x) * radius >= 2.4 * diameter))
+                    .DefaultIfEmpty(1 - (double)p / patterns.Count).Max();
+                shares.Add(share);
                 int start = drawn.Count;
                 for (int j = 0; j < pattern.Count; j++)
                 {
                     CageBar bar = pattern[j];
-                    drawn.Add((bar, BarX(inside, bar, p, patterns.Count, tracks[j], largest),
+                    drawn.Add((bar, BarX(inside, bar, share, tracks[j], largest),
                                p == 0 && (lines.Length == 1 || lines[0].Bars.Contains(bar))));
                 }
                 foreach (int side in Sides)
@@ -299,13 +310,36 @@ namespace mbi.rebarx.ui.drawing
         }
 
         /// <summary>
-        /// A pattern's share of the radius, mm to the right of the axis. Tracks in a bundle are one largest diameter
+        /// Each line's horizontal distance from the axis as a share of its radius. Sample one section per
+        /// starting depth, 1 mm below the top or cut-off. Stock pieces in a run share its placement and place.
+        /// </summary>
+        private static Dictionary<CageLine, double> SectionPositions(PileTypeSchedule type)
+        {
+            var runs = type.Placements.Where(p => p.Role == BarRole.Longitudinal)
+                .GroupBy(p => p.Run.Value).ToDictionary(g => g.Key, g => g.First());
+            var positions = new Dictionary<CageLine, double>();
+            foreach (var start in type.Lines.GroupBy(l => Math.Max(0, runs[l.Bars[0].Run].From) + 1))
+            {
+                double at = start.Key;
+                var held = SectionScene.PlacesAt(type, at, type.Lines.SelectMany(l => l.Bars)
+                    .Where(b => runs[b.Run].From <= at && at <= runs[b.Run].To));
+                foreach (var line in start)
+                {
+                    int index = held.FindIndex(place => place[0].Place == line.Bars[0].Place);
+                    if (index >= 0) positions.Add(line, Math.Abs(Math.Cos(type.Layout.AngleAt(at, index, held.Count))));
+                }
+            }
+            return positions;
+        }
+
+        /// <summary>
+        /// A bar's position in mm to the right of the axis. Tracks in a bundle are one largest diameter
         /// apart. A line alone keeps its own <see cref="TrackStep"/> spacing.
         /// </summary>
-        private static double BarX(double inside, CageBar bar, int pattern, int patterns, int track, double largest)
+        private static double BarX(double inside, CageBar bar, double share, int track, double largest)
         {
             double offset = largest > 0 ? track * largest : track * TrackStep * bar.Bar;
-            return (inside - bar.Bar) / 2 * (1 - (double)pattern / patterns) - offset;
+            return (inside - bar.Bar) / 2 * share - offset;
         }
 
         /// <summary>
@@ -584,7 +618,7 @@ namespace mbi.rebarx.ui.drawing
         /// dot touches what it names alone (<see cref="ClearDots"/>, #1987):
         /// <list type="bullet">
         /// <item>each cage names each longitudinal mark on its first bar right of the axis, in <see cref="AddBars"/>' order of patterns
-        /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the outermost pattern and 0.3 of the
+        /// and tracks, where the spiral is at the cage's left, clear of the rings and out of the laps. It would stand at the bar's middle on the first line of the longest pattern and 0.3 of the
         /// way down the bar in the others, as step 2 staggers them (s2e:192). Its count is the bar lines holding the mark in that cage.
         /// A bar belongs to the last cage starting at or above its top. Where the lowest bars end away from the cage's
         /// bottom, each of their callouts keeps its BOTTOM level even in a full column.</item>
