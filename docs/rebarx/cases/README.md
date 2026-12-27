@@ -4,17 +4,17 @@ One folder for each situation RebarX handles, or still gets wrong. Each holds a 
 
 | Case | What it shows | State |
 |---|---|---|
-| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707, #1734 and the first ring and turn at the head (#1561) are fixed; the sheet has open problems (#1412, #1359, #1411) |
+| [01-simple-pile](01-simple-pile/README.md) | One pile type, one zone of each bar, no lap in the main bars | Schedule right; #1707, #1734 and the first ring and turn at the head (#1561) are fixed; the sheet has open problems (#1557, #1560) |
 | [02-lapped-bars](02-lapped-bars/README.md) | A cage of 18 m: a lap in the main bars | Schedule and sheet right; case 01's open problems only |
 | [03-fewer-bars-below](03-fewer-bars-below/README.md) | Two longitudinal zones, fewer bars below | Schedule and sheet right; case 01's open problems only |
 | [04-smaller-bars-below](04-smaller-bars-below/README.md) | Two longitudinal zones, smaller bars below | Schedule and sheet right |
 | [05-two-spiral-pitches](05-two-spiral-pitches/README.md) | Two spiral pitches | Schedule right, the lap of the two spirals included; the sheet does not show that lap (#1214) |
 | [06-two-ring-zones](06-two-ring-zones/README.md) | Two ring zones | Schedule and sheet right |
 | [07-short-last-bar](07-short-last-bar/README.md) | A run 500 mm over the stock length | Schedule right, and RebarX warns of the short bar (K-04) |
-| [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; no real level on the sheet (#1412) |
+| [08-no-cap](08-no-cap/README.md) | No pile cap | Schedule right; case 01's open problems only |
 | [09-diameter-700](09-diameter-700/README.md) | A Ø700 pile | Schedule and sheet right; case 01's open problems only |
 | [10-diameter-2000](10-diameter-2000/README.md) | A Ø2000 pile | Schedule and sheet right, with a warning of too little main steel (D-02, #1522); case 01's open problems only |
-| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214); sheet 3's sections have no titles (#1412) |
+| [11-four-sections](11-four-sections/README.md) | Four sections, which adds sheet 3 | Schedule right, the laps of the spirals included; the sheets do not show those laps (#1214) |
 | [12-three-types](12-three-types/README.md) | Three pile types in one project | Schedule and sheets right; case 01's open problems only |
 | [13-wrong-input](13-wrong-input/README.md) | A cage length typed in metres | Case 01’s full schedule with V-06 and Z-01. Sheet 2 cannot fit the 9 mm cage (#1839) |
 | [14-thin-cap](14-thin-cap/README.md) | A cap thinner than the bars' projection | Schedule right, with the warning that the cap has no room for the bars (C-05, #1747) |
