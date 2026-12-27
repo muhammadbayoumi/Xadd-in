@@ -24,5 +24,5 @@ export interface PaneToPage {
     notes: { text: string; go: boolean }[];
     none: string | null;
   };
-  marked: Record<string, never>;
+  marked: { entities: string[] };
 }

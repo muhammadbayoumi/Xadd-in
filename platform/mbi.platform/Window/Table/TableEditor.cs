@@ -206,7 +206,10 @@ namespace mbi.platform.window
             }
         }
 
-        /// <summary>The separators numbers are shown with: Excel's. Defaults to the current culture's.</summary>
+        /// <summary>
+        /// The separators numbers are read and shown with: Excel's. Defaults to the current culture's. A text being typed is read
+        /// with the new ones at once, so the view sets them only while no cell is open (<see cref="TableView.NumberFormat"/>).
+        /// </summary>
         /// <exception cref="ArgumentNullException">The value is null.</exception>
         public NumberFormatInfo NumberFormat
         {
@@ -214,6 +217,9 @@ namespace mbi.platform.window
             set
             {
                 _cells.Numbers = value;
+                // Kept made with the old ones: a list's warning, which quotes the value, and the columns' widths.
+                MarkOffList();
+                if (IsHandleCreated) FitColumns();
                 Invalidate();
             }
         }

@@ -768,6 +768,54 @@ namespace Platform.Tests.Window
         private const string ExactCell = "<s:Table xmlns:s='urn:schemas-microsoft-com:office:spreadsheet'><s:Row><s:Cell>" +
             "<s:Data s:Type='Number'>12.123456</s:Data></s:Cell></s:Row></s:Table>";
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Clipboard_format_missing_xml_warns_only_when_listed(bool listed)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12",
+                    () => ExcelClipboard.ReadStream(() => null, () => listed)));
+                Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(listed ? ShownWarning : string.Empty, editor.CurrentCell.ErrorText);
+            });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Clipboard_format_empty_text_refuses_only_when_listed(bool listed)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.False(editor.PasteFromClipboard(() => ExcelClipboard.ReadText(() => "", () => listed)));
+                Assert.Empty(editor.Batches);
+                if (listed)
+                    Assert.Equal("Another program is using the clipboard, so nothing was pasted. Try again.",
+                        Assert.Single(editor.Refused).Message);
+                else
+                    Assert.Empty(editor.Refused);
+            });
+        }
+
+        [Fact]
+        public void Clipboard_format_success_needs_no_listing()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(
+                    () => ExcelClipboard.ReadText(() => "12,12", () => throw new Exception()),
+                    () => ExcelClipboard.ReadStream(() => new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(ExactCell)),
+                        () => throw new Exception())));
+                Assert.Equal(N(12.123456), editor.FindRow("A-01")["Easting"]);
+                Assert.Empty(editor.CurrentCell.ErrorText);
+            });
+        }
+
         [Fact]
         public void Mismatched_forms_warn_once_through_a_read_until_that_cell_changes()
         {

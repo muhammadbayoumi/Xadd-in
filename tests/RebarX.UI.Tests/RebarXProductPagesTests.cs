@@ -11,6 +11,7 @@ using mbi.platform.validation;
 using mbi.project.file;
 using mbi.rebarx.pages;
 using mbi.rebarx.project;
+using mbi.window.core;
 using mbi.window.pages;
 using Xunit;
 
@@ -85,6 +86,17 @@ namespace RebarX.UI.Tests
             Assert.Same(moved, Plan.Shown.Parts.Single().Scene);
         }
 
+        // The sheets are made once for a reading of the tables, and again for the next one.
+        [Fact]
+        public void The_drawing_is_made_anew_after_an_edit_and_only_then()
+        {
+            Open();
+            var before = Drawing.Shown.Parts.First().Scene;
+            Assert.Same(before, Drawing.Shown.Parts.First().Scene);
+            Edit("Cut-off");
+            Assert.NotSame(before, Drawing.Shown.Parts.First().Scene);
+        }
+
         [Fact]
         public void Status_has_the_new_count()
         {
@@ -132,6 +144,23 @@ namespace RebarX.UI.Tests
             Assert.Equal(("Piles", 3), (work.Typed.TableId, work.Typed.SheetRow));
             _pages.Typing(null);
             Assert.Null(work.Typed);
+        }
+
+        [Fact]
+        public void The_mark_goes_with_a_pile_that_gets_another_name_and_ends_with_the_pages()
+        {
+            Open();
+            var channel = _pages.Content.Page("piles").Selection;
+            var row = Piles.Rows.First();
+            channel.Select(new PageSelection("Piles", row.Key, row.SheetRow, "Easting"), SelectionSource.Page);
+            string marked = Assert.Single(((DrawingBody)_pages.Body("rebarx.plan")).Marked).ToString();
+            Assert.EndsWith("/" + row.Key, marked);
+            _project.Edits.Submit(new EditBatch("Rename").Set("Piles", new RowRef(row.Key, row.SheetRow), Piles.Headers[0], CellValue.FromText("P-77")));
+            Assert.EndsWith("/P-77", Assert.Single(((DrawingBody)_pages.Body("rebarx.plan")).Marked).ToString());
+            _pages.Dispose();
+            _events.Clear();
+            channel.Select(null, SelectionSource.Page);
+            Assert.Empty(_events);
         }
 
         [Fact]

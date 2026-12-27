@@ -80,6 +80,9 @@ namespace mbi.rebarx.ui.drawing
         // Where a depth found by sums is taken to keep a distance it is at, in floating point, mm of the model.
         private const double Slack = 1e-6;
 
+        // How far over a cut's mark its left letter reaches on paper, mm: the font's descent, 1.25, and a 3.5 mm capital.
+        private const double LetterMm = 4.8;
+
         /// <summary>The deepest main bar end, mm below the cut-off, across all bar lines.</summary>
         internal static double MainBarBottom(PileTypeSchedule type)
             => type.Lines.SelectMany(line => line.Bars).Select(bar => bar.To).DefaultIfEmpty(type.Row.CageLength).Max();
@@ -626,9 +629,12 @@ namespace mbi.rebarx.ui.drawing
                     if (!paperRatio.HasValue) texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
                     texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
                 }
-                texts.Add(paperRatio.HasValue
-                    ? Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true)
-                    : Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
+                // On paper the left letter stands over its own mark, or not at all where the letters had to spread or a zone's line runs
+                // through it: the levels and the other marks crowd that side, and the right keeps every letter (#1910).
+                if (!paperRatio.HasValue)
+                    texts.Add(Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
+                else if (Math.Abs(at - cut.At) <= Slack && !levels.Any(l => l < cut.At && l > cut.At - LetterMm * paperRatio.Value / exaggeration))
+                    texts.Add(Text(pile, -halfWidth - 4.25 * paperRatio.Value, at, cut.Letter, LabelAlignment.BottomCentre, true));
                 texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
 

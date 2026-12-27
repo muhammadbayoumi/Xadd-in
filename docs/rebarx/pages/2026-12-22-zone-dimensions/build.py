@@ -24,16 +24,18 @@ import importlib.util
 import os
 import re
 import sys
+import tempfile
 
 REPO, OUT = sys.argv[1], sys.argv[2]
 R7 = os.path.join(REPO, "docs", "rebarx", "pages", "2026-12-21-sheet-2-content", "build.py")
 saved = sys.argv
-sys.argv = [R7, REPO, os.path.join(os.environ.get("TEMP", "."), "rx-r7.html")]
-spec = importlib.util.spec_from_file_location("r7", R7)
-r7 = importlib.util.module_from_spec(spec)
-sys.modules["r7"] = r7
-spec.loader.exec_module(r7)
-sys.argv = saved
+with tempfile.TemporaryDirectory() as scratch:
+    sys.argv = [R7, REPO, os.path.join(scratch, "rx-r7.html")]
+    spec = importlib.util.spec_from_file_location("r7", R7)
+    r7 = importlib.util.module_from_spec(spec)
+    sys.modules["r7"] = r7
+    spec.loader.exec_module(r7)
+    sys.argv = saved
 
 CASE, BARS, RUNS, TH = r7.CASE, r7.BARS, r7.RUNS, r7.TH
 CAGE = r7.TYPE["cageLength"]

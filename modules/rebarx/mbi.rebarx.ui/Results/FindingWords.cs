@@ -36,7 +36,7 @@ namespace mbi.rebarx.ui.results
                                                                               : role == "spiral" ? PileTables.LapSpiral : PileTables.LapRing);
 
         // V-01's data: the value used in place of the one typed, and that value where the cell is read as blank (Issues.cs).
-        private const string Used = "used", Blank = "blank";
+        private const string Used = "used", Blank = "blank", Unused = "unused";
 
         private static readonly string Minus = ((char)0x2212).ToString();
 
@@ -264,18 +264,19 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
+            string rule = "A lap must leave at least " + Number(PilePreferences.LeastLeftOfStock) + " mm of each stock bar";
             string level = data.Has("level")
                 ? " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
                 : "";
             if (data.Has(Used))
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
-                detail = "No bar could be cut with it, so the lap of a blank cell is used." + level + " Correct " + LapOf(data.Text("role")) + ".";
+                detail = rule + ", so the lap of a blank cell is used." + level + " Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {
                 title += ", too long for a " + stock + ".";
-                detail = Sentences(LeftOut(issue), "No bar could be cut with it. Correct " + LongerStock + ".");
+                detail = Sentences(LeftOut(issue), rule + ". Correct " + LongerStock + ".");
             }
             else
             {
@@ -352,6 +353,13 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             detail = "It must be " + range + "." + correct;
+            if (data.Text(Used) == Unused)
+            {
+                // The height in the cap alone (#2416).
+                title = header + typed + "; it is not used.";
+                detail = RebarXTables.HeaderOf(table, PileTables.SpiralIntoCap) + " is off. " + detail;
+                return;
+            }
             if (data.Text(Used) == Blank)
             {
                 title = header + typed + "; " + NoneOf(field) + " is used, as for a blank cell.";
@@ -455,6 +463,10 @@ namespace mbi.rebarx.ui.results
                 case PileTables.Embedment:
                 case PileTables.MaxAggregateSize:
                 case PileTables.MaxLiftedCageLength: effect = NoneOf(field) + " is used"; break;
+                case PileTables.SpiralIntoCapLength:
+                    effect = settings.SpiralIntoCap ? NoneOf(field) + " is used" : "it is not used";
+                    if (!settings.SpiralIntoCap) why = RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralIntoCap) + " is off.";
+                    break;
                 // Nothing takes its place. Where a type takes it, the core tells of it.
                 case PileTables.Cover:
                     effect = "it is not used";
@@ -492,6 +504,7 @@ namespace mbi.rebarx.ui.results
         // What is used where a refused value leaves its cell as a blank one.
         private static string NoneOf(string field)
             => field == PileTables.LapLongitudinal || field == PileTables.LapSpiral || field == PileTables.LapRing ? "the code's lap"
+             : field == PileTables.SpiralIntoCapLength ? "the default height"
              : field == PileTables.MaxLiftedCageLength ? "the stock length" : "none";
 
         // V-01 on where a zone starts or ends, which no table holds: both come from the Lengths, its own and those above it.

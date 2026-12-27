@@ -115,6 +115,39 @@ namespace RebarX.UI.Tests.Drawing
             => sheet.Viewports[0].Scene.Layers.Where(l => l.Id == "block.title").SelectMany(l => l.Primitives).OfType<Label>()
                     .Select(l => l.Text).ToArray();
 
+        /// <summary>Generated sheet text uses ungrouped numbers, including dimensions, notes and the title block.</summary>
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(true, false)]
+        [InlineData(false, true)]
+        public void Sheet_numbers_have_no_thousands_separator(bool bundled, bool capped)
+        {
+            var preferences = new PilePreferences(12000, 60, 60, 60, 100, roundAsCode: false,
+                barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75,
+                maxLiftedCageLength: Example.AnyCage, showLapSections: false);
+            var runs = bundled ? new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25, 2) } : TwoRuns();
+            var type = RebarXSheet2Tests.Type(1200, 18000, runs,
+                new[] { Spiral(0, 0, 3000, 100), Spiral(1, 3000, 10000, 150), Spiral(2, 10000, 15000, 125), Spiral(3, 15000, 18000, 100) },
+                capped ? 1500 : (double?)null);
+            var notes = SheetNotes.Lines(type, preferences, Array.Empty<string>());
+            if (bundled) Assert.Contains(notes, line => line.Contains("STAGGERED"));
+
+            // No key plan or user-entered notes. The paper viewport includes both notes and title.
+            var sheets = new[]
+            {
+                RebarXSheet2.Of(type, Title, notes, 4, "v1"),
+                RebarXSheet3.Of(type, Title, notes, Array.Empty<Party>(), Array.Empty<Revision>(), Array.Empty<Reference>(), null, 4, "v1")
+            };
+            foreach (var sheet in sheets)
+            {
+                var primitives = sheet.Viewports.SelectMany(v => v.Scene.Layers).SelectMany(l => l.Primitives).ToList();
+                var texts = primitives.OfType<Label>().Select(l => l.Text)
+                    .Concat(primitives.OfType<Dimension>().Select(d => d.Text))
+                    .Concat(primitives.OfType<ArcDimension>().Select(d => d.Text));
+                Assert.All(texts, text => Assert.DoesNotMatch("[0-9],[0-9]{3}", text ?? ""));
+            }
+        }
+
         private static void Near(double expected, double actual) => Assert.InRange(actual, expected - Tolerance, expected + Tolerance);
 
         private static void Box(double minX, double minY, double maxX, double maxY, Bounds actual)
@@ -154,7 +187,7 @@ namespace RebarX.UI.Tests.Drawing
             }
 
             // Sheet 2 draws the sections, so its title block still names them.
-            Assert.Contains("24 PILES \u00B7 DIA. 1,500 \u00B7 CAGE 18,000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIA. 1500 \u00B7 CAGE 18000 \u00B7 ELEVATION, SECTIONS AND BAR SCHEDULE", TitleBlockTexts(sheet));
         }
 
         [Fact]
@@ -248,7 +281,7 @@ namespace RebarX.UI.Tests.Drawing
 
             string[] texts = TitleBlockTexts(sheet);
             Assert.Contains("PILE TYPE P1: REINFORCEMENT DETAILS", texts);
-            Assert.Contains("24 PILES \u00B7 DIA. 1,200 \u00B7 CAGE 18,000 \u00B7 ELEVATION AND BAR SCHEDULE", texts);
+            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 ELEVATION AND BAR SCHEDULE", texts);
             Assert.Contains("PRJ-RX-P1-02", texts);
             Assert.Contains("2 OF 4", texts);
 
@@ -377,7 +410,7 @@ namespace RebarX.UI.Tests.Drawing
         {
             // Four's zones with no ring zone: C shows no detail, and keeps its details box empty, a slot.
             PlatformSheet sheet = Sheet3(Four(1200, Array.Empty<RingZoneRow>()));
-            Assert.Contains("24 PILES \u00B7 DIA. 1,200 \u00B7 CAGE 18,000 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
+            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS AND SPIRAL DETAILS", TitleBlockTexts(sheet));
             Assert.Equal(new[] { "details-A", "details-B", "details-D" }, Named(sheet, "details-").Select(v => v.Id));
         }
 
@@ -850,7 +883,7 @@ namespace RebarX.UI.Tests.Drawing
             PlatformSheet three = Sheet3(type), two = Sheet2(type, 4);
             string[] texts = TitleBlockTexts(three);
             Assert.Contains("PILE TYPE P1: SECTIONS", texts);
-            Assert.Contains("24 PILES \u00B7 DIA. 1,200 \u00B7 CAGE 18,000 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
+            Assert.Contains("24 PILES \u00B7 DIA. 1200 \u00B7 CAGE 18000 \u00B7 SECTIONS, SPIRAL AND RING DETAILS", texts);
             Assert.Contains("PRJ-RX-P1-03", texts);
             Assert.Contains("3 OF 4", texts);
 
