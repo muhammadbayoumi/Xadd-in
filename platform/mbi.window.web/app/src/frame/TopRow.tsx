@@ -15,7 +15,9 @@ interface Shown {
 // A button of the row. With an icon alone its words are its name.
 function RowButton({ button, kind, pressed, hidden }: { button: FrameButton; kind?: string; pressed?: boolean; hidden?: boolean }) {
   return <button className="button" data-kind={kind} aria-label={kind === 'icon' ? button.label : undefined} aria-pressed={pressed} hidden={hidden}
-    aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined} data-key={button.key ?? undefined} onClick={() => pressButton(button)}>
+    aria-disabled={!button.on || undefined} aria-description={button.why ?? undefined} data-key={button.key ?? undefined} onClick={() => pressButton(button)}
+    // Its plate is a pixel wider than itself, which a tooltip would take for words that are cut.
+    data-tip={kind === 'main' ? '' : undefined}>
     {kind === 'icon' ? <Icon name={button.glyph ?? ''} /> : button.label}
   </button>;
 }

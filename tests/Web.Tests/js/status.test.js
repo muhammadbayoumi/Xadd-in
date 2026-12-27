@@ -99,7 +99,7 @@ test('Two long buttons share what is missing', async () => {
   const long = 'A very long state of the project that no window has room for';
   const { get, shown } = await openStatus([item('w', 'Words'), item('i', 'Words with a sign', 'info'), item('p', long, 'warning', { opensPage: 'losses' }), item('t', long, 'error', { opensTab: 'issues' })], 320);
   const line = get('.status').getBoundingClientRect(), [, words, page, tab] = [shown()[0], ...shown().slice(-3)];
-  equal([words.getBoundingClientRect().width, Math.round(page.getBoundingClientRect().width - tab.getBoundingClientRect().width), tab.getBoundingClientRect().right <= line.right - 8], [32, 0, true]);
+  equal([words.getBoundingClientRect().width, Math.round(page.getBoundingClientRect().width - tab.getBoundingClientRect().width), tab.getBoundingClientRect().right <= line.right - 8, shown()[0].getBoundingClientRect().left >= line.left + 8], [32, 0, true, true]);
 });
 
 test('A new line leaves the body and the focus alone', async () => {

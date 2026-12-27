@@ -1,6 +1,6 @@
 import { test, equal, until, click, mouse, press, hold, compose, browser } from './run.js';
 import { openPage, expectFailures } from './page.js';
-import { resize } from './drawing.js';
+import { drag, resize } from './drawing.js';
 import { full } from './frame.data.js';
 
 // The top row of the built page, the shortcuts and the sidebar over the page. The test stands in for the window: it says the
@@ -384,6 +384,58 @@ test('A press never ends on another project', async () => {
     await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 });
     equal(presses(), []);
   }
+});
+
+test('Dragging the sidebar edge closes an open menu', async () => {
+  const { page, get, find, box, cell } = await openTop(made(read), 1000, 300);
+  page.say({ t: 'widths', v: 1, sidebar: { width: 300, over: false, edge: { least: 216, most: 420 } }, pane: { width: 0, left: false, expanded: false, edge: null } });
+  await click(find('Export options'));
+  equal(get('.menu:popover-open') !== null, true);
+  const x = box('.side > .edge').left + 4;
+  await drag([[x, 300], [x + 40, 300]]);
+  equal(get('.menu:popover-open'), null);
+  // And the focus stays in a cell.
+  const box2 = cell();
+  await drag([[x, 300], [x + 40, 300]]);
+  equal(page.document.activeElement === box2, true);
+});
+
+test('A press on the title gives the focus on too', async () => {
+  const { page, get, box, widths, presses, active } = await openTop(made(), 700, 320, 0, true);
+  for (const what of ['.top-title', '.top-drag']) {
+    widths(320, 0, true);
+    get('.side .nav-row').focus();
+    const at = box(what);
+    await mouse('mousePressed', at.left + 8, at.top + at.height / 2, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseReleased', at.left + 8, at.top + at.height / 2, { button: 'left', clickCount: 1 });
+    equal(presses(), [5]);
+    widths(0);
+    equal([active(), page.document.activeElement.closest('.top-side') !== null], ['Collapse navigation', true]);
+  }
+});
+
+test('Tab goes from the row to the sidebar over the page', async () => {
+  const { page, find } = await openTop(made(), 700, 320, 0, true);
+  find('Side pane').focus();
+  await press('Tab');
+  equal(page.document.activeElement.closest('.side') !== null, true);
+});
+
+test('The main action has a tooltip for its key alone', async () => {
+  const { get, find, say, box } = await openTop(made('Run'));
+  const rest = async () => {
+    const at = box(find('Run'));
+    await mouse('mouseMoved', 700, 400);
+    await mouse('mouseMoved', at.left + 8, at.top + 8);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  };
+  await rest();
+  equal(get('.tip'), null);
+  const frame = made('Run');
+  frame.page.main.key = 'F5';
+  say(frame);
+  await rest();
+  equal(get('.tip').textContent, 'RunF5');
 });
 
 test('A press outside the sidebar closes it alone', async () => {

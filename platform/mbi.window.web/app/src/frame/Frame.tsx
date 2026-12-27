@@ -96,7 +96,7 @@ for (const press of ['mousedown', 'click']) document.addEventListener(press, (ev
     return;
   }
   // The focus stays in the sidebar until it goes, and goes to its button from there.
-  if (event.target.matches('.over-press')) event.preventDefault();
+  if (over && event.target.closest('button') === null) event.preventDefault();
   closeOver();
 }, { capture: true });
 document.addEventListener('keydown', (event) => {
