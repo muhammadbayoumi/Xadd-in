@@ -575,14 +575,16 @@ test('An open box shows no part of its number', async () => {
   const box = card.querySelector('.table-editor'), input = box.querySelector('input'), hidden = () => style(input).color === 'rgba(0, 0, 0, 0)';
   equal([input.value, hidden(), style(box, '::after').content], ['-12.75', false, 'none']);
   // Under the first column, then under the trash.
-  for (const left of [place(cell(1, 4)).right - place(cell(1, 0)).right - 30, 0]) {
+  for (const left of [place(cell(1, 4)).right - place(cell(1, 0)).right - 50, 0]) {
     scroll(0, left);
-    if (!left) page.frameElement.style.width = `${600 - (bin().left - place(cell(1, 4)).right) - 30}px`;
+    if (!left) page.frameElement.style.width = `${600 - (bin().left - place(cell(1, 4)).right) - 50}px`;
     await painted(page);
     await painted(page);
     scroll(0, left);
     const mark = style(box, '::after'), from = place(box).left + parseFloat(mark.left);
-    equal([left > 0, hidden(), mark.content.startsWith('"\u2026"'), from >= place(cell(1, 0)).right, from + parseFloat(mark.width) <= bin().left + 0.8, input.value], [left > 0, true, true, true, true, '-12.75']);
+    equal([left > 0, hidden(), mark.content.startsWith('"\u2026"'), from >= place(cell(1, 0)).right, from + parseFloat(mark.width) <= bin().left + 0.8, parseFloat(mark.width) >= 10, input.value], [left > 0, true, true, true, true, true, '-12.75']);
+    // At the trash it ends as far from the edge as a value from its cell's.
+    if (!left) equal(Math.round(bin().left - from - parseFloat(mark.width)), 8);
   }
   // The next key brings the box into view, and its text with it.
   input.select();
@@ -593,6 +595,36 @@ test('An open box shows no part of its number', async () => {
   scroll(0, card.scrollLeft + edge - 48);
   page.document.dispatchEvent(new page.MouseEvent('mousedown', { bubbles: true }));
   equal([cell(1, 4).textContent, cell(1, 4).dataset.cut, wrong()], ['9', undefined, []]);
+});
+
+test('An open box shows a number that is whole', async () => {
+  const { page, cell, card, grid, scroll, style, place } = await openPiles(4, 600, 400, 'clay.light');
+  const box = () => card.querySelector('.table-editor'), hidden = () => style(box().querySelector('input')).color === 'rgba(0, 0, 0, 0)';
+  grid.focus();
+  await press('ArrowRight');
+  await press('F2');
+  // Only the first pixels of its column are away, then the number's first ones too. The mark keeps off the list's arrow.
+  scroll(0, 4);
+  equal([hidden(), box().dataset.cut], [false, undefined]);
+  scroll(0, place(cell(1, 1)).width - 60);
+  const mark = style(box(), '::after'), from = place(box()).left + parseFloat(mark.left), to = from + parseFloat(mark.width);
+  equal([hidden(), to - from >= 10, from >= place(cell(1, 0)).right, to <= place(box().querySelector('.dropdown-chevron')).left], [true, true, true, true]);
+  await press('Escape');
+  // A title wider than the view changes nothing for the number under it. Words are read as they are.
+  const wide = 'A title that is so long that no view of this table can ever hold the whole of it, wherever it is scrolled to by its reader';
+  for (const [text, cut] of [['-12.75', 'left'], ['none', undefined]]) {
+    page.say(tableOf(3, 14, { text: () => text, head: { columns: [{}, { title: wide }] } }));
+    page.document.querySelector('.table-grid').focus();
+    await press('Ctrl+Home');
+    await press('ArrowRight');
+    await press('F2');
+    const at = page.document.querySelector('.table-card'), under = page.document.querySelector('[data-cursor]');
+    at.scrollLeft = under.offsetWidth - (text === 'none' ? 20 : 30);
+    at.dispatchEvent(new page.Event('scroll'));
+    const label = at.querySelector('.table-editor');
+    equal([text, label.hidden, label.dataset.cut], [text, false, cut]);
+    await press('Escape');
+  }
 });
 
 test('A narrower table takes the place of a scrolled one', async () => {

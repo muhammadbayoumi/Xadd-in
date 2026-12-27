@@ -708,10 +708,9 @@ export class Table {
       for (const [id, { cells }] of this.drawn) set(cells[at], 'data-cut', now.includes(at) ? this.cutAt(this.rows.get(id)!.cells[at], at, left, right) : undefined);
     }
     this.covered = now;
-    // An open box as its cell, but where the column is wider than the view and is read by scrolling. The next key brings it into view.
+    // An open box as its cell. The next key brings it into view.
     const { spot, label, text } = this.editor, at = this.picked.at;
-    const hides = spot && text && now.includes(at) && starts[at + 1] - starts[at] <= right - left;
-    set(label, 'data-cut', hides ? (starts[at] < left ? 'left' : 'right') : undefined);
+    set(label, 'data-cut', spot && now.includes(at) ? this.cutAt({ text, side: this.rows.get(spot.row)?.cells[at].side, kind: 'typed' }, at, left, right) : undefined);
   }
 
   private cutAt(cell: Cell, at: number, left: number, right: number) {
@@ -720,8 +719,8 @@ export class Table {
     if (!/\p{Nd}/u.test(text) || wide > right - left) return undefined;
     // A contrast theme draws a line at each cell's right.
     const lined = document.documentElement.dataset.theme === 'contrast' ? 1 : 0, from = this.starts[at] + this.sides / 2, to = this.starts[at + 1] - lined - this.sides / 2 - (this.signed[at] ? signRoom : 0) - arrowRoom(this.columns[at]);
-    const side = cell.side ?? this.columns[at].side, begins = side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from;
-    return begins < left - 0.5 ? 'left' : begins + wide > right + 0.5 ? 'right' : undefined;
+    const side = cell.side ?? this.columns[at].side, begins = Math.max(from, side === 'right' ? to - wide : side === 'middle' ? (from + to - wide) / 2 : from);
+    return begins < left - 0.5 ? 'left' : Math.min(to, begins + wide) > right + 0.5 ? 'right' : undefined;
   }
 
   // ---- The cursor and the selection ----

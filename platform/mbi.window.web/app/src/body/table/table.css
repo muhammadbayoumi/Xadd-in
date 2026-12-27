@@ -206,7 +206,11 @@
   text-align: right;
 }
 
-/* The box of an open cell stands 3 inside it. */
+/* The box of an open cell stands 3 inside it, and ends before a sign where it has no list. */
+.table-card > .table-editor[data-room] { --before: 20px; }
+.table-card > .table-editor:has(.dropdown-chevron) { --before: 0px; --end: calc(28px + var(--cell)); }
+.table-card > .table-editor[data-room]:has(.dropdown-chevron) { --end: calc(48px + var(--cell)); }
+
 .table-card > .table-editor[data-cut] > input,
 .table-card > .table-editor[data-cut] > input::selection {
   color: transparent;
@@ -221,10 +225,13 @@
   pointer-events: none;
 }
 
-.table-card > .table-editor[data-cut="left"]::after { left: calc(var(--cut-left) + var(--cell) - 3px); }
+.table-card > .table-editor[data-cut="left"]::after {
+  left: calc(var(--cut-left) + var(--cell) - 3px);
+  right: calc(var(--end, var(--cell)) - 3px);
+}
 
 .table-card > .table-editor[data-cut="right"]::after {
-  right: calc(var(--cut-right) + var(--cell) - 3px);
+  right: calc(var(--cut-right) + var(--cell) - 3px - var(--before, 0px));
   text-align: right;
 }
 
