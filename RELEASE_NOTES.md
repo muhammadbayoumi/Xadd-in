@@ -51,6 +51,7 @@ asks for a release. A release fails when its top heading is not its version. The
 - In RebarX, undoing a deleted row now brings its values back as they were. Before, text such as 1-01 could come back as a date and an error such as #N/A as a long negative number. A cell could also come back empty in a table where two column names differ only by spaces or capital letters.
 - RebarX tables now use Excel's decimal and thousands separators when you type or paste numbers, even when you turn off “Use system separators”.
 - In RebarX, when Piles holds piles but none of a pile type, the Issues tab now says the type is counted from its typed Pile count, and gives the number. The counts, the masses and the drawings stay the same.
+- In RebarX's Drawing tab, long pile names wrap in both windows and section letters move clear of levels and bar labels.
 - On RebarX's sheets, the frame's centring marks no longer run through the words of a detail or a section.
 - RebarX Settings now lets you choose how the spirals meet at a cage joint. Choose a lap, closing turns, or both. Existing projects keep the lap by default. The pile's end turns remain a separate choice.
 - RebarX sheet 2 shows closing turns on both spirals at a cage joint when the schedule calls for them. The drawing spreads the turns for clarity and keeps their location at the joint even with a lap.
@@ -59,7 +60,6 @@ asks for a release. A release fails when its top heading is not its version. The
 - RebarX runs the larger main bars through a zone of smaller bars that is shorter than a lap, and warns you. Main bars that run on through a short zone of fewer bars are now a warning too, so both are counted and go with the exported drawings.
 - RebarX DWG and DXF exports keep the spiral and ring titles, bar lengths and dimensions that could disappear at a detail's edge.
 - CAD exports now set text spacing and the default table style so AutoCAD can open the drawings without repairing these settings.
-- In RebarX's Drawing tab, long pile names wrap in the elevation and section letters move clear of levels and bar labels.
 - In RebarX, the elevation and the head and toe details on sheet 2 now draw the spiral's 1.5 extra turns at the top and the bottom of the cage, lying flat, and name them. A new note says that these turns touch each other and are drawn apart for clarity. Each spiral's own detail now says them too, and shows one splice with the length of its lap. With no extra turns in Settings, none are drawn.
 - RebarX uses the free space on sheet 2 to enlarge the pile head detail and draws a break in a deep cap where needed. If a head or toe detail still needs a smaller scale than the elevation, the sheet prints and the warnings page gives both scales.
 - RebarX's Settings now have a Maximum lifted cage length: the longest cage the crane lifts. Leave it blank and RebarX takes the stock length.

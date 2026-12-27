@@ -3,21 +3,29 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
-using mbi.platform.drawing;
 
-namespace mbi.rebarx.ui
+namespace mbi.platform.drawing
 {
-    // Only the elevation canvas uses this layout. Work from its original scene on each resize and zoom.
-    internal static class ElevationLayout
+    /// <summary>Places device-sized annotations for a fit (zoom is null) or a given zoom, preserving the scene's entities.</summary>
+    public delegate (Scene Drawing, ViewTransform View) AnnotationLayout(Scene source, Size size, double dpi,
+        double mostScale, TextMeasure measure, ViewTransform zoom);
+
+    /// <summary>Fits a layer of horizontal device labels with a heading, a note and optional marks.</summary>
+    public static class AnnotationFit
     {
-        internal static (Scene Drawing, ViewTransform View) Place(Scene source, Size size, double dpi, double mostScale,
-            TextMeasure measure, ViewTransform zoom)
+        /// <summary>Arranges the named layer, keeping required labels ahead of marks and the note.</summary>
+        public static AnnotationLayout ForLayer(string id) =>
+            (source, size, dpi, mostScale, measure, zoom) =>
+                Place(source, source.Layers.Single(l => l.Id == id), size, dpi, mostScale, measure, zoom);
+
+        private static (Scene Drawing, ViewTransform View) Place(Scene source, Layer layer, Size size, double dpi,
+            double mostScale, TextMeasure measure, ViewTransform zoom)
         {
-            Layer layer = source.Layers.Single(l => l.Id == "annotation");
             Label[] labels = layer.Primitives.OfType<Label>().ToArray();
-            // ElevationScene.Texts centres just the title and the proportion note, in that order.
-            Label[] captions = labels.Where(l => l.Alignment == LabelAlignment.Centre).ToArray();
-            Label title = captions[0], note = captions[1];
+            Label title = labels.Single(l => l.Annotation == AnnotationKind.Title);
+            Label note = labels.Single(l => l.Annotation == AnnotationKind.Note);
+            var required = labels.Where(l => l.Annotation == AnnotationKind.Required).ToArray();
+            var marks = labels.Where(l => l.Annotation == AnnotationKind.Mark).ToArray();
             float dip = (float)(dpi / 96);
             float margin = (float)LabelledFit.MarginDip * dip;
             var view = zoom ?? LabelledFit.Of(source, size, dpi, mostScale, measure);
@@ -29,7 +37,6 @@ namespace mbi.rebarx.ui
                 var corner = l.BoxCorner(s.Width, s.Height, dip);
                 return new RectangleF(p.X + (float)corner.Across, p.Y + (float)corner.Down, s.Width, s.Height);
             }
-
 
             var boxes = labels.Select(Box).ToArray();
             bool clear = true;
@@ -64,11 +71,11 @@ namespace mbi.rebarx.ui
                 float x, y;
                 if (zoom == null)
                 {
-                    // Fit the cage independently of the length of the name, below the heading.
+                    // Fit the drawing independently of the length of the name, below the heading.
                     int reserve = (int)Math.Ceiling(band);
                     var body = new Size(size.Width, Math.Max(1, size.Height - reserve));
-                    Scene cage = Replace(source, layer, layer.Primitives.Where(l => l != title && l != note).ToArray());
-                    view = LabelledFit.Of(cage, body, dpi, mostScale, measure)
+                    Scene bodyScene = Replace(source, layer, layer.Primitives.Where(l => l != title && l != note).ToArray());
+                    view = LabelledFit.Of(bodyScene, body, dpi, mostScale, measure)
                         .WithDevice(size, dpi).PanBy(new SizeF(0, reserve / 2f));
                     x = size.Width / 2f;
                     y = margin / 2;
@@ -82,6 +89,13 @@ namespace mbi.rebarx.ui
                 title = Copy(heading, view.ToWorld(new PointF(x, y + titleSize.Height / 2)), text);
                 note = keepNote ? Copy(note, view.ToWorld(new PointF(x, y + band - noteSize.Height / 2)), note.Text) : null;
             }
+            else if (zoom == null && (name.Left < margin || name.Right > size.Width - margin))
+            {
+                // An off-centre heading at the foot must not widen the browser's second fit.
+                var anchor = new PointF(size.Width / 2f, view.ToDevice(title.Anchor).Y);
+                title = Copy(title, view.ToWorld(anchor), title.Text);
+            }
+
             var occupied = new List<RectangleF>();
             var placed = new List<Primitive>();
             void Add(Label l)
@@ -91,22 +105,22 @@ namespace mbi.rebarx.ui
             }
 
             Add(title);
-            // A cut has two strokes and two matching letters. Replace any earlier sloping leaders from the
-            // nominal page layout with ones from the same strokes to the final device positions.
-            Polyline[] cuts = source.Layers.Where(l => l.Id == "section-cut").SelectMany(l => l.Primitives).Cast<Polyline>().ToArray();
-            Label[] letters = labels.Where(l => l.Alignment == LabelAlignment.MiddleRight || l.Alignment == LabelAlignment.MiddleLeft)
-                .Where(l => l.Text.All(c => c >= 'A' && c <= 'Z')).ToArray();
+
+            // A moved mark replaces its original leader, even when several marks share an entity.
+            var leaders = new HashSet<Primitive>(labels.Select(l => l.Leader));
+            placed.AddRange(layer.Primitives.Where(p => !(p is Label) && !leaders.Contains(p)));
             var tick = new StrokeStyle(layer.Role, LineKind.Solid, 1, SizeUnit.Device);
-            foreach (Primitive shape in layer.Primitives.Where(p => !(p is Label)))
+
+            void Connect(Label original, Label moved)
             {
-                if (shape is Polyline line && line.Points[0].Y != line.Points[1].Y) continue;
-                placed.Add(shape);
+                if (original.LeaderFrom is Point2 end && end.Y != moved.Anchor.Y)
+                    placed.Add(new Polyline(original.Entity, new[] { end, moved.Anchor }, false, tick));
             }
 
             Label Nearest(Label l, bool optional)
             {
                 RectangleF box = Box(l);
-                // Adjacent text on the same baseline must still read as two words (A and 8H16).
+                // Adjacent text on the same baseline must still read as two words.
                 float gap = optional ? 3 * dip : dip;
                 var obstacles = occupied.Where(b => b.Left < box.Right + gap && b.Right > box.Left - gap).ToList();
                 if (obstacles.All(b => box.Bottom <= b.Top || box.Top >= b.Bottom)) return l;
@@ -122,23 +136,17 @@ namespace mbi.rebarx.ui
                 return optional ? null : l;
             }
 
-            foreach (Label l in labels.Except(captions).Except(letters).OrderBy(l => Box(l).Top))
+            foreach (Label l in required.OrderBy(l => Box(l).Top))
             {
                 Label moved = Nearest(l, false);
-                if (moved != l && l.Alignment == LabelAlignment.MiddleRight)
-                {
-                    // Continue the level tick to its displaced figure.
-                    var line = layer.Primitives.OfType<Polyline>().First(p => p.Points[0].Y == l.Anchor.Y && p.Points[1].Y == l.Anchor.Y);
-                    placed.Add(new Polyline(l.Entity, new[] { line.Points[0], moved.Anchor }, false, tick));
-                }
+                Connect(l, moved);
                 Add(moved);
             }
             // Try the note last. If a letter has to use its space, the note gives way first.
             bool showNote = note != null && !occupied.Any(Box(note).IntersectsWith);
             if (showNote) occupied.Add(Box(note));
-            for (int i = 0; i < letters.Length; i++)
+            foreach (Label l in marks)
             {
-                Label l = letters[i];
                 Label moved = Nearest(l, true);
                 if (moved == null && showNote)
                 {
@@ -148,9 +156,7 @@ namespace mbi.rebarx.ui
                     moved = Nearest(l, true);
                 }
                 if (moved == null) continue;
-                Point2 end = cuts[i].Points[i % 2];
-                if (end.Y != moved.Anchor.Y)
-                    placed.Add(new Polyline(l.Entity, new[] { end, moved.Anchor }, false, tick));
+                Connect(l, moved);
                 Add(moved);
             }
             if (showNote) placed.Add(note);
@@ -165,7 +171,8 @@ namespace mbi.rebarx.ui
         }
 
         private static Label Copy(Label l, Point2 anchor, string text) =>
-            new Label(l.Entity, anchor, text, l.Size, l.Unit, l.Alignment, l.Angle, l.Role);
+            new Label(l.Entity, anchor, text, l.Size, l.Unit, l.Alignment, l.Angle, l.Role, l.Halo, l.OffsetAcross, l.OffsetUp)
+                .WithAnnotation(l.Annotation, l.LeaderFrom, l.Leader);
 
         private static string Wrap(Label title, float width, Func<Label, SizeF> measure)
         {

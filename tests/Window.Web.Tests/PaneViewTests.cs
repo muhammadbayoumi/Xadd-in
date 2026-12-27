@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using mbi.platform;
 using mbi.platform.drawing;
 using mbi.platform.drawing.pdf;
@@ -77,6 +78,65 @@ namespace Window.Web.Tests
             Assert.Equal("ducts", frame.PageId);
             Assert.Contains("\"table\":\"ducts\",\"row\":2,\"column\":\"Length\",\"stay\":false", sent.Last());
         }
+
+        private static DrawingPart Elevation(string name)
+        {
+            var entity = new EntityRef("row", "1");
+            const string role = "drawing.structure";
+            Label Words(string text, double y) => new Label(entity, new Point2(0, y), text,
+                11 * Label.CapHeightPerEm, SizeUnit.Device, LabelAlignment.Centre, 0, role);
+            var shapes = new Primitive[]
+            {
+                new Polyline(entity, new[] { new Point2(-1, 0), new Point2(1, -40) }, false,
+                    new StrokeStyle(role, LineKind.Solid, 1, SizeUnit.Device)),
+                Words("A", -0.5).WithAnnotation(AnnotationKind.Mark, new Point2(-1, -0.5)),
+                Words("0.00", 0), Words("1.00", -1),
+                Words("Proportions", -44).WithAnnotation(AnnotationKind.Note), Words(name, -42).WithAnnotation(AnnotationKind.Title)
+            };
+            var scene = new Scene(default, new[] { new Layer("words", role, shapes, 1) }, 1, "v");
+            return new DrawingPart(name, scene, 300, layout: AnnotationFit.ForLayer("words"));
+        }
+
+        /// <summary>The browser fixture is the drawing message sent for the narrow pane.</summary>
+        [Fact]
+        public void Narrow_elevation_wraps_and_clears_the_level()
+        {
+            string name = new string('W', 50);
+            var part = Elevation(name);
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part }) }, "v"));
+            Drag("done", 345);
+            Assert.Equal(345, regions.SidePaneWidth);
+            string message = "export const elevation = " + sent.Last() + ";";
+            int start = message.IndexOf("<svg ", StringComparison.Ordinal);
+            int end = message.IndexOf("</svg>", StringComparison.Ordinal);
+            var svg = XElement.Parse(message.Substring(start, end + 6 - start).Replace("\\\"", "\""));
+            var lines = svg.Descendants(svg.Name.Namespace + "text").ToArray();
+            var title = lines.Where(t => t.Value.StartsWith("W", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(name, string.Concat(title.Select(t => t.Value)));
+            Assert.All(title, t => Assert.InRange((double)t.Attribute("textLength") * 96 / 25.4, 1, 345));
+
+            // All words have the same size. Their baselines must be at least one line pitch apart.
+            double Baseline(string text) => (double)lines.Single(t => t.Value == text).Attribute("y") * 96 / 25.4;
+            double pitch = FontMeasure.Of(Font)(part.Scene.Layers.Single().Primitives.OfType<Label>().Single(l => l.Text == "A"), 11).Height;
+            foreach (string level in new[] { "0.00", "1.00" })
+                Assert.True(Math.Abs(Baseline("A") - Baseline(level)) >= pitch);
+            Assert.Equal(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "../../../../Web.Tests/js/elevation.data.js")).Trim(), message);
+        }
+
+        /// <summary>The expanded first part shares the available width with the column of other parts.</summary>
+        [Fact]
+        public void Expanded_layout_fits_its_column()
+        {
+            var part = Elevation(new string('W', 50));
+            Open(new DrawingBody(new[] { DrawingView.Of("v", "View", new[] { part, part }) }, "v"));
+            regions.Change(share => share.ToggleExpand());
+            pane.Resize(1120, false);
+            Assert.Equal(800, regions.SidePaneWidth);
+            Assert.DoesNotContain(">" + part.Caption + "<", sent.Last());
+            pane.Resize(1600, false);
+            Assert.Contains(">" + part.Caption + "<", sent.Last());
+        }
+
         private void Open(DrawingBody body = null)
         {
             drawing = body;

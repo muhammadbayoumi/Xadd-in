@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Xml;
 using mbi.platform;
 using mbi.platform.drawing;
+using mbi.platform.drawing.pdf;
 using mbi.rebarx.core;
+using mbi.rebarx.pages;
 using mbi.rebarx.ui.drawing;
 using Platform.Tests.Drawing;
 using Xunit;
@@ -21,34 +24,44 @@ namespace RebarX.UI.Tests
     {
         /// <summary>Measure the same device text the elevation canvas draws, including both ends of every cut.</summary>
         [Theory]
-        [InlineData(2)]
-        [InlineData(27)]
-        [InlineData(50)]
-        public void Window_elevation_keeps_the_whole_title_and_separates_the_labels(int count)
+        [InlineData(2, false)]
+        [InlineData(27, false)]
+        [InlineData(50, false)]
+        [InlineData(2, true)]
+        [InlineData(27, true)]
+        [InlineData(50, true)]
+        public void Window_elevation_keeps_the_whole_title_and_separates_the_labels(int count, bool web)
         {
             string mark = count == 2 ? "P1" : count == 27 ? "P4-NORTH-ABUTMENT-TEMPORARY" : new string('W', count);
-            Assert.Contains(mark, mbi.rebarx.ui.RebarXDrawingTab.ElevationCaption(mark));
             var pile = One(Schedule(new PileTypeRow(0, mark, 600, 75, 40000, 2), mark,
                 new[] { new LongitudinalZoneRow(0, mark, 0, 1000, 8, 16), new LongitudinalZoneRow(1, mark, 1000, 40000, 8, 20) },
                 new[] { new SpiralZoneRow(0, mark, 0, 40000, 10, 150) },
                 new[] { new RingZoneRow(0, mark, 0, 40000, 20, 2000) }, toe: -42.575));
             Scene source = ElevationScene.Draw(pile, "test");
+            var part = PileDrawingBodies.Elevation(new PileTypeDrawing(mark, source, Array.Empty<PileSectionDrawing>()));
+            Assert.Contains(mark, part.Caption);
             Label[] original = Labels(source, "annotation");
             string title = original.Single(l => l.Text.StartsWith(mark, StringComparison.Ordinal)).Text;
             var errors = new List<string>();
             using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
+            TextMeasure measure = web
+                ? FontMeasure.Of(new TrueTypeFont(File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf"))))
+                : renderer.Measure;
             foreach (int width in new[] { 345, 405 })
             foreach (int height in new[] { 300, 393, 560, 700, 900 })
             {
                 var size = new System.Drawing.Size(width, height);
-                var (scene, view) = mbi.rebarx.ui.ElevationLayout.Place(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
+                var (scene, view) = part.Layout(part.Scene, size, 96, LabelledFit.MostDipPerMetre, measure, null);
+                double arrangedScale = view.Scale;
+                // The browser fits the arranged SVG once more, keeping device text at its original size.
+                if (web) view = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre, measure);
 
                 Label[] labels = Labels(scene, "annotation");
                 var boxes = new List<(string Text, System.Drawing.RectangleF Box)>();
                 foreach (Label label in labels)
                 {
                     var p = view.ToDevice(label.Anchor);
-                    var s = renderer.Measure(label, view.DeviceLength(label.Em, label.Unit));
+                    var s = measure(label, view.DeviceLength(label.Em, label.Unit));
                     var offset = label.BoxCorner(s.Width, s.Height, 1);
                     var box = new System.Drawing.RectangleF(p.X + (float)offset.Item1, p.Y + (float)offset.Item2, s.Width, s.Height);
                     if (box.Left < 0 || box.Right > width || box.Top < 0 || box.Bottom > height)
@@ -57,12 +70,12 @@ namespace RebarX.UI.Tests
                         errors.Add($"{width}x{height} {other.Text} / {label.Text}");
                     boxes.Add((label.Text, box));
                 }
-                Label heading = labels.Single(l => l.Alignment == LabelAlignment.Centre && !l.Text.StartsWith("drawn "));
+                Label heading = labels.Single(l => l.Annotation == AnnotationKind.Title);
                 Assert.Equal(title, heading.Text.Replace("\n", ""));
-                foreach (Label required in original.Where(l => l.Text.Length > 1 && l.Alignment != LabelAlignment.Centre))
+                foreach (Label required in original.Where(l => l.Annotation == AnnotationKind.Required))
                     Assert.Contains(labels, l => l.Text == required.Text);
                 Assert.Equal(2, labels.Count(l => l.Text == "A"));
-                Assert.Equal(original.First(l => l.Alignment == LabelAlignment.Centre).Em, heading.Em);
+                Assert.Equal(original.Single(l => l.Annotation == AnnotationKind.Title).Em, heading.Em);
                 if (count == 50)
                 {
                     Assert.Contains("\n", heading.Text);
@@ -72,8 +85,14 @@ namespace RebarX.UI.Tests
                 {
                     Assert.Contains(labels, l => l.Text.StartsWith("drawn "));
                     var cage = LabelledFit.Of(source, size, 96, LabelledFit.MostDipPerMetre,
-                        (l, em) => l.Text == title ? new System.Drawing.SizeF(0, renderer.Measure(l, em).Height) : renderer.Measure(l, em));
-                    Assert.True(view.Scale >= cage.Scale - 0.001, $"{width}x{height} {view.Scale} < {cage.Scale}");
+                        (l, em) => l.Text == title ? new System.Drawing.SizeF(0, measure(l, em).Height) : measure(l, em));
+                    Assert.True(arrangedScale >= cage.Scale - 0.001, $"{width}x{height} {arrangedScale} < {cage.Scale}");
+                    if (web)
+                    {
+                        var withoutWidth = LabelledFit.Of(scene, size, 96, LabelledFit.MostDipPerMetre,
+                            (l, em) => l == heading ? new System.Drawing.SizeF(0, measure(l, em).Height) : measure(l, em));
+                        Assert.True(view.Scale >= withoutWidth.Scale - 0.001);
+                    }
                 }
             }
             Assert.Empty(errors);
@@ -87,7 +106,7 @@ namespace RebarX.UI.Tests
             using var renderer = new SceneRenderer(DrawingPalettes.From(Oxygen.Tokens.PackRegistry.ClayLight));
             var size = new System.Drawing.Size(800, 1000);
             var fit = LabelledFit.Of(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure);
-            var (scene, view) = mbi.rebarx.ui.ElevationLayout.Place(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
+            var (scene, view) = ElevationScene.WindowLayout(source, size, 96, LabelledFit.MostDipPerMetre, renderer.Measure, null);
             Assert.Same(source, scene);
             Assert.Equal(fit.Scale, view.Scale);
             Assert.Equal(fit.WorldCentre, view.WorldCentre);

@@ -21,6 +21,9 @@ namespace mbi.rebarx.pages
 
         internal static string ElevationCaption(string mark) => "Elevation, " + mark;
 
+        internal static DrawingPart Elevation(PileTypeDrawing type) =>
+            new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip, layout: ElevationScene.WindowLayout);
+
         internal static string SectionCaption(PileSectionDrawing section, string mark) =>
             "Section " + section.Cut.Letter + ", " + mark + (section.Cut.AtLap ? ", at lap" : "");
 
@@ -69,7 +72,7 @@ namespace mbi.rebarx.pages
         {
             if (title == DrawingsView)
             {
-                var parts = new List<DrawingPart> { new DrawingPart(ElevationCaption(type.Mark), type.Elevation, ElevationHeightDip) };
+                var parts = new List<DrawingPart> { Elevation(type) };
                 parts.AddRange(type.Sections.Select(s => new DrawingPart(SectionCaption(s, type.Mark), s.Scene, SectionHeightDip)));
                 return DrawingView.Of(title, title, parts);
             }

@@ -172,7 +172,7 @@ namespace mbi.window.pages
     public sealed class DrawingPart
     {
         /// <summary>Creates a drawing with its own caption, height and optional count of crowded names.</summary>
-        public DrawingPart(string caption, Scene scene, int height, string hidden = null)
+        public DrawingPart(string caption, Scene scene, int height, string hidden = null, AnnotationLayout layout = null)
         {
             if (string.IsNullOrWhiteSpace(caption)) throw new ArgumentException("The caption is missing.", nameof(caption));
             if (height < 0) throw new ArgumentOutOfRangeException(nameof(height));
@@ -181,7 +181,11 @@ namespace mbi.window.pages
             Scene = scene ?? throw new ArgumentNullException(nameof(scene));
             Height = height;
             Hidden = hidden;
+            Layout = layout;
         }
+
+        /// <summary>Optional annotation placement for this part at the current pane size.</summary>
+        public AnnotationLayout Layout { get; }
 
         /// <summary>The drawing's name.</summary>
         public string Caption { get; }

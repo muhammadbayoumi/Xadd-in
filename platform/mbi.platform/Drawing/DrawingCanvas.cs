@@ -84,10 +84,6 @@ namespace mbi.platform.drawing
         private Scene arranged;
         private ViewTransform arrangedAt;
 
-        /// <summary>Places device-sized annotations for a fit (zoom is null) or a given zoom, preserving the scene's entities.</summary>
-        public delegate (Scene Drawing, ViewTransform View) AnnotationLayout(Scene source, Size size, double dpi,
-            double mostScale, TextMeasure measure, ViewTransform zoom);
-
         /// <summary>Optional device layout, set before assigning the scene. The original scene stays available at every scale.</summary>
         public AnnotationLayout ArrangeAnnotations { get; set; }
         private SceneEntities entities;
