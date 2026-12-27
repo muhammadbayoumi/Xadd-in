@@ -222,6 +222,9 @@ namespace mbi.rebarx.core
         /// <summary>Column: the reinforcement's steel grade, text, in the preferences (#1132).</summary>
         public const string SteelGrade = "SteelGrade";
 
+        /// <summary>The Settings cell holding the project name printed on the sheets.</summary>
+        public const string ProjectName = "Project";
+
         /// <summary>Column: how a test pile type's sheet is titled (<see cref="mbi.rebarx.core.TestPileTitle"/>), in the preferences (#1132).</summary>
         public const string TestPileTitle = "TestPileTitle";
 
@@ -1538,9 +1541,11 @@ namespace mbi.rebarx.core
         /// <param name="rings">The ring zones.</param>
         /// <param name="piles">The piles.</param>
         /// <param name="caps">The pile caps; null, as a project without the table, is none.</param>
+        /// <param name="projectNameFits">Whether the name fits its sheet block. Omit when unknown.</param>
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
-                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null)
+                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null,
+                           bool projectNameFits = true)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -1550,7 +1555,11 @@ namespace mbi.rebarx.core
             Rings = Copy(rings);
             Piles = Copy(piles);
             Caps = Copy(caps);
+            ProjectNameFits = projectNameFits;
         }
+
+        /// <summary>Whether the name fits its sheet block. True when the interface cannot measure it.</summary>
+        public bool ProjectNameFits { get; }
 
         /// <summary>The project's values.</summary>
         public PilePreferences Preferences { get; }
