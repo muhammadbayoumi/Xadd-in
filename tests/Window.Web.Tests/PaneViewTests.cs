@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,13 +18,15 @@ using Xunit;
 
 namespace Window.Web.Tests
 {
-    public sealed class PaneViewTests : IProductPages, IValidationScheduler
+    public sealed partial class PaneViewTests : IProductPages, IValidationScheduler
     {
         private readonly SampleProject project;
         private readonly IProductPages ducts;
         private readonly WindowRegions regions = new(1600, true, KeptParts.Install, _ => { });
         private readonly WindowFrame frame;
         private readonly PaneView pane;
+        private readonly TablesView tables;
+        private readonly List<string> tabled = new();
         private readonly Queue<Action> later = new();
         private readonly List<string> sent = new();
         private readonly List<string> framed = new();
@@ -35,15 +38,17 @@ namespace Window.Web.Tests
             project = DuctX.Sample(this);
             ducts = new DuctX().CreatePages(project, project.Open);
             frame = new WindowFrame(framed.Add, later.Enqueue, regions);
-            pane = new PaneView(frame, regions, Font, sent.Add, () => 600);
+            tables = new TablesView(frame, tabled.Add, later.Enqueue, NumberFormatInfo.InvariantInfo);
+            pane = new PaneView(frame, regions, Font, sent.Add, () => 600, tables.SessionOf);
         }
 
         public IDisposable After(TimeSpan delay, Action action) => new Idle();
         private sealed class Idle : IDisposable { public void Dispose() { } }
         public Task<T> Background<T>(Func<Task<T>> work) => work();
-        public void Dispose() { pane.Dispose(); frame.Dispose(); ducts.Dispose(); project.Dispose(); }
-        public WindowContent Content => ducts.Content;
-        public event Action ContentChanged { add { } remove { } }
+        public void Dispose() { pane.Dispose(); tables.Dispose(); frame.Dispose(); ducts.Dispose(); project.Dispose(); }
+        private WindowContent replacement;
+        public WindowContent Content => replacement ?? ducts.Content;
+        public event Action ContentChanged;
         public event Action StatusChanged { add { } remove { } }
         public event Action<PagePlace> Going { add { } remove { } }
         public event Action<string> BodyChanged;
