@@ -290,8 +290,8 @@ namespace mbi.window.pages
             void CloseThem()
             {
                 // One that came meanwhile, and not one that was closed before or has closed since.
-                IReadOnlyList<OpenProject> open = _projects.All;
-                if (projects().Any(p => open.Contains(p) && which.All(a => a.Project != p)))
+                IReadOnlyList<OpenProject> all = projects(), open = _projects.All;
+                if (all.Any(p => open.Contains(p) && which.All(a => a.Project != p)))
                 {
                     WaitForSaves();
                     return;
