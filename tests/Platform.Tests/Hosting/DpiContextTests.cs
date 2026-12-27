@@ -129,6 +129,8 @@ namespace Platform.Tests.Hosting
         public void Windows_text_size_is_read_from_100_to_225_whatever_this_computer_is_set_to()
         {
             Assert.InRange(NativeDpiApi.Instance.TextSize(), 100, 225);
+            using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility", false))
+                Assert.Equal(NativeDpiApi.TextSizeOf(key?.GetValue("TextScaleFactor")), NativeDpiApi.Instance.TextSize());
         }
 
         [Fact]

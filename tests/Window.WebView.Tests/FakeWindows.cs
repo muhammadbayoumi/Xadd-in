@@ -27,6 +27,12 @@ namespace Window.WebView.Tests
 
         /// <summary>The first screen as this computer has it. A test makes it a small one.</summary>
         public MonitorInfo Screen = First;
+
+        /// <summary>The second screen.</summary>
+        public MonitorInfo Other = Second;
+
+        /// <summary>The screen Windows says a window is on, where that is not the first.</summary>
+        public MonitorInfo? Here;
         public int? DpiOnceMoved;
         public bool Refuses;
         public bool Reads = true;
@@ -86,13 +92,13 @@ namespace Window.WebView.Tests
         public IReadOnlyList<MonitorInfo> Monitors()
         {
             Ask();
-            return new[] { Screen, Second };
+            return new[] { Screen, Other };
         }
 
         public MonitorInfo MonitorOf(IntPtr hwnd)
         {
             Ask();
-            return hwnd == Near ? Second : Screen;
+            return hwnd == Near ? Second : Here ?? Screen;
         }
 
         public Point PrimaryWorkAreaOrigin()

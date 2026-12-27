@@ -83,6 +83,21 @@ namespace Window.WebView.Tests
             }
         }
 
+        // 96 at 105 % is 100.8. The smallest inside is a whole 600 × 400 on the page: 631 pixels would be 599.
+        [Fact]
+        public void An_uneven_scale_is_rounded_and_the_page_has_a_whole_600_at_the_smallest()
+        {
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Text = 105 }))
+            {
+                Assert.Equal(101, window.PageDpi);
+                Assert.Equal(new Size(632, 421), window.MinimumPixels);
+            }
+
+            for (int text = 100; text <= 225; text++)
+                using (WebWindow window = WebWindowTests.Create(new FakeWindows { Dpi = 120, Text = text }))
+                    Assert.Equal(new Size(600, 400), new Size(DpiScale.ToLogical(window.MinimumPixels.Width, window.PageDpi), DpiScale.ToLogical(window.MinimumPixels.Height, window.PageDpi)));
+        }
+
         [Fact]
         public void The_page_s_scale_rounds_the_screen_s_times_the_text_size()
         {
@@ -105,6 +120,59 @@ namespace Window.WebView.Tests
                 Assert.Equal(new Size(1350, 900), window.MinimumPixels);
                 Assert.Equal(new Size(1350 + frame.Width, 728), SmallestTrack(window));
             }
+        }
+
+        [Fact]
+        public void The_smallest_width_too_is_held_to_the_screen()
+        {
+            var narrow = new MonitorInfo(new Rectangle(0, 0, 1080, 1920), new Rectangle(0, 0, 1080, 1880), 96, true);
+            using (WebWindow window = WebWindowTests.Create(new FakeWindows { Text = 225, Screen = narrow }))
+                Assert.Equal(1080, SmallestTrack(window).Width);
+        }
+
+        // Windows can ask while it still has the window on the screen it leaves: the one it comes to counts.
+        [Fact]
+        public void On_its_way_to_a_smaller_screen_the_smaller_one_counts()
+        {
+            var windows = new FakeWindows { Text = 225, Screen = FakeWindows.Small, Here = FakeWindows.Second };
+            using (WebWindow window = WebWindowTests.Create(windows))
+            {
+                Assert.True(SmallestTrack(window).Height > 728);
+                Size asked = Size.Empty;
+                windows.BoundsAsked = () => asked = SmallestTrack(window);
+                SendMessage(window.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 96), new[] { 20, 10, 1320, 710 });
+                Assert.Equal(728, asked.Height);
+                Assert.True(SmallestTrack(window).Height > 728);
+            }
+        }
+
+        // At a text of 100 % a place that is large enough comes back as it was saved, whichever screen its middle lies on; and one
+        // screen's work area holds what PlacementRules alone would have raised past it.
+        [Fact]
+        public void A_place_across_two_screens_stays_and_belongs_to_the_one_that_holds_most_of_it()
+        {
+            var left = new MonitorInfo(new Rectangle(-2560, 800, 2560, 1440), new Rectangle(-2560, 800, 2560, 1400), 144, false);
+            var main = new MonitorInfo(new Rectangle(0, 0, 1920, 1080), new Rectangle(0, 0, 1920, 1040), 96, true);
+            var kept = new Rectangle(-330, 560, 640, 500);
+            Rectangle Opened(int text)
+            {
+                var windows = new FakeWindows { Screen = main, Other = left, Text = text };
+                using (WebWindowTests.Create(windows, new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { main, left }), kept, false, 96))) { }
+                return Assert.Single(windows.Placed);
+            }
+
+            Assert.Equal(kept, Opened(100));
+            // Raised by the main screen's 96, and brought inside it.
+            Assert.Equal(new Rectangle(0, 240, 1200, 800), Opened(200));
+        }
+
+        [Fact]
+        public void A_saved_place_is_not_raised_past_the_screen_at_a_text_of_100_either()
+        {
+            var small = new MonitorInfo(new Rectangle(0, 0, 1366, 768), new Rectangle(0, 0, 1366, 728), 192, true);
+            var windows = new FakeWindows { Dpi = 192, Screen = small };
+            using (WebWindowTests.Create(windows, new WindowPlacementRecord(MonitorLayout.KeyOf(new[] { small, FakeWindows.Second }), new Rectangle(0, 0, 1200, 728), false, 192))) { }
+            Assert.Equal(new Rectangle(0, 0, 1200, 728), Assert.Single(windows.Placed));
         }
 
         [Fact]
@@ -301,8 +369,9 @@ namespace Window.WebView.Tests
                         using (window.Block()) api.SetBounds(window.Handle, new Rectangle(new Point(next.WorkArea.X + 100, next.WorkArea.Y + 100), window.Size));
                         Assert.Equal(next.Dpi, window.Dpi);
                         // Windows rounds a pixel at each change of scale.
-                        Assert.InRange(window.Width, DpiScale.ToPixels(800, Scale(next.Dpi)) - 2, DpiScale.ToPixels(800, Scale(next.Dpi)) + 2);
-                        Assert.InRange(window.Height, DpiScale.ToPixels(500, Scale(next.Dpi)) - 2, DpiScale.ToPixels(500, Scale(next.Dpi)) + 2);
+                        int width = asked.Width * next.Dpi / screen.Dpi, height = asked.Height * next.Dpi / screen.Dpi;
+                        Assert.InRange(window.Width, width - 2, width + 2);
+                        Assert.InRange(window.Height, height - 2, height + 2);
                     }
                 }
             }

@@ -37,6 +37,8 @@ namespace mbi.window.webview
         private Control _content;
         private Size _frame;
         private int _textSize;
+        // Where a new DPI's message sends the window, while it goes there.
+        private Rectangle _coming;
         private bool _opened;
         private WindowMark _mark;
 
@@ -241,7 +243,13 @@ namespace mbi.window.webview
                     if (WindowState == FormWindowState.Normal) _frame = Size - ClientSize;
                     // Out of the block the screen has another size.
                     Size room;
-                    using (Block()) room = _api.MonitorOf(m.HWnd).WorkArea.Size;
+                    using (Block())
+                    {
+                        // On its way to another screen Windows can still have it on the old one.
+                        MonitorInfo here = _api.MonitorOf(m.HWnd);
+                        room = (_coming.IsEmpty ? here : ScreenOf(_coming, _api.Monitors(), here)).WorkArea.Size;
+                    }
+
                     // Never more than the screen holds (#2336): at Windows' text of 225 % the smallest inside is 1350 × 900, and
                     // on a screen of 768 the status line would stay out of reach.
                     Marshal.WriteInt32(m.LParam, 24, Math.Min(MinimumPixels.Width + _frame.Width, room.Width));
@@ -251,8 +259,17 @@ namespace mbi.window.webview
                 case WM_DPICHANGED:
                     // The smallest size first: setting the bounds asks for it.
                     TakeDpi((int)((long)m.WParam & 0xFFFF));
-                    _api.SetBounds(Handle, Rectangle.FromLTRB(Marshal.ReadInt32(m.LParam, 0), Marshal.ReadInt32(m.LParam, 4),
-                                                              Marshal.ReadInt32(m.LParam, 8), Marshal.ReadInt32(m.LParam, 12)));
+                    _coming = Rectangle.FromLTRB(Marshal.ReadInt32(m.LParam, 0), Marshal.ReadInt32(m.LParam, 4),
+                                                 Marshal.ReadInt32(m.LParam, 8), Marshal.ReadInt32(m.LParam, 12));
+                    try
+                    {
+                        _api.SetBounds(Handle, _coming);
+                    }
+                    finally
+                    {
+                        _coming = Rectangle.Empty;
+                    }
+
                     DpiTaken?.Invoke();
                     m.Result = IntPtr.Zero;
                     return;
@@ -268,41 +285,44 @@ namespace mbi.window.webview
             Point origin = _api.PrimaryWorkAreaOrigin();
             OpenPlacement place = PlacementRules.ForOpen(saved, MonitorLayout.KeyOf(screens), owners, origin,
                                                          WindowSizes.MinimumWidth, WindowSizes.MinimumHeight);
-            ApplyOpenPlacement(_api, new OpenPlacement(Raised(place, screens, owners, origin), place.Maximized, place.Remembered));
+            ApplyOpenPlacement(_api, new OpenPlacement(Raised(place, saved, screens, owners, origin), place.Maximized, place.Remembered));
         }
 
         // Where the window opens, in workspace coordinates, raised to the smallest inside at the scale its page is drawn at
         // (#2336), which is never more than its screen's work area holds. The first opening stays in the middle of its screen. A
         // remembered place is grown at its corner as PlacementRules grows it, and brought inside the work area where it grew past
-        // the edge.
-        private Rectangle Raised(OpenPlacement place, IReadOnlyList<MonitorInfo> screens, MonitorInfo owners, Point origin)
+        // the edge; one that is large enough is left as it is.
+        private Rectangle Raised(OpenPlacement place, WindowPlacementRecord saved, IReadOnlyList<MonitorInfo> screens, MonitorInfo owners, Point origin)
         {
-            MonitorInfo screen = owners;
-            if (place.Remembered)
-            {
-                // The screen the place was kept on: the one its middle lies in. Not its corner, which can be off every screen,
-                // in the window's invisible border.
-                var middle = new Point(place.Normal.X + place.Normal.Width / 2 + origin.X,
-                                       place.Normal.Y + place.Normal.Height / 2 + origin.Y);
-                foreach (MonitorInfo candidate in screens)
-                {
-                    if (candidate.Bounds.Contains(middle))
-                    {
-                        screen = candidate;
-                        break;
-                    }
-                }
-            }
+            // As it was saved: PlacementRules has raised it already, by the DPI alone and past a small work area.
+            Rectangle from = place.Remembered ? saved.Normal : place.Normal;
+            MonitorInfo screen = place.Remembered ? ScreenOf(new Rectangle(from.X + origin.X, from.Y + origin.Y, from.Width, from.Height), screens, owners) : owners;
             var area = new Rectangle(screen.WorkArea.X - origin.X, screen.WorkArea.Y - origin.Y,
                                      screen.WorkArea.Width, screen.WorkArea.Height);
-            int dpi = PageScale(screen.Dpi, _textSize);
-            int width = Math.Max(place.Normal.Width, Math.Min(DpiScale.ToPixels(WindowSizes.MinimumWidth, dpi), area.Width));
-            int height = Math.Max(place.Normal.Height, Math.Min(DpiScale.ToPixels(WindowSizes.MinimumHeight, dpi), area.Height));
+            Size least = Least(PageScale(place.Remembered ? saved.Dpi : screen.Dpi, _textSize));
+            int width = Math.Max(from.Width, Math.Min(least.Width, area.Width));
+            int height = Math.Max(from.Height, Math.Min(least.Height, area.Height));
+            if (width == from.Width && height == from.Height) return from;
             if (!place.Remembered)
                 return new Rectangle(area.Left + (area.Width - width) / 2, area.Top + (area.Height - height) / 2, width, height);
-            if (width == place.Normal.Width && height == place.Normal.Height) return place.Normal;
-            return new Rectangle(Math.Max(area.Left, Math.Min(place.Normal.X, area.Right - width)),
-                                 Math.Max(area.Top, Math.Min(place.Normal.Y, area.Bottom - height)), width, height);
+            return new Rectangle(Math.Max(area.Left, Math.Min(from.X, area.Right - width)),
+                                 Math.Max(area.Top, Math.Min(from.Y, area.Bottom - height)), width, height);
+        }
+
+        // The screen that holds the most of a window, as Windows has it; the one given where none holds any.
+        private static MonitorInfo ScreenOf(Rectangle window, IReadOnlyList<MonitorInfo> screens, MonitorInfo otherwise)
+        {
+            MonitorInfo best = otherwise;
+            long most = 0;
+            foreach (MonitorInfo screen in screens)
+            {
+                Rectangle part = Rectangle.Intersect(window, screen.Bounds);
+                if ((long)part.Width * part.Height <= most) continue;
+                most = (long)part.Width * part.Height;
+                best = screen;
+            }
+
+            return best;
         }
 
         private void TakeDpi(int dpi)
@@ -317,8 +337,17 @@ namespace mbi.window.webview
         {
             _textSize = text;
             PageDpi = PageScale(Dpi, text);
-            MinimumPixels = new Size(DpiScale.ToPixels(WindowSizes.MinimumWidth, PageDpi),
-                                     DpiScale.ToPixels(WindowSizes.MinimumHeight, PageDpi));
+            MinimumPixels = Least(PageDpi);
+        }
+
+        private static Size Least(int pageDpi) => new Size(Whole(WindowSizes.MinimumWidth, pageDpi), Whole(WindowSizes.MinimumHeight, pageDpi));
+
+        // As many pixels as the page counts at least so much in: at an uneven scale a rounded 600 came back as 599, and the page
+        // was then under its smallest width.
+        private static int Whole(int logical, int pageDpi)
+        {
+            int pixels = DpiScale.ToPixels(logical, pageDpi);
+            return DpiScale.ToLogical(pixels, pageDpi) < logical ? pixels + 1 : pixels;
         }
 
         private static int PageScale(int dpi, int text) => (int)Math.Round(dpi * text / 100.0, MidpointRounding.AwayFromZero);
