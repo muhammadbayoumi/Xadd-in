@@ -399,8 +399,9 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void The_scale_warning_also_names_a_smaller_toe()
         {
+            // No short zone of smaller bars between larger ones: those would take the larger size (#1822).
             var runs = Enumerable.Range(0, 5).Select(i =>
-                new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i % 2 == 0 ? 25 : 20)).ToArray();
+                new LongitudinalZoneRow(i, "P1", i * 600, (i + 1) * 600, 24 - 2 * i, i < 3 ? 25 : 20)).ToArray();
             PileTypeSchedule type = PileBottomTests.Type(new double?[] { 75, 300 }, 2500, 3000, runs: runs);
             PlatformSheet sheet = Sheet(type);
             Assert.Equal(30, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
