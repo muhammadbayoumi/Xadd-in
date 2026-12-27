@@ -109,6 +109,15 @@ namespace Gallery.Tests
             Assert.Equal(5000, Length(0));
             Assert.Equal("5000", Read(first + ".textContent"));
             Assert.Equal("ab", Read(Cell(2, 0) + ".textContent"));
+
+            // The product's own way on: the keys go on in the new fitting's first typed cell, with no press on it (#2492).
+            int fittings = sample.Edits.Current.Tables["fittings"].Rows.Count;
+            Script(window, "[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Add fitting').click()");
+            Until(() => Read("document.querySelector('.table-grid [data-cursor]')?.dataset.at") == "2"
+                && Read("document.querySelector('.table-grid').contains(document.activeElement)") == "true");
+            Keys(core, "T", "e", "e", "Enter");
+            Until(() => sample.Edits.Current.Tables["fittings"].Rows.Count == fittings + 1);
+            Assert.Equal("Tee", sample.Edits.Current.Tables["fittings"].Rows.Last()["Kind"].Text);
         }
 
         private static void Keys(CoreWebView2 core, params string[] keys)

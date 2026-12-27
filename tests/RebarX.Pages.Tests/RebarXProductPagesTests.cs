@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using RebarX.Tests;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
@@ -29,7 +30,7 @@ namespace RebarX.Pages.Tests
 
         public RebarXProductPagesTests()
         {
-            _owner = new RebarXPaged(this);
+            _owner = new RebarXPaged(this, SheetFontOfWindows.Read);
             _projects = new Projects(new[] { _owner.Product }, new ProjectFiles(), TextHasher.Instance, this, this, () => DateTimeOffset.Now, TimeSpan.Zero);
         }
 

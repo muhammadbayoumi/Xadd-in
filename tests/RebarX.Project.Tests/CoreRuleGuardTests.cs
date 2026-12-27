@@ -66,8 +66,7 @@ namespace RebarX.Project.Tests
 
             string[] found = files.SelectMany(f => ForbiddenIn(File.ReadAllText(f)).Select(shape => Path.GetFileName(f) + ": " + shape)).ToArray();
 
-            // From before the rule: the sheets' font is read from Windows' folder, once. #2486 has the host hand it over, and takes this line out.
-            Assert.Equal(new[] { "SheetFont.cs: File." }, found);
+            Assert.True(found.Length == 0, "RebarX's project half holds what belongs to another part: " + string.Join(", ", found));
         }
 
         public static IEnumerable<object[]> ForbiddenShapes() => Forbidden.Select(shape => new object[] { shape });

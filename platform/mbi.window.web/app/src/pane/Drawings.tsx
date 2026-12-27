@@ -69,7 +69,7 @@ export function Drawings({ pane, parts, project, identity, visible }: {
         : <div key={i} className="fade" dir="auto">{text}</div>)}
     </div>}
     {pane?.none != null ? <div className="pane-none">{pane.none}</div> :
-      <div className="drawings" key={identity} onDoubleClick={group.enter}
+      <div className="drawings" key={identity} data-several={several || undefined} onDoubleClick={group.enter}
         onKeyDown={event => { if (event.key === 'Enter') group.enter(); }}>
         {drawings[0]}
         {several && <div className="drawing-column">{drawings.slice(1)}</div>}

@@ -773,7 +773,7 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_failed_paint_logs_one_warning_with_the_types_mark_and_the_exceptions_type()
+        public void A_failed_paint_logs_one_warning_with_the_types_row_and_the_exceptions_type()
         {
             var context = new Context();
             using (var content = Content(context, Reader.Of(TwoTypes())))
@@ -785,7 +785,7 @@ namespace RebarX.UI.Tests
                 RaiseDrawFailed(Canvases(body)[0]);
 
                 string warning = Assert.Single(context.Warnings);
-                Assert.Equal("RebarX could not draw pile type P2 (InvalidOperationException).", warning);
+                Assert.Equal("RebarX could not draw Pile types, row 2 (InvalidOperationException).", warning);
                 Assert.DoesNotContain("paint", warning);
             }
         }

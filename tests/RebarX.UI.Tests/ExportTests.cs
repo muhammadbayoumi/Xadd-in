@@ -732,6 +732,9 @@ namespace RebarX.UI.Tests
             {
                 Slot(Export(content)).Press();
                 Assert.Single(context.Errors);
+                // The log gives the type's row, never its name (#2252).
+                string line = Assert.Single(context.Warnings, w => w.StartsWith("RebarX could not write the sheets", StringComparison.Ordinal));
+                Assert.StartsWith("RebarX could not write the sheets for Pile types, row 1 (", line);
                 Assert.Equal(new[] { locked }, Directory.GetFiles(_folder));
             }
             Assert.Equal("kept", File.ReadAllText(locked));
@@ -1101,10 +1104,10 @@ namespace RebarX.UI.Tests
 
                 picker.SelectedIndex = 1;
 
-                // P4's sheet is drawn and can be exported; the tab says once, naming the type, what it left out and why.
+                // P4's sheet is drawn and can be exported; the log identifies the row without copying the type's name.
                 Assert.Single(body.Controls.OfType<DrawingCanvas>(), c => c.AccessibleName == "Sheet 2, P4");
                 Assert.Equal(ButtonState.Active, Slot(Export(content)).State);
-                Assert.Equal("Sheet 2 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet.",
+                Assert.Equal("Sheet 2 for Pile types, row 2 omits details.",
                              Assert.Single(context.Warnings));
             }
         }

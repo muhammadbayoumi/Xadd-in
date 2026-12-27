@@ -22,7 +22,7 @@ namespace RebarX.UI.Tests
         public void The_plan_and_drawing_follow_rows_until_a_manual_choice_of_the_same_type()
         {
             var services = new NoHost();
-            var product = new RebarXPaged(services);
+            var product = new RebarXPaged(services, SheetFontFile.Read);
             using var projects = new Projects(new[] { product.Product }, new ProjectFiles(), TextHasher.Instance,
                 services, services, () => DateTimeOffset.Now, TimeSpan.Zero);
             string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");

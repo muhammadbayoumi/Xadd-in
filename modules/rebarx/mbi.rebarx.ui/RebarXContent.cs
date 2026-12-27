@@ -221,6 +221,8 @@ namespace mbi.rebarx.ui
                                WorkbookRef workbook = null, Func<DateTimeOffset> clock = null, IWorkbookTableCreation creation = null,
                                IWorkbookTableStore store = null, Func<bool> claimUndoNotice = null)
         {
+            // Before the core first reads a table: whether the project's name fits its block is measured with it (#2486).
+            SheetFont.From(SheetFontFile.Read);
             _context = context;
             _reader = reader;
             _calculate = new RebarXCalculate(sheets, hasher, workbook, clock ?? (() => DateTimeOffset.Now));
