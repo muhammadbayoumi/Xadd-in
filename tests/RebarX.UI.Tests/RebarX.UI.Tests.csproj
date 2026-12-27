@@ -33,6 +33,8 @@
     <ProjectReference Include="..\..\modules\rebarx\mbi.rebarx.ui\mbi.rebarx.ui.csproj" />
     <!-- Sheet 2 written as a DWG (SheetCad, #1313). -->
     <ProjectReference Include="..\..\platform\mbi.cad\mbi.cad.csproj" />
+    <!-- A project opened from its file (RebarXProductTests, #2337). -->
+    <ProjectReference Include="..\..\platform\mbi.project.file\mbi.project.file.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +44,7 @@
     <!-- A workbook's tables in memory, with the user and a refusing Excel (#1956 task 2). -->
     <Compile Include="..\Project.Core.Tests\Editing\InMemoryTableStore.cs" Link="Shared\InMemoryTableStore.cs" />
     <EmbeddedResource Include="Drawing\Pictures\*.svg" LogicalName="Pictures.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Project.File.Tests\Cases\01-simple-pile.xlsx;..\Project.File.Tests\Cases\12-three-types.xlsx" LogicalName="Cases/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- The owner's no-window rule (#879, #1316): on the interactive desktop no test of this project runs; each fails with
