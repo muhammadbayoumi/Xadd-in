@@ -1,7 +1,9 @@
 import type { Column } from '../messages';
 
 export const choices = (column?: Column) => column?.kind === 'typed' && column.list?.length ? column.list : undefined;
-export const opensList = ({ key, altKey }: KeyboardEvent) => key === 'F4' || (altKey && key === 'ArrowDown');
+// Alt+F4 closes the window, and Ctrl+F4 is no key of a table.
+const isF4 = ({ key, altKey, ctrlKey }: KeyboardEvent) => key === 'F4' && !altKey && !ctrlKey;
+export const opensList = (event: KeyboardEvent) => isF4(event) || (event.altKey && event.key === 'ArrowDown');
 
 export type PutList = (input: HTMLInputElement, arrow: HTMLElement, popup: HTMLElement,
   options: { read(): string[]; pick(text: string): void; at: Element }) => {
@@ -63,6 +65,7 @@ export class Choice {
   }
 
   show() { this.list?.show(); }
+  isOpen() { return !!this.list?.isOpen(); }
   close() { this.list?.close(); }
 
   changed() {
@@ -73,12 +76,9 @@ export class Choice {
   /** True if the list took this key. Enter and Tab still go to the editor after taking a choice. */
   handles(event: KeyboardEvent, typed: boolean, replace: (text: string) => void) {
     const { list, texts } = this, { key, altKey, ctrlKey } = event;
-    if (!list || !texts) return false;
-    if (!list.isOpen()) {
-      if (!opensList(event)) return false;
-      this.show();
-    } else if (key === 'Escape') list.close();
-    else if (key === 'F4' || (altKey && key === 'ArrowUp') || key === 'Enter' || (key === 'Tab' && !ctrlKey)) {
+    if (!list?.isOpen() || !texts) return false;
+    if (key === 'Escape') list.close();
+    else if (isF4(event) || (altKey && key === 'ArrowUp') || key === 'Enter' || (key === 'Tab' && !ctrlKey)) {
       const text = texts[list.current()];
       const chosen = this.moved || (!typed && list.current() !== list.match());
       list.close();

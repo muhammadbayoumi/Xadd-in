@@ -312,3 +312,52 @@ test('A new fault keeps the list at the open box', async () => {
   const popup = get('.list:popover-open'), anchor = box.parentElement.getBoundingClientRect();
   equal([popup.offsetLeft, popup.offsetWidth, current()], [anchor.left, anchor.width, 'B']);
 });
+
+test('The list opens at a cell that was scrolled away', async () => {
+  const { page, get, open, current, sent } = await start(long());
+  const card = get('.table-card'), picture = () => new Promise((resolve) => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+  const away = async (top) => { card.scrollTop = top; await picture(); await picture(); };
+  const whole = () => { const box = get('.table-editor').getBoundingClientRect(); return box.top >= get('th').getBoundingClientRect().bottom && box.bottom <= card.getBoundingClientRect().bottom; };
+  for (const cell of ['closed', 'open']) {
+    if (cell === 'open') await press('F2');
+    await away(1500);
+    await press('F4');
+    await until(open);
+    await picture();
+    await picture();
+    equal([cell, open(), current(), whole()], [cell, true, '1', true]);
+    await keys('Escape', 'Escape');
+  }
+  // Half under the header, by the arrow itself.
+  await press('ArrowDown', { times: 3 });
+  await away(34 * 3 + 12);
+  const { left, bottom } = get('.dropdown-chevron').getBoundingClientRect();
+  await mouse('mousePressed', left + 14, bottom - 6, { button: 'left', buttons: 1, clickCount: 1 });
+  await mouse('mouseReleased', left + 14, bottom - 6, { button: 'left', clickCount: 1 });
+  await until(open);
+  await picture();
+  await picture();
+  equal([open(), current(), whole(), sent()], [true, '4', true, []]);
+});
+
+test('Alt+F4 is left to Windows', async () => {
+  const { page, open } = await start(), stopped = [];
+  page.addEventListener('keydown', (event) => { if (event.key === 'F4') stopped.push([event.defaultPrevented, open()]); });
+  await press('Alt+F4');
+  await press('F2');
+  await press('Alt+F4');
+  await press('F4');
+  await press('Alt+F4');
+  equal(stopped, [[false, false], [false, false], [true, true], [false, true]]);
+});
+
+test('A narrow table keeps the room of the arrow', async () => {
+  const page = await openPage(420, 400), list = ['Longer than its title'], long = 'A name that is much too long for the first column of this table';
+  page.say(tableOf(3, 6, { name: () => long, text: () => list[0], head: { columns: [{ list }, { list, side: 'left' }] } }));
+  // The text ends before the arrow's 28 and the cell's 8. The first column cuts its name for it.
+  for (const at of [0, 1]) {
+    const cell = page.document.querySelector(`[data-row="2"] [data-at="${at}"]`), text = page.document.createRange();
+    text.selectNodeContents(cell.firstElementChild);
+    equal([at, text.getBoundingClientRect().right <= cell.getBoundingClientRect().right - 36 + 1, cell.textContent === long], [at, true, false]);
+  }
+});

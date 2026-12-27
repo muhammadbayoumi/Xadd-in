@@ -745,8 +745,17 @@ export class Table {
   }
 
   private openList() {
-    this.open(true);
-    this.editor.choice.show();
+    const { card, editor } = this, pane = this.root.parentElement!;
+    const place = () => [card.scrollTop, card.scrollLeft, pane.scrollTop].join();
+    const before = place();
+    if (editor.spot) this.reveal();
+    else this.open(true);
+    if (place() === before) return editor.choice.show();
+    // The cell was brought into view, and the browser tells of that scroll before the next picture: it would close the list.
+    const { spot } = editor;
+    requestAnimationFrame(() => {
+      if (spot && editor.spot === spot) editor.choice.show();
+    });
   }
 
   private open(select: boolean, restored?: string) {
@@ -828,6 +837,11 @@ export class Table {
 
   private press(event: KeyboardEvent) {
     if (!this.grid || event.isComposing || event.metaKey) return;
+    const list = opensList(event) && this.picked.cursor?.row !== newLine && choices(this.columns[this.picked.at]);
+    if (list && !this.editor.choice.isOpen()) {
+      event.preventDefault();
+      return this.openList();
+    }
     if (this.editor.spot) {
       // Edge brings an input into view, but not from under the header and the first column.
       if (!this.editor.leaves(event)) return this.reveal();
@@ -836,10 +850,6 @@ export class Table {
         return;
       }
     } else {
-      if (opensList(event) && choices(this.columns[this.picked.at])) {
-        event.preventDefault();
-        return this.openList();
-      }
       // Alt+Left is the window's Back, and the Windows key is Windows'.
       if (event.altKey) return;
       if (event.key === 'F2' || startsTyping(event)) {
