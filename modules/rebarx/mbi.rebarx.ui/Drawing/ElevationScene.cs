@@ -626,7 +626,7 @@ namespace mbi.rebarx.ui.drawing
                     texts.Add(Line(pile, -halfWidth - 12 * across, cut.At, -halfWidth - 14 * across, at, Tick));
                     texts.Add(Line(pile, halfWidth + 12 * across, cut.At, halfWidth + 14 * across, at, Tick));
                 }
-                texts.Add(paperRatio.HasValue ? new Label(pile, Place(-halfWidth - 8 * across, at - 0.8 * paperRatio.Value / exaggeration), cut.Letter, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomCentre, 0, PileRoles.Annotation)
+                texts.Add(paperRatio.HasValue ? new Label(pile, Place(-halfWidth - 5.6 * (paperRatio ?? 0), at - 0.8 * paperRatio.Value / exaggeration), cut.Letter, RebarXSheet2.TextMm, SizeUnit.Paper, LabelAlignment.BottomLeft, 0, PileRoles.Annotation)
                     : Text(pile, -halfWidth - 15 * across, at, cut.Letter, LabelAlignment.MiddleRight, false));
                 texts.Add(Text(pile, halfWidth + 15 * across, at, cut.Letter, LabelAlignment.MiddleLeft, paperRatio.HasValue));
             }
@@ -1354,14 +1354,14 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static double LeftMm(PileTypeSchedule type, double ratio)
         {
-            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + (Tight(type, ratio) ? 31.7 : 34.9) + 2.5 + Column(type).Max(l => DetailParts.Width(Tight(type, ratio) ? TwoLines(l.Text) : l.Text));
+            double across = type.Row.Diameter / PageWidth, levels = type.Row.Diameter / 2 / ratio + (Tight(type, ratio) ? 33 : 34.9) + 2.5 + Column(type).Max(l => DetailParts.Width(Tight(type, ratio) ? TwoLines(l.Text) : l.Text));
             return type.Cap == null ? levels : Math.Max(levels, (type.Row.Diameter / 2 + (CapInset + Zigzag) * across) / ratio + CapWordsMm + 0.5);
         }
 
         // TRIAL of S8 (#1980): one chain of zone lengths per kind of bar, the spiral's nearest the pile, then the main bars', then the
         // rings' (the owner, #1412 -7947847857), mm of paper out from the face; and the levels in one column out from them.
         // Closer on a pile so wide that the column would leave the elevation's box.
-        private static double[] ChainsOut(PileTypeSchedule type, double mm) => Tight(type, mm) ? new[] { 10.5, 20, 29.5 } : new[] { 11.5, 22, 32.5 };
+        private static double[] ChainsOut(PileTypeSchedule type, double mm) => Tight(type, mm) ? new[] { 11.8, 21.3, 30.8 } : new[] { 11.8, 22.1, 32.4 };
         private static bool Tight(PileTypeSchedule type, double mm) => type.Row.Diameter / 2 / mm + 34.9 + 2.5 + Column(type).Max(l => DetailParts.Width(l.Text)) > 105.28;
         private const double Unused = 0;
 
@@ -1380,7 +1380,7 @@ namespace mbi.rebarx.ui.drawing
 
         private static IEnumerable<Primitive> ZoneChains(EntityRef pile, PileTypeSchedule type, double toe, double mm, double down)
         {
-            double face = -type.Row.Diameter / 2, ColumnOutMm = Tight(type, mm) ? 31.7 : 34.9;
+            double face = -type.Row.Diameter / 2, ColumnOutMm = Tight(type, mm) ? 33 : 34.9;
             double[] ChainOutMm = ChainsOut(type, mm);
             string steel = BarShapes.SteelLetter(type.ShapeReference);
             var chains = new[]
