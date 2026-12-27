@@ -38,12 +38,13 @@ STEP1 = os.path.join(REPO, "docs", "rebarx", "pages", "2026-12-16-drawing-sheet-
 # ---- step 1's builder, imported ------------------------------------------------------------------------------------
 
 _argv = sys.argv
-_scratch = os.path.join(tempfile.gettempdir(), "rebarx-610-step1-index.html")
-sys.argv = [os.path.join(STEP1, "build.py"), REPO, _scratch]
-_spec = importlib.util.spec_from_file_location("step1", os.path.join(STEP1, "build.py"))
-s1 = importlib.util.module_from_spec(_spec)
-sys.modules["step1"] = s1
-_spec.loader.exec_module(s1)
+with tempfile.TemporaryDirectory() as scratch:
+    _scratch = os.path.join(scratch, "rebarx-610-step1-index.html")
+    sys.argv = [os.path.join(STEP1, "build.py"), REPO, _scratch]
+    _spec = importlib.util.spec_from_file_location("step1", os.path.join(STEP1, "build.py"))
+    s1 = importlib.util.module_from_spec(_spec)
+    sys.modules["step1"] = s1
+    _spec.loader.exec_module(s1)
 sys.argv = _argv
 sk, m = s1.sk, s1.m
 EN_DASH, DOT, TIMES, MINUS = s1.EN_DASH, s1.DOT, s1.TIMES, s1.MINUS

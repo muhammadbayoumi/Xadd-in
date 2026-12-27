@@ -1113,9 +1113,12 @@ namespace RebarX.UI.Tests
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.MaxLiftedCageLength),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.SpiralAtCageJoint),
                                         RebarXTables.HeaderOf(PileTables.Settings, PileTables.FullStockBars),
-                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference) },
+                                        RebarXTables.HeaderOf(PileTables.Settings, PileTables.DetailingReference),
+                                        "Spiral into the pile cap", "Spiral height in the pile cap" },
                          headers.Skip(embedment + 1));
-            Assert.Equal(32, settings.Problems.Count);
+            Assert.Equal(34, settings.Problems.Count);
+            Assert.False(input.Project.Preferences.SpiralIntoCap);
+            Assert.True(double.IsNaN(input.Project.Preferences.SpiralIntoCapLength));
             Assert.Equal(FullStockBars.FromTop, input.Project.Preferences.FullStockBars);
             Assert.Equal(DetailingReference.Aci318Of2025, input.Project.Preferences.DetailingReference);
             Assert.Equal(SpiralAtCageJoint.Lap, input.Project.Preferences.SpiralAtCageJoint);
