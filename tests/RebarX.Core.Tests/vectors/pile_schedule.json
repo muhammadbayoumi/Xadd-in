@@ -4,6 +4,52 @@
  "units": "mm",
  "cases": [
   {
+   "id": "project-name-overflow",
+   "note": "The name overflows its sheet block. V-07 belongs to the project even before any piles are entered.",
+   "input": {
+    "projectNameFits": false,
+    "preferences": {
+     "stockLength": 12000.0,
+     "lapLongitudinal": 60.0,
+     "lapSpiral": 60.0,
+     "lapRing": 60.0,
+     "minClearSpacing": 100.0,
+     "cover": 75.0,
+     "barPastSizeChange": "Larger",
+     "addedBarsStart": "AtZoneTop",
+     "lapClearSpacing": "PairAsOneBar",
+     "ringDistribution": "FromTopWithBottomRing",
+     "spiralEndTurns": "OneAndAHalf",
+     "roundAsCode": true,
+     "barShapeReference": "Bs8666Of2005",
+     "projection": 0.0,
+     "embedment": null,
+     "bottomCover": 0.0,
+     "barsPastZoneChange": "None",
+     "barsPastZoneChangeLength": null,
+     "bundleLapStagger": "OnePointThreeLaps",
+     "maxLiftedCageLength": null,
+     "spiralAtCageJoint": "Lap"
+    },
+    "types": [],
+    "longitudinal": [],
+    "spiral": [],
+    "ring": [],
+    "piles": []
+   },
+   "expect": {
+    "types": [],
+    "issues": [
+     {
+      "rule": "V-07",
+      "severity": "Warning",
+      "data": {}
+     }
+    ],
+    "kgTotal": 0.0
+   }
+  },
+  {
    "id": "workbook-spiral",
    "note": "The owner's workbook (D 1200, cover 75, T12 at 150, 1 m, lap 60 bar diameters) with the exact helix: 12000 + 10483 where the workbook's simplified turn gives 12000 + 10460. No end turns, and lengths to the whole mm, as the workbook.",
    "input": {

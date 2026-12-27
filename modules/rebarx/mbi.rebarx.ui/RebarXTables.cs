@@ -56,8 +56,8 @@ namespace mbi.rebarx.ui
         /// </summary>
         public const string Length = "Length";
 
-        /// <summary>The Settings column the drawing sheets take the project's name from (#755). A name of the reading's own.</summary>
-        public const string ProjectName = "Project";
+        /// <summary>The Settings column the drawing sheets take the project's name from (#755).</summary>
+        public const string ProjectName = PileTables.ProjectName;
 
         /// <summary>The Settings column the title block takes who drew the sheet from (#755). A name of the reading's own.</summary>
         public const string DrawnBy = "DrawnBy";
