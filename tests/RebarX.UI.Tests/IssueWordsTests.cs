@@ -19,6 +19,57 @@ namespace RebarX.UI.Tests
     /// </summary>
     public class IssueWordsTests
     {
+        /// <summary>A shared last mark joins all its laps in one list.</summary>
+        [Theory]
+        [InlineData(false, "Bars P1-01 lap each other from 4,500 to 6,000, from 9,000 to 10,500 and from 13,500 to 15,000 mm.")]
+        [InlineData(true, "Bars P1-01 and P1-02 lap from 4,500 to 6,000 mm, and bars P1-02 lap each other from 9,000 to 10,500 and from 13,500 to 15,000 mm.")]
+        public void Shared_last_bar(bool stagger, string expected)
+        {
+            var project = PileInput.Read(Example.Workbook(Example.SettingsWithStock(6000))).Project;
+            var issue = PileSchedule.Build(project).Issues.First(i => i.RuleId == PileRules.RunOverStock);
+            issue = stagger ? With(issue, CuttingKeys.Full, "P1-02") : With(issue, CuttingKeys.Last, "P1-01");
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out _));
+            Assert.Equal(expected, title);
+        }
+
+        private static Issue Notice(string rule, Dictionary<string, string> data)
+            => (Issue)typeof(Issue).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single()
+                .Invoke(new object[] { rule, IssueSeverity.Info, null, null, data });
+
+        /// <summary>The three pieces may carry one, two or three marks.</summary>
+        [Theory]
+        [InlineData("X", "X", "Bar M laps two X bars")]
+        [InlineData("M", "Y", "One M bar laps M and Y")]
+        [InlineData("X", "M", "One M bar laps X and M")]
+        [InlineData("M", "M", "One M bar laps two other M bars")]
+        [InlineData("X", "Y", "Bar M laps X and Y")]
+        public void Shared_overlap(string x, string y, string words)
+        {
+            var issue = Notice(PileRules.LapOnLap, new Dictionary<string, string>
+            {
+                ["mark"] = "M", ["lapped"] = x, ["beside"] = y, ["from"] = "11000", ["to"] = "12000"
+            });
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out string title, out string detail));
+            Assert.Equal(words + " at once, from 11,000 to 12,000 mm.", title);
+            Assert.Equal(x == y ? "Its lap with one overlaps its lap with the other."
+                : "Its lap with " + x + " overlaps its lap with " + y + ".", detail);
+        }
+
+        /// <summary>The stagger warning distinguishes pieces with the same mark.</summary>
+        [Theory]
+        [InlineData("X", "Check the X bars at ")]
+        [InlineData("Y", "Check X and Y at ")]
+        public void Shared_stagger(string lower, string words)
+        {
+            var issue = Notice(PileRules.BundleStaggerShort, new Dictionary<string, string>
+            {
+                ["type"] = "P1", ["upper"] = "X", ["lower"] = lower, ["from"] = "100", ["to"] = "200",
+                ["actual"] = "100", ["required"] = "200"
+            });
+            Assert.True(IssueWords.TryWord(issue, BarShapeReference.Bs8666Of2005, out _, out string detail));
+            Assert.StartsWith(words + "100 and 200 mm", detail);
+        }
+
         [Fact]
         public void A_run_over_one_stock_bar_says_where_it_laps()
         {
@@ -41,7 +92,7 @@ namespace RebarX.UI.Tests
         public void A_run_of_three_stock_bars_says_where_each_lap_runs()
         {
             // 8,000 mm stock bars: the 18,000 mm run takes three, lapped from 6,500 and from 13,000.
-            Finding finding = Single(Example.Workbook(Example.SettingsWithStock(8000)), PileRules.RunOverStock, "Bars P1-01 ");
+            Finding finding = Single(Example.Workbook(Example.SettingsWithStock(8000)), PileRules.RunOverStock, "Bars P1-01 lap each other ");
 
             // The two P1-01 bars lap each other first; only the last lap joins P1-01 to the run's last bar, P1-02 (#1492).
             Assert.Equal("Bars P1-01 lap each other from 6,500 to 8,000 mm, and bars P1-01 and P1-02 from 13,000 to 14,500 mm.",
@@ -53,7 +104,7 @@ namespace RebarX.UI.Tests
         public void A_run_of_four_stock_bars_lists_the_laps_of_its_first_mark_together()
         {
             // 6,000 mm stock bars: the 18,000 mm run takes three whole P1-01 bars and a 4,500 mm last one.
-            Finding finding = Single(Example.Workbook(Example.SettingsWithStock(6000)), PileRules.RunOverStock, "Bars P1-01 ");
+            Finding finding = Single(Example.Workbook(Example.SettingsWithStock(6000)), PileRules.RunOverStock, "Bars P1-01 lap each other ");
 
             Assert.Equal("Bars P1-01 lap each other from 4,500 to 6,000 and from 9,000 to 10,500 mm, and bars P1-01 and P1-02"
                          + " from 13,500 to 15,000 mm.", finding.Title);
@@ -61,12 +112,12 @@ namespace RebarX.UI.Tests
         }
 
         [Fact]
-        public void A_run_of_two_whole_stock_bars_still_names_two_marks()
+        public void A_run_of_two_whole_stock_bars_names_one_mark()
         {
-            // 9,750 mm stock bars: the 18,000 mm run takes two whole bars, lapped from 8,250; the last is its own mark.
+            // 9,750 mm stock bars: the 18,000 mm run takes two whole bars, lapped from 8,250; both share a mark.
             Finding finding = Single(Example.Workbook(Example.SettingsWithStock(9750)), PileRules.RunOverStock, "Bars P1-01 ");
 
-            Assert.Equal("Bars P1-01 and P1-02 lap from 8,250 to 9,750 mm.", finding.Title);
+            Assert.Equal("Bars P1-01 lap each other from 8,250 to 9,750 mm.", finding.Title);
             Assert.Equal("The H25 bars run 18,000 mm with 9,750 mm stock bars.", finding.Detail);
         }
 
@@ -113,13 +164,16 @@ namespace RebarX.UI.Tests
             WorkbookSnapshot workbook = LowerBarsRunUpTo16("One lap");
             List<Issue> runs = PileSchedule.Build(PileInput.Read(workbook).Project).Issues
                                            .Where(i => i.RuleId == PileRules.RunOverStock).ToList();
+            var type = Assert.Single(PileSchedule.Build(PileInput.Read(workbook).Project).Types);
+            var stock = Assert.Single(type.Bars, b => b.Bar == 20 && b.Length == 12000);
+            Assert.Equal(20, stock.PerPile);
             Assert.Equal(2, runs.Count);
             Assert.Equal(runs[0].Cells, runs[1].Cells);
 
             Finding finding = Single(workbook, PileRules.RunOverStock);
             Assert.Equal("Bars P1-02 and P1-03 lap from 12,300 to 13,500 mm.", finding.Title);
             Assert.Equal("The H20 bars run 15,200 mm with 12,000 mm stock bars."
-                         + " Bars P1-04 and P1-05 lap from 12,300 to 13,500 mm. The H20 bars run 14,000 mm with 12,000 mm stock bars.",
+                         + " Bars P1-02 and P1-04 lap from 12,300 to 13,500 mm. The H20 bars run 14,000 mm with 12,000 mm stock bars.",
                          finding.Detail);
         }
 
@@ -426,7 +480,7 @@ namespace RebarX.UI.Tests
             object[] settings = SettingsWith(PileTables.BarPastSizeChange, barPastSizeChange, PileTables.Projection, 40,
                                              PileTables.Embedment, 75);
             return Example.Workbook(Example.Settings(settings),
-                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null)),
+                                    Sheet.Read(RebarXTables.PileTypes, Sheet.Row("P1", 1200, null, cage, null, 75)),
                                     Sheet.Read(RebarXTables.LongitudinalZones, zones.Select(z => new object[] { "P1" }.Concat(z).ToArray()).ToArray()),
                                     Sheet.Read(RebarXTables.SpiralZones, Sheet.Row("P1", 1, cage, 16, 125)),
                                     Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, cage, 25, 1600)),
@@ -502,7 +556,8 @@ namespace RebarX.UI.Tests
         {
             var book = Example.Workbook(Example.Settings(SettingsWith(PileTables.RingDistribution, "From top")),
                 Sheet.Read(RebarXTables.LongitudinalZones, Sheet.Row("P1", 1, 19000, 12, 25)),
-                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)));
+                Sheet.Read(RebarXTables.RingZones, Sheet.Row("P1", 1, 19000, 20, 2000)),
+                Sheet.Read(RebarXTables.Piles, Sheet.Row("P-01", "P1", 1000, 2000, -2.5, -20.5)));     // the cage on its toe
             var warnings = RebarXFindings.Of(book, CancellationToken.None).Findings.Where(f => f.RuleId == PileRules.ZonesDoNotCover).ToList();
             Assert.Equal(2, warnings.Count);
             Assert.Contains(warnings, f => f.Title.Contains("longitudinal") && f.Detail.Contains("extend 1,000 mm past the toe"));

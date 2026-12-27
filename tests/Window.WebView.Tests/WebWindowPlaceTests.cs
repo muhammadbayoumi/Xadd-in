@@ -36,6 +36,11 @@ namespace Window.WebView.Tests
             windows = new FakeWindows();
             using (WebWindowTests.Create(windows, near: FakeWindows.Near)) { }
             Assert.Equal(new[] { PlacementRules.FirstOpen(FakeWindows.Second, new Point(0, 40), 600, 400) }, windows.Placed);
+
+            // A saved size under the smallest one is opened at the smallest.
+            windows = new FakeWindows();
+            using (WebWindowTests.Create(windows, new WindowPlacementRecord(Layout, new Rectangle(50, 60, 10, 10), false, 96))) { }
+            Assert.Equal(new[] { new Rectangle(50, 60, 600, 400) }, windows.Placed);
         }
 
         [Fact]
@@ -81,11 +86,15 @@ namespace Window.WebView.Tests
                 Size smallest = Size.Empty;
                 windows.BoundsAsked = () => smallest = window.MinimumPixels;
                 // Windows sends equal words; they differ here to show that the low one is read.
+                var told = new System.Collections.Generic.List<string>();
+                window.DpiTaken += () => told.Add(window.Dpi + ", " + windows.Bounds.Count);
                 IntPtr result = SendMessage(window.Handle, WM_DPICHANGED, new IntPtr((96 << 16) | 144), new[] { 100, 50, 1300, 950 });
 
                 Assert.Equal(IntPtr.Zero, result);
                 Assert.Equal(new[] { Rectangle.FromLTRB(100, 50, 1300, 950) }, windows.Bounds);
                 Assert.Equal(new Size(900, 600), smallest);
+                // Once both are taken.
+                Assert.Equal(new[] { "144, 1" }, told);
             }
         }
 
@@ -113,6 +122,21 @@ namespace Window.WebView.Tests
                 Assert.Equal(new Rectangle(30, 40, 900, 650), Rectangle.FromLTRB(at[0], at[1], at[2], at[3]));
                 window.Size = new Size(700, 700);
                 Assert.Equal(new Size(700, 700), window.Size);
+
+                // A handler that throws must not leave the window refusing every later size.
+                // WinForms hands what is thrown inside a message to ThreadException; with no one there it opens a dialog, which
+                // waits on the hidden desktop where nobody sees it.
+                var thrown = new List<string>();
+                ThreadExceptionEventHandler heard = (s, e) => thrown.Add(e.Exception.Message);
+                EventHandler fail = (s, e) => throw new InvalidOperationException("Oh.");
+                Application.ThreadException += heard;
+                window.SizeChanged += fail;
+                window.Size = new Size(720, 720);
+                window.SizeChanged -= fail;
+                Application.ThreadException -= heard;
+                Assert.Equal(new[] { "Oh." }, thrown);
+                window.Size = new Size(740, 740);
+                Assert.Equal(new Size(740, 740), window.Size);
             }
         }
 

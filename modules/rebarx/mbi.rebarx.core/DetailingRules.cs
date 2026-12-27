@@ -5,6 +5,26 @@ using System.Linq;
 namespace mbi.rebarx.core
 {
     /// <summary>
+    /// The code a pile's cage is checked against (#1522): one for a project, chosen in Settings. A value joins only with its rules,
+    /// since Settings offers every value here.
+    /// </summary>
+    public enum DetailingReference
+    {
+        /// <summary>ACI 318-25: the default, the owner's «D ACI 318».</summary>
+        Aci318Of2025 = 0,
+    }
+
+    /// <summary>What a <see cref="DetailingReference"/> is called, in Settings and in the findings.</summary>
+    public static class DetailingReferences
+    {
+        /// <summary>A reference's name, such as "ACI 318-25".</summary>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="reference"/> is not one of the enum's values.</exception>
+        public static string Name(DetailingReference reference)
+            => reference == DetailingReference.Aci318Of2025 ? DetailingRules.Reference
+                : throw new ArgumentOutOfRangeException(nameof(reference), reference, "RebarX has no such detailing reference.");
+    }
+
+    /// <summary>
     /// The limits a bored pile's cage is checked against, D-01 to D-08, and the clause each comes from (#1522). The one
     /// reference is ACI 318-25, the owner's «D ACI 318». Its wound bar is read as continuously wound ties, which
     /// §13.4.4.1.1(e) allows (the coordinator's ruling, #1522 -7986150341); a bar counted as a spiral (§25.7.3) has other
@@ -139,20 +159,25 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// D-06: a spiral lap shorter than the Class B splice for the project's steel and concrete. A blank lap is never
-        /// shorter. No lap is judged by a grade RebarX cannot read, which K-07 or K-08 names while a lap is blank.
+        /// D-06: a typed spiral lap shorter than the least Class B splice for the project's steel and concrete and
+        /// this pile's cover. The limit is never over the lap a blank gives, so a blank never warns and leaving it blank always answers. No lap is judged by a grade RebarX cannot read, which K-07 or K-08 names while a lap is blank.
         /// </summary>
         private void CheckTieLap(TypeState type, List<SpiralZoneRow> spirals)
         {
             LapGrades grades = _preferences.LapGrades;
             if (spirals.Count == 0 || !grades.SteelKnown || grades.ConcreteReading == ConcreteReading.Unread) return;
             if (spirals.Any(z => LapLength(BarRole.Spiral, z.Bar) < MinLap - Tol)) return;      // K-03's
-            List<SpiralZoneRow> under = spirals.Where(z => LapLength(BarRole.Spiral, z.Bar) < grades.ClassBMm(z.Bar) - Tol).ToList();
+            // The cover is over the largest spiral bar; a smaller one goes round the same main bars, deeper by the difference.
+            double largest = type.Zones(BarRole.Spiral).Max(z => z.Bar);
+            Func<SpiralZoneRow, double> least = z => Math.Min(grades.WoundSpliceMm(z.Bar, type.Cover + largest - z.Bar / 2),
+                                                              grades.LapInBars(BarRole.Spiral, z.Bar) * z.Bar);
+            List<SpiralZoneRow> under = spirals.Where(z => LapLength(BarRole.Spiral, z.Bar) < least(z) - Tol).ToList();
             if (under.Count == 0) return;
-            double bar = under.OrderBy(z => Math.Round(LapLength(BarRole.Spiral, z.Bar) / grades.ClassBMm(z.Bar), 9)).ThenBy(z => z.Bar).First().Bar;
+            SpiralZoneRow worst = under.OrderBy(z => Math.Round(LapLength(BarRole.Spiral, z.Bar) / least(z), 9)).ThenBy(z => z.Bar).First();
+            double bar = worst.Bar;
             Detailing(PileRules.DetailingTieLap, type,
                       Cells(Cell(PileTables.Settings, 0, PileTables.LapSpiral)).Concat(under.Select(z => Cell(z.Table, z.Row, PileTables.Bar))),
-                      DetailingRules.TieLapClause, LapLength(BarRole.Spiral, bar), grades.ClassBMm(bar), IssueText.Pair("bar", bar),
+                      DetailingRules.TieLapClause, LapLength(BarRole.Spiral, bar), least(worst), IssueText.Pair("bar", bar),
                       IssueText.Pair("steelMpa", grades.Steel), IssueText.Pair("concreteMpa", grades.Concrete));
         }
 
@@ -176,7 +201,7 @@ namespace mbi.rebarx.core
         private void Detailing(string rule, TypeState type, IEnumerable<SourceRef> cells, string clause, double value, double limit,
                                params KeyValuePair<string, string>[] more)
             => Add(rule, IssueSeverity.Warning, cells, null,
-                   new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("reference", DetailingRules.Reference), IssueText.Pair("clause", clause),
+                   new[] { IssueText.Pair("type", type.Mark), IssueText.Pair("reference", DetailingReferences.Name(_preferences.DetailingReference)), IssueText.Pair("clause", clause),
                            IssueText.Pair("value", value), IssueText.Pair("limit", limit) }.Concat(more));
     }
 }

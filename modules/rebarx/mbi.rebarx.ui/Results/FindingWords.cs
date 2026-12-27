@@ -87,6 +87,10 @@ namespace mbi.rebarx.ui.results
                     title = PastTitle(data.Text("type"), new[] { data.Text("role") }, data.Number("to"), data.Number("from"));
                     detail = ZoneDifference(data, data.Number("to"), data.Number("from"), data.Text("role"));
                     return true;
+                case PileRules.ProjectNameTooLong:
+                    title = "The project's name is too long for its block on the sheets.";
+                    detail = "It prints past the block's edges. Shorten it in Settings.";
+                    return true;
                 case PileRules.CageShorterThanDiameter:
                     title = data.Text("type") + "'s cage is " + Number(data.Number("cage")) + " mm long, shorter than the pile is wide, "
                             + Number(data.Number("diameter")) + " mm.";
@@ -117,7 +121,8 @@ namespace mbi.rebarx.ui.results
                 case PileRules.BundleStaggerShort:
                     title = data.Text("type") + "'s bundle lap starts are " + Number(data.Number("actual"))
                           + " mm apart. The selected stagger requires at least " + Number(data.Number("required")) + " mm.";
-                    detail = "Check " + data.Text("upper") + " and " + data.Text("lower") + " at "
+                    detail = "Check " + (data.Text("upper") == data.Text("lower") ? "the " + data.Text("upper") + " bars"
+                           : data.Text("upper") + " and " + data.Text("lower")) + " at "
                            + Number(data.Number("from")) + " and " + Number(data.Number("to"))
                            + " mm from cut-off. Review the cuts or stock length. This warning alone does not prevent scheduling or drawing.";
                     return true;
@@ -259,10 +264,13 @@ namespace mbi.rebarx.ui.results
                 return;
             }
             title = type + "'s " + Lap(data.Text("role")) + " is " + lap;
+            string level = data.Has("level")
+                ? " Where the stock bar is too short for the selected stagger, the bars in each bundle lap at one level."
+                : "";
             if (data.Has(Used))
             {
                 title += ", too long for a " + stock + "; " + data.Mm(Used) + " mm is used.";
-                detail = "No bar could be cut with it, so the lap of a blank cell is used. Correct " + LapOf(data.Text("role")) + ".";
+                detail = "No bar could be cut with it, so the lap of a blank cell is used." + level + " Correct " + LapOf(data.Text("role")) + ".";
             }
             else if (issue.Blocks.Count > 0)
             {
@@ -272,7 +280,8 @@ namespace mbi.rebarx.ui.results
             else
             {
                 title += ", half a " + stock + " or more.";
-                detail = "That lap is used, but the laps take much of the steel. Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
+                detail = "That lap is used, but the laps take much of the steel." + level
+                       + " Correct " + LapOf(data.Text("role")) + ", or " + LongerStock + ".";
             }
         }
 
@@ -402,6 +411,15 @@ namespace mbi.rebarx.ui.results
         {
             string cause = problem.Message.TrimEnd('.'), quoted = "'" + problem.Header + "'";
             return cause.StartsWith(quoted, StringComparison.Ordinal) ? problem.Header + cause.Substring(quoted.Length) : cause;
+        }
+
+        /// <summary>The column's warning with the rejected text, kept to one line as in the table.</summary>
+        internal static (string Title, string Detail) ProjectionText(string text)
+        {
+            string entry = text.Replace('\r', ' ').Replace('\n', ' ');
+            if (entry.Length > 40) entry = entry.Substring(0, char.IsHighSurrogate(entry[39]) ? 39 : 40) + "...";
+            return ("Bar projection needs a number. The text '" + entry + "' gives no projection (0 mm).",
+                    "Only an empty cell takes the development length. Enter a number in Bar projection and choose d or mm in Bar projection unit in Settings.");
         }
 
         /// <summary>

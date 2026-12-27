@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using mbi.platform.editing;
 using mbi.rebarx.core;
+using mbi.window.pages;
 
 namespace mbi.rebarx.ui
 {
@@ -11,35 +13,15 @@ namespace mbi.rebarx.ui
     /// </summary>
     internal static class RebarXWords
     {
-        /// <summary>A keyed table's words: what its empty state says, and its Add button.</summary>
-        internal sealed class TableWords
-        {
-            internal TableWords(string empty, string add, string newRow)
-            {
-                Empty = empty;
-                Add = add;
-                NewRow = newRow;
-            }
-
-            /// <summary>What the table says while it holds no row.</summary>
-            internal string Empty { get; }
-
-            /// <summary>The Add button above the table, and the empty state's action.</summary>
-            internal string Add { get; }
-
-            /// <summary>The grey words on the row a new one is typed in, as concept v26's "New pile" (#1698 -7980693728).</summary>
-            internal string NewRow { get; }
-        }
-
         // By table id. Settings, one row shown as its record, has no Add (#1285 rule 8).
-        private static readonly Dictionary<string, TableWords> Tables = new Dictionary<string, TableWords>(StringComparer.Ordinal)
+        private static readonly Dictionary<string, TablePartWords> Tables = new Dictionary<string, TablePartWords>(StringComparer.Ordinal)
         {
-            [PileTables.Types] = new TableWords("No pile types yet.", "Add pile type", "New pile type"),
-            [PileTables.Longitudinal] = new TableWords("No longitudinal zones yet.", "Add zone", "New zone"),
-            [PileTables.Spiral] = new TableWords("No spiral zones yet.", "Add zone", "New zone"),
-            [PileTables.Rings] = new TableWords("No ring zones yet.", "Add zone", "New zone"),
-            [PileTables.Piles] = new TableWords("No piles yet.", "Add pile", "New pile"),
-            [PileTables.Caps] = new TableWords("No pile caps yet.", "Add pile cap", "New pile cap"),
+            [PileTables.Types] = new TablePartWords("Add pile type", "New pile type", "No pile types yet."),
+            [PileTables.Longitudinal] = new TablePartWords("Add zone", "New zone", "No longitudinal zones yet."),
+            [PileTables.Spiral] = new TablePartWords("Add zone", "New zone", "No spiral zones yet."),
+            [PileTables.Rings] = new TablePartWords("Add zone", "New zone", "No ring zones yet."),
+            [PileTables.Piles] = new TablePartWords("Add pile", "New pile", "No piles yet.", rowMarks: true),
+            [PileTables.Caps] = new TablePartWords("Add pile cap", "New pile cap", "No pile caps yet."),
         };
 
         // What each zone table holds, for its words while Cage shows one pile type's zones.
@@ -62,11 +44,21 @@ namespace mbi.rebarx.ui
         }
 
         /// <summary>The words of a keyed table, or null for a table that has none (Settings).</summary>
-        internal static TableWords Of(string tableId)
+        internal static TablePartWords Of(string tableId)
         {
-            TableWords words;
+            TablePartWords words;
             return tableId != null && Tables.TryGetValue(tableId, out words) ? words : null;
         }
+
+        /// <summary>
+        /// Why a table shows no rows: the words under its headers when the read found no table. A refused read says only
+        /// that, since the window no longer has to be closed to read again: Recognize again, in each page's ⋯ More, reads
+        /// again (#992).
+        /// </summary>
+        internal static string Unread(TableSchema schema, ReadResult read) =>
+            read.Outcome == WriteOutcome.Missing
+                ? "The table " + schema.DefaultName + " is not in this workbook."
+                : "The table " + schema.DefaultName + " could not be read (" + read.Outcome + ").";
 
         /// <summary>The banner after the window's first write in a workbook (Q3), its words and its one action.</summary>
         internal const string UndoNoticeId = "rebarx.undo-notice";

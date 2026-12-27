@@ -1,0 +1,17 @@
+/* Highlight is both fills. The sibling icon button has its own foreground. */
+:root[data-theme="contrast"] :is(
+  .nav-row:is(:hover, [aria-current="page"]),
+  .nav-fold:is(:hover, :has(.button[aria-expanded="true"])) > :is(.nav-row, .button),
+  .nav-fold:has(.nav-row[aria-current="page"]) > .button,
+  .nav-foot:is(:hover, [aria-expanded="true"])
+):not([aria-disabled="true"]) {
+  color: HighlightText;
+  --nav-quiet: HighlightText;
+  outline-color: HighlightText;
+  outline-offset: var(--button-on-accent-ring); /* icon button, 4px inside */
+}
+
+:root[data-theme="contrast"] .nav-letter {
+  color: CanvasText;
+  background: Canvas;
+}

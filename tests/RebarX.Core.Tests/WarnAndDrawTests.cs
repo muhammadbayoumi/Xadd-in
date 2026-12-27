@@ -438,6 +438,19 @@ namespace RebarX.Core.Tests
             Assert.False(type.BarsCollide);
         }
 
+        /// <summary>With a bar that is blank or refused, no bar can give the pitch its least: it is the 1 mm, and 1 is allowed.</summary>
+        [Theory]
+        [InlineData(Blank, 0.5)]
+        [InlineData(Blank, 3000)]
+        [InlineData(-12, 0.5)]
+        [InlineData(-12, 3000)]
+        public void A_pitch_beside_a_bar_with_no_size_is_held_to_1_mm(double bar, double pitch)
+        {
+            PileSchedule schedule = new Pile { SpiralBar = bar, Pitch = pitch }.Build();
+            Issue issue = Assert.Single(schedule.Issues, i => i.RuleId == PileRules.ValueImpossible && i.Data["field"] == PileTables.Pitch);
+            Assert.Equal((IssueSeverity.Warning, "1", "2000", false), (issue.Severity, issue.Data["min"], issue.Data["max"], issue.Data.ContainsKey("above")));
+        }
+
         /// <summary>The rings' spacing has the same least: H20 at 150 typed in metres (#1902).</summary>
         [Fact]
         public void A_spacing_over_its_bar_and_under_1_mm_leaves_out_the_rings()

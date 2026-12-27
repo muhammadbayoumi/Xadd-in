@@ -1,0 +1,161 @@
+/* A menu. The caller writes it:
+   <div class="menu" role="menu">, and in it a <button role="menuitem"> for a row, with an SVG or none, its words in a <span> and
+   its shortcut in a <kbd> with aria-hidden, or a short value in a <small>; menuitemradio or menuitemcheckbox with aria-checked, whose SVG is the check; data-kind="danger" for a
+   row that destroys; <hr>; and <div class="menu-words"> for words that are no row.
+   menu.js opens it. The current row has the focus, and data-keys says that the keyboard moved last, which is when that row has
+   a ring.
+   Sizes are the drawn frame's of 2026-12-26, measured in Claude's window, unless a line says otherwise.
+   A page may set: --button-corner, --menu-shadow, --menu-danger-current, --menu-time and --menu-curve; and what a Windows
+   contrast theme needs, --menu-on-accent, --menu-on-accent-ring, --menu-off-words and --menu-off-icon-share. */
+.menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);             /* 8 from each edge of the window */
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  padding: 5px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-control-hover) transparent;
+  border: 1px solid var(--color-border);
+  border-radius: calc(var(--button-corner, 8px) + 4px);
+  outline: none;
+  background: var(--color-popover);
+  color: var(--color-foreground);
+  box-shadow: 0 8px 24px var(--menu-shadow, transparent);
+}
+
+/* Not on the page before it is opened, also before its script has run. */
+.menu:not(:popover-open) {
+  display: none;
+}
+
+.menu button {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--button-corner, 8px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* One icon anywhere moves every row's words, so that they stand in one line: 16 in for the icon, 43 for the words. */
+.menu:has(svg) button {
+  padding-inline-start: 37px;
+}
+
+.menu svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline: -27px 11px;
+}
+
+.menu [aria-checked="false"] svg {
+  visibility: hidden;
+}
+
+.menu button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu button > :is(kbd, small) {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: 24px;
+  color: var(--color-tertiary-foreground);
+  font: 12px/16px "Segoe UI", sans-serif;
+}
+
+.menu-words {
+  padding: 4px 10px;
+  color: var(--color-tertiary-foreground);
+  font-size: 12px;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;                   /* for one long word, such as an address; words with spaces wrap */
+}
+
+.menu hr {
+  height: 1px;
+  margin: 4px 10px;
+  border: 0;
+  background: var(--color-border);
+}
+
+.menu [data-kind="danger"] {
+  color: var(--color-destructive-600);
+}
+
+/* The current row */
+.menu button:focus {
+  outline: none;
+  background: var(--color-accent);
+  color: var(--menu-on-accent, var(--color-foreground));
+}
+
+.menu button:focus > :is(kbd, small) {
+  color: var(--menu-on-accent, var(--color-muted-foreground)); /* the grey at rest falls under 4.5:1 on this fill */
+}
+
+.menu [data-kind="danger"]:focus {
+  color: var(--menu-on-accent, var(--menu-danger-current, var(--color-destructive-600)));
+}
+
+/* The fill alone is under 1.2:1 on the menu, so the keyboard's row has a ring too. */
+.menu[data-keys] button:focus {
+  outline: 2px solid var(--menu-on-accent, var(--color-ring));
+  outline-offset: var(--menu-on-accent-ring, -2px);
+}
+
+/* Off comes last: it can be reached, for its reason, and nothing lights it up. */
+.menu button[aria-disabled="true"],
+.menu button[aria-disabled="true"]:focus {
+  background: none;
+  color: var(--menu-off-words, var(--color-tertiary-foreground));
+}
+
+.menu[data-keys] button[aria-disabled="true"]:focus {
+  outline-color: var(--color-ring);
+  outline-offset: -2px;
+}
+
+.menu button[aria-disabled="true"] > :is(kbd, small) {
+  color: inherit;
+}
+
+.menu button[aria-disabled="true"] svg {
+  opacity: var(--menu-off-icon-share, .5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Clay: Fluent 2. Mint: Supabase's animations.css. Both as the drawn frame. */
+  .menu:popover-open {
+    animation: menu-in var(--menu-time, .4s) var(--menu-curve, cubic-bezier(0, 0, 0, 1));
+  }
+
+  .menu[data-side="over"] {
+    --menu-from: 10px;
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--menu-from, -10px));
+  }
+}

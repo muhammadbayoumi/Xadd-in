@@ -1,3 +1,4 @@
+import { say as draw } from './drawing.js';
 import { browser, test, equal, until } from './run.js';
 import { openPage, expectFailures } from './page.js';
 
@@ -123,4 +124,31 @@ test('A word longer than the page is wrapped', async () => {
   page.say({ t: 'words', v: 1, text: 'P'.repeat(80) });
   const { left, right } = page.document.getElementById('words').getBoundingClientRect();
   equal(left >= 16 && right <= 584, true);
+});
+
+test('A failed body draws again, and the theme goes on', async () => {
+  const page = await openPage();
+  expectFailures(page);
+  page.say({ t: 'words', v: 1, text: { a: 1 } });
+  equal([page.sent.filter((each) => each.t === 'failed').length, page.document.querySelector('#words')], [1, null]);
+  page.say({ t: 'theme', v: 1, id: 'one', dark: false, contrast: false, values: { '--color-background': 'rgb(1, 2, 3)' } });
+  equal(page.getComputedStyle(page.document.documentElement).backgroundColor, 'rgb(1, 2, 3)');
+  draw(page, 'One', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>');
+  equal([page.document.querySelector('.drawing') !== null, page.document.querySelector('#words').textContent], [true, '']);
+});
+
+test('Half a character reaches the window whole', async () => {
+  const page = await openPage();
+  expectFailures(page);
+  page.Promise.reject(new page.Error('a\ud83d\nb'));
+  await until(() => page.sent.length > 1);
+  equal(page.sent.at(-1).text, 'a\ufffd\nb');
+});
+
+test('No parts clears the drawing', async () => {
+  const page = await openPage();
+  draw(page, 'Plan', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"></svg>');
+  equal(page.document.querySelectorAll('.pane .drawing svg').length, 1);
+  page.say({ t: 'drawing', v: 1, parts: [] });
+  equal(page.document.querySelector('.drawing'), null);
 });

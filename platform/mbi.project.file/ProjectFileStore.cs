@@ -6,74 +6,23 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using mbi.platform.editing;
+using mbi.platform.projects;
 
 namespace mbi.project.file
 {
-    /// <summary>What a file was when the project last read or wrote it, so that a save knows whether another program changed it since.</summary>
-    public sealed class FileVersion
+    /// <summary>What a file on the disk was: its bytes are known by their hash.</summary>
+    internal sealed class DiskVersion : FileVersion
     {
-        internal FileVersion(string hash, ProjectFileRead content)
+        internal DiskVersion(string hash, ProjectFileRead content) : base(content)
         {
             Hash = hash;
-            Content = content;
         }
-
-        /// <summary>What the file held.</summary>
-        public ProjectFileRead Content { get; }
 
         internal string Hash { get; }
 
         // The bytes a save that began here put in the file's place, or tried to. Where its answer was lost, the next save from here knows them for its
         // own. No other project holds this version, so none takes them for its own.
         internal string Tried { get; set; }
-    }
-
-    /// <summary>How opening a project's file ended.</summary>
-    public sealed class ProjectFileOpened
-    {
-        internal ProjectFileOpened(FileProblem problem, string reason, FileVersion version)
-        {
-            Problem = problem;
-            Reason = reason;
-            Version = version;
-        }
-
-        /// <summary>What went wrong, or <see cref="FileProblem.None"/>.</summary>
-        public FileProblem Problem { get; }
-
-        /// <summary>Why the file was not opened, in words for the user; null when it was.</summary>
-        public string Reason { get; }
-
-        /// <summary>What was read, to give back with the next save; null when nothing was.</summary>
-        public FileVersion Version { get; }
-    }
-
-    /// <summary>How saving a project's file ended. Where it was not saved, the file that was there is as it was.</summary>
-    public sealed class ProjectFileSaved
-    {
-        internal ProjectFileSaved(FileProblem problem, string reason, FileVersion version, string resultsReason, string left)
-        {
-            Problem = problem;
-            Reason = reason;
-            Version = version;
-            ResultsReason = resultsReason;
-            Left = left;
-        }
-
-        /// <summary>What went wrong, or <see cref="FileProblem.None"/> when the project is saved.</summary>
-        public FileProblem Problem { get; }
-
-        /// <summary>Why the project was not saved, in words for the user; null when it was.</summary>
-        public string Reason { get; }
-
-        /// <summary>What the file holds now, to give back with the next save; null when the project was not saved.</summary>
-        public FileVersion Version { get; }
-
-        /// <summary>Why the project was saved without its result sheets, in words for the user, or null.</summary>
-        public string ResultsReason { get; }
-
-        /// <summary>A file of the save's own that is still in the folder, or null: the project itself or a part of it where the save could finish nothing, or the old file where it could not be cleared away. <see cref="Reason"/> says which.</summary>
-        public string Left { get; }
     }
 
     /// <summary>
@@ -89,21 +38,20 @@ namespace mbi.project.file
         // How many names of its own a save tries before it says that there is none free.
         private const int MostNames = 200;
 
-        internal delegate byte[] Writer(ProjectFileFormat format, ProjectFileContent content, out string resultsReason);
+        internal delegate byte[] Writer(ProjectFormat format, ProjectFileContent content, out string resultsReason);
 
-        private readonly ProjectFileFormat _format;
+        private readonly ProjectFormat _format;
         private readonly IProjectDisk _disk;
         private readonly Writer _write;
         private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
 
-
         /// <summary>Opens and saves a product's files.</summary>
         /// <param name="format">What the product says of its file.</param>
         /// <exception cref="ArgumentNullException"><paramref name="format"/> is null.</exception>
-        public ProjectFileStore(ProjectFileFormat format) : this(format, WindowsDisk.Instance) { }
+        public ProjectFileStore(ProjectFormat format) : this(format, WindowsDisk.Instance) { }
 
         // A test gives a disk that fails, or a writer that writes something else.
-        internal ProjectFileStore(ProjectFileFormat format, IProjectDisk disk, Writer write = null)
+        internal ProjectFileStore(ProjectFormat format, IProjectDisk disk, Writer write = null)
         {
             _format = format ?? throw new ArgumentNullException(nameof(format));
             _disk = disk;
@@ -123,8 +71,8 @@ namespace mbi.project.file
                 return new ProjectFileOpened(problem, DiskErrors.Said(problem, path, false, error), null);
             }
             ProjectFileRead read = ProjectFileReader.ReadBytes(bytes, _format);
-            return read.Outcome == FileOutcome.Read ? new ProjectFileOpened(FileProblem.None, null, new FileVersion(HashOf(bytes), read))
-                : new ProjectFileOpened(FileProblem.NotReadable, read.Reason, null);
+            return read.Outcome == FileOutcome.Read ? new ProjectFileOpened(FileProblem.None, null, new DiskVersion(HashOf(bytes), read))
+                : new ProjectFileOpened(read.Outcome == FileOutcome.NoTables ? FileProblem.NoTables : FileProblem.NotReadable, read.Reason, null);
         }
 
         /// <summary>Saves a project.</summary>
@@ -136,12 +84,14 @@ namespace mbi.project.file
         {
             CheckPath(path);
             if (content == null) throw new ArgumentNullException(nameof(content));
+            var known = version as DiskVersion;
+            if (version != null && known == null) throw new ArgumentException("A version of a file that is not on this disk.", nameof(version));
 
             // One save at a time: a later one never overtakes one that waits for a held file.
             await _one.WaitAsync().ConfigureAwait(false);
             try
             {
-                return await SaveOne(path, content, version, over).ConfigureAwait(false);
+                return await SaveOne(path, content, known, over).ConfigureAwait(false);
             }
             finally
             {
@@ -149,7 +99,7 @@ namespace mbi.project.file
             }
         }
 
-        private async Task<ProjectFileSaved> SaveOne(string path, ProjectFileContent content, FileVersion version, bool over)
+        private async Task<ProjectFileSaved> SaveOne(string path, ProjectFileContent content, DiskVersion version, bool over)
         {
             if (version?.Content.ReadOnlyReason != null) return Not(FileProblem.NewerVersion, version.Content.ReadOnlyReason + UnderAnotherName);
             string refusal = ProjectFileWriter.Refusal(_format, content);
@@ -160,7 +110,7 @@ namespace mbi.project.file
             ProjectFileRead written = ProjectFileReader.ReadBytes(bytes, _format);
             if (!Holds(written, content))
                 return Not(FileProblem.Other, "The project was not saved: what " + _format.Product + " wrote did not read back as the project. The file that was there is as it was. Please report this.");
-            var saved = new FileVersion(HashOf(bytes), written);
+            var saved = new DiskVersion(HashOf(bytes), written);
 
             // The file that is there now is the one the project knows, or nothing goes over it.
             var old = new OldFile();
@@ -221,7 +171,7 @@ namespace mbi.project.file
 
         // The old file, which now has the backup's name, goes; but not before it is seen to be the one that was looked at. Another program can have
         // saved in the moment between, and then what it saved is put back.
-        private async Task<ProjectFileSaved> SetAside(string path, string file, string backup, OldFile old, FileVersion saved, string resultsReason, string left)
+        private async Task<ProjectFileSaved> SetAside(string path, string file, string backup, OldFile old, DiskVersion saved, string resultsReason, string left)
         {
             byte[] aside = null;
             Exception error = await Try(() => aside = _disk.Read(backup, ProjectFileReader.MostBytes), backup).ConfigureAwait(false);
@@ -258,7 +208,7 @@ namespace mbi.project.file
             internal ProjectFileSaved Stop;
         }
 
-        private void Look(string path, FileVersion version, bool over, string saving, OldFile old)
+        private void Look(string path, DiskVersion version, bool over, string saving, OldFile old)
         {
             old.Stop = null;
             old.IsSaved = false;
@@ -286,7 +236,7 @@ namespace mbi.project.file
 
         // Excel writes other bytes each time, also when nothing was changed. What counts is what they hold.
         private static bool IsSame(ProjectFileRead read, ProjectFileRead known) =>
-            read.Outcome == FileOutcome.Read && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => IsSame(a, b, true)).All(same => same);
+            read.Outcome == FileOutcome.Read && read.OpenQuestions == known.OpenQuestions && read.Date1904 == known.Date1904 && read.Tables.Zip(known.Tables, (a, b) => a.HoldsWhat(b)).All(same => same);
 
         private const string UnderAnotherName = " Save the project under another name.";
 
@@ -360,27 +310,12 @@ namespace mbi.project.file
         // Whether a file read back is the project it was written from: every value, under the headers the writer gives, and in its row.
         private static bool Holds(ProjectFileRead read, ProjectFileContent content) =>
             read.Outcome == FileOutcome.Read && read.Missing.Count == 0 && read.Unread.Count == 0 && read.OpenQuestions == content.OpenQuestions && read.Date1904 == content.Date1904 &&
-            read.Tables.All(table => IsSame(table, content.Tables.First(t => t.TableId == table.TableId), false));
+            read.Tables.All(table => IsSame(table, content.Tables.First(t => t.TableId == table.TableId)));
 
-        // Two tables cell by cell. Rows that are blank at the end are no data. As written, a header can have a new name, an error the name a file has for
-        // it, and a number can be read one bit off by .NET Framework.
-        private static bool IsSame(TableContent read, TableContent other, bool exactly)
-        {
-            IReadOnlyList<string> headers = exactly ? other.Headers : ProjectFileWriter.ColumnNames(other.Headers);
-            if (!read.Headers.SequenceEqual(headers, StringComparer.Ordinal)) return false;
-            for (int r = 0; r < Math.Max(read.Rows.Count, other.Rows.Count); r++)
-            {
-                for (int c = 0; c < headers.Count; c++)
-                {
-                    CellValue a = r < read.Rows.Count ? read.Rows[r][c] : CellValue.Empty, b = r < other.Rows.Count ? other.Rows[r][c] : CellValue.Empty;
-                    if (a.Equals(b)) continue;
-                    if (exactly || a.Kind != b.Kind) return false;
-                    if (a.Kind == CellKind.Error) continue;
-                    if (a.Kind != CellKind.Number || Math.Abs(a.Number - b.Number) > Math.Abs(b.Number) * 1e-15) return false;
-                }
-            }
-            return true;
-        }
+        // As written, a header can have a new name, an error the name a file has for it, and a number can be read one bit off by .NET Framework.
+        private static bool IsSame(TableContent read, TableContent written) =>
+            read.HoldsWhat(new TableContent(written.TableId, written.ExcelName, written.HeaderRow, ProjectFileWriter.ColumnNames(written.Headers), written.Rows), (a, b) =>
+                a.Kind == b.Kind && (a.Kind == CellKind.Error || (a.Kind == CellKind.Number && Math.Abs(a.Number - b.Number) <= Math.Abs(b.Number) * 1e-15)));
 
         private static string HashOf(byte[] bytes)
         {
@@ -388,7 +323,7 @@ namespace mbi.project.file
         }
 
         // Refused before anything is written: a name Windows does not take, or a path that would mean another folder a moment later.
-        private static void CheckPath(string path)
+        internal static void CheckPath(string path)
         {
             if (path == null) throw new ArgumentNullException(nameof(path));
             int slash = path.LastIndexOfAny(new[] { '\\', '/' });

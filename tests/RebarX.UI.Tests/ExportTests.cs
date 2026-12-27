@@ -193,7 +193,9 @@ namespace RebarX.UI.Tests
                 string text = PdfText(Path.Combine(_folder, "Tower A - P1 - Sheet 2.pdf"));
                 Assert.Contains(Squeezed("1. ALL DIMENSIONS ARE IN mm AND LEVELS IN m. DO NOT SCALE. 2. THIS SCHEDULE COMPLIES WITH BS 8666:2005."
                                          + " 3. H: STEEL GRADE B500A, B500B OR B500C TO BS 4449."), text);
-                Assert.Contains(Squeezed("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS. 9. CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm."
+                Assert.Contains(Squeezed("8. WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER."
+                                         + " 9. RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
+                                         + " 10. CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF 25 mm."
                                          + " PROJECT NOTES: " + Typed[4] + " " + Typed[5]), text);
                 Assert.Empty(context.Errors);
             }
@@ -557,8 +559,8 @@ namespace RebarX.UI.Tests
         [InlineData(200, 1, "the References table")]
         [InlineData(1, 200, "Project notes in Settings")]
         [InlineData(38, 1, "the References table")]     // fits, but would leave the key plan no room (#1786)
-        // 31 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
-        [InlineData(31, 37, "the References table or Project notes in Settings")]
+        // 30 references are the most that fit by themselves, and 37 lines are enough only with their heading's line counted.
+        [InlineData(30, 37, "the References table or Project notes in Settings")]
         [InlineData(100, 100, "the References table and Project notes in Settings")]
         public void SheetView_WhereTheListsAreTooLong_NamesTheOnesToShorten(int references, int notes, string shorten)
         {
@@ -882,11 +884,32 @@ namespace RebarX.UI.Tests
             }
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Export_WhenDetailsDoNotFit_WarnsOnceForTheAffectedType(bool cad)
+        {
+            var context = new Context { Answer = name => Path.Combine(_folder, name) };
+            using (RebarXContent content = Content(context, Overflowing()))
+            {
+                // Export P1 without previewing P4. The warnings cover the whole project.
+                Assert.True(Slot(cad ? Export(content).Alternatives.Single() : Export(content)).Press());
+                Assert.Empty(context.Errors);
+            }
+            Assert.True(File.Exists(Path.Combine(_folder, "Bridge - P1 - Sheet 2." + (cad ? "dwg" : "pdf"))));
+            string text = PdfText(Path.Combine(_folder, "Bridge - Warnings.pdf"));
+            string warning = Squeezed("Sheet 2 for pile type P4 omits the spiral and ring details because they do not fit beside the other drawings on this sheet. "
+                                      + "See the Bar schedule for each bar's A, B and Length. B is the spiral pitch or the ring lap.");
+            Assert.Contains(warning, text);
+            Assert.Equal(text.IndexOf(warning, StringComparison.Ordinal), text.LastIndexOf(warning, StringComparison.Ordinal));
+            Assert.DoesNotContain(Squeezed("Sheet 2 for pile type P1 omits"), text);
+            Assert.DoesNotContain(Squeezed("middle column"), text);
+        }
+
         [Fact]
         public void Sheet2_OfATypeWhoseDetailsDoNotFit_IsDrawnWithoutThem_AndTheTabSaysSoOnce()
         {
-            // #1406 tests round 2, SHOULD-1: the tab's warning is the only place a user hears that sheet 2 was drawn without the
-            // spiral and ring details. P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
+            // P4 is RebarXSheet2Tests' Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_... type.
             var context = new Context();
             using (var content = Content(context, Overflowing()))
             using (var body = Assert.IsAssignableFrom<Panel>(content.CreateTabBody(RebarXDrawingTab.TabId)))
@@ -995,10 +1018,10 @@ namespace RebarX.UI.Tests
                 }),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
-                    Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, null, "PC9"),
-                    Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, null, "PC1"),
-                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.5, null, null, "PC1"),
-                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.5, null, null, "PC1"),
+                    Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.575, null, null, "PC9"),
+                    Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.575, null, null, "PC1"),
+                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.575, null, null, "PC1"),
+                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.575, null, null, "PC1"),
                 }).ToArray()),
             });
             return reader;
@@ -1104,8 +1127,8 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.SpiralZones, rows[PileTables.Spiral].Concat(new[] { Sheet.Row("P6", 1, 0.03, 10, 150) }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
-                    Sheet.Row("Q1", "P4", 1100, 2100, -2.5, -14.5, null, null, "PC9"),
-                    Sheet.Row(null, "P1", "east", 2100, -2.5, -20.5, null, null, "PC1"), Sheet.Row(null, "P1", "west", 2100, -2.5, -20.5, null, null, "PC1"),
+                    Sheet.Row("Q1", "P4", 1100, 2100, -2.5, -14.575, null, null, "PC9"),
+                    Sheet.Row(null, "P1", "east", 2100, -2.5, -20.575, null, null, "PC1"), Sheet.Row(null, "P1", "west", 2100, -2.5, -20.575, null, null, "PC1"),
                 }).ToArray()),
             });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
@@ -1227,7 +1250,7 @@ namespace RebarX.UI.Tests
             reader.Add(new[]
             {
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(Enumerable.Range(1, 60).Select(i =>
-                    Sheet.Row("Z" + i, "P1", 5000 + 10 * i, 2100, -2.5, -20.5, null, null, i == 30 ? wide : "NC" + i))).ToArray()),
+                    Sheet.Row("Z" + i, "P1", 5000 + 10 * i, 2100, -2.5, -20.575, null, null, i == 30 ? wide : "NC" + i))).ToArray()),
             });
             var context = new Context { Answer = name => Path.Combine(_folder, name) };
             using (RebarXContent content = Content(context, reader))
@@ -1394,10 +1417,10 @@ namespace RebarX.UI.Tests
                 }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
-                    Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.5, null, null, "PC1"),
-                    Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.5, null, null, "PC1"),
-                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.5, null, null, "PC1"),
-                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.5, null, null, "PC1"),
+                    Sheet.Row("Q1", "P2", 1100, 2100, -2.5, -14.575, null, null, "PC1"),
+                    Sheet.Row("Q2", "P2", 1110, 2100, -2.5, -14.575, null, null, "PC1"),
+                    Sheet.Row("R1", "P3", 1200, 2200, -2.5, -20.575, null, null, "PC1"),
+                    Sheet.Row("R2", "P3", 1210, 2200, -2.5, -20.575, null, null, "PC1"),
                 }).ToArray()),
             });
             return reader;
@@ -1422,8 +1445,8 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P4", 1, 18000, 20, 2000) }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
-                    Sheet.Row("S1", "P4", 1300, 2300, -2.5, -20.5, null, null, null),
-                    Sheet.Row("S2", "P4", 1310, 2300, -2.5, -20.5, null, null, null),
+                    Sheet.Row("S1", "P4", 1300, 2300, -2.5, -20.575, null, null, null),
+                    Sheet.Row("S2", "P4", 1310, 2300, -2.5, -20.575, null, null, null),
                 }).ToArray()),
             });
             return reader;
@@ -1452,8 +1475,8 @@ namespace RebarX.UI.Tests
                 Sheet.Read(RebarXTables.RingZones, rows[PileTables.Rings].Concat(new[] { Sheet.Row("P5", 1, 18000, 20, 2000) }).ToArray()),
                 Sheet.Read(RebarXTables.Piles, rows[PileTables.Piles].Concat(new[]
                 {
-                    Sheet.Row("T1", "P5", 1400, 2400, -2.5, -20.5, null, null, null),
-                    Sheet.Row("T2", "P5", 1410, 2400, -2.5, -20.5, null, null, null),
+                    Sheet.Row("T1", "P5", 1400, 2400, -2.5, -20.575, null, null, null),
+                    Sheet.Row("T2", "P5", 1410, 2400, -2.5, -20.575, null, null, null),
                 }).ToArray()),
             });
             return reader;

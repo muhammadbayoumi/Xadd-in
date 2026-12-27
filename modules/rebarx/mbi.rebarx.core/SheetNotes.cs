@@ -12,7 +12,7 @@ namespace mbi.rebarx.core
     /// the agreed blocks page lists them (docs/rebarx/pages/2026-12-21-a1-sheet-blocks/build.py:95-107), with H for the steel
     /// (#1386). Then come the user's PROJECT NOTES (#681). A line that starts with a space continues the note above it and
     /// takes no number on the sheet (the platform's SheetBlockContent.Notes): the steel's second line under BS 8666:2020
-    /// (#1555), the laps' second line, the PROJECT NOTES heading and the user's lines, as the page draws them. The page's
+    /// (#1555), the laps' continuation lines, the PROJECT NOTES heading and the user's lines, as the page draws them. The page's
     /// coordinates line waits for #1206.
     /// </summary>
     public static class SheetNotes
@@ -26,12 +26,15 @@ namespace mbi.rebarx.core
         /// owner's answer issuecomment-7964322326);</item>
         /// <item>the steel's letter and grades, which BS 8666:2020 gives on two lines;</item>
         /// <item>the cover to the spiral, or to the main bars where the spiral is left out (#1839): the type's own or the project's;</item>
-        /// <item>the laps of each bar type the schedule has bars of, each of its sizes once in mark order, written as
+        /// <item>the sizes that set the main bar laps and all spiral and ring sizes, each once in mark order, written as
         /// <c>60d = 1,500 mm (H25)</c>; a blank lap raised to its minimum keeps the rule and names the minimum,
-        /// <c>48d, MIN. 300 mm (H6)</c>. Longitudinal and spiral share the first line, and rings take a second;</item>
+        /// <c>48d, MIN. 300 mm (H6)</c>. Where main bars change size at a lap, the last line names the larger bar's rule;</item>
+        /// <item>where main bars stand in bundles, how one bundle's laps stand: level at a joint between two cages and where the
+        /// bars change size, staggered elsewhere, by the least the schedule has (#1809, #1981);</item>
         /// <item>the stock length;</item>
         /// <item>the spiral's end turns, when the type has a spiral, and what joins the spirals of two cages (#1222);</item>
-        /// <item>the rings inside the longitudinal bars, when it has rings;</item>
+        /// <item>the lap where the spiral changes pitch or size inside a cage;</item>
+        /// <item>the rings inside the longitudinal bars and which cage owns them at a joint, when it has rings;</item>
         /// <item>the rounding step.</item>
         /// </list>
         /// Then, when there are any, the PROJECT NOTES heading and the user's lines as given.
@@ -71,16 +74,18 @@ namespace mbi.rebarx.core
             // The longitudinal and spiral laps share the note's first line and the rings' takes a second, as on the page;
             // rings without either take the first line themselves.
             BarShapeReference reference = type.ShapeReference;
-            // A blank lap is longer in a bundle of three (#1580): it takes a line of its own after the first, or the first's
-            // place where every main bar stands in one.
-            double[] three = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) != 1)
-                                 .Select(z => z.Bar).Distinct().ToArray();
+            // Only sizes that set a lap count (#2243). An overlap with no sizing bar has no lap to print.
+            var laps = type.Lines.SelectMany(line => line.Laps).Where(lap => !double.IsNaN(lap.Bar)).ToList();
+            // A blank lap is longer in a bundle of three and beside one (#1580), whatever the bundle of the bar that sizes it, so
+            // each lap's own length says which it is. The longer one leads when there is no ordinary main bar lap.
+            bool InThree(CageLineLap lap) => lap.Length > (1 + PilePreferences.BundleOfThreeLap) / 2
+                                                          * preferences.LapSource(BarRole.Longitudinal, lap.Bar).LapLength(BarRole.Longitudinal, lap.Bar);
+            double[] three = type.LongitudinalZones.Select(z => z.Bar).Distinct().Where(bar => laps.Any(lap => lap.Bar == bar && InThree(lap))).ToArray();
             string bundles = three.Length == 0 || !Has(type, BarRole.Longitudinal) ? null
                 : "LONGITUDINAL IN BUNDLES OF THREE "
                   + string.Join(", ", three.Select(bar => Lap(preferences, BarRole.Longitudinal, bar, reference, PilePreferences.BundleOfThreeLap)));
-            double[] other = type.LongitudinalZones.Where(z => preferences.LapSource(BarRole.Longitudinal, z.Bar).BundleLapFactor(z.BarsPerBundle) == 1)
-                                 .Select(z => z.Bar).ToArray();
-            string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, three.Length == 0 ? null : other);
+            double[] other = laps.Where(lap => !InThree(lap)).Select(lap => lap.Bar).Distinct().ToArray();
+            string single = Laps(type, preferences, BarRole.Longitudinal, "LONGITUDINAL", reference, other);
             string[] first = new[] { single ?? bundles,
                                      Laps(type, preferences, BarRole.Spiral, "SPIRAL", reference) }.Where(p => p != null).ToArray();
             string rings = Laps(type, preferences, BarRole.Ring, "RINGS", reference);
@@ -91,10 +96,21 @@ namespace mbi.rebarx.core
                 for (int i = 0; i < after.Length; i++) lines.Add(" " + after[i] + (i == after.Length - 1 ? "." : ","));
             }
             else if (rings != null) lines.Add("LAPS: " + rings + ".");
+            if (laps.Any(lap => lap.Above.Bar != lap.Below.Bar))
+                lines.Add(" WHERE THE MAIN BARS CHANGE SIZE, THE LAP IS THE LARGER BAR'S.");
 
+            lines.AddRange(BundleLaps(type, reference));
             lines.Add("BARS ARE CUT FROM " + Number(preferences.StockLength, "#,0.##") + " mm STOCK LENGTHS; LONGER RUNS ARE LAPPED AS ABOVE.");
-            if (Has(type, BarRole.Spiral)) lines.AddRange(EndTurns(preferences, type.Cages.Count > 1));
-            if (Has(type, BarRole.Ring)) lines.Add("RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
+            if (Has(type, BarRole.Spiral))
+            {
+                lines.AddRange(EndTurns(preferences, JointReached(type, BarCutting.Tolerance), JointReached(type, -BarCutting.Tolerance)));
+                if (type.SpiralZones.Take(type.SpiralZones.Count - 1).Any(zone =>
+                    type.Cages.All(cage => Math.Abs(zone.To - cage.To) > BarCutting.Tolerance)))
+                    lines.Add("WHERE THE SPIRAL CHANGES PITCH OR SIZE INSIDE A CAGE, ONE SPIRAL LAPS THE OTHER.");
+            }
+            if (Has(type, BarRole.Ring)) lines.Add(type.Cages.Count > 1
+                ? "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS; AT A JOINT THEY ARE THE UPPER CAGE'S."
+                : "RINGS ARE FIXED INSIDE THE LONGITUDINAL BARS.");
             lines.Add("CUT LENGTHS ARE ROUNDED UP TO A MULTIPLE OF " + Number(preferences.CutLengthStep, "0") + " mm.");
 
             if (projectNotes.Count > 0)
@@ -135,12 +151,84 @@ namespace mbi.rebarx.core
                    + BarShapes.TypeAndSize(bar, reference) + ")";
         }
 
+        /// <summary>Whether the spiral goes on <paramref name="past"/> a joint, mm, or only reaches it: the last can fall below the lowest turn (#1561).</summary>
+        private static bool JointReached(PileTypeSchedule type, double past) =>
+            type.Cages.Take(Math.Max(0, type.Cages.Count - 1)).Any(cage => type.Zones.SelectMany(z => z.SpiralStretches).Any(s => s.To > cage.To + past));
+
+        // In the 141 mm notes column four H40-to-H20 measurements take 137 mm at 2.2 mm capitals.
+        // Five shorter measurements can still reach 150 mm. Count the leading continuation space too.
+        private const int StaggerLineLength = 90;
+
+        /// <summary>
+        /// How the laps of one bundle's bars stand (#1981), read from the schedule's own laps: level at a joint between two
+        /// cages, where the owner keeps them in one place (#1222), and where the bars change size, and staggered elsewhere
+        /// (#1494), by the smallest distance the schedule has between the tops of two of them, for each bar size, rounded down
+        /// so that it is never more than was drawn. The bars of a bundle share a <see cref="CageBar.Place"/>. No lines where
+        /// no two bars of a bundle lap, and no word of a stagger where two of its laps are level inside a cage.
+        /// </summary>
+        private static IEnumerable<string> BundleLaps(PileTypeSchedule type, BarShapeReference reference)
+        {
+            double[] joints = type.Cages.Take(type.Cages.Count - 1).Select(cage => cage.To).ToArray();
+            var laps = type.Lines.SelectMany((line, index) => line.Laps.Select(lap => new
+            {
+                Lap = lap,
+                Line = index,
+                lap.Above.Place,
+                Joint = Array.FindIndex(joints, joint => Math.Abs(joint - lap.To) <= BarCutting.Tolerance),
+            })).ToList();
+            var inside = laps.Where(l => l.Joint < 0).ToList();
+
+            bool atJoint = laps.Where(l => l.Joint >= 0).GroupBy(l => (l.Place, l.Joint))
+                               .Any(level => level.Select(l => l.Line).Distinct().Count() > 1);
+            bool atSize = inside.Where(l => l.Lap.Above.Bar != l.Lap.Below.Bar).GroupBy(l => (l.Place, Math.Round(l.Lap.From)))
+                                .Any(level => level.Select(l => l.Line).Distinct().Count() > 1);
+
+            var staggers = new List<(double Bar, double Least)>();
+            foreach (var size in inside.Where(l => l.Lap.Above.Bar == l.Lap.Below.Bar).GroupBy(l => l.Lap.Above.Bar))
+            {
+                double[] apart = size.GroupBy(l => l.Place)
+                                     .SelectMany(place => place.SelectMany(one => place.Where(other => other.Line > one.Line)
+                                                                                        .Select(other => Math.Abs(other.Lap.From - one.Lap.From))))
+                                     .ToArray();
+                if (apart.Length > 0) staggers.Add((size.Key, apart.Min()));
+            }
+            bool staggered = staggers.Count > 0 && staggers.All(s => s.Least > BarCutting.Tolerance);
+
+            const string bundle = "THE LAPS OF ONE BUNDLE'S BARS ARE ";
+            var lines = new List<string>();
+            if (atJoint) lines.Add(bundle + "LEVEL AT A JOINT BETWEEN TWO CAGES");
+            if (atSize) lines.Add((atJoint ? " AND " : bundle + "LEVEL ") + "WHERE THE BARS CHANGE SIZE");
+            if (staggered)
+            {
+                List<string> words = staggers.Select(s => " " + Number(BarCutting.RoundDown(s.Least, 1), "#,0") + " mm (" + BarShapes.TypeAndSize(s.Bar, reference) + "),").ToList();
+                words[words.Count - 1] = words[words.Count - 1].TrimEnd(',');
+                if (lines.Count > 0)
+                {
+                    lines[lines.Count - 1] += ",";
+                    words.Add(atSize ? " ELSEWHERE" : " INSIDE A CAGE");
+                }
+
+                // Many bar sizes go on under it, as the notes block does not wrap a line.
+                string by = (lines.Count == 0 ? bundle : " AND ") + "STAGGERED BY AT LEAST";
+                foreach (string word in words)
+                    if (by.Length + word.Length <= StaggerLineLength) by += word;
+                    else
+                    {
+                        lines.Add(by);
+                        by = word;
+                    }
+                lines.Add(by);
+            }
+            if (lines.Count > 0) lines[lines.Count - 1] += ".";
+            return lines;
+        }
+
         /// <summary>
         /// The spiral's extra turns at each end, as the schedule winds them (<see cref="PilePreferences.SpiralExtraTurns"/>), and,
         /// for a pile made in more than one cage, what the spirals do where two meet (<see cref="SpiralAtCageJoint"/>, #1222), so
         /// that nobody takes the joint for an end.
         /// </summary>
-        private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint)
+        private static IEnumerable<string> EndTurns(PilePreferences preferences, bool joint, bool reached)
         {
             double turns = preferences.SpiralExtraTurns, closing = preferences.SpiralJointTurns;
             string ends = turns > 0
@@ -154,11 +242,14 @@ namespace mbi.rebarx.core
                 return new[] { turns > 0 ? ends + "OR" : ends, (turns > 0 ? " A JOINT BETWEEN TWO CAGES IS NOT AN END." : "") + " AT A JOINT " + laps }
                     .Concat(turns > 0 ? new[] { apart } : new string[0]);
             var lines = new List<string> { turns > 0 ? ends + "IS NOT AN END." : ends };
-            if (joint)
+            // The spiral can end at the joint itself: it closes there, and there is no other to lap.
+            bool closes = !joint && reached && closing > 0;
+            if (joint || closes)
                 lines.Add(turns > 0
                     ? " THE EXTRA AND CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY."
                     : " THE CLOSING TURNS TOUCH EACH OTHER; SHEET 2 DRAWS THEM APART FOR CLARITY.");
             else if (turns > 0) lines.Add(apart);
+            if (closes) lines.Add(" WHERE IT ENDS AT THE JOINT BETWEEN TWO CAGES THE SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS.");
             if (!joint) return lines;
             lines.Add(" AT A JOINT BETWEEN TWO CAGES EACH SPIRAL TAKES " + Number(closing, "0.##") + " CLOSING TURNS, "
                       + (preferences.SpiralLapsAtJoint ? "AND" : "WITH NO LAP."));

@@ -215,7 +215,8 @@ namespace mbi.rebarx.ui
                     // The cages a long pile is made in (#1222): a blank length is the stock length.
                     maxLiftedCageLength: Number(setting(PileTables.MaxLiftedCageLength)),
                     spiralAtCageJoint: Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, setting),
-                    fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting)),
+                    fullStockBars: Option<FullStockBars>(PileTables.FullStockBars, setting),
+                    detailingReference: Option<DetailingReference>(PileTables.DetailingReference, setting)),
                 Map(tables, PileTables.Types, (i, cell) => new PileTypeRow(i, Mark(cell(PileTables.Type)), Number(cell(PileTables.Diameter)),
                     Optional(cell(PileTables.Cover)), Number(cell(PileTables.CageLength)), Optional(cell(PileTables.PileCount)),
                     Optional(cell(PileTables.BottomCover)), Optional(cell(PileTables.CslTubes)),
@@ -230,7 +231,8 @@ namespace mbi.rebarx.ui
                     Optional(cell(PileTables.X)), Optional(cell(PileTables.Y)), Optional(cell(PileTables.CutOff)), Optional(cell(PileTables.Toe)),
                     Option<OnKeyPlan>(PileTables.Piles, PileTables.OnKeyPlan, cell), Mark(cell(PileTables.Cap)),
                     Optional(cell(PileTables.Platform)))),
-                Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))));
+                Map(tables, PileTables.Caps, (i, cell) => new PileCapRow(i, Mark(cell(PileTables.Cap)), Number(cell(PileTables.Thickness)))),
+                projectNameFits: drawing.SheetFont.ProjectNameFits(Text(setting(RebarXTables.ProjectName))));
 
             // Without a Settings row the cell is blank, which gives no notes.
             IReadOnlyList<string> notes = mbi.rebarx.core.ProjectNotes.Lines(Mark(setting(RebarXTables.Notes)));
@@ -502,6 +504,25 @@ namespace mbi.rebarx.ui
             string shown = cell.Number.ToString("G15", CultureInfo.InvariantCulture);
             double read;
             return double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out read) && read == cell.Number ? shown : cell.ToString();
+        }
+
+        /// <summary>
+        /// The names a table's column holds, such as Pile caps' Cap: in the table's order, a blank left out, and one that repeats,
+        /// letter case ignored, at its first row. None for a table that was not read.
+        /// </summary>
+        /// <param name="table">The table as it was read, or null.</param>
+        /// <param name="column">The core's name of the column, such as <see cref="PileTables.Cap"/>.</param>
+        internal static IReadOnlyList<string> Marks(TableSnapshot table, string column)
+        {
+            var marks = new List<string>();
+            if (table == null) return marks;
+            string header = RebarXTables.HeaderOf(table.TableId, column);
+            foreach (RowSnapshot row in table.Rows)
+            {
+                string mark = MarkOf(row[header]);
+                if (mark.Length > 0 && !marks.Contains(mark, PileMarks.Comparer)) marks.Add(mark);
+            }
+            return marks;
         }
 
         /// <summary>A type's mark in a cell as the core matches it (<see cref="PileMarks.Normalize"/>); "" for an error.</summary>

@@ -1,17 +1,8 @@
-import { DrawingPane } from './DrawingPane';
-import type { ToPage } from './host';
+import { PageBody } from './body/PageBody';
+import { Frame } from './frame/Frame';
+import { SidePane } from './pane/SidePane';
 
-// What the page shows. The words go in as text, never as markup.
-export interface View {
-  words: string;
-  drawing: ToPage['drawing'] | null;
-  drawn: boolean;
-}
-
-export function App({ words, drawing, drawn }: View) {
-  // The paragraph stays while the words are empty: a screen reader speaks only a change of a status that it already knows.
-  return <>
-    <p id="words" role="status">{words}</p>
-    {drawing && <DrawingPane {...drawing} hidden={!drawn} />}
-  </>;
+// The three parts of the window. Each keeps what it shows, in its own folder.
+export function App() {
+  return <Frame body={<PageBody />} pane={<SidePane />} />;
 }

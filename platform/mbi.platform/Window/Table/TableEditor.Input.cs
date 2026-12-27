@@ -3,11 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.validation;
+using mbi.window.pages;
 
 namespace mbi.platform.window
 {
@@ -112,6 +111,12 @@ namespace mbi.platform.window
         }
 
         /// <summary>
+        /// The values of the last row shown that holds any, one the window added and Excel does not hold yet included; null for none.
+        /// The «*» row is blank, so it is never the last.
+        /// </summary>
+        internal IReadOnlyDictionary<string, CellValue> LastValues() => _rows.LastOrDefault(row => row.Values.Values.Any(value => !value.IsBlank))?.Values;
+
+        /// <summary>
         /// Writes into a row the window added the values a page gives it (<see cref="TableEdits.Attach"/>): into the row and its
         /// cells, raising no <see cref="CellEdited"/> and no <see cref="EditsCommitted"/>, as the values go to Excel with the
         /// row's own insert. The row then holds what was sent, so nothing more is set on it once the insert is written.
@@ -141,7 +146,7 @@ namespace mbi.platform.window
         }
 
         /// <summary>
-        /// Pastes a block of tab-separated lines at the current cell, as Excel's clipboard gives it, as one batch (#147
+        /// Pastes tab-separated lines over the selection or at the current cell as one batch (#147
         /// stage 3 row 28). Lines past the last row become rows inserted at the end. A block that reaches a derived column or
         /// one the page fills (<see cref="SetFilled"/>), runs past the last column, reaches a row waiting to be deleted
         /// (#147 N10), or holds a value stage 1 refuses, or a paste into a table that cannot be changed now
@@ -154,7 +159,14 @@ namespace mbi.platform.window
         public bool PasteText(string text)
         {
             if (text == null) throw new ArgumentNullException(nameof(text));
+            return Paste(TablePaste.ClipboardBlock(text), null);
+        }
+
+        private bool Paste(List<string[]> block, ExactNumbers exact)
+        {
             if (CurrentCell == null || _loading || IsCurrentCellInEditMode) return false;
+            bool fill = block == null;
+            if (!fill) SetPasteWarning(null);
             ClearRefusal();
             if (_readOnlyReason != null)
             {
@@ -162,70 +174,86 @@ namespace mbi.platform.window
                 return RefusePaste(at, Columns[at.ColumnIndex].Name, TableRowAt(at.RowIndex), 1, _readOnlyReason);
             }
 
-            List<string[]> block = ClipboardBlock(text);
-            int width = block.Max(l => l.Length);
-            int startRow = CurrentCell.RowIndex;
+            var visible = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.Name != DeleteColumnName)
+                .OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList();
+            var selection = SelectedCells.Cast<DataGridViewCell>()
+                .Where(c => c.OwningColumn.Visible && c.OwningColumn.Name != DeleteColumnName).ToList();
+            TableEditorRow star = NewRowLine;
+            // A selection ending on the star still has a source row. Removing the star must not
+            // turn it into a request to overwrite that source with the row above.
+            bool includesStar = star != null && selection.Any(c => TableRowAt(c.RowIndex) == star);
+            if (includesStar && (fill || selection.Any(c => TableRowAt(c.RowIndex) != star)))
+                selection.RemoveAll(c => TableRowAt(c.RowIndex) == star);
+            if (selection.Count == 0) return false;
 
-            // The × is no place to paste, wherever it stands: a block runs over the table's columns on screen.
-            List<DataGridViewColumn> visible = Columns.Cast<DataGridViewColumn>().Where(c => c.Visible && c.Name != DeleteColumnName).OrderBy(c => c.DisplayIndex).ToList();
-            int from = visible.IndexOf(Columns[CurrentCell.ColumnIndex]);
-            if (from < 0) return false;
-            List<DataGridViewColumn> targets = visible.Skip(from).Take(width).ToList();
-
-            DataGridViewColumn closed = targets.FirstOrDefault(c => !IsTyped(c));
-            if (closed != null)
+            var indices = selection.Select(c => c.RowIndex).Distinct().OrderBy(r => r).ToList();
+            var headers = visible.Intersect(selection.Select(c => c.OwningColumn.Name)).ToList();
+            int top = indices[0], left = visible.IndexOf(headers[0]);
+            int height = indices.Count, width = headers.Count;
+            bool rectangle = selection.Count == height * width && indices.Last() == top + height - 1
+                && visible.IndexOf(headers.Last()) == left + width - 1;
+            // Only single values and Fill down follow a disjoint selection. Larger blocks start at the cursor.
+            bool apart = !rectangle && (fill || (block.Count == 1 && block[0].Length == 1));
+            if (!rectangle && !apart)
             {
-                // A column the page fills is read-only as a derived one is, and is none of _derived: it takes the editor's words.
-                DerivedColumn derived;
-                string words = _derived.TryGetValue(closed.Name, out derived) && derived.Refusal != null ? derived.Refusal : _words.PasteOverDerived;
-                return RefusePaste(Rows[startRow].Cells[closed.Index], closed.Name, TableRowAt(startRow), 1, words);
+                top = CurrentCell.RowIndex;
+                left = visible.IndexOf(CurrentCell.OwningColumn.Name);
+                if (left < 0) return false;
+                height = width = 1;
             }
-            if (targets.Count < width)
-            {
-                DataGridViewColumn last = targets[targets.Count - 1];
-                return RefusePaste(Rows[startRow].Cells[last.Index], last.Name, TableRowAt(startRow), 1, _words.PastePastLastColumn);
-            }
 
-            var edits = new List<CellEditedEventArgs>();
-            var insertedValues = new List<Dictionary<string, CellValue>>();
-            for (int r = 0; r < block.Count; r++)
+            TableEditorRow source = null;
+            if (fill)
             {
-                int gridIndex = startRow + r;
-                TableEditorRow row = gridIndex < Rows.Count ? TableRowAt(gridIndex) : null;
-                Dictionary<string, CellValue> inserted = row == null ? new Dictionary<string, CellValue>(TableHeaders.Comparer) : null;
-                if (row != null && row.Pending == RowPending.Deleted)
-                    return RefusePaste(Rows[gridIndex].Cells[targets[0].Index], targets[0].Name, row, r + 1, _words.DeletingRowLocked);
-                for (int c = 0; c < block[r].Length; c++)
+                if (height == 1 && (top == 0 || includesStar)) return false;
+                source = TableRowAt(height == 1 ? top - 1 : top);
+                if (height > 1)
                 {
-                    ColumnSpec spec = _schema.FindColumn(targets[c].Name);
-                    CellValue value = Typed(block[r][c], spec);
-                    // A row the paste adds is checked only on the values it is given; its key is judged with the whole
-                    // batch, where Excel takes it (#555).
-                    TableProblem refused = row == null && value.IsBlank ? null : TableReading.CheckCell(_schema, spec.Header, value, row?.Key ?? string.Empty, row?.SheetRow ?? 0);
-                    if (refused != null)
+                    if (apart)
                     {
-                        DataGridViewCell at = row == null ? null : Rows[gridIndex].Cells[targets[c].Index];
-                        return RefusePaste(at, spec.Header, row, r + 1, refused.Message);
+                        headers.RemoveAll(header => !Rows[top].Cells[header].Selected);
+                        width = headers.Count;
                     }
-                    // A cell pasted with the value it holds is no edit, as a value typed back is none (#979).
-                    if (row == null) inserted[spec.Header] = value;
-                    else if (value != row[spec.Header]) edits.Add(new CellEditedEventArgs(row, spec.Header, row[spec.Header], value));
+                    indices.RemoveAt(0);
+                    top = indices[0];
+                    height--;
                 }
-                if (inserted != null) insertedValues.Add(inserted);
             }
 
-            if (edits.Count == 0 && insertedValues.Count == 0) return true;
+            var start = Rows[top].Cells[visible[left]];
+            Func<TableEditorRow, string, bool> selected = null;
+            if (apart) selected = (row, header) => GridRowOf(row ?? star).Cells[header].Selected;
+            // The star is a place to insert, even when the copied line is entirely blank.
+            var targets = apart ? indices.Select(TableRowAt) : _rows.Skip(top).Take(Math.Max(height, block?.Count ?? 0));
+            var plan = TablePaste.Plan(_schema, _cells, apart ? headers : visible.Skip(left).ToList(),
+                targets.Where(row => row != star).ToList(),
+                height, width, block, exact, _words, source, selected, Keyed);
+            if (plan.Refusal != null)
+            {
+                var refused = plan.Refusal;
+                var at = refused.Row == null ? start : GridRowOf(refused.Row).Cells[refused.Header];
+                return RefusePaste(at, refused.Header, refused.Row, refused.Line, refused.Message);
+            }
+
+            var edits = plan.Edits;
+            var insertedValues = plan.Inserted;
             foreach (CellEditedEventArgs edit in edits) SetValue(edit.Row, edit.Header, edit.After);
             var insertedRows = new List<TableEditorRow>();
             foreach (Dictionary<string, CellValue> values in insertedValues)
             {
                 TableEditorRow row = NewRow(values);
-                AddRow(row, -1);
+                AddRow(row, star == null ? -1 : GridRowOf(star).Index);
                 insertedRows.Add(row);
             }
+            if (plan.UsedShownNumbers)
+            {
+                var first = apart ? selection.Where(c => c.RowIndex == top).OrderBy(c => c.OwningColumn.DisplayIndex).First() : start;
+                SetPasteWarning(new TableMarks.PasteWarning(TableRowAt(top), first.OwningColumn.Name, _words));
+            }
+            if (edits.Count == 0 && insertedValues.Count == 0) return true;
             Recompute();
             ApplyTips();
-            EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), insertedRows.AsReadOnly()));
+            EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(fill ? "Fill down" : "Paste", edits.AsReadOnly(), insertedRows.AsReadOnly()));
             return true;
         }
 
@@ -234,119 +262,27 @@ namespace mbi.platform.window
         /// keeps its kind); elsewhere as Excel's General takes it, with Excel's separators (<see cref="NumberFormat"/>,
         /// <see cref="TypedNumber"/>): a number, TRUE or FALSE, or the text. Blank text is an empty cell.
         /// </summary>
-        public CellValue Typed(string text, ColumnSpec spec = null)
-        {
-            if (text == null || text.Trim().Length == 0) return CellValue.Empty;
-            if (spec != null && spec.Type == ColumnType.Text) return CellValue.FromText(text);
-            string trimmed = text.Trim();
-            if (TypedNumber.TryRead(trimmed, _numbers, out double number)) return CellValue.FromNumber(number);
-            if (string.Equals(trimmed, "TRUE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(true);
-            if (string.Equals(trimmed, "FALSE", StringComparison.OrdinalIgnoreCase)) return CellValue.FromBoolean(false);
-            return CellValue.FromText(text);
-        }
+        public CellValue Typed(string text, ColumnSpec spec = null) => _cells.Typed(text, spec);
 
-        /// <summary>
-        /// The block a text from Excel's clipboard holds: lines of tab-separated cells. A cell Excel quotes, because it
-        /// holds a line break, a tab or a quote, is one cell, with its doubled quotes made single. The line break that ends
-        /// the last line makes no line of its own.
-        /// </summary>
-        internal static List<string[]> ClipboardBlock(string text)
-        {
-            var block = new List<string[]>();
-            var line = new List<string>();
-            var cell = new StringBuilder();
-            int i = 0;
-            bool ended = false;
-            while (i < text.Length)
-            {
-                ended = false;
-                if (cell.Length == 0 && text[i] == '"' && QuotedCellEnds(text, i))
-                {
-                    // A quoted cell: up to the quote that is not doubled.
-                    for (i++; i < text.Length; i++)
-                    {
-                        if (text[i] != '"') cell.Append(text[i]);
-                        else if (i + 1 < text.Length && text[i + 1] == '"') cell.Append(text[++i]);
-                        else { i++; break; }
-                    }
-                    continue;
-                }
-                char c = text[i];
-                if (c == '\t')
-                {
-                    line.Add(cell.ToString());
-                    cell.Clear();
-                    i++;
-                }
-                else if (c == '\r' || c == '\n')
-                {
-                    line.Add(cell.ToString());
-                    cell.Clear();
-                    block.Add(line.ToArray());
-                    line.Clear();
-                    i += c == '\r' && i + 1 < text.Length && text[i + 1] == '\n' ? 2 : 1;
-                    ended = true;
-                }
-                else
-                {
-                    cell.Append(c);
-                    i++;
-                }
-            }
-            if (!ended || block.Count == 0)
-            {
-                line.Add(cell.ToString());
-                block.Add(line.ToArray());
-            }
-            return block;
-        }
-
-        /// <summary>
-        /// Whether the quote at <paramref name="start"/> opens a cell Excel quoted: its closing quote, the one not doubled,
-        /// is followed by a tab, a line break or the end. Otherwise the quote is the cell's own text, as a typed «"A» is.
-        /// </summary>
-        private static bool QuotedCellEnds(string text, int start)
-        {
-            for (int i = start + 1; i < text.Length; i++)
-            {
-                if (text[i] != '"') continue;
-                if (i + 1 < text.Length && text[i + 1] == '"') { i++; continue; }
-                return i + 1 == text.Length || text[i + 1] == '\t' || text[i + 1] == '\r' || text[i + 1] == '\n';
-            }
-            return false;
-        }
+        internal static List<string[]> ClipboardBlock(string text) => TablePaste.ClipboardBlock(text);
 
         /// <summary>
         /// Ctrl+V: pastes the clipboard's text. Another program may hold the clipboard: Windows then refuses it, and the
         /// paste is refused on the current cell with the words for it, never thrown on Excel's UI thread (Rule 6, #932 gate).
         /// <paramref name="read"/> gives the text, or null when the clipboard holds none.
         /// </summary>
-        internal bool PasteFromClipboard(Func<string> read)
+        internal bool PasteFromClipboard(Func<string> read, Func<string> readSpreadsheet = null)
         {
             // The × is no place to paste: nothing is read, as PasteText does nothing there (#979).
             if (CurrentCell == null || _loading || Columns[CurrentCell.ColumnIndex].Name == DeleteColumnName) return false;
-            string text;
-            try
-            {
-                text = read();
-            }
-            catch (ExternalException)
+            CopiedText copied = ExcelClipboard.Read(read, readSpreadsheet);
+            if (copied.Busy)
             {
                 DataGridViewCell at = CurrentCell;
                 string header = Columns[at.ColumnIndex].Name;
                 return RefusePaste(at, header, TableRowAt(at.RowIndex), 1, _words.ClipboardBusy);
             }
-            return text != null && PasteText(text);
-        }
-
-        /// <summary>
-        /// The clipboard's text, or null when it holds none; Windows' refusal is thrown as it comes. One read: a check
-        /// first and a read after could find the text gone between them and paste nothing over the cell (#979).
-        /// </summary>
-        private static string ReadClipboard()
-        {
-            string text = Clipboard.GetText();
-            return text.Length == 0 ? null : text;
+            return !string.IsNullOrEmpty(copied.Text) && Paste(TablePaste.ClipboardBlock(copied.Text), copied.Exact);
         }
 
         /// <summary>Opens the row menu on a row's header, as the Apps key does.</summary>
@@ -366,7 +302,8 @@ namespace mbi.platform.window
         {
             base.OnCellParsing(e);
             if (e.ColumnIndex < 0 || Columns[e.ColumnIndex].Name == DeleteColumnName) return;
-            e.Value = Typed(e.Value as string, _schema.FindColumn(Columns[e.ColumnIndex].Name));
+            // A text equal to the one the cell opened with is the value it held, whole.
+            e.Value = _cells.Typed(e.Value as string, Columns[e.ColumnIndex].Name, _editBefore);
             e.ParsingApplied = true;
         }
 
@@ -383,9 +320,13 @@ namespace mbi.platform.window
         protected override void OnEditingControlShowing(DataGridViewEditingControlShowingEventArgs e)
         {
             base.OnEditingControlShowing(e);
-            // A blank cell with a fallback shows its italic value; the editor opens empty, so typing replaces it and Enter
-            // keeps the blank.
-            if (_editBefore.IsBlank && e.Control is TextBox) e.Control.Text = string.Empty;
+            // It opens with the whole number, where the cell shows it rounded (#2097); and empty on a blank cell that shows its
+            // fallback's italic value, so typing replaces it and Enter keeps the blank.
+            if (e.Control is TextBox && CurrentCell != null)
+            {
+                string opening = _cells.OpeningText(Columns[CurrentCell.ColumnIndex].Name, _editBefore);
+                if (e.Control.Text != opening) e.Control.Text = opening;
+            }
             e.Control.Font = Font;
             e.Control.GotFocus -= OnBoxFocusChanged;
             e.Control.GotFocus += OnBoxFocusChanged;
@@ -396,9 +337,8 @@ namespace mbi.platform.window
             // column's to the right (#147 O3). Windows reuses one editor for every cell and applies this style to it after this
             // event, so each cell sets it here.
             if (!(e.Control is TextBox) || CurrentCell == null) return;
-            ColumnSpec spec = _schema.FindColumn(Columns[CurrentCell.ColumnIndex].Name);
-            bool blankNumber = _editBefore.IsBlank && spec != null && HoldsNumbers(spec);
-            e.CellStyle.Alignment = AlignmentOf(spec, blankNumber ? CellKind.Number : _editBefore.Kind);
+            string column = Columns[CurrentCell.ColumnIndex].Name;
+            e.CellStyle.Alignment = AlignmentOf(_cells.SideOf(column, _editBefore.IsBlank && _cells.HoldsNumbers(column) ? CellKind.Number : _editBefore.Kind));
         }
 
         /// <summary>
@@ -417,8 +357,7 @@ namespace mbi.platform.window
             choice.AutoCompleteMode = AutoCompleteMode.None;
             AskForNativeField(choice);
             // The cell's own value, on the list or off it; a blank cell opens empty, as a text cell does.
-            string header = Columns[CurrentCell.ColumnIndex].Name;
-            choice.Text = _editBefore.IsBlank ? string.Empty : Shown(_editBefore, FormatOf(header));
+            choice.Text = _cells.OpeningText(Columns[CurrentCell.ColumnIndex].Name, _editBefore);
         }
 
         // After Escape the box still has focus. A wheel turn there must not pick a value that Tab will store (#1937).
@@ -462,7 +401,10 @@ namespace mbi.platform.window
             ColumnSpec spec = _schema.FindColumn(Columns[columnIndex].Name);
             TableEditorRow row = TableRowAt(rowIndex);
             if (spec == null || row == null) return null;
-            return TableReading.CheckCell(_schema, spec.Header, Typed(formattedValue as string, spec), row.Key, row.SheetRow);
+            CellValue typed = _cells.Typed(formattedValue as string, spec.Header, _editBefore);
+            // An error in a text column that nobody changed is no typed value to refuse: the user goes on, and it stays.
+            if (typed.Kind == CellKind.Error && spec.Type == ColumnType.Text) return null;
+            return TableReading.CheckCell(_schema, spec.Header, typed, row.Key, row.SheetRow);
         }
 
         /// <inheritdoc />
@@ -586,6 +528,9 @@ namespace mbi.platform.window
             if (e == null || IsCurrentCellInEditMode || _loading) return base.ProcessDataGridViewKey(e);
             switch (e.KeyData)
             {
+                case Keys.Control | Keys.D:
+                    Paste(null, null);
+                    return true;
                 case Keys.Delete:
                     if (SelectedRows.Count > 0)
                         RequestDelete(SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index).Select(r => TableRowAt(r.Index)).Where(r => r != null).ToList());
@@ -687,7 +632,7 @@ namespace mbi.platform.window
         {
             if (keyData == (Keys.Control | Keys.V) && !IsCurrentCellInEditMode)
             {
-                PasteFromClipboard(ReadClipboard);
+                PasteFromClipboard(ExcelClipboard.ReadText, ExcelClipboard.ReadStream);
                 return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -825,7 +770,7 @@ namespace mbi.platform.window
             Recompute();
             ApplyTips();
             if (edits.Count == 1) CellEdited?.Invoke(this, edits[0]);
-            else EditsCommitted?.Invoke(this, new EditsCommittedEventArgs(edits.AsReadOnly(), new TableEditorRow[0]));
+            else EditsCommitted?.Invoke(this, new EditsCommittedEventArgs("Clear", edits.AsReadOnly(), new TableEditorRow[0]));
         }
 
         /// <summary>A value the user pasted or cleared: Excel's refusal of that cell has been acted on (#147 S5).</summary>

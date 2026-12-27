@@ -44,6 +44,19 @@ namespace mbi.rebarx.ui
 
         // Where the warnings of the sheets' making go; null leaves them unwritten.
         private readonly IModuleLog _log;
+        private bool _fontFailureLogged;
+
+        private Func<string, double> ProjectWidth()
+        {
+            var font = SheetFont.Read(out Exception error);
+            if (font != null) return SheetFont.Width(font);
+            if (!_fontFailureLogged)
+            {
+                _log?.Warning("RebarX could not read the font Segoe UI (" + error.GetType().Name + "). The project name prints on one line.");
+                _fontFailureLogged = true;
+            }
+            return null;
+        }
 
         // The sheet 2 of the mark last asked of (SheetOf), and why the mark has none, kept until another mark is asked of.
         private string _sheetMark;
@@ -90,6 +103,7 @@ namespace mbi.rebarx.ui
 
         // Recorded by Compose for this read only, once per mark even after repeated previews.
         internal Dictionary<string, string> ScaleWarnings { get; } = new Dictionary<string, string>(PileMarks.Comparer);
+        internal HashSet<string> DetailsLeftOut { get; } = new HashSet<string>(PileMarks.Comparer);
 
         // The type to show first, the Drawing tab's choice: the first PileDrawings.Draw draws, by its own rule, that has a cage,
         // or else the first.
@@ -144,9 +158,13 @@ namespace mbi.rebarx.ui
                 // The notes block: the model's notes for the type, then the project's (#1450).
                 IReadOnlyList<string> notes = SheetNotes.Lines(type, Schedule.Preferences, Notes);
                 Sheet sheet = RebarXSheet2.Of(type, Title, notes, Parties, Revisions, References,
-                                              Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version);
+                                              Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version, ProjectWidth());
                 string leftOut = RebarXSheet2.DetailsLeftOut(type);
-                if (leftOut != null) _log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
+                if (leftOut != null)
+                {
+                    DetailsLeftOut.Add(type.Mark);
+                    _log?.Warning("RebarX drew sheet 2 of pile type " + type.Mark + " without its spiral and ring details. " + leftOut);
+                }
                 string smaller = RebarXSheet2.ScaleWarning(type, sheet);
                 if (smaller != null)
                 {
@@ -211,7 +229,7 @@ namespace mbi.rebarx.ui
             {
                 IReadOnlyList<string> notes = SheetNotes.Lines(type, Schedule.Preferences, Notes);
                 return RebarXSheet3.Of(type, Title, notes, Parties, Revisions, References,
-                                       Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version);
+                                       Schedule.KeyPlan(type), RebarXSheet3.SheetsOf(type), Version, ProjectWidth());
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {

@@ -56,8 +56,8 @@ namespace mbi.rebarx.ui
         /// </summary>
         public const string Length = "Length";
 
-        /// <summary>The Settings column the drawing sheets take the project's name from (#755). A name of the reading's own.</summary>
-        public const string ProjectName = "Project";
+        /// <summary>The Settings column the drawing sheets take the project's name from (#755).</summary>
+        public const string ProjectName = PileTables.ProjectName;
 
         /// <summary>The Settings column the title block takes who drew the sheet from (#755). A name of the reading's own.</summary>
         public const string DrawnBy = "DrawnBy";
@@ -341,6 +341,7 @@ namespace mbi.rebarx.ui
                 Number(PileTables.MaxLiftedCageLength, required: false),
                 Option<SpiralAtCageJoint>(PileTables.SpiralAtCageJoint, header: "Spiral at a cage joint", warnOnInvalidChoice: true),
                 Option<FullStockBars>(PileTables.FullStockBars, header: "Full stock bars", warnOnInvalidChoice: true),
+                Option<DetailingReference>(PileTables.DetailingReference, DetailingReferences.Name, header: "Detailing reference", warnOnInvalidChoice: true),
             });
 
             PileTypes = Add(PileTables.Types, "One row for each pile type. Its " + Header(PileTables.Type) + " starts every bar mark, such as P1-04. A blank "

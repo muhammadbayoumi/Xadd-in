@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace mbi.Tests.Web
@@ -41,6 +42,11 @@ namespace mbi.Tests.Web
         [InlineData("a.ts", "await import(\"lodash\");", "another package")]
         [InlineData("drawing/a.ts", "import { useState } from 'react';", "a part that needs the page")]
         [InlineData("controls/a.js", "import { post } from '../host';", "a part that needs the page")]
+        [InlineData("body/table/a.ts", "import { useState } from 'react';", "a part that needs the page")]
+        [InlineData("body/table/a.ts", "import { post } from '../../host';", "a part that needs the page")]
+        [InlineData("body/table/a.ts", "import { post } from './../../host';", "a part that needs the page")]
+        [InlineData("body/table/a.css", "@import \"../body.css\";", "a part that needs the page")]
+        [InlineData("body/table/a.tsx", "", "a kind of file that has no place here")]
         [InlineData("a.tsx", "<p dangerouslySetInnerHTML={x}/>", "text put in as HTML")]
         [InlineData("a.ts", "window.chrome.webview.postMessage({});", "the window's port")]
         [InlineData("a.html", Policy + "<script>x()</script>", "a script inside the page")]
@@ -63,6 +69,7 @@ namespace mbi.Tests.Web
         [InlineData("host.ts", "window.chrome.webview.postMessage({});")]
         [InlineData("drawing/a.ts", "import { b } from './b';")]
         [InlineData("controls/a.js", "import { b } from './b.js';")]
+        [InlineData("body/table/a.ts", "import type { A } from '../messages'; import { shapes } from '../../lucide'; import { b } from './b';")]
         [InlineData("a.html", Policy + "<script type=\"module\" src=\"main.js\"></script>\n<p>Words</p>")]
         public void What_keeps_the_rules_is_left_alone(string file, string text)
         {
@@ -70,9 +77,9 @@ namespace mbi.Tests.Web
         }
 
         [Fact]
-        public void The_built_page_names_no_address_but_React_s_own()
+        public async Task The_built_page_names_no_address_but_React_s_own()
         {
-            var addresses = Directory.EnumerateFiles(Browser.PageFolder)
+            var addresses = Directory.EnumerateFiles(await PageBuild.PageAsync())
                 .SelectMany(path => Regex.Matches(File.ReadAllText(path), """https?://[^/'"`\s]*/(errors/)?""", RegexOptions.IgnoreCase))
                 .Select(match => match.Value).Distinct().OrderBy(value => value, StringComparer.Ordinal);
             Assert.Equal(new[] { "http://www.w3.org/", "https://react.dev/errors/" }, addresses);
@@ -88,9 +95,11 @@ namespace mbi.Tests.Web
         {
             bool drawing = file.StartsWith("drawing/", StringComparison.Ordinal);
             bool controls = file.StartsWith("controls/", StringComparison.Ordinal);
+            // The table stands alone but for the types of its messages and the shapes of the icons.
+            bool table = file.StartsWith("body/table/", StringComparison.Ordinal);
             string extension = Path.GetExtension(file);
             bool allowed = controls ? extension is ".css" or ".js"
-                         : drawing ? extension is ".css" or ".ts"
+                         : drawing || table ? extension is ".css" or ".ts"
                          : extension is ".css" or ".html" or ".ts" or ".tsx";
             if (!allowed)
             {
@@ -99,6 +108,7 @@ namespace mbi.Tests.Web
             }
 
             bool script = extension is ".ts" or ".tsx" or ".js";
+            if ((drawing || controls || table) && extension == ".css" && Regex.IsMatch(text, "@import", RegexOptions.IgnoreCase)) yield return "a part that needs the page";
             bool Has(string pattern) => Regex.IsMatch(text, pattern, IgnoreCase);
             if (Has(@"#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b")) yield return "a colour value";
             if (Has(@"\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(")) yield return "a colour function";
@@ -116,7 +126,7 @@ namespace mbi.Tests.Web
                     .Select(match => match.Groups[2].Value).ToArray();
                 if (imports.Any(name => !name.StartsWith('.') && !Regex.IsMatch(name, @"^react(?:-dom(?:/client)?)?$", IgnoreCase)))
                     yield return "another package";
-                if ((drawing || controls) && imports.Any(name => !name.StartsWith("./", StringComparison.Ordinal)))
+                if ((drawing || controls || table) && imports.Any(name => (!name.StartsWith("./", StringComparison.Ordinal) || name.Contains("..")) && !(table && name is "../messages" or "../../lucide")))
                     yield return "a part that needs the page";
                 if (Has(@"innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|document\.write"))
                     yield return "text put in as HTML";

@@ -56,8 +56,8 @@ namespace RebarX.UI.Tests
                          Of(PileRules.DetailingTieSize, Put(PileTables.Spiral, 0, PileTables.Bar, 8)));
             Assert.Equal("P1's spiral has no extra turns at its ends. | It is made so, as Settings says. ACI 318-25, 13.4.4.1.1(e) asks for 1 extra turn at each end where the pile takes uplift or bending. Correct Spiral end turns in Settings.",
                          Of(PileRules.DetailingEndTurns, Put(PileTables.Settings, 0, PileTables.SpiralEndTurns, "None")));
-            Assert.Equal("P1's spiral lap is 480 mm on 12 mm bars, under the least, 570 mm. | It is made as typed. ACI 318-25, 13.4.4.1.1(e) and 25.5.2 ask for this lap, where the ends are neither hooked nor welded, with steel of 420 MPa and concrete of 30 MPa. Correct Spiral lap in Settings, or leave it blank for RebarX to work out.",
-                         Of(PileRules.DetailingTieLap, Put(PileTables.Settings, 0, PileTables.LapSpiral, 40)));
+            Assert.Equal("P1's spiral lap is 360 mm on 12 mm bars, under the least, 453 mm. | It is made as typed. ACI 318-25, 13.4.4.1.1(e) and 25.5.2 ask for this lap, where the ends are neither hooked nor welded, with steel of 420 MPa and concrete of 30 MPa. Correct Spiral lap in Settings, or leave it blank for RebarX to work out.",
+                         Of(PileRules.DetailingTieLap, Put(PileTables.Settings, 0, PileTables.LapSpiral, 30)));
             // 30 x 25² / 1200² is 1.3021 %; 16 x 25 is 400.
             KeyValuePair<string, object[][]> wide = Put(PileTables.Spiral, 0, PileTables.Pitch, 450);
             Assert.Equal("P1's spiral pitch is 450 mm, over the most, 400 mm. | It is made as typed. The main bars there are 1.30 % of the pile's area. Over 1 %, ACI 318-25, 13.4.4.1.1(f) and 25.7.2.1(b) ask for this pitch where the design needs the main bars in compression. Correct Pitch in Spiral zones.",

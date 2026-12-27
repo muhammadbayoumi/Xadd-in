@@ -20,6 +20,17 @@ namespace Platform.Tests.Window
     /// </summary>
     public class TableEditorInputTests
     {
+        [Fact]
+        public void No_word_of_a_row_is_a_placeholder()
+        {
+            var words = new TableEditorWords();
+            Assert.All(new[]
+            {
+                words.OneRowRule, words.AlreadyDeleting, words.DeletingRowLocked,
+                words.PartlyWritten, words.AddedRow, words.DeletedRow, words.UnnamedRow,
+            }, word => Assert.DoesNotContain("words pending", word, StringComparison.OrdinalIgnoreCase));
+        }
+
         private static readonly TableSchema Piles = new TableSchema("piles", "Piles", new[] { "Pile" }, new[]
         {
             new ColumnSpec("Pile", ColumnType.Text, true),
@@ -165,6 +176,89 @@ namespace Platform.Tests.Window
                 editor.MoveTo(1, "Length");
                 Assert.Empty(editor.Edited);
                 Assert.Equal(N(1234.5), editor.FindRow("A-02")["Easting"]);
+            });
+        }
+
+        // #2097: the box opened with the text shown, so 512340.12345 was cut to 512340.123 by a character typed and taken back.
+        [Fact]
+        public void A_cell_opens_with_its_whole_number_and_a_value_typed_back_sends_nothing()
+        {
+            With(editor =>
+            {
+                editor.Bind(Read(Piles, Piles.Columns.Select(c => c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(512340.12345) : CellValue.Empty).ToArray()));
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.Equal("512340,12345", editor.EditingControl.Text);
+                editor.EditingControl.Text += "6";
+                editor.EditingControl.Text = "512340,12345";
+                Assert.True(editor.EndEdit());
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(512340.12345), editor.FindRow("A-01")["Easting"]);
+
+                editor.Type(0, "Easting", "612340,12345");
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Equal(N(612340.12345), Assert.Single(editor.Edited).After);
+            });
+        }
+
+        // 0.1 + 0.2 has more digits than a cell opens with: typed back as 0,3 it is the value held, and no edit.
+        [Fact]
+        public void A_number_of_more_digits_than_it_opens_with_typed_back_sends_nothing()
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Length", N(0.1 + 0.2)));
+                editor.Type(0, "Length", "0,3");
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Empty(editor.Edited);
+                Assert.Equal(N(0.1 + 0.2), editor.Rows[0].Cells["Length"].Value);
+            });
+        }
+
+        // One pile whose cell of one column holds the value given.
+        private static TableSnapshot Holding(string column, CellValue value) =>
+            Read(Piles, Piles.Columns.Select(c => c.Header == column ? value : c.Header == "Pile" ? T("A-01") : c.Header == "Easting" ? N(1) : CellValue.Empty).ToArray());
+
+        // Excel's "number stored as text": typing the number, as the note asks, makes it one, and leaving the cell is let go.
+        [Theory]
+        [InlineData("12", 12)]
+        [InlineData(" 16 ", 16)]
+        [InlineData("1.200", 1200)]
+        public void A_number_held_as_text_becomes_one_by_typing_it(string held, double number)
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Easting", T(held)));
+                editor.Type(0, "Easting", held);
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Equal(N(number), Assert.Single(editor.Edited).After);
+            });
+        }
+
+        [Fact]
+        public void An_error_in_a_text_column_left_as_it_is_holds_nobody_and_stays()
+        {
+            With(editor =>
+            {
+                CellValue error = CellValue.FromError(2042);
+                editor.Bind(Holding("Pile", error));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(true));
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Empty(editor.Edited);
+                Assert.Equal(error, editor.Rows[0].Cells["Pile"].Value);
+            });
+        }
+
+        [Fact]
+        public void A_cell_that_holds_only_a_space_opens_empty()
+        {
+            With(editor =>
+            {
+                editor.Bind(Holding("Pile", T(" ")));
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(false));
+                Assert.Equal(string.Empty, editor.EditingControl.Text);
             });
         }
 
@@ -332,7 +426,7 @@ namespace Platform.Tests.Window
                 editor.CurrentCell = editor.Rows[0].Cells["Length"];
                 Assert.False(editor.PasteText("1\t2"));
                 Assert.Equal("Length", editor.Refused[1].Header);
-                Assert.Equal(editor.Words.PastePastLastColumn, editor.Refused[1].Message);
+                Assert.Equal(string.Format(editor.Words.PastePastLastColumn, "Length"), editor.Refused[1].Message);
                 // One refusal shows at a time: the newest.
                 Assert.Equal(string.Empty, editor.Rows[0].Cells["Toe"].ErrorText);
                 Assert.Empty(editor.Batches);
@@ -508,8 +602,8 @@ namespace Platform.Tests.Window
                 Assert.True(editor.PrepareMenu(0));
                 ToolStripItem delete = editor.RowMenu.Items[0];
                 Assert.False(delete.Enabled);
-                Assert.Equal(TableEditorWords.Pending, delete.ToolTipText);
-                Assert.Equal(TableEditorWords.Pending, editor.DeleteOffReason(0));
+                Assert.Equal(new TableEditorWords().OneRowRule, delete.ToolTipText);
+                Assert.Equal(new TableEditorWords().OneRowRule, editor.DeleteOffReason(0));
             }, Settings, Read(Settings, new[] { N(50) }));
         }
 
@@ -590,8 +684,8 @@ namespace Platform.Tests.Window
                 PasteRefusedEventArgs refused = Assert.Single(editor.Refused);
                 Assert.Equal("Easting", refused.Header);
                 Assert.Same(editor.FindRow("A-02"), refused.Row);
-                Assert.Equal(TableEditorWords.Pending, refused.Message);
-                Assert.Equal("Error: " + TableEditorWords.Pending, editor.Rows[1].Cells["Easting"].ErrorText);
+                Assert.Equal("Another program is using the clipboard, so nothing was pasted. Try again.", refused.Message);
+                Assert.Equal("Error: " + editor.Words.ClipboardBusy, editor.Rows[1].Cells["Easting"].ErrorText);
                 Assert.Empty(editor.Batches);
 
                 // A clipboard with no text pastes nothing and says nothing.
@@ -600,6 +694,235 @@ namespace Platform.Tests.Window
                 Assert.Single(editor.Refused);
             });
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void One_value_fills_every_selected_cell(bool contiguous)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[2].Cells["Easting"];
+                editor.Rows[0].Cells["Easting"].Selected = true;
+                if (contiguous) editor.Rows[1].Cells["Easting"].Selected = true;
+                Assert.True(editor.PasteText("7"));
+                Assert.Equal(N(7), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(N(contiguous ? 7 : 1234.5), editor.FindRow("A-02")["Easting"]);
+                Assert.Equal(N(7), editor.FindRow("B-01")["Easting"]);
+                // The last row already holds 7.
+                Assert.Equal(contiguous ? 2 : 1, Assert.Single(editor.Batches).Edits.Count);
+            });
+        }
+
+        [Fact]
+        public void A_paste_over_a_selection_leaves_the_new_row_line_alone()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[1].Cells["Cover"];
+                editor.NewRowLineOn = true;
+                editor.SelectAll();
+                Assert.True(editor.PasteText("7"));
+                var batch = Assert.Single(editor.Batches);
+                Assert.Empty(batch.Inserted);
+                Assert.Equal(2, batch.Edits.Count);
+            }, Settings, Read(Settings, new[] { N(1) }, new[] { N(2) }));
+        }
+
+        [Fact]
+        public void A_line_refused_in_a_new_row_shows_on_the_cell_where_the_paste_began()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[2].Cells["Length"];
+                Assert.False(editor.PasteText("20\n30\nx"));
+                Assert.Null(Assert.Single(editor.Refused).Row);
+                Assert.Equal("Error: Line 3 of what you copied: 'Length' needs a number, not the text 'x'.", editor.CurrentCell.ErrorText);
+                Assert.Empty(editor.Batches);
+            });
+        }
+
+        [Fact]
+        public void Ctrl_D_copies_the_first_row_down()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteText("12,123456"));
+                editor.Batches.Clear();
+                editor.CurrentCell = editor.Rows[2].Cells["Easting"];
+                editor.Rows[1].Cells["Easting"].Selected = true;
+                editor.Rows[0].Cells["Easting"].Selected = true;
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Equal(2, Assert.Single(editor.Batches).Edits.Count);
+                Assert.Equal("Fill down", editor.Batches[0].Name);
+                Assert.Equal(N(12.123456), editor.FindRow("B-01")["Easting"]);
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Equal(N(12), editor.FindRow("A-02")["Length"]);
+            });
+        }
+
+        private const string ShownWarning = "Warning: The numbers were pasted as Excel shows them, so decimals it does not show are missing. " +
+            "To keep them, show all the rows and columns you are copying, then copy again.";
+        private const string ExactCell = "<s:Table xmlns:s='urn:schemas-microsoft-com:office:spreadsheet'><s:Row><s:Cell>" +
+            "<s:Data s:Type='Number'>12.123456</s:Data></s:Cell></s:Row></s:Table>";
+
+        [Fact]
+        public void Mismatched_forms_warn_once_through_a_read_until_that_cell_changes()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12\t7", () => ExactCell));
+                Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Empty(editor.Refused);
+                editor.Bind(PilesRead());
+                Assert.Equal(ShownWarning, editor.Rows[0].Cells["Easting"].ErrorText);
+                Assert.Empty(editor.Rows[0].Cells["Length"].ErrorText);
+                editor.Type(0, "Length", "8");
+                Assert.True(editor.MoveTo(0, "Easting"));
+                Assert.Equal(ShownWarning, editor.CurrentCell.ErrorText);
+                editor.Type(0, "Easting", "9");
+                Assert.True(editor.MoveTo(0, "Length"));
+                Assert.Empty(editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        // The first row of the copy is hidden: its number is in the second form alone.
+        [Theory]
+        [InlineData("7\r\n9", new[] { "5", "7", "9" }, false)]
+        [InlineData("7,5\r\n9,0", new[] { "5", "7.5", "9" }, false)]
+        [InlineData("7\r\n9", new[] { "5", "7", "9.2" }, true)]
+        // One of two that show the same is not whole, and which of them was hidden is not known.
+        [InlineData("7\r\n9", new[] { "7.4", "7", "9" }, true)]
+        [InlineData("7\r\n9", new[] { "5", "5", "9" }, true)]
+        public void A_copy_over_a_hidden_row_warns_only_where_a_decimal_can_be_missing(string text, string[] copied, bool warns)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                string xml = "<s:Table xmlns:s='urn:schemas-microsoft-com:office:spreadsheet'>" + string.Concat(copied.Select(n => "<s:Row><s:Cell><s:Data s:Type='Number'>" + n + "</s:Data></s:Cell></s:Row>")) + "</s:Table>";
+                Assert.True(editor.PasteFromClipboard(() => text, () => xml));
+                Assert.Equal(warns ? ShownWarning : string.Empty, editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void A_pasted_value_that_Excel_refused_says_only_why()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => "<broken"));
+                editor.ShowConflict(editor.FindRow("A-01"), "Easting", N(5), "Changed in Excel.");
+                Assert.Equal("Error: Changed in Excel.", editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Theory]
+        [InlineData(ExactCell, 12.123456)]
+        [InlineData(null, 12.12)]
+        public void Matching_or_text_only_paste_leaves_no_warning(string xml, double expected)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => xml));
+                Assert.Equal(N(expected), editor.FindRow("A-01")["Easting"]);
+                editor.Bind(PilesRead());
+                Assert.Empty(editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Theory]
+        [InlineData("<broken")]
+        [InlineData("invalid number")]
+        [InlineData("99")]
+        public void Unusable_exact_number_warns_until_another_paste_and_only_for_numbers(string second)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                string xml = second == "<broken" ? second : ExactCell.Replace("12.123456", second);
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => xml));
+                Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(ShownWarning, editor.CurrentCell.ErrorText);
+                editor.CurrentCell = editor.Rows[1].Cells["Pile"];
+                Assert.True(editor.PasteFromClipboard(() => "123", () => "<broken"));
+                Assert.Empty(editor.CurrentCell.ErrorText);
+                Assert.Empty(editor.Rows[0].Cells["Easting"].ErrorText);
+            });
+        }
+
+        [Fact]
+        public void An_exact_number_the_clipboard_will_not_give_leaves_the_plain_text()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => throw new System.Runtime.InteropServices.ExternalException()));
+                Assert.Equal(N(12.12), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(ShownWarning, editor.CurrentCell.ErrorText);
+            });
+        }
+
+        [Fact]
+        public void The_number_from_the_second_read_fills_each_selected_row()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[1].Cells["Easting"];
+                editor.Rows[0].Cells["Easting"].Selected = true;
+                Assert.True(editor.PasteFromClipboard(() => "12,12", () => ExactCell));
+                Assert.Equal(new[] { N(12.123456), N(12.123456) }, Assert.Single(editor.Batches).Edits.Select(e => e.After));
+            });
+        }
+
+        [Fact]
+        public void Ctrl_D_refuses_a_worked_out_column_before_changing_any_value()
+        {
+            With(editor =>
+            {
+                editor.AddDerived(new DerivedColumn("Toe", "Easting", rows => rows.Select(r => N(0)).ToList()));
+                editor.CurrentCell = editor.Rows[1].Cells["Easting"];
+                editor.Rows[1].Cells["Toe"].Selected = true;
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Equal("Toe", Assert.Single(editor.Refused).Header);
+                Assert.Empty(editor.Batches);
+            });
+        }
+
+        [Fact]
+        public void A_blank_line_pasted_at_the_star_adds_a_blank_row_of_its_own()
+        {
+            With(editor =>
+            {
+                editor.NewRowLineOn = true;
+                editor.CurrentCell = editor.Rows[3].Cells["Easting"];
+                Assert.True(editor.PasteText("\r\n7\r\n"));
+                var added = Assert.Single(editor.Batches).Inserted;
+                Assert.Equal(2, added.Count);
+                Assert.True(added[0]["Easting"].IsBlank);
+                Assert.Equal(N(7), added[1]["Easting"]);
+                Assert.Same(editor.NewRowLine, editor.EditorRows.Last());
+            });
+        }
+
+        [Fact]
+        public void A_rectangle_dragged_upwards_starts_at_its_top_left()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[2].Cells["Length"];
+                editor.Rows[1].Cells["Length"].Selected = true;
+                Assert.True(editor.PasteText("1\n2"));
+                Assert.Equal(N(1), editor.FindRow("A-02")["Length"]);
+                Assert.Equal(N(2), editor.FindRow("B-01")["Length"]);
+                Assert.Empty(Assert.Single(editor.Batches).Inserted);
+            });
+        }
+
         [Fact]
         public void A_grid_closed_while_a_changed_value_is_being_typed_throws_nothing_and_sends_nothing()
         {
@@ -614,5 +937,117 @@ namespace Platform.Tests.Window
             Assert.Empty(editor.Edited);
             Assert.Empty(editor.DataErrors);
         }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Ctrl_D_never_fills_the_star_or_overwrites_its_source(bool includeLast)
+        {
+            With(editor =>
+            {
+                editor.NewRowLineOn = true;
+                editor.CurrentCell = editor.Rows[includeLast ? 2 : 3].Cells["Length"];
+                editor.Rows[3].Cells["Length"].Selected = true;
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Empty(editor.Batches);
+                Assert.Equal(N(14.25), editor.FindRow("B-01")["Length"]);
+                Assert.Equal(4, editor.Rows.Count);
+            });
+        }
+
+        [Fact]
+        public void Ctrl_D_only_copies_selected_source_columns()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                editor.Rows[2].Cells["Easting"].Selected = true;
+                Assert.True(editor.Press(Keys.Control | Keys.D));
+                Assert.Empty(editor.Batches);
+                Assert.Equal(N(7), editor.FindRow("B-01")["Easting"]);
+                editor.Rows[2].Cells["Length"].Selected = true;
+                editor.Press(Keys.Control | Keys.D);
+                Assert.Equal(N(12), editor.FindRow("B-01")["Length"]);
+                Assert.Equal(N(7), editor.FindRow("B-01")["Easting"]);
+            });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Ctrl_D_reads_the_first_selected_row_even_when_deleting(bool deleting)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                editor.Press(Keys.Control | Keys.D);
+                Assert.Empty(editor.Batches);
+                if (deleting) editor.SetRowPending(editor.FindRow("A-02"), RowPending.Deleted);
+                editor.CurrentCell = editor.Rows[2].Cells["Easting"];
+                editor.Rows[1].Cells["Easting"].Selected = true;
+                editor.Press(Keys.Control | Keys.D);
+                Assert.Equal(N(1234.5), editor.FindRow("B-01")["Easting"]);
+            });
+        }
+
+        [Theory]
+        [InlineData("9", 9, 9, 0)]
+        [InlineData("9\n8", 9, 1234.5, 8)]
+        public void Apart_cells_take_one_value_or_a_block_from_the_cursor(string text, double first, double east, double length)
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                editor.Rows[1].Cells["Easting"].Selected = true;
+                Assert.True(editor.PasteText(text));
+                Assert.Equal(2, Assert.Single(editor.Batches).Edits.Count);
+                Assert.Equal(N(first), editor.FindRow("A-01")["Length"]);
+                Assert.Equal(N(east), editor.FindRow("A-02")["Easting"]);
+                Assert.Equal(text == "9" ? CellValue.Empty : N(length), editor.FindRow("A-02")["Length"]);
+            });
+        }
+
+        [Fact]
+        public void Whole_rows_start_at_the_first_shown_column()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[1].Cells["Length"];
+                editor.Rows[0].Selected = editor.Rows[1].Selected = true;
+                Assert.True(editor.PasteText("A-01\tP1\t8\t9"));
+                Assert.Equal(N(8), editor.EditorRows[0]["Easting"]);
+                Assert.Equal(N(9), editor.EditorRows[1]["Length"]);
+            });
+        }
+
+        [Fact]
+        public void A_hidden_column_inside_the_selection_keeps_its_values()
+        {
+            With(editor =>
+            {
+                editor.CurrentCell = editor.Rows[0].Cells["Type"];
+                editor.Rows[0].Cells["Length"].Selected = true;
+                editor.Rows[0].Cells["Easting"].Selected = true;
+                editor.Columns["Easting"].Visible = false;
+                Assert.True(editor.PasteText("P2\t9"));
+                Assert.Equal(N(512340.5), editor.FindRow("A-01")["Easting"]);
+                Assert.Equal(N(9), editor.FindRow("A-01")["Length"]);
+            });
+        }
+
+        [Fact]
+        public void A_paste_uses_display_order()
+        {
+            With(editor =>
+            {
+                editor.Columns["Length"].DisplayIndex = editor.Columns["Easting"].DisplayIndex;
+                editor.CurrentCell = editor.Rows[0].Cells["Easting"];
+                editor.Rows[0].Cells["Length"].Selected = true;
+                Assert.True(editor.PasteText("8\t9"));
+                Assert.Equal(N(8), editor.FindRow("A-01")["Length"]);
+                Assert.Equal(N(9), editor.FindRow("A-01")["Easting"]);
+            });
+        }
+
     }
 }

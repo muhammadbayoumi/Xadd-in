@@ -9,6 +9,7 @@ using mbi.platform.drawing;
 using mbi.platform.editing;
 using mbi.platform.hosting;
 using mbi.platform.modules;
+using mbi.platform.projects;
 using mbi.platform.validation;
 using mbi.platform.window;
 using mbi.window.core;
@@ -64,6 +65,11 @@ namespace mbi.samples
         public string Name => "DuctX";
         public string Glyph => "wind";
         public IProduct Product => this;
+
+        public ProjectFormat Format { get; } = new ProjectFormat("DuctX", 1, new[] { Sizes, Ducts, Fittings, Settings },
+            new Dictionary<string, IReadOnlyList<IReadOnlyDictionary<string, CellValue>>> { [Settings.TableId] = new[] { new Dictionary<string, CellValue>() } });
+
+        public string SectionOf(string tableId) => tableId == Fittings.TableId ? FittingsPage : tableId == Settings.TableId ? SettingsPage : DuctsPage;
 
         public IProductProject Open(IProject project, IModuleLog log) => new Opened(project);
 
@@ -231,12 +237,13 @@ namespace mbi.samples
                                 .WithFaultsInFindings(),
                             new TablePart(Sizes).WithCaption("Duct sizes").WithWords(new TablePartWords("Add size", "New size", "No sizes yet.")));
                     case FittingsPage:
-                        if (_duct == null) return new StartBody("No ducts yet.", "A duct's fittings are typed here.");
+                        string duct = _duct;
+                        if (duct == null) return new StartBody("No ducts yet.", "A duct's fittings are typed here.");
                         return new TablesBody(
                             new RowChoice("Duct", RowsOf(Ducts).Where(d => d.Key.Length > 0).Select(d => new ChoiceRowItem(d.Key, d["Size"].IsBlank ? "Duct " + d.Key + " has no size." : null)),
                                           _duct, Choose, About(_duct)),
                             new TablePart(Fittings).WithWords(new TablePartWords("Add fitting", "New fitting", "No fittings on this duct."))
-                                .Showing(row => IsOf(row["Duct"], _duct)).WithNewRow(NextFitting, "Duct", "No.").WithAfterDelete(Renumbered));
+                                .Showing(row => IsOf(row["Duct"], duct)).WithNewRow(read => NextFitting(read, duct), "Duct", "No.").WithAfterDelete(Renumbered));
                     case SettingsPage:
                         return new RecordBody(
                             new TablePart(Settings).WithFallbacks(new[] { new BlankFallback("Air density", row => CellValue.FromNumber(1.2), "The usual density.") }),
@@ -249,7 +256,7 @@ namespace mbi.samples
                             "The numbers here mean nothing.");
                     case DrawingTab:
                         return new DrawingBody(new[] { _view == "plan" ? Plan() : DrawingView.NotMade("plan", "Plan"), _view == "sheet" ? SheetView() : DrawingView.NotMade("sheet", "Sheet") },
-                            _view, Show, null, Notes(), Marked(), duct => PagePlace.Of(DuctsPage, duct));
+                            _view, Show, null, Notes(), Marked(), picked => PagePlace.Of(DuctsPage, picked));
                     case IssuesTab:
                         return new FindingsBody(f => "Ducts", f => PagePlace.Of(DuctsPage, f.Subjects[0]), (f, ended) => "This duct can't be shown now.",
                                                 new FindingsListOptions(f => f.Subjects.Count > 0, "DuctX's checks failed.",
@@ -278,12 +285,12 @@ namespace mbi.samples
             }
 
             // A new fitting is the chosen duct's, numbered after its last, those on their way to Excel counted too.
-            private NewRowFill NextFitting(NewRowRead read)
+            private static NewRowFill NextFitting(NewRowRead read, string duct)
             {
-                int held = read.Table?.Rows.Count(f => IsOf(f["Duct"], _duct)) ?? 0, sent = read.Placed.Count(p => IsOf(p.Values["Duct"], _duct));
+                int held = read.Table?.Rows.Count(f => IsOf(f["Duct"], duct)) ?? 0, sent = read.Placed.Count(p => IsOf(p.Values["Duct"], duct));
                 return new NewRowFill(new Dictionary<string, CellValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["Duct"] = CellValue.FromText(_duct), ["No."] = CellValue.FromNumber(held + sent + 1),
+                    ["Duct"] = CellValue.FromText(duct), ["No."] = CellValue.FromNumber(held + sent + 1),
                 }, read.Table?.BodyRowCount ?? 0);
             }
 
@@ -330,7 +337,7 @@ namespace mbi.samples
             private DrawingView SheetView()
             {
                 if (_sheet != null) return _sheet;
-                Scene plan = Plan().Scene;
+                Scene plan = Plan().Parts.SingleOrDefault()?.Scene;
                 return _sheet = plan == null ? DrawingView.None("sheet", "Sheet", "No duct has a length yet.") : DrawingView.Of("sheet", "Sheet", new Sheet(SheetSize.A4, new[]
                 {
                     Viewport.PaperSpace("paper", new Scene(new Point2(0, 0), new[] { SheetFrame.Build(SheetSize.A4, SheetFrame.DefaultMarginMm) }, 1, "paper"), SheetSize.A4),
@@ -389,7 +396,7 @@ namespace mbi.samples
             Edits = new EditService(tables, store, this);
             Edits.Reload();
             Open = product.Open(this, this);
-            _checks = new Validator(Edits, Open.ValidateAsync, null, scheduler, this, TimeSpan.FromMilliseconds(300));
+            _checks = new Validator(Edits, Open.ValidateAsync, product.SectionOf, scheduler, this, TimeSpan.FromMilliseconds(300));
         }
 
         /// <summary>What the product made of it.</summary>

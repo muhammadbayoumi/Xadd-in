@@ -1,0 +1,414 @@
+import { click, equal, press, test, until } from './run.js';
+import { openPage } from './page.js';
+import { drag, near, wheel } from './drawing.js';
+import { frame } from './frame.data.js';
+import { pane } from './pane.data.js';
+
+const paper = (size = '60 40', most = 20000, at = '0 -40') =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size}" data-most="${most}" data-at="${at}">
+    <path d="M25 15h10v10H25Z" data-entity="a:1"/></svg>`;
+const part = (caption, height = 0, svg = paper()) => ({ caption, height, svg, hidden: '' });
+const draw = (page, ...parts) => page.say({ t: 'drawing', v: 1, parts });
+const drawings = page => [...page.document.querySelectorAll('.drawing > svg')];
+const widths = (page, width, expanded = false, left = false) => page.say({ t: 'widths', v: 1,
+  sidebar: { width: expanded ? 1100 - width : 0, over: false, edge: null },
+  pane: { width, expanded, left, edge: null } });
+
+async function open() {
+  const page = await openPage(1100, 640);
+  page.turned = [];
+  page.addEventListener('wheel', event => page.turned.push(event.defaultPrevented));
+  widths(page, 332);
+  page.say(frame);
+  page.say(pane);
+  return page;
+}
+
+test('A new paper keeps the scene point and scale', async () => {
+  const page = await open();
+  const show = (...args) => draw(page, part('One', 0, paper(...args)));
+  const matrix = () => drawings(page)[0].getScreenCTM();
+  const point = (x, y) => new DOMPoint(x, y).matrixTransform(matrix());
+  show();
+  const fit = matrix().a;
+  const { x, y } = point(45, 10);
+  await wheel(page, 3, Math.round(x), Math.round(y));
+  const before = point(45, 10), scale = matrix().a;
+  near(scale, fit * 1.2 ** 3);
+  show('108 72', 11111.111);
+  near(matrix().a, scale / 1.8);
+  near(point(81, 18).x, before.x);
+  near(point(81, 18).y, before.y);
+  show('70 40', 20000, '-10 -40');
+  near(matrix().a, scale);
+  near(point(55, 10).x, before.x);
+  near(point(55, 10).y, before.y);
+  page.say({ ...pane, view: 'sheet' });
+  show();
+  near(matrix().a, fit);
+});
+
+test('A wheel scrolls parts and Ctrl zooms one', async () => {
+  const page = await open();
+  draw(page, part('One', 450), part('Two', 450));
+  const boxes = () => drawings(page).map(svg => svg.getAttribute('viewBox'));
+  const before = boxes();
+  const top = () => drawings(page)[0].getBoundingClientRect().top;
+  const y = top();
+  await wheel(page, -1, 930, 300);
+  equal(boxes(), before);
+  await until(() => top() < y);
+  await wheel(page, 1, 930, 300, { modifiers: 2 });
+  equal([boxes()[0] !== before[0], boxes()[1] === before[1]], [true, true]);
+});
+
+test('One pick marks both parts and posts once', async () => {
+  const page = await open();
+  draw(page, part('One', 200), part('Two'));
+  const { x, y } = new DOMPoint(30, 20).matrixTransform(drawings(page)[0].getScreenCTM());
+  await drag([[x, y]]);
+  equal(drawings(page).map(svg => svg.querySelectorAll('.ink path').length), [1, 1]);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => m.entity), ['a:1']);
+});
+
+test('A blank press clears a pick in another part', async () => {
+  const page = await open();
+  draw(page, part('One', 200), part('Two', 200, paper().replace('a:1', 'a:2')));
+  const [first, second] = drawings(page);
+  const { x, y } = new DOMPoint(30, 20).matrixTransform(first.getScreenCTM());
+  await drag([[x, y]]);
+  equal(first.querySelectorAll('.ink').length, 1);
+  const { left, top } = second.getBoundingClientRect();
+  await drag([[left + 8, top + 8]]);
+  equal(first.querySelectorAll('.ink').length, 0);
+  equal(page.sent.filter(m => m.t === 'picked').map(m => m.entity), ['a:1', '']);
+});
+
+test('Only an expanded 700 px pane splits the parts', async () => {
+  const page = await open();
+  draw(page, part('One', 200), part('Two', 150), part('Three', 150));
+  for (const width of [332, 690, 700, 710, 780]) {
+    widths(page, width, width !== 332);
+    const [a, b, c] = drawings(page).map(svg => svg.getBoundingClientRect());
+    equal([b.left > a.left, b.left === c.left, c.top > b.top], [width >= 700, true, true]);
+  }
+  widths(page, 780); // Dragged as wide, it still leaves the page beside it.
+  const [a, b] = drawings(page).map(svg => svg.getBoundingClientRect());
+  equal([b.left, b.top > a.top], [a.left, true]);
+});
+
+test('Notes keep drawings and the page keeps its words', async () => {
+  const page = await open();
+  page.say({ t: 'words', v: 1, text: 'Page' });
+  draw(page, part('One'));
+  const before = drawings(page)[0];
+  const notes = Array.from({ length: 5 }, (_, i) => ({ text: String(i), go: false }));
+  page.say({ ...pane, notes });
+  equal(page.document.querySelector('#words').textContent, 'Page');
+  equal(drawings(page)[0] === before, true);
+  const list = page.document.querySelector('.pane-notes');
+  equal(list.scrollHeight > list.clientHeight, true);
+  page.say({ ...pane, none: 'Nothing here' });
+  equal([page.document.querySelector('.drawing'), page.document.querySelector('.pane').textContent.includes('Nothing here')], [null, true]);
+});
+
+test('Fit restores every part and turns off', async () => {
+  const page = await open();
+  draw(page, part('One', 220), part('Two'));
+  const fit = [...page.document.querySelectorAll('.pane button')].find(b => b.textContent === 'Fit');
+  const boxes = () => drawings(page).map(svg => svg.getAttribute('viewBox'));
+  const before = boxes();
+  equal(fit.ariaDisabled, 'true');
+  await wheel(page, 1, 930, 170, { modifiers: 2 });
+  await until(() => fit.ariaDisabled !== 'true');
+  fit.click();
+  equal(boxes(), before);
+  await until(() => fit.ariaDisabled === 'true');
+});
+
+test('A zero height takes the space left in either order', async () => {
+  const page = await open();
+  for (const heights of [[200, 0], [0, 200]]) {
+    draw(page, ...heights.map((height, i) => part(String(i), height)));
+    const sizes = drawings(page).map(svg => svg.getBoundingClientRect().height);
+    equal(sizes[heights.indexOf(200)], 200);
+    equal(sizes[0] + sizes[1], page.document.querySelector('.drawings').clientHeight);
+  }
+});
+
+test('Changing a caption opens the whole set fitted', async () => {
+  const page = await open();
+  draw(page, part('One', 220), part('Two'));
+  const scale = () => drawings(page)[0].getScreenCTM().a;
+  const before = scale();
+  await wheel(page, 1, 930, 170, { modifiers: 2 });
+  near(scale(), before * 1.2);
+  draw(page, part('One', 220), part('Three'));
+  near(scale(), before);
+});
+
+const move = ['Left', 'Right', 'Expand'].map((label, i) => ({ ...frame.sidePane, label, press: 80 + i,
+  key: i === 2 ? 'Ctrl+Shift+\\' : null }));
+const choice = { label: 'Size', chosen: 'A', line: [], items: [{ text: 'A', error: null }, { text: 'B', error: 'Missing' }] };
+const arrow = el => el.dispatchEvent(new el.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+
+test('Another tab hides the drawing and keeps its place', async () => {
+  const page = await open();
+  draw(page, part('One'));
+  await wheel(page, 3, 930, 400);
+  const seen = () => drawings(page).map(svg => svg.checkVisibility() && svg.getAttribute('viewBox'));
+  const before = seen();
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  equal(seen(), [false]);
+  page.say(frame);
+  equal(seen(), before);
+});
+
+test('A choice the window did not take is marked back', async () => {
+  const page = await open();
+  page.say({ ...pane, choice });
+  const [a, b] = page.document.querySelectorAll('.pane [role=radio]');
+  const marks = () => [a, b].map(item => [item.ariaChecked, item.tabIndex]);
+  b.click();
+  equal(marks(), [['false', -1], ['true', 0]]);
+  page.say({ ...pane, choice, notes: [{ text: 'B cannot be drawn', go: false }] });
+  equal(marks(), [['true', 0], ['false', -1]]);
+});
+
+test('Drawings that stand together show their names', async () => {
+  const page = await open();
+  const names = () => [...page.document.querySelectorAll('.drawing-name')].map(name => name.checkVisibility() && name.textContent);
+  draw(page, part('Section A', 200), part('Section B', 200));
+  equal(names(), ['Section A', 'Section B']);
+  draw(page, part('Plan'));
+  equal(names(), []);
+});
+
+test('Tabs wrap and send the open project', async () => {
+  const page = await open();
+  const tabs = page.document.querySelectorAll('.pane [role=tab]');
+  equal(tabs.length, 2);
+  equal(tabs[0].ariaSelected, 'true');
+  arrow(tabs[0]);
+  equal(page.document.activeElement === tabs[1], true);
+  equal(page.sent.at(-1), { t: 'open', v: 1, project: 'project-1', page: '', tab: 'issues' });
+});
+
+test('Choices views and links name their values', async () => {
+  const page = await open();
+  page.say({ ...pane, choice, notes: [{ text: 'Go', go: true }] });
+  const [a, b, plan] = page.document.querySelectorAll('.pane [role=radio]');
+  a.click();
+  plan.click();
+  equal(b.dataset.tip, 'Missing');
+  arrow(a);
+  arrow(plan);
+  page.document.querySelector('.pane-notes button').click();
+  equal(page.sent.filter(m => m.t === 'choose').map(m => [m.project, m.tab, m.what, m.value]),
+    ['B', 'sheet', 'Go'].map((v, i) => ['project-1', 'drawing', ['choice', 'view', 'note'][i], v]));
+});
+
+test('Crowded choices use a list even without drawings', async () => {
+  const page = await open();
+  const items = Array.from({ length: 8 }, (_, i) => ({ text: 'Size ' + i, error: i === 1 ? 'Missing' : null }));
+  page.say({ ...pane, choice: { ...choice, items, chosen: 'Size 0' }, none: 'No drawing' });
+  const drop = page.document.querySelector('.pane .dropdown');
+  await until(() => drop.checkVisibility());
+  drop.click();
+  const option = page.document.querySelectorAll('.pane [role=option]')[1];
+  await until(() => option.dataset.tip === 'Missing');
+  option.click();
+  equal(page.sent.at(-1).value, 'Size 1');
+  const sent = page.sent.length;
+  drop.click();
+  await until(() => page.document.querySelector('.pane [role=option]')?.checkVisibility());
+  page.document.querySelector('.pane [role=option]').click(); // The one that is chosen.
+  equal(page.sent.length, sent);
+  drop.focus();
+  widths(page, 780, true);
+  await until(() => !drop.checkVisibility());
+  equal(page.document.activeElement.textContent, 'Size 0');
+});
+
+test('Choice text is never markup', async () => {
+  const page = await open();
+  const text = '<img src=x onerror=alert(1)>';
+  page.say({ ...pane, choice: { ...choice, items: [{ text, error: null }], chosen: text } });
+  equal(page.document.querySelector('.pane [role=radio]').textContent, text);
+  equal(page.document.querySelector('.pane img'), null);
+});
+
+test('Move checks the current side and expansion', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const menu = page.document.querySelector('.pane .menu');
+  const checks = () => [...menu.querySelectorAll('button')].map(b => b.ariaChecked);
+  page.document.querySelector('.pane button[aria-label=Move]').click();
+  equal(menu.querySelector('.menu-words').textContent, 'Move to');
+  equal(menu.querySelector('kbd').textContent, move[2].key);
+  equal(checks(), ['false', 'true', 'false']);
+  menu.querySelector('button').click();
+  equal(page.sent.at(-1).button, 80);
+  widths(page, 780, true, true);
+  equal(checks(), ['true', 'false', 'true']);
+});
+
+test('Backslash expands and returns the page focus', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const box = page.document.createElement('input');
+  page.document.querySelector('main').prepend(box);
+  box.focus();
+  for (const expanded of [true, false]) {
+    page.document.activeElement.dispatchEvent(new page.KeyboardEvent('keydown', {
+      code: 'Backslash', key: 'ذ', ctrlKey: true, shiftKey: true, bubbles: true }));
+    equal(page.sent.pop().button, 82);
+    widths(page, expanded ? 780 : 332, expanded);
+    equal(page.document.activeElement === (expanded ? page.document.querySelector('.pane [aria-selected=true]') : box), true);
+  }
+});
+
+async function searchAfterNote(what) {
+  const page = await open();
+  const items = Array.from({ length: 12 }, (_, i) => ({ text: 'Size ' + (i + 1), error: null }));
+  const views = items.map(({ text }, i) => ({ id: 'v' + i, title: text }));
+  const message = { ...pane, choice: { ...choice, items, chosen: 'Size 1' }, views, view: 'v0' };
+  page.say(message);
+  const label = what === 'choice' ? 'Size' : 'View';
+  const drop = page.document.querySelector(`.pane .dropdown[aria-label="${label}"]`);
+  await until(() => drop.checkVisibility());
+  await click(drop);
+  const host = drop.parentElement, box = host.querySelector('.list-search input');
+  const options = () => [...host.querySelectorAll('[role=option]')];
+  equal(options().length, 12);
+  await press('1');
+  page.say(structuredClone({ ...message, notes: [{ text: 'Checked', go: false }] }));
+  equal([drop.ariaExpanded, box.value, page.document.activeElement === box], ['true', '1', true]);
+  equal(options().filter(item => !item.hidden).map(item => item.textContent), ['Size 1', 'Size 10', 'Size 11', 'Size 12']);
+  await click(options()[11]);
+  const value = what === 'choice' ? 'Size 12' : 'v11';
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, tab: pane.tab, what, value });
+
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  page.say(structuredClone({ ...message, tab: 'issues' }));
+  await click(drop);
+  await press('1');
+  await click(options()[11]);
+  equal(page.sent.at(-1), { t: 'choose', v: 1, project: frame.open.project, tab: 'issues', what, value });
+}
+
+test('A new note keeps the pane choice search', async () => searchAfterNote('choice'));
+test('A new note keeps the pane view search', async () => searchAfterNote('view'));
+
+test('A status refresh leaves an open choice list alone', async () => {
+  const page = await open();
+  const items = Array.from({ length: 8 }, (_, i) => ({ text: 'Size ' + i, error: null }));
+  page.say({ ...pane, choice: { ...choice, items, chosen: 'Size 0' } });
+  const button = page.document.querySelector('.pane .dropdown');
+  button.click();
+  equal(button.ariaExpanded, 'true');
+  page.say({ ...frame, status: [] });
+  equal(button.ariaExpanded, 'true');
+});
+
+// What the page holds is drawn hidden, and the browser then takes the focus from it.
+const drawn = page => new Promise(resolve => page.requestAnimationFrame(() => page.requestAnimationFrame(resolve)));
+const tabs = page => [...page.document.querySelectorAll('.pane [role=tab]')];
+const input = page => {
+  const box = page.document.createElement('input');
+  page.document.querySelector('.page-body').append(box);
+  box.focus();
+  return box;
+};
+
+test('A tab is marked by the window alone', async () => {
+  const page = await open();
+  const marks = () => tabs(page).map(tab => [tab.ariaSelected, tab.tabIndex]);
+  const first = [['true', 0], ['false', -1]];
+  await click(tabs(page)[1]);
+  equal(marks(), first);
+  page.say({ ...frame, status: [] }); // Refused: the frame that comes next has the same tab open.
+  equal(marks(), first);
+  arrow(tabs(page)[0]);
+  equal(marks(), first);
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  equal(marks(), [['false', -1], ['true', 0]]);
+});
+
+test('A tab pressed back before the answer is asked', async () => {
+  const page = await open();
+  const asked = () => page.sent.filter(m => m.t === 'open').map(m => m.tab);
+  await click(tabs(page)[0]);
+  equal(asked(), []);
+  await click(tabs(page)[1]);
+  await click(tabs(page)[0]);
+  equal(asked(), ['issues', 'drawing']);
+});
+
+test('A tab that hides the focus takes it', async () => {
+  const page = await open();
+  page.say({ ...pane, notes: [{ text: 'Go', go: true }] });
+  page.document.querySelector('.pane-notes button').focus();
+  page.say({ ...frame, open: { ...frame.open, tab: 'issues' } });
+  await drawn(page);
+  equal(page.document.activeElement === tabs(page)[1], true);
+  const box = input(page);
+  page.say(frame);
+  equal(page.document.activeElement === box, true);
+});
+
+test('Restoring takes no focus from the other parts', async () => {
+  const page = await open();
+  for (const selector of ['.side .nav-row', '.top button[aria-label="Side pane"]']) {
+    input(page);
+    widths(page, 780, true);
+    await drawn(page);
+    const pressed = page.document.querySelector(selector);
+    pressed.focus();
+    page.say({ t: 'widths', v: 1, sidebar: { width: 320, over: false, edge: null }, pane: { width: 332, expanded: false, left: false, edge: null } });
+    equal([selector, page.document.activeElement === pressed], [selector, true]);
+  }
+});
+
+test('The edge that expanding hides gives its focus on', async () => {
+  const page = await open();
+  const beside = () => page.say({ t: 'widths', v: 1, sidebar: { width: 0, over: false, edge: null },
+    pane: { width: 332, expanded: false, left: false, edge: { least: 332, most: 460 } } });
+  beside();
+  const edge = page.document.querySelector('.pane > .edge');
+  edge.focus();
+  widths(page, 780, true);
+  await drawn(page);
+  equal(page.document.activeElement === tabs(page)[0], true);
+  beside();
+  equal(page.document.activeElement === edge, true);
+});
+
+test('Tabs with long titles keep Move and their keys', async () => {
+  const page = await open();
+  const title = 'A title that is longer than the pane has room for';
+  widths(page, 280);
+  page.say({ ...frame, move, tabs: ['drawing', 'issues', 'notes'].map(id => ({ id, title })) });
+  const row = page.document.querySelector('.pane-tabs').getBoundingClientRect();
+  const end = page.document.querySelector('.pane button[aria-label=Move]').getBoundingClientRect().right;
+  equal([row.height, end <= row.right, tabs(page).every(tab => tab.clientWidth > 40)], [45, true, true]);
+  equal([...page.document.querySelector('.pane .menu').children].map(row => row.tagName), ['DIV', 'BUTTON', 'BUTTON', 'HR', 'BUTTON']);
+  tabs(page)[0].focus();
+  await until(() => page.document.querySelector('.tip')?.textContent === title);
+  const at = async key => { await press(key); return tabs(page).indexOf(page.document.activeElement); };
+  equal([await at('End'), await at('ArrowRight'), await at('Ctrl+ArrowRight'), await at('ArrowRight'), await at('Home')], [2, 0, 0, 1, 0]);
+});
+
+test('Move stays closed when its pane comes back', async () => {
+  const page = await open();
+  page.say({ ...frame, move });
+  const isOpen = () => page.document.querySelector('.pane .menu:popover-open') !== null;
+  for (const back of [() => {}, () => { page.say({ ...frame, open: { ...frame.open, tab: null } }); page.say({ ...frame, move }); }]) {
+    page.document.querySelector('.pane button[aria-label=Move]').click();
+    equal(isOpen(), true);
+    widths(page, 0);
+    back();
+    widths(page, 332);
+    equal(isOpen(), false);
+  }
+});

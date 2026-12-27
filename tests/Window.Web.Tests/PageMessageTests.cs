@@ -26,6 +26,17 @@ namespace Window.Web.Tests
         }
 
         [Fact]
+        public void A_flag_is_true_or_false_and_nothing_else()
+        {
+            var press = PageMessage.Read("""{"t":"press","v":1,"a":true,"b":false,"c":1,"d":"true","e":null}""");
+            Assert.True(press.Flag("a"));
+            Assert.False(press.Flag("b"));
+            foreach (string field in new[] { "c", "d", "e", "f" })
+                Assert.Equal($"The page's message \"press\" has no true or false in \"{field}\".",
+                    Assert.Throws<PageMessageException>(() => press.Flag(field)).Message);
+        }
+
+        [Fact]
         public void A_name_and_fields_this_window_does_not_know_are_read()
         {
             var message = PageMessage.Read("""{"t":"later","v":1,"a b":"x","c d":null,"e":true,"f":1.5,"T":2}""");
@@ -40,10 +51,14 @@ namespace Window.Web.Tests
             var characters = new StringBuilder();
             for (int i = 0; i <= 0xfffd; i++)
                 if (!char.IsSurrogate((char)i)) characters.Append((char)i);
-            characters.Append((char)0xd83d).Append((char)0xde00).Append((char)0xd83d);
+            characters.Append((char)0xd83d).Append((char)0xde00);
             string text = characters.ToString();
             var json = new JsonText().Add("t", "failed").Add("v", 1).Add("text", text);
             Assert.Equal(text, PageMessage.Read(json.ToString()).Text("text"));
+
+            // Half of a pair, which JsonText never writes, as JSON text by hand.
+            string half = PageMessage.Read("{\"t\":\"failed\",\"v\":1,\"text\":\"\\ud83d\"}").Text("text");
+            Assert.Equal(((char)0xd83d).ToString(), half);
         }
 
         [Fact]

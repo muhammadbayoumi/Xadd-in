@@ -1,0 +1,18 @@
+/* What the two looks and a Windows contrast theme draw in a menu in a way of their own. The names of the looks are looks.css's. */
+:root {
+  --menu-shadow: var(--window-shadow);       /* no pack has these two: the window sends them with the theme */
+  --menu-danger-current: var(--window-stop-hover);
+}
+
+:root[data-theme^="supabase."] {
+  --menu-time: .3s;                          /* Supabase's animations.css */
+  --menu-curve: cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Windows promises only these pairs, and keeps GrayText for what is off (issue 2015). */
+:root[data-theme="contrast"] {
+  --menu-on-accent: HighlightText;
+  --menu-on-accent-ring: -4px;               /* at -2 it melts into the ground round the row, as the button's does */
+  --menu-off-words: GrayText;
+  --menu-off-icon-share: 1;
+}

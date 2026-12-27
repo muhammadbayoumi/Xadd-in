@@ -128,6 +128,9 @@ namespace mbi.rebarx.core
         /// <summary>Column: the end of the pile its full stock bars start from (<see cref="mbi.rebarx.core.FullStockBars"/>, #1222).</summary>
         public const string FullStockBars = "FullStockBars";
 
+        /// <summary>Column: the code a pile's cage is checked against (<see cref="mbi.rebarx.core.DetailingReference"/>, #1522).</summary>
+        public const string DetailingReference = "DetailingReference";
+
         /// <summary>Column: how S-01 counts the bars at a lap (<see cref="mbi.rebarx.core.LapClearSpacing"/>).</summary>
         public const string LapClearSpacing = "LapClearSpacing";
 
@@ -218,6 +221,9 @@ namespace mbi.rebarx.core
 
         /// <summary>Column: the reinforcement's steel grade, text, in the preferences (#1132).</summary>
         public const string SteelGrade = "SteelGrade";
+
+        /// <summary>The Settings cell holding the project name printed on the sheets.</summary>
+        public const string ProjectName = "Project";
 
         /// <summary>Column: how a test pile type's sheet is titled (<see cref="mbi.rebarx.core.TestPileTitle"/>), in the preferences (#1132).</summary>
         public const string TestPileTitle = "TestPileTitle";
@@ -677,6 +683,9 @@ namespace mbi.rebarx.core
         /// </summary>
         public const double FirstTransverseBelowHead = 75;
 
+        /// <summary>How far above the pile's toe the last ring and the last spiral turn stand at the least, mm: the owner's same rule for the bottom (#1561).</summary>
+        public const double LastTransverseAboveToe = 75;
+
         /// <summary>
         /// The longitudinal lap a blank cell takes for a bar from <see cref="LargeBarFrom"/> up, in bar diameters, with 420
         /// steel and f'c 30: the owner's own rounding (#1368) of ACI 318-25's Class B splice, 58.6Ø
@@ -792,6 +801,7 @@ namespace mbi.rebarx.core
         /// <param name="maxLiftedCageLength">The longest cage the crane lifts alone, mm; NaN when blank (#1222).</param>
         /// <param name="spiralAtCageJoint">The spiral where two cages meet (#1222); a value outside the enum is refused.</param>
         /// <param name="fullStockBars">The end the full stock bars start from (#1222); a value outside the enum is refused.</param>
+        /// <param name="detailingReference">The code the cage is checked against (#1522); a value outside the enum is refused.</param>
         /// <param name="projectionUnit">Unit for the projection, defaulting to bar diameters.</param>
         /// <param name="maxAggregateSize">Maximum aggregate size in mm. Blank keeps the usual minimum along laps.</param>
         /// <param name="showLapSections">Show a detail at a lap with a spacing warning or a change in the number of places.</param>
@@ -821,7 +831,8 @@ namespace mbi.rebarx.core
                                SpiralAtCageJoint spiralAtCageJoint = SpiralAtCageJoint.Lap,
                                ProjectionUnit projectionUnit = ProjectionUnit.BarDiameters, double maxAggregateSize = double.NaN,
                                bool showLapSections = DefaultShowLapSections,
-                               FullStockBars fullStockBars = FullStockBars.FromTop)
+                               FullStockBars fullStockBars = FullStockBars.FromTop,
+                               DetailingReference detailingReference = DetailingReference.Aci318Of2025)
         {
             StockLength = stockLength;
             LapLongitudinal = lapLongitudinal;
@@ -865,6 +876,7 @@ namespace mbi.rebarx.core
             MaxLiftedCageLength = maxLiftedCageLength;
             SpiralAtCageJoint = spiralAtCageJoint;
             FullStockBars = fullStockBars;
+            DetailingReference = detailingReference;
         }
 
         /// <summary>The same settings again, for <see cref="UsablePreferences"/> to change: a project keeps its own as typed.</summary>
@@ -1188,6 +1200,9 @@ namespace mbi.rebarx.core
         /// <summary>The end of the pile the main bars' full stock bars start from (#1222).</summary>
         public FullStockBars FullStockBars { get; internal set; }
 
+        /// <summary>The one code a pile's cage is checked against, D-01 to D-08 (#1522, the owner's «A مرجع واحد»).</summary>
+        public DetailingReference DetailingReference { get; internal set; }
+
         /// <summary>Whether the upper of two cages' spirals laps the lower one's.</summary>
         internal bool SpiralLapsAtJoint => SpiralAtCageJoint != SpiralAtCageJoint.ClosingTurns;
 
@@ -1473,7 +1488,7 @@ namespace mbi.rebarx.core
         /// The pile has a place on a plan, for P-04 and the key plan alike, when its X and Y are both given and finite: one
         /// alone places no pile, and a cell that holds no number reaches the core as NaN.
         /// </summary>
-        internal bool HasCoordinates
+        public bool HasCoordinates
         {
             get
             {
@@ -1526,9 +1541,11 @@ namespace mbi.rebarx.core
         /// <param name="rings">The ring zones.</param>
         /// <param name="piles">The piles.</param>
         /// <param name="caps">The pile caps; null, as a project without the table, is none.</param>
+        /// <param name="projectNameFits">Whether the name fits its sheet block. Omit when unknown.</param>
         public PileProject(PilePreferences preferences, IEnumerable<PileTypeRow> types,
                            IEnumerable<LongitudinalZoneRow> longitudinal, IEnumerable<SpiralZoneRow> spiral,
-                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null)
+                           IEnumerable<RingZoneRow> rings, IEnumerable<PileRow> piles, IEnumerable<PileCapRow> caps = null,
+                           bool projectNameFits = true)
         {
             if (preferences == null) throw new ArgumentNullException(nameof(preferences));
             Preferences = preferences;
@@ -1538,7 +1555,11 @@ namespace mbi.rebarx.core
             Rings = Copy(rings);
             Piles = Copy(piles);
             Caps = Copy(caps);
+            ProjectNameFits = projectNameFits;
         }
+
+        /// <summary>Whether the name fits its sheet block. True when the interface cannot measure it.</summary>
+        public bool ProjectNameFits { get; }
 
         /// <summary>The project's values.</summary>
         public PilePreferences Preferences { get; }

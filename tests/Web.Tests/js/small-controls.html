@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="clay.light">
+<meta charset="utf-8">
+<link rel="stylesheet" href="/source/looks.css">
+<link rel="stylesheet" href="/source/controls/button.css">
+<link rel="stylesheet" href="/source/controls/switch.css">
+<link rel="stylesheet" href="/source/controls/checkbox.css">
+<link rel="stylesheet" href="/source/controls/choice.css">
+<link rel="stylesheet" href="/source/controls/tabs.css">
+<link rel="stylesheet" href="/source/controls/count-badge.css">
+<style>
+  :root { forced-color-adjust: none; }
+  body { margin: 36px; font: 14px/20px "Segoe UI", sans-serif; color: var(--color-foreground); background: var(--color-background); }
+  .row { margin-block: 20px; }
+  *, *::before, *::after { transition: none !important; }
+</style>
+<body>
+<div class="row">
+  <button type="button" class="switch" id="motion" role="switch" aria-checked="false">Motion</button>
+  <button type="button" class="switch" id="locked" role="switch" aria-checked="true" aria-disabled="true" aria-description="Set by Windows">Contrast</button>
+</div>
+<div class="row">
+  <button type="button" class="checkbox" id="names" role="checkbox" aria-checked="mixed"><span>Show names</span></button>
+  <button type="button" class="checkbox" id="fixed" role="checkbox" aria-checked="false" aria-disabled="true" aria-description="Read only">Grid</button>
+</div>
+<div class="row">
+  <div class="choice" role="radiogroup" aria-label="Theme">
+    <button type="button" class="button" data-kind="icon" id="system" role="radio" aria-label="Same as Windows" aria-checked="true">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/></svg>
+    </button>
+    <button type="button" class="button" data-kind="icon" id="light" role="radio" aria-label="Light" aria-checked="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+    </button>
+    <button type="button" class="button" data-kind="icon" id="dark" role="radio" aria-label="Dark" aria-checked="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.9 13A9 9 0 0 1 11 3a9 9 0 1 0 9.9 10Z"/></svg>
+    </button>
+  </div>
+  <div class="choice" role="radiogroup" aria-label="Width">
+    <button type="button" class="button" data-kind="plain" id="auto" role="radio" aria-checked="false">Auto</button>
+    <button type="button" class="button" data-kind="plain" id="wide" role="radio" aria-checked="true">Wide</button>
+  </div>
+</div>
+<div class="row">
+  <div class="tabs" role="tablist" aria-label="Details">
+    <button type="button" class="button" data-kind="plain" id="view" role="tab" aria-controls="canvas" aria-selected="true">View</button>
+    <button type="button" class="button" data-kind="plain" id="notes" role="tab" aria-controls="text" aria-selected="false">Notes</button>
+    <button type="button" class="button" data-kind="plain" id="other" role="tab" aria-controls="extra" aria-selected="false">More</button>
+  </div>
+  <div role="tabpanel" id="canvas" aria-labelledby="view"></div>
+  <div role="tabpanel" id="text" aria-labelledby="notes"></div>
+  <div role="tabpanel" id="extra" aria-labelledby="other"></div>
+</div>
+<div class="row"><button type="button" class="button" data-kind="plain" id="issues">Issues <span class="count-badge" id="count" hidden></span></button></div>
+</body>
+</html>

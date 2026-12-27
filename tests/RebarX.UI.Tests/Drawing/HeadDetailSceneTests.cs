@@ -31,10 +31,10 @@ namespace RebarX.UI.Tests.Drawing
         // whose projection is 40 diameters, how many of them are bundled, and the spiral's first zone, mm.
         private static PileTypeSchedule Other(double diameter, double cage, double? cap, double embedment, double bar, double perBundle = 1, double spiral = 0,
                                               double first = 0, double projection = 40, ProjectionUnit unit = ProjectionUnit.BarDiameters,
-                                              double stock = 12000)
+                                              double stock = 12000, double lap = 60)
         {
             var project = new PileProject(
-                new PilePreferences(stock, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: projection, embedment: embedment,
+                new PilePreferences(stock, lap, 60, 60, 20, roundAsCode: false, cover: 75, projection: projection, embedment: embedment,
                                     maxLiftedCageLength: Example.AnyCage, projectionUnit: unit),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 1) },
                 first > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, first, 26, bar), new LongitudinalZoneRow(1, "P1", first, cage, 13, bar) }
@@ -179,10 +179,11 @@ namespace RebarX.UI.Tests.Drawing
         }
 
         // #1802: a pile of the zones given, H25 bars, under a 1500 mm cap or none.
-        private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200, double embedment = 75, double firstBars = 0)
+        private static PileTypeSchedule Ties(IEnumerable<SpiralZoneRow> spirals, IEnumerable<RingZoneRow> rings, bool cap = true, double diameter = 1200, double embedment = 75, double firstBars = 0,
+                                             RingDistribution distribution = RingDistribution.FromTopWithBottomRing)
         {
             var project = new PileProject(
-                new PilePreferences(12000, 60, 60, 60, 20, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage),
+                new PilePreferences(12000, 60, 60, 60, 20, ringDistribution: distribution, roundAsCode: false, cover: 75, projection: 40, embedment: embedment, maxLiftedCageLength: Example.AnyCage),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, 9000, 1) },
                 firstBars > 0 ? new[] { new LongitudinalZoneRow(0, "P1", 0, firstBars, 12, 25), new LongitudinalZoneRow(1, "P1", firstBars, 9000, 12, 25) }
                               : new[] { new LongitudinalZoneRow(0, "P1", 0, 9000, 12, 25) }, spirals, rings,
@@ -224,7 +225,7 @@ namespace RebarX.UI.Tests.Drawing
         public void The_first_ring_and_turn_are_dimensioned_from_the_cut_off(PileTypeSchedule type, string text)
         {
             Viewport detail = Detail(type);
-            double first = type.Rings.Select(r => r.At).Concat(type.Bars.Where(b => b.Role == BarRole.Spiral).Select(b => b.From)).Min();
+            double first = type.Rings.Select(r => r.At).Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => b.From)).Min();
             // No cap's thickness and no projection goes under the cut-off, but the cap's embedment: this one starts on it.
             Dimension dimension = Assert.Single(Drawn<Dimension>(detail, "head.texts"), d => Math.Abs(d.From.Y) < 1e-9);
             Near(-first / 1000, dimension.To.Y);
@@ -266,13 +267,13 @@ namespace RebarX.UI.Tests.Drawing
         [Theory]
         [InlineData(2639)]
         [InlineData(2640)]
-        public void Five_zone_marks_leave_the_full_bar_size_inside_the_head(double diameter)
+        public void Five_zones_leave_the_full_bar_size_inside_the_head(double diameter)
         {
             var runs = Enumerable.Range(0, 5).Select(i => new LongitudinalZoneRow(i, "P1", i * 3600, (i + 1) * 3600, 24 - 2 * i, 25)).ToArray();
             var sheet = PileBottomTests.Sheet(PileBottomTests.Type(new double?[] { 100 }, diameter, 18000, runs: runs));
             Viewport head = sheet.Find(RebarXSheet2.HeadDetailSlot);
             Assert.Equal(head.Transform.Ratio, sheet.Find(RebarXSheet2.ToeDetailSlot).Transform.Ratio, 6);
-            Assert.Contains(Texts(head), text => text.Contains("(01, 03, 05, 06, 07)"));
+            Assert.Contains(Texts(head), text => text.Contains("(01, 04, 05, 06)"));
             Assert.Contains(Texts(head), text => text.Contains("24 H25"));
             AssertStandsInside(head);
         }
@@ -495,6 +496,42 @@ namespace RebarX.UI.Tests.Drawing
             Assert.All(type.Bars.Where(b => b.Role == BarRole.Longitudinal), b => Near(9000 + expected, b.Length));
         }
 
+        /// <summary>The upper stock bar and the crossing bar stand beside each other for their full lap.</summary>
+        [Fact]
+        public void Long_projection_shows_the_full_dimension_box_and_lap()
+        {
+            var type = Other(1200, 9000, null, 0, 32, projection: 200, stock: 6000, lap: 40);
+            var sheet = Sheet(type);
+            var head = sheet.Find(RebarXSheet2.HeadDetailSlot);
+            var dim = Assert.Single(Drawn<Dimension>(head, "head.texts"), d => d.Text == "6400");
+            Near(6.4, dim.From.Y);
+            Near(0, dim.To.Y);
+            var box = Drawn<Polyline>(sheet.Find(RebarXSheet2.ElevationId), "detail-box.head").First();
+            Assert.True(box.Bounds.MaxY > 6.4);
+            var bars = Drawn<Polyline>(head, "head.bar.").ToArray();
+            var upper = bars.Where(b => Math.Abs(b.Bounds.MinY - 0.4) < 1e-6).OrderBy(b => b.Points[0].X).First();
+            Near(6.4, upper.Bounds.MaxY);
+            var crossing = bars.Where(b => Math.Abs(b.Bounds.MaxY - 1.68) < 1e-6)
+                               .OrderBy(b => b.Points[0].X).First();
+            Near(1.28, crossing.Bounds.MaxY - upper.Bounds.MinY);
+            Assert.True(Math.Abs(crossing.Points[0].X - upper.Points[0].X) > 0.032);
+        }
+
+        /// <summary>A short slot limits the drawing but keeps the scheduled projection in the text.</summary>
+        [Fact]
+        public void Long_projection_keeps_its_value_when_the_upper_bar_is_clipped()
+        {
+            var type = Other(1200, 9000, null, 0, 32, projection: 200, stock: 6000, lap: 40);
+            var plan = HeadDetailScene.PlanOf(type, 178, 55);
+            var scene = HeadDetailScene.Draw(type, plan, "v1");
+            var dim = Assert.Single(scene.Layers.SelectMany(l => l.Primitives).OfType<Dimension>(), d => d.Text == "6400");
+            double tip = scene.Layers.Where(l => l.Id.StartsWith("head.bar.", StringComparison.Ordinal))
+                              .SelectMany(l => l.Primitives).OfType<Polyline>().Max(b => b.Bounds.MaxY);
+            Assert.InRange(tip, 1.68, (55 - plan.Foot) * plan.Ratio / 1000);
+            Near(tip, dim.From.Y);
+            Near(0, dim.To.Y);
+        }
+
         [Fact]
         public void The_head_dimension_reaches_the_tip_even_when_a_lap_is_above_cut_off()
         {
@@ -555,6 +592,21 @@ namespace RebarX.UI.Tests.Drawing
             Near(-first.At / 1000, ring.Points[0].Y);
             Near(first.Diameter / 1000, ring.Bounds.Width);
             Near(1.0, ring.Stroke.Width);
+        }
+
+        [Theory]
+        [InlineData(RebarXSheet2.HeadDetailSlot, RingDistribution.EvenWithBothEnds, "1785")]
+        [InlineData(RebarXSheet2.ToeDetailSlot, RingDistribution.EvenWithBothEnds, "1785")]
+        [InlineData(RebarXSheet2.HeadDetailSlot, RingDistribution.FromTopWithBottomRing, "2000")]
+        [InlineData(RebarXSheet2.ToeDetailSlot, RingDistribution.FromTopWithBottomRing, "2000")]
+        public void End_details_name_the_ring_spacing_without_a_last_bay_note(string slot, RingDistribution distribution, string spacing)
+        {
+            // Six rings from 75 to 9000 make five equal bays of 1785, or four of 2000 and a last one of 925.
+            PileTypeSchedule type = Ties(new[] { new SpiralZoneRow(0, "P1", 0, 9000, 12, 150) },
+                                         new[] { new RingZoneRow(0, "P1", 0, 9000, 20, 2000) }, distribution: distribution);
+            string mark = type.Bars.Single(b => b.Role == BarRole.Ring).Mark;
+            var labels = Sheet(type).Find(slot).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>();
+            Assert.Equal("(" + BarLabels.Number(mark) + ") \u00B7 6 H20 @" + spacing, Assert.Single(labels, l => l.Entity.Key == mark).Text);
         }
 
         [Fact]

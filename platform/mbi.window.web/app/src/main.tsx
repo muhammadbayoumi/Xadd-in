@@ -3,19 +3,12 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { on, post, protocol } from './host';
 import { App } from './App';
-import type { View } from './App';
 import './base.css';
 
 const element = document.getElementById('root');
 if (element === null) throw new Error('The document has no element to draw the page in.');
-const root = createRoot(element);
-let view: View = { words: '', drawing: null, drawn: false };
-
-// Draws at once. Without flushSync React draws later, and the page has not changed yet when the message has been handled.
-function show(change: Partial<View>) {
-  view = { ...view, ...change };
-  flushSync(() => root.render(<App {...view} />));
-}
+// An error that a part of the page catches is one React keeps to itself, so it is reported by hand.
+const root = createRoot(element, { onCaughtError: (error) => reportError(error) });
 
 // Every variable that the last theme set is taken away first, so a theme leaves nothing behind.
 let variables: string[] = [];
@@ -31,9 +24,5 @@ on('theme', ({ id, dark, values }) => {
   document.documentElement.dataset.theme = id;
 });
 
-// The text goes in as text, never as markup.
-on('words', ({ text }) => show({ words: text, drawn: false }));
-on('drawing', ({ caption, svg }) => show({ words: '', drawing: { caption, svg }, drawn: true }));
-
-show({});
+flushSync(() => root.render(<App />));
 post('ready', { protocol });

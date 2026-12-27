@@ -417,6 +417,7 @@ namespace mbi.rebarx.ui.drawing
         /// <param name="keyPlan">The piles the key plan shows (PileSchedule.KeyPlan, #736), or null for none: the block is then empty.</param>
         /// <param name="sheets">How many sheets the type has, for SHEET 2 OF n: 2 or more, and 3 or more for a type of more than
         /// three cuts (RebarXSheet3.SheetsOf counts them).</param>
+        /// <param name="projectWidth">Width at one em, or null to keep the project on one line.</param>
         /// <param name="version">The fingerprint of the inputs, kept as each scene's version.</param>
         /// <returns>The sheet, its viewports in drawing order.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="type"/>, <paramref name="titleBlock"/> or <paramref name="notes"/> is null,
@@ -434,7 +435,7 @@ namespace mbi.rebarx.ui.drawing
         /// </exception>
         public static Sheet Of(PileTypeSchedule type, TitleBlock titleBlock, IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references, IReadOnlyList<KeyPlanPile> keyPlan,
-                               int sheets, string version)
+                               int sheets, string version, Func<string, double> projectWidth = null)
         {
             if (type == null) throw new ArgumentNullException(nameof(type));
             if (titleBlock == null) throw new ArgumentNullException(nameof(titleBlock));
@@ -473,7 +474,7 @@ namespace mbi.rebarx.ui.drawing
             // The title block names what the sheet shows: its sections, unless they are on the type's sections sheet (#1521).
             var title = new SheetTitle("PILE TYPE " + type.Mark + ": REINFORCEMENT DETAILS",
                                        layout.Sections.Units.Count > 0 ? "ELEVATION, SECTIONS AND BAR SCHEDULE" : "ELEVATION AND BAR SCHEDULE", 2);
-            Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size);
+            Scene paper = Paper(type, title, titleBlock, notes, parties, revisions, references, keyPlan, sheets, version, size, projectWidth);
             if (layout.SeeSections != null)
                 paper = new Scene(paper.LocalOrigin, paper.Layers.Concat(new[] { new Layer(SeeSectionsId, SheetRoles.Text, new Primitive[] { layout.SeeSections }, 0) }).ToList(),
                                   paper.VerticalExaggeration, paper.Version);
@@ -589,6 +590,10 @@ namespace mbi.rebarx.ui.drawing
                 rows.OrderBy(row => SectionUnits.HeightWith(type, row.Concat(new[] { ring }).ToList(), ratio) - SectionUnits.HeightWith(type, row, ratio)).First().Add(ring);
             return rows.Select(r => (IReadOnlyList<DetailItem>)r.AsReadOnly()).ToList().AsReadOnly();
         }
+
+        /// <summary>The details with every ring's in the column right of its section's spirals (<see cref="DetailItem.Beside"/>).</summary>
+        internal static IReadOnlyList<IReadOnlyList<DetailItem>> RingsToTheRight(IReadOnlyList<IReadOnlyList<DetailItem>> details)
+            => details.Select(items => (IReadOnlyList<DetailItem>)items.Select(i => i.Kind == DetailKind.Ring ? i.ToTheRight() : i).ToList()).ToList();
 
         // Refuses a list of the blocks that holds a null item, naming the list, as the platform's own checks name theirs.
         internal static void NoNullItem<T>(IReadOnlyList<T> items, string name) where T : class
@@ -732,7 +737,7 @@ namespace mbi.rebarx.ui.drawing
         /// </summary>
         internal static Scene Paper(PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock, IReadOnlyList<string> notes,
                                     IReadOnlyList<Party> parties, IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-                                    IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size)
+                                    IReadOnlyList<KeyPlanPile> keyPlan, int sheets, string version, SheetSize size, Func<string, double> projectWidth)
         {
             var blocks = new List<SheetBlock>();
             foreach (string id in SheetBlocks.OwnerOrder)
@@ -756,7 +761,7 @@ namespace mbi.rebarx.ui.drawing
             };
             foreach ((SheetBlock block, Bounds box) in boxes)
             {
-                IReadOnlyList<Primitive> content = Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets);
+                IReadOnlyList<Primitive> content = Content(block.Id, box, type, heading, titleBlock, notes, parties, revisions, references, keyPlan, sheets, projectWidth);
                 if (content.Count > 0) layers.Add(new Layer("block." + block.Id, SheetRoles.Text, content, 0));
             }
             return new Scene(new Point2(0, 0), layers, 1, version);
@@ -796,7 +801,7 @@ namespace mbi.rebarx.ui.drawing
         private static IReadOnlyList<Primitive> Content(string id, Bounds box, PileTypeSchedule type, SheetTitle heading, TitleBlock titleBlock,
                                                         IReadOnlyList<string> notes, IReadOnlyList<Party> parties,
                                                         IReadOnlyList<Revision> revisions, IReadOnlyList<Reference> references,
-                                                        IReadOnlyList<KeyPlanPile> keyPlan, int sheets)
+                                                        IReadOnlyList<KeyPlanPile> keyPlan, int sheets, Func<string, double> projectWidth)
         {
             switch (id)
             {
@@ -810,7 +815,7 @@ namespace mbi.rebarx.ui.drawing
                                                         heading.Number.ToString(CultureInfo.InvariantCulture) + " OF "
                                                         + sheets.ToString(CultureInfo.InvariantCulture));                      // blk:228, SHEET
                 case "project":
-                    return SheetBlockContent.Project(box, titleBlock.Project, null, null);
+                    return SheetBlockContent.Project(box, titleBlock.Project, null, null, projectWidth);
                 case "revisions":
                     // The last RevisionRows revisions, oldest first: the table grows upward, so the newest is the highest.
                     IReadOnlyList<SheetRevision> shown = Shown(revisions)
@@ -917,7 +922,7 @@ namespace mbi.rebarx.ui.drawing
 
             // The middle column's ladder (#1521, the owner's choice A, «الاختيار A الموصى به»): the sections with their details
             // beside them at 1:10, the spirals in fewer turns where that makes them fit, then the rings beside the sections with
-            // the most room (#1976); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
+            // the most room (#1976), then the rings right of their spirals (#2081); else the sections at 1:10 without the details (#1406, so no sheet that printed is taken
             // away); else both at 1:20; else the sections at 1:20 without the details. The first that fits is the sheet's, and
             // a type none fits is refused, the last step saying why. Each step checks its boxes as well as its height (Refusal):
             // a step can fit the column's height and still pass a box, and then the next step is tried. So Slots and
@@ -965,8 +970,17 @@ namespace mbi.rebarx.ui.drawing
                             return Roomier(spread, type, inside, (head, aside) => Place(type, cuts, moved, ratio, inside, heading: heading, aside: aside, head: head));
                     }
 
+                    // The rings right of their spirals, up to the blocks column, before any detail is left out (#2081).
+                    foreach (int halves in DetailItem.HalfTurnSteps)
+                    {
+                        var right = RingsWithMostRoom(type, RingsToTheRight(With(details, halves)), ratio);
+                        Layout wide = OffTheMark(type, inside, aside => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside));
+                        if (wide.Refusal(inside) == null)
+                            return Roomier(wide, type, inside, (head, aside) => Place(type, cuts, right, ratio, inside, heading: heading, aside: aside, head: head));
+                    }
+
                     // The details make the column overflow: the sections at this scale with each details box reserved and
-                    // empty, and the reason kept. Their boxes are as wide as before, so only the height can have stopped them.
+                    // empty, and the reason kept: their height one under another, as there is no room to the right either.
                     Layout without = OffTheMark(type, inside, aside => Place(type, cuts, none, ratio, inside, heading: heading, aside: aside));
                     if ((refusal = without.Refusal(inside)) != null) continue;
                     string left = string.Format(CultureInfo.InvariantCulture,
@@ -1079,13 +1093,13 @@ namespace mbi.rebarx.ui.drawing
                     .First(pair => pair.Toe != null);
 
                 double unitWidth = SectionUnits.Width(type, ratio), unitHeight = SectionUnits.Height(type, ratio);
-                double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm, detailsRight = detailsX + SectionUnits.DetailsWidth(type, ratio);
+                double detailsX = middleX + unitWidth + SectionUnits.DetailsGapMm;
                 y += rowHeight + clear;
                 for (int i = 0; i < cuts.Count; i++)
                 {
                     y += SectionUnits.GapMm;
                     layout.Sections.Add(cuts[i], new Bounds(middleX, Up(y + unitHeight), middleX + unitWidth, Up(y)),
-                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsRight, Up(y)));
+                                        details[i], new Bounds(detailsX, Up(y + units[i]), detailsX + SectionUnits.DetailsWidth(type, ratio, details[i]), Up(y)));
                     y += units[i];
                 }
                 layout.Slots.AddRange(layout.Sections.Slots());

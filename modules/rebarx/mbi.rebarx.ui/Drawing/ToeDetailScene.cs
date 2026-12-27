@@ -9,7 +9,7 @@ namespace mbi.rebarx.ui.drawing
 {
     /// <summary>
     /// DETAIL: PILE TOE (#1411): the lowest part of the cage and the pile under it, true to scale both ways, as rev 7 drew it
-    /// (s2:408-464, toe_detail()): the main bars and the spiral ending over the toe, the ring at the cage's bottom, the bottom
+    /// (s2:408-464, toe_detail()): the main bars, the last ring and the end of the spiral, the bottom
     /// cover, the side cover and one pitch dimensioned, and CAGE BOTTOM and TOE in one column. It is laid out as the pile head's
     /// detail beside it is, its dimensions left of the pile and its levels right, under the callouts. A shaft long enough for the
     /// elevation's break line has one here too (<see cref="PileBottom"/>). Every length and level is the schedule's.
@@ -48,6 +48,9 @@ namespace mbi.rebarx.ui.drawing
             /// <summary>Whether the spiral's callout says its extra turns, on a line more.</summary>
             internal bool Turns;
 
+            /// <summary>Whether the main bars that stop above the cage's bottom give their levels.</summary>
+            internal bool Stops;
+
             /// <summary>How far right of the pile's face words may reach, mm of paper: longer ones take two lines, as the shaft's range then does.</summary>
             internal double Room = double.PositiveInfinity;
         }
@@ -65,9 +68,14 @@ namespace mbi.rebarx.ui.drawing
             Plan bare = Plans(type, ratio, heightMm, widthMm).FirstOrDefault(p => p != null && Width(type, p) <= widthMm + 1e-6);
             if (bare == null && ratio == DetailParts.Ratios.Last()) bare = At(type, ratio, heightMm, true, double.PositiveInfinity, true);
             if (bare == null) return null;
-            // The spiral's extra turns are named where the slot holds their line as the detail is planned without it (#1892).
-            Plan named = At(type, bare.Ratio, heightMm, bare.TwoLines, double.IsInfinity(bare.Room) ? double.PositiveInfinity : widthMm, false, true);
-            return named != null && Width(type, named) <= widthMm + 1e-6 ? named : bare;
+            // Keep the scale and wrapping already found. A stop level takes priority over the extra turns.
+            Plan Named(bool stops, bool turns)
+            {
+                double width = double.IsInfinity(bare.Room) ? double.PositiveInfinity : widthMm;
+                Plan plan = At(type, ratio, heightMm, bare.TwoLines, width, turns: turns, stops: stops);
+                return plan != null && Width(type, plan) <= widthMm + 1e-6 ? plan : null;
+            }
+            return Named(true, true) ?? Named(true, false) ?? Named(false, true) ?? bare;
         }
 
         // The ways to draw it at one scale, best first: every words on one line, the cage's level on two, and all that is too long for the width.
@@ -117,9 +125,9 @@ namespace mbi.rebarx.ui.drawing
 
         // The plan at one scale, or null where the height does not hold it; with always, the nearest to it. Words that a detail of
         // widthMm has no room for take two lines.
-        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false, bool turns = false)
+        private static Plan At(PileTypeSchedule type, double ratio, double heightMm, bool twoLines, double widthMm, bool always = false, bool turns = false, bool stops = false)
         {
-            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Turns = turns, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
+            var plan = new Plan { Ratio = ratio, TwoLines = twoLines, Turns = turns, Stops = stops, Shaft = PileBottom.Broken(type) ? ShaftMm : Math.Max(0, PileBottom.Left(type)) / ratio };
             plan.Cage = type.Row.CageLength / 2;
             plan.Left = LeftOf(type, plan, !double.IsInfinity(widthMm));
             plan.Room = widthMm - plan.Left - type.Row.Diameter / ratio;
@@ -186,15 +194,21 @@ namespace mbi.rebarx.ui.drawing
             }
 
             var layers = new List<Layer> { new Layer("toe.concrete", PileRoles.Concrete, concrete, 0) };
+            var laps = type.Laps.Where(lap => lap.To > from).Select(lap =>
+            {
+                double half = type.SpiralInsideDiameter.Value / 2, high = -Math.Max(from, lap.From), low = -lap.To;
+                return (Primitive)new Polygon(pile, new[] { paper.M(-half, low), paper.M(half, low), paper.M(half, high), paper.M(-half, high) }, null, PileRoles.Lap, null);
+            }).ToList();
+            if (laps.Count > 0) layers.Add(new Layer("toe.lap", PileRoles.Lap, laps, 0));
             double steelEnd = length + PileBottom.SteelBelowCage(type);
             List<Primitive> spiral = DetailParts.Spiral(type, paper, from, steelEnd).Lines, rings = DetailParts.Rings(type, paper, from, steelEnd).Lines;
             if (spiral.Count > 0) layers.Add(new Layer("toe.spiral", PileRoles.Spiral, spiral, 1));
             if (rings.Count > 0) layers.Add(new Layer("toe.ring", PileRoles.Ring, rings, 1));
-            (List<(CageBar Bar, double X)> ending, List<(CageBar Bar, double X)> above) = Bars(type, plan);
+            var (ending, above) = Bars(type, plan, laps.Count > 0);
             foreach (IGrouping<double, (CageBar Bar, double X)> size in ending.Concat(above).GroupBy(b => b.Bar.Bar))
             {
                 string role = PileRoles.Bar(type, size.Key);
-                layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3))).Select(b => b.First()).Select(b =>
+                layers.Add(new Layer("toe.bar." + DetailParts.Length(size.Key), role, size.GroupBy(b => (b.Bar.Mark, Math.Round(b.X, 3), b.Bar.From, b.Bar.To)).Select(b => b.First()).Select(b =>
                     (Primitive)new Polyline(new EntityRef(PileEntities.Bar, b.Bar.Mark),
                                             new[] { paper.M(b.X, -Math.Max(b.Bar.From, from)), paper.M(b.X, -b.Bar.To) }, false,
                                             new StrokeStyle(role, LineKind.Solid, b.Bar.Bar / sc, SizeUnit.Paper))).ToList(), 2));
@@ -203,6 +217,18 @@ namespace mbi.rebarx.ui.drawing
             IReadOnlyList<LevelText> levels = Levels(type, plan);
             var notes = new List<Primitive>();
             if (levels.Count > 0) notes.AddRange(DetailParts.Levels(pile, paper, face, levels, Past(type, plan, levels)));
+            // Draw BAR BOTTOM separately so neither the cage nor the toe moves. Leave it to the elevation if its words would overlap.
+            double lowest = ElevationScene.MainBarBottom(type);
+            if (type.CutOff.HasValue && lowest > length + BarCutting.Tolerance)
+            {
+                string words = "BAR BOTTOM" + (plan.TwoLines ? "\n" : " ") + ElevationScene.Level(type, lowest);
+                var bottom = new[] { new LevelText(words, -lowest / sc) };
+                if (DetailParts.LevelsTop(bottom) <= levels.Min(l => l.Y) - DetailParts.Hangs(levels))
+                {
+                    double past = Past(type, plan, levels) + levels.Max(l => DetailParts.Width(l.Text)) - DetailParts.Width(words);
+                    notes.AddRange(DetailParts.Levels(pile, paper, face, bottom, past));
+                }
+            }
             // A ring drawn level with the upper callouts is called out over them, and one over the spiral's row before the spiral, so
             // that no leader crosses another.
             double first = cage + Math.Max(Rows(type, plan, levels), top - cage - ClearMm - TopMm);
@@ -227,8 +253,18 @@ namespace mbi.rebarx.ui.drawing
                 notes.Add(new Polyline(pile, new[] { paper.P((start + end) / 2, middle), paper.P(end, middle) }, false, DetailParts.Leader));
             }
 
-            string shaft = Shaft(type, !double.IsInfinity(plan.Room));
-            if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
+            // Where the last ring and turn stop above the cage bottom, give their distance to the toe.
+            // The levels already give the short shaft's length, whose dimension would overlap this one.
+            double cross = type.Rings.Select(r => r.At)
+                .Concat(type.Placements.Where(b => b.Role == BarRole.Spiral).Select(b => b.To)).DefaultIfEmpty(from).Max();
+            bool same = type.BelowCage == null || type.BelowCage.Most - type.BelowCage.Least <= BarCutting.Tolerance;
+            if (cross > from && cross < length - BarCutting.Tolerance && same && !PileBottom.Broken(type))
+                Down(-cross / sc, toe, DetailParts.Length(length + Math.Max(0, PileBottom.Left(type)) - cross));
+            else
+            {
+                string shaft = Shaft(type, !double.IsInfinity(plan.Room));
+                if (plan.Shaft > 0 && shaft != null) Down(cage, toe, shaft);
+            }
             if (PileBottom.Broken(type)) Down(cage, toe, Unreinforced(type, plan), 1);
             (double High, double Low, string Words)? pitch = Pitch(type, plan);
             // Not beside the side cover's words, under the break: a short cage's few turns can leave it no other place, and its callout gives it.
@@ -285,10 +321,9 @@ namespace mbi.rebarx.ui.drawing
             }, 1);
         }
 
-        // The bars drawn, each at one place from top to bottom: those that reach the cage's bottom, and those that stop over it. The
-        // bars of a place, a bundle's or a lap's, stand side by side as a section across them does (SectionScene.Around), and the
-        // places that keep a bar to the bottom are spread evenly among the others, which round the cage the site does too.
-        private static (List<(CageBar Bar, double X)> Ending, List<(CageBar Bar, double X)> Above) Bars(PileTypeSchedule type, Plan plan)
+        // Count the whole cage. Where a lap shows, draw only the near half so rear bars do not look like a second bar
+        // below the lap. Choose whole places before Around separates the bars, keeping both bars at each side.
+        private static (List<(CageBar Bar, double X)> Ending, List<(CageBar Bar, double X)> Above) Bars(PileTypeSchedule type, Plan plan, bool nearOnly = false)
         {
             double length = type.Row.CageLength, from = length - plan.Cage;
             bool Ends(CageBar bar) => bar.To >= length - BarCutting.Tolerance;
@@ -301,7 +336,9 @@ namespace mbi.rebarx.ui.drawing
             var ordered = type.Layout.HasFixedPositions(length, n)
                 ? places.OrderBy(p => p[0].Place) : SpreadStops(places, Ends);
             List<(CageBar Bar, double X)> bars = ordered
-                .SelectMany((here, at) => SectionScene.Around(type, here, type.Layout.AngleAt(length, at, n))).Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
+                .Select((here, at) => (Here: here, Angle: type.Layout.AngleAt(length, at, n)))
+                .Where(p => !nearOnly || Math.Sin(p.Angle) <= 1e-9)
+                .SelectMany(p => SectionScene.Around(type, p.Here, p.Angle)).Select(b => (b.Bar, b.Radius * Math.Cos(b.Angle))).ToList();
             return (bars.Where(b => Ends(b.Bar)).ToList(), bars.Where(b => !Ends(b.Bar)).ToList());
         }
 
@@ -326,8 +363,53 @@ namespace mbi.rebarx.ui.drawing
                 => bars.Count == 0 ? Enumerable.Empty<DetailCallout>()
                                    : DetailParts.BarCallouts(type, paper, bars, -bars.Min(b => b.Bar.To) / plan.Ratio, -bars.Max(b => Math.Max(b.Bar.From, from)) / plan.Ratio);
             double steelEnd = length + PileBottom.SteelBelowCage(type);
-            return Named(above).Concat(Named(ending)).Concat(DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns).Callouts).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
-                               .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
+            var spiral = DetailParts.Spiral(type, paper, from, steelEnd, plan.Turns).Callouts;
+            var turns = spiral.SelectMany(c => c.Places).Select(p => p.Low).OrderBy(y => y).ToArray();
+            var stopped = plan.Stops
+                ? above.GroupBy(b => Math.Round(b.Bar.To)).OrderBy(g => g.Key).SelectMany(g => Named(g.ToList())
+                    .Select(c => new DetailCallout(c.Entity, c.Words + "\nBOTTOM " + ElevationScene.Level(type, g.Key), c.X, c.Places)))
+                : Named(above);
+            IEnumerable<DetailCallout> goingOn = Named(ending);
+            if (type.Laps.Any(lap => lap.To > from))
+            {
+                var near = Bars(type, plan, nearOnly: true);
+                var drawn = near.Ending.Concat(near.Above).ToList();
+                stopped = stopped.Select(c =>
+                {
+                    // The side line can carry both marks. Prefer a line clear of other marks by 1 mm in the model.
+                    double x = near.Above.Where(b => b.Bar.Mark == c.Entity.Key &&
+                            drawn.All(other => other.Bar.Mark == b.Bar.Mark || Math.Abs(other.X - b.X) >= 1))
+                        .Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max();
+                    return new DetailCallout(c.Entity, c.Words, x, c.Places);
+                });
+                // The bar farthest right can be one at the back, which is not drawn: with an odd count, none stands before it.
+                goingOn = goingOn.Select(c => new DetailCallout(c.Entity, c.Words,
+                    near.Ending.Where(b => b.Bar.Mark == c.Entity.Key).Select(b => b.X / plan.Ratio).DefaultIfEmpty(c.X).Max(), c.Places));
+            }
+            return stopped.Concat(goingOn).Select(c => ClearOfTurns(c, turns)).Concat(spiral).Concat(DetailParts.Rings(type, paper, from, steelEnd).Callouts)
+                          .Select(c => c.Fit(plan.Room - CalloutOutMm)).ToList();
+        }
+
+        // Leave 1.2 mm of paper either side of each turn, unless the pitch leaves nowhere for the dot between two of them: the
+        // strip left at the break alone is far from the rows, and would take every bar's dot.
+        private static DetailCallout ClearOfTurns(DetailCallout bar, double[] turns)
+        {
+            const double gap = 1.2;
+            var places = new List<(double Low, double High)>();
+            foreach (var place in bar.Places)
+            {
+                double low = place.Low;
+                foreach (double turn in turns)
+                {
+                    if (turn - gap > place.High) break;
+                    if (turn - gap >= low) places.Add((low, turn - gap));
+                    low = Math.Max(low, turn + gap);
+                }
+                if (low <= place.High) places.Add((low, place.High));
+            }
+            bool close = bar.Places.Any(place => turns.Count(turn => turn > place.Low && turn < place.High) > 1
+                                                 && !places.Any(p => p.Low > place.Low && p.High < place.High));
+            return places.Count == 0 || close ? bar : new DetailCallout(bar.Entity, bar.Words, bar.X, places);
         }
 
         // Words on two lines, parted at their first separator.
@@ -348,9 +430,9 @@ namespace mbi.rebarx.ui.drawing
         // them (s2:441-443), or null.
         private static (double High, double Low, string Words)? Pitch(PileTypeSchedule type, Plan plan)
         {
-            ScheduleBar bar = type.Bars.Where(b => b.Role == BarRole.Spiral && b.B.HasValue).OrderBy(b => b.To).LastOrDefault();
-            if (bar == null || !(bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
-            double pitch = bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
+            BarPlacement bar = type.Placements.Where(b => b.Role == BarRole.Spiral && b.Bar.B.HasValue).OrderBy(b => b.To).LastOrDefault();
+            if (bar == null || !(bar.Bar.B.Value / plan.Ratio >= LeastPitchMm)) return null;
+            double pitch = bar.Bar.B.Value, from = Math.Max(bar.From, type.Row.CageLength - plan.Cage) - BarCutting.Tolerance;
             IReadOnlyList<SpiralHalf> halves = SpiralWinding.Of(type, bar);
             // Whole turns at the pitch, over the flat ones at the cage's end.
             double[] turns = halves.Zip(halves.Skip(1), (f, b) => (Front: f, Back: b)).Where(t => t.Front.Front && t.Front.AtPitch && t.Back.AtPitch && t.Front.From >= from)
@@ -369,7 +451,8 @@ namespace mbi.rebarx.ui.drawing
             return narrow ? InTwo(words, " ") : words;
         }
 
-        // CAGE BOTTOM where the piles share a cut-off, and the toe, or the highest over the deepest; where the levels are known.
+        // CAGE BOTTOM where the piles share a cut-off, and the toe, or the highest over the deepest. Draw adds BAR BOTTOM
+        // below these levels where it fits, without changing the plan.
         private static IReadOnlyList<LevelText> Levels(PileTypeSchedule type, Plan plan)
         {
             var levels = new List<LevelText>();

@@ -188,8 +188,8 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Expect.Only(schedule);
-            Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 4800);
-            Assert.DoesNotContain(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 5200);
+            Assert.Contains(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 4800);
+            Assert.DoesNotContain(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.From == 5200);
         }
 
         /// <summary>
@@ -205,7 +205,7 @@ namespace RebarX.Core.Tests
             PileSchedule schedule = input.Build();
 
             Expect.Only(schedule);
-            Assert.Contains(Expect.Bars(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.To == 6768);
+            Assert.Contains(Expect.Placed(Expect.Type(schedule, "P1"), BarRole.Longitudinal), b => b.To == 6768);
         }
 
         /// <summary>
@@ -296,8 +296,8 @@ namespace RebarX.Core.Tests
         /// <summary>P1's bars of one role, each as bar, length, per pile, from and to, in mark order.</summary>
         private static string Bars(PileSchedule schedule, BarRole role)
         {
-            return string.Join("; ", Expect.Bars(Expect.Type(schedule, "P1"), role).Select(b => string.Format(
-                CultureInfo.InvariantCulture, "{0} {1} x{2} {3}-{4}", b.Bar, b.Length, b.PerPile, b.From, b.To)));
+            return string.Join("; ", Expect.Placed(Expect.Type(schedule, "P1"), role).Select(b => string.Format(
+                CultureInfo.InvariantCulture, "{0} {1} x{2} {3}-{4}", b.Bar.Bar, b.Bar.Length, b.PerPile, b.From, b.To)));
         }
 
         /// <summary>The one K-01 of a bar type, by its role's name.</summary>

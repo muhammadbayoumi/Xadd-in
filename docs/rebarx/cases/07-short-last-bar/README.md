@@ -19,13 +19,17 @@
 
 `tools/rebarx/pile_model.py`, the independent model, gives the same bars.
 
+The 21 full spiral bars of 12,000 share mark 03 across both cages.
+
 ## What the print shows
 
 [now/](now/) was printed on 2026-12-23, after the first part of #1222.
 
 RebarX gives this schedule exactly. The 2,000 bar is 1,500 of lap to gain 500, and RebarX says so: «Bar P1-02 adds only 500 mm: 1,500 of its 2,000 mm is lap.» That notice is what #1447 asked for. It suggests no way out here, because its suggestion is for a lap where the bar size changes; shortening the projection or the cage by 500 is left to the designer. A second notice, K-11, says that the cage is made in two, and that one cage would be 12,500 mm long: with that as the longest cage the crane lifts, this pile is one cage, with the 3,772.0 kg it had before.
 
-No new problem.
+**Printed again on 2026-12-27, with the five sheet changes of #2236 to #2241:** the toe detail says that 01 ends at −13.000 and shades its lap (#2239).
+
+**Printed again on 2026-12-27, at main `3ca06d73`:** under the lap the toe detail has one line for each 02 (#2277), and the lower cage's one ring is named with its level (#2275).
 
 The problems that case 01's sheet has are here too: #1412 · #1359 · #1411 · #1557 · #1560 · #1734 · #1735.
 

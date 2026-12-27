@@ -1,6 +1,6 @@
 """Print the cases: each workbook through RebarX as it is in this checkout, into the case's now/ folder.
 
-usage: python -X utf8 run.py [case ...] [--freeze]        no case prints them all
+usage: python -X utf8 run.py [case ...] [--freeze] [--why TEXT]        no case prints them all
 
 A case is a folder named NN-words holding one .xlsx and expected.json. now/ is written again at each run: every sheet as
 PDF and PNG, and result.md with RebarX's findings, its bar schedule against expected.json, and the clauses of the case
@@ -10,9 +10,11 @@ Exit code 1 when a case does not match its expected.json.
 """
 import argparse
 import datetime
+import filecmp
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -109,7 +111,32 @@ def result_md(name, facts, wrong, checks, commit):
     return "\n".join(out) + "\n"
 
 
-def run(exe, name, freeze, commit):
+REVS = os.path.join(HERE, "pdf")
+REV_ROW = re.compile(r"^\| \[(.+) - rev (\d+)\.pdf\]")
+
+
+def keep_rev(name, sheet, pdf, commit, why):
+    """Keeps a sheet's PDF in pdf/ as its next revision, when it differs from its last one."""
+    stem = "%s - %s" % (name, sheet)
+    revs = [int(m.group(1)) for m in (re.fullmatch(re.escape(stem) + r" - rev (\d+)\.pdf", f) for f in os.listdir(REVS)) if m]
+    if revs and filecmp.cmp(pdf, os.path.join(REVS, "%s - rev %d.pdf" % (stem, max(revs))), shallow=False):
+        return None
+    rev = max(revs) + 1 if revs else 0
+    file = "%s - rev %d.pdf" % (stem, rev)
+    shutil.copy(pdf, os.path.join(REVS, file))
+    log = os.path.join(REVS, "README.md")
+    with open(log, encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    rows = [l for l in lines if REV_ROW.match(l)]
+    head = [l for l in lines if not REV_ROW.match(l)]
+    rows.append("| [%s](<%s>) | `%s` | %s |" % (file, file, commit, why or "First print"))
+    rows.sort(key=lambda l: (REV_ROW.match(l).group(1), int(REV_ROW.match(l).group(2))))
+    with open(log, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(head + rows) + "\n")
+    return file
+
+
+def run(exe, name, freeze, commit, why):
     import pymupdf
 
     folder = os.path.join(HERE, name)
@@ -141,6 +168,9 @@ def run(exe, name, freeze, commit):
                 with pymupdf.open(pdf) as doc:
                     zoom = PNG_WIDTH / doc[0].rect.width
                     doc[0].get_pixmap(matrix=pymupdf.Matrix(zoom, zoom)).save(pdf[:-4] + ".png")
+                file = keep_rev(name, s["name"], pdf, commit, why)
+                if file:
+                    print("new revision: " + file)
     wrong = compare(expected, facts)
     with open(os.path.join(now, "result.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(result_md(name, facts, wrong, clauses(facts), commit))
@@ -154,6 +184,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cases", nargs="*")
     ap.add_argument("--freeze", action="store_true")
+    ap.add_argument("--why", default="", help="what changed, for the log of a new revision in pdf/")
     args = ap.parse_args()
     names = args.cases or sorted(d for d in os.listdir(HERE) if d[:2].isdigit() and os.path.isdir(os.path.join(HERE, d)))
     names = [n.strip("/\\") for n in names]
@@ -162,7 +193,7 @@ def main():
                     "-v", "q", "-nologo", "-clp:ErrorsOnly"], check=True)
     git = lambda *a: subprocess.run(["git", "-C", REPO, *a], check=True, capture_output=True, text=True).stdout.strip()
     commit = git("rev-parse", "--short=8", "HEAD") + (" + changes" if git("status", "--porcelain", "--", "modules", "platform") else "")
-    done = [run(os.path.join(bin_dir, "Cases.exe"), n, args.freeze, commit) for n in names]
+    done = [run(os.path.join(bin_dir, "Cases.exe"), n, args.freeze, commit, args.why) for n in names]
     sys.exit(0 if all(done) else 1)
 
 
