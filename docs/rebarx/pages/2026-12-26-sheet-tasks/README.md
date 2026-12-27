@@ -17,6 +17,6 @@ In the trial the head's and the toe's details also said LAST. That is not wanted
 
 ## S7, the bars named on the sections (#2202)
 
-`section-names.png` is the picture, `section-names.patch` its trial and `section-names-sweep.txt` the 240 random piles it was tried on. A drawing aid, not code to copy.
+`section-names.png` is the picture, `section-names.patch` its trial and `section-names-sweep.txt` the script that tried it on 240 random piles. A drawing aid, not code to copy.
 
-**Not done yet:** S8 and S11 have no trial.
+S8's trial stands with [the sheets' reading](../2026-12-27-sheets-read/), and S11, the legend, has none: #1980 keeps it.
