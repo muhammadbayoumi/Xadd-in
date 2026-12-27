@@ -1041,7 +1041,7 @@ namespace mbi.rebarx.core
         }
 
         /// <summary>
-        /// The settings a bar's lap is read from: these; or, where a typed lap is as long as the stock bar and so cannot be cut,
+        /// The settings a bar's lap is read from: these; or, where a typed lap leaves too little of the stock bar (<see cref="Cuts"/>),
         /// these with that lap blank (K-01, #1839). The schedule and the sheet's notes both read it here.
         /// </summary>
         internal PilePreferences LapSource(BarRole role, double bar)

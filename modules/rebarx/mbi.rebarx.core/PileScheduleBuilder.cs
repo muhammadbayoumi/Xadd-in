@@ -2162,7 +2162,7 @@ namespace mbi.rebarx.core
             return _uncut;
         }
 
-        /// <summary>Set by <see cref="CutRun"/> where a lap is as long as the stock bar, so that no next bar would reach further (#2190).</summary>
+        /// <summary>Set by <see cref="CutRun"/> where a lap leaves too little of the stock bar for a next one (#2190, #1903).</summary>
         private double _uncut;
 
         /// <summary>
