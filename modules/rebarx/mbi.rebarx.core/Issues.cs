@@ -195,7 +195,7 @@ namespace mbi.rebarx.core
         /// </summary>
         public const string BundleChange = "Z-03";
 
-        /// <summary>Z-04, Info: main bars continue through a short zone (#1618, #1716, #1822).
+        /// <summary>Z-04, Warning, for the bars laid are not those typed (#2470): main bars continue through a short zone (#1618, #1716, #1822).
         /// Data: type, from, to, typed and actual counts. When the size changes, typedBar and bar give the two sizes
         /// and the source is the zone's Bar. Otherwise the source is Count.</summary>
         public const string BarsContinue = "Z-04";

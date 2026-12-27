@@ -16131,7 +16131,7 @@
      },
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "L6",
        "typed": 12,
@@ -17136,7 +17136,7 @@
      },
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "L6",
        "typed": 12,
@@ -47579,7 +47579,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "D1000",
        "typed": 16,
@@ -111953,7 +111953,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 8,
@@ -112437,7 +112437,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 8,
@@ -112930,7 +112930,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 8,
@@ -119724,7 +119724,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -120083,7 +120083,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -121906,7 +121906,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -122265,7 +122265,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -122584,7 +122584,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -122943,7 +122943,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -123262,7 +123262,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -123621,7 +123621,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -124843,7 +124843,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 26,
@@ -126969,7 +126969,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -150479,7 +150479,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -150710,7 +150710,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -151527,7 +151527,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 10,
@@ -151811,7 +151811,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 16,
@@ -152086,7 +152086,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -152325,7 +152325,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -152338,7 +152338,7 @@
      },
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -152640,7 +152640,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -153464,7 +153464,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -153710,7 +153710,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -154012,7 +154012,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 16,
@@ -154295,7 +154295,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 12,
@@ -154979,7 +154979,7 @@
     "issues": [
      {
       "rule": "Z-04",
-      "severity": "Info",
+      "severity": "Warning",
       "data": {
        "type": "P1",
        "typed": 3,

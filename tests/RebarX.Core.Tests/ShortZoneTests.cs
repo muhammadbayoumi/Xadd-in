@@ -56,7 +56,7 @@ namespace RebarX.Core.Tests
                     continue;
                 }
                 Issue info = Assert.Single(notices);
-                Assert.Equal(IssueSeverity.Info, info.Severity);
+                Assert.Equal(IssueSeverity.Warning, info.Severity);
                 Assert.Empty(info.Blocks);
                 Assert.Equal(("10", "20"), (info.Data["typed"], info.Data["actual"]));
                 Expect.Cell(info.Cells.Single(), PileTables.Longitudinal, 1, PileTables.Count);

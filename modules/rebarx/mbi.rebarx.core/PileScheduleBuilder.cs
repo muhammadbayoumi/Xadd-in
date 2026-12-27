@@ -2004,7 +2004,7 @@ namespace mbi.rebarx.core
                     data.Add(IssueText.Pair("typedBar", original.Bar));
                     data.Add(IssueText.Pair("bar", zone.Bar));
                 }
-                Add(PileRules.BarsContinue, IssueSeverity.Info,
+                Add(PileRules.BarsContinue, IssueSeverity.Warning,
                     Cells(Cell(zone.Table, zone.Row, resized ? PileTables.Bar : PileTables.Count)), null, data);
             }
         }

@@ -2243,7 +2243,7 @@ def schedule(case, suggest=True, rise=None):
             for z in zones["longitudinal"]:
                 if "through" in z or "typedBar" in z:
                     size = {"typedBar": z["typedBar"], "bar": z["bar"]} if "typedBar" in z else {}
-                    issues.append(issue("Z-04", "Info", type=mark, typed=int(z.get("entered", z)["count"]), actual=z["count"],
+                    issues.append(issue("Z-04", "Warning", type=mark, typed=int(z.get("entered", z)["count"]), actual=z["count"],
                                         **{"from": z["from"], "to": z["to"]}, **size))
         changes = bundle_changes(zones["longitudinal"], mark)
         issues += changes
