@@ -10,16 +10,18 @@ namespace mbi.gallery
         Capture,
         Budget,
         Web,
+        WebPages,
         Usage
     }
 
     /// <summary>
     /// The parsed command line: no argument opens the picker; --capture &lt;folder&gt; captures; --budget &lt;minutes&gt;
-    /// &lt;folder&gt; measures the canvas's SP-S7 budgets (#149, C4); --web [look] [type] opens RebarX's sheets in the web window.
+    /// &lt;folder&gt; measures the canvas's SP-S7 budgets (#149, C4); --web [look] [type] opens RebarX's sheets in the web window;
+    /// --web-pages [look] opens the whole web window with the made-up product DuctX.
     /// </summary>
     public sealed class GalleryArguments
     {
-        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light";
+        public const string Help = "mbi.gallery            opens the picker\nmbi.gallery --capture <folder>   saves every scenario's picture into the folder\nmbi.gallery --budget <minutes> <folder>   measures the canvas at 4K, then soaks three canvas windows for the minutes; writes budget.json\nmbi.gallery --web [look] [type]   shows a pile type's sheet in the web window; looks: clay.dark, clay.light, supabase.dark, supabase.light\nmbi.gallery --web-pages [look]   opens the whole web window with DuctX, a made-up product";
 
         private GalleryArguments(GalleryCommand command, string folder, int minutes = 0)
         {
@@ -36,7 +38,7 @@ namespace mbi.gallery
         /// <summary>How long the budget's soak runs, in whole minutes, 1 to 600; 0 unless the command is Budget.</summary>
         public int Minutes { get; }
 
-        /// <summary>The look the web window opens with, as typed; null unless the command is Web.</summary>
+        /// <summary>The look the web window opens with, as typed; null unless the command is Web or WebPages.</summary>
         public string Look { get; private set; }
 
         /// <summary>The pile type the web window opens with, as typed; null for the first one drawn, or for another command.</summary>
@@ -61,6 +63,10 @@ namespace mbi.gallery
             if (args.Length <= 3
                 && string.Equals(args[0], "--web", StringComparison.OrdinalIgnoreCase))
                 return new GalleryArguments(GalleryCommand.Web, null) { Look = args.Length > 1 ? args[1] : PackRegistry.All[0].Id, Type = args.Length > 2 ? args[2] : null };
+
+            if (args.Length <= 2
+                && string.Equals(args[0], "--web-pages", StringComparison.OrdinalIgnoreCase))
+                return new GalleryArguments(GalleryCommand.WebPages, null) { Look = args.Length > 1 ? args[1] : PackRegistry.All[0].Id };
 
             return new GalleryArguments(GalleryCommand.Usage, null);
         }

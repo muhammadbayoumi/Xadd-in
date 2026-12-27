@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { ChoiceRow } from '../ChoiceRow';
 import { stopPressesWhenOff } from '../controls/button.js';
 import { showTips } from '../controls/tip.js';
-import { on } from '../host';
+import { on, post } from '../host';
 import { showPane } from '../pane/SidePane';
 import { place } from '../place';
 import { Edge } from './Edge';
@@ -26,6 +27,15 @@ interface Shown {
   widths: Widths | null;
 }
 
+function PageChoice({ frame }: { frame: FrameToPage['frame'] | null }) {
+  const { open, page } = frame ?? {};
+  if (!open || page?.state !== 'content' || !page.choice) return null;
+  return <ChoiceRow choice={page.choice} wait choose={value =>
+    post('choose', { project: open.project, page: open.page, tab: '', what: 'choice', value })} />;
+}
+
+const [Choices, showChoices] = place<{ frame: FrameToPage['frame'] | null }>({ frame: null }, PageChoice);
+
 // The same element each time, so a change of the widths does not draw it again by itself.
 const sidebar = <Sidebar />, top = <TopRow />, status = <StatusLine />;
 
@@ -42,6 +52,7 @@ function Regions({ widths, body, pane }: Shown & { body: ReactNode; pane: ReactN
       <Edge edge="sidebar" name="Navigation width" width={side?.width ?? 0} limits={side?.edge ?? null} grows={1} />
     </aside>
     <main className="page">
+      <Choices />
       <div className="page-body">{body}</div>
       {status}
     </main>
@@ -89,6 +100,7 @@ on('widths', ({ sidebar, pane }) => {
 on('frame', (next) => {
   frame = next;
   tellSidebar(next);
+  showChoices({ frame: next });
   const inPane = document.activeElement?.closest('.pane-content');
   showPane({ frame: next });
   // Another tab hides what had the focus.

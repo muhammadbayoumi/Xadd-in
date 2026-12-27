@@ -104,7 +104,7 @@ namespace Platform.Tests.ProjectList
         [Fact]
         public void An_opened_file_is_saved_back_with_all_it_held()
         {
-            _rig.Files.Put(Rig.TowerA, questions: "P1 or P9?", piles: new[] { "K1", "K2", "K3" });
+            _rig.Files.Put(Rig.TowerA, questions: "1|types|P1|1|P2|", piles: new[] { "K1", "K2", "K3" });
             OpenProject project = _rig.Opened();
             Assert.Equal(("Tower A", ProjectState.Saved, null, "P1,P2"), (project.Name, project.State, project.SavedAt, project.Types()));
             Assert.Same(_rig.Files.Files[Rig.TowerA], project.FileAsOpened);
@@ -118,7 +118,7 @@ namespace Platform.Tests.ProjectList
 
             (string path, ProjectFileContent content, FileVersion version, bool over) = _rig.Files.Saves.Single();
             Assert.Equal((Rig.TowerA, 1, false), (path, ((MadeUpFiles.Version)version).Number, over));
-            Assert.Equal(("P1 or P9?", true), (content.OpenQuestions, content.Date1904));
+            Assert.Equal(("1|types|P1|1|P2|", true), (content.OpenQuestions, content.Date1904));
             Assert.Equal("P2|750|kept", string.Join("|", content.Tables.Single(t => t.TableId == "types").Rows[1]));
             Assert.Equal(3, content.Results.Sheets.Sheets.Single().Tables.Single().Rows.Single()[1].Number);
             Assert.Equal(project.Edits.Current.Fingerprint, content.Results.InputFingerprint);
