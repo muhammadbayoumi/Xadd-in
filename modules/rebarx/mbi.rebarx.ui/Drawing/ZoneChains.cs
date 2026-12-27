@@ -45,12 +45,12 @@ namespace mbi.rebarx.ui.drawing
             _past = type.Cap == null ? 0 : ElevationScene.ZigzagMm(type, ratio);
             // Leave the same end allowance as the other sheet words, even when the font is unavailable.
             double full = _levels.Max(l => Math.Max(Width(l.Name + " " + l.Value), _width(l.Name + " " + l.Value)));
-            _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm + 2 * _past > reach / ratio;
+            _compact = _face + 34.9 + 1.8 + full + PileBottom.CapitalsMm + _past > reach / ratio;
             _mark = _compact ? 31.2 : 34.9;
-            _room = reach / ratio - _face - _mark - 1.8 - (type.Cap == null ? 0 : PileBottom.CapitalsMm + 2 * _past);
+            _room = reach / ratio - _face - _mark - 1.8 - (type.Cap == null ? 0 : PileBottom.CapitalsMm + _past);
         }
 
-        internal double LeftMm => _face + _mark + 1.8 + Rows().Max(r => r.Lines.Max(l => Math.Min(_room, _width(l)))) + PileBottom.CapitalsMm + 2 * _past;
+        internal double LeftMm => _face + _mark + 1.8 + Rows().Max(r => r.Lines.Max(l => Math.Min(_room, _width(l)))) + PileBottom.CapitalsMm + _past;
 
         private IEnumerable<(double Depth, string[] Lines)> Rows()
         {
