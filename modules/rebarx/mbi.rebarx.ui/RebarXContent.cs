@@ -196,6 +196,7 @@ namespace mbi.rebarx.ui
         private readonly List<(TableView View, TableSchema Schema)> _views = new List<(TableView, TableSchema)>();
         // Cage's row of pile types now shown, above its three tables (#1299 part c); null while no Cage body holds one.
         private ChoiceRow _typeRow;
+        private NumberFormatInfo _cageNumbers;
         // The types the drawings of the content's read leave out, and the read they are of (LeftOut): worked out once for each
         // read, with no scene drawn.
         private RebarXRead _leftOutOf;
@@ -1061,7 +1062,16 @@ namespace mbi.rebarx.ui
             // type's blank Cover, Bottom cover and Pile count.
             if (IsZoneTable(schema))
             {
-                foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema)) view.AddDerived(derived);
+                _cageNumbers = view.NumberFormat;
+                foreach (DerivedColumn derived in RebarXDerived.ZoneSpans(schema, () => view.NumberFormat)) view.AddDerived(derived);
+                view.NumberFormatChanged += (s, e) =>
+                {
+                    SetLists(view, schema);
+                    view.RecomputeDerived();
+                    if (ReferenceEquals(_cageNumbers, view.NumberFormat)) return;
+                    _cageNumbers = view.NumberFormat;
+                    ShowTypeRow();
+                };
                 // Each zone's results from the core, after the table's last column (#1378 part 2).
                 foreach (DerivedColumn result in _results.ZoneColumns(schema)) view.AddDerived(result);
                 // The chosen type's zones alone (#1299 part b), before the first read is bound. Kept with its table while shown,
@@ -1423,11 +1433,15 @@ namespace mbi.rebarx.ui
             }
             else
             {
-                IReadOnlyList<string> sizes = _reads[RebarXTables.Settings].Found
-                    ? PileInput.BarSizes(_reads[RebarXTables.Settings].Snapshot).Select(size => size.ToString(CultureInfo.InvariantCulture)).ToList()
-                    : (IReadOnlyList<string>)new string[0];
-                view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar), sizes, v => v + " is not one of Settings' Bar sizes.");
+                SetBarSizes(view, schema, _reads[RebarXTables.Settings].Found
+                    ? PileInput.BarSizes(_reads[RebarXTables.Settings].Snapshot) : new double[0]);
             }
+        }
+
+        internal static void SetBarSizes(TableView view, TableSchema schema, IReadOnlyList<double> sizes)
+        {
+            var items = sizes.Select(size => size.ToString(TableEditor.GeneralNumberFormat, view.NumberFormat)).ToList();
+            view.SetList(RebarXTables.HeaderOf(schema.TableId, PileTables.Bar), items, v => v + " is not one of Settings' Bar sizes.");
         }
 
         // The open's rule for the chosen type: it stays while Pile types still holds it, matched as the reading matches marks,
@@ -1778,7 +1792,7 @@ namespace mbi.rebarx.ui
             string words = column.Header.ToLowerInvariant() + " ";
             double? kg = KgPerPileOf(type);
             return kg.HasValue
-                ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, CultureInfo.CurrentCulture) + " kg", FallbackKind.Derived,
+                ? new ChoiceRowRun(words, kg.Value.ToString(column.NumberFormat, _cageNumbers) + " kg", FallbackKind.Derived,
                                    RebarXColumnWords.MassPerPile)
                 : new ChoiceRowRun(words + "\u2013");
         }
@@ -1795,7 +1809,7 @@ namespace mbi.rebarx.ui
         }
 
         // One length of the line with no fallback: the typed value, else nothing.
-        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, string unit) =>
+        private void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, string unit) =>
             AddLength(runs, words, row, column, unit, CellValue.Empty, FallbackKind.Inherited, null);
 
         // The unit after a length on the line, its header's.
@@ -1803,7 +1817,7 @@ namespace mbi.rebarx.ui
 
         // One length of the line: the typed value, upright; else the fallback, in its kind's look (#1377 Q1 A), saying what its
         // cell says of it; else nothing. A number takes the unit given after it; a value that is not one, none.
-        private static void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, string unit,
+        private void AddLength(List<ChoiceRowRun> runs, string words, RowSnapshot row, string column, string unit,
                                       CellValue fallback, FallbackKind fallbackKind, string fallbackDescription)
         {
             CellValue typed = row[TypeHeader(column)];
@@ -1815,13 +1829,10 @@ namespace mbi.rebarx.ui
         }
 
         // «1 pile», «24 piles»; a value that is not a number as the table shows it.
-        private static string Piles(CellValue count) =>
+        private string Piles(CellValue count) =>
             count.Kind != CellKind.Number ? count.ToString() : Number(count.Number) + (count.Number == 1 ? " pile" : " piles");
 
-        // A number as Pile types' cells show it, so the line and the type's row read alike, «18000 mm» (#1299 stage 5): the
-        // grid's own format for a column with none, in the separators it shows numbers in, the culture's (TableEditor.Shown,
-        // TableEditor.cs:372).
-        private static string Number(double value) => value.ToString("0.##########", System.Globalization.CultureInfo.CurrentCulture);
+        private string Number(double value) => value.ToString(TableEditor.GeneralNumberFormat, _cageNumbers);
 
         private static bool IsBlank(CellValue value) =>
             value.Kind == CellKind.Empty || (value.Kind == CellKind.Text && string.IsNullOrWhiteSpace(value.Text));

@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using mbi.platform.editing;
 using mbi.platform.validation;
 using mbi.platform.window;
+using mbi.window.pages;
 using Oxygen.Tokens;
 using Platform.Tests.Editing;
 using Xunit;
@@ -252,7 +253,8 @@ namespace Platform.Tests.Window
                 DataObject copied = editor.GetClipboardContent();
                 string text = copied.GetText();
                 Assert.Equal("A-01\t12000\t4\tP1\t16\tBored\r\nA-02\t14500\t6\tP2\t20\tDriven\r\n", text);
-                Assert.Equal(new[] { DataFormats.UnicodeText }, copied.GetFormats(false));
+                Assert.Equal(new[] { DataFormats.UnicodeText, ExcelClipboard.ExactNumbersFormat },
+                    copied.GetFormats(false).OrderBy(name => name, StringComparer.Ordinal));
                 string csv = TextOf(copied.GetData(DataFormats.CommaSeparatedValue));
                 string html = TextOf(copied.GetData(DataFormats.Html));
                 foreach (string words in new[] { "Pile", "Length", "Span", "Count", "Type", "Bar", "Kind", "(mm)" })
@@ -432,10 +434,130 @@ namespace Platform.Tests.Window
                 editor.ClearSelection();
                 editor.Rows[0].Cells["Length"].Selected = true;
                 editor.Rows[apart ? 1 : 0].Cells[apart ? "Type" : "Count"].Selected = true;
-                Assert.Contains("12000", TextOf(editor.GetClipboardContent().GetData(DataFormats.Html)));
+                DataObject copy = editor.GetClipboardContent();
+                Assert.Equal(new[] { DataFormats.CommaSeparatedValue, DataFormats.Html, DataFormats.Text,
+                    DataFormats.UnicodeText, ExcelClipboard.ExactNumbersFormat },
+                    copy.GetFormats(false).OrderBy(name => name, StringComparer.Ordinal));
+                Assert.Contains("12000", TextOf(copy.GetData(DataFormats.Html)));
                 editor.Rows[0].Selected = true;
                 if (apart) Assert.True(editor.GetClipboardContent().GetDataPresent(DataFormats.Html));
             });
+        }
+
+        [Theory]
+        [InlineData(false, 1.234)]
+        [InlineData(true, 1.234)]
+        [InlineData(false, 12.71234567890123)]
+        [InlineData(true, 12.71234567890123)]
+        public void Excel_signs_can_change_between_copy_and_paste(bool whole, double number)
+        {
+            With((form, editor) =>
+            {
+                editor.NumberFormat = System.Globalization.CultureInfo.InvariantCulture.NumberFormat;
+                editor.CurrentCell = editor.Rows[0].Cells["Length"];
+                if (whole) editor.Rows[0].Selected = true;
+                DataObject data = editor.GetClipboardContent();
+                string text = data.GetText();
+                Assert.Equal(whole ? "A\t" + number.ToString("G15", editor.NumberFormat) + "\t4\tP1\t16\tBored\r\n"
+                    : number.ToString(TableEditor.GeneralNumberFormat, editor.NumberFormat), text);
+                editor.NumberFormat = System.Globalization.CultureInfo.GetCultureInfo("de-DE").NumberFormat;
+                editor.ClearSelection();
+                editor.CurrentCell = editor.Rows[1].Cells[whole ? "Pile" : "Length"];
+                Assert.True(editor.PasteFromClipboard(() => text, () => ExcelClipboard.ReadStream(data.GetData, data.GetDataPresent)));
+                Assert.Equal(N(number), editor.EditorRows[1]["Length"]);
+            }, read: Read(new[] { T("A"), N(number), N(4), T("P1"), N(16), T("Bored") },
+                          new[] { T("B"), N(2), N(6), T("P2"), N(20), T("Driven") }));
+        }
+
+        private static List<ExactNumber> ExactOf(DataObject copy) =>
+            ExactNumbers.Read(ExcelClipboard.ReadStream(copy.GetData, copy.GetDataPresent)).ToList();
+
+        [Fact]
+        public void The_exact_numbers_stand_beside_their_texts_past_holes_and_hidden_rows_and_columns()
+        {
+            With((form, editor) =>
+            {
+                editor.CurrentCell = null;
+                editor.Rows[1].Visible = false;
+                editor.Columns["Type"].Visible = false;
+                editor.Columns["Bar"].DisplayIndex = editor.Columns["Length"].DisplayIndex;
+                editor.ClearSelection();
+                foreach (var (row, column) in new[] { (0, "Length"), (0, "Bar"), (2, "Count"), (3, "Length") })
+                    editor.Rows[row].Cells[column].Selected = true;
+                DataObject copy = editor.GetClipboardContent();
+                List<string[]> block = TablePaste.ClipboardBlock(copy.GetText());
+                List<ExactNumber> exact = ExactOf(copy);
+                Assert.Equal(new[] { 1.5, 16.5, 4.25, 3.75 }.OrderBy(n => n), exact.Select(n => n.Value.Number).OrderBy(n => n));
+                Assert.All(exact, n => Assert.Equal(n.Value.Number.ToString(editor.NumberFormat), block[n.Row][n.Column]));
+            }, read: Read(new[] { T("A"), N(1.5), N(4), T("P1"), N(16.5), T("Bored") }, new[] { T("B"), N(2.5), N(5), T("P1"), N(17.5), T("Bored") },
+                          new[] { T("C"), N(3.5), N(4.25), T("P1"), N(18.5), T("Bored") }, new[] { T("D"), N(3.75), N(7), T("P1"), N(19.5), T("Bored") }));
+        }
+
+        [Fact]
+        public void Whole_rows_carry_the_exact_numbers_of_the_user_s_own_columns()
+        {
+            With((form, editor) =>
+            {
+                var store = new InMemoryTableStore(TextHasher.Instance);
+                store.Add(Piles.TableId, Piles.DefaultName, TableSheetLayout.HeaderRow, new[] { "Mine", "Pile", "Length" },
+                    new[] { new[] { N(1.234), T("A"), N(10) } });
+                editor.Bind(store.Read(Piles).Snapshot);
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                editor.Rows[0].Selected = true;
+                Assert.Equal(new[] { (0, 1.234), (2, 10d) }, ExactOf(editor.GetClipboardContent()).Select(n => (n.Column, n.Value.Number)));
+            });
+        }
+
+        // Windows gives every cell the same box, and a list its own field: Ctrl+V in either arrives as WM_PASTE.
+        [Fact]
+        public void A_paste_message_goes_through_the_table_in_number_cells_and_lists_and_not_in_a_text_cell()
+        {
+            With((form, editor) =>
+            {
+                int reads = 0;
+                editor.ReadCopiedText = () => { reads++; return "7"; };
+                editor.ReadCopiedNumbers = () => null;
+                foreach (var (row, column) in new[] { (0, "Length"), (1, "Count"), (0, "Bar"), (1, "Length"), (1, "Bar") })
+                {
+                    editor.CurrentCell = editor.Rows[row].Cells[column];
+                    Assert.True(editor.BeginEdit(true));
+                    Control box = editor.EditingControl;
+                    if (box is TableChoiceBox choice) choice.SelectAll(); else ((TextBox)box).SelectAll();
+                    int before = reads;
+                    SendMessage(box is TableChoiceBox list ? list.ComboWindow(true) : box.Handle, 0x0302, IntPtr.Zero, IntPtr.Zero);
+                    Assert.Equal((column, before + 1, "7"), (column, reads, box.Text));
+                    Assert.True(editor.EndEdit());
+                }
+                editor.CurrentCell = editor.Rows[0].Cells["Pile"];
+                Assert.True(editor.BeginEdit(true));
+                int last = reads;
+                SendMessage(editor.EditingControl.Handle, 0x0302, IntPtr.Zero, IntPtr.Zero);
+                Assert.Equal(last, reads);
+                editor.CancelEdit();
+            }, e => e.SetList("Bar", new[] { "16", "20" }, v => v + " is off the list."));
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Only_an_absent_private_format_calls_for_Excel_s_XML(bool privateCopy)
+        {
+            var data = new DataObject();
+            data.SetData("XML Spreadsheet", false, new MemoryStream(Encoding.UTF8.GetBytes("<excel/>")));
+            if (privateCopy)
+                data.SetData(ExcelClipboard.ExactNumbersFormat, false, new MemoryStream(Encoding.UTF8.GetBytes("<ours/>")));
+            var reads = new List<string>();
+            string xml = ExcelClipboard.ReadStream(format =>
+            {
+                reads.Add(format);
+                return data.GetData(format);
+            }, data.GetDataPresent);
+            Assert.Equal(privateCopy ? "<ours/>" : "<excel/>", xml);
+            Assert.Equal(privateCopy ? new[] { ExcelClipboard.ExactNumbersFormat }
+                : new[] { ExcelClipboard.ExactNumbersFormat, "XML Spreadsheet" }, reads);
         }
 
         [Fact]

@@ -22,7 +22,10 @@ namespace mbi.rebarx.ui.drawing
         // s2:148-149, :290-297: a level's text ends 2.4 mm before its mark's point, and stands over its line; the mark is
         // 3.2 mm wide and 2.24 mm tall, 2 mm past the longest text. A text's box is a line of Segoe UI, ascent and descent.
         internal const double Past = 2;
-        private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, OffLine = 0.3, Line = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * TextMm;
+        private const double GapMark = 2.4, HalfMark = 1.6, MarkTall = 2.24, OffLine = 0.3;
+
+        /// <summary>The height of one line of the sheets' text with the band behind it, mm of paper.</summary>
+        internal const double Line = (Label.AscentPerEm + Label.DescentPerEm) / Label.CapHeightPerEm * TextMm;
 
         // s2:274: levels nearer than this have their texts apart: the lowest one's hangs under its line.
         private const double Close = TextMm + 2.5;

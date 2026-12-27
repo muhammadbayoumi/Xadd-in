@@ -482,26 +482,29 @@ namespace RebarX.UI.Tests.Drawing
                     new LongitudinalZoneRow(2, "P1", 12000, 18000, 10, 25) },
             new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
 
+        /// <summary>Rings of three bar sizes down an 18 m cage, changing at 3 m and 15 m, where these tests change the spiral: three ring details and no cut of their own.</summary>
+        internal static RingZoneRow[] ThreeRingSizes() => new[] { new RingZoneRow(0, "P1", 0, 3000, 16, 2000), new RingZoneRow(1, "P1", 3000, 15000, 20, 2000), new RingZoneRow(2, "P1", 15000, 18000, 25, 2000) };
+
         [Fact]
         public void Sheet2_DetailsThatOverflowTheColumn_AreLeftOut_AndTheSheetIsDrawnWithoutThem()
         {
             // #1406 requirements SHOULD-1: a 1200 mm pile, 18 m, its spiral closer at the top and the toe. Each of its three
-            // sections already holds a spiral detail, so the ring stands beside the last and that unit grows to 197.33 mm, its
-            // spiral in one and a half turns: the middle column would need 618.08 mm of 574. The sheet is drawn as before the details, and the reason is kept
+            // sections already holds a spiral detail, so the rings, of three sizes, stand beside the last and that unit grows, its
+            // spiral in one and a half turns: the middle column would need more than its 574 mm, and one column of details too (#1670). The sheet is drawn as before the details, and the reason is kept
             // (the coordinator's ruling, 2026-12-22).
             PileTypeSchedule type = Type(1200, 18000, new[] { new LongitudinalZoneRow(0, "P1", 0, 18000, 20, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 15000, 12, 150),
-                        new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) });
+                        new SpiralZoneRow(2, "P1", 15000, 18000, 12, 100) }, null, ThreeRingSizes());
             Assert.Equal(3, PileSections.CutsOf(type).Count);
 
-            Assert.Equal("The spiral and ring details do not fit the middle column (618.08 of 574 mm); sheet 2 is drawn without them.",
+            Assert.Equal("The spiral and ring details do not fit the middle column (876.77 of 574 mm); sheet 2 is drawn without them.",
                          RebarXSheet2.DetailsLeftOut(type));
             PlatformSheet sheet = RebarXSheet2.Of(type, Title, Notes, 3, "v1");
             Assert.DoesNotContain(sheet.Viewports, v => v.Id.StartsWith("details-", StringComparison.Ordinal));
             // No RING detail gives the rings' bar and spacing here, so the elevation's callout does: b3 lists every ring zone on
             // every sheet, this one included (the coordinator's ruling on #1328, -7958417386).
-            Assert.Single(sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>(),
-                          l => l.Text.EndsWith(" \u00B7 10 H20 @2000,", StringComparison.Ordinal));
+            string[] callouts = sheet.Find(RebarXSheet2.ElevationId).Scene.Layers.SelectMany(l => l.Primitives).OfType<Label>().Select(l => l.Text).ToArray();
+            foreach (string ring in new[] { " \u00B7 3 H16 @2000,", " \u00B7 6 H20 @2000", " \u00B7 2 H25 @925" }) Assert.Single(callouts, t => t.Contains(ring));
             // Each section's details slot is reserved and empty, as main draws the type, and each unit keeps its height.
             Assert.Equal(new[] { "details-A", "details-B", "details-C" },
                          RebarXSheet2.Slots(type).Select(s => s.Id).Where(id => id.StartsWith("details-", StringComparison.Ordinal)));
@@ -678,12 +681,12 @@ namespace RebarX.UI.Tests.Drawing
         // Its ring zones are P1's one ring zone down the cage unless a test gives its own, none included.
         // These sheet-fit fixtures need exactly the ordinary zone cuts, without optional lap details.
         internal static PileTypeSchedule Type(double diameter, double cage, LongitudinalZoneRow[] longitudinal, SpiralZoneRow[] spirals, double? cap = null,
-                                              RingZoneRow[] rings = null, double stock = 12000, double below = 0)
+                                              RingZoneRow[] rings = null, double stock = 12000, double below = 0, bool lapSections = false)
         {
             var project = new PileProject(
                 new PilePreferences(stock, 60, 60, 60, 100, roundAsCode: false,
                                     barShapeReference: BarShapeReference.Bs8666Of2005, cover: 75, projection: 40, embedment: 75, bottomCover: below,
-                                    maxLiftedCageLength: Example.AnyCage, showLapSections: false),
+                                    maxLiftedCageLength: Example.AnyCage, showLapSections: lapSections),
                 new[] { new PileTypeRow(0, "P1", diameter, 75, cage, 24) }, longitudinal, spirals,
                 rings ?? new[] { new RingZoneRow(0, "P1", 0, cage, 20, 2000) },
                 Enumerable.Range(0, 24).Select(i => new PileRow(i, "P" + (i + 1), "P1", 1000 + 3.6 * (i % 6), 2000 + 3.6 * (i / 6), -2.5,
@@ -1578,14 +1581,14 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_ATypeThatCannotFit_IsRefused_NamingTheBox()
         {
-            // P1's three cuts on a 2500 mm pile: even at 1:20 (#1521), units 155.25 mm tall need 114.25 + 3 x 157.25 = 586 mm
+            // P1's three cuts on a 3100 mm pile: even at 1:25 (#1670), units 154.25 mm tall need 114.25 + 3 x 156.25 = 583 mm
             // down the middle column, which has 574.
-            PileTypeSchedule wide = Type(2500, 18000,
+            PileTypeSchedule wide = Type(3100, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 3000, 12, 100), new SpiralZoneRow(1, "P1", 3000, 18000, 12, 150) });
             var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(wide, Title, Notes, 3, "v1"));
             Assert.Contains("\"" + RebarXSheet2.HeadDetailSlot + "\"", e.Message);
-            Assert.Contains("586 mm", e.Message);
+            Assert.Contains("583 mm", e.Message);
             Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Slots(wide));
 
             // A drawing that passes its box is refused, never clipped: P1's section in a box 100 mm wide.
@@ -1746,10 +1749,10 @@ namespace RebarX.UI.Tests.Drawing
         [Fact]
         public void Sheet2_Of_RefusesOverlappingBoxes_NamingBoth()
         {
-            // A 3500 mm pile with P1's two runs of main bars and one spiral zone, so two cuts: even at 1:20 (#1521), its unit,
-            // 47.04 + 175 = 222.04 mm wide, and its details slot 6 mm right of it (s2:593), as wide as the spiral's A at 1:20
-            // and 20 mm (s2:606), 3350 / 20 + 20 = 187.5 mm, reach past 681 from the middle column's left: into the blocks column.
-            PileTypeSchedule type = Type(3500, 18000,
+            // A 4500 mm pile with P1's two runs of main bars and one spiral zone, so two cuts: even at 1:25 (#1670), its unit,
+            // 59 + 180 = 239 mm wide, and its details slot 6 mm right of it (s2:593), as wide as the spiral's A at 1:25
+            // and 20 mm (s2:606), 4350 / 25 + 20 = 194 mm, reach past 681 from the middle column's left: into the blocks column.
+            PileTypeSchedule type = Type(4500, 18000,
                 new[] { new LongitudinalZoneRow(0, "P1", 0, 10000, 20, 25), new LongitudinalZoneRow(1, "P1", 10000, 18000, 10, 25) },
                 new[] { new SpiralZoneRow(0, "P1", 0, 18000, 12, 100) });
             var e = Assert.Throws<InvalidOperationException>(() => RebarXSheet2.Of(type, Title, Notes, 3, "v1"));

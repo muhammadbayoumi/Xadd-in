@@ -69,6 +69,49 @@ namespace mbi.window.pages
         private const int MostRows = 1048576, MostColumns = 16384;
 
         private static readonly XNamespace Ss = "urn:schemas-microsoft-com:office:spreadsheet";
+        private static readonly XNamespace Signs = "urn:mbi:table:separators";
+
+        // Keep Excel's numeric cells and the original separators together. The latter let the reader check
+        // the displayed text against the number even after the host's separators have changed.
+        internal static string Write(IReadOnlyList<string[]> block, NumberFormatInfo format, System.Func<int, int, CellValue> valueAt)
+        {
+            var table = new XElement(Ss + "Table", new XAttribute(Signs + "decimal", format.NumberDecimalSeparator),
+                new XAttribute(Signs + "group", format.NumberGroupSeparator));
+            bool any = false;
+            for (int r = 0; r < block.Count; r++)
+            {
+                var row = new XElement(Ss + "Row");
+                table.Add(row);
+                for (int c = 0; c < block[r].Length; c++)
+                {
+                    string text = block[r][c];
+                    var cell = new XElement(Ss + "Cell");
+                    row.Add(cell);
+                    if (text.Length == 0) continue;
+                    CellValue value = valueAt(r, c);
+                    bool number = value.Kind == CellKind.Number;
+                    any |= number;
+                    cell.Add(new XElement(Ss + "Data", new XAttribute(Ss + "Type", number ? "Number" : "String"),
+                        number ? value.Number.ToString("R", CultureInfo.InvariantCulture) : text));
+                }
+            }
+            if (!any) return null;
+            var book = new XElement(Ss + "Workbook", new XAttribute(XNamespace.Xmlns + "ss", Ss),
+                new XAttribute(XNamespace.Xmlns + "signs", Signs),
+                new XElement(Ss + "Worksheet", new XAttribute(Ss + "Name", "Table"), table));
+            return book.ToString(SaveOptions.DisableFormatting);
+        }
+
+        private string _point, _group;
+
+        internal NumberFormatInfo SourceFormat(NumberFormatInfo current)
+        {
+            if (string.IsNullOrEmpty(_point) || _group == null || _point == _group) return null;
+            var source = (NumberFormatInfo)current.Clone();
+            source.NumberDecimalSeparator = _point;
+            source.NumberGroupSeparator = _group;
+            return source;
+        }
 
         /// <summary>
         /// The numbers of the first table, by row and then by column. Dates, TRUE and FALSE, errors and texts are left out: the
@@ -80,6 +123,8 @@ namespace mbi.window.pages
             var numbers = new ExactNumbers();
             XElement table = TableOf(xml);
             if (table == null) return numbers;
+            numbers._point = (string)table.Attribute(Signs + "decimal");
+            numbers._group = (string)table.Attribute(Signs + "group");
             int nextRow = 0;
             foreach (XElement row in table.Elements(Ss + "Row"))
             {

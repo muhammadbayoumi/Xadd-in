@@ -44,7 +44,7 @@ namespace RebarX.UI.Tests
             IReadOnlyList<PileZoneRow> zones = Zones(PileInput.Read(Example.Workbook(read)).Project, table);
 
             // One column, the window's own, after Length and set on the right as numbers are (#1377 Q1 A).
-            DerivedColumn span = Assert.Single(RebarXDerived.ZoneSpans(schema));
+            DerivedColumn span = Assert.Single(RebarXDerived.ZoneSpans(schema, () => CultureInfo.InvariantCulture.NumberFormat));
             Assert.Equal(RebarXDerived.SpanHeader, span.Header);
             Assert.Equal(RebarXTables.HeaderOf(table, RebarXTables.Length), span.After);
             Assert.True(span.Numeric);
@@ -87,7 +87,7 @@ namespace RebarX.UI.Tests
                     string format = schema.FindColumn(RebarXTables.HeaderOf(PileTables.Spiral, RebarXTables.Length)).NumberFormat;
                     string Cell(double length) => editor.Shown(CellValue.FromNumber(length), format);
 
-                    IReadOnlyList<CellValue> spans = Assert.Single(RebarXDerived.ZoneSpans(schema)).Values(editor.EditorRows);
+                    IReadOnlyList<CellValue> spans = Assert.Single(RebarXDerived.ZoneSpans(schema, () => editor.NumberFormat)).Values(editor.EditorRows);
                     Assert.Equal("0\u20132500,125", spans[0].Text);
                     Assert.Equal(Cell(0) + "\u2013" + Cell(2500.125), spans[0].Text);
                     Assert.Equal(Cell(2500.125) + "\u2013" + Cell(14500.125), spans[1].Text);
@@ -102,7 +102,7 @@ namespace RebarX.UI.Tests
         [Fact]
         public void Only_a_zone_table_has_a_From_to()
         {
-            Assert.Throws<ArgumentException>(() => RebarXDerived.ZoneSpans(RebarXTables.Piles));
+            Assert.Throws<ArgumentException>(() => RebarXDerived.ZoneSpans(RebarXTables.Piles, () => CultureInfo.InvariantCulture.NumberFormat));
         }
 
         [Fact]

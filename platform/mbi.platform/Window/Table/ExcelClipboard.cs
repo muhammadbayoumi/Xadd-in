@@ -24,10 +24,10 @@ namespace mbi.platform.window
             return null;
         }
 
-        /// <summary>Excel's optional XML Spreadsheet for numeric text, or null if it cannot be read.</summary>
+        /// <summary>Our spreadsheet XML or, when absent, Excel's XML for numeric text.</summary>
         public static string ReadSpreadsheet(string text) => ReadSpreadsheet(text, out _);
 
-        /// <summary>Reads Excel's optional XML and reports whether the second read failed.</summary>
+        /// <summary>Reads the optional spreadsheet XML and reports whether the second read failed.</summary>
         public static string ReadSpreadsheet(string text, out bool failed) => ReadSpreadsheet(text, ReadStream, out failed);
 
         internal static string ReadSpreadsheet(string text, Func<string> read, out bool failed)
@@ -54,10 +54,17 @@ namespace mbi.platform.window
             return new CopiedText(text, xml, failed, false);
         }
 
-        private const string Spreadsheet = "XML Spreadsheet";
+        // Excel may prefer "XML Spreadsheet" to text and paste cell formatting too.
+        // Keep our XML private so other programs see the same choices as before.
+        internal const string ExactNumbersFormat = "mbi.table.ExactNumbers";
 
-        internal static string ReadStream() => ReadStream(() => Clipboard.GetData(Spreadsheet) as Stream,
-            () => Clipboard.ContainsData(Spreadsheet));
+        internal static string ReadStream() => ReadStream(Clipboard.GetData, Clipboard.ContainsData);
+
+        internal static string ReadStream(Func<string, object> get, Func<string, bool> listed)
+        {
+            string ReadFormat(string format) => ReadStream(() => get(format) as Stream, () => listed(format));
+            return ReadFormat(ExactNumbersFormat) ?? ReadFormat("XML Spreadsheet");
+        }
 
         internal static string ReadStream(Func<Stream> read, Func<bool> listed)
         {
